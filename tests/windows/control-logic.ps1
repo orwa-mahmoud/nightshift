@@ -309,6 +309,7 @@ try {
         $stopped = (@(Stop-NSShift -Project $runsRoot -Run a)) -join "`n"
         Expect-True ($stopped -cmatch "(?m)^helper $helper ab12 stopped\r?$") "stop names the helper it stopped: $stopped"
         Expect-True (Test-Path -LiteralPath (Join-Path $runsNs "runs/$helper/STOP") -PathType Leaf) 'the helper has its own stop-work order'
+        Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs "runs/$helper/run/.ended") -PathType Leaf) -and -not (Test-Path -LiteralPath (Join-Path $runsNs "runs/$helper/run/.shift-armed"))) 'the stopped helper run is closed'
         $helperWorker.WaitForExit(5000) | Out-Null
         Expect-True ($helperWorker.HasExited) "the helper's worker is gone"
         Expect-True ([IO.File]::ReadAllText((Join-Path $runsRoot 'helper-worktree/work.wip')) -ceq "half done`n") "the helper's uncommitted work stays on disk"

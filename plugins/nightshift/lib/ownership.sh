@@ -798,6 +798,17 @@ ns_helper_status() {
   printf '%s, item %s, %s%s' "$h" "$item" "$state" "${branch:+, branch $branch}"
 }
 
+# ns_helper_close <ns> <helper> — close a helper run whose worker is gone: its ended marker written,
+# its armed marker removed. Status 1 when the marker cannot be written.
+ns_helper_close() {
+  local ended armed
+  ended="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" ended)" || return 1
+  armed="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" armed)" || return 1
+  if [ -L "$ended" ]; then rm -f "$ended"; fi
+  [ -f "$ended" ] || : >"$ended" || return 1
+  rm -f "$armed"
+}
+
 # ns_stop_run_helpers <ns> <run> <reason> — stop every helper run of <run> that has not ended, with
 # a line in <run>'s shift log for each. Prints `helper <name> <item> <stopped|absent|unverified>`
 # per helper; status 1 when any worker could not be verified.
@@ -809,6 +820,9 @@ ns_stop_run_helpers() {
     ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
     [ ! -f "$ended" ] || continue
     state="$(ns_helper_stop "$ns" "$h" "$reason")" || rc=1
+    # A helper whose worker is gone will never clock out: its run is closed here, so nothing of it
+    # stays armed once its shift has ended.
+    case "$state" in stopped | absent) ns_helper_close "$ns" "$h" || rc=1 ;; esac
     NIGHTSHIFT_RUN="$run" ns_shift_log "$ns" "helper $h $state: $reason"
     printf 'helper %s %s %s\n' "$h" "$(ns_layout_helper_field "$ns" "$h" item)" "$state"
   done <<HELPERS

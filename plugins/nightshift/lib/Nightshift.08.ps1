@@ -850,6 +850,22 @@ function Get-NSHelperStatus {
 # Stop-NSRunHelpers <state-dir> <run> <reason> - stop every helper run of <run> that has not ended,
 # with a line in <run>'s shift log for each. Returns `helper <name> <item> <state>` per helper.
 # Mirrors ns_stop_run_helpers.
+# Close-NSHelperRun <state-dir> <helper> - close a helper run whose worker is gone: its ended marker
+# written, its armed marker removed. Mirrors ns_helper_close.
+function Close-NSHelperRun {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Helper)
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Helper
+    try {
+        $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+        $armed = Get-NSLayoutPath $NightshiftDir 'armed'
+        if (Test-NSReparsePoint $ended) { Remove-Item -LiteralPath $ended -Force }
+        if (-not (Test-Path -LiteralPath $ended -PathType Leaf)) { [IO.File]::WriteAllText($ended, '', (New-Object Text.UTF8Encoding($false))) }
+        Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+}
+
 function Stop-NSRunHelpers {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -866,6 +882,9 @@ function Stop-NSRunHelpers {
             $env:NIGHTSHIFT_RUN = $saved
             if (Test-Path -LiteralPath $ended -PathType Leaf) { continue }
             $state = Stop-NSHelper $NightshiftDir $helper $Reason
+            # A helper whose worker is gone will never clock out: its run is closed here, so nothing
+            # of it stays armed once its shift has ended.
+            if (@('stopped', 'absent') -ccontains $state) { Close-NSHelperRun $NightshiftDir $helper }
             $env:NIGHTSHIFT_RUN = $Run
             Write-NSControlLog $NightshiftDir "helper $helper ${state}: $Reason"
             $env:NIGHTSHIFT_RUN = $saved

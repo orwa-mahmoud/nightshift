@@ -539,9 +539,22 @@ gone() {
   gone "$hpid"
   [ "$(cat "$p/helper-worktree/work.wip")" = 'half done' ]
   grep -qF "helper $h stopped: stopped with its shift" "$p/.nightshift/runs/a/run/shift-log.md"
+  # Its worker will not clock out now, so its run is closed with it.
+  [ -f "$p/.nightshift/runs/$h/run/.ended" ]
+  [ ! -e "$p/.nightshift/runs/$h/run/.shift-armed" ]
   # The unrelated run keeps its worker and its shift.
   [ ! -e "$p/.nightshift/runs/b/STOP" ]
   [ -f "$p/.nightshift/runs/b/run/.shift-armed" ]
+}
+
+@test "a helper whose worker is already gone is closed when its shift stops" {
+  p="$(two_runs stop-absent-helper)"
+  h="$(helper_run "$p" a ab12 "")"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run a
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qx "helper $h ab12 absent"
+  [ -f "$p/.nightshift/runs/$h/run/.ended" ]
+  [ ! -e "$p/.nightshift/runs/$h/run/.shift-armed" ]
 }
 
 @test "a shift that reaches quitting time ends its helpers with it" {
