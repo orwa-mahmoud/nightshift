@@ -64,6 +64,37 @@ setup_site() { # <name> [punch-body]
   done < <(printf '%s\n' "$output")
 }
 
+@test "unselected Start reports named runs before offering staged drafts" {
+  p="$(setup_site preflight-named)"
+  ns="$p/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/a/run" "$ns/runs/b/run" "$ns/staging"
+  printf '## Items\n- [ ] First\n- [ ] Second\n' >"$ns/runs/a/punch-list.md"
+  printf '## Items\n- [x] Finished\n' >"$ns/runs/b/punch-list.md"
+  printf 'stopped by owner\n' >"$ns/runs/a/STOP"
+  : >"$ns/runs/a/run/.ended"
+  : >"$ns/runs/b/run/.ended"
+  printf '# Drafting Table\n\n---\n\n- [ ] Staged draft\n' >"$ns/staging/drafting-table.md"
+
+  run bash "$PREFLIGHT" --project "$p" --host codex
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -qxF 'ok run a: stopped, 2 open'
+  printf '%s\n' "$output" | grep -qxF 'ok run b: ended, 0 open'
+  printf '%s\n' "$output" | grep -qF 'refuse run-selection'
+  ! printf '%s\n' "$output" | grep -qF 'ok staged' || false
+  [ -f "$ns/runs/a/STOP" ]
+  [ -f "$ns/runs/a/run/.ended" ]
+
+  run env NIGHTSHIFT_RUN=a bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=2 ticked=0'
+
+  printf '## Items\n- [x] Finished\n' >"$ns/runs/a/punch-list.md"
+  run bash "$PREFLIGHT" --project "$p" --host codex
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok staged orders=0 drafts=1 plans=0'
+}
+
 @test "an oversized journal joins the last ended shift's folder, after the log Archive filed there" {
   p="$(setup_site preflight-rotate)"
   log="$(bash -c '. "$1"; ns_layout_path "$2/.nightshift" shift-log' _ "$PLUGIN/lib/lib.sh" "$p")"

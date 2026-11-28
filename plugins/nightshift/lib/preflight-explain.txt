@@ -17,6 +17,9 @@ explain	control	A paused shift whose deadline has passed does not get a silent n
 
 explain	binding	The host opened one project and this Start was given another, and the two resolve to different workspaces. A shift would arm in one and record its session and lease against the other, so nothing is armed. Print both paths the verdict names, and both ways forward. Without the owner naming which they meant, never pick one, never search for a target, and never overwrite a binding that is already there.
 
+explain	run-selection	Start leaves every run and all staged work as they are while the owner chooses.
+repair	run-selection	Choose a run with open work that is available to resume, then rerun Start with NIGHTSHIFT_RUN set to its name.
+
 explain	provision	A provisioning transaction is unrecovered, and product work on top of it would build on a half-applied change.
 
 explain	fence	The cross-host handoff fence refused. Model-authored flags never grant takeover, and two active workers are never permitted.

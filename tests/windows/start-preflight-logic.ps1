@@ -80,6 +80,41 @@ try {
     Expect-True ($cleanRun.Stdout.Contains('ok tree clean - no uncommitted changes in')) "a clean work target reports a clean tree: $($cleanRun.Stdout)"
     Expect-True (-not $cleanRun.Stdout.Contains('gate-baseline')) 'baselineGates is off by default'
 
+    $named = New-Site (Join-Path $root 'named')
+    $namedState = Join-Path $named '.nightshift'
+    [IO.File]::WriteAllText((Join-Path $namedState 'state-version'), "3`n")
+    foreach ($path in @('runs/a/run', 'runs/b/run', 'staging')) {
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $namedState $path)
+    }
+    $firstPunch = Join-Path $namedState 'runs/a/punch-list.md'
+    $stop = Join-Path $namedState 'runs/a/STOP'
+    $ended = Join-Path $namedState 'runs/a/run/.ended'
+    [IO.File]::WriteAllText($firstPunch, "## Items`n- [ ] First`n- [ ] Second`n")
+    [IO.File]::WriteAllText((Join-Path $namedState 'runs/b/punch-list.md'), "## Items`n- [x] Finished`n")
+    [IO.File]::WriteAllText($stop, "stopped by owner`n")
+    [IO.File]::WriteAllText($ended, '')
+    [IO.File]::WriteAllText((Join-Path $namedState 'runs/b/run/.ended'), '')
+    [IO.File]::WriteAllText((Join-Path $namedState 'staging/drafting-table.md'), "# Drafting Table`n`n---`n`n- [ ] Staged draft`n")
+
+    $choice = Invoke-Preflight $named @('-HostName', 'codex')
+    Expect-True ($choice.ExitCode -eq 1 -and $choice.Stdout.Contains('refuse run-selection')) "run choice is needed: $($choice.Stdout) $($choice.Stderr)"
+    Expect-True ($choice.Stdout.Contains('ok run a: stopped, 2 open')) "stopped run count: $($choice.Stdout)"
+    Expect-True ($choice.Stdout.Contains('ok run b: ended, 0 open')) "ended run count: $($choice.Stdout)"
+    Expect-True (-not $choice.Stdout.Contains('ok staged')) "staged drafts stay staged: $($choice.Stdout)"
+    Expect-True ((Test-Path -LiteralPath $stop) -and (Test-Path -LiteralPath $ended)) 'preflight leaves the stopped run alone until selected'
+
+    $savedRun = $env:NIGHTSHIFT_RUN
+    try {
+        $env:NIGHTSHIFT_RUN = 'a'
+        $selected = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($selected.ExitCode -eq 0 -and $selected.Stdout.Contains('ok punch-list open=2 ticked=0')) "explicit selection is preflighted: $($selected.Stdout) $($selected.Stderr)"
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedRun }
+
+    [IO.File]::WriteAllText($firstPunch, "## Items`n- [x] Finished`n")
+    $staged = Invoke-Preflight $named @('-HostName', 'codex')
+    Expect-True ($staged.ExitCode -eq 0 -and $staged.Stdout.Contains('ok staged orders=0 drafts=1 plans=0')) "finished runs allow staged work: $($staged.Stdout) $($staged.Stderr)"
+
     # Uncommitted changes with isolation none warn with their counts; the shift still arms.
     $dirty = New-Site (Join-Path $root 'dirty-tree')
     [IO.File]::WriteAllText((Join-Path $dirty 'untracked.txt'), "new`n")

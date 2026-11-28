@@ -434,6 +434,32 @@ if ns_plan_room_open "$NS"; then
   refuse "plan-room the plan room is open${PLAN_BOUND:+, bound to conversation $PLAN_BOUND}, and a shift never arms over it"
 fi
 
+# A run choice is read-only. Return before touching any run or inspecting staged work.
+if [ "$REFUSED" -eq 0 ] && [ -z "${NIGHTSHIFT_RUN:-}" ] && ns_layout_per_run "$NS" punch-list; then
+  declare run_punch
+  RUN_FACTS=()
+  RUN_HAS_OPEN=0
+  while IFS= read -r run; do
+    [ -n "$run" ] || continue
+    if ns_layout_helper_field "$NS" "$run" parent >/dev/null; then continue; fi
+    NIGHTSHIFT_RUN="$run" ns_layout_set run_punch "$NS" punch-list
+    run_open=0
+    if [ -f "$run_punch" ] && [ ! -L "$run_punch" ]; then
+      run_open="$(ns_open_boxes "$run_punch")" || run_open=0
+    fi
+    run_state="$(NIGHTSHIFT_RUN="$run" ns_status_run_state "$NS")"
+    RUN_FACTS+=("run $run: $run_state, $run_open open")
+    [ "$run_open" -eq 0 ] || RUN_HAS_OPEN=1
+  done <<RUNS
+$(ns_layout_runs "$NS")
+RUNS
+  if [ "$RUN_HAS_OPEN" -eq 1 ]; then
+    for run_fact in "${RUN_FACTS[@]}"; do ok "$run_fact"; done
+    refuse "run-selection named runs have open work; choose a run before arming"
+    exit 1
+  fi
+fi
+
 # --------------------------------------------------------- work mode/target
 WORK_MODE=""
 if WORK_MODE="$(ns_work_mode "$WORKSPACE" 2>/dev/null)"; then

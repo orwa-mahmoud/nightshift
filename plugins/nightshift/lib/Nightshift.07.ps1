@@ -541,17 +541,22 @@ function Get-NSStatusDeadlineRemaining {
 # It writes to the console rather than the pipeline. A function that both prints and returns cannot
 # be called as an expression: `exit (Write-NSStatusReport ...)` captured every line as the value of
 # that expression and the owner saw an empty response with exit 0.
-# Get-NSStatusRunSummary <state-dir> <run> - one run at a glance: its state (ended, stopped, armed or
-# not armed), its open item and its deadline. Mirrors ns_status_run_summary.
+# Get-NSStatusRunState <state-dir> - state of the selected run.
+function Get-NSStatusRunState {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'stop')) { return 'stopped' }
+    if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'ended')) { return 'ended' }
+    if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'armed')) { return 'armed' }
+    return 'not armed'
+}
+
+# Get-NSStatusRunSummary <state-dir> <run> - the run's state, open item and deadline.
 function Get-NSStatusRunSummary {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Run)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = $Run
     try {
-        $state = 'not armed'
-        if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'ended')) { $state = 'ended' }
-        elseif (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'stop')) { $state = 'stopped' }
-        elseif (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'armed')) { $state = 'armed' }
+        $state = Get-NSStatusRunState $NightshiftDir
         $title = Get-NSStatusOpenTitle (Get-NSLayoutPath $NightshiftDir 'punch-list')
         if ([string]::IsNullOrEmpty($title)) { $title = 'none' }
         $deadline = Get-NSStatusDeadlineRemaining $NightshiftDir

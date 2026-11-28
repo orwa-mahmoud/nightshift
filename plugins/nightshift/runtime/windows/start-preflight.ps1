@@ -452,6 +452,30 @@ if (Test-NSPlanRoomOpen $ns) {
     Write-Refuse ('plan-room the plan room is open' + $planDetail + ', and a shift never arms over it')
 }
 
+# A run choice is read-only. Return before touching any run or inspecting staged work.
+if (-not $script:Refused -and [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN) -and (Test-NSLayoutPerRun $ns 'punch-list')) {
+    $runFacts = New-Object 'System.Collections.Generic.List[string]'
+    $runHasOpen = $false
+    $savedRun = $env:NIGHTSHIFT_RUN
+    try {
+        foreach ($run in (Get-NSLayoutRuns $ns)) {
+            if (Get-NSLayoutHelperField $ns $run 'parent') { continue }
+            $env:NIGHTSHIFT_RUN = $run
+            $runPunch = Get-NSLayoutPath $ns 'punch-list'
+            $runOpen = if (Test-NSPathEntry $runPunch) { (Get-NSBoxCounts $runPunch).Open } else { 0 }
+            $runState = Get-NSStatusRunState $ns
+            $runFacts.Add("run ${run}: $runState, $runOpen open")
+            if ($runOpen -gt 0) { $runHasOpen = $true }
+        }
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedRun }
+    if ($runHasOpen) {
+        foreach ($runFact in $runFacts) { Write-Ok $runFact }
+        Write-Refuse 'run-selection named runs have open work; choose a run before arming'
+        exit 1
+    }
+}
+
 # ------------------------------------------------------ work mode/target
 $workMode = ''
 try {

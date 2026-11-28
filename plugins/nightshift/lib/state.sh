@@ -1649,13 +1649,15 @@ EOF
   fi
   # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
   # reader never sees half of it.
-  {
+  if ! {
     ns_receipts_index_head "$date_s" "$dir" "$spans"
     cat "$rows"
     ns_receipts_index_totals \
       "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
       "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
-  } >"$index.$$" 2>/dev/null && mv -f "$index.$$" "$index" 2>/dev/null || rm -f "$index.$$"
+  } >"$index.$$" 2>/dev/null || ! mv -f "$index.$$" "$index" 2>/dev/null; then
+    rm -f "$index.$$"
+  fi
   rm -f "$items" "$rows" "$spans"
 }
 
@@ -3378,19 +3380,24 @@ ns_status_transitions() {
   awk -v max="${2:-3}" -f "$NS_STATE_LIB/state-status-transitions.awk" "$1" 2>/dev/null
 }
 
-# ns_status_run_summary <ns> <run> — one run at a glance: its state (ended, stopped, armed or not
-# armed), its open item and its deadline.
-ns_status_run_summary() {
-  local run="$2" state ended stop armed punch title deadline
-  NIGHTSHIFT_RUN="$run" ns_layout_set ended "$1" ended
-  NIGHTSHIFT_RUN="$run" ns_layout_set stop "$1" stop
-  NIGHTSHIFT_RUN="$run" ns_layout_set armed "$1" armed
-  NIGHTSHIFT_RUN="$run" ns_layout_set punch "$1" punch-list
-  if [ -f "$ended" ] && [ ! -L "$ended" ]; then state=ended
-  elif [ -f "$stop" ] && [ ! -L "$stop" ]; then state=stopped
-  elif [ -f "$armed" ]; then state=armed
-  else state="not armed"
+# ns_status_run_state <ns> — state of the selected run.
+ns_status_run_state() {
+  local ended stop armed
+  ns_layout_set ended "$1" ended
+  ns_layout_set stop "$1" stop
+  ns_layout_set armed "$1" armed
+  if [ -f "$stop" ] && [ ! -L "$stop" ]; then printf 'stopped'
+  elif [ -f "$ended" ] && [ ! -L "$ended" ]; then printf 'ended'
+  elif [ -f "$armed" ]; then printf 'armed'
+  else printf 'not armed'
   fi
+}
+
+# ns_status_run_summary <ns> <run> — the run's state, open item and deadline.
+ns_status_run_summary() {
+  local run="$2" state punch title deadline
+  state="$(NIGHTSHIFT_RUN="$run" ns_status_run_state "$1")"
+  NIGHTSHIFT_RUN="$run" ns_layout_set punch "$1" punch-list
   title="$(ns_status_open_title "$punch")"
   deadline="$(NIGHTSHIFT_RUN="$run" ns_status_deadline_remaining "$1")"
   printf '%s, open item %s, deadline %s' "$state" "${title:-none}" "${deadline:-none (finite list)}"
