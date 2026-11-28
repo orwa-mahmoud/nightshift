@@ -154,9 +154,33 @@ function Get-RunValue {
     try { return (& $Block) } finally { $env:NIGHTSHIFT_RUN = $saved }
 }
 
+function New-TestWorker {
+    param([string]$Directory, [string]$Name, [switch]$RecordExit)
+    $path = Join-Path $Directory $Name
+    if (Test-NSWindows) {
+        $script = if ($RecordExit) { "@echo worked a bit`r`n@exit /b 3`r`n" }
+        else { "@powershell.exe -NoProfile -NonInteractive -Command Start-Sleep -Seconds 30`r`n" }
+        [IO.File]::WriteAllText("$path.cmd", $script, $utf8)
+    }
+    else {
+        $script = if ($RecordExit) { "#!/bin/sh`necho worked a bit`nexit 3`n" }
+        else { "#!/bin/sh`nexec sleep 30`n" }
+        [IO.File]::WriteAllText($path, $script, $utf8)
+        & chmod +x $path
+    }
+}
+
 $root = Join-Path ([IO.Path]::GetTempPath()) ('ns-shift-worktree-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root -Force
+$stubDir = Join-Path $root 'stub-bin'
+$null = New-Item -ItemType Directory -Path $stubDir
+$blockingWorker = 'nightshift-test-worker'
+$exitingWorker = 'nightshift-test-exit'
+$savedPath = $env:PATH
+$env:PATH = $stubDir + [IO.Path]::PathSeparator + $savedPath
 try {
+    New-TestWorker $stubDir $blockingWorker
+    New-TestWorker $stubDir $exitingWorker -RecordExit
     # isolation none leaves the shift in the work target.
     $plain = New-Site (Join-Path $root 'plain')
     $run = Invoke-Worktree $plain
@@ -385,7 +409,7 @@ try {
     $hns = Join-Path $hp '.nightshift'
     [IO.File]::WriteAllText((Join-Path $hns 'runs/export-csv/run/deadline'), ([string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 3600)) + "`n", $utf8)
     $parentPolicy = [IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json'))
-    $env:NIGHTSHIFT_WATCH_AGENT = (Get-Process -Id $PID).Path + ' -NoProfile -Command Start-Sleep 30'
+    $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
     try { $started = Invoke-StartHelper $hp 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
     $h = 'export-csv-helper-ab12'
     Expect-True ($started.Text.Contains("ok helper $h")) "helper start: $($started.Text)"
@@ -436,16 +460,13 @@ try {
     }
     Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $one) "once the helper's worker is gone, the item is the coordinator's"
     # A background worker's command appends its output to the run's log and its exit code and end
-    # time to the run's worker-result record; the launch itself needs powershell.exe, so the script
-    # it runs is run here directly.
+    # time to the run's worker-result record. Use the launcher argument line with the test shell.
     $wOut = Join-Path $root 'worker-output.log'
     $wResult = Join-Path $root 'worker-result'
     [IO.File]::WriteAllText($wResult, "host=claude`n", $utf8)
-    $fakeArgs = New-Object Collections.Generic.List[string]
-    foreach ($a in @('-NoProfile', '-NonInteractive', '-Command', 'Write-Output "worked a bit"; exit 3')) { $fakeArgs.Add($a) }
-    $script = Get-NSAgentInvocation (Get-Process -Id $PID).Path $fakeArgs -OutputPath $wOut -ResultPath $wResult
-    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command $script
-    Expect-True ($LASTEXITCODE -eq 3) "the worker's exit code passes through: $LASTEXITCODE"
+    $workerLine = Get-NSAgentArgumentLine $exitingWorker (New-Object Collections.Generic.List[string]) -OutputPath $wOut -ResultPath $wResult
+    $exited = Start-Process -FilePath $hostExe -ArgumentList $workerLine -NoNewWindow -Wait -PassThru
+    Expect-True ($exited.ExitCode -eq 3) "the worker's exit code passes through: $($exited.ExitCode)"
     Expect-True ([IO.File]::ReadAllText($wOut).Contains('worked a bit')) "the worker's output is in its log"
     $wLines = [IO.File]::ReadAllLines($wResult)
     Expect-True ($wLines -ccontains 'host=claude' -and $wLines -ccontains 'exit=3' -and @($wLines | Where-Object { $_.StartsWith('ended=') }).Count -eq 1) "the worker's exit is recorded: $($wLines -join ' | ')"
@@ -463,15 +484,8 @@ try {
     # the launch (powershell.exe, on Windows) runs that host's CLI.
     $hh = New-HelperParent (Join-Path $root 'helper host')
     $hhns = Join-Path $hh '.nightshift'
-    $stubDir = Join-Path $root 'stub-bin'
-    $null = New-Item -ItemType Directory -Path $stubDir -Force
-    $stub = Join-Path $stubDir 'codex'
-    [IO.File]::WriteAllText($stub, "#!/usr/bin/env bash`nsleep 30`n", $utf8)
-    if ([IO.Path]::DirectorySeparatorChar -eq [char]47) { & chmod +x $stub }
-    else { [IO.File]::WriteAllText((Join-Path $stubDir 'codex.cmd'), "@ping -n 30 127.0.0.1 >nul`r`n", $utf8) }
-    $savedPath = $env:PATH
-    $env:PATH = $stubDir + [IO.Path]::PathSeparator + $env:PATH
-    try { $hostStarted = Invoke-StartHelper $hh 'ab12' 'codex' } finally { $env:PATH = $savedPath }
+    New-TestWorker $stubDir 'codex'
+    $hostStarted = Invoke-StartHelper $hh 'ab12' 'codex'
     $hhelper = 'export-csv-helper-ab12'
     Expect-True ((Get-NSWorkerResultField $hhns $hhelper 'host') -ceq 'codex') "a codex helper's record names codex: $($hostStarted.Text)"
     if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
@@ -492,7 +506,7 @@ try {
     # A reviewer starts on the parent's commit in a worktree of its own, with role=review in its record.
     $rv = New-HelperParent (Join-Path $root 'helper review')
     $rvns = Join-Path $rv '.nightshift'
-    $env:NIGHTSHIFT_WATCH_AGENT = (Get-Process -Id $PID).Path + ' -NoProfile -Command Start-Sleep 30'
+    $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
     try { $reviewStarted = Invoke-StartHelper $rv 'ab12' -Review } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
     $reviewer = 'export-csv-review-ab12'
     Expect-True ($reviewStarted.Text.Contains("ok helper $reviewer")) "reviewer start: $($reviewStarted.Text)"
@@ -520,7 +534,7 @@ try {
         $policy = [IO.File]::ReadAllText($policyFile) | ConvertFrom-Json
         $policy.shift.prepare = "Set-Content -LiteralPath '$parentStop' -Value 'stopped by owner'"
         [IO.File]::WriteAllText($policyFile, ($policy | ConvertTo-Json -Depth 10), $utf8)
-        $env:NIGHTSHIFT_WATCH_AGENT = (Get-Process -Id $PID).Path + ' -NoProfile -Command Start-Sleep 30'
+        $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
         try { $raced = Invoke-StartHelper $hr 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
         Expect-True ($raced.ExitCode -eq 1 -and $raced.Text.Contains('was starting, so it was stopped')) "raced helper: $($raced.Text)"
         Expect-True (Test-Path -LiteralPath (Join-Path $hrNs 'runs/export-csv-helper-ab12/STOP')) 'the raced helper has its own stop-work order'
@@ -530,6 +544,7 @@ try {
     }
 }
 finally {
+    $env:PATH = $savedPath
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 
