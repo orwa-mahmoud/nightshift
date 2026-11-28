@@ -612,6 +612,39 @@ STUB
   stop_run_processes "$w" "$h"
 }
 
+@test "a reviewer starts read-only on the parent's commit and makes no commit" {
+  w="$(helper_parent "helper review")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12 --review
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  r=export-csv-review-ab12
+  printf '%s\n' "$output" | grep -qx "ok helper $r"
+  rd="$w/.nightshift/runs/$r"
+  [ "$(sed -n 's/^parent=//p' "$rd/run/helper")" = export-csv ]
+  [ "$(sed -n 's/^item=//p' "$rd/run/helper")" = ab12 ]
+  [ "$(sed -n 's/^role=//p' "$rd/run/helper")" = review ]
+  pwt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  rwt="$(NIGHTSHIFT_RUN=$r lib ns_work_target "$w")"
+  [ "$rwt" != "$pwt" ]
+  base="$(git -C "$pwt" rev-parse HEAD)"
+  [ "$(git -C "$rwt" rev-parse HEAD)" = "$base" ]
+  [ "$(git -C "$rwt" symbolic-ref --short HEAD)" = "$(git -C "$pwt" symbolic-ref --short HEAD)-review-ab12" ]
+  # Its findings go to the parent's snag log.
+  [ "$(NIGHTSHIFT_RUN=$r lib ns_layout_path "$w/.nightshift" snag-log)" = "$(NIGHTSHIFT_RUN=export-csv lib ns_layout_path "$w/.nightshift" snag-log)" ]
+  sleep 1
+  stop_run_processes "$w" "$r"
+  IFS='|' read -r where run_name _ <"$FAKE_AGENT_CALLS"
+  [ "$where" = "$rwt" ] && [ "$run_name" = "$r" ]
+  [ "$(git -C "$rwt" rev-parse HEAD)" = "$base" ]
+  [ -z "$(git -C "$rwt" status --porcelain)" ]
+  # A writing helper on the same item still starts beside it.
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  stop_run_processes "$w" export-csv-helper-ab12
+}
+
 @test "a stopped helper's worker records the signal that ended it" {
   w="$(helper_parent "helper signalled")"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"

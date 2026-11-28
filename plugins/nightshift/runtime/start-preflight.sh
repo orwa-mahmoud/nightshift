@@ -310,8 +310,14 @@ if [ "$PHASE" = worktree ]; then
       repair "start the helper from a run that works in its own worktree"
       exit 1
     fi
-    BRANCH="$PARENT_BRANCH-helper-$HELPER_ITEM"
-    WT="$WT-$HELPER_ITEM"
+    # A reviewer of the item reads a snapshot of its own, beside any helper that worked it.
+    if [ "$(ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" role 2>/dev/null)" = review ]; then
+      BRANCH="$PARENT_BRANCH-review-$HELPER_ITEM"
+      WT="$WT-review-$HELPER_ITEM"
+    else
+      BRANCH="$PARENT_BRANCH-helper-$HELPER_ITEM"
+      WT="$WT-$HELPER_ITEM"
+    fi
     if git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH" || [ -e "$WT" ]; then
       refuse "worktree $BRANCH or $WT already exists"
       repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"

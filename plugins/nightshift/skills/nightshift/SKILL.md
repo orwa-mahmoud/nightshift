@@ -202,6 +202,14 @@ that failed or left no commit keeps its worktree and branch where they are, and 
 them; work the item yourself or leave it open. A stop-work order or quitting time on your shift
 reaches every helper too.
 
+**Review.** When the contract asks for a review of each finished item, commit the item, then start a
+reviewer on it with `ns start-helper --item <id> --host <host> --review`, on the host or model the
+line names (the same host gives the same model a separate session). A reviewer gets a worktree at
+your current commit and reads the item, its diff, its receipt and any evidence; it changes nothing
+and appends what it finds to the snag log. You need no review line to work alone, and you may keep
+working the next item while it runs. When it ends, fix what you agree with, write in the item's
+receipt what you set aside and why, then tick. Its findings inform the tick; they never hold it.
+
 **When you are the helper** (the prompt names you as one): read your item with `ns punch-list item
 <id>`. The contract, the gates and the deadline are your parent's, and so are its records: the
 item's receipt goes in the shift's receipts folder, and your snags, parked decisions and log lines

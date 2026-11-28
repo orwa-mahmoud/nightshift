@@ -302,8 +302,15 @@ if ($Phase -eq 'worktree') {
             Write-Repair 'start the helper from a run that works in its own worktree'
             exit 1
         }
-        $branch = "$parentBranch-helper-$helperItem"
-        $worktree = "$worktree-$helperItem"
+        # A reviewer of the item reads a snapshot of its own, beside any helper that worked it.
+        if ((Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'role') -ceq 'review') {
+            $branch = "$parentBranch-review-$helperItem"
+            $worktree = "$worktree-review-$helperItem"
+        }
+        else {
+            $branch = "$parentBranch-helper-$helperItem"
+            $worktree = "$worktree-$helperItem"
+        }
         $branchExists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")).ExitCode -eq 0
         if ($branchExists -or (Test-Path -LiteralPath $worktree)) {
             Write-Refuse "worktree $branch or $worktree already exists"

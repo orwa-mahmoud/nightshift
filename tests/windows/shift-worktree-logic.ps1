@@ -116,11 +116,13 @@ function Invoke-StartRun {
 # Invoke-StartHelper <workspace> <item> - start-helper.ps1's verdicts and exit code, from the run
 # export-csv.
 function Invoke-StartHelper {
-    param([string]$Path, [string]$Item, [string]$HostName = 'claude')
+    param([string]$Path, [string]$Item, [string]$HostName = 'claude', [switch]$Review)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = 'export-csv'
     try {
-        $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName 2>&1 | ForEach-Object { [string]$_ })
+        $extra = @()
+        if ($Review) { $extra = @('-Review') }
+        $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName @extra 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
     finally { $env:NIGHTSHIFT_RUN = $saved }
@@ -474,6 +476,20 @@ try {
         Expect-True ($hostStarted.ExitCode -eq 0) "codex helper launch: $($hostStarted.Text)"
         $null = Stop-NSHelper $hhns $hhelper 'test over'
     }
+
+    # A reviewer starts on the parent's commit in a worktree of its own, with role=review in its record.
+    $rv = New-HelperParent (Join-Path $root 'helper review')
+    $rvns = Join-Path $rv '.nightshift'
+    $env:NIGHTSHIFT_WATCH_AGENT = (Get-Process -Id $PID).Path + ' -NoProfile -Command Start-Sleep 30'
+    try { $reviewStarted = Invoke-StartHelper $rv 'ab12' -Review } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    $reviewer = 'export-csv-review-ab12'
+    Expect-True ($reviewStarted.Text.Contains("ok helper $reviewer")) "reviewer start: $($reviewStarted.Text)"
+    Expect-True ((Get-NSLayoutHelperField $rvns $reviewer 'role') -ceq 'review' -and (Get-NSLayoutHelperField $rvns $reviewer 'item') -ceq 'ab12') 'the reviewer record names its role and item'
+    $rvParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $rv }
+    $rvTree = Get-RunValue $reviewer { Resolve-NSWorkTarget $rv }
+    Expect-True ($rvTree -cne $rvParent -and (& git -C $rvTree rev-parse HEAD) -ceq (& git -C $rvParent rev-parse HEAD)) "the reviewer reads the parent's commit in its own worktree"
+    Expect-True ((& git -C $rvTree symbolic-ref --short HEAD) -ceq ((& git -C $rvParent symbolic-ref --short HEAD) + '-review-ab12')) 'the reviewer branch is named for its role and item'
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) { $null = Stop-NSHelper $rvns $reviewer 'test over' }
 
     # A parent with a stop-work order starts no helper.
     $hs = New-HelperParent (Join-Path $root 'helper refused')

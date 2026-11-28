@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # start-helper.sh — hand one item of a running shift to a helper worker.
 #
-#   start-helper.sh --project DIR --item ID --host claude|codex|cursor [--run PARENT]
+#   start-helper.sh --project DIR --item ID --host claude|codex|cursor [--run PARENT] [--review]
 #
 # The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
 # out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
@@ -10,6 +10,10 @@
 # parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
 # output log. It works in a worktree of its own, on a branch made
 # from the commit the parent's worktree stands on now, and a headless worker of the host works it.
+#
+# With --review the run is the item's reviewer instead, runs/<parent>-review-<id>/, with role=review in
+# its record: it reads the item, its diff, its receipt and its evidence in a worktree of its own, changes
+# nothing, and appends what it finds to the parent's snag log.
 #
 # The record is written before the host starts, so a stop-work order written while the helper is
 # being launched still finds it: Stop on the parent stops every helper its record names, and this
@@ -30,6 +34,7 @@ PROJECT="${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-${CURSOR_PROJECT_DIR:-$PWD}}
 ITEM=""
 HOST_NAME=""
 PARENT_ARG=""
+ROLE=helper
 while [ $# -gt 0 ]; do
   case "$1" in
     --project | --item | --host | --run)
@@ -42,6 +47,7 @@ while [ $# -gt 0 ]; do
       esac
       shift 2
       ;;
+    --review) ROLE=review; shift ;;
     -h | --help)
       awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
       exit 2
@@ -80,17 +86,17 @@ ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$IT
   refuse "item no open item with id $ITEM in $(ns_layout_name "$NS" punch-list)" "pass the id of an open item, from its <!-- id: --> comment"
 
 # ---------------------------------------------------------------- the helper's run
-HELPER="$PARENT-helper-$ITEM"
+HELPER="$PARENT-$ROLE-$ITEM"
 ns_run_name_ok "$HELPER" || refuse "helper $HELPER is not a run folder name"
 DIR="$NS/runs/$HELPER"
 { [ ! -e "$DIR" ] && [ ! -L "$DIR" ]; } ||
-  refuse "helper $HELPER already exists" "a helper already worked item $ITEM: merge its branch or file its run, then hand the item out again"
+  refuse "helper $HELPER already exists" "a $ROLE already ran on item $ITEM: merge or remove its branch and worktree and remove its run folder, then start it again"
 mkdir -p "$DIR" || refuse "helper could not make $DIR" "check that .nightshift/ is writable, then run this again"
 export NIGHTSHIFT_RUN="$HELPER"
 RECORD="$(ns_layout_path "$NS" helper)"
 # undo — take back the run folder, before the helper has done anything in it.
 undo() { rm -rf "$DIR"; }
-if ! mkdir -p "${RECORD%/*}" || ! printf 'parent=%s\nitem=%s\n' "$PARENT" "$ITEM" >"$RECORD.$$" || ! mv -f "$RECORD.$$" "$RECORD"; then
+if ! mkdir -p "${RECORD%/*}" || ! { printf 'parent=%s\nitem=%s\n' "$PARENT" "$ITEM"; [ "$ROLE" = helper ] || printf 'role=%s\n' "$ROLE"; } >"$RECORD.$$" || ! mv -f "$RECORD.$$" "$RECORD"; then
   rm -f "$RECORD.$$"
   undo
   refuse "helper could not write its record $(ns_layout_name "$NS" helper)" "check that .nightshift/ is writable, then run this again"
@@ -128,6 +134,8 @@ PROGRAM="$(ns_background_worker_program "$WORKSPACE" "$HOST_NAME" "$SCOPE")" ||
 command -v "$PROGRAM" >/dev/null 2>&1 ||
   refuse "worker $PROGRAM is not installed or not on PATH" "install and sign in to the $HOST_NAME CLI, or work the item in the shift itself"
 PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. Work only item $ITEM of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
+[ "$ROLE" = helper ] ||
+  PROMPT="Nightshift reviewer: you are run $HELPER, the reviewer of item $ITEM of the shift $PARENT, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $ITEM, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
 OUT="$(ns_layout_path "$NS" worker-output)"

@@ -50,7 +50,9 @@
      to a helper worker, each in a worktree of its own, replace this comment with a line such as:
      - Use at most one helper.
      A helper runs on the shift's own host unless a line names others, for example:
-     - Helpers may use Codex or Cursor. -->
+     - Helpers may use Codex or Cursor.
+     A finished item can get a review by a separate worker before it is ticked, for example:
+     - Review each finished item with Codex, after its evidence, before ticking it. -->
 
 ## Site discipline
 

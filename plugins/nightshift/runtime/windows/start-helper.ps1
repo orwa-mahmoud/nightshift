@@ -3,7 +3,7 @@
   Hand one item of a running shift to a helper worker. Mirrors runtime/start-helper.sh.
 
 .DESCRIPTION
-    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT]
+    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review]
 
   The run NIGHTSHIFT_RUN (or -Run) names is the parent: the shift whose coordinator hands the item
   out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
@@ -13,6 +13,10 @@
   output log. It works in a worktree of its own, on a branch made
   from the commit the parent's worktree stands on now, and a hidden headless worker of the host works
   it.
+
+  With -Review the run is the item's reviewer instead, runs/<parent>-review-<id>/, with role=review in
+  its record: it reads the item, its diff, its receipt and its evidence in a worktree of its own,
+  changes nothing, and appends what it finds to the parent's snag log.
 
   The record is written before the host starts, so a stop-work order written while the helper is
   being launched still finds it: Stop on the parent stops every helper its record names, and this
@@ -27,7 +31,8 @@ param(
     [string]$Project = [Environment]::CurrentDirectory,
     [string]$Item = '',
     [string]$HostName = '',
-    [string]$Run = ''
+    [string]$Run = '',
+    [switch]$Review
 )
 
 Set-StrictMode -Version 2.0
@@ -79,11 +84,12 @@ if ($openIds -cnotcontains $Item) {
 }
 
 # ---------------------------------------------------------------- the helper's run
-$helper = "$parent-helper-$Item"
+$role = $(if ($Review) { 'review' } else { 'helper' })
+$helper = "$parent-$role-$Item"
 if (-not (Test-NSRunName $helper)) { Stop-Refused "helper $helper is not a run folder name" }
 $dir = [IO.Path]::Combine($ns, 'runs', $helper)
 if (Test-Path -LiteralPath $dir) {
-    Stop-Refused "helper $helper already exists" "a helper already worked item ${Item}: merge its branch or file its run, then hand the item out again"
+    Stop-Refused "helper $helper already exists" "a $role already ran on item ${Item}: merge or remove its branch and worktree and remove its run folder, then start it again"
 }
 $env:NIGHTSHIFT_RUN = $helper
 $record = Get-NSLayoutPath $ns 'helper'
@@ -91,7 +97,9 @@ $record = Get-NSLayoutPath $ns 'helper'
 function Undo-NSHelperRun { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
 try {
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $record) -Force
-    $null = Write-NSAtomicLines -Path $record -Lines @("parent=$parent", "item=$Item")
+    $lines = @("parent=$parent", "item=$Item")
+    if ($Review) { $lines += 'role=review' }
+    $null = Write-NSAtomicLines -Path $record -Lines $lines
 }
 catch {
     Undo-NSHelperRun
@@ -123,6 +131,9 @@ if ($workTarget -ceq $parentTarget) {
 
 # ---------------------------------------------------------------- the helper's worker
 $prompt = "Nightshift helper: you are run $helper, a helper of the shift $parent. Work only item $Item of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $Item, commit on this branch, write the item's receipt, never tick it, then stop."
+if ($Review) {
+    $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
+}
 $scope = Get-NSRecoveryEffectiveScope $workspace $HostName
 $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt
 if ($worker.Error.Length -gt 0) { Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself' }
