@@ -1,5 +1,7 @@
 load helpers
 
+setup_file() { seed_project_fixture standard; }
+
 # A valid tonight's snapshot, standing in for what composition or Start would have written.
 write_policy_with_deadline() { # <project> <deadlineEpoch-or-null>
   printf '{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-09-02T02:30:00Z","source":"composition","deadlineEpoch":%s,"verificationLevel":"final","toolingPolicy":"existing-tools"}\n' \
@@ -127,10 +129,19 @@ EOF
   p="$(new_project)"
   punch_done "$p"
   wm="$BATS_TEST_TMPDIR/watchman.sh"
-  printf '#!/bin/sh\nsleep 300\n' >"$wm"
+  ready="$BATS_TEST_TMPDIR/watchman-ready"
+  block="$BATS_TEST_TMPDIR/watchman-block"
+  mkfifo "$block"
+  cat >"$wm" <<'SH'
+#!/bin/sh
+exec 9<>"$1"
+: >"$2"
+IFS= read -r line <&9
+SH
   chmod +x "$wm"
-  "$wm" &
+  "$wm" "$block" "$ready" >/dev/null 2>&1 &
   wpid=$!
+  wait_writer "$ready" || { kill "$wpid" 2>/dev/null; return 1; }
   printf '%s\nscript:%s\n' "$wpid" "$wm" >"$p/.nightshift/.watchman"
   run gate "$p"
   is_release

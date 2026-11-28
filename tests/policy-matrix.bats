@@ -6,6 +6,8 @@
 
 load helpers
 
+setup_file() { seed_project_fixture standard; }
+
 ROOT="$BATS_TEST_DIRNAME/.."
 SP="$ROOT/plugins/nightshift/runtime/shift-policy.sh"
 PRE="$ROOT/plugins/nightshift/runtime/preflight-needs.sh"

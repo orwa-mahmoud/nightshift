@@ -1,5 +1,10 @@
 load helpers
 
+setup_file() {
+  seed_project_fixture standard
+  seed_project_fixture guarded
+}
+
 PRE="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/preflight-needs.sh"
 LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
 

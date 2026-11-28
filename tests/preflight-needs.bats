@@ -3,6 +3,8 @@
 
 load helpers
 
+setup_file() { seed_project_fixture guarded; }
+
 ROOT="$BATS_TEST_DIRNAME/.."
 PRE="$ROOT/plugins/nightshift/runtime/preflight-needs.sh"
 PARK="$ROOT/plugins/nightshift/runtime/park-needs.sh"

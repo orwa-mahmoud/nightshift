@@ -1,5 +1,7 @@
 load helpers
 
+setup_file() { seed_project_fixture standard; }
+
 LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
 STATE="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/state.sh"
 DOCTOR="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/doctor.sh"
@@ -102,8 +104,9 @@ new_artifact() {
   a="$(new_artifact latest-mtime)"
   mkdir -p "$a/.nightshift/receipts"
   printf 'stale name\n' >"$a/.nightshift/receipts/20261231T235959Z-new.md"
-  sleep 1
   printf 'written later\n' >"$a/.nightshift/receipts/20260101T000000Z-old.md"
+  touch -t 202601010000 "$a/.nightshift/receipts/20261231T235959Z-new.md"
+  touch -t 202601020000 "$a/.nightshift/receipts/20260101T000000Z-old.md"
   latest="$(bash -c '. "$1"; ns_latest_receipt "$2"' _ "$LIB" "$a")"
   [ "$(basename "$latest")" = '20260101T000000Z-old.md' ]
 }
