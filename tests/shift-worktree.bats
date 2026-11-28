@@ -556,12 +556,26 @@ STUB
   w="$(helper_parent "helper ended")"
   bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
-  printf '#!/usr/bin/env bash\nprintf "worked a bit\\n"\nprintf "usage limit reached\\n" >&2\nexit 3\n' >"$bin/failing-agent"
+  cat >"$bin/failing-agent" <<'SH'
+#!/usr/bin/env bash
+printf 'worked a bit\n'
+for ((attempt = 0; attempt < 400; attempt++)); do
+  if [ -f "$FAKE_AGENT_RELEASE" ]; then
+    printf 'usage limit reached\n' >&2
+    exit 3
+  fi
+  sleep 0.05
+done
+printf 'the test never released the helper\n' >&2
+exit 1
+SH
   chmod +x "$bin/failing-agent"
+  FAKE_AGENT_RELEASE="$BATS_TEST_TMPDIR/release-agent"
   NIGHTSHIFT_WATCH_AGENT="$bin/failing-agent"
   NIGHTSHIFT_WORKER_SETTLE_SECONDS=0
-  export NIGHTSHIFT_WATCH_AGENT NIGHTSHIFT_WORKER_SETTLE_SECONDS
+  export FAKE_AGENT_RELEASE NIGHTSHIFT_WATCH_AGENT NIGHTSHIFT_WORKER_SETTLE_SECONDS
   run start_helper "$w" --item ab12
+  : >"$FAKE_AGENT_RELEASE"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
   hd="$w/.nightshift/runs/$h/run"

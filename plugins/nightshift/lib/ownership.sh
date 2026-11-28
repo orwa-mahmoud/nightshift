@@ -892,20 +892,6 @@ ns_worker_progress_mark() {
   printf '%s:%s' "${ticked:-0}" "$(ns_progress_token "$2")"
 }
 
-# What a background worker runs inside: the worker's command, in the foreground, then three lines
-# appended to the record file its first argument names: `exit=` its status, `signal=` the signal
-# that ended it when one did, and `ended=` the time. A stop that reaches the whole process group
-# ends the command first, and the record is still written after it.
-IFS= read -r -d '' _NS_WORKER_RECORDED <<'WORKER' || :
-result="$1"; shift
-trap : TERM INT HUP
-"$@"; rc=$?
-{ printf 'exit=%s\n' "$rc"
-  [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
-  printf 'ended=%s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"; } >>"$result" 2>/dev/null
-exit "$rc"
-WORKER
-
 # ns_new_uuid — a random UUID in lower case, or nothing when the system cannot make one.
 ns_new_uuid() {
   local u=""
@@ -932,7 +918,7 @@ ns_new_uuid() {
 # 3 when the lease cannot be taken, 1 when the worker does not start.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
-  local agent minted lease generation nonce pid start mark result session=""
+  local agent minted lease generation nonce pid start mark result worker_script session=""
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
@@ -975,9 +961,21 @@ ns_start_background_worker() {
     printf 'output=%s\n' "$out"
     printf 'started=%s\n' "$(ns_local_now second)"
   } >"$result" || return 1
+  # Keep the wrapper local to launches. It records the foreground command's result even when
+  # a stop signal reaches the whole process group.
+  worker_script="$(cat <<'WORKER'
+result="$1"; shift
+trap : TERM INT HUP
+"$@"; rc=$?
+{ printf 'exit=%s\n' "$rc"
+  [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
+  printf 'ended=%s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"; } >>"$result" 2>/dev/null
+exit "$rc"
+WORKER
+)" || return 1
   pid="$(
     cd "$work" || exit 1
-    ns_detach "$out" bash -c "$_NS_WORKER_RECORDED" ns-worker "$result" env "${env_name}=${project}" \
+    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" env "${env_name}=${project}" \
       NIGHTSHIFT_RUN="${NIGHTSHIFT_RUN-}" \
       NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$generation" \
