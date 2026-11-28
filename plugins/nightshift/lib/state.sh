@@ -138,6 +138,15 @@ ns_item_evidence_asked() {
   ns_items_section "$1" 2>/dev/null | awk -v want="$2" -f "$NS_STATE_ITEM_AWK" -f "$NS_STATE_LIB/state-item-evidence-asked.awk"
 }
 
+# ns_item_order_notice <punch-list> <label> — the reminder an item gets at its start when its text
+# says it comes after other items: that line, quoted, and which of those items are still open. A
+# reminder only; nothing is held. Nothing for an item with no such line.
+ns_item_order_notice() {
+  local open
+  open="$(ns_item_rows "$1" open | cut -f1 | sed -n 's/^\([0-9][0-9]*\)\..*/\1/p' | tr '\n' ' ')"
+  ns_punch_item "$1" "$2" | awk -v open="$open" -f "$NS_STATE_LIB/state-item-order.awk"
+}
+
 # ns_item_id_for <punch-list> <label> — the id of the first item with that label, or nothing.
 ns_item_id_for() {
   ns_items_section "$1" 2>/dev/null | awk -v want="$2" -f "$NS_STATE_ITEM_AWK" -f "$NS_STATE_LIB/state-item-id-for.awk"

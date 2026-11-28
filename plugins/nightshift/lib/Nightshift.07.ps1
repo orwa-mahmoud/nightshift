@@ -2352,6 +2352,44 @@ function Get-NSPulseReceiptsSections {
     return ($clause + '; short evidence inline, large files in ' + $folder + ' linked relatively, and evidence that could not be produced written as `unavailable ' + $dash + ' <reason>`.')
 }
 
+# Get-NSItemOrderNotice <punch-list> <label> - the reminder an item gets at its start when its text
+# says it comes after other items: that line, quoted, and which of those items are still open. A
+# reminder only; nothing is held. Empty for an item with no such line. Mirrors ns_item_order_notice.
+function Get-NSItemOrderNotice {
+    param([Parameter(Mandatory = $true)][string]$PunchList, [AllowEmptyString()][string]$Label)
+    $quote = ''
+    $phrase = ''
+    foreach ($line in (Get-NSPunchItem $PunchList $Label)) {
+        $m = [regex]::Match($line.ToLowerInvariant(), 'after items? [0-9]+(( to | and |, )[0-9]+)*')
+        if ($m.Success) {
+            $phrase = $m.Value
+            $quote = ($line -creplace '^[ \t]*(- )?', '').TrimEnd()
+            break
+        }
+    }
+    if ($phrase.Length -eq 0) { return '' }
+    $nums = New-Object Collections.Generic.List[int]
+    $range = $false
+    $prev = -1
+    foreach ($word in @($phrase -split '[ ,]+' | Where-Object { $_.Length -gt 0 })) {
+        if ($word -cmatch '^[0-9]+$') {
+            $n = [int]$word
+            if ($range -and $prev -ge 0) { for ($x = $prev + 1; $x -le $n; $x++) { $nums.Add($x) }; $range = $false }
+            else { $nums.Add($n) }
+            $prev = $n
+        }
+        elseif ($word -ceq 'to') { $range = $true }
+    }
+    $open = @(Get-NSItemRows $PunchList 'open' | ForEach-Object { if ($_.Label -cmatch '^([0-9]+)\.') { [int]$Matches[1] } })
+    $still = @($nums | Where-Object { $open -contains $_ })
+    if ($quote.Length -gt 200) { $quote = $quote.Substring(0, 197) + '...' }
+    $state = ''
+    if ($still.Count -eq 0) { $state = $(if ($nums.Count -eq 1) { 'it is ticked' } else { 'all of them are ticked' }) }
+    elseif ($still.Count -eq 1) { $state = "item $($still[0]) is still open" }
+    else { $state = 'items ' + (($still | Select-Object -First ($still.Count - 1)) -join ', ') + ' and ' + $still[-1] + ' are still open' }
+    return ('order: this item says "' + $quote + '" ' + [string][char]0x2014 + ' ' + $state + '.')
+}
+
 # Get-NSPulseReceiptsStartLine <workspace> <label> - with the architecture diagram on, the notice also
 # carries the step the item owes it.
 function Get-NSPulseReceiptsStartLine {
@@ -2365,6 +2403,8 @@ function Get-NSPulseReceiptsStartLine {
     if ((Test-NSContractAllowsHelpers (Get-NSLayoutPath $pulseNs 'punch-list')) -and (Get-NSHelperParent $pulseNs).Length -eq 0) {
         $sections = $sections.TrimEnd('.') + '; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.'
     }
+    $order = Get-NSItemOrderNotice (Get-NSLayoutPath $pulseNs 'punch-list') $Label
+    if ($order.Length -gt 0) { $sections = $sections.TrimEnd('.') + '; ' + $order }
     return ('receipts: item ' + $Label + ' started ' + $dash + ' open ' + (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') + '/' +
         (Get-NSReceiptBase $Workspace $Label) + '.md with one paragraph on the approach; ' + $sections)
 }

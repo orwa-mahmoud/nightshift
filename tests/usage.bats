@@ -1173,6 +1173,10 @@ pulse_marks() {
   [[ "$output" == *$'| working | 9m 0s |\n| paused | 1m 0s |\n| wall | 10m 0s |'* ]] || false
 }
 
+ps_ready() {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+}
+
 # timeline_item <project> <run> <label> <id> <start> <end> <input> <output> <extras> — one worked
 # session of an item of run a, written by <run>.
 timeline_item() {

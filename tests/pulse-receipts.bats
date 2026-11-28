@@ -12,6 +12,12 @@ pulse() {
   bash -c '. "$1"; . "$2"; ns_pulse_receipts_notice "$3/.nightshift" "$3"' _ "$LIB" "$PULSE" "$1"
 }
 
+lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
+
+ps_ready() {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+}
+
 due() {
   bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ "$LIB" "$PULSE" "$1"
 }
@@ -257,6 +263,30 @@ pulse_worker() {
     pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/pulse.ps1" -HostName claude |
     jq -r '.hookSpecificOutput.additionalContext // empty')"
   [[ "$ctx" == *"stop-work order is in place"* ]] || false
+}
+
+@test "an item that says it comes after others is reminded at its start of what is still open" {
+  p="$(new_project pulse-order)"
+  printf '# Punch List\n\n## Items\n- [ ] **3. Base.**\n- [ ] **5. Build on it.**\n  - Work this item after item 3, once its schema lands.\n' >"$p/.nightshift/punch-list.md"
+  run lib ns_item_order_notice "$p/.nightshift/punch-list.md" '5. Build on it.'
+  [ "$output" = 'order: this item says "Work this item after item 3, once its schema lands." — item 3 is still open.' ] ||
+    { echo "$output"; return 1; }
+  # Once item 3 is ticked the reminder says so; the item still starts either way.
+  printf '# Punch List\n\n## Items\n- [x] **3. Base.**\n- [ ] **5. Build on it.**\n  - Work this item after item 3, once its schema lands.\n' >"$p/.nightshift/punch-list.md"
+  armed "$p"
+  run pulse "$p"
+  [[ "$output" == *'receipts: item 5. Build on it. started —'* ]] || false
+  [[ "$output" == *'order: this item says "Work this item after item 3, once its schema lands." — it is ticked.'* ]] || { echo "$output"; false; }
+  # A range names each open item; an item with no order line gets no reminder.
+  printf '# Punch List\n\n## Items\n- [ ] **4. A.**\n- [x] **5. B.**\n- [ ] **6. C.**\n- [ ] **8. Last.**\n  - Measure after items 4 to 6.\n' >"$p/.nightshift/punch-list.md"
+  run lib ns_item_order_notice "$p/.nightshift/punch-list.md" '8. Last.'
+  [ "$output" = 'order: this item says "Measure after items 4 to 6." — items 4 and 6 are still open.' ] || { echo "$output"; return 1; }
+  run lib ns_item_order_notice "$p/.nightshift/punch-list.md" '4. A.'
+  [ -z "$output" ]
+  ps_ready
+  run pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Get-NSItemOrderNotice '$p/.nightshift/punch-list.md' '8. Last.'"
+  [ "$output" = 'order: this item says "Measure after items 4 to 6." — items 4 and 6 are still open.' ] || { echo "$output"; return 1; }
 }
 
 @test "a contract that allows helpers says so at every item start, and a helper is not told to hand out" {

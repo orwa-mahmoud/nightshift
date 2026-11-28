@@ -215,7 +215,7 @@ ns_pulse_receipts_sections() {
 # ns_pulse_receipts_start_line <project> <label> — with the architecture diagram on, the notice also
 # carries the step the item owes it.
 ns_pulse_receipts_start_line() {
-  local sections diagram
+  local sections diagram order
   sections="$(ns_pulse_receipts_sections "$1" "$2")"
   diagram="$(ns_architecture_notice "$1")"
   [ -z "$diagram" ] || sections="${sections%.}; $diagram."
@@ -224,6 +224,8 @@ ns_pulse_receipts_start_line() {
     ! ns_layout_helper_field "$1/.nightshift" "${NIGHTSHIFT_RUN-}" parent >/dev/null; then
     sections="${sections%.}; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with \`ns start-helper --item <id> --host <host>\`, then merge, gate and tick it as the Helpers section of the nightshift skill says."
   fi
+  order="$(ns_item_order_notice "$(ns_layout_path "$1/.nightshift" punch-list)" "$2")"
+  [ -z "$order" ] || sections="${sections%.}; $order"
   printf 'receipts: item %s started — open %s/%s.md with one paragraph on the approach; %s' \
     "$2" "$(ns_layout_name "$1/.nightshift" receipts)" "$(ns_pulse_receipts_basename "$1" "$2")" \
     "$sections"

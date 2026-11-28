@@ -216,7 +216,10 @@ Estimate: <the shift-estimate figures for these items, or "no history yet">
 ```
 
 - **Commits follow the owner's contract.** Under the shipped contract each item is one commit, so an
-  item that would need two is two items. Order is dependency order: nothing is built twice.
+  item that would need two is two items. Order is dependency order: nothing is built twice. When an
+  item must wait for others the list order does not show, say so in one plain line of that item,
+  "after item 3" or "after items 4 to 7"; the shift is reminded of it, and of what is still open,
+  when the item starts.
 - **Verify is acceptance, not activity.** Each WHEN/THEN states behaviour someone could observe and a
   test could fail on. "Tests pass" or "it works" is not a scenario. Add the commands that check the
   scenarios.
