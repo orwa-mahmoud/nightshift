@@ -770,7 +770,10 @@ $script:NSPlanRecordClosed = 'captured|dropped'
 function Test-NSReviewHandled {
     param([AllowEmptyString()][string]$Text, [string]$Dispositions = $script:NSReviewDispositions)
     if ([string]::IsNullOrEmpty($Text)) { return $false }
-    return [bool]($Text -imatch (' \u00B7 (' + $Dispositions + ')'))
+    # A line break and the indentation after it read as one space, so a disposition that starts the
+    # next wrapped line still follows its separator.
+    $joined = $Text -replace '[ \t]*\r?\n[ \t]*', ' '
+    return [bool]($joined -imatch (' \u00B7 (' + $Dispositions + ')'))
 }
 
 # Get-NSInboxBlocks <lines> - a parking lot or snag log read entry by entry, the way

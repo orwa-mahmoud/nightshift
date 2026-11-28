@@ -283,6 +283,10 @@ try {
     $liveSnag = [IO.File]::ReadAllText((Join-Path $ns 'snag-log.md'))
     Expect-True ($liveSnag.Contains('Filed: [2026-09-09](archive/2026-09-09/snag-log.md)')) `
         'one pointer names the dest relative to the live file'
+    # A disposition that starts the next wrapped line still follows its separator.
+    Expect-True (Test-NSReviewHandled "- leak $dot found reading tests/x.bats $dot`n  fixed in abc123 $dot 2026-09-13") 'a disposition on the next wrapped line counts'
+    Expect-True (Test-NSReviewHandled "- leak $dot found reading tests/x.bats $dot`r`n  fixed in abc123") 'the same with a Windows line break'
+    Expect-True (-not (Test-NSReviewHandled "- still open $dot looking`n  more about it")) 'an entry with no disposition stays open'
     Expect-True ($liveSnag.Contains('still open ' + $dot + ' looking')) 'unresolved snag stays live'
     Expect-True (-not $liveSnag.Contains('leak ' + $dot)) 'filed snag leaves the live file'
     $again = Invoke-ArchiveReceipts $review @('-Date', '2026-09-09')

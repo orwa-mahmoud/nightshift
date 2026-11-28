@@ -250,6 +250,16 @@ EOF
   is_release
 }
 
+@test "a snag whose disposition starts the next wrapped line is not named as open" {
+  p="$(new_project snag-break-wrap)"
+  punch_open "$p"
+  snag="$(bash -c '. "$1"; ns_layout_path "$2" snag-log' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" "$p/.nightshift")"
+  printf '# Snag Log\n\n---\n\n- Parser drops a comma · found reading tests/parse.bats ·\n  fixed in abc123 · 2026-09-13\n' >"$snag"
+  : >"$p/.nightshift/STOP"
+  run gate "$p"
+  is_release
+}
+
 @test "panic STOP releases a leftover recovery nonce" {
   p="$(new_project)"
   punch_open "$p"

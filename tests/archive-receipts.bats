@@ -1446,6 +1446,31 @@ PS
   [ "$(cat "$p/.nightshift/archive/2026-09-09-shift-2/snag-log.md")" = "$(printf '# Snag Log\n\n- second · y · answered · 2026-09-09')" ]
 }
 
+@test "archive files snag and parking-lot entries whose disposition starts the next wrapped line" {
+  p="$(new_project review-break-wrap)"
+  review_ended "$p" aaaa1111bbbb2222 date
+  printf '%s\n' \
+    '# Snag Log' \
+    '' \
+    '- leak · found reading tests/x.bats ·' \
+    '  fixed in abc123 · 2026-09-13' \
+    '- still open · looking' \
+    >"$p/.nightshift/snag-log.md"
+  printf '%s\n' \
+    '# Parking Lot' \
+    '' \
+    '- Which port? · default 8080 · it is free ·' \
+    '  answered by owner: keep 8080' \
+    >"$p/.nightshift/parking-lot.md"
+  run bash "$ARCHIVE_SH" --project "$p" --date 2026-09-13
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qF 'fixed in abc123' "$p/.nightshift/archive/2026-09-13/snag-log.md"
+  ! grep -qF 'leak ·' "$p/.nightshift/snag-log.md" || false
+  grep -qF 'still open · looking' "$p/.nightshift/snag-log.md"
+  grep -qF 'answered by owner: keep 8080' "$p/.nightshift/archive/2026-09-13/parking-lot.md"
+  ! grep -qF 'Which port?' "$p/.nightshift/parking-lot.md" || false
+}
+
 @test "a broken Filed pointer is reported in the snag log" {
   p="$(new_project review-broken)"
   review_ended "$p" aaaa1111bbbb2222 date
