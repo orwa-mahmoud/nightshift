@@ -375,6 +375,15 @@ try {
             '{"permissions":{"defaultMode":"bypassPermissions"}}')
         $permsGranted = Invoke-Preflight $perms @('-HostName', 'claude')
         Expect-True ($permsGranted.Stdout.Contains('ok permissions frictionless permissions are granted in ')) "a grant is reported: $($permsGranted.Stdout)"
+        # Claude Code ignores a project grant in a repository it has not trusted.
+        $trustFile = Join-Path $env:CLAUDE_CONFIG_DIR '.claude.json'
+        [IO.File]::WriteAllText($trustFile, '{"projects":{"/elsewhere":{"hasTrustDialogAccepted":true}}}')
+        $permsUntrusted = Invoke-Preflight $perms @('-HostName', 'claude')
+        Expect-True ($permsUntrusted.Stdout -cmatch 'warn permissions the grant in .+settings\.local\.json is ignored: Claude Code has not trusted ') "an untrusted repository's grant is reported ignored: $($permsUntrusted.Stdout)"
+        $repoRoot = ([string](& git -C $permsTarget rev-parse --path-format=absolute --git-common-dir)).Trim() -replace '/\.git$', ''
+        [IO.File]::WriteAllText($trustFile, (@{ projects = @{ $repoRoot = @{ hasTrustDialogAccepted = $true } } } | ConvertTo-Json -Depth 4))
+        $permsTrusted = Invoke-Preflight $perms @('-HostName', 'claude')
+        Expect-True ($permsTrusted.Stdout.Contains('ok permissions frictionless permissions are granted in ')) "a trusted repository's grant is reported: $($permsTrusted.Stdout)"
     }
     finally { $env:CLAUDE_CONFIG_DIR = $oldConfigDir }
     $permsCodex = Invoke-Preflight $perms @('-HostName', 'codex')

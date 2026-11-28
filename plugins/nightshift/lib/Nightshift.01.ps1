@@ -779,6 +779,34 @@ function Get-NSGitDiffText {
 
 # Get-NSShiftWorktreeField <workspace> <key> - one key=value line of the shift worktree record (path,
 # branch, base, checkout, shift), or ''. Mirrors ns_shift_worktree_field.
+# Test-NSClaudeTrustsRepo <dir> - 'Trusted' when Claude Code has trusted the repository <dir> belongs
+# to, 'Untrusted' when it has not, 'Unknown' when that cannot be read. Claude Code keys trust by the
+# repository's main checkout and ignores the permission grants in the project settings of a
+# repository it has not trusted. Mirrors ns_claude_trusts_repo.
+function Test-NSClaudeTrustsRepo {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    $base = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { $HOME } else { $env:CLAUDE_CONFIG_DIR }
+    $config = Join-Path $base '.claude.json'
+    if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { return 'Unknown' }
+    $repo = Get-NSClaudeRepoRoot $Directory
+    if ($repo.Length -eq 0) { return 'Unknown' }
+    try { $projects = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).projects } catch { return 'Unknown' }
+    if ($null -eq $projects) { return 'Untrusted' }
+    $entry = $projects.PSObject.Properties[$repo]
+    if ($null -ne $entry -and $null -ne $entry.Value.PSObject.Properties['hasTrustDialogAccepted'] -and $entry.Value.hasTrustDialogAccepted -eq $true) { return 'Trusted' }
+    return 'Untrusted'
+}
+
+# Get-NSClaudeRepoRoot <dir> - the main checkout of the repository <dir> belongs to, '' outside one.
+function Get-NSClaudeRepoRoot {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    $found = Invoke-NSGitCommand $Directory @('rev-parse', '--path-format=absolute', '--git-common-dir')
+    if ($found.ExitCode -ne 0) { return '' }
+    $common = ([string]$found.Text).Trim()
+    if ($common.EndsWith('/.git')) { return $common.Substring(0, $common.Length - 5) }
+    return $common
+}
+
 function Get-NSShiftWorktreeField {
     param([Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$Key)
     $path = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'shift-worktree'

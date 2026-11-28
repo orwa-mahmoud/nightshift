@@ -539,6 +539,14 @@ open_label() { bash -c '. "$1"; ns_item_rows "$2" open | head -n1 | cut -f1' _ "
   printf '{"permissions":{"defaultMode":"bypassPermissions"}}\n' >"$p/.claude/settings.local.json"
   run bash "$PREFLIGHT" --project "$p" --host claude
   printf '%s\n' "$output" | grep -qF "ok permissions frictionless permissions are granted in $target/.claude/settings.local.json"
+  # Claude Code ignores a project grant in a repository it has not trusted.
+  printf '{"projects":{"/elsewhere":{"hasTrustDialogAccepted":true}}}\n' >"$CLAUDE_CONFIG_DIR/.claude.json"
+  run bash "$PREFLIGHT" --project "$p" --host claude
+  printf '%s\n' "$output" | grep -qF "warn permissions the grant in $target/.claude/settings.local.json is ignored: Claude Code has not trusted $target," ||
+    { echo "$output"; return 1; }
+  jq -n --arg p "$target" '{projects: {($p): {hasTrustDialogAccepted: true}}}' >"$CLAUDE_CONFIG_DIR/.claude.json"
+  run bash "$PREFLIGHT" --project "$p" --host claude
+  printf '%s\n' "$output" | grep -qF "ok permissions frictionless permissions are granted in $target/.claude/settings.local.json"
   run bash "$PREFLIGHT" --project "$p" --host codex
   printf '%s\n' "$output" | grep -qF 'codex -a never -s danger-full-access'
   run bash "$PREFLIGHT" --project "$p" --host cursor

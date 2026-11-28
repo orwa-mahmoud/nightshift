@@ -44,6 +44,27 @@ repo_root() {
   printf '%s' "$found"
 }
 
+# ns_claude_trusts_repo <dir> — status 0 when Claude Code has trusted the repository <dir> belongs to,
+# 1 when it has not, 2 when that cannot be read (no jq, no config file). Claude Code keys trust by the
+# repository's main checkout, so a linked worktree is trusted exactly when its repository is, and it
+# ignores the permission grants in the project settings of a repository it has not trusted. The
+# record is projects[<checkout>].hasTrustDialogAccepted in .claude.json, under CLAUDE_CONFIG_DIR when
+# that is set and the home folder otherwise.
+ns_claude_trusts_repo() {
+  local repo cfg="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+  command -v jq >/dev/null 2>&1 && [ -f "$cfg" ] || return 2
+  repo="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 2
+  repo="${repo%/.git}"
+  jq -e --arg p "$repo" '.projects[$p].hasTrustDialogAccepted == true' "$cfg" >/dev/null 2>&1 || return 1
+}
+
+# ns_claude_repo_root <dir> — the main checkout of the repository <dir> belongs to.
+ns_claude_repo_root() {
+  local repo
+  repo="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  printf '%s' "${repo%/.git}"
+}
+
 # ns_json_string_list <compact-json-array> — each string of a JSON string array, one per line, as the
 # rules reader prints an array. jq when installed; otherwise the reader's own quoting, which carries
 # no commas or quotes inside an entry.

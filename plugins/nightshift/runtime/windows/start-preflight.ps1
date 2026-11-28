@@ -1000,12 +1000,21 @@ if ($HostName -eq 'claude') {
             }
         }
     }
+    # A project grant counts only in a repository Claude Code has trusted; elsewhere it is ignored.
+    $ignoredAt = ''
+    if ($grantAt.Length -gt 0 -and (Test-NSClaudeTrustsRepo $readsFrom) -ceq 'Untrusted') {
+        $ignoredAt = $grantAt
+        $grantAt = ''
+    }
     if ($grantAt.Length -eq 0 -and (Test-Path -LiteralPath $userSettings -PathType Leaf) -and
         [IO.File]::ReadAllText($userSettings) -match 'bypassPermissions|"allow"') {
         $grantAt = $userSettings
     }
     if ($grantAt.Length -gt 0) {
         Write-Ok "permissions frictionless permissions are granted in $grantAt, which a headless worker reads"
+    }
+    elseif ($ignoredAt.Length -gt 0) {
+        Write-Warn "permissions the grant in $ignoredAt is ignored: Claude Code has not trusted $(Get-NSClaudeRepoRoot $readsFrom), and nothing in $userSettings grants permissions - open Claude Code there once and accept its trust dialog; a permission prompt mid-shift freezes the night and a headless revival is denied outright"
     }
     else {
         Write-Warn "permissions no frictionless grant in $reads or $userSettings, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix"

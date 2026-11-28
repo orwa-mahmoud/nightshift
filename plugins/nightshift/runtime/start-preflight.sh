@@ -948,11 +948,19 @@ case "$HOST_NAME" in
         [ -f "$f" ] && grep -q 'bypassPermissions\|"allow"' "$f" 2>/dev/null && { GRANT_AT="$f"; break; }
       done
     fi
+    # A project grant counts only in a repository Claude Code has trusted; elsewhere it is ignored.
+    IGNORED_AT=""
+    if [ -n "$GRANT_AT" ]; then
+      ns_claude_trusts_repo "$WORK_TARGET"
+      [ "$?" -ne 1 ] || { IGNORED_AT="$GRANT_AT"; GRANT_AT=""; }
+    fi
     if [ -z "$GRANT_AT" ] && [ -f "$USER_SETTINGS" ] && grep -q 'bypassPermissions\|"allow"' "$USER_SETTINGS" 2>/dev/null; then
       GRANT_AT="$USER_SETTINGS"
     fi
     if [ -n "$GRANT_AT" ]; then
       ok "permissions frictionless permissions are granted in $GRANT_AT, which a headless worker reads"
+    elif [ -n "$IGNORED_AT" ]; then
+      warn "permissions the grant in $IGNORED_AT is ignored: Claude Code has not trusted $(ns_claude_repo_root "$WORK_TARGET"), and nothing in $USER_SETTINGS grants permissions - open Claude Code there once and accept its trust dialog; a permission prompt mid-shift freezes the night and a headless revival is denied outright"
     else
       warn "permissions no frictionless grant in $READS or $USER_SETTINGS, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix"
     fi
