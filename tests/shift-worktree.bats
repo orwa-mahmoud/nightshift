@@ -568,7 +568,7 @@ STUB
   grep -qx 'host=claude' "$hd/worker-result"
   grep -qx 'exit=3' "$hd/worker-result"
   grep -q '^ended=' "$hd/worker-result"
-  ! grep -q '^signal=' "$hd/worker-result"
+  ! grep -q '^signal=' "$hd/worker-result" || false
   grep -qx 'worked a bit' "$hd/worker-output.log"
   grep -qx 'usage limit reached' "$hd/worker-output.log"
   run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$PLUGIN/runtime/status.sh" --project "$w" --run export-csv
@@ -723,5 +723,5 @@ STUB
   pid="$(sed -n 5p "$w/.nightshift/runs/export-csv-helper-ab12/run/.shift-lease")"
   [ -n "$pid" ]
   for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
-  ! kill -0 "$pid" 2>/dev/null
+  ! kill -0 "$pid" 2>/dev/null || false
 }

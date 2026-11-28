@@ -1223,5 +1223,5 @@ timeline_item() {
   NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
   idx="$p/.nightshift/runs/a/receipts/README.md"
   grep -qxF 'Took 30m 0s. One after another it would have taken 30m 0s.' "$idx" || { cat "$idx"; return 1; }
-  ! grep -q '^Side by side' "$idx"
+  ! grep -q '^Side by side' "$idx" || false
 }
