@@ -1939,6 +1939,18 @@ function Invoke-NSGateUsageSwitch {
     Set-NSUsageActive $NightshiftDir $Active
 }
 
+# Invoke-NSGateUsageHandback <nightshift-dir> <project> - a helper clocking out closes the session of the
+# item it worked, which its coordinator merges and ticks. Mirrors ns_gate_usage_handback.
+function Invoke-NSGateUsageHandback {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Project)
+    if (-not (Test-NSGateUsageAccounting $NightshiftDir $Project)) { return }
+    $owner = Get-NSUsageActive $NightshiftDir
+    if ([string]::IsNullOrEmpty($owner)) { return }
+    $null = Write-NSUsageMark $NightshiftDir $owner 'switch'
+    Invoke-NSGateSessionRow $NightshiftDir $Project $owner 'switched-away'
+    Set-NSUsageActive $NightshiftDir
+}
+
 # Invoke-NSGateUsageFlush <nightshift-dir> <project> [epoch] - a shift ending with an item open closes that
 # item's session as paused. The next shift continues the same receipt.
 function Invoke-NSGateUsageFlush {
@@ -1991,6 +2003,9 @@ function Invoke-NSGateUsageSync {
     if (-not (Test-NSReceiptsEnabled $Project)) { return $false }
     if ($Ticked -lt 0) { return $false }
     if ((Get-NSUsageMarkCount $NightshiftDir) -le 0) { $null = Write-NSUsageMarkArm $NightshiftDir $Transcripts }
+    # A helper never ticks: the boxes it sees ticked are its coordinator's, and are billed there. Its
+    # own item's session closes when the helper clocks out.
+    if ((Get-NSHelperParent $NightshiftDir).Length -gt 0) { return $true }
     [string[]]$labels = Get-NSGateUnchargedLabels $NightshiftDir $PunchList -Observe
     if ($null -eq $labels -or $labels.Count -eq 0) { return $true }
     # The span running now belongs to the item being worked. When that item is among the newly
@@ -3974,6 +3989,7 @@ function Invoke-NSHelperEnd {
         Write-NSShiftEndLog $NightshiftDir ('clock-out refused: cannot write ' + (Get-NSLayoutName $NightshiftDir 'ended'))
         return $false
     }
+    Invoke-NSGateUsageHandback $NightshiftDir (Split-Path -Parent $NightshiftDir)
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     if (-not (Release-NSLease $NightshiftDir)) {
         Start-Sleep -Milliseconds 200

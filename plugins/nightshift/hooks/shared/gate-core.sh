@@ -393,6 +393,18 @@ ns_gate_usage_switch() {
   ns_usage_set_active "$ns" "$active"
 }
 
+# ns_gate_usage_handback <nightshift-dir> <project-dir> — a helper clocking out closes the session of
+# the item it worked, which its coordinator merges and ticks.
+ns_gate_usage_handback() {
+  local ns="$1" project="$2" owner
+  ns_gate_usage_accounting "$ns" "$project" || return 0
+  owner="$(ns_usage_active "$ns")"
+  [ -n "$owner" ] || return 0
+  ns_usage_mark "$ns" "$owner" switch || return 1
+  ns_gate_session_row "$ns" "$project" "$owner" switched-away
+  ns_usage_set_active "$ns"
+}
+
 # ns_gate_usage_flush <nightshift-dir> <project-dir> [epoch] — a shift ending with an item open closes that
 # item's session as paused. The next shift continues the same receipt.
 ns_gate_usage_flush() {
@@ -454,6 +466,11 @@ ns_gate_usage_sync() {
   if [ "$marked" -eq 0 ]; then
     shift 4
     ns_usage_mark_arm "$ns" "$@"
+  fi
+  # A helper never ticks: the boxes it sees ticked are its coordinator's, and are billed there. Its
+  # own item's session closes when the helper clocks out.
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && ns_layout_helper_field "$ns" "$NIGHTSHIFT_RUN" parent >/dev/null; then
+    return 0
   fi
   labels="$(ns_gate_uncharged_labels "$ns" "$list" observe)" || return 1
   [ -n "$labels" ] || return 0
@@ -761,6 +778,8 @@ ns_helper_end() {
     ns_shift_log "$ns" "clock-out refused: cannot write $(ns_layout_name "$ns" ended)"
     return 1
   fi
+  ns_gate_usage_handback "$ns" "${ns%/.nightshift}" ||
+    ns_shift_log "$ns" "helper $helper could not close its item's session"
   rm -f "$armed"
   ns_lease_release_retry "$ns" \
     || ns_shift_log "$ns" "process lease release deferred: lease mutex remained busy"

@@ -307,6 +307,29 @@ SH
   [ "$(lib ns_mtime "$p/.nightshift/receipts/cc33-blocked-on-a-reply.md")" = "$before" ]
 }
 
+@test "a helper bills only its own item, closed when it clocks out, never its coordinator's ticks" {
+  p="$(two_runs helper-billing)"
+  ns="$p/.nightshift"
+  punch="$ns/runs/a/punch-list.md"
+  printf '# Punch List — a\n\n## Items\n- [ ] **1. a first.** <!-- id: aa11 -->\n- [ ] **2. a second.** <!-- id: bb22 -->\n' >"$punch"
+  h="$(helper_run "$p" a bb22 "")"
+  NIGHTSHIFT_RUN="$h" lib ns_usage_mark_arm "$ns"
+  NIGHTSHIFT_RUN="$h" lib ns_usage_set_active "$ns" '2. a second.'
+  NIGHTSHIFT_RUN="$h" lib ns_usage_record "$ns" claude claude-opus-5 transcript-incremental /t/h 10 'input=7,output=3'
+  # The coordinator ticks its own item while the helper works; the helper's sync charges nothing.
+  sed -i.bak 's/^- \[ \] \*\*1\./- [x] **1./' "$punch"
+  NIGHTSHIFT_RUN="$h" core ns_gate_usage_sync "$ns" "$p" "$punch" 1
+  r1="$(NIGHTSHIFT_RUN=a lib ns_receipt_path "$p" '1. a first.' aa11)"
+  [ ! -e "$r1" ]
+  # Its clock-out closes its own item's session, in the coordinator's receipts, under its run.
+  NIGHTSHIFT_RUN="$h" core ns_helper_end "$ns" a 'helper stopped'
+  r2="$(NIGHTSHIFT_RUN=a lib ns_receipt_path "$p" '2. a second.' bb22)"
+  [ "${r2%/*}" = "$ns/runs/a/receipts" ]
+  row="$(sed -n '/^<!-- session-data$/,/^-->$/p' "$r2" | grep " run=$h")" || { cat "$r2"; return 1; }
+  case "$row" in *' switched-away '*) ;; *) echo "$row"; return 1 ;; esac
+  [ -f "$ns/runs/$h/run/.ended" ]
+}
+
 @test "a receipt in a run folder keeps its sessions in that run's ledger, whatever the model writes" {
   p="$(two_runs run-ledger)"
   f="$p/.nightshift/runs/a/receipts/01-a-first-aa11.md"
