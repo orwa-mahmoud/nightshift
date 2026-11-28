@@ -104,6 +104,11 @@ ns_run_choose "$NS" "$RUN_NAME" || {
   printf 'archive-receipts: %s\n' "$NS_RUN_ERR" >&2
   exit 2
 }
+# A helper's punch list and policy are its parent's: filing the helper on its own would file them.
+if HELPER_PARENT="$(ns_layout_helper_field "$NS" "${NIGHTSHIFT_RUN-}" parent)"; then
+  printf 'archive-receipts: %s is a helper of %s, which carries its receipt into the receipt of the item; remove its run folder once its branch is merged\n' "$NIGHTSHIFT_RUN" "$HELPER_PARENT" >&2
+  exit 2
+fi
 declare ARMED_FILE ENDED_FILE USAGE_DIR USAGE_PREFIX POLICY_FILE RECEIPTS_REL USAGE_REL POLICY_REL JOURNAL_REL PUNCH_REL
 urel=""
 krel=""

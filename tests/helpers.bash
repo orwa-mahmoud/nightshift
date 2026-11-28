@@ -140,6 +140,26 @@ two_runs() {
   printf '%s' "$p"
 }
 
+# helper_run <project> <parent> <item> <pid> — a helper run of <parent> working <item>: its record,
+# its armed marker, a lease naming <pid> as its worker, and a worktree record pointing at a folder
+# that holds the helper's uncommitted work.wip. Echoes the helper's name.
+helper_run() {
+  local h="$2-helper-$3" d
+  d="$1/.nightshift/runs/$h"
+  mkdir -p "$d/run" "$1/helper-worktree"
+  printf 'parent=%s\nitem=%s\n' "$2" "$3" >"$d/run/helper"
+  : >"$d/run/.shift-armed"
+  printf '\nclaude\n1\nnonce1\n%s\n\n' "$4" >"$d/run/.shift-lease"
+  printf 'half done\n' >"$1/helper-worktree/work.wip"
+  printf 'path=%s\nbranch=shift/x-helper-%s\n' "$1/helper-worktree" "$3" >"$d/run/shift-worktree"
+  printf '%s' "$h"
+}
+
+# worker_lease <project> <run> <pid> — a lease naming <pid> as the run's worker.
+worker_lease() {
+  printf '\nclaude\n1\nnonce1\n%s\n\n' "$3" >"$1/.nightshift/runs/$2/run/.shift-lease"
+}
+
 # runs_site [name] — a version-3 workspace with no run yet, its code repo beside it holding a commit
 # and the owner's uncommitted work, and two plans waiting in staging: "Export CSV" and "Dark mode".
 # The name may hold spaces. Echoes the workspace.

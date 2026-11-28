@@ -515,3 +515,62 @@ run_files() { (cd "$1/.nightshift/runs/$2" && find . -type f -exec cksum {} + | 
   [ -f "$p/.nightshift/runs/b/run/.shift-armed" ]
   [ "$(run_files "$p" b)" = "$b_before" ]
 }
+
+# gone <pid> — status 0 once the process has exited, waiting up to two seconds.
+gone() {
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.2; done
+  return 1
+}
+
+@test "Stop on a shift stops its helpers, keeps their work on disk, and leaves another run working" {
+  p="$(two_runs stop-helpers)"
+  sleep 300 3>&- &
+  hpid=$!
+  sleep 300 3>&- &
+  bpid=$!
+  h="$(helper_run "$p" a ab12 "$hpid")"
+  worker_lease "$p" b "$bpid"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run a
+  kill "$bpid" 2>/dev/null || :
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qx "helper $h ab12 stopped"
+  [ -f "$p/.nightshift/runs/$h/STOP" ]
+  gone "$hpid"
+  [ "$(cat "$p/helper-worktree/work.wip")" = 'half done' ]
+  grep -qF "helper $h stopped: stopped with its shift" "$p/.nightshift/runs/a/run/shift-log.md"
+  # The unrelated run keeps its worker and its shift.
+  [ ! -e "$p/.nightshift/runs/b/STOP" ]
+  [ -f "$p/.nightshift/runs/b/run/.shift-armed" ]
+}
+
+@test "a shift that reaches quitting time ends its helpers with it" {
+  p="$(two_runs deadline-helpers)"
+  sleep 300 3>&- &
+  hpid=$!
+  h="$(helper_run "$p" a ab12 "$hpid")"
+  printf '%s\n' "$(($(date +%s) - 60))" >"$p/.nightshift/runs/a/run/deadline"
+  # The helper reads its parent's deadline, so its own gate sees quitting time too.
+  [ "$(NIGHTSHIFT_RUN="$h" bash -c '. "$1"; ns_layout_path "$2" deadline' _ "$LIB" "$p/.nightshift")" = "$p/.nightshift/runs/a/run/deadline" ]
+  run env NIGHTSHIFT_RUN=a bash -c '. "$1"; . "$2"; ns_shift_end "$3" "quitting time"' _ "$LIB" "$PLUGIN/hooks/shared/gate-core.sh" "$p"
+  [ -f "$p/.nightshift/runs/a/run/.ended" ]
+  [ -f "$p/.nightshift/runs/$h/STOP" ]
+  gone "$hpid"
+  [ -f "$p/helper-worktree/work.wip" ]
+  [ ! -e "$p/.nightshift/runs/b/run/.ended" ]
+}
+
+@test "Reset and Archive of a helper leave its parent's deadline, policy and punch list alone" {
+  p="$(two_runs reset-helper)"
+  h="$(helper_run "$p" a ab12 "")"
+  printf '%s\n' "$(($(date +%s) + 3600))" >"$p/.nightshift/runs/a/run/deadline"
+  printf '{"shiftId":"s1"}\n' >"$p/.nightshift/runs/a/run/shift-policy.json"
+  before="$(run_files "$p" a)"
+  run env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN="$h" "$RESET" --project "$p"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(run_files "$p" a | grep -v shift-log)" = "$(printf '%s\n' "$before" | grep -v shift-log)" ]
+  run env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN="$h" bash "$PLUGIN/runtime/archive-receipts.sh" --project "$p"
+  [ "$status" -eq 2 ]
+  printf '%s\n' "$output" | grep -qF "$h is a helper of a"
+  [ "$(run_files "$p" a | grep -v shift-log)" = "$(printf '%s\n' "$before" | grep -v shift-log)" ]
+}

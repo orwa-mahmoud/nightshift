@@ -156,7 +156,7 @@ ns_control_load_usage_gate() {
 # the same conversation is not read as a second agent. Reset is the manual escape.
 # Prints a short status. Return 0 · 1 usage/resolve · 2 unverified watchman (STOP still written)
 ns_control_stop() { # <host-path> [reason] [run]
-  local host="$1" reason="${2:-stopped by owner}" rc=0 watch="absent" open=0 punch at ticked
+  local host="$1" reason="${2:-stopped by owner}" rc=0 watch="absent" open=0 punch at ticked helpers=""
   ns_control_resolve "$host" || return 1
   host="$NS_CONTROL_HOST"
   if [ ! -d "$NS_CONTROL_NS" ]; then
@@ -198,6 +198,7 @@ ns_control_stop() { # <host-path> [reason] [run]
   fi
   ns_record_reason "$NS_CONTROL_NS" owner-stop 2>/dev/null || true
   ns_control_log "$NS_CONTROL_NS" "stopped by owner"
+  helpers="$(ns_stop_run_helpers "$NS_CONTROL_NS" "${NIGHTSHIFT_RUN-}" "stopped with its shift")" || rc=2
   if [ -f "$punch" ]; then
     open="$(ns_open_boxes "$punch")"
   fi
@@ -207,6 +208,7 @@ ns_control_stop() { # <host-path> [reason] [run]
   [ "$host" = "$NS_CONTROL_WORKSPACE" ] || printf 'host %s\n' "$host"
   printf 'watchman %s\n' "$watch"
   printf 'open-items %s\n' "$open"
+  [ -z "$helpers" ] || printf '%s\n' "$helpers"
   printf 'deadline preserved\n'
   return "$rc"
 }
@@ -229,6 +231,10 @@ ns_control_reset() { # <host-path>
   }
   ns_control_drop_runtime_markers "$NS_CONTROL_NS"
   for key in stop deadline watch-reason shift-policy; do
+    # A helper's deadline and policy are its parent's, and stay with the parent.
+    if ns_layout_helper_field "$NS_CONTROL_NS" "${NIGHTSHIFT_RUN-}" parent >/dev/null; then
+      case "$NS_LAYOUT_PARENT_KEYS" in *" $key "*) continue ;; esac
+    fi
     ns_control_drop "$(ns_layout_path "$NS_CONTROL_NS" "$key")"
   done
   ns_control_log "$NS_CONTROL_NS" "reset by owner — runtime markers, deadline, and shift policy cleared"

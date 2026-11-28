@@ -496,3 +496,25 @@ LOG
   [ "$(fact_from "$out" 'open item')" = '1. a first.' ]
   if printf '%s\n' "$out" | grep -q '^run '; then return 1; fi
 }
+
+@test "status lists each helper of the run, its item and whether it is running, on both hosts" {
+  p="$(two_runs status-helpers)"
+  sleep 300 3>&- &
+  hpid=$!
+  h="$(helper_run "$p" a ab12 "$hpid")"
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
+  [ "$(fact_from "$out" helper)" = "$h, item ab12, running (pid $hpid), branch shift/x-helper-ab12" ] || { echo "$out"; kill "$hpid"; return 1; }
+  # Another run lists no helper of a.
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run b)"
+  [ -z "$(fact_from "$out" helper)" ]
+  kill "$hpid"
+  wait "$hpid" 2>/dev/null || :
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
+  [ "$(fact_from "$out" helper)" = "$h, item ab12, not running, branch shift/x-helper-ab12" ]
+  : >"$p/.nightshift/runs/$h/run/.ended"
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
+  [ "$(fact_from "$out" helper)" = "$h, item ab12, ended, branch shift/x-helper-ab12" ]
+  ps_ready
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$PS_STATUS" -Project "$p" -Run a)"
+  [ "$(fact_from "$out" helper)" = "$h, item ab12, ended, branch shift/x-helper-ab12" ]
+}

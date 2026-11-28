@@ -732,6 +732,43 @@ ns_helper_stop() {
   printf stopped
 }
 
+# ns_helper_status <ns> <helper> — one line for Status: the helper, its item, its branch, and
+# `running (pid N)` while the worker its lease names is alive, `ended` once its run has clocked out,
+# or `not running`.
+ns_helper_status() {
+  local ns="$1" h="$2" state ended branch
+  ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
+  if [ -f "$ended" ] && [ ! -L "$ended" ]; then
+    state=ended
+  elif NIGHTSHIFT_RUN="$h" ns_lease_valid "$ns" && [ -n "${NS_LEASE_PID:-}" ] &&
+    ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"; then
+    state="running (pid $NS_LEASE_PID)"
+  else
+    state="not running"
+  fi
+  branch="$(NIGHTSHIFT_RUN="$h" ns_shift_worktree_field "${ns%/.nightshift}" branch 2>/dev/null)" || branch=""
+  printf '%s, item %s, %s%s' "$h" "$(ns_layout_helper_field "$ns" "$h" item)" "$state" "${branch:+, branch $branch}"
+}
+
+# ns_stop_run_helpers <ns> <run> <reason> — stop every helper run of <run> that has not ended, with
+# a line in <run>'s shift log for each. Prints `helper <name> <item> <stopped|absent|unverified>`
+# per helper; status 1 when any worker could not be verified.
+ns_stop_run_helpers() {
+  local ns="$1" run="$2" reason="$3" h ended state rc=0
+  [ -n "$run" ] || return 0
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
+    [ ! -f "$ended" ] || continue
+    state="$(ns_helper_stop "$ns" "$h" "$reason")" || rc=1
+    NIGHTSHIFT_RUN="$run" ns_shift_log "$ns" "helper $h $state: $reason"
+    printf 'helper %s %s %s\n' "$h" "$(ns_layout_helper_field "$ns" "$h" item)" "$state"
+  done <<HELPERS
+$(ns_run_helpers "$ns" "$run")
+HELPERS
+  return "$rc"
+}
+
 # ns_background_worker_program <workspace> <host> <scope> — the program a background worker on <host>
 # runs at launch scope <scope>: the owner's watchAgent when set, as it is for the watchman, else the
 # host's own CLI. Status 1 when this host has no headless launch at that scope, with the reason in

@@ -724,6 +724,62 @@ function Stop-NSHelper {
     return 'stopped'
 }
 
+# Get-NSHelperStatus <state-dir> <helper> - one line for Status: the helper, its item, its branch,
+# and `running (pid N)` while the worker its lease names is alive, `ended` once its run has clocked
+# out, or `not running`. Mirrors ns_helper_status.
+function Get-NSHelperStatus {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Helper
+    )
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Helper
+    try {
+        $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+        $state = 'not running'
+        if ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended)) { $state = 'ended' }
+        else {
+            $lease = Read-NSLease $NightshiftDir
+            if ($null -ne $lease -and -not [string]::IsNullOrEmpty($lease.ProcessId) -and
+                (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -ceq 'Alive') { $state = "running (pid $($lease.ProcessId))" }
+        }
+        $branch = Get-NSShiftWorktreeField (Split-Path -Parent $NightshiftDir) 'branch'
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+    $line = "$Helper, item $(Get-NSLayoutHelperField $NightshiftDir $Helper 'item'), $state"
+    if ($branch.Length -gt 0) { $line += ", branch $branch" }
+    return $line
+}
+
+# Stop-NSRunHelpers <state-dir> <run> <reason> - stop every helper run of <run> that has not ended,
+# with a line in <run>'s shift log for each. Returns `helper <name> <item> <state>` per helper.
+# Mirrors ns_stop_run_helpers.
+function Stop-NSRunHelpers {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Run,
+        [Parameter(Mandatory = $true)][string]$Reason
+    )
+    $lines = New-Object Collections.Generic.List[string]
+    if ($Run.Length -eq 0) { return , $lines.ToArray() }
+    $saved = $env:NIGHTSHIFT_RUN
+    try {
+        foreach ($helper in (Get-NSRunHelpers $NightshiftDir $Run)) {
+            $env:NIGHTSHIFT_RUN = $helper
+            $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+            $env:NIGHTSHIFT_RUN = $saved
+            if (Test-Path -LiteralPath $ended -PathType Leaf) { continue }
+            $state = Stop-NSHelper $NightshiftDir $helper $Reason
+            $env:NIGHTSHIFT_RUN = $Run
+            Write-NSControlLog $NightshiftDir "helper $helper ${state}: $Reason"
+            $env:NIGHTSHIFT_RUN = $saved
+            $lines.Add("helper $helper $(Get-NSLayoutHelperField $NightshiftDir $helper 'item') $state")
+        }
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+    return , $lines.ToArray()
+}
+
 # Start-NSBackgroundWorker - start a headless worker on a run nobody works yet, the way a revival
 # starts one: the lease is taken for it first and its process attached, so the worker's hooks bind it
 # to the run and anything that asks finds it alive. Hidden and not waited on, so it outlives the

@@ -253,6 +253,12 @@ else
   ISOLATION="$(ns_policy_pref "$WORKSPACE" shift isolation 2>/dev/null)"
   fact isolation "${ISOLATION:-none}"
 fi
+while IFS= read -r h; do
+  [ -n "$h" ] || continue
+  fact helper "$(ns_helper_status "$NS" "$h")"
+done <<HELPERS
+$(ns_run_helpers "$NS" "${NIGHTSHIFT_RUN-}")
+HELPERS
 RECEIPTS="$(ns_receipts_count "$WORKSPACE" 2>/dev/null)" || RECEIPTS=0
 fact "artifact receipts" "$RECEIPTS"
 fact "latest artifact receipt" "$(ns_latest_receipt "$WORKSPACE" 2>/dev/null)"

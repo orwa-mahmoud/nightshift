@@ -780,6 +780,8 @@ ns_shift_end() {
     ns_helper_end "$ns" "$parent" "$summary"
     return
   fi
+  # Whatever ends the shift — its stop-work order, quitting time, the last tick — ends its helpers.
+  ns_stop_run_helpers "$ns" "${NIGHTSHIFT_RUN-}" "stopped with its shift" >/dev/null || :
   NS_SHIFT_END_PROJECT="$project"
   NS_SHIFT_END_NS="$ns"
   ns_layout_set ended "$ns" ended

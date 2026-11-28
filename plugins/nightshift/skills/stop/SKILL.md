@@ -37,7 +37,9 @@ When the workspace holds several runs, Stop acts on one run: the owner's named r
 `--run <name>` (native Windows: `-Run`), or the run this conversation works on. With several runs and
 none named it stops nothing and lists them, and an unknown name is refused the same way: ask which
 run the owner means only when the request did not name one, then run Stop for that run. Stopping one
-run leaves every other run working.
+run leaves every other run working. Stopping a shift also stops each of its helpers: the helper gets
+its own stop-work order, its worker is ended, and what it left in its worktree stays on disk; the
+stop helper prints one `helper <name> <item> <state>` line for each.
 
 Report the helper's `open-items` count and that the deadline was preserved. A second Stop is safe.
 

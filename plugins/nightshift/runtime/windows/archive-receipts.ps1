@@ -53,6 +53,12 @@ if ($choice.Code -ne 0) {
     Write-NSArchiveReceiptsError ('archive-receipts: ' + $choice.Error)
     exit 2
 }
+# A helper's punch list and policy are its parent's: filing the helper on its own would file them.
+$helperParent = Get-NSHelperParent $ns
+if ($helperParent.Length -gt 0) {
+    Write-NSArchiveReceiptsError "archive-receipts: $env:NIGHTSHIFT_RUN is a helper of $helperParent, which carries its receipt into the receipt of the item; remove its run folder once its branch is merged"
+    exit 2
+}
 if ([string]::IsNullOrWhiteSpace($Date)) {
     $Date = Get-Date -Format 'yyyy-MM-dd'
 }

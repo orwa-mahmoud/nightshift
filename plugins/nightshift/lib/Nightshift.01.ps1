@@ -3067,6 +3067,7 @@ function Stop-NSShift {
     $watch = Stop-NSWatchman $ns
     $null = Write-NSReason $ns 'owner-stop'
     Write-NSControlLog $ns 'stopped by owner'
+    $helpers = @(Stop-NSRunHelpers $ns ([string]$env:NIGHTSHIFT_RUN) 'stopped with its shift')
     $open = 0
     if (Test-Path -LiteralPath $punch -PathType Leaf) {
         $open = (Get-NSBoxCounts $punch).Open
@@ -3077,6 +3078,7 @@ function Stop-NSShift {
     if ($ctx.HostRoot -ne $ctx.Workspace) { Write-Output "host $($ctx.HostRoot)" }
     Write-Output "watchman $watch"
     Write-Output "open-items $open"
+    foreach ($line in $helpers) { Write-Output $line }
     Write-Output 'deadline preserved'
 }
 
@@ -3091,12 +3093,14 @@ function Reset-NSShift {
     Stop-NSShift -Project $Project -Reason 'reset by owner'
     $ctx = Resolve-NSControlWorkspace $Project
     Clear-NSRuntimeMarkers $ctx.NightshiftDir
+    # A helper's deadline and policy are its parent's, and stay with the parent.
+    $helperRun = (Get-NSHelperParent $ctx.NightshiftDir).Length -gt 0
     Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'stop')
-    Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'deadline')
+    if (-not $helperRun) { Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'deadline') }
     Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'watch-reason')
     # shift-defaults.json (remembered convenience) and rules.json (permanent boundaries) survive
     # a reset exactly like the punch list and parking lot do; only tonight's snapshot goes.
-    Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'shift-policy')
+    if (-not $helperRun) { Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'shift-policy') }
     Write-NSControlLog $ctx.NightshiftDir 'reset by owner - runtime markers, deadline, and shift policy cleared'
     Write-Output "reset $($ctx.NightshiftDir)"
     Write-Output 'deadline removed'

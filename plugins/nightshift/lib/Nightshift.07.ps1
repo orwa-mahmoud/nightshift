@@ -747,6 +747,10 @@ function Write-NSStatusReport {
         $isolation = [string](Get-NSPolicyGroupSetting $Workspace 'shift.isolation')['value']
         Fact 'isolation' $(if ($isolation.Length -gt 0) { $isolation } else { 'none' })
     }
+    $statusNs = Join-Path $Workspace '.nightshift'
+    if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) {
+        foreach ($helper in (Get-NSRunHelpers $statusNs $env:NIGHTSHIFT_RUN)) { Fact 'helper' (Get-NSHelperStatus $statusNs $helper) }
+    }
     $receipts = 0
     try { $receipts = [int](Get-NSReceiptsCount $Workspace) } catch { $receipts = 0 }
     Fact 'artifact receipts' ([string]$receipts)
@@ -3934,6 +3938,8 @@ function Invoke-NSShiftEnd {
     if (-not (Test-Path -LiteralPath $ns -PathType Container)) { return $false }
     $helperParent = Get-NSHelperParent $ns
     if ($helperParent.Length -gt 0) { return (Invoke-NSHelperEnd $ns $helperParent $Summary) }
+    # Whatever ends the shift - its stop-work order, quitting time, the last tick - ends its helpers.
+    $null = Stop-NSRunHelpers $ns ([string]$env:NIGHTSHIFT_RUN) 'stopped with its shift'
     $ended = Get-NSLayoutPath $ns 'ended'
     $armed = Get-NSLayoutPath $ns 'armed'
     if (Test-NSReparsePoint $ended) {
