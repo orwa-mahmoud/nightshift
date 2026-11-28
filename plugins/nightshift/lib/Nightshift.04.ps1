@@ -1710,9 +1710,21 @@ function Get-NSSessionHostWords {
 function Get-NSReceiptSessionFile {
     param([Parameter(Mandatory = $true)][string]$Receipt)
     $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Receipt)
-    $ns = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($path))
-    if ([string]::IsNullOrEmpty($ns) -or (Split-Path -Leaf $ns) -cne '.nightshift') { return '' }
-    return (Join-Path (Get-NSLayoutPath $ns 'item-sessions') ((Split-Path -Leaf $Receipt) + '.tsv'))
+    $up = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($path))
+    if ([string]::IsNullOrEmpty($up)) { return '' }
+    if ((Split-Path -Leaf $up) -ceq '.nightshift') {
+        return (Join-Path (Get-NSLayoutPath $up 'item-sessions') ((Split-Path -Leaf $Receipt) + '.tsv'))
+    }
+    # A receipt in a run folder, .nightshift/runs/<run>/receipts/, keeps its ledger in that run.
+    $run = Split-Path -Leaf $up
+    $runs = [IO.Path]::GetDirectoryName($up)
+    if ([string]::IsNullOrEmpty($runs) -or (Split-Path -Leaf $runs) -cne 'runs') { return '' }
+    $ns = [IO.Path]::GetDirectoryName($runs)
+    if ([string]::IsNullOrEmpty($ns) -or (Split-Path -Leaf $ns) -cne '.nightshift' -or -not (Test-NSRunName $run)) { return '' }
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $run
+    try { $dir = Get-NSLayoutPath $ns 'item-sessions' } finally { $env:NIGHTSHIFT_RUN = $saved }
+    return (Join-Path $dir ((Split-Path -Leaf $Receipt) + '.tsv'))
 }
 
 # Get-NSReceiptSessionData <receipt> - ledger rows, or an older receipt's first runtime section.

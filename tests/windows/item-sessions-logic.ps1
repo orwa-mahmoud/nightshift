@@ -330,6 +330,16 @@ try {
         Expect-True (-not ([IO.File]::ReadAllText($fourthPath).Contains('parked='))) 'the failed write left no parked count'
     }
     Expect-True (([regex]::Matches($fifth, 'parked=2')).Count -eq 1) 'the fifth item counts those two once'
+
+    # A receipt in a run folder keeps its ledger in that run; a filed receipt has none.
+    $runsNs = Join-Path (Join-Path $root 'run-ledger') '.nightshift'
+    $runReceipt = [IO.Path]::Combine($runsNs, 'runs', 'a', 'receipts', '01-a-first-aa11.md')
+    $wantLedger = [IO.Path]::Combine($runsNs, 'runs', 'a', 'run', 'item-sessions', '01-a-first-aa11.md.tsv')
+    $null = New-Item -ItemType Directory -Path ([IO.Path]::Combine($runsNs, 'runs', 'a', 'receipts')) -Force
+    [IO.File]::WriteAllText((Join-Path $runsNs 'state-version'), "3`n", $utf8)
+    Expect-True ((Get-NSReceiptSessionFile $runReceipt) -ceq $wantLedger) "a run folder's receipt uses that run's ledger: $(Get-NSReceiptSessionFile $runReceipt)"
+    $filedReceipt = [IO.Path]::Combine($runsNs, 'archive', '2026-11-28-a', 'runs', 'a', 'receipts', '01-a-first-aa11.md')
+    Expect-True ((Get-NSReceiptSessionFile $filedReceipt) -ceq '') 'a filed receipt has no live ledger'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

@@ -596,11 +596,22 @@ ns_session_host_words() {
   printf '%s' "$1" | awk -v RS='+' -f "$NS_STATE_LIB/state-session-host-words.awk"
 }
 
-# ns_receipt_session_file <receipt> — the runtime's session ledger for a live item.
+# ns_receipt_session_file <receipt> — the runtime's session ledger for a live item: under
+# .nightshift/receipts/, or under the run folder .nightshift/runs/<run>/receipts/ names, whoever
+# writes the receipt. Status 1 for a receipt anywhere else, such as one already filed.
 ns_receipt_session_file() {
-  local ns="${1%/*/*}" dir
-  [ "${ns##*/}" = .nightshift ] || return 1
-  dir="$(ns_layout_path "$ns" item-sessions)" || return 1
+  local up="${1%/*/*}" ns run="" dir
+  if [ "${up##*/}" = .nightshift ]; then
+    ns="$up"
+    dir="$(ns_layout_path "$ns" item-sessions)" || return 1
+  else
+    run="${up##*/}"
+    ns="${up%/*}"
+    [ "${ns##*/}" = runs ] || return 1
+    ns="${ns%/*}"
+    [ "${ns##*/}" = .nightshift ] && ns_run_name_ok "$run" || return 1
+    dir="$(NIGHTSHIFT_RUN="$run" ns_layout_path "$ns" item-sessions)" || return 1
+  fi
   printf '%s/%s.tsv' "$dir" "${1##*/}"
 }
 

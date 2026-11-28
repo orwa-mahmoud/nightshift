@@ -307,6 +307,23 @@ SH
   [ "$(lib ns_mtime "$p/.nightshift/receipts/cc33-blocked-on-a-reply.md")" = "$before" ]
 }
 
+@test "a receipt in a run folder keeps its sessions in that run's ledger, whatever the model writes" {
+  p="$(two_runs run-ledger)"
+  f="$p/.nightshift/runs/a/receipts/01-a-first-aa11.md"
+  mkdir -p "${f%/*}"
+  [ "$(lib ns_receipt_session_file "$f")" = "$p/.nightshift/runs/a/run/item-sessions/01-a-first-aa11.md.tsv" ]
+  lib ns_receipt_add_session "$f" '1. a first.' 1111222233334444 1790210000 1790210600 600 12 3 switched-away
+  [ -f "$p/.nightshift/runs/a/run/item-sessions/01-a-first-aa11.md.tsv" ]
+  # The model rewrites the receipt and drops the runtime section; the next session keeps both.
+  printf '# 1. a first.\n\nRewritten by hand.\n' >"$f"
+  lib ns_receipt_add_session "$f" '1. a first.' 1111222233334444 1790210700 1790211300 600 5 2 ticked
+  [ "$(sed -n '/^<!-- session-data$/,/^-->$/p' "$f" | grep -c '^1111222233334444 ')" -eq 2 ]
+  grep -qxF 'Rewritten by hand.' "$f"
+  # A filed receipt has no live ledger.
+  run lib ns_receipt_session_file "$p/.nightshift/archive/2026-11-28-a/runs/a/receipts/01-a-first-aa11.md"
+  [ "$status" -eq 1 ]
+}
+
 @test "the Sessions table is not the model's text" {
   p="$(site model-text)"
   f="$p/.nightshift/receipts/ff66-runtime-only.md"
