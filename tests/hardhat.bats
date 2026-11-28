@@ -1697,3 +1697,36 @@ ROWS
   printf '%s' "$output" | grep -q '"permissionDecision" *: *"deny"'
   [ -f "$p/.nightshift/runs/a/run/.shift-armed" ]
 }
+
+@test "a multi-line commit with heredocs is checked cleanly, and a control file inside it is still guarded" {
+  p="$(new_project hardhat-heredocs)"
+  punch_open "$p"
+  cmd="$(cat <<'CMD'
+R=$PWD/.nightshift
+git add src/upper.sh tests/upper.test.sh && git commit -q -F - <<'EOF'
+feat: add the upper-case formatter
+
+fmt_upper prints its argument in upper case. The name carries the case so the
+module can be sourced alongside the other formatters in one shell.
+EOF
+H=$(git rev-parse --short HEAD); echo $H
+cat > "$R/receipts/01-add.md" <<EOF
+# 1. Add
+
+## What was delivered
+A function named \`fmt_upper\`, not \`fmt\` as the item says.
+
+## Outputs
+Commit $H.
+EOF
+CMD
+)"
+  out="$(printf '%s' "$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')" |
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" 2>"$BATS_TEST_TMPDIR/stderr")"
+  [ ! -s "$BATS_TEST_TMPDIR/stderr" ] || { cat "$BATS_TEST_TMPDIR/stderr"; return 1; }
+  [ -z "$out" ]
+  # The same command that also removes the armed marker is refused.
+  out="$(printf '%s' "$(jq -nc --arg c "$cmd"$'\nrm -f .nightshift/.shift-armed' '{tool_name:"Bash",tool_input:{command:$c}}')" |
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" 2>/dev/null)"
+  is_deny "$out"
+}
