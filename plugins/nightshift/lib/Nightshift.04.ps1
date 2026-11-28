@@ -2575,7 +2575,7 @@ function Get-NSReceiptSpanFacts {
     $facts = [pscustomobject]@{ Start = [long]0; End = [long]0; Models = ''; Workers = '' }
     $models = New-Object Collections.Generic.List[string]
     $workers = New-Object Collections.Generic.List[string]
-    foreach ($row in @(Get-NSReceiptSessionData $Receipt)) {
+    foreach ($row in (Get-NSReceiptSessionData $Receipt)) {
         $f = @($row -split '\s+' | Where-Object { $_.Length -gt 0 })
         if ($f.Count -lt 3) { continue }
         $start = [long]0; $end = [long]0
