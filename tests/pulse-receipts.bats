@@ -258,3 +258,22 @@ pulse_worker() {
     jq -r '.hookSpecificOutput.additionalContext // empty')"
   [[ "$ctx" == *"stop-work order is in place"* ]] || false
 }
+
+@test "a contract that allows helpers says so at every item start, and a helper is not told to hand out" {
+  p="$(new_project pulse-helpers)"
+  printf '# Punch List\n\n## Contract\n\n<!-- Helpers: replace this comment with a line such as - Use at most one helper. -->\n\n## Items\n- [ ] **1. First.**\n- [ ] **2. Second.**\n' >"$p/.nightshift/punch-list.md"
+  armed "$p"
+  run pulse "$p"
+  [[ "$output" == *'started —'* ]] || false
+  [[ "$output" != *'contract allows helpers'* ]] || false
+  printf '# Punch List\n\n## Contract\n\n- Use at most one helper.\n\n## Items\n- [ ] **3. Third.**\n' >"$p/.nightshift/punch-list.md"
+  run pulse "$p"
+  [[ "$output" == *'the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <your host>`'* ]] || false
+  # A helper of that shift reads the same contract and is not told to hand items out.
+  h="$(two_runs pulse-helper-run)"
+  printf '# Punch List\n\n## Contract\n\n- Use at most one helper.\n\n## Items\n- [ ] **1. a first.**\n' >"$h/.nightshift/runs/a/punch-list.md"
+  helper_run "$h" a ab12 "" >/dev/null
+  run env NIGHTSHIFT_RUN=a-helper-ab12 bash -c '. "$1"; . "$2"; ns_pulse_receipts_notice "$3/.nightshift" "$3"' _ "$LIB" "$PULSE" "$h"
+  [[ "$output" == *'started —'* ]] || false
+  [[ "$output" != *'contract allows helpers'* ]] || false
+}

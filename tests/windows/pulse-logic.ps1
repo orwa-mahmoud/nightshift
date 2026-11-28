@@ -33,6 +33,16 @@ try {
         'item-start injection fires once'
     $again = Get-NSPulseReceiptsNotice $ns $w
     Expect-True (-not $again.Contains('started ')) 'a second pulse on the same item does not restart it'
+    Expect-True (-not $first.Contains('contract allows helpers')) 'a contract without a helper line is not told about helpers'
+
+    # A contract that allows helpers says so at every item start.
+    $hw = Join-Path $root 'helpers'
+    $hns = Join-Path $hw '.nightshift'
+    $null = New-Item -ItemType Directory -Path $hns -Force
+    [IO.File]::WriteAllText((Join-Path $hns 'punch-list.md'), "# Punch List`n`n## Contract`n`n- Use at most one helper.`n`n## Items`n- [ ] **1. First.**`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $hns '.shift-armed'), '', $utf8)
+    $helperNotice = Get-NSPulseReceiptsNotice $hns $hw
+    Expect-True ($helperNotice.Contains('the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <your host>`')) "the helper line reaches the item start: $helperNotice"
 
     # In a Cursor session the Claude copy's pulse records nothing, and the Cursor copy's records the turn.
     $pulseScript = Join-Path $repository 'plugins/nightshift/hooks/windows/pulse.ps1'

@@ -172,6 +172,19 @@ function Get-NSPunchDigest {
     return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
 }
 
+# Test-NSContractAllowsHelpers <punch-list> - whether the contract, outside HTML comments, names
+# helpers. Mirrors ns_contract_allows_helpers.
+function Test-NSContractAllowsHelpers {
+    param([Parameter(Mandatory = $true)][string]$PunchList)
+    $inComment = $false
+    foreach ($line in (Get-NSPunchContract $PunchList)) {
+        if ($line.Contains('<!--')) { $inComment = $true }
+        if (-not $inComment -and $line -match 'helper') { return $true }
+        if ($line.Contains('-->')) { $inComment = $false }
+    }
+    return $false
+}
+
 function Get-NSPunchContractDigest {
     param([Parameter(Mandatory = $true)][string]$PunchList)
     return (Get-NSPunchDigest (Get-NSPunchContract $PunchList))
@@ -2335,6 +2348,11 @@ function Get-NSPulseReceiptsStartLine {
     $sections = Get-NSPulseReceiptsSections $Workspace $Label
     $diagram = Get-NSArchitectureNotice $Workspace
     if ($diagram.Length -gt 0) { $sections = $sections.TrimEnd('.') + '; ' + $diagram + '.' }
+    # A coordinator whose contract allows helpers hears it at every item; a helper never hands out.
+    $pulseNs = Join-Path $Workspace '.nightshift'
+    if ((Test-NSContractAllowsHelpers (Get-NSLayoutPath $pulseNs 'punch-list')) -and (Get-NSHelperParent $pulseNs).Length -eq 0) {
+        $sections = $sections.TrimEnd('.') + '; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <your host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.'
+    }
     return ('receipts: item ' + $Label + ' started ' + $dash + ' open ' + (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') + '/' +
         (Get-NSReceiptBase $Workspace $Label) + '.md with one paragraph on the approach; ' + $sections)
 }

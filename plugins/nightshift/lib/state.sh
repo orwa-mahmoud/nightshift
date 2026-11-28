@@ -3109,6 +3109,13 @@ ns_punch_contract() {
   awk -f "$NS_STATE_LIB/state-punch-contract.awk" "$1" 2>/dev/null
 }
 
+# ns_contract_allows_helpers <punch-list> — status 0 when the contract, outside HTML comments, names
+# helpers: the owner's line allowing them, such as "use at most one helper". How many is the
+# coordinator's to read from that line.
+ns_contract_allows_helpers() {
+  ns_punch_contract "$1" | awk '/<!--/ { c = 1 } !c && tolower($0) ~ /helper/ { f = 1 } /-->/ { c = 0 } END { exit !f }'
+}
+
 # ns_punch_items_normalised <punch-list> — every item line and sub-bullet with the checkbox state
 # flattened, so ticking a box changes nothing and any other edit — a reworded item, a deleted one,
 # an inserted one — changes everything. Closing an item as stopped is the other permitted move: its
