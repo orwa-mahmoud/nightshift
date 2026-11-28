@@ -1014,6 +1014,10 @@ ns_receipt_add_session() {
   [ -n "$data" ] || data="$(ns_receipt_legacy_sessions "$f")"
   row="$3 $4 $5 $6 $7 $8 $9"
   [ -z "${10:-}" ] || row="$row ${10}"
+  # Which run worked the session: the shift's own, or a helper writing into its receipts.
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && [ -z "$(ns_session_extra "$row" run)" ]; then
+    row="$row run=$NIGHTSHIFT_RUN"
+  fi
   key="$(ns_session_extra "$row" checkpoint)"
   while IFS= read -r prior; do
     if [ "$prior" = "$row" ] || { [ -n "$key" ] && [ "$(ns_session_extra "$prior" checkpoint)" = "$key" ]; }; then
@@ -1362,8 +1366,44 @@ EOF
       printf 'Shift file map: [shift-map.md](./shift-map.md)\n\n'
     fi
   fi
-  printf '| Item | State | **Usage** | **Time** | Receipt |\n'
-  printf '| --- | --- | --- | --- | --- |\n'
+  [ ! -s "${3:-}" ] || awk -f "$NS_STATE_LIB/state-receipts-timeline.awk" "$3"
+  printf '| Item | State | Worker | **Usage** | **Time** | Receipt |\n'
+  printf '| --- | --- | --- | --- | --- | --- |\n'
+}
+
+# ns_receipts_owner_run <receipts-dir> — the run whose receipts a folder holds, live under
+# runs/<run>/receipts or filed the same way; empty for a workspace that keeps one shift.
+ns_receipts_owner_run() {
+  local up
+  case "$1" in
+    */runs/*/receipts)
+      up="${1%/receipts}"
+      printf '%s' "${up##*/}"
+      ;;
+  esac
+}
+
+# ns_receipt_span_facts <receipt> <owner-run> — what an item's sessions say about when and by whom
+# it was worked: first start, last end, models and workers, separated by the unit separator.
+ns_receipt_span_facts() {
+  ns_receipt_session_data "$1" | awk -v owner="$2" -f "$NS_STATE_LIB/state-receipt-span-facts.awk"
+}
+
+# _ns_index_workers <facts> — an index row's Worker cell: who worked the item, or — when nobody has.
+_ns_index_workers() {
+  local _a _b _c workers
+  IFS=$'\037' read -r _a _b _c workers <<<"$1"
+  printf '%s' "${workers:-—}"
+}
+
+# ns_receipts_span_line <label> <facts> <in> <cw> <cr> <out> — one line of the timeline's input for
+# an item with a span: its label, start, end, models, and tokens in (input and both caches) and out.
+ns_receipts_span_line() {
+  local start end models _workers
+  IFS=$'\037' read -r start end models _workers <<<"$2"
+  [ -n "$start" ] || return 0
+  printf '%s\037%s\037%s\037%s\037%s\037%s\n' "$1" "$start" "$end" "$models" \
+    "$(ns_usage_scale "$(($3 + $4 + $5))")" "$(ns_usage_scale "$6")"
 }
 # _ns_index_total <cell> <any-off> — a totals cell: off when nothing was measured because a row's
 # measurement was turned off, the cell as it stands otherwise.
@@ -1373,7 +1413,7 @@ _ns_index_total() {
 
 # ns_receipts_index_totals <usage-cell> <time-cell> — the closing totals row of an index page.
 ns_receipts_index_totals() {
-  printf '| **Totals** |  | **%s** | **%s** |  |\n' "${1:-—}" "${2:-—}"
+  printf '| **Totals** |  |  | **%s** | **%s** |  |\n' "${1:-—}" "${2:-—}"
 }
 
 # _ns_flags_or <flags> <flags> — two measured-dimension strings, `1` wherever either has one.
@@ -1487,14 +1527,16 @@ _ns_archive_receipt_headings() {
 # newline-separated <open-names> belongs to an item still open and is listed as open. Links stay
 # siblings, because the receipts it lists are in that directory too.
 ns_receipts_write_archive_index() {
-  local dir="$1" date_s="$2" open="${3:-}" index rows f base label cells state
+  local dir="$1" date_s="$2" open="${3:-}" index rows spans f base label cells state facts owner
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
   { [ -d "$dir" ] && [ ! -L "$dir" ]; } || return 0
   index="$dir/README.md"
   [ -L "$index" ] && return 0
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-archive-index.XXXXXX")" || return 0
+  spans="$(mktemp "${TMPDIR:-/tmp}/ns-archive-spans.XXXXXX")" || { rm -f "$rows"; return 0; }
   : >"$rows"
+  owner="$(ns_receipts_owner_run "$dir")"
   while IFS=$'\t' read -r label f; do
     [ -n "$f" ] || continue
     base="${f##*/}"
@@ -1512,23 +1554,25 @@ EOF
       *$'\n'"$base"$'\n'*) state=open ;;
       *) state=ticked ;;
     esac
-    printf '| %s | %s | **%s** | **%s** | %s |\n' \
-      "$label" "$state" "$usage" "$time" "$(ns_receipt_cell "$dir" "$base")" >>"$rows"
+    facts="$(ns_receipt_span_facts "$f" "$owner")"
+    ns_receipts_span_line "$label" "$facts" "$in" "$cw" "$cr" "$out" >>"$spans"
+    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
+      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$time" "$(ns_receipt_cell "$dir" "$base")" >>"$rows"
   done <<FIND
 $(_ns_archive_receipt_headings "$dir" | ns_receipts_heading_order)
 FIND
   if [ ! -s "$rows" ]; then
-    rm -f "$rows"
+    rm -f "$rows" "$spans"
     return 0
   fi
   {
-    ns_receipts_index_head "$date_s" "$dir"
+    ns_receipts_index_head "$date_s" "$dir" "$spans"
     cat "$rows"
     ns_receipts_index_totals \
       "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
       "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
   } >"$index" 2>/dev/null || :
-  rm -f "$rows"
+  rm -f "$rows" "$spans"
 }
 
 # ns_receipts_write_index <project-dir> [remaining] — rewrite receipts/README.md from the list,
@@ -1539,7 +1583,7 @@ ns_receipts_write_index() {
   local dir index date_s state base cells
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
-  local label id items rows armed read_failed=0
+  local label id items rows spans armed facts owner read_failed=0
   ns_layout_set punch "$project/.nightshift" punch-list
   dir="$(ns_receipts_dir "$project")"
   [ -n "$dir" ] || return 0
@@ -1558,6 +1602,8 @@ ns_receipts_write_index() {
   date_s="$(ns_receipts_shift_date "$project")"
   items="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-index.XXXXXX")" || return 0
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-rows.XXXXXX")" || { rm -f "$items"; return 0; }
+  spans="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-spans.XXXXXX")" || { rm -f "$items" "$rows"; return 0; }
+  owner="$(ns_receipts_owner_run "$dir")"
   : >"$items"
   if [ -f "$punch" ]; then
     ns_item_states "$punch" >"$items" || :
@@ -1582,24 +1628,26 @@ EOF
     case "$usage" in off) offu=1 ;; '—') ;; *) anyu=1 ;; esac
     turns="$turns$(ns_receipt_shared_readings "$dir/${base}.md")"$'\n'
     [ "$time" != off ] || offt=1
-    printf '| %s | %s | **%s** | **%s** | %s |\n' \
-      "$label" "$state" "$usage" "$time" "$(ns_receipt_cell "$dir" "${base}.md")" >>"$rows"
+    facts="$(ns_receipt_span_facts "$dir/${base}.md" "$owner")"
+    ns_receipts_span_line "$label" "$facts" "$in" "$cw" "$cr" "$out" >>"$spans"
+    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
+      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$time" "$(ns_receipt_cell "$dir" "${base}.md")" >>"$rows"
   done <"$items"
-  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows"; return 1; fi
+  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans"; return 1; fi
   if [ "$mode" = remaining ] && [ ! -s "$rows" ]; then
-    rm -f "$index" "$items" "$rows"
+    rm -f "$index" "$items" "$rows" "$spans"
     return 0
   fi
   # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
   # reader never sees half of it.
   {
-    ns_receipts_index_head "$date_s" "$dir"
+    ns_receipts_index_head "$date_s" "$dir" "$spans"
     cat "$rows"
     ns_receipts_index_totals \
       "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
       "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
   } >"$index.$$" 2>/dev/null && mv -f "$index.$$" "$index" 2>/dev/null || rm -f "$index.$$"
-  rm -f "$items" "$rows"
+  rm -f "$items" "$rows" "$spans"
 }
 
 # ns_archive <project-dir> <field> — one field of the archive block, or empty.

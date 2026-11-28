@@ -2202,6 +2202,10 @@ function Add-NSReceiptSession {
     if ($data.Count -eq 0) { foreach ($prior in (Get-NSReceiptLegacySessions $Receipt)) { $data.Add($prior) } }
     $row = ('{0} {1} {2} {3} {4} {5} {6}' -f $Shift, $Start, $End, $Work, $In, $Out, $Ended)
     if ($Extras.Length -gt 0) { $row += ' ' + $Extras }
+    # Which run worked the session: the shift's own, or a helper writing into its receipts.
+    if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN) -and (Get-NSSessionExtra $row 'run').Length -eq 0) {
+        $row += ' run=' + $env:NIGHTSHIFT_RUN
+    }
     $key = Get-NSSessionExtra $row 'checkpoint'
     foreach ($prior in $data) {
         if ($prior -ceq $row -or ($key.Length -gt 0 -and (Get-NSSessionExtra $prior 'checkpoint') -ceq $key)) {
@@ -2538,6 +2542,134 @@ function Test-NSShiftMapPage {
     return ((Test-Path -LiteralPath $page -PathType Leaf) -and -not (Test-NSReparsePoint $page))
 }
 
+# Get-NSReceiptsOwnerRun <receipts-dir> - the run whose receipts a folder holds, live under
+# runs/<run>/receipts or filed the same way; empty for a workspace that keeps one shift. Mirrors
+# ns_receipts_owner_run.
+function Get-NSReceiptsOwnerRun {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    $dir = $Directory.Replace('\', '/').TrimEnd('/')
+    if ($dir -cmatch '/runs/([^/]+)/receipts$') { return $Matches[1] }
+    return ''
+}
+
+# Format-NSModelName <model> - a Claude model id as a person reads it (claude-opus-5-5 is Opus 5.5);
+# any other model as it is.
+function Format-NSModelName {
+    param([AllowEmptyString()][string]$Model)
+    if (-not $Model.StartsWith('claude-', [StringComparison]::Ordinal)) { return $Model }
+    $m = $Model.Substring(7) -creplace '-[0-9]{8}$', ''
+    $p = @($m -split '-')
+    $out = $p[0].Substring(0, 1).ToUpperInvariant() + $p[0].Substring(1)
+    if ($p.Count -gt 1) { $out += ' ' + (($p | Select-Object -Skip 1) -join '.') }
+    return $out
+}
+
+# Get-NSReceiptSpanFacts <receipt> <owner-run> - what an item's sessions say about when and by whom
+# it was worked: Start and End (epoch seconds, 0 when none), Models and Workers. Mirrors
+# ns_receipt_span_facts.
+function Get-NSReceiptSpanFacts {
+    param([Parameter(Mandatory = $true)][string]$Receipt, [AllowEmptyString()][string]$Owner = '')
+    $facts = [pscustomobject]@{ Start = [long]0; End = [long]0; Models = ''; Workers = '' }
+    $models = New-Object Collections.Generic.List[string]
+    $workers = New-Object Collections.Generic.List[string]
+    foreach ($row in @(Get-NSReceiptSessionData $Receipt)) {
+        $f = @($row -split '\s+' | Where-Object { $_.Length -gt 0 })
+        if ($f.Count -lt 3) { continue }
+        $start = [long]0; $end = [long]0
+        if (-not [long]::TryParse($f[1], [ref]$start) -or -not [long]::TryParse($f[2], [ref]$end)) { continue }
+        if ($facts.Start -eq 0 -or $start -lt $facts.Start) { $facts.Start = $start }
+        if ($end -gt $facts.End) { $facts.End = $end }
+        $hostField = Get-NSSessionExtra $row 'host'
+        $run = Get-NSSessionExtra $row 'run'
+        $parts = @($hostField -split '\+' | Where-Object { $_.Length -gt 0 })
+        foreach ($part in $parts) {
+            $pair = @($part -split '/', 2)
+            if ($pair.Count -lt 2 -or @('', '-', 'unknown') -ccontains $pair[1]) { continue }
+            $name = Format-NSModelName $pair[1]
+            if (-not $models.Contains($name)) { $models.Add($name) }
+        }
+        $hostName = ''
+        if ($parts.Count -gt 0) { $hostName = @($parts[0] -split '/', 2)[0] }
+        if (@('-', 'unknown') -ccontains $hostName) { $hostName = '' }
+        $suffix = $(if ($hostName.Length -gt 0) { ' ' + [string][char]0x00B7 + ' ' + $hostName } else { '' })
+        $worker = $(if ($run.Length -eq 0 -or $run -ceq $Owner) { 'main worker' }
+            elseif ($run -clike '*-review-*') { 'reviewer' + $suffix } else { 'helper' + $suffix })
+        if (-not $workers.Contains($worker)) { $workers.Add($worker) }
+    }
+    $facts.Models = $models -join ' + '
+    $facts.Workers = $workers -join ', '
+    return $facts
+}
+
+# New-NSReceiptSpan <label> <facts> <cells> - one timeline entry for an item with a span, or nothing.
+function New-NSReceiptSpan {
+    param([string]$Label, $Facts, $Cells)
+    if ($Facts.Start -le 0) { return }
+    return [pscustomobject]@{
+        Label = $Label; Start = $Facts.Start; End = $Facts.End; Models = $Facts.Models
+        In = (Get-NSUsageScale ([long]$Cells['In'] + [long]$Cells['CacheWrite'] + [long]$Cells['CacheRead']))
+        Out = (Get-NSUsageScale ([long]$Cells['Out']))
+    }
+}
+
+# Get-NSReceiptsTimeline <spans> - the lines that open an index page: a Mermaid gantt chart with one
+# bar per worked item, how long the items took against how long they would have taken one after
+# another, which ran side by side, and what "in" counts. Nothing when no item has a span. Mirrors
+# state-receipts-timeline.awk.
+function Get-NSReceiptsTimeline {
+    param([AllowEmptyCollection()][object[]]$Spans = @())
+    $lines = New-Object Collections.Generic.List[string]
+    $items = @($Spans | Where-Object { $null -ne $_ -and $_.Start -gt 0 })
+    if ($items.Count -eq 0) { return , $lines.ToArray() }
+    $dot = [string][char]0x00B7
+    $titles = New-Object Collections.Generic.List[string]
+    $starts = New-Object Collections.Generic.List[long]
+    $ends = New-Object Collections.Generic.List[long]
+    $lines.Add('```mermaid')
+    $lines.Add('gantt')
+    $lines.Add('  dateFormat X')
+    $lines.Add('  axisFormat %H:%M')
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $t = $items[$i].Label -creplace '^[A-Za-z]*[0-9]+\.\s+', ''
+        $t = $t -creplace '[:;#]', ''
+        $title = ((@($t -split ' ' | Where-Object { $_.Length -gt 0 }) | Select-Object -First 5) -join ' ') -creplace '[.,]+$', ''
+        $start = [long]$items[$i].Start
+        $end = [long]$items[$i].End
+        if ($end -le $start) { $end = $start + 60 }
+        $bar = $title
+        if ($items[$i].Models.Length -gt 0) { $bar += " $dot " + $items[$i].Models }
+        if ($items[$i].In.Length -gt 0 -and $items[$i].In -cne '0') { $bar += " $dot " + $items[$i].In + ' in' }
+        if ($items[$i].Out.Length -gt 0 -and $items[$i].Out -cne '0') { $bar += " $dot " + $items[$i].Out + ' out' }
+        $lines.Add(('  {0} :t{1}, {2}, {3}' -f $bar, ($i + 1), $start, $end))
+        $titles.Add($title); $starts.Add($start); $ends.Add($end)
+    }
+    $lines.Add('```')
+    $lines.Add('')
+    $total = [long]0
+    for ($i = 0; $i -lt $starts.Count; $i++) { $total += $ends[$i] - $starts[$i] }
+    $order = [int[]](0..($starts.Count - 1))
+    $keys = [long[]]$starts.ToArray()
+    [Array]::Sort($keys, $order)
+    $cs = $starts[$order[0]]; $ce = $ends[$order[0]]; $took = [long]0
+    for ($i = 1; $i -lt $order.Count; $i++) {
+        $v = $order[$i]
+        if ($starts[$v] -le $ce) { if ($ends[$v] -gt $ce) { $ce = $ends[$v] } }
+        else { $took += $ce - $cs; $cs = $starts[$v]; $ce = $ends[$v] }
+    }
+    $took += $ce - $cs
+    $lines.Add(('Took {0}. One after another it would have taken {1}.' -f (Get-NSUsageDuration ([string]$took)), (Get-NSUsageDuration ([string]$total))))
+    $side = New-Object Collections.Generic.List[string]
+    for ($i = 0; $i -lt $starts.Count; $i++) {
+        for ($j = $i + 1; $j -lt $starts.Count; $j++) {
+            if ($starts[$i] -lt $ends[$j] -and $starts[$j] -lt $ends[$i]) { $side.Add($titles[$i] + ' and ' + $titles[$j]) }
+        }
+    }
+    if ($side.Count -gt 0) { $lines.Add('Side by side: ' + ($side -join '; ') + '.') }
+    $lines.Add('In includes cached context re-read on every turn.')
+    $lines.Add('')
+    return , $lines.ToArray()
+}
+
 function Get-NSReceiptsIndexPage {
     param(
         [Parameter(Mandatory = $true)][string]$Date,
@@ -2546,7 +2678,8 @@ function Get-NSReceiptsIndexPage {
         [string]$TimeTotal = '',
         [long]$TokenTotal = 0,
         [AllowEmptyCollection()][string[]]$Morning = @(),
-        [switch]$ShiftMap
+        [switch]$ShiftMap,
+        [AllowEmptyCollection()][object[]]$Spans = @()
     )
     $dash = [string][char]0x2014
     $tokCell = $(if (-not [string]::IsNullOrEmpty($UsageTotal)) { $UsageTotal }
@@ -2564,10 +2697,11 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('Shift file map: [shift-map.md](./shift-map.md)')
         $lines.Add('')
     }
-    $lines.Add('| Item | State | **Usage** | **Time** | Receipt |')
-    $lines.Add('| --- | --- | --- | --- | --- |')
+    foreach ($line in (Get-NSReceiptsTimeline $Spans)) { $lines.Add($line) }
+    $lines.Add('| Item | State | Worker | **Usage** | **Time** | Receipt |')
+    $lines.Add('| --- | --- | --- | --- | --- | --- |')
     foreach ($row in $Rows) { $lines.Add($row) }
-    $lines.Add(('| **Totals** |  | **{0}** | **{1}** |  |' -f $tokCell, $timeCell))
+    $lines.Add(('| **Totals** |  |  | **{0}** | **{1}** |  |' -f $tokCell, $timeCell))
     return (($lines -join "`n") + "`n")
 }
 
@@ -2673,6 +2807,8 @@ function Write-NSArchiveReceiptsIndex {
         $headings = [string[]]@($index2 | ForEach-Object { $labels[$_] })
     }
     $rows = New-Object Collections.Generic.List[string]
+    $spans = New-Object Collections.Generic.List[object]
+    $owner = Get-NSReceiptsOwnerRun $Directory
     $twork = [long]0; $tpause = [long]0
     $offUsage = $false; $offTime = $false
     $usageTotal = New-NSIndexUsageTotal
@@ -2686,8 +2822,12 @@ function Write-NSArchiveReceiptsIndex {
         if ($cells['Tokens'] -ceq 'off') { $offUsage = $true }
         if ($cells['Time'] -ceq 'off') { $offTime = $true }
         $state = $(if ($OpenNames -ccontains $name) { 'open' } else { 'ticked' })
-        $rows.Add(('| {0} | {1} | **{2}** | **{3}** | {4} |' -f
-            $label, $state, $cells['Tokens'], $cells['Time'], (Get-NSReceiptCell $Directory $name)))
+        $facts = Get-NSReceiptSpanFacts $path $owner
+        $span = New-NSReceiptSpan $label $facts $cells
+        if ($null -ne $span) { $spans.Add($span) }
+        $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
+        $rows.Add(('| {0} | {1} | {2} | **{3}** | **{4}** | {5} |' -f
+            $label, $state, $worker, $cells['Tokens'], $cells['Time'], (Get-NSReceiptCell $Directory $name)))
     }
     if ($rows.Count -eq 0) { return }
     $utf8 = New-Object Text.UTF8Encoding($false)
@@ -2695,7 +2835,8 @@ function Write-NSArchiveReceiptsIndex {
         (Get-NSReceiptsIndexPage -Date $Date -Rows $rows.ToArray() `
             -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
             -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
-            -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory)), $utf8)
+            -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory) `
+            -Spans $spans.ToArray()), $utf8)
 }
 
 # ---------------------------------------------------------------- the team's branches
