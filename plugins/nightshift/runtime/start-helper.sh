@@ -149,6 +149,21 @@ if [ -e "$PARENT_STOP" ] || [ -e "$(ns_layout_path "$NS" stop)" ]; then
   ns_helper_stop "$NS" "$HELPER" "stopped with its shift" >/dev/null || :
   refuse "stop a stop-work order arrived while $HELPER was starting, so it was stopped" "start the shift again before handing items out"
 fi
+# A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
+# never worked the item: its run is closed and the coordinator hears its own last words.
+SETTLE="${NIGHTSHIFT_WORKER_SETTLE_SECONDS:-$(ns_worker_settle_seconds)}"
+WAITED=0
+while [ "$WAITED" -lt "$SETTLE" ] && kill -0 "$PID" 2>/dev/null; do
+  sleep 1
+  WAITED=$((WAITED + 1))
+done
+if ! kill -0 "$PID" 2>/dev/null; then
+  ns_helper_close "$NS" "$HELPER" || :
+  LAST="$(grep -v '^[[:space:]]*$' "$OUT" 2>/dev/null | tail -n 4 | tr -s ' \n' ' ' | sed 's/ $//')"
+  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER exited at once: ${LAST:-it printed nothing}"
+  refuse "worker the $HOST_NAME CLI exited at once: ${LAST:-it printed nothing}" \
+    "work item $ITEM yourself, or settle what $PROGRAM asks in $WORK, remove the helper's run folder and worktree, and hand it out again"
+fi
 NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER started on item $ITEM (pid $PID, worktree $WORK)"
 ok "worker started for $HELPER (pid $PID) in $WORK"
 exit 0

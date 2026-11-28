@@ -416,14 +416,15 @@ try {
         [pscustomobject]@{ Label = '1. Add auth to the login page.'; Start = [long]1795880000; End = [long]1795882100; Models = 'Opus 5.5'; In = '19.4k'; Out = '50' },
         [pscustomobject]@{ Label = '2. Add comments.'; Start = [long]1795882100; End = [long]1795885100; Models = 'Opus 5.5'; In = '300'; Out = '40' },
         [pscustomobject]@{ Label = '3. Add search.'; Start = [long]1795882100; End = [long]1795884200; Models = 'gpt-5.5'; In = '400'; Out = '30' })
-    $timeline = @(Get-NSReceiptsTimeline $spans)
+    $timeline = Get-NSReceiptsTimeline $spans
     Expect-True ($timeline -ccontains "  Add auth to the login $([char]0x00B7) Opus 5.5 $([char]0x00B7) 19.4k in $([char]0x00B7) 50 out :t1, 1795880000, 1795882100") "the first bar: $($timeline -join ' | ')"
     Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m.') "the time line: $($timeline -join ' | ')"
     Expect-True ($timeline -ccontains 'Side by side: Add comments and Add search.') 'the side-by-side line'
-    $serial = @(Get-NSReceiptsTimeline @($spans[0]))
+    $serial = Get-NSReceiptsTimeline @($spans[0])
     Expect-True ($serial -ccontains 'Took 35m 0s. One after another it would have taken 35m 0s.') "one item took as long as one after another: $($serial -join ' | ')"
     Expect-True (@($serial | Where-Object { $_.StartsWith('Side by side') }).Count -eq 0) 'nothing side by side'
-    Expect-True (@(Get-NSReceiptsTimeline @()).Count -eq 0) 'no spans, no timeline'
+    $emptyTimeline = Get-NSReceiptsTimeline @()
+    Expect-True ($emptyTimeline.Count -eq 0) 'no spans, no timeline'
     Expect-True ((Format-NSModelName 'claude-opus-5-5') -ceq 'Opus 5.5' -and (Format-NSModelName 'gpt-5.5') -ceq 'gpt-5.5') 'model names read as a person reads them'
 }
 finally {

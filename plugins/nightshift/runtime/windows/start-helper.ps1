@@ -156,6 +156,25 @@ if ((Test-Path -LiteralPath $parentStop) -or (Test-Path -LiteralPath (Get-NSLayo
     $null = Stop-NSHelper $ns $helper 'stopped with its shift'
     Stop-Refused "stop a stop-work order arrived while $helper was starting, so it was stopped" 'start the shift again before handing items out'
 }
+# A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
+# never worked the item: its run is closed and the coordinator hears its own last words. Mirrors
+# start-helper.sh.
+$settle = $(if ([string]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS -match '^[0-9]+$') { [int]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS } else { Get-NSWorkerSettleSeconds })
+for ($waited = 0; $waited -lt $settle -and $null -ne (Get-Process -Id $workerPid -ErrorAction SilentlyContinue); $waited++) {
+    Start-Sleep -Seconds 1
+}
+if ($null -eq (Get-Process -Id $workerPid -ErrorAction SilentlyContinue)) {
+    Close-NSHelperRun $ns $helper
+    $output = Get-NSLayoutPath $ns 'worker-output'
+    $last = ''
+    if (Test-Path -LiteralPath $output -PathType Leaf) {
+        $last = ((@([IO.File]::ReadAllLines($output) | Where-Object { $_.Trim().Length -gt 0 }) | Select-Object -Last 4) -join ' ') -replace '\s+', ' '
+    }
+    if ($last.Length -eq 0) { $last = 'it printed nothing' }
+    $env:NIGHTSHIFT_RUN = $parent
+    try { Write-NSControlLog $ns "helper $helper exited at once: $last" } finally { $env:NIGHTSHIFT_RUN = $helper }
+    Stop-Refused "worker the $HostName CLI exited at once: $last" ("work item $Item yourself, or settle what " + $worker.Name + " asks in $workTarget, remove the helper's run folder and worktree, and hand it out again")
+}
 $env:NIGHTSHIFT_RUN = $parent
 try { Write-NSControlLog $ns "helper $helper started on item $Item (pid $workerPid, worktree $workTarget)" }
 finally { $env:NIGHTSHIFT_RUN = $helper }

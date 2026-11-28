@@ -2229,7 +2229,7 @@ function Get-NSActiveItem {
             return ''
         }
     }
-    $held = @(Get-NSRunHeldItems $ns $run)
+    $held = Get-NSRunHeldItems $ns $run
     $ref = Get-NSUsageStartRef $ns
     $active = ''
     $start = [DateTime]::MinValue
@@ -2400,7 +2400,9 @@ function Get-NSItemOrderNotice {
         }
         elseif ($word -ceq 'to') { $range = $true }
     }
-    $open = @(Get-NSItemRows $PunchList 'open' | ForEach-Object { if ($_.Label -cmatch '^([0-9]+)\.') { [int]$Matches[1] } })
+    $open = @(foreach ($row in (Get-NSItemRows $PunchList 'open')) {
+            if ($row.Label -cmatch '^([0-9]+)\.') { [int]$Matches[1] }
+        })
     $still = @($nums | Where-Object { $open -contains $_ })
     if ($quote.Length -gt 200) { $quote = $quote.Substring(0, 197) + '...' }
     $state = ''

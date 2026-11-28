@@ -559,7 +559,8 @@ STUB
   printf '#!/usr/bin/env bash\nprintf "worked a bit\\n"\nprintf "usage limit reached\\n" >&2\nexit 3\n' >"$bin/failing-agent"
   chmod +x "$bin/failing-agent"
   NIGHTSHIFT_WATCH_AGENT="$bin/failing-agent"
-  export NIGHTSHIFT_WATCH_AGENT
+  NIGHTSHIFT_WORKER_SETTLE_SECONDS=0
+  export NIGHTSHIFT_WATCH_AGENT NIGHTSHIFT_WORKER_SETTLE_SECONDS
   run start_helper "$w" --item ab12
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
@@ -572,12 +573,12 @@ STUB
   grep -qx 'worked a bit' "$hd/worker-output.log"
   grep -qx 'usage limit reached' "$hd/worker-output.log"
   run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$PLUGIN/runtime/status.sh" --project "$w" --run export-csv
-  printf '%s\n' "$output" | grep -qF "$h, item ab12, not running, worker exit 3, log runs/$h/run/worker-output.log, item still open" ||
+  printf '%s\n' "$output" | grep -qF "$h, item ab12, not running, worker exit 3, log .nightshift/runs/$h/run/worker-output.log, item still open" ||
     { echo "$output"; return 1; }
 }
 
 @test "a helper can run on another host, which its record names and whose CLI it launches" {
-  w="$(helper_parent "helper hosts")"
+  w="$(helper_parent "helper codex")"
   bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
@@ -596,9 +597,8 @@ STUB
   [ "$cli" = codex ] && [ "$where" = "$hwt" ]
   case "$args" in "exec "*"Nightshift helper: you are run $h"*) ;; *) echo "$args"; return 1 ;; esac
   stop_run_processes "$w" "$h"
-  # The same item handed to a Cursor helper instead, once the first helper's run is gone.
-  git -C "$w/repo" worktree remove --force "$hwt"
-  rm -rf "$w/.nightshift/runs/$h"
+  # An independent parent gives Cursor its own helper branch and run records.
+  w="$(helper_parent "helper cursor")"
   : >"$FAKE_AGENT_CALLS"
   run env -u NIGHTSHIFT_WATCH_AGENT PATH="$bin:$PATH" bash -c '
     cd "$1" && env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv CLAUDE_PROJECT_DIR="$1" \
@@ -610,6 +610,24 @@ STUB
   [ "$cli" = agent ]
   case "$args" in "--resume=chat-77 -p --workspace "*) ;; *) echo "$args"; return 1 ;; esac
   stop_run_processes "$w" "$h"
+}
+
+@test "a helper that cannot start reports the host's error and closes its run" {
+  w="$(helper_parent "helper refused")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/usr/bin/env bash\nprintf "Workspace Trust Required\\n" >&2\nexit 1\n' >"$bin/refused-agent"
+  chmod +x "$bin/refused-agent"
+  NIGHTSHIFT_WATCH_AGENT="$bin/refused-agent"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -Fq 'Workspace Trust Required'
+  h="$w/.nightshift/runs/export-csv-helper-ab12/run"
+  [ -f "$h/.ended" ]
+  [ ! -e "$h/.shift-armed" ]
+  grep -qx 'exit=1' "$h/worker-result"
+  [ -f "$w/.nightshift/runs/export-csv/run/.shift-armed" ]
 }
 
 @test "a reviewer starts read-only on the parent's commit and makes no commit" {

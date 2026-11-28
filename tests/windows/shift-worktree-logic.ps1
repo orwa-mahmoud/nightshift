@@ -394,7 +394,6 @@ try {
     }
     else {
         Expect-True ($started.ExitCode -eq 0) "helper launch: $($started.Text)"
-        $null = Stop-NSHelper $hns $h 'test over'
     }
     Expect-True ((Get-NSLayoutHelperField $hns $h 'parent') -ceq 'export-csv' -and (Get-NSLayoutHelperField $hns $h 'item') -ceq 'ab12') 'the helper record names its parent and item'
     $parentTree = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $hp }
@@ -416,7 +415,7 @@ try {
     # though both write receipts in the same folder.
     $hlist = Join-Path $hns 'runs/export-csv/punch-list.md'
     [IO.File]::AppendAllText($hlist, "- [ ] **2. Import CSV.** <!-- id: cd34 -->`n  - Do Import CSV.`n", $utf8)
-    $hrows = @(Get-NSItemRows $hlist 'open')
+    $hrows = Get-NSItemRows $hlist 'open'
     $one = @($hrows | Where-Object { $_.Id -ceq 'ab12' })[0].Label
     $two = @($hrows | Where-Object { $_.Id -ceq 'cd34' })[0].Label
     $hreceipts = Get-RunValue 'export-csv' { Get-NSReceiptsDir $hp }
@@ -432,6 +431,9 @@ try {
     [IO.File]::WriteAllText($helperLease, "`nclaude`n1`nnonce1`n$PID`n`n", $utf8)
     Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $two) "the coordinator keeps its own item while the helper's worker runs"
     if ($null -eq $savedLease) { Remove-Item -LiteralPath $helperLease -Force } else { [IO.File]::WriteAllText($helperLease, $savedLease, $utf8) }
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $null = Stop-NSHelper $hns $h 'test over'
+    }
     Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $one) "once the helper's worker is gone, the item is the coordinator's"
     # A background worker's command appends its output to the run's log and its exit code and end
     # time to the run's worker-result record; the launch itself needs powershell.exe, so the script
@@ -475,6 +477,16 @@ try {
     if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
         Expect-True ($hostStarted.ExitCode -eq 0) "codex helper launch: $($hostStarted.Text)"
         $null = Stop-NSHelper $hhns $hhelper 'test over'
+
+        $quickHelper = New-HelperParent (Join-Path $root 'quick helper exit')
+        $env:NIGHTSHIFT_WATCH_AGENT = 'cmd /c exit 1'
+        try { $refusedHelper = Invoke-StartHelper $quickHelper 'ab12' }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        $quickRuns = Join-Path $quickHelper '.nightshift/runs'
+        $quickWorker = Join-Path $quickRuns 'export-csv-helper-ab12/run'
+        Expect-True ($refusedHelper.ExitCode -eq 1 -and $refusedHelper.Text.Contains('refuse worker')) "a worker that cannot start is refused: $($refusedHelper.Text)"
+        Expect-True ((Test-Path -LiteralPath (Join-Path $quickWorker '.ended')) -and -not (Test-Path -LiteralPath (Join-Path $quickWorker '.shift-armed'))) 'the refused helper is closed'
+        Expect-True (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv/run/.shift-armed')) 'the parent stays armed'
     }
 
     # A reviewer starts on the parent's commit in a worktree of its own, with role=review in its record.

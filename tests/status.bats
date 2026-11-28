@@ -503,7 +503,7 @@ LOG
   h="$(helper_run "$p" a ab12 "")"
   printf 'host=claude\nsession=0f8e\noutput=x\nstarted=now\nexit=143\nsignal=TERM\nended=now\n' >"$p/.nightshift/runs/$h/run/worker-result"
   printf 'You have hit your limit; it resets at 3am\n' >"$p/.nightshift/runs/$h/run/worker-output.log"
-  want="$h, item ab12, not running, worker exit 143 (signal TERM), log runs/$h/run/worker-output.log, item still open, branch shift/x-helper-ab12"
+  want="$h, item ab12, not running, worker exit 143 (signal TERM), log .nightshift/runs/$h/run/worker-output.log, item still open, branch shift/x-helper-ab12"
   out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
   [ "$(fact_from "$out" helper)" = "$want" ] || { echo "$out"; return 1; }
   ps_ready
