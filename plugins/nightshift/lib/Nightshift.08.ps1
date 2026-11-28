@@ -469,18 +469,41 @@ function Quote-NSPowerShellLiteral {
     return "'" + $Value.Replace("'", "''") + "'"
 }
 
-# The powershell.exe argument line that runs one agent command and passes its exit code back.
-function Get-NSAgentArgumentLine {
+# Get-NSAgentInvocation <command> <arguments> [-OutputPath] [-ResultPath] - the PowerShell script
+# that runs one agent command and passes its exit code back. With an output path the command's output
+# is appended there; with a result path its exit code and the time it ended are appended there as
+# `exit=` and `ended=` lines, as ns_start_background_worker records them.
+function Get-NSAgentInvocation {
     param(
         [Parameter(Mandatory = $true)][string]$CommandName,
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
+        [AllowEmptyString()][string]$OutputPath = '',
+        [AllowEmptyString()][string]$ResultPath = ''
     )
     $invocation = '& { & ' + (Quote-NSPowerShellLiteral $CommandName)
     foreach ($argument in $CommandArguments) {
         $invocation += ' ' + (Quote-NSPowerShellLiteral $argument)
     }
+    if ($OutputPath.Length -gt 0) { $invocation += ' *>> ' + (Quote-NSPowerShellLiteral $OutputPath) }
     $invocation += '; $nsOk = $?; $nsExit = $LASTEXITCODE; ' +
-        'if ($null -ne $nsExit) { exit $nsExit }; if (-not $nsOk) { exit 1 } }'
+        '$nsCode = $(if ($null -ne $nsExit) { $nsExit } elseif ($nsOk) { 0 } else { 1 }); '
+    if ($ResultPath.Length -gt 0) {
+        $invocation += 'Add-Content -LiteralPath ' + (Quote-NSPowerShellLiteral $ResultPath) +
+            ' -Value @("exit=$nsCode", ("ended=" + (Get-Date -Format ''yyyy-MM-dd HH:mm:ss zzz''))) -ErrorAction SilentlyContinue; '
+    }
+    $invocation += 'exit $nsCode }'
+    return $invocation
+}
+
+# The powershell.exe argument line that runs one agent command and passes its exit code back.
+function Get-NSAgentArgumentLine {
+    param(
+        [Parameter(Mandatory = $true)][string]$CommandName,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
+        [AllowEmptyString()][string]$OutputPath = '',
+        [AllowEmptyString()][string]$ResultPath = ''
+    )
+    $invocation = Get-NSAgentInvocation $CommandName $CommandArguments -OutputPath $OutputPath -ResultPath $ResultPath
     $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', $invocation)
     return (($arguments | ForEach-Object { Quote-NSWindowsArgument $_ }) -join ' ')
 }
@@ -500,7 +523,7 @@ function Get-NSBackgroundWorkerCommand {
         [Parameter(Mandatory = $true)][string]$Prompt
     )
     $arguments = New-Object Collections.Generic.List[string]
-    $result = [pscustomobject]@{ Name = ''; Arguments = $arguments; Error = '' }
+    $result = [pscustomobject]@{ Name = ''; Arguments = $arguments; Error = ''; Session = '' }
     if ($Scope -clike 'unavailable:*') {
         $result.Error = Get-NSRecoveryRefusal $Scope
         return $result
@@ -517,8 +540,11 @@ function Get-NSBackgroundWorkerCommand {
     switch -CaseSensitive ($HostName + ':' + $Scope) {
         'claude:host-default' {
             $result.Name = 'claude'
+            $result.Session = [guid]::NewGuid().ToString()
             $arguments.Add('--add-dir')
             $arguments.Add($Workspace)
+            $arguments.Add('--session-id')
+            $arguments.Add($result.Session)
             $arguments.Add('-p')
         }
         'codex:host-default' {
@@ -684,6 +710,26 @@ function Get-NSRunHelpers {
     return , $out.ToArray()
 }
 
+# Get-NSWorkerResultField <state-dir> <run> <field> - one field=value line of <run>'s worker-result
+# record, the last when there are several; empty when there is none. Mirrors ns_worker_result_field.
+function Get-NSWorkerResultField {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Run,
+        [Parameter(Mandatory = $true)][string]$Field
+    )
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Run
+    try { $file = Get-NSLayoutPath $NightshiftDir 'worker-result' } finally { $env:NIGHTSHIFT_RUN = $saved }
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or (Test-NSReparsePoint $file)) { return '' }
+    $value = ''
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        $line = $line.TrimEnd("`r")
+        if ($line.StartsWith("$Field=", [StringComparison]::Ordinal)) { $value = $line.Substring($Field.Length + 1) }
+    }
+    return $value
+}
+
 # Get-NSHelperWorkerPid <state-dir> <helper> - the pid of the helper's worker while its run has not
 # ended and the process its lease names is alive; empty otherwise. Mirrors ns_helper_running.
 function Get-NSHelperWorkerPid {
@@ -768,6 +814,7 @@ function Get-NSHelperStatus {
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [Parameter(Mandatory = $true)][string]$Helper
     )
+    $item = Get-NSLayoutHelperField $NightshiftDir $Helper 'item'
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = $Helper
     try {
@@ -778,10 +825,24 @@ function Get-NSHelperStatus {
             $workerPid = Get-NSHelperWorkerPid $NightshiftDir $Helper
             if ($workerPid.Length -gt 0) { $state = "running (pid $workerPid)" }
         }
+        if (-not $state.StartsWith('running', [StringComparison]::Ordinal)) {
+            $code = Get-NSWorkerResultField $NightshiftDir $Helper 'exit'
+            if ($code.Length -gt 0) {
+                $state += ", worker exit $code"
+                $signal = Get-NSWorkerResultField $NightshiftDir $Helper 'signal'
+                if ($signal.Length -gt 0) { $state += " (signal $signal)" }
+            }
+            $output = Get-NSLayoutPath $NightshiftDir 'worker-output'
+            if ((Test-Path -LiteralPath $output -PathType Leaf) -and (Get-Item -LiteralPath $output).Length -gt 0) {
+                $state += ', log ' + (Get-NSLayoutName $NightshiftDir 'worker-output')
+            }
+            $open = @(Get-NSItemRows (Get-NSLayoutPath $NightshiftDir 'punch-list') 'open' | Where-Object { $_.Id -ceq $item })
+            if ($item.Length -gt 0 -and $open.Count -gt 0) { $state += ', item still open' }
+        }
         $branch = Get-NSShiftWorktreeField (Split-Path -Parent $NightshiftDir) 'branch'
     }
     finally { $env:NIGHTSHIFT_RUN = $saved }
-    $line = "$Helper, item $(Get-NSLayoutHelperField $NightshiftDir $Helper 'item'), $state"
+    $line = "$Helper, item $item, $state"
     if ($branch.Length -gt 0) { $line += ", branch $branch" }
     return $line
 }
@@ -818,7 +879,9 @@ function Stop-NSRunHelpers {
 # Start-NSBackgroundWorker - start a headless worker on a run nobody works yet, the way a revival
 # starts one: the lease is taken for it first and its process attached, so the worker's hooks bind it
 # to the run and anything that asks finds it alive. Hidden and not waited on, so it outlives the
-# conversation that started it. Returns the pid, or 0 when the lease cannot be taken or the process
+# conversation that started it. Its output goes to the run's worker-output log, and the run's
+# worker-result record says which host worked it and its session when there is one, and gets its
+# exit code and when it ended. Returns the pid, or 0 when the lease cannot be taken or the process
 # does not start. Mirrors ns_start_background_worker.
 function Start-NSBackgroundWorker {
     param(
@@ -827,7 +890,8 @@ function Start-NSBackgroundWorker {
         [Parameter(Mandatory = $true)][string]$WorkTarget,
         [Parameter(Mandatory = $true)][string]$Workspace,
         [Parameter(Mandatory = $true)][string]$CommandName,
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
+        [AllowEmptyString()][string]$Session = ''
     )
     # The host names the worker's working folder as its project, so a run working in its own
     # worktree needs the link there that leads its hooks back to the workspace, as a revival has.
@@ -845,7 +909,22 @@ function Start-NSBackgroundWorker {
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
         $env:NIGHTSHIFT_WORKER_MARK = Get-NSWorkerProgressMark $NightshiftDir $Workspace
-        $argumentLine = Get-NSAgentArgumentLine $CommandName $CommandArguments
+        $output = Get-NSLayoutPath $NightshiftDir 'worker-output'
+        $resultPath = Get-NSLayoutPath $NightshiftDir 'worker-result'
+        $record = New-Object Collections.Generic.List[string]
+        $record.Add("host=$HostName")
+        if ($Session.Length -gt 0) { $record.Add("session=$Session") }
+        $record.Add("output=$output")
+        $record.Add('started=' + (Get-NSLocalNow -Seconds))
+        try {
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $resultPath) -Force -ErrorAction Stop
+            [IO.File]::WriteAllLines($resultPath, $record.ToArray(), (New-Object Text.UTF8Encoding($false)))
+        }
+        catch {
+            [Console]::Error.WriteLine("worker record ${resultPath} could not be written: $($_.Exception.Message)")
+            return 0
+        }
+        $argumentLine = Get-NSAgentArgumentLine $CommandName $CommandArguments -OutputPath $output -ResultPath $resultPath
         try {
             $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentLine `
                 -WorkingDirectory $WorkTarget -WindowStyle Hidden -PassThru -ErrorAction Stop

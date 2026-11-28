@@ -182,6 +182,14 @@ helper on it with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-helper --item <id>
 from this shift: it gets a run of its own, a worktree branched from your current commit, and a
 headless worker. Keep working the next item yourself; the helper's item stays open.
 
+Watch your helpers: check `ns status` between items. When a helper stops, judge why before anything
+else. Its run folder keeps its worker's output log (`run/worker-output.log`) and a `run/worker-result`
+record of its host, its session when the host lets one be named, its exit status, the signal that
+ended it, and when; a Claude Code session's transcript is the `<session>.jsonl` under
+`~/.claude/projects/`. Read them, then act as the contract allows: fix the cause and start the helper
+again, wait for a usage-limit reset when the host says when it comes, move the item to another host
+the contract lets helpers use, or work the item yourself. Say which and why in the item's receipt.
+
 When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
 conflict, run the item's gates on the combined tree, and tick the item only when they pass. The
 helper wrote the item's receipt in this shift's receipts folder; add how the merge went. A helper

@@ -316,7 +316,7 @@ try {
     # Each host's headless launch, at the watchman's launch scope. The workspace that holds the run
     # folder is a working folder of the session, so a worker started in a worktree can open it.
     $claude = Get-NSBackgroundWorkerCommand -Workspace $runs -HostName claude -Scope 'host-default' -Prompt 'go'
-    Expect-True ($claude.Name -ceq 'claude' -and ($claude.Arguments -join '|') -ceq "--add-dir|$runs|-p|go") "claude launch: $($claude.Arguments -join ' ')"
+    Expect-True ($claude.Name -ceq 'claude' -and ($claude.Arguments -join '|') -ceq "--add-dir|$runs|--session-id|$($claude.Session)|-p|go") "claude launch: $($claude.Arguments -join ' ')"
     $codex = Get-NSBackgroundWorkerCommand -Workspace $runs -HostName codex -Scope 'recorded:workspace-write' -Prompt 'go'
     Expect-True ($codex.Name -ceq 'codex' -and ($codex.Arguments -join '|') -ceq "exec|-s|workspace-write|--add-dir|$runs|go") "codex launch: $($codex.Arguments -join ' ')"
     $codexDefault = Get-NSBackgroundWorkerCommand -Workspace $runs -HostName codex -Scope 'host-default' -Prompt 'go'
@@ -431,6 +431,22 @@ try {
     Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $two) "the coordinator keeps its own item while the helper's worker runs"
     if ($null -eq $savedLease) { Remove-Item -LiteralPath $helperLease -Force } else { [IO.File]::WriteAllText($helperLease, $savedLease, $utf8) }
     Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $one) "once the helper's worker is gone, the item is the coordinator's"
+    # A background worker's command appends its output to the run's log and its exit code and end
+    # time to the run's worker-result record; the launch itself needs powershell.exe, so the script
+    # it runs is run here directly.
+    $wOut = Join-Path $root 'worker-output.log'
+    $wResult = Join-Path $root 'worker-result'
+    [IO.File]::WriteAllText($wResult, "host=claude`n", $utf8)
+    $fakeArgs = New-Object Collections.Generic.List[string]
+    foreach ($a in @('-NoProfile', '-NonInteractive', '-Command', 'Write-Output "worked a bit"; exit 3')) { $fakeArgs.Add($a) }
+    $script = Get-NSAgentInvocation (Get-Process -Id $PID).Path $fakeArgs -OutputPath $wOut -ResultPath $wResult
+    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command $script
+    Expect-True ($LASTEXITCODE -eq 3) "the worker's exit code passes through: $LASTEXITCODE"
+    Expect-True ([IO.File]::ReadAllText($wOut).Contains('worked a bit')) "the worker's output is in its log"
+    $wLines = [IO.File]::ReadAllLines($wResult)
+    Expect-True ($wLines -ccontains 'host=claude' -and $wLines -ccontains 'exit=3' -and @($wLines | Where-Object { $_.StartsWith('ended=') }).Count -eq 1) "the worker's exit is recorded: $($wLines -join ' | ')"
+    $claudeWorker = Get-NSBackgroundWorkerCommand -Workspace $hp -HostName claude -Scope 'host-default' -Prompt 'p'
+    Expect-True ($claudeWorker.Session -match '^[0-9a-f-]{36}$' -and ($claudeWorker.Arguments -join ' ').Contains("--session-id $($claudeWorker.Session)")) 'a Claude worker gets a session named in advance'
     # The helper's first stop closes only its own run.
     [IO.File]::WriteAllText((Join-Path $hns "runs/$h/run/.shift-armed"), '', $utf8)
     $closed = Get-RunValue $h { Invoke-NSShiftEnd -Workspace $hp -Summary 'helper stopped' }

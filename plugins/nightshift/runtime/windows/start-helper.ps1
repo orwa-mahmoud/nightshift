@@ -133,7 +133,7 @@ $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
 $workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
-    -CommandName $worker.Name -CommandArguments $worker.Arguments
+    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session
 if ($workerPid -le 0) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + " is installed and signed in; the helper's worktree $workTarget is left as it is")

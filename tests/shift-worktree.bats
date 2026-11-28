@@ -342,7 +342,10 @@ STUB
   stop_run_processes "$w" dark-mode
   IFS='|' read -r where args <"$FAKE_AGENT_CALLS"
   [ "$where" = "$(NIGHTSHIFT_RUN=dark-mode lib ns_work_target "$w")" ]
-  case "$args" in "--add-dir $(cd -P "$w" && pwd) -p "*) ;; *) echo "$args"; return 1 ;; esac
+  # The session is named in advance, so its transcript can be found once the worker ends.
+  session="$(sed -n 's/^session=//p' "$w/.nightshift/runs/dark-mode/run/worker-result")"
+  [ -n "$session" ]
+  case "$args" in "--add-dir $(cd -P "$w" && pwd) --session-id $session -p "*) ;; *) echo "$args"; return 1 ;; esac
 }
 
 @test "a background worker that exits at once is reported with its own last words, and nothing stays armed" {
@@ -547,6 +550,47 @@ STUB
   run env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv bash "$PLUGIN/runtime/archive-receipts.sh" --project "$w"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   find "$w/.nightshift/archive" -name "${r1##*/}" | grep -q .
+}
+
+@test "a helper's worker leaves its output and how it ended in the helper's own folder" {
+  w="$(helper_parent "helper ended")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/usr/bin/env bash\nprintf "worked a bit\\n"\nprintf "usage limit reached\\n" >&2\nexit 3\n' >"$bin/failing-agent"
+  chmod +x "$bin/failing-agent"
+  NIGHTSHIFT_WATCH_AGENT="$bin/failing-agent"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  hd="$w/.nightshift/runs/$h/run"
+  for _ in $(seq 1 50); do grep -q '^exit=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
+  grep -qx 'host=claude' "$hd/worker-result"
+  grep -qx 'exit=3' "$hd/worker-result"
+  grep -q '^ended=' "$hd/worker-result"
+  ! grep -q '^signal=' "$hd/worker-result"
+  grep -qx 'worked a bit' "$hd/worker-output.log"
+  grep -qx 'usage limit reached' "$hd/worker-output.log"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$PLUGIN/runtime/status.sh" --project "$w" --run export-csv
+  printf '%s\n' "$output" | grep -qF "$h, item ab12, not running, worker exit 3, log runs/$h/run/worker-output.log, item still open" ||
+    { echo "$output"; return 1; }
+}
+
+@test "a stopped helper's worker records the signal that ended it" {
+  w="$(helper_parent "helper signalled")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  sleep 1
+  run lib ns_helper_stop "$w/.nightshift" "$h" "test over"
+  [ "$output" = stopped ]
+  hd="$w/.nightshift/runs/$h/run"
+  for _ in $(seq 1 50); do grep -q '^exit=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
+  grep -qx 'exit=143' "$hd/worker-result"
+  grep -qx 'signal=TERM' "$hd/worker-result"
 }
 
 @test "a helper is let go at its first stop and closes only its own run" {

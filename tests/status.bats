@@ -497,6 +497,24 @@ LOG
   if printf '%s\n' "$out" | grep -q '^run '; then return 1; fi
 }
 
+@test "status says how a helper's worker ended and that its item is still open, on both hosts" {
+  p="$(two_runs status-helper-ended)"
+  sed -i.bak 's/^- \[ \] \*\*1\. a first\.\*\*$/- [ ] **1. a first.** <!-- id: ab12 -->/' "$p/.nightshift/runs/a/punch-list.md"
+  h="$(helper_run "$p" a ab12 "")"
+  printf 'host=claude\nsession=0f8e\noutput=x\nstarted=now\nexit=143\nsignal=TERM\nended=now\n' >"$p/.nightshift/runs/$h/run/worker-result"
+  printf 'You have hit your limit; it resets at 3am\n' >"$p/.nightshift/runs/$h/run/worker-output.log"
+  want="$h, item ab12, not running, worker exit 143 (signal TERM), log runs/$h/run/worker-output.log, item still open, branch shift/x-helper-ab12"
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
+  [ "$(fact_from "$out" helper)" = "$want" ] || { echo "$out"; return 1; }
+  ps_ready
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$PS_STATUS" -Project "$p" -Run a)"
+  [ "$(fact_from "$out" helper)" = "$want" ] || { echo "$out"; return 1; }
+  # Once the coordinator ticks the item, the helper no longer reads as unfinished.
+  sed -i.bak 's/^- \[ \] \*\*1\./- [x] **1./' "$p/.nightshift/runs/a/punch-list.md"
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
+  [ "$(fact_from "$out" helper)" = "${want%, item still open, branch *}, branch shift/x-helper-ab12" ] || { echo "$out"; return 1; }
+}
+
 @test "status lists each helper of the run, its item and whether it is running, on both hosts" {
   p="$(two_runs status-helpers)"
   sleep 300 3>&- &

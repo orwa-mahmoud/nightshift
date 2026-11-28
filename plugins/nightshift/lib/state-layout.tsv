@@ -185,6 +185,8 @@ run-branch	3	runs/*/run/branch	file
 helper	3	runs/*/run/helper	file
 worker-output	2	run/worker-output.log	file
 worker-output	3	runs/*/run/worker-output.log	file
+worker-result	2	run/worker-result	file
+worker-result	3	runs/*/run/worker-result	file
 pulse	0	.shift-pulse	file
 pulse	2	run/.shift-pulse	file
 pulse	3	runs/*/run/.shift-pulse	file

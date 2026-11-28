@@ -755,11 +755,24 @@ ns_helper_stop() {
   printf stopped
 }
 
+# ns_worker_result_field <ns> <run> <field> — one `field=value` line of <run>'s worker-result record,
+# the last when there are several. Status 1 when there is none.
+ns_worker_result_field() {
+  local f v
+  f="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" worker-result)" || return 1
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  v="$(sed -n "s/^$3=//p" "$f" | tail -n 1)"
+  [ -n "$v" ] || return 1
+  printf '%s' "$v"
+}
+
 # ns_helper_status <ns> <helper> — one line for Status: the helper, its item, its branch, and
 # `running (pid N)` while the worker its lease names is alive, `ended` once its run has clocked out,
-# or `not running`.
+# or `not running`. A worker that has ended adds how (`exit N`, and the signal when one ended it),
+# and its output log; a helper no longer running whose item is still open says so.
 ns_helper_status() {
-  local ns="$1" h="$2" state ended branch
+  local ns="$1" h="$2" state ended branch item code sig out
+  item="$(ns_layout_helper_field "$ns" "$h" item)"
   ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
   if [ -f "$ended" ] && [ ! -L "$ended" ]; then
     state=ended
@@ -768,8 +781,21 @@ ns_helper_status() {
   else
     state="not running"
   fi
+  case "$state" in
+    running*) ;;
+    *)
+      if code="$(ns_worker_result_field "$ns" "$h" exit)"; then
+        sig="$(ns_worker_result_field "$ns" "$h" signal)" || sig=""
+        state="$state, worker exit $code${sig:+ (signal $sig)}"
+      fi
+      out="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" worker-output)"
+      [ ! -s "$out" ] || state="$state, log $(NIGHTSHIFT_RUN="$h" ns_layout_name "$ns" worker-output)"
+      ns_item_rows "$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" punch-list)" open | cut -f2 | grep -qx "$item" &&
+        state="$state, item still open"
+      ;;
+  esac
   branch="$(NIGHTSHIFT_RUN="$h" ns_shift_worktree_field "${ns%/.nightshift}" branch 2>/dev/null)" || branch=""
-  printf '%s, item %s, %s%s' "$h" "$(ns_layout_helper_field "$ns" "$h" item)" "$state" "${branch:+, branch $branch}"
+  printf '%s, item %s, %s%s' "$h" "$item" "$state" "${branch:+, branch $branch}"
 }
 
 # ns_stop_run_helpers <ns> <run> <reason> — stop every helper run of <run> that has not ended, with
@@ -852,6 +878,31 @@ ns_worker_progress_mark() {
   printf '%s:%s' "${ticked:-0}" "$(ns_progress_token "$2")"
 }
 
+# What a background worker runs inside: the worker's command, in the foreground, then three lines
+# appended to the record file its first argument names: `exit=` its status, `signal=` the signal
+# that ended it when one did, and `ended=` the time. A stop that reaches the whole process group
+# ends the command first, and the record is still written after it.
+IFS= read -r -d '' _NS_WORKER_RECORDED <<'WORKER' || :
+result="$1"; shift
+trap : TERM INT HUP
+"$@"; rc=$?
+{ printf 'exit=%s\n' "$rc"
+  [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
+  printf 'ended=%s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"; } >>"$result" 2>/dev/null
+exit "$rc"
+WORKER
+
+# ns_new_uuid — a random UUID in lower case, or nothing when the system cannot make one.
+ns_new_uuid() {
+  local u=""
+  if command -v uuidgen >/dev/null 2>&1; then
+    u="$(uuidgen 2>/dev/null)"
+  elif [ -r /proc/sys/kernel/random/uuid ]; then
+    u="$(cat /proc/sys/kernel/random/uuid 2>/dev/null)"
+  fi
+  printf '%s' "$u" | tr '[:upper:]' '[:lower:]'
+}
+
 # ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt>
 # — start a headless worker on a run nobody works yet, the way a revival starts one: the command each
 # host's watchman uses for a fresh revival at the same launch scope (or the owner's watchAgent), with
@@ -860,12 +911,14 @@ ns_worker_progress_mark() {
 # resumes it. A run working in its own worktree gets the link there that leads the worker's hooks
 # back to the workspace, and the workspace that holds the run folder is added as a working folder of
 # the session on each host whose CLI has the option (Cursor's --workspace already is the workspace).
-# Detached, so it outlives the conversation that started it. Prints the pid. Status 4
+# Detached, so it outlives the conversation that started it. The run's worker-result record says
+# which host worked it and its session when the host lets one be named, and gets the worker's exit
+# status, the signal that ended it, and when, once it ends. Prints the pid. Status 4
 # when there is no command to run (ns_background_worker_program says why, or Cursor minted no chat),
 # 3 when the lease cannot be taken, 1 when the worker does not start.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
-  local agent minted lease generation nonce pid start mark
+  local agent minted lease generation nonce pid start mark result session=""
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
@@ -874,7 +927,14 @@ ns_start_background_worker() {
     set -- $agent "$prompt"
   else
     case "$host:$scope" in
-      claude:host-default) set -- claude --add-dir "$project" -p "$prompt" ;;
+      claude:host-default)
+        session="$(ns_new_uuid)"
+        if [ -n "$session" ]; then
+          set -- claude --add-dir "$project" --session-id "$session" -p "$prompt"
+        else
+          set -- claude --add-dir "$project" -p "$prompt"
+        fi
+        ;;
       codex:host-default) set -- codex exec --add-dir "$project" "$prompt" ;;
       codex:recorded:*) set -- codex exec -s "${scope#recorded:}" --add-dir "$project" "$prompt" ;;
       cursor:host-default)
@@ -893,9 +953,17 @@ ns_start_background_worker() {
   nonce="${lease#* }"
   mark="$(ns_worker_progress_mark "$ns" "$project")"
   mkdir -p "${out%/*}" 2>/dev/null || :
+  result="$(ns_layout_path "$ns" worker-result)"
+  mkdir -p "${result%/*}" || return 1
+  {
+    printf 'host=%s\n' "$host"
+    [ -z "$session" ] || printf 'session=%s\n' "$session"
+    printf 'output=%s\n' "$out"
+    printf 'started=%s\n' "$(ns_local_now second)"
+  } >"$result" || return 1
   pid="$(
     cd "$work" || exit 1
-    ns_detach "$out" env "${env_name}=${project}" \
+    ns_detach "$out" bash -c "$_NS_WORKER_RECORDED" ns-worker "$result" env "${env_name}=${project}" \
       NIGHTSHIFT_RUN="${NIGHTSHIFT_RUN-}" \
       NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$generation" \
