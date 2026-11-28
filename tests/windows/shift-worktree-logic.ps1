@@ -116,11 +116,11 @@ function Invoke-StartRun {
 # Invoke-StartHelper <workspace> <item> - start-helper.ps1's verdicts and exit code, from the run
 # export-csv.
 function Invoke-StartHelper {
-    param([string]$Path, [string]$Item)
+    param([string]$Path, [string]$Item, [string]$HostName = 'claude')
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = 'export-csv'
     try {
-        $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName claude 2>&1 | ForEach-Object { [string]$_ })
+        $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
     finally { $env:NIGHTSHIFT_RUN = $saved }
@@ -454,6 +454,26 @@ try {
     Expect-True ((Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.ended")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.shift-armed"))) 'the helper run is ended'
     Expect-True ((Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.shift-armed')) -and -not (Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.ended'))) "the parent's shift goes on"
     Expect-True ([IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json')) -ceq $parentPolicy) "the parent's policy is untouched"
+
+    # A helper can run on another host: its record names that host before the worker starts, and
+    # the launch (powershell.exe, on Windows) runs that host's CLI.
+    $hh = New-HelperParent (Join-Path $root 'helper host')
+    $hhns = Join-Path $hh '.nightshift'
+    $stubDir = Join-Path $root 'stub-bin'
+    $null = New-Item -ItemType Directory -Path $stubDir -Force
+    $stub = Join-Path $stubDir 'codex'
+    [IO.File]::WriteAllText($stub, "#!/usr/bin/env bash`nsleep 30`n", $utf8)
+    if ([IO.Path]::DirectorySeparatorChar -eq [char]47) { & chmod +x $stub }
+    else { [IO.File]::WriteAllText((Join-Path $stubDir 'codex.cmd'), "@ping -n 30 127.0.0.1 >nul`r`n", $utf8) }
+    $savedPath = $env:PATH
+    $env:PATH = $stubDir + [IO.Path]::PathSeparator + $env:PATH
+    try { $hostStarted = Invoke-StartHelper $hh 'ab12' 'codex' } finally { $env:PATH = $savedPath }
+    $hhelper = 'export-csv-helper-ab12'
+    Expect-True ((Get-NSWorkerResultField $hhns $hhelper 'host') -ceq 'codex') "a codex helper's record names codex: $($hostStarted.Text)"
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        Expect-True ($hostStarted.ExitCode -eq 0) "codex helper launch: $($hostStarted.Text)"
+        $null = Stop-NSHelper $hhns $hhelper 'test over'
+    }
 
     # A parent with a stop-work order starts no helper.
     $hs = New-HelperParent (Join-Path $root 'helper refused')

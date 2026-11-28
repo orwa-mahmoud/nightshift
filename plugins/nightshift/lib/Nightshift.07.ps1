@@ -2363,7 +2363,7 @@ function Get-NSPulseReceiptsStartLine {
     # A coordinator whose contract allows helpers hears it at every item; a helper never hands out.
     $pulseNs = Join-Path $Workspace '.nightshift'
     if ((Test-NSContractAllowsHelpers (Get-NSLayoutPath $pulseNs 'punch-list')) -and (Get-NSHelperParent $pulseNs).Length -eq 0) {
-        $sections = $sections.TrimEnd('.') + '; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <your host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.'
+        $sections = $sections.TrimEnd('.') + '; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.'
     }
     return ('receipts: item ' + $Label + ' started ' + $dash + ' open ' + (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') + '/' +
         (Get-NSReceiptBase $Workspace $Label) + '.md with one paragraph on the approach; ' + $sections)

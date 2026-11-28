@@ -576,6 +576,42 @@ STUB
     { echo "$output"; return 1; }
 }
 
+@test "a helper can run on another host, which its record names and whose CLI it launches" {
+  w="$(helper_parent "helper hosts")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  printf '#!/usr/bin/env bash\nprintf "codex|%%s|%%s\\n" "$PWD" "$*" >>"$FAKE_AGENT_CALLS"\nsleep 30\n' >"$bin/codex"
+  printf '#!/usr/bin/env bash\nif [ "$1" = create-chat ]; then echo chat-77; exit 0; fi\nprintf "agent|%%s|%%s\\n" "$PWD" "$*" >>"$FAKE_AGENT_CALLS"\nsleep 30\n' >"$bin/agent"
+  chmod +x "$bin/codex" "$bin/agent"
+  run env -u NIGHTSHIFT_WATCH_AGENT PATH="$bin:$PATH" bash -c '
+    cd "$1" && env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv CLAUDE_PROJECT_DIR="$1" \
+      bash "$2" --project "$1" --host codex --item ab12' _ "$w" "$START_HELPER" 3>&-
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  hwt="$(NIGHTSHIFT_RUN=$h lib ns_work_target "$w")"
+  grep -qx 'host=codex' "$w/.nightshift/runs/$h/run/worker-result"
+  for _ in $(seq 1 30); do [ -s "$FAKE_AGENT_CALLS" ] && break; sleep 0.1; done
+  IFS='|' read -r cli where args <"$FAKE_AGENT_CALLS"
+  [ "$cli" = codex ] && [ "$where" = "$hwt" ]
+  case "$args" in "exec "*"Nightshift helper: you are run $h"*) ;; *) echo "$args"; return 1 ;; esac
+  stop_run_processes "$w" "$h"
+  # The same item handed to a Cursor helper instead, once the first helper's run is gone.
+  git -C "$w/repo" worktree remove --force "$hwt"
+  rm -rf "$w/.nightshift/runs/$h"
+  : >"$FAKE_AGENT_CALLS"
+  run env -u NIGHTSHIFT_WATCH_AGENT PATH="$bin:$PATH" bash -c '
+    cd "$1" && env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv CLAUDE_PROJECT_DIR="$1" \
+      bash "$2" --project "$1" --host cursor --item ab12' _ "$w" "$START_HELPER" 3>&-
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'host=cursor' "$w/.nightshift/runs/$h/run/worker-result"
+  for _ in $(seq 1 30); do [ -s "$FAKE_AGENT_CALLS" ] && break; sleep 0.1; done
+  IFS='|' read -r cli where args <"$FAKE_AGENT_CALLS"
+  [ "$cli" = agent ]
+  case "$args" in "--resume=chat-77 -p --workspace "*) ;; *) echo "$args"; return 1 ;; esac
+  stop_run_processes "$w" "$h"
+}
+
 @test "a stopped helper's worker records the signal that ended it" {
   w="$(helper_parent "helper signalled")"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"

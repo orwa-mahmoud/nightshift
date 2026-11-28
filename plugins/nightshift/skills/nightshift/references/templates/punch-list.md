@@ -48,7 +48,9 @@
 - One conventional commit per item in repository mode; one artifact receipt per item in artifact mode under `$RUN/receipts/`. Local only. Never fake a tick.
 <!-- Helpers: work alone unless a line here allows helpers. To let the shift hand independent items
      to a helper worker, each in a worktree of its own, replace this comment with a line such as:
-     - Use at most one helper. -->
+     - Use at most one helper.
+     A helper runs on the shift's own host unless a line names others, for example:
+     - Helpers may use Codex or Cursor. -->
 
 ## Site discipline
 
