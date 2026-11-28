@@ -113,6 +113,45 @@ function Invoke-StartRun {
     finally { $env:NIGHTSHIFT_RUN = $saved }
 }
 
+# Invoke-StartHelper <workspace> <item> - start-helper.ps1's verdicts and exit code, from the run
+# export-csv.
+function Invoke-StartHelper {
+    param([string]$Path, [string]$Item)
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = 'export-csv'
+    try {
+        $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName claude 2>&1 | ForEach-Object { [string]$_ })
+        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+}
+
+# New-HelperParent <path> - a runs site whose "Export CSV" run is on shift in its own worktree, with
+# one commit of its own and its item's id set to ab12. Returns the workspace.
+function New-HelperParent {
+    param([string]$Path)
+    $site = New-RunsSite $Path
+    $null = Invoke-StartRun $site 'Export CSV'
+    $runDir = Join-Path $site '.nightshift/runs/export-csv'
+    $list = Join-Path $runDir 'punch-list.md'
+    [IO.File]::WriteAllText($list, ([IO.File]::ReadAllText($list) -creplace '<!-- id: [a-z0-9]+ -->', '<!-- id: ab12 -->'), $utf8)
+    [IO.File]::WriteAllText((Join-Path $runDir 'run/.shift-armed'), '', $utf8)
+    $env:NIGHTSHIFT_RUN = 'export-csv'
+    try { $tree = Resolve-NSWorkTarget $site } finally { $env:NIGHTSHIFT_RUN = $null }
+    [IO.File]::WriteAllText((Join-Path $tree 'parent.txt'), "parent change`n", $utf8)
+    Invoke-Git $tree @('add', 'parent.txt')
+    Invoke-Git $tree @('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'feat: parent')
+    return $site
+}
+
+# Get-RunValue <run> <scriptblock> - the block's value with NIGHTSHIFT_RUN set to <run>.
+function Get-RunValue {
+    param([string]$Run, [scriptblock]$Block)
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Run
+    try { return (& $Block) } finally { $env:NIGHTSHIFT_RUN = $saved }
+}
+
 $root = Join-Path ([IO.Path]::GetTempPath()) ('ns-shift-worktree-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root -Force
 try {
@@ -336,6 +375,68 @@ try {
     Expect-True ((Get-NSFileMapField $resumed 'shift') -ceq $resumedId) 'the file map names the new shift'
     Expect-True ((Get-NSFileMapField $resumed 'base') -ceq $resumedBase) 'the file map still starts where the shift did'
     Expect-True ((& git -C $resumedTree rev-parse HEAD) -ceq $resumedWork) 'the commits made before the stop are still there'
+
+    # A helper starts at the parent's current commit and reads the parent's contract, deadline and
+    # policy, keeping no copy of them. The launch needs powershell.exe; the run and its worktree are
+    # made before it either way.
+    $hp = New-HelperParent (Join-Path $root 'helper start')
+    $hns = Join-Path $hp '.nightshift'
+    [IO.File]::WriteAllText((Join-Path $hns 'runs/export-csv/run/deadline'), ([string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 3600)) + "`n", $utf8)
+    $parentPolicy = [IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json'))
+    $env:NIGHTSHIFT_WATCH_AGENT = (Get-Process -Id $PID).Path + ' -NoProfile -Command Start-Sleep 30'
+    try { $started = Invoke-StartHelper $hp 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    $h = 'export-csv-helper-ab12'
+    Expect-True ($started.Text.Contains("ok helper $h")) "helper start: $($started.Text)"
+    if ($null -eq (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        Expect-True ($started.ExitCode -eq 1 -and $started.Text.Contains('could not be started headless')) "helper launch without powershell.exe: $($started.Text)"
+    }
+    else {
+        Expect-True ($started.ExitCode -eq 0) "helper launch: $($started.Text)"
+        $null = Stop-NSHelper $hns $h 'test over'
+    }
+    Expect-True ((Get-NSLayoutHelperField $hns $h 'parent') -ceq 'export-csv' -and (Get-NSLayoutHelperField $hns $h 'item') -ceq 'ab12') 'the helper record names its parent and item'
+    $parentTree = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $hp }
+    $helperTree = Get-RunValue $h { Resolve-NSWorkTarget $hp }
+    Expect-True ($helperTree -cne $parentTree) 'the helper has a worktree of its own'
+    Expect-True ((& git -C $helperTree rev-parse HEAD) -ceq (& git -C $parentTree rev-parse HEAD)) "the helper starts at the parent's commit"
+    Expect-True ((& git -C $helperTree symbolic-ref --short HEAD) -ceq ((& git -C $parentTree symbolic-ref --short HEAD) + '-helper-ab12')) 'the helper branch is named for its parent and item'
+    foreach ($key in @('punch-list', 'deadline', 'shift-policy')) {
+        Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns $key }) -ceq (Get-RunValue 'export-csv' { Get-NSLayoutPath $hns $key })) "the helper reads the parent's $key"
+    }
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/punch-list.md")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/shift-policy.json"))) 'nothing of the parent is copied into the helper'
+    # The helper's first stop closes only its own run.
+    [IO.File]::WriteAllText((Join-Path $hns "runs/$h/run/.shift-armed"), '', $utf8)
+    $closed = Get-RunValue $h { Invoke-NSShiftEnd -Workspace $hp -Summary 'helper stopped' }
+    Expect-True ($closed) 'the helper clocks out'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.ended")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.shift-armed"))) 'the helper run is ended'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.shift-armed')) -and -not (Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.ended'))) "the parent's shift goes on"
+    Expect-True ([IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json')) -ceq $parentPolicy) "the parent's policy is untouched"
+
+    # A parent with a stop-work order starts no helper.
+    $hs = New-HelperParent (Join-Path $root 'helper refused')
+    [IO.File]::WriteAllText((Join-Path $hs '.nightshift/runs/export-csv/STOP'), "stopped by owner`n", $utf8)
+    $refused = Invoke-StartHelper $hs 'ab12'
+    Expect-True ($refused.ExitCode -eq 1 -and $refused.Text.Contains('refuse stop ')) "stopped parent: $($refused.Text)"
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $hs '.nightshift/runs/export-csv-helper-ab12'))) 'a stopped parent leaves no helper run'
+
+    # A stop-work order written while a helper launches leaves no helper running: the helper's
+    # worktree preparation writes it. The launch needs powershell.exe, so this runs on Windows.
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $hr = New-HelperParent (Join-Path $root 'helper raced')
+        $hrNs = Join-Path $hr '.nightshift'
+        $parentStop = Join-Path $hrNs 'runs/export-csv/STOP'
+        $policyFile = Join-Path $hrNs 'runs/export-csv/run/shift-policy.json'
+        $policy = [IO.File]::ReadAllText($policyFile) | ConvertFrom-Json
+        $policy.shift.prepare = "Set-Content -LiteralPath '$parentStop' -Value 'stopped by owner'"
+        [IO.File]::WriteAllText($policyFile, ($policy | ConvertTo-Json -Depth 10), $utf8)
+        $env:NIGHTSHIFT_WATCH_AGENT = (Get-Process -Id $PID).Path + ' -NoProfile -Command Start-Sleep 30'
+        try { $raced = Invoke-StartHelper $hr 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        Expect-True ($raced.ExitCode -eq 1 -and $raced.Text.Contains('was starting, so it was stopped')) "raced helper: $($raced.Text)"
+        Expect-True (Test-Path -LiteralPath (Join-Path $hrNs 'runs/export-csv-helper-ab12/STOP')) 'the raced helper has its own stop-work order'
+        $lease = Get-RunValue 'export-csv-helper-ab12' { Read-NSLease $hrNs }
+        Start-Sleep -Seconds 1
+        Expect-True ($null -ne $lease -and $null -eq (Get-Process -Id ([int]$lease.ProcessId) -ErrorAction SilentlyContinue)) 'the raced helper worker is gone'
+    }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

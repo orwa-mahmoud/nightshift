@@ -297,7 +297,27 @@ if [ "$PHASE" = worktree ]; then
     IFS= read -r CHOSEN <"$BRANCH_RECORD" || CHOSEN=""
   fi
   NEW_BRANCH=1
-  if [ -n "$CHOSEN" ]; then
+  # A helper run works one item of its parent on a branch of its own, made from the commit the
+  # parent's worktree stands on now, so it starts from everything the parent has committed.
+  HELPER_ITEM=""
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && HELPER_ITEM="$(ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" item)"; then
+    HELPER_PARENT="$(ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" parent)"
+    PARENT_WT="$(NIGHTSHIFT_RUN="$HELPER_PARENT" ns_work_target "$WORKSPACE" 2>/dev/null)" || PARENT_WT=""
+    PARENT_BRANCH="$(git -C "$PARENT_WT" symbolic-ref --quiet --short HEAD 2>/dev/null)" || PARENT_BRANCH=""
+    BASE="$(git -C "$PARENT_WT" rev-parse HEAD 2>/dev/null)" || BASE=""
+    if [ -z "$PARENT_WT" ] || [ -z "$PARENT_BRANCH" ] || [ -z "$BASE" ]; then
+      refuse "worktree the parent run $HELPER_PARENT has no worktree on a branch to start a helper from"
+      repair "start the helper from a run that works in its own worktree"
+      exit 1
+    fi
+    BRANCH="$PARENT_BRANCH-helper-$HELPER_ITEM"
+    WT="$WT-$HELPER_ITEM"
+    if git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH" || [ -e "$WT" ]; then
+      refuse "worktree $BRANCH or $WT already exists"
+      repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+      exit 1
+    fi
+  elif [ -n "$CHOSEN" ]; then
     BRANCH="$CHOSEN"
     if [ "$(git -C "$CHECKOUT" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$BRANCH" ]; then
       ok "worktree none - the run works on $BRANCH in the checkout itself"

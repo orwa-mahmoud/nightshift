@@ -46,6 +46,7 @@ function Test-NSWindows {
 $script:NSLayoutVersion = $script:NSStateVersion
 $script:NSLayoutRows = New-Object 'System.Collections.Generic.List[object]'
 $script:NSLayoutPaths = @{}
+$script:NSLayoutParentKeys = @{}
 
 # Get-NSCurrentStateVersion - the state-version this plugin writes.
 function Get-NSCurrentStateVersion {
@@ -60,7 +61,7 @@ function Import-NSLayoutTable {
     foreach ($line in [IO.File]::ReadAllLines($Path)) {
         if ($line.Length -eq 0 -or $line.StartsWith('#')) { continue }
         $fields = $line.Split("`t")
-        if ($fields.Count -ne 4) { throw "state-layout.tsv: malformed row: $line" }
+        if ($fields.Count -ne 4 -and $fields.Count -ne 5) { throw "state-layout.tsv: malformed row: $line" }
         $row = [pscustomobject]@{
             Key = $fields[0]
             Since = [int]$fields[1]
@@ -69,6 +70,7 @@ function Import-NSLayoutTable {
         }
         $script:NSLayoutRows.Add($row)
         if ($row.Kind -ceq 'field' -or $row.Kind -ceq 'retired' -or $row.Kind -ceq 'stray') { continue }
+        if ($fields.Count -eq 5 -and $fields[4] -ceq 'parent') { $script:NSLayoutParentKeys[$row.Key] = $true }
         for ($v = $row.Since; $v -le $script:NSLayoutVersion; $v++) {
             $script:NSLayoutPaths[$v][$row.Key] = $row.Path
         }
@@ -255,10 +257,30 @@ function Get-NSPayloadSessionId {
     return ''
 }
 
+# Get-NSLayoutHelperField <state-dir> <run> <field> - one field=value line of <run>'s helper record:
+# parent, the run that started it, and item, the punch-list item it works. Empty when the run is no
+# helper or the record has no such line. Mirrors ns_layout_helper_field.
+function Get-NSLayoutHelperField {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Run,
+        [Parameter(Mandatory = $true)][string]$Field
+    )
+    $rel = (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'helper').Substring(7)
+    $file = [IO.Path]::Combine($NightshiftDir, 'runs', $Run, $rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    if (-not [IO.File]::Exists($file) -or ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)) { return '' }
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        $line = $line.TrimEnd("`r")
+        if ($line.StartsWith("$Field=") -and $line.Length -gt $Field.Length + 1) { return $line.Substring($Field.Length + 1) }
+    }
+    return ''
+}
+
 # Get-NSLayoutRelativePath <state-dir> <key> [instance] - the path of <key> relative to the state
 # directory, with / separators, in that directory's layout. A per-run key (runs/*/...) takes its run
-# from Get-NSLayoutRun, or .unnamed when no single run is named; <instance> fills the remaining * of
-# a family such as usage-*. Empty for a key this layout does not have.
+# from Get-NSLayoutRun, or .unnamed when no single run is named, and a key the table marks parent
+# resolves in a helper run's parent; <instance> fills the remaining * of a family such as usage-*.
+# Empty for a key this layout does not have.
 function Get-NSLayoutRelativePath {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -271,6 +293,10 @@ function Get-NSLayoutRelativePath {
     if ($rel.StartsWith('runs/*/')) {
         $run = Get-NSLayoutRun $NightshiftDir
         if ($run.Length -eq 0) { $run = '.unnamed' }
+        if ($script:NSLayoutParentKeys.ContainsKey($Key)) {
+            $parent = Get-NSLayoutHelperField $NightshiftDir $run 'parent'
+            if (Test-NSRunName $parent) { $run = $parent }
+        }
         $rel = 'runs/' + $run + '/' + $rel.Substring(7)
     }
     $star = $rel.IndexOf('*')

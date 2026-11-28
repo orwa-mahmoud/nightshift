@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# start-helper.sh — hand one item of a running shift to a helper worker.
+#
+#   start-helper.sh --project DIR --item ID --host claude|codex|cursor [--run PARENT]
+#
+# The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
+# out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
+# its item. It keeps no copy of the parent's contract, deadline or policy: those keys resolve in the
+# parent's folder (state-layout.tsv marks them). It works in a worktree of its own, on a branch made
+# from the commit the parent's worktree stands on now, and a headless worker of the host works it.
+#
+# The record is written before the host starts, so a stop-work order written while the helper is
+# being launched still finds it: Stop on the parent stops every helper its record names, and this
+# launcher stops the helper itself when an order has appeared by the time the worker is running.
+# A parent with a stop-work order starts no helper.
+#
+# Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
+# followed by its `repair`.
+# Exit: 0 started · 1 refused · 2 usage
+set -u
+
+_here="${BASH_SOURCE[0]%/*}"; [ "$_here" != "${BASH_SOURCE[0]}" ] || _here=.
+_here="$(cd -P "$_here" && pwd)" || exit 2
+# shellcheck source=plugins/nightshift/lib/lib.sh
+. "$_here/../lib/lib.sh"
+
+PROJECT="${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-${CURSOR_PROJECT_DIR:-$PWD}}}"
+ITEM=""
+HOST_NAME=""
+PARENT_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --project | --item | --host | --run)
+      [ $# -ge 2 ] || { printf 'start-helper: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$1" in
+        --project) PROJECT="$2" ;;
+        --item) ITEM="$2" ;;
+        --host) HOST_NAME="$2" ;;
+        --run) PARENT_ARG="$2" ;;
+      esac
+      shift 2
+      ;;
+    -h | --help)
+      awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
+      exit 2
+      ;;
+    *) printf 'start-helper: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+case "$ITEM" in
+  '' | *[!a-z0-9]*) printf 'start-helper: --item needs the item id, the letters and digits of its <!-- id: --> comment\n' >&2; exit 2 ;;
+esac
+case "$HOST_NAME" in
+  claude | codex | cursor) ;;
+  *) printf 'start-helper: --host must be claude, codex or cursor\n' >&2; exit 2 ;;
+esac
+
+ok() { printf 'ok %s\n' "$1"; }
+refuse() {
+  printf 'refuse %s\n' "$1"
+  [ -z "${2:-}" ] || printf 'repair %s\n' "$2"
+  exit 1
+}
+
+WORKSPACE="$(ns_workspace_root "$PROJECT" 2>/dev/null)" || refuse "workspace no workspace at $PROJECT" "run Setup in the project first"
+NS="$WORKSPACE/.nightshift"
+[ -d "$NS" ] && [ ! -L "$NS" ] || refuse "workspace no .nightshift/ at $WORKSPACE" "run Setup in the project first"
+ns_layout_per_run "$NS" punch-list ||
+  refuse "layout this workspace keeps one shift at a time" "preview the move to run folders with ns migrate-state, make it with --apply, then run this again"
+ns_run_choose "$NS" "$PARENT_ARG" || refuse "run $NS_RUN_ERR" "name the shift that hands the item out with --run or NIGHTSHIFT_RUN"
+PARENT="$NIGHTSHIFT_RUN"
+! ns_layout_helper_field "$NS" "$PARENT" parent >/dev/null ||
+  refuse "run $PARENT is itself a helper" "hand items out from the shift that started it"
+ns_layout_live "$NS" || refuse "run $PARENT is not on shift" "start the shift first; a helper works an item of a running shift"
+[ ! -e "$(ns_layout_path "$NS" stop)" ] ||
+  refuse "stop a stop-work order is in place for $PARENT, so no helper starts" "start the shift again first"
+ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$ITEM" ||
+  refuse "item no open item with id $ITEM in $(ns_layout_name "$NS" punch-list)" "pass the id of an open item, from its <!-- id: --> comment"
+
+# ---------------------------------------------------------------- the helper's run
+HELPER="$PARENT-helper-$ITEM"
+ns_run_name_ok "$HELPER" || refuse "helper $HELPER is not a run folder name"
+DIR="$NS/runs/$HELPER"
+{ [ ! -e "$DIR" ] && [ ! -L "$DIR" ]; } ||
+  refuse "helper $HELPER already exists" "a helper already worked item $ITEM: merge its branch or file its run, then hand the item out again"
+mkdir -p "$DIR" || refuse "helper could not make $DIR" "check that .nightshift/ is writable, then run this again"
+export NIGHTSHIFT_RUN="$HELPER"
+RECORD="$(ns_layout_path "$NS" helper)"
+# undo — take back the run folder, before the helper has done anything in it.
+undo() { rm -rf "$DIR"; }
+if ! mkdir -p "${RECORD%/*}" || ! printf 'parent=%s\nitem=%s\n' "$PARENT" "$ITEM" >"$RECORD.$$" || ! mv -f "$RECORD.$$" "$RECORD"; then
+  rm -f "$RECORD.$$"
+  undo
+  refuse "helper could not write its record $(ns_layout_name "$NS" helper)" "check that .nightshift/ is writable, then run this again"
+fi
+ok "helper $HELPER"
+
+# The helper's worktree, made the way the Start worktree phase makes a run's, from the parent's
+# current commit.
+WT_OUT="$(bash "$_here/start-preflight.sh" --project "$WORKSPACE" --phase worktree 2>&1)"
+WT_RC=$?
+printf '%s\n' "$WT_OUT" | grep -E '^(warn|refuse|explain|repair|ok worktree) ' || :
+if [ "$WT_RC" -ne 0 ]; then
+  undo
+  refuse "worktree the helper has no worktree" "fix what the worktree step named, then run this again"
+fi
+WORK="$(ns_work_target "$WORKSPACE")" || {
+  undo
+  refuse "worktree the helper's work target cannot be resolved" "run ns doctor, then run this again"
+}
+if [ "$WORK" = "$(NIGHTSHIFT_RUN="$PARENT" ns_work_target "$WORKSPACE" 2>/dev/null)" ]; then
+  undo
+  refuse "worktree $PARENT works without a worktree of its own, so a helper would write the same files" \
+    "set shift.isolation to worktree in the run's rules file and start the shift again, or work the item in the shift itself"
+fi
+
+# ---------------------------------------------------------------- the helper's worker
+case "$HOST_NAME" in
+  claude) PROJECT_ENV=CLAUDE_PROJECT_DIR ;;
+  codex) PROJECT_ENV=CODEX_PROJECT_DIR ;;
+  cursor) PROJECT_ENV=CURSOR_PROJECT_DIR ;;
+esac
+SCOPE="$(ns_recovery_effective_scope "$WORKSPACE" "$HOST_NAME")"
+PROGRAM="$(ns_background_worker_program "$WORKSPACE" "$HOST_NAME" "$SCOPE")" ||
+  refuse "worker $NS_WORKER_ERR" "work the item in the shift itself"
+command -v "$PROGRAM" >/dev/null 2>&1 ||
+  refuse "worker $PROGRAM is not installed or not on PATH" "install and sign in to the $HOST_NAME CLI, or work the item in the shift itself"
+PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. Work only item $ITEM of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
+ARMED="$(ns_layout_path "$NS" armed)"
+: >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
+OUT="$(ns_layout_path "$NS" shift-log)"
+OUT="${OUT%/*}/worker-output.log"
+if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT")"; then
+  rm -f "$ARMED"
+  refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in; the helper's worktree $WORK is left as it is"
+fi
+# A stop-work order that arrived while the worker was being started reaches it now.
+PARENT_STOP="$(NIGHTSHIFT_RUN="$PARENT" ns_layout_path "$NS" stop)"
+if [ -e "$PARENT_STOP" ] || [ -e "$(ns_layout_path "$NS" stop)" ]; then
+  ns_helper_stop "$NS" "$HELPER" "stopped with its shift" >/dev/null || :
+  refuse "stop a stop-work order arrived while $HELPER was starting, so it was stopped" "start the shift again before handing items out"
+fi
+ns_shift_log "$NS" "helper started on item $ITEM of $PARENT (pid $PID)"
+NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER started on item $ITEM (pid $PID, worktree $WORK)"
+ok "worker started for $HELPER (pid $PID) in $WORK"
+exit 0

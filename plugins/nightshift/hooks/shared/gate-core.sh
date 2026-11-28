@@ -749,13 +749,37 @@ ns_shift_end_watchman() {
     ns_shift_log "$ns" "clock-out left the watchman to its next wake: its process could not be verified"
 }
 
+# ns_helper_end <ns> <parent> <summary> — clock out a helper run. Its contract, deadline and policy
+# belong to the parent, which ends them; the helper only closes its own run: the ended marker, the
+# armed marker and its lease, with a line in its own and its parent's shift log.
+ns_helper_end() {
+  local ns="$1" parent="$2" summary="$3" helper="${NIGHTSHIFT_RUN-}" ended armed
+  ns_layout_set ended "$ns" ended
+  ns_layout_set armed "$ns" armed
+  if [ -L "$ended" ]; then rm -f "$ended"; fi
+  if ! : >"$ended" 2>/dev/null; then
+    ns_shift_log "$ns" "clock-out refused: cannot write $(ns_layout_name "$ns" ended)"
+    return 1
+  fi
+  rm -f "$armed"
+  ns_lease_release_retry "$ns" \
+    || ns_shift_log "$ns" "process lease release deferred: lease mutex remained busy"
+  ns_shift_log "$ns" "helper clocked out: $summary"
+  NIGHTSHIFT_RUN="$parent" ns_shift_log "$ns" "helper $helper clocked out: $summary"
+  [ -f "$ended" ] && [ ! -L "$ended" ] && [ ! -e "$armed" ]
+}
+
 # ns_shift_end <project-dir> <summary>
 ns_shift_end() {
   local project="$1" summary="${2:-}"
-  local ns ended armed shift_id pending
+  local ns ended armed shift_id pending parent
   [ -n "$project" ] && [ -d "$project" ] || return 1
   ns="${project%/}/.nightshift"
   [ -d "$ns" ] || return 1
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && parent="$(ns_layout_helper_field "$ns" "$NIGHTSHIFT_RUN" parent)"; then
+    ns_helper_end "$ns" "$parent" "$summary"
+    return
+  fi
   NS_SHIFT_END_PROJECT="$project"
   NS_SHIFT_END_NS="$ns"
   ns_layout_set ended "$ns" ended
@@ -794,6 +818,15 @@ deadline_passed() { ns_gate_deadline_passed; }
 
 # The terminal sequence lives once, in gate-core.sh. The watchman calls the same function.
 end_shift() { ns_shift_end "$PROJECT_DIR" "$1"; }
+
+# ns_gate_helper_done — a helper run is never held: its coordinator merges its branch, runs the gates
+# on the combined work and ticks the item. The helper's first stop ends its run; status 1 for any
+# other run.
+ns_gate_helper_done() {
+  [ -n "${NIGHTSHIFT_RUN-}" ] && ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" parent >/dev/null || return 1
+  end_shift "helper stopped" || :
+  return 0
+}
 
 honor_stop() {
   local reason

@@ -315,6 +315,13 @@ if ($owned.Status -eq 'Pass') { Write-Release }
 if ($owned.Status -eq 'Fail') { Write-Block $owned.Message }
 $session = $owned.Session
 
+# A helper run is let go at its first stop; its coordinator ticks the item. Mirrors
+# ns_gate_helper_done.
+if ((Get-NSHelperParent $ns).Length -gt 0) {
+    Complete-NSShift 'helper stopped'
+    Write-Release
+}
+
 $blockedWorker = $false
 $mutex = Enter-NSMutex $ns '.lock.d'
 # An unlockable site is decided unlocked: the gate must answer, never queue.

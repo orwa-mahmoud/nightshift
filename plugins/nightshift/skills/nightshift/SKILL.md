@@ -169,6 +169,31 @@ as stopped — change its box to `- [-]` and add a `Stopped:` sub-bullet naming 
 spent and the commit — and move to the next item. A stopped item is never ticked; it stays open work
 for the owner.
 
+## Helpers
+
+You work alone unless the contract above `## Items` allows helpers in so many words, for example
+"use at most one helper". That line is the limit: never run more helpers at once than it names.
+Helpers need commits, so a contract that asks for no commits, or artifact mode, means working alone
+whatever the line says; the receipt says why.
+
+With helpers allowed, you are the coordinator. Hand an item out only when it touches different files
+from the work in hand and from every other helper's item, and needs no result from either. Start a
+helper on it with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-helper --item <id> --host <host>`, run
+from this shift: it gets a run of its own, a worktree branched from your current commit, and a
+headless worker. Keep working the next item yourself; the helper's item stays open.
+
+When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
+conflict, run the item's gates on the combined tree, and tick the item only when they pass. Its
+receipt is yours to write: carry over what its own receipt says, and add how the merge went. A helper
+that failed or left no commit keeps its worktree and branch where they are, and the receipt names
+them; work the item yourself or leave it open. A stop-work order or quitting time on your shift
+reaches every helper too.
+
+**When you are the helper** (the prompt names you as one): read your item with `ns punch-list item
+<id>`. The contract, the gates and the deadline are your parent's. Work only that item, in your
+worktree, commit it on your branch, and write the item's receipt in your own run. Never tick it, never
+edit the punch list, never merge: the coordinator does those. Then stop; your first stop ends your run.
+
 ## The receipts
 
 `$NS/receipts/<NN>-<slug>-<id>.md` is the narrative of each item, written as you go rather than

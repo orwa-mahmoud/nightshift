@@ -279,7 +279,39 @@ if ($Phase -eq 'worktree') {
         }
     }
     $newBranch = $true
-    if ($chosen.Length -gt 0) {
+    # A helper run works one item of its parent on a branch of its own, made from the commit the
+    # parent's worktree stands on now. Mirrors start-preflight.sh.
+    $helperItem = ''
+    if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) { $helperItem = Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'item' }
+    if ($helperItem.Length -gt 0) {
+        $helperParent = Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'parent'
+        $savedRun = $env:NIGHTSHIFT_RUN
+        $env:NIGHTSHIFT_RUN = $helperParent
+        try { $parentWorktree = [string](Resolve-NSWorkTarget $workspace) } catch { $parentWorktree = '' }
+        finally { $env:NIGHTSHIFT_RUN = $savedRun }
+        $parentBranch = ''
+        $base = ''
+        if ($parentWorktree.Length -gt 0) {
+            $found = Invoke-NSGitCommand $parentWorktree @('symbolic-ref', '--quiet', '--short', 'HEAD')
+            if ($found.ExitCode -eq 0) { $parentBranch = ([string]$found.Text).Trim() }
+            $found = Invoke-NSGitCommand $parentWorktree @('rev-parse', 'HEAD')
+            if ($found.ExitCode -eq 0) { $base = ([string]$found.Text).Trim() }
+        }
+        if ($parentBranch.Length -eq 0 -or $base.Length -eq 0) {
+            Write-Refuse "worktree the parent run $helperParent has no worktree on a branch to start a helper from"
+            Write-Repair 'start the helper from a run that works in its own worktree'
+            exit 1
+        }
+        $branch = "$parentBranch-helper-$helperItem"
+        $worktree = "$worktree-$helperItem"
+        $branchExists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")).ExitCode -eq 0
+        if ($branchExists -or (Test-Path -LiteralPath $worktree)) {
+            Write-Refuse "worktree $branch or $worktree already exists"
+            Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+            exit 1
+        }
+    }
+    elseif ($chosen.Length -gt 0) {
         $branch = $chosen
         if ((Invoke-NSGit $checkout @('symbolic-ref', '--quiet', '--short', 'HEAD')) -ceq $branch) {
             Write-Ok "worktree none - the run works on $branch in the checkout itself"

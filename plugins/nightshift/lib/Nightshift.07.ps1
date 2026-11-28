@@ -3882,6 +3882,47 @@ function Invoke-NSShiftEndQuiet {
     }
 }
 
+# Invoke-NSHelperEnd <ns> <parent> <summary> - clock out a helper run. Its contract, deadline and
+# policy belong to the parent, which ends them; the helper only closes its own run: the ended marker,
+# the armed marker and its lease, with a line in its own and its parent's shift log. Mirrors
+# ns_helper_end.
+function Invoke-NSHelperEnd {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Parent,
+        [Parameter(Mandatory = $true)][string]$Summary
+    )
+    $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+    $armed = Get-NSLayoutPath $NightshiftDir 'armed'
+    if (Test-NSReparsePoint $ended) { Remove-Item -LiteralPath $ended -Force -ErrorAction SilentlyContinue }
+    try { [IO.File]::WriteAllText($ended, '', $script:NSUtf8NoBom) }
+    catch {
+        Write-NSShiftEndLog $NightshiftDir ('clock-out refused: cannot write ' + (Get-NSLayoutName $NightshiftDir 'ended'))
+        return $false
+    }
+    Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
+    if (-not (Release-NSLease $NightshiftDir)) {
+        Start-Sleep -Milliseconds 200
+        if (-not (Release-NSLease $NightshiftDir)) {
+            Write-NSShiftEndLog $NightshiftDir 'process lease release deferred: lease mutex remained busy'
+        }
+    }
+    $helper = [string]$env:NIGHTSHIFT_RUN
+    Write-NSShiftEndLog $NightshiftDir "helper clocked out: $Summary"
+    $env:NIGHTSHIFT_RUN = $Parent
+    try { Write-NSShiftEndLog $NightshiftDir "helper $helper clocked out: $Summary" }
+    finally { $env:NIGHTSHIFT_RUN = $helper }
+    return ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended) -and -not (Test-Path -LiteralPath $armed))
+}
+
+# Get-NSHelperParent <ns> - the parent run of the run NIGHTSHIFT_RUN names, empty for a run that is
+# no helper.
+function Get-NSHelperParent {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ([string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) { return '' }
+    return (Get-NSLayoutHelperField $NightshiftDir $env:NIGHTSHIFT_RUN 'parent')
+}
+
 # The one terminal sequence. Every Windows gate and the Cursor watchman end a shift here.
 # Returns true once .ended is a real file and the armed marker is gone.
 function Invoke-NSShiftEnd {
@@ -3891,6 +3932,8 @@ function Invoke-NSShiftEnd {
     )
     $ns = Join-Path $Workspace '.nightshift'
     if (-not (Test-Path -LiteralPath $ns -PathType Container)) { return $false }
+    $helperParent = Get-NSHelperParent $ns
+    if ($helperParent.Length -gt 0) { return (Invoke-NSHelperEnd $ns $helperParent $Summary) }
     $ended = Get-NSLayoutPath $ns 'ended'
     $armed = Get-NSLayoutPath $ns 'armed'
     if (Test-NSReparsePoint $ended) {

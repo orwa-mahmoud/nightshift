@@ -418,3 +418,142 @@ stop_shift() {
   [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" = 2 ]
   [ -f "$wt/run.txt" ]
 }
+
+START_HELPER="$PLUGIN/runtime/start-helper.sh"
+
+# helper_parent <name> — a runs site whose "Export CSV" run is on shift in its own worktree, with
+# one commit of its own and its item's id set to ab12. Echoes the workspace.
+helper_parent() {
+  local w wt
+  w="$(runs_site "$1")"
+  start_run "$w" "Export CSV" >/dev/null || return 1
+  sed -i.bak 's/<!-- id: [a-z0-9]* -->/<!-- id: ab12 -->/' "$w/.nightshift/runs/export-csv/punch-list.md"
+  : >"$w/.nightshift/runs/export-csv/run/.shift-armed"
+  wt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  printf 'parent change\n' >"$wt/parent.txt"
+  git -C "$wt" add parent.txt
+  git -C "$wt" -c user.name=t -c user.email=t@example.com commit -q -m 'feat: parent'
+  printf '%s' "$w"
+}
+
+start_helper() { # <workspace> [extra args]
+  local w="$1"
+  shift
+  (cd "$w" && env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv CLAUDE_PROJECT_DIR="$w" \
+    bash "$START_HELPER" --project "$w" --host claude "$@" 3>&-)
+}
+
+# helper_agent — a headless worker stand-in that records where it runs, its run and its pid, then
+# stays alive long enough to be found. Echoes its path.
+helper_agent() {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/helper-agent" <<'STUB'
+#!/usr/bin/env bash
+printf '%s|%s|%s\n' "$PWD" "$NIGHTSHIFT_RUN" "$$" >>"$FAKE_AGENT_CALLS"
+sleep 30
+STUB
+  chmod +x "$bin/helper-agent"
+  printf '%s' "$bin/helper-agent"
+}
+
+@test "a helper starts at the parent's current commit and reads the parent's contract, deadline and policy" {
+  w="$(helper_parent "helper start")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  printf '%s\n' "$(($(date +%s) + 3600))" >"$w/.nightshift/runs/export-csv/run/deadline"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qx 'ok helper export-csv-helper-ab12'
+  h=export-csv-helper-ab12
+  hd="$w/.nightshift/runs/$h"
+  [ "$(sed -n 's/^parent=//p' "$hd/run/helper")" = export-csv ]
+  [ "$(sed -n 's/^item=//p' "$hd/run/helper")" = ab12 ]
+  # Its own worktree and branch, made from the commit the parent's worktree stands on.
+  pwt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  hwt="$(NIGHTSHIFT_RUN=$h lib ns_work_target "$w")"
+  [ "$hwt" != "$pwt" ]
+  [ "$(git -C "$hwt" rev-parse HEAD)" = "$(git -C "$pwt" rev-parse HEAD)" ]
+  [ "$(git -C "$hwt" symbolic-ref --short HEAD)" = "$(git -C "$pwt" symbolic-ref --short HEAD)-helper-ab12" ]
+  [ -f "$hwt/parent.txt" ]
+  # The parent's contract, deadline and policy are what it reads; none is copied into its folder.
+  for k in punch-list deadline shift-policy; do
+    [ "$(NIGHTSHIFT_RUN=$h lib ns_layout_path "$w/.nightshift" "$k")" = "$(NIGHTSHIFT_RUN=export-csv lib ns_layout_path "$w/.nightshift" "$k")" ]
+  done
+  [ ! -e "$hd/punch-list.md" ] && [ ! -e "$hd/run/deadline" ] && [ ! -e "$hd/run/shift-policy.json" ]
+  [ "$(NIGHTSHIFT_RUN=$h lib ns_policy_shift_id "$w")" = "$(NIGHTSHIFT_RUN=export-csv lib ns_policy_shift_id "$w")" ]
+  run env NIGHTSHIFT_RUN=$h bash "$PLUGIN/runtime/punch-list.sh" --project "$w" item ab12
+  printf '%s\n' "$output" | grep -qF 'Do Export CSV.'
+  # The worker runs in the helper's worktree, on the helper's run.
+  sleep 1
+  stop_run_processes "$w" "$h"
+  IFS='|' read -r where run_name _ <"$FAKE_AGENT_CALLS"
+  [ "$where" = "$hwt" ]
+  [ "$run_name" = "$h" ]
+  grep -qF "helper $h started on item ab12" "$w/.nightshift/runs/export-csv/run/shift-log.md"
+}
+
+@test "a helper is let go at its first stop and closes only its own run" {
+  w="$(helper_parent "helper stop")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  sleep 1
+  stop_run_processes "$w" "$h"
+  policy="$(cat "$w/.nightshift/runs/export-csv/run/shift-policy.json")"
+  run bash -c '. "$1"; NS="$2/.nightshift"; PROJECT_DIR="$2"; . "$3"; NIGHTSHIFT_RUN="$4" ns_gate_helper_done' \
+    _ "$LIB" "$w" "$PLUGIN/hooks/shared/gate-core.sh" "$h"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -f "$w/.nightshift/runs/$h/run/.ended" ]
+  [ ! -e "$w/.nightshift/runs/$h/run/.shift-armed" ]
+  # The parent's shift goes on exactly as it was.
+  [ -f "$w/.nightshift/runs/export-csv/run/.shift-armed" ]
+  [ ! -e "$w/.nightshift/runs/export-csv/run/.ended" ]
+  [ "$(cat "$w/.nightshift/runs/export-csv/run/shift-policy.json")" = "$policy" ]
+  grep -qF "helper $h clocked out" "$w/.nightshift/runs/export-csv/run/shift-log.md"
+  # The parent itself is no helper.
+  run bash -c '. "$1"; NS="$2/.nightshift"; PROJECT_DIR="$2"; . "$3"; NIGHTSHIFT_RUN=export-csv ns_gate_helper_done' \
+    _ "$LIB" "$w" "$PLUGIN/hooks/shared/gate-core.sh"
+  [ "$status" -eq 1 ]
+}
+
+@test "a parent with a stop-work order starts no helper" {
+  w="$(helper_parent "helper refused")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  printf 'stopped by owner\n' >"$w/.nightshift/runs/export-csv/STOP"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q '^refuse stop '
+  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  [ ! -e "$FAKE_AGENT_CALLS" ]
+  [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" = 2 ]
+}
+
+@test "a stop-work order written while a helper is launching leaves no helper running" {
+  w="$(helper_parent "helper raced")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  # The order lands after the helper's record exists and before its worker starts: the helper's
+  # worktree preparation writes it.
+  stop="$w/.nightshift/runs/export-csv/STOP"
+  f="$w/.nightshift/runs/export-csv/run/shift-policy.json"
+  jq --arg p "printf 'stopped by owner\\n' >'$stop'" '.shift.prepare = $p' "$f" >"$f.new"
+  mv "$f.new" "$f"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q '^refuse stop .*export-csv-helper-ab12 was starting'
+  [ -f "$stop" ]
+  [ -f "$w/.nightshift/runs/export-csv-helper-ab12/STOP" ]
+  # The worker its lease names was started and is gone.
+  pid="$(sed -n 5p "$w/.nightshift/runs/export-csv-helper-ab12/run/.shift-lease")"
+  [ -n "$pid" ]
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+  ! kill -0 "$pid" 2>/dev/null
+}

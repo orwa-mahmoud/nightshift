@@ -46,6 +46,9 @@
 - Run the item gate (the `## Gates` block below) right before each commit or artifact receipt; it must be green to tick.
 - No suppression — fix root causes. No lint disables without a written reason next to them.
 - One conventional commit per item in repository mode; one artifact receipt per item in artifact mode under `$RUN/receipts/`. Local only. Never fake a tick.
+<!-- Helpers: work alone unless a line here allows helpers. To let the shift hand independent items
+     to a helper worker, each in a worktree of its own, replace this comment with a line such as:
+     - Use at most one helper. -->
 
 ## Site discipline
 

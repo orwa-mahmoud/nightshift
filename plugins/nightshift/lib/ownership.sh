@@ -696,6 +696,42 @@ ns_detach() {
   NS_DETACHED_PID=$!
 }
 
+# ns_run_helpers <ns> <parent> — every helper run whose record names <parent>, one per line, sorted.
+ns_run_helpers() {
+  local r
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    [ "$(ns_layout_helper_field "$1" "$r" parent 2>/dev/null)" = "$2" ] && printf '%s\n' "$r"
+  done <<RUNS
+$(ns_layout_runs "$1")
+RUNS
+}
+
+# ns_helper_stop <ns> <helper> <reason> — stop one helper run: a stop-work order in its own folder,
+# then its worker, when its lease names one that is still the recorded process, is ended with its
+# whole process group (a detached worker leads one), so the tools it started stop with it. Work the
+# helper left in its worktree stays on disk. Prints `stopped`, `absent` (no live worker) or
+# `unverified` (a pid that cannot be shown to be the worker is left running); status 1 only for
+# unverified.
+ns_helper_stop() {
+  local ns="$1" helper="$2" reason="$3" stop rc
+  stop="$(NIGHTSHIFT_RUN="$helper" ns_layout_path "$ns" stop)" || return 1
+  if [ ! -e "$stop" ] || [ -L "$stop" ]; then
+    rm -f "$stop"
+    printf '%s · %s\n' "$reason" "$(ns_local_now second)" >"$stop" || :
+  fi
+  NIGHTSHIFT_RUN="$helper" ns_lease_valid "$ns" && [ -n "${NS_LEASE_PID:-}" ] || { printf absent; return 0; }
+  ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"
+  rc=$?
+  case "$rc" in
+    1) printf absent; return 0 ;;
+    0) ;;
+    *) printf unverified; return 1 ;;
+  esac
+  kill -TERM -- "-$NS_LEASE_PID" 2>/dev/null || kill -TERM "$NS_LEASE_PID" 2>/dev/null || :
+  printf stopped
+}
+
 # ns_background_worker_program <workspace> <host> <scope> — the program a background worker on <host>
 # runs at launch scope <scope>: the owner's watchAgent when set, as it is for the watchman, else the
 # host's own CLI. Status 1 when this host has no headless launch at that scope, with the reason in

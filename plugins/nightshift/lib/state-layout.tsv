@@ -16,9 +16,13 @@
 # to one run, and its first `*` is that run's folder name, filled by the resolver; a second `*`
 # names one instance inside the run, as in usage-<shiftId>/. Everything else is shared by every run.
 #
-# key	since	path	kind
+# An optional fifth column, `parent`, marks a per-run key a helper run reads from its parent run: a
+# run whose `helper` record names a parent resolves that key inside the parent's folder, so the
+# helper works under the parent's contract, deadline and policy and keeps no copy of them.
+#
+# key	since	path	kind	reach
 punch-list	0	punch-list.md	file
-punch-list	3	runs/*/punch-list.md	file
+punch-list	3	runs/*/punch-list.md	file	parent
 rules	0	rules.json	file
 state-version	0	state-version	file
 stop	0	STOP	file
@@ -70,7 +74,7 @@ scheduled-log	0	scheduled.log	file
 scheduled-log	2	run/scheduled.log	file
 shift-policy	0	shift-policy.json	file
 shift-policy	2	run/shift-policy.json	file
-shift-policy	3	runs/*/run/shift-policy.json	file
+shift-policy	3	runs/*/run/shift-policy.json	file	parent
 shift-defaults-backup	0	shift-defaults.json.bak	file
 shift-defaults-backup	2	run/shift-defaults.json.bak	file
 work-target	0	work-target	file
@@ -86,7 +90,7 @@ capabilities	0	capabilities.json	file
 capabilities	2	run/capabilities.json	file
 deadline	0	deadline	file
 deadline	2	run/deadline	file
-deadline	3	runs/*/run/deadline	file
+deadline	3	runs/*/run/deadline	file	parent
 file-map	0	file-map	file
 file-map	2	run/file-map	file
 file-map	3	runs/*/run/file-map	file
@@ -176,6 +180,7 @@ plan-records	3	staging/records	dir
 settings	3	settings	dir
 member-settings	3	runs/*/run/member-settings	file
 run-branch	3	runs/*/run/branch	file
+helper	3	runs/*/run/helper	file
 pulse	0	.shift-pulse	file
 pulse	2	run/.shift-pulse	file
 pulse	3	runs/*/run/.shift-pulse	file

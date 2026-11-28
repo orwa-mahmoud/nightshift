@@ -150,6 +150,11 @@ if [ "$own_rc" -eq 2 ]; then
   cursor_emit_block "$NS_SHIFT_FAIL"
   exit 0
 fi
+# A helper run is let go at its first stop; its coordinator ticks the item.
+if ns_gate_helper_done; then
+  cursor_emit_release
+  exit 0
+fi
 
 # One writer per site from here down: the stall fingerprint, the stop/ended markers, and the
 # receipts commit are read-modify-write against shared files, and two sessions can attempt to

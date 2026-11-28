@@ -670,6 +670,60 @@ function Get-NSBlockedWorkerMessage {
         ': what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this run until Start is run again.')
 }
 
+# Get-NSRunHelpers <state-dir> <parent> - every helper run whose record names <parent>, ordinal
+# order. Mirrors ns_run_helpers.
+function Get-NSRunHelpers {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Parent
+    )
+    $out = New-Object Collections.Generic.List[string]
+    foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
+        if ((Get-NSLayoutHelperField $NightshiftDir $run 'parent') -ceq $Parent) { $out.Add($run) }
+    }
+    return , $out.ToArray()
+}
+
+# Stop-NSHelper <state-dir> <helper> <reason> - stop one helper run: a stop-work order in its own
+# folder, then its worker, when its lease names one that is still the recorded process, is ended
+# with every process it started. Work the helper left in its worktree stays on disk. Returns
+# 'stopped', 'absent' (no live worker) or 'unverified' (a pid that cannot be shown to be the worker
+# is left running). Mirrors ns_helper_stop.
+function Stop-NSHelper {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Helper,
+        [Parameter(Mandatory = $true)][string]$Reason
+    )
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Helper
+    try {
+        $stop = Get-NSLayoutPath $NightshiftDir 'stop'
+        if ((Test-NSReparsePoint $stop) -or -not (Test-Path -LiteralPath $stop)) {
+            Remove-Item -LiteralPath $stop -Force -ErrorAction SilentlyContinue
+            try { [IO.File]::WriteAllText($stop, ('{0} {1} {2}' -f $Reason, $script:NSDot, (Get-NSLocalNow -Seconds)) + "`n", (New-Object Text.UTF8Encoding($false))) }
+            catch { $null = $_ }
+        }
+        $lease = Read-NSLease $NightshiftDir
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+    if ($null -eq $lease -or [string]::IsNullOrEmpty($lease.ProcessId)) { return 'absent' }
+    switch (Test-NSRecordedProcess $lease.ProcessId $lease.Start) {
+        'Dead' { return 'absent' }
+        'Alive' { }
+        default { return 'unverified' }
+    }
+    $workerId = [int]$lease.ProcessId
+    if (Test-NSWindows) {
+        $null = & taskkill.exe /T /F /PID $workerId 2>&1
+    }
+    else {
+        $null = & /bin/kill -TERM -- "-$workerId" 2>&1
+        if ($LASTEXITCODE -ne 0) { Stop-Process -Id $workerId -ErrorAction SilentlyContinue }
+    }
+    return 'stopped'
+}
+
 # Start-NSBackgroundWorker - start a headless worker on a run nobody works yet, the way a revival
 # starts one: the lease is taken for it first and its process attached, so the worker's hooks bind it
 # to the run and anything that asks finds it alive. Hidden and not waited on, so it outlives the
