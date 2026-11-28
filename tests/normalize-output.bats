@@ -485,26 +485,30 @@ digest_of() {
     skip 'pwsh not installed'
   fi
   cd "$ROOT"
+  # Every fixture and mode is one job; the jobs run side by side, each engine's output in a file of
+  # its own, and every pair is compared once all have finished.
+  out="$BATS_TEST_TMPDIR/parity"
+  mkdir -p "$out"
   for fmt in $FORMATS; do
     for name in $(all_cases "$fmt"); do
       input="$(fixture_input "$fmt" "$name")"
-      for mode in md json; do
-        shflag=""
-        psflag=""
-        if [ "$mode" = json ]; then
-          shflag=--json
-          psflag=-Json
-        fi
-        # An unreadable fixture exits 3 on purpose; the line it prints is what we compare.
-        /bin/bash "$SH" --format "$fmt" --input "$input" $shflag \
-          >"$BATS_TEST_TMPDIR/sh.out" || true
-        "$PWSH_BIN" -NoProfile -NonInteractive -File "$PS1_TWIN" \
-          -Format "$fmt" -InputPath "$input" $psflag >"$BATS_TEST_TMPDIR/ps.out" || true
-        cmp "$BATS_TEST_TMPDIR/sh.out" "$BATS_TEST_TMPDIR/ps.out" \
-          || { echo "$fmt/$name $mode differs between engines"; return 1; }
-      done
+      printf '%s %s %s md\n%s %s %s json\n' "$fmt" "$name" "$input" "$fmt" "$name" "$input"
     done
-  done
+  done >"$out/jobs"
+  # An unreadable fixture exits 3 on purpose; the line it prints is what we compare.
+  SH="$SH" PS1_TWIN="$PS1_TWIN" PWSH_BIN="$PWSH_BIN" OUT="$out" xargs -n 4 -P "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" \
+    bash -c '
+      shflag=""; psflag=""
+      [ "$4" != json ] || { shflag=--json; psflag=-Json; }
+      /bin/bash "$SH" --format "$1" --input "$3" $shflag >"$OUT/$1.$2.$4.sh" || true
+      "$PWSH_BIN" -NoProfile -NonInteractive -File "$PS1_TWIN" -Format "$1" -InputPath "$3" $psflag >"$OUT/$1.$2.$4.ps" || true
+    ' _ <"$out/jobs"
+  while read -r fmt name _ mode; do
+    [ -f "$out/$fmt.$name.$mode.sh" ] && [ -f "$out/$fmt.$name.$mode.ps" ] ||
+      { echo "$fmt/$name $mode was not run"; return 1; }
+    cmp "$out/$fmt.$name.$mode.sh" "$out/$fmt.$name.$mode.ps" \
+      || { echo "$fmt/$name $mode differs between engines"; return 1; }
+  done <"$out/jobs"
 }
 
 @test "the Windows logic suite passes when pwsh is present" {
