@@ -570,7 +570,7 @@ gone() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(run_files "$p" a | grep -v shift-log)" = "$(printf '%s\n' "$before" | grep -v shift-log)" ]
   run env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN="$h" bash "$PLUGIN/runtime/archive-receipts.sh" --project "$p"
-  [ "$status" -eq 2 ]
-  printf '%s\n' "$output" | grep -qF "$h is a helper of a"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qF "nothing to file for $h: it is a helper of a"
   [ "$(run_files "$p" a | grep -v shift-log)" = "$(printf '%s\n' "$before" | grep -v shift-log)" ]
 }

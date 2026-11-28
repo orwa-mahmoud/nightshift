@@ -684,6 +684,42 @@ function Get-NSRunHelpers {
     return , $out.ToArray()
 }
 
+# Get-NSHelperWorkerPid <state-dir> <helper> - the pid of the helper's worker while its run has not
+# ended and the process its lease names is alive; empty otherwise. Mirrors ns_helper_running.
+function Get-NSHelperWorkerPid {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Helper
+    )
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Helper
+    try {
+        if (Test-Path -LiteralPath (Get-NSLayoutPath $NightshiftDir 'ended') -PathType Leaf) { return '' }
+        $lease = Read-NSLease $NightshiftDir
+        if ($null -ne $lease -and -not [string]::IsNullOrEmpty($lease.ProcessId) -and
+            (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -ceq 'Alive') { return [string]$lease.ProcessId }
+        return ''
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+}
+
+# Get-NSRunHeldItems <state-dir> <run> - the ids of the items helpers of <run> are working now.
+# Mirrors ns_run_held_items.
+function Get-NSRunHeldItems {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Run
+    )
+    $out = New-Object Collections.Generic.List[string]
+    if ([string]::IsNullOrEmpty($Run)) { return , $out.ToArray() }
+    foreach ($helper in (Get-NSRunHelpers $NightshiftDir $Run)) {
+        if ((Get-NSHelperWorkerPid $NightshiftDir $helper).Length -eq 0) { continue }
+        $item = Get-NSLayoutHelperField $NightshiftDir $helper 'item'
+        if ($item.Length -gt 0) { $out.Add($item) }
+    }
+    return , $out.ToArray()
+}
+
 # Stop-NSHelper <state-dir> <helper> <reason> - stop one helper run: a stop-work order in its own
 # folder, then its worker, when its lease names one that is still the recorded process, is ended
 # with every process it started. Work the helper left in its worktree stays on disk. Returns
@@ -739,9 +775,8 @@ function Get-NSHelperStatus {
         $state = 'not running'
         if ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended)) { $state = 'ended' }
         else {
-            $lease = Read-NSLease $NightshiftDir
-            if ($null -ne $lease -and -not [string]::IsNullOrEmpty($lease.ProcessId) -and
-                (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -ceq 'Alive') { $state = "running (pid $($lease.ProcessId))" }
+            $workerPid = Get-NSHelperWorkerPid $NightshiftDir $Helper
+            if ($workerPid.Length -gt 0) { $state = "running (pid $workerPid)" }
         }
         $branch = Get-NSShiftWorktreeField (Split-Path -Parent $NightshiftDir) 'branch'
     }

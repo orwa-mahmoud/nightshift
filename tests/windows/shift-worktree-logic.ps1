@@ -404,6 +404,33 @@ try {
         Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns $key }) -ceq (Get-RunValue 'export-csv' { Get-NSLayoutPath $hns $key })) "the helper reads the parent's $key"
     }
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/punch-list.md")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/shift-policy.json"))) 'nothing of the parent is copied into the helper'
+    # Its receipt, evidence, snags, parked decisions and shift-log lines are the parent's files; its
+    # worker's output stays in its own folder.
+    foreach ($key in @('receipts', 'receipts-index', 'evidence', 'snag-log', 'parking-lot', 'shift-log')) {
+        Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns $key }) -ceq (Get-RunValue 'export-csv' { Get-NSLayoutPath $hns $key })) "the helper writes the parent's $key"
+    }
+    Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns 'worker-output' }) -ceq (Get-RunValue $h { Join-Path (Split-Path -Parent (Get-NSLayoutPath $hns 'helper')) 'worker-output.log' })) "the helper's worker output stays in its own folder"
+    # The helper works only its own item, and while its worker runs the coordinator never takes it,
+    # though both write receipts in the same folder.
+    $hlist = Join-Path $hns 'runs/export-csv/punch-list.md'
+    [IO.File]::AppendAllText($hlist, "- [ ] **2. Import CSV.** <!-- id: cd34 -->`n  - Do Import CSV.`n", $utf8)
+    $hrows = @(Get-NSItemRows $hlist 'open')
+    $one = @($hrows | Where-Object { $_.Id -ceq 'ab12' })[0].Label
+    $two = @($hrows | Where-Object { $_.Id -ceq 'cd34' })[0].Label
+    $hreceipts = Get-RunValue 'export-csv' { Get-NSReceiptsDir $hp }
+    $null = New-Item -ItemType Directory -Path $hreceipts -Force
+    $twoReceipt = Join-Path $hreceipts ((Get-RunValue 'export-csv' { Get-NSReceiptBase $hp $two 'cd34' }) + '.md')
+    $oneReceipt = Join-Path $hreceipts ((Get-RunValue $h { Get-NSReceiptBase $hp $one 'ab12' }) + '.md')
+    [IO.File]::WriteAllText($twoReceipt, "# two`n", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($twoReceipt, [DateTime]::UtcNow.AddHours(-1))
+    [IO.File]::WriteAllText($oneReceipt, "# one`n", $utf8)
+    Expect-True ((Get-RunValue $h { Get-NSActiveItem $hp }) -ceq $one) 'the helper works the item its record names'
+    $helperLease = Join-Path $hns "runs/$h/run/.shift-lease"
+    $savedLease = $(if (Test-Path -LiteralPath $helperLease) { [IO.File]::ReadAllText($helperLease) } else { $null })
+    [IO.File]::WriteAllText($helperLease, "`nclaude`n1`nnonce1`n$PID`n`n", $utf8)
+    Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $two) "the coordinator keeps its own item while the helper's worker runs"
+    if ($null -eq $savedLease) { Remove-Item -LiteralPath $helperLease -Force } else { [IO.File]::WriteAllText($helperLease, $savedLease, $utf8) }
+    Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $one) "once the helper's worker is gone, the item is the coordinator's"
     # The helper's first stop closes only its own run.
     [IO.File]::WriteAllText((Join-Path $hns "runs/$h/run/.shift-armed"), '', $utf8)
     $closed = Get-RunValue $h { Invoke-NSShiftEnd -Workspace $hp -Summary 'helper stopped' }

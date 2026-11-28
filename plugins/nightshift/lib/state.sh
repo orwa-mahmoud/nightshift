@@ -425,11 +425,18 @@ ns_receipt_path() {
 
 # ns_active_item <project-dir> — the item being worked: the open item whose receipt the model
 # wrote last since Start, or the active span or first open item when none was written. The runtime
-# keeps a receipt's time when it refreshes it. Ties go to the earlier item.
+# keeps a receipt's time when it refreshes it. Ties go to the earlier item. A helper works the one
+# item its record names, and its coordinator never takes for its own an item a running helper holds,
+# though both write receipts in the same folder.
 ns_active_item() {
-  local punch dir label id f cand ref active="" current="" best="" best_f="" first=""
+  local punch dir label id f cand ref active="" current="" best="" best_f="" first="" held mine
   ns_layout_set punch "$1/.nightshift" punch-list
   [ -f "$punch" ] || return 1
+  if mine="$(ns_layout_helper_field "$1/.nightshift" "${NIGHTSHIFT_RUN-}" item)"; then
+    ns_item_rows "$punch" open | awk -F '\t' -v id="$mine" '$2 == id { printf "%s", $1; exit }'
+    return 0
+  fi
+  held=" $(ns_run_held_items "$1/.nightshift" "${NIGHTSHIFT_RUN-}" | tr '\n' ' ')"
   dir="$(ns_receipts_dir "$1")"
   ref="$(ns_usage_start_ref "$1/.nightshift")"
   if [ -f "$ref" ] && [ ! -L "$ref" ]; then
@@ -439,6 +446,7 @@ ns_active_item() {
   fi
   while IFS=$'\t' read -r label id; do
     [ -n "$label" ] || continue
+    case "$held" in *" $id "*) [ -z "$id" ] || continue ;; esac
     [ -n "$first" ] || first="$label"
     [ "$label" != "$active" ] || current="$label"
     f=""
@@ -1571,13 +1579,15 @@ EOF
     rm -f "$index" "$items" "$rows"
     return 0
   fi
+  # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
+  # reader never sees half of it.
   {
     ns_receipts_index_head "$date_s" "$dir"
     cat "$rows"
     ns_receipts_index_totals \
       "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
       "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
-  } >"$index" 2>/dev/null || :
+  } >"$index.$$" 2>/dev/null && mv -f "$index.$$" "$index" 2>/dev/null || rm -f "$index.$$"
   rm -f "$items" "$rows"
 }
 

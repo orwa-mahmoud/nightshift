@@ -297,8 +297,7 @@ command -v "$PROGRAM" >/dev/null 2>&1 ||
 WORK="$(ns_work_target "$WORKSPACE")" || refuse "worktree the run's work target cannot be resolved" "run ns doctor, then run this again"
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
-OUT="$(ns_layout_path "$NS" shift-log)"
-OUT="${OUT%/*}/worker-output.log"
+OUT="$(ns_layout_path "$NS" worker-output)"
 if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT")"; then
   rm -f "$ARMED"
   refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in, then run this again"

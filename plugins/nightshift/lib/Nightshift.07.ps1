@@ -2199,6 +2199,17 @@ function Get-NSActiveItem {
     $ns = Join-Path $Workspace '.nightshift'
     $punch = Get-NSLayoutPath $ns 'punch-list'
     if (-not (Test-Path -LiteralPath $punch -PathType Leaf)) { return '' }
+    # A helper works the one item its record names, and its coordinator never takes for its own an
+    # item a running helper holds, though both write receipts in the same folder.
+    $run = [string]$env:NIGHTSHIFT_RUN
+    if ($run.Length -gt 0) {
+        $mine = Get-NSLayoutHelperField $ns $run 'item'
+        if ($mine.Length -gt 0) {
+            foreach ($row in (Get-NSItemRows $punch 'open')) { if ($row.Id -ceq $mine) { return $row.Label } }
+            return ''
+        }
+    }
+    $held = @(Get-NSRunHeldItems $ns $run)
     $ref = Get-NSUsageStartRef $ns
     $active = ''
     $start = [DateTime]::MinValue
@@ -2222,6 +2233,7 @@ function Get-NSActiveItem {
     $best = ''
     $bestTime = [DateTime]::MinValue
     foreach ($row in (Get-NSItemRows $punch 'open')) {
+        if ($row.Id -and $held -ccontains $row.Id) { continue }
         if ([string]::IsNullOrEmpty($first)) { $first = $row.Label }
         if ($row.Label -ceq $active) { $current = $active }
         $name = ''
@@ -3906,7 +3918,7 @@ function Invoke-NSShiftEndQuiet {
 
 # Invoke-NSHelperEnd <ns> <parent> <summary> - clock out a helper run. Its contract, deadline and
 # policy belong to the parent, which ends them; the helper only closes its own run: the ended marker,
-# the armed marker and its lease, with a line in its own and its parent's shift log. Mirrors
+# the armed marker and its lease, with a line in the shift log, which is its parent's. Mirrors
 # ns_helper_end.
 function Invoke-NSHelperEnd {
     param(
@@ -3930,7 +3942,6 @@ function Invoke-NSHelperEnd {
         }
     }
     $helper = [string]$env:NIGHTSHIFT_RUN
-    Write-NSShiftEndLog $NightshiftDir "helper clocked out: $Summary"
     $env:NIGHTSHIFT_RUN = $Parent
     try { Write-NSShiftEndLog $NightshiftDir "helper $helper clocked out: $Summary" }
     finally { $env:NIGHTSHIFT_RUN = $helper }

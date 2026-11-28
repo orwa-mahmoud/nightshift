@@ -494,6 +494,61 @@ STUB
   grep -qF "helper $h started on item ab12" "$w/.nightshift/runs/export-csv/run/shift-log.md"
 }
 
+@test "a helper writes into its parent's records and works only its own item" {
+  w="$(helper_parent "helper records")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  punch="$w/.nightshift/runs/export-csv/punch-list.md"
+  printf -- '- [ ] **2. Import CSV.** <!-- id: cd34 -->\n  - Do Import CSV.\n' >>"$punch"
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WATCH_AGENT
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  hd="$w/.nightshift/runs/$h"
+  # Its receipt, evidence, snags, parked decisions and shift-log lines are the parent's files.
+  for k in receipts receipts-index evidence snag-log parking-lot shift-log; do
+    [ "$(NIGHTSHIFT_RUN=$h lib ns_layout_path "$w/.nightshift" "$k")" = "$(NIGHTSHIFT_RUN=export-csv lib ns_layout_path "$w/.nightshift" "$k")" ] ||
+      { echo "$k is not the parent's"; return 1; }
+  done
+  # Its worker's output stays in its own folder.
+  [ "$(NIGHTSHIFT_RUN=$h lib ns_layout_path "$w/.nightshift" worker-output)" = "$hd/run/worker-output.log" ]
+  [ -f "$hd/run/worker-output.log" ]
+  [ ! -e "$hd/receipts" ] && [ ! -e "$hd/inbox" ] && [ ! -e "$hd/run/shift-log.md" ]
+  # A receipt the helper writes lands in the parent's receipts folder, and the parent still works
+  # its own item while the helper runs.
+  one="$(NIGHTSHIFT_RUN=export-csv lib ns_item_rows "$punch" open | awk -F '\t' '$2 == "ab12" { print $1 }')"
+  two="$(NIGHTSHIFT_RUN=export-csv lib ns_item_rows "$punch" open | awk -F '\t' '$2 == "cd34" { print $1 }')"
+  rd="$(NIGHTSHIFT_RUN=export-csv lib ns_receipts_dir "$w")"
+  r2="$(NIGHTSHIFT_RUN=export-csv lib ns_receipt_path "$w" "$two" cd34)"
+  r1="$(NIGHTSHIFT_RUN=$h lib ns_receipt_path "$w" "$one" ab12)"
+  [ "${r1%/*}" = "$rd" ]
+  mkdir -p "$rd"
+  printf '# two\n' >"$r2"
+  touch -t 202601010000 "$r2"
+  printf '# one\n' >"$r1"
+  sleep 1
+  [ "$(NIGHTSHIFT_RUN=$h lib ns_active_item "$w")" = "$one" ]
+  [ "$(NIGHTSHIFT_RUN=export-csv lib ns_active_item "$w")" = "$two" ]
+  # Once the helper's worker is gone, the item is the coordinator's to merge and close.
+  stop_run_processes "$w" "$h"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ "$(NIGHTSHIFT_RUN=export-csv lib ns_active_item "$w")" = "$one" ] && break
+    sleep 0.3
+  done
+  [ "$(NIGHTSHIFT_RUN=export-csv lib ns_active_item "$w")" = "$one" ]
+  # Archive of the helper files nothing; Archive of the parent files the helper's receipt with it.
+  run env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN="$h" bash "$PLUGIN/runtime/archive-receipts.sh" --project "$w"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qF "nothing to file for $h"
+  [ -f "$r1" ]
+  sed -i.bak 's/^- \[ \] \*\*1\./- [x] **1./' "$punch"
+  rm -f "$w/.nightshift/runs/export-csv/run/.shift-armed"
+  printf 'shiftId=s1\n' >"$w/.nightshift/runs/export-csv/run/.ended"
+  run env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv bash "$PLUGIN/runtime/archive-receipts.sh" --project "$w"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  find "$w/.nightshift/archive" -name "${r1##*/}" | grep -q .
+}
+
 @test "a helper is let go at its first stop and closes only its own run" {
   w="$(helper_parent "helper stop")"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"

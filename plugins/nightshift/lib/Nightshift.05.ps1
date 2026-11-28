@@ -47,11 +47,18 @@ function Write-NSReceiptsIndex {
         return
     }
     $utf8 = New-Object Text.UTF8Encoding($false)
-    [IO.File]::WriteAllText($index,
-        (Get-NSReceiptsIndexPage -Date (Get-NSReceiptsShiftDate $Workspace) -Rows $rows.ToArray() `
-            -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
-            -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
-            -Morning (Get-NSReceiptsMorningNames $dir) -ShiftMap:(Test-NSShiftMapPage $dir)), $utf8)
+    # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
+    # reader never sees half of it.
+    $aside = "$index.$PID"
+    try {
+        [IO.File]::WriteAllText($aside,
+            (Get-NSReceiptsIndexPage -Date (Get-NSReceiptsShiftDate $Workspace) -Rows $rows.ToArray() `
+                -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
+                -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
+                -Morning (Get-NSReceiptsMorningNames $dir) -ShiftMap:(Test-NSShiftMapPage $dir)), $utf8)
+        Move-Item -LiteralPath $aside -Destination $index -Force
+    }
+    finally { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
 }
 
 # Get-NSIndexTotal <cell> <any-off> - a totals cell: off when nothing was measured because a row's

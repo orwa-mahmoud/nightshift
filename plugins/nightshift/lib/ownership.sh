@@ -627,8 +627,7 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
   mark="$(ns_worker_progress_mark "$ns" "$project")"
   child_log=""
   if [ "$host" = cursor ]; then
-    child_log="$(ns_layout_path "$ns" shift-log)"
-    child_log="${child_log%/*}/worker-output.log"
+    child_log="$(ns_layout_path "$ns" worker-output)"
     mkdir -p "${child_log%/*}" 2>/dev/null || true
   fi
   (
@@ -707,6 +706,30 @@ $(ns_layout_runs "$1")
 RUNS
 }
 
+# ns_helper_running <ns> <helper> — status 0 while the helper's run has not ended and the worker its
+# lease names is alive.
+ns_helper_running() {
+  local ended
+  ended="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" ended)" || return 1
+  [ ! -f "$ended" ] || return 1
+  NIGHTSHIFT_RUN="$2" ns_lease_valid "$1" && [ -n "${NS_LEASE_PID:-}" ] &&
+    ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"
+}
+
+# ns_run_held_items <ns> <run> — the ids of the items helpers of <run> are working now, one per line.
+ns_run_held_items() {
+  local h
+  [ -n "$2" ] || return 0
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    # In a subshell: the lease it reads must not replace the caller's own.
+    (ns_helper_running "$1" "$h") || continue
+    ns_layout_helper_field "$1" "$h" item && printf '\n'
+  done <<HELPERS
+$(ns_run_helpers "$1" "$2")
+HELPERS
+}
+
 # ns_helper_stop <ns> <helper> <reason> — stop one helper run: a stop-work order in its own folder,
 # then its worker, when its lease names one that is still the recorded process, is ended with its
 # whole process group (a detached worker leads one), so the tools it started stop with it. Work the
@@ -740,8 +763,7 @@ ns_helper_status() {
   ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
   if [ -f "$ended" ] && [ ! -L "$ended" ]; then
     state=ended
-  elif NIGHTSHIFT_RUN="$h" ns_lease_valid "$ns" && [ -n "${NS_LEASE_PID:-}" ] &&
-    ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"; then
+  elif ns_helper_running "$ns" "$h"; then
     state="running (pid $NS_LEASE_PID)"
   else
     state="not running"

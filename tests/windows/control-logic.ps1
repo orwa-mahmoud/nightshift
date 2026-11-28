@@ -321,7 +321,8 @@ try {
         try { $null = Reset-NSShift -Project $runsRoot } finally { $env:NIGHTSHIFT_RUN = $null }
         Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/deadline')) -and (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/shift-policy.json'))) "a helper's reset keeps its parent's deadline and policy"
         $archive = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/archive-receipts.ps1') -Project $runsRoot -Run $helper 2>&1) -join "`n"
-        Expect-True ($LASTEXITCODE -eq 2 -and $archive.Contains("$helper is a helper of a")) "a helper is not archived on its own: $archive"
+        Expect-True ($LASTEXITCODE -eq 0 -and $archive.Contains("nothing to file for ${helper}: it is a helper of a")) "a helper files nothing of its own: $archive"
+        Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/deadline')) -and (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/shift-policy.json'))) "archiving a helper keeps its parent's deadline and policy"
     }
     finally {
         foreach ($worker in @($helperWorker, $otherWorker)) { if (-not $worker.HasExited) { Stop-Process -Id $worker.Id -Force -ErrorAction SilentlyContinue } }

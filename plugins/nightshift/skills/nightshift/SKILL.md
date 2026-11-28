@@ -183,16 +183,19 @@ from this shift: it gets a run of its own, a worktree branched from your current
 headless worker. Keep working the next item yourself; the helper's item stays open.
 
 When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
-conflict, run the item's gates on the combined tree, and tick the item only when they pass. Its
-receipt is yours to write: carry over what its own receipt says, and add how the merge went. A helper
+conflict, run the item's gates on the combined tree, and tick the item only when they pass. The
+helper wrote the item's receipt in this shift's receipts folder; add how the merge went. A helper
 that failed or left no commit keeps its worktree and branch where they are, and the receipt names
 them; work the item yourself or leave it open. A stop-work order or quitting time on your shift
 reaches every helper too.
 
 **When you are the helper** (the prompt names you as one): read your item with `ns punch-list item
-<id>`. The contract, the gates and the deadline are your parent's. Work only that item, in your
-worktree, commit it on your branch, and write the item's receipt in your own run. Never tick it, never
-edit the punch list, never merge: the coordinator does those. Then stop; your first stop ends your run.
+<id>`. The contract, the gates and the deadline are your parent's, and so are its records: the
+item's receipt goes in the shift's receipts folder, and your snags, parked decisions and log lines
+go in the shift's snag log, parking lot and shift log, which the coordinator writes too, so add to
+them by appending, never by rewriting them. Work only that item, in your worktree, and commit it on
+your branch. Never tick it, never edit the punch list, never merge: the coordinator does those. Then
+stop; your first stop ends your run.
 
 ## The receipts
 

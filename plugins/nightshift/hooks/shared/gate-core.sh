@@ -751,7 +751,7 @@ ns_shift_end_watchman() {
 
 # ns_helper_end <ns> <parent> <summary> — clock out a helper run. Its contract, deadline and policy
 # belong to the parent, which ends them; the helper only closes its own run: the ended marker, the
-# armed marker and its lease, with a line in its own and its parent's shift log.
+# armed marker and its lease, with a line in the shift log, which is its parent's.
 ns_helper_end() {
   local ns="$1" parent="$2" summary="$3" helper="${NIGHTSHIFT_RUN-}" ended armed
   ns_layout_set ended "$ns" ended
@@ -764,7 +764,6 @@ ns_helper_end() {
   rm -f "$armed"
   ns_lease_release_retry "$ns" \
     || ns_shift_log "$ns" "process lease release deferred: lease mutex remained busy"
-  ns_shift_log "$ns" "helper clocked out: $summary"
   NIGHTSHIFT_RUN="$parent" ns_shift_log "$ns" "helper $helper clocked out: $summary"
   [ -f "$ended" ] && [ ! -L "$ended" ] && [ ! -e "$armed" ]
 }

@@ -5,8 +5,10 @@
 #
 # The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
 # out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
-# its item. It keeps no copy of the parent's contract, deadline or policy: those keys resolve in the
-# parent's folder (state-layout.tsv marks them). It works in a worktree of its own, on a branch made
+# its item. It keeps no copy of the parent's contract, deadline or policy, and its receipt, snags,
+# parked decisions and shift-log lines go into the parent's records: those keys resolve in the
+# parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
+# output log. It works in a worktree of its own, on a branch made
 # from the commit the parent's worktree stands on now, and a headless worker of the host works it.
 #
 # The record is written before the host starts, so a stop-work order written while the helper is
@@ -128,8 +130,7 @@ command -v "$PROGRAM" >/dev/null 2>&1 ||
 PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. Work only item $ITEM of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
-OUT="$(ns_layout_path "$NS" shift-log)"
-OUT="${OUT%/*}/worker-output.log"
+OUT="$(ns_layout_path "$NS" worker-output)"
 if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT")"; then
   rm -f "$ARMED"
   refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in; the helper's worktree $WORK is left as it is"
@@ -140,7 +141,6 @@ if [ -e "$PARENT_STOP" ] || [ -e "$(ns_layout_path "$NS" stop)" ]; then
   ns_helper_stop "$NS" "$HELPER" "stopped with its shift" >/dev/null || :
   refuse "stop a stop-work order arrived while $HELPER was starting, so it was stopped" "start the shift again before handing items out"
 fi
-ns_shift_log "$NS" "helper started on item $ITEM of $PARENT (pid $PID)"
 NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER started on item $ITEM (pid $PID, worktree $WORK)"
 ok "worker started for $HELPER (pid $PID) in $WORK"
 exit 0

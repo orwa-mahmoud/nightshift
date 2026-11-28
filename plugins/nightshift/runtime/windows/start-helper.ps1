@@ -7,8 +7,10 @@
 
   The run NIGHTSHIFT_RUN (or -Run) names is the parent: the shift whose coordinator hands the item
   out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
-  its item. It keeps no copy of the parent's contract, deadline or policy: those keys resolve in the
-  parent's folder (state-layout.tsv marks them). It works in a worktree of its own, on a branch made
+  its item. It keeps no copy of the parent's contract, deadline or policy, and its receipt, snags,
+  parked decisions and shift-log lines go into the parent's records: those keys resolve in the
+  parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
+  output log. It works in a worktree of its own, on a branch made
   from the commit the parent's worktree stands on now, and a hidden headless worker of the host works
   it.
 
@@ -143,7 +145,6 @@ if ((Test-Path -LiteralPath $parentStop) -or (Test-Path -LiteralPath (Get-NSLayo
     $null = Stop-NSHelper $ns $helper 'stopped with its shift'
     Stop-Refused "stop a stop-work order arrived while $helper was starting, so it was stopped" 'start the shift again before handing items out'
 }
-Write-NSControlLog $ns "helper started on item $Item of $parent (pid $workerPid)"
 $env:NIGHTSHIFT_RUN = $parent
 try { Write-NSControlLog $ns "helper $helper started on item $Item (pid $workerPid, worktree $workTarget)" }
 finally { $env:NIGHTSHIFT_RUN = $helper }
