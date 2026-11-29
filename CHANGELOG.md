@@ -3,6 +3,40 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.44.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.43.0...v0.44.0) (2026-11-29)
+
+
+### Features
+
+* condense project history into a summary and detail files ([0024e52](https://github.com/orwa-mahmoud/nightshift/commit/0024e52b81303d568ddc6ab93c26a9e5a282d7d9))
+* delete condensed history records on the owner's approval ([4bd9f1c](https://github.com/orwa-mahmoud/nightshift/commit/4bd9f1c6e55e6c311ae128cd0e824c022d874cd8))
+* fold new records into the condensed history ([78f0f37](https://github.com/orwa-mahmoud/nightshift/commit/78f0f37667b3b939537783f79455d4ae58934e1e))
+* hand a shift item to a helper worker ([d78b0b6](https://github.com/orwa-mahmoud/nightshift/commit/d78b0b6ac2afba86f14b7ecfd4267b8a064a2c51))
+* keep a helper's log and exit for its coordinator ([bb99b60](https://github.com/orwa-mahmoud/nightshift/commit/bb99b609aab7b68a1d9ccc4533ca1a9d3c1fb2d2))
+* remind the worker of an item's order at its start ([4d5438f](https://github.com/orwa-mahmoud/nightshift/commit/4d5438feb708487715fddb8c7cdb104fbd655739))
+* review a finished item with a separate helper ([a5ee6ea](https://github.com/orwa-mahmoud/nightshift/commit/a5ee6eac410b8b19e7c0212175f471b84926a895))
+* show parallel work in receipts ([10a3379](https://github.com/orwa-mahmoud/nightshift/commit/10a337990b2f9fd341e2dc05ae476c77a151d289))
+* start shift helpers on any installed host ([6482816](https://github.com/orwa-mahmoud/nightshift/commit/64828161cc4d7123f9a942e9cacb7f42de8b5875))
+* stop a shift's helpers with the shift ([f49f06b](https://github.com/orwa-mahmoud/nightshift/commit/f49f06b035713c7f192d2831a9d1514dce9fe035))
+
+
+### Bug Fixes
+
+* check long shell commands in seconds, not minutes ([902dc48](https://github.com/orwa-mahmoud/nightshift/commit/902dc480d3e6261ad5320fb479cc420391d40456))
+* discover named runs with open work when starting ([439a6a6](https://github.com/orwa-mahmoud/nightshift/commit/439a6a6bb8b55dbf6c8419d1d6b217df078510e6))
+* keep the session ledger for receipts in run folders ([2a11827](https://github.com/orwa-mahmoud/nightshift/commit/2a11827a926dfc28e7cfd0355b574d48749e5b71))
+* let a worktree run's worker open its run folder ([5a56cc5](https://github.com/orwa-mahmoud/nightshift/commit/5a56cc54f1ad2e87158aeb2cdb9eecea1c5dd39f))
+* name the settings a background worker actually reads ([945dbac](https://github.com/orwa-mahmoud/nightshift/commit/945dbacd0de263f1e7f7f5a035004cb196a7b0d3))
+* read a disposition that starts on a wrapped line ([663ab5c](https://github.com/orwa-mahmoud/nightshift/commit/663ab5c066c3aa4bfc9d7c13ad5b8b2f37483f8e))
+* release a blocked headless worker and hold its revival ([4f63d28](https://github.com/orwa-mahmoud/nightshift/commit/4f63d28da854f46691daadcd4c1b146a88ca3653))
+* stop the watchman as soon as the shift ends ([c5f0961](https://github.com/orwa-mahmoud/nightshift/commit/c5f096174513cb8c7aa837cc1ff2f5a724a9e528))
+* warn when Claude Code ignores the project's permission grants ([8a80787](https://github.com/orwa-mahmoud/nightshift/commit/8a80787c607684a11d494fcdfb689af056fd94aa))
+
+
+### Performance Improvements
+
+* find a rule with one match instead of a row-by-row walk ([3f891a5](https://github.com/orwa-mahmoud/nightshift/commit/3f891a5be531f8877ac69f4f681c3c18ba41bc99))
+
 ## [0.43.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.42.0...v0.43.0) (2026-11-28)
 
 
