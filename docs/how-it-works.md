@@ -297,6 +297,15 @@ reset time Codex reported, then resumes. With `watchAfterUsageLimit` set to `fal
 records the limit and stands by for the owner instead; see
 [Owner knobs](knobs.md#owner-knobs).
 
+A Claude Code session that reaches a usage limit gets Claude Code's own note to wrap up. At the next
+stop the clock-out gate releases the session instead of blocking it, with the shift still armed and
+its boxes open, and logs the release. The conversation's turn has ended and its process stays alive,
+so the watchman reads that tail (the limit note, or Claude Code ending the turn over a Stop hook that
+kept blocking, with no prompt since) as a session nobody will continue, and revives it the way it
+revives an API-error wedge. A revival that meets the limit again fails and is retried at a later
+wake; one that works makes the transcript move, and the next wake stands by. A session the owner,
+or Claude Code's own automatic continue, has already picked up again is left alone.
+
 With the shipped rules, each Claude watchman wake makes up to three attempts when it has a session
 ID: `claude --resume <id>`, then `claude --continue`, then a fresh `claude -p`. Without a recorded
 ID, the first attempt is `--continue`. Codex also makes up to three timed attempts, but its rungs

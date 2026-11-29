@@ -6,7 +6,7 @@ SOURCE_RE = re.compile(
 )
 STATUS_RE = re.compile(r"(?m)^\s*- Status: proposed\s*$")
 REPO_RE = re.compile(r"(?m)^\s*- Repository: (\S+)\s*$")
-FLAGS_RE = re.compile(r"(?m)^\s*- Review flags: (.+?)\s*$")
+FLAGS_RE = re.compile(r"(?m)^\s*- Review flags: ([^\n]+)$")
 TITLE_RE = re.compile(r"^- \[ \] \*\*(.+)\.\*\*\s*$")
 
 def split_items(text):
