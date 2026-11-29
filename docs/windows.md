@@ -78,7 +78,7 @@ explicit link after the owner confirms both absolute paths:
   --host-root C:\path\to\task --workspace C:\path\to\workspace
 ```
 
-The immediate pause from any folder, with an explicit project path, is:
+Use the terminal stop command with an explicit project path when you are outside the workspace:
 
 ```powershell
 & "$env:CLAUDE_PLUGIN_ROOT\runtime\windows\ns.ps1" stop-shift `
@@ -89,12 +89,9 @@ Reset drops the deadline afterward (`ns.ps1 reset-shift`). Purge deletes only th
 `.nightshift/` after `-ConfirmPath` matches the canonical directory
 (`ns.ps1 purge-workspace`). None of them uninstall the plugin.
 
-The panic stop from the Nightshift workspace — the folder that contains `.nightshift/`,
-not a linked task root — waits for the next Stop event:
-
-```powershell
-New-Item -ItemType File -Force .nightshift\STOP
-```
+Add `--run <name>` to select a named run. The command records the order and stands down recovery
+for that run. The active session honors the order at its next stop attempt. For manual marker paths,
+see [Terminal controls](commands.md#terminal-controls).
 
 ## Task Scheduler
 

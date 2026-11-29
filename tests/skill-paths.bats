@@ -41,9 +41,9 @@ DOCTOR_SH="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/doctor.sh"
   grep -qF '$NS/rules.json' "$SETUP"
 }
 
-@test "setup writes state-version on a new workspace and migrates only on confirmation" {
-  grep -qF '$NS/state-version' "$SETUP"
-  grep -qF 'ns" migrate-state' "$SETUP"
+@test "setup previews the runtime layout and migrates only on confirmation" {
+  grep -qF '`ns migrate-state`' "$SETUP"
+  grep -qF '`ns migrate-state --apply`' "$SETUP"
   grep -qF 'only after an explicit yes' "$SETUP"
 }
 
@@ -233,15 +233,16 @@ PY
 }
 
 @test "stop writes the stop-work order through the trusted helper" {
-  grep -qF '$NS/STOP' "$STOP"
-  grep -qF '$NS/run/.watchman' "$STOP"
   grep -qF '$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift' "$STOP"
+  grep -qF -- '--run <name>' "$STOP"
+  grep -qF 'ns path stop' "$STOP"
+  grep -qF 'ns path watchman' "$STOP"
   grep -qi 'kill' "$STOP"
 }
 
-@test "stop panic commands use the bound Nightshift directory, not the working directory" {
-  grep -qF 'touch "$NS/STOP"' "$STOP"
-  grep -qF 'New-Item -ItemType File -Force "$NS\STOP"' "$STOP"
+@test "stop panic commands resolve the run's stop path, not the working directory" {
+  grep -qF 'touch "$("$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" path stop)"' "$STOP"
+  grep -qF 'New-Item -ItemType File -Force (& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" path stop)' "$STOP"
   grep -qF 'failed clock-out left a recovery nonce' "$STOP"
   if grep -qF 'New-Item -ItemType File -Force .nightshift\STOP' "$STOP"; then
     return 1

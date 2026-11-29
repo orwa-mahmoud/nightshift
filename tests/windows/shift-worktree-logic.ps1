@@ -470,6 +470,19 @@ try {
     Expect-True ([IO.File]::ReadAllText($wOut).Contains('worked a bit')) "the worker's output is in its log"
     $wLines = [IO.File]::ReadAllLines($wResult)
     Expect-True ($wLines -ccontains 'host=claude' -and $wLines -ccontains 'exit=3' -and @($wLines | Where-Object { $_.StartsWith('ended=') }).Count -eq 1) "the worker's exit is recorded: $($wLines -join ' | ')"
+    $launchedAt = [array]::FindIndex($wLines, [Predicate[string]] { param($l) $l.StartsWith('launched=') })
+    Expect-True ($launchedAt -ge 0 -and $launchedAt -lt [array]::IndexOf($wLines, 'exit=3')) "the worker's launch is recorded before its exit: $($wLines -join ' | ')"
+    # A start check counts its window from the recorded launch, however long the wrapper took to get there.
+    $slowExit = Join-Path $root 'slow-exit-result'
+    $slowLong = Join-Path $root 'slow-long-result'
+    [IO.File]::WriteAllText($slowExit, "host=claude`n", $utf8)
+    [IO.File]::WriteAllText($slowLong, "host=claude`n", $utf8)
+    $late = { param($result, $after) "Start-Sleep -Seconds 4; Add-Content -LiteralPath '$result' -Value 'launched=now'; $after" }
+    $quitter = Start-Process -FilePath $hostExe -ArgumentList @('-NoProfile', '-Command', (& $late $slowExit "Add-Content -LiteralPath '$slowExit' -Value 'exit=1'; exit 1")) -PassThru
+    Expect-True (-not (Test-NSWorkerSettled $slowExit $quitter.Id 3)) 'a worker that exits at once after a slow launch is caught'
+    $stayer = Start-Process -FilePath $hostExe -ArgumentList @('-NoProfile', '-Command', (& $late $slowLong 'Start-Sleep -Seconds 30')) -PassThru
+    try { Expect-True (Test-NSWorkerSettled $slowLong $stayer.Id 2) 'a worker still running after a slow launch is settled' }
+    finally { if (-not $stayer.HasExited) { Stop-Process -Id $stayer.Id -Force } }
     $claudeWorker = Get-NSBackgroundWorkerCommand -Workspace $hp -HostName claude -Scope 'host-default' -Prompt 'p'
     Expect-True ($claudeWorker.Session -match '^[0-9a-f-]{36}$' -and ($claudeWorker.Arguments -join ' ').Contains("--session-id $($claudeWorker.Session)")) 'a Claude worker gets a session named in advance'
     # The helper's first stop closes only its own run.

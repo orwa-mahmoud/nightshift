@@ -9,10 +9,10 @@ Go through this once before you leave a shift running on its own.
 - **Set permissions on purpose.** An unattended shift cannot answer permission prompts. Allow only
   what the work needs, or choose full access knowingly. Nightshift's deny rules add boundaries on
   top; they are not a sandbox.
-- **Try the stop before you sleep.** From another terminal, in the folder that holds
-  `.nightshift/`, run `touch .nightshift/STOP` (native Windows:
-  `New-Item -ItemType File -Force .nightshift\STOP`). The shift should end at its next stop, with
-  unfinished boxes still open. Delete the STOP file before the next shift.
+- **Try the stop before you sleep.** From another terminal, run `ns stop-shift` (native Windows:
+  `ns.ps1 stop-shift`). If several runs are present, pass `--run <name>` for the one you want to
+  stop. Confirm the selected shift stops with unfinished boxes still open. Start resumes it when
+  you are ready.
 - **Decide how a stuck run ends.** By default a stalled shift is held and flagged for you. Set
   `stallMax` to clock out after a number of stuck attempts, and give open-ended work a deadline.
 - **Test your notification.** `notifyCommand` runs your own shell command. Run it yourself first.
@@ -26,11 +26,16 @@ Go through this once before you leave a shift running on its own.
   and the receipts, then push or open a pull request yourself. Then
   [archive the shift](archive.md#archive-and-continue).
 
-The stop is always available from the folder that holds `.nightshift/`:
+From the workspace that holds `.nightshift/`, use the dispatcher in your installed plugin. For
+example, on macOS or Linux with Codex:
 
 ```sh
-touch .nightshift/STOP
+NIGHTSHIFT_HOST=codex "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift
 ```
+
+Use `claude` or `cursor` for those hosts. If your terminal does not have `NIGHTSHIFT_PLUGIN_ROOT`
+set, use the absolute path to the installed dispatcher. See
+[Terminal controls](commands.md#terminal-controls) for named runs and native Windows.
 
 [Setup](setup.md#setup) · [Command reference](commands.md#command-reference) ·
 [Troubleshooting](troubleshooting.md#troubleshooting) · [Documentation index](README.md#documentation)

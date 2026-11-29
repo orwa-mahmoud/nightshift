@@ -18,7 +18,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 | **While it runs** | |
 | `/nightshift:status` | What got done, what got parked, and what got stuck. |
 | `/nightshift:doctor` | Diagnoses the workspace: facts, warnings and next actions. Never repairs. Can export a local support bundle, never uploaded. |
-| `/nightshift:stop` | Pauses now. Open boxes stay open and the deadline is kept. |
+| `/nightshift:stop` | Issues a stop-work order and stands down recovery. Open boxes and the deadline are kept. |
 | **After the shift** | |
 | `/nightshift:archive` | Files the shift into its own folder, `.nightshift/archive/<YYYY-MM-DD>/` by default, laid out like the live site. Open work and the contract stay live. |
 | `/nightshift:history-cleanup` | Condenses the filed records into a short summary in the history index and one detail file per subject under `.nightshift/archive/history/`, keeping every decision, rejected option and open question still in force, then deletes the condensed originals you approve. Say it in your own words: "older than two months" limits it to older shifts, and "apply directly" deletes without asking first. |
@@ -45,9 +45,13 @@ These run from any terminal, with no model and no tokens, in the folder that hol
 (or pass `--project <path>`). Below, `ns` is `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"`; on native
 Windows, `ns.ps1` takes the same verbs.
 
+In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installed the plugin
+(`claude`, `codex`, or `cursor`). For example, prefix a Codex command on macOS or Linux with
+`NIGHTSHIFT_HOST=codex`, or set `$env:NIGHTSHIFT_HOST = 'codex'` in PowerShell.
+
 | Command | What it does |
 | --- | --- |
-| `ns stop-shift [--run <name>]` | Pauses the shift now, even if the agent is stuck. Open items and the deadline are kept. With several runs, stops the run you name and leaves the others working. |
+| `ns stop-shift [--run <name>]` | Records a stop-work order and stands down recovery for the selected run. The active session honors the order at its next stop attempt. Open items and the deadline are kept. |
 | `ns reset-shift` | Drops the runtime markers, the deadline and a leftover STOP. Keeps the punch list, the history, and what open items have already spent. |
 | `ns purge-workspace --confirm-path <path to .nightshift>` | Resets, then deletes this project's `.nightshift/`. Does not uninstall the plugin. |
 | `ns plan-new --name <name>` | Starts a plan file from the shipped contract with no checks. Keeps a plan that already has the name. |
@@ -63,9 +67,11 @@ Windows, `ns.ps1` takes the same verbs.
 | `ns send-message --run <name> --text "<text>"` | Sends a running shift a question or an answer. Its worker sees it at its next tool call and replies in the run's messages file, which the command prints. Without `--text`, reads the message from stdin. |
 | `ns check-report --report <file> --manifest <file>` | Checks a cited research report against its source manifest. |
 
-`touch .nightshift/STOP` also stops the shift, at the agent's next stop. Write it where
-`.nightshift/` is, not beside a `.nightshift-link`. When a stopped shift left an expired deadline,
-Start will not invent a new one: run Reset, then Start.
+Use `stop-shift --run <name>` to target a named run. With several runs and no selection, the
+command lists the run names without stopping any. A manual stop-work marker takes effect at the
+agent's next stop attempt. Layout 3 uses `.nightshift/runs/<run>/STOP`, and older layouts use
+`.nightshift/STOP`. Write it in the workspace that owns the run state. When a stopped shift left
+an expired deadline, run Reset before Start to clear it.
 
 When a shift is not where you expect, run `/nightshift:doctor`, then follow
 [Troubleshooting](troubleshooting.md#troubleshooting). Doctor reports; it never repairs.

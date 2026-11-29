@@ -363,21 +363,14 @@ Native Windows PowerShell:
 ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
-That writes `STOP` and kills only a verified watchman. `.shift-armed` stays, so hardhat
-remains until clock-out writes `.nightshift/run/.ended`. Reset is the manual escape. The deadline and punch list
-stay. Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge
+Add `--run <name>` when several runs are present. The command writes the run's `STOP` marker,
+stands down its verified watchman, and stops its verified helpers. The gate honors the order at
+the next stop attempt and writes the run's `.ended` marker. The deadline and punch list stay.
+Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge
 deletes that project's `.nightshift/` after an exact `--confirm-path`. None of them uninstall the
 plugin.
 
-The panic form in the folder that contains `.nightshift/` (not beside `.nightshift-link`) still
-works, but it waits for the next Stop event:
-
-```bash
-touch .nightshift/STOP
-```
-
-Native Windows PowerShell uses
-`New-Item -ItemType File -Force .nightshift\STOP`.
+For the manual marker, use the path for your layout in [Terminal controls](commands.md#terminal-controls).
 
 Open boxes remain open, preserving the exact stopping point. Start resumes a paused Stop. An
 expired preserved deadline is not silently replaced; write a new UNIX epoch or run Reset first.
