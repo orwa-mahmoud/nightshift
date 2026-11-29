@@ -2,7 +2,7 @@
 
 setup() {
   REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
-  TIMINGS="$REPO_ROOT/tests/shard-timings"
+  PROFILES="$REPO_ROOT/tests/fixtures/shard-profiles"
 }
 
 combined() { printf '%s\n%s\n' "$output" "$stderr"; }
@@ -176,49 +176,49 @@ EOF
   # One run's samples, that run's files. The numbers are the replay of the
   # stored logs, not a measurement from a runner.
   files="$dir/files-249.txt"
-  paths_of "$TIMINGS/macos-249.tsv" >"$files"
-  cp "$TIMINGS/macos-249.tsv" "$dir/macos-249.tsv"
+  paths_of "$PROFILES/macos-249.tsv" >"$files"
+  cp "$PROFILES/macos-249.tsv" "$dir/macos-249.tsv"
   report="$(report_of macos "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 1900'
   printf '%s\n' "$report" | grep -qx 'round_robin_longest 2780'
 
   rm -f "$dir/macos-249.tsv"
-  paths_of "$TIMINGS/macos-248.tsv" >"$files"
-  cp "$TIMINGS/macos-248.tsv" "$dir/macos-248.tsv"
+  paths_of "$PROFILES/macos-248.tsv" >"$files"
+  cp "$PROFILES/macos-248.tsv" "$dir/macos-248.tsv"
   report="$(report_of macos "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 1857'
   printf '%s\n' "$report" | grep -qx 'round_robin_longest 2533'
 
   rm -f "$dir/macos-248.tsv"
-  paths_of "$TIMINGS/linux-249.tsv" >"$files"
-  cp "$TIMINGS/linux-249.tsv" "$dir/linux-249.tsv"
+  paths_of "$PROFILES/linux-249.tsv" >"$files"
+  cp "$PROFILES/linux-249.tsv" "$dir/linux-249.tsv"
   report="$(report_of linux "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 999'
   printf '%s\n' "$report" | grep -qx 'round_robin_longest 1561'
 
   rm -f "$dir/linux-249.tsv"
-  paths_of "$TIMINGS/linux-248.tsv" >"$files"
-  cp "$TIMINGS/linux-248.tsv" "$dir/linux-248.tsv"
+  paths_of "$PROFILES/linux-248.tsv" >"$files"
+  cp "$PROFILES/linux-248.tsv" "$dir/linux-248.tsv"
   report="$(report_of linux "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 924'
   printf '%s\n' "$report" | grep -qx 'round_robin_longest 1357'
 
   # Costs learned from one run, scored against the other run's file list.
   rm -f "$dir"/linux-*.tsv "$dir"/macos-*.tsv
-  paths_of "$TIMINGS/macos-249.tsv" >"$files"
-  cp "$TIMINGS/macos-248.tsv" "$dir/macos-248.tsv"
+  paths_of "$PROFILES/macos-249.tsv" >"$files"
+  cp "$PROFILES/macos-248.tsv" "$dir/macos-248.tsv"
   report="$(report_of macos "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 1857'
-  paths_of "$TIMINGS/linux-248.tsv" >"$files"
+  paths_of "$PROFILES/linux-248.tsv" >"$files"
   rm -f "$dir"/macos-*.tsv
-  cp "$TIMINGS/linux-249.tsv" "$dir/linux-249.tsv"
+  cp "$PROFILES/linux-249.tsv" "$dir/linux-249.tsv"
   report="$(report_of linux "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 999'
 
   # Both samples: the weight is the median, and the two slowest files split.
   rm -f "$dir"/linux-*.tsv "$dir"/macos-*.tsv
-  cp "$TIMINGS/macos-248.tsv" "$TIMINGS/macos-249.tsv" "$dir/"
-  paths_of "$TIMINGS/macos-249.tsv" >"$files"
+  cp "$PROFILES/macos-248.tsv" "$PROFILES/macos-249.tsv" "$dir/"
+  paths_of "$PROFILES/macos-249.tsv" >"$files"
   report="$(report_of macos "$dir" "$files")"
   printf '%s\n' "$report" | grep -qx 'packed_longest 1873'
   printf '%s\n' "$report" | grep -qx 'weight tests/doctor.bats 1307'
