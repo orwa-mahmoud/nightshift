@@ -233,6 +233,16 @@ if ns_gate_worker_release_due; then
   exit 0
 fi
 
+# A usage limit ends the turn whatever this gate answers: Claude Code tells the model to wrap up,
+# and blocking only spends the grace on re-prompts until Claude Code overrides the hook. The stop is
+# released with the shift still armed and its boxes open; the watchman resumes the conversation
+# once the limit lets it.
+if ns_claude_limit_turn "${TPATH:-}" note; then
+  ns_usage_pause "$NS" "usage limit" || :
+  log_line "usage limit — stop released with $OPEN open; the shift stays armed and the watchman resumes it after the reset"
+  exit 0
+fi
+
 # Stall guard — consecutive stop attempts with no progress. Progress = a box ticked OR a
 # commit (repository) / artifact receipt (artifact mode), captured in the fingerprint; either resets the counter. Held by default:
 # warn in the shift log every STALL_WARN stuck attempts and keep blocking. Auto-end only on

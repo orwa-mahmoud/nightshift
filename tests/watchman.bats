@@ -565,6 +565,67 @@ STUB
   grep -q 'claude --resume sid-shift' "$P/.nightshift/shift-log.md" # the morning deep link
 }
 
+# A turn that ended at a usage limit: Claude Code's limit note, the model's wrap-up, the gate's
+# feedback, then nothing. The process is alive but nobody will continue it — revived like the wedge.
+@test "a live shift process whose turn ended at a usage limit is revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","message":{"role":"user","content":"keep going"}}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains, then this turn is cut off without warning.]"}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Usage limit reached, so I stopped; the wip is committed."}]}}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"Stop hook feedback: Continue the active punch list."}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Still stopped."}]}}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 4
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 2 ]
+  grep -q "turn ended at a usage limit and nothing continued it" "$P/.nightshift/shift-log.md"
+  grep -rq --include=parking-lot.md 'stopped at a usage limit and the watchman revived it' "$P/.nightshift"
+}
+
+# Claude Code ending the turn over a Stop hook that kept blocking leaves the same idle session.
+@test "a live shift process whose turn Claude Code ended over a blocking hook is revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","message":{"role":"user","content":"keep going"}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Stopping here."}]}}' \
+    '{"type":"system","subtype":"informational","level":"warning","content":"A hook blocked the turn from ending 9 consecutive times — overriding and ending turn."}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 4
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 2 ]
+  grep -q "turn ended at a usage limit and nothing continued it" "$P/.nightshift/shift-log.md"
+}
+
+# Somebody acted after the limit: the owner typed, or Claude Code continued the task after the
+# reset. That session is working (or quietly thinking), not idle.
+@test "a usage limit somebody already continued past is long silent work, not revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Stopped at the limit."}]}}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Earlier usage-limit notes no longer apply. Continue working normally.]"}}' \
+    '{"type":"user","message":{"role":"user","content":"carry on"}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Carrying on."}]}}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 3
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  grep -q 'long silent work; standing by' "$P/.nightshift/shift-log.md"
+}
+
 # A 500 can land before the first tool call records the shift's identity: no pid on file, the
 # wedged claude process alive in the project, and the newest conversation ending in the host's
 # own error event. Still the wedge — --continue resumes that very conversation. Without the
@@ -1705,6 +1766,23 @@ STUB
   [ "$(calls)" -eq 0 ]
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = usage-limit ]
   [ "$(grep -c 'revival after a usage limit is off' "$P/.nightshift/shift-log.md")" -eq 1 ]
+}
+
+@test "watchAfterUsageLimit false also holds a turn that ended at the usage-limit note" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Stopped at the limit."}]}}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  jq '.watchAfterUsageLimit = false' "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$(calls)" -eq 0 ]
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = usage-limit ]
 }
 
 # A missing Nightshift program is that file, not an unreadable policy and not a silent inherit.

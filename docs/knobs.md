@@ -243,7 +243,8 @@ with no durable checkpoint. It never resets or replaces the stall counter. Edit 
 
 **Revival after a usage limit.** `watchAfterUsageLimit` (shipped `true`) lets the watchman revive a
 shift that stopped on a usage limit: on Codex it waits for the reset time Codex reported, then
-resumes the thread; on Claude Code it retries as for any other API error. Set it to `false` and the
+resumes the thread; on Claude Code it retries as for any other API error, and also revives a session
+whose turn ended at the limit with nothing continuing it. Set it to `false` and the
 watchman records the limit, logs it once and stands by for you instead. A missing key reads as
 `true`; `NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT` overrides it for a session.
 
