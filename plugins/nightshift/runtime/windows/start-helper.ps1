@@ -99,7 +99,7 @@ try {
     $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
 }
 catch {
-    Stop-Refused "helper could not make $dir" 'check that .nightshift/ is writable, then run this again'
+    Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
 }
 finally {
     Exit-NSMutex $claimMutex

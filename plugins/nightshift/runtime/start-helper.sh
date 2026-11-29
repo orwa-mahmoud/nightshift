@@ -89,11 +89,11 @@ ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$IT
 HELPER="$PARENT-$ROLE-$ITEM"
 ns_run_name_ok "$HELPER" || refuse "helper $HELPER is not a run folder name"
 DIR="$NS/runs/$HELPER"
-if ! mkdir "$DIR" 2>/dev/null; then
+if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
   if [ -e "$DIR" ] || [ -L "$DIR" ]; then
     refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
   fi
-  refuse "helper could not make $DIR" "check that .nightshift/ is writable, then run this again"
+  refuse "helper could not make $DIR: $MKDIR_ERR" "check that .nightshift/ is writable, then run this again"
 fi
 export NIGHTSHIFT_RUN="$HELPER"
 RECORD="$(ns_layout_path "$NS" helper)"
