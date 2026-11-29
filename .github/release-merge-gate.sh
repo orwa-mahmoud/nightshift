@@ -54,16 +54,23 @@ require_gate_app() {
   return 1
 }
 
-status_token() {
+# app_jwt — the release gate app's signed JWT. Each segment encodes its JSON exactly, with no
+# trailing newline: GitHub refuses a claims segment that carries one.
+app_jwt() {
   local now header claims unsigned signature
   now=$(date +%s)
   header=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | base64url)
-  claims=$(jq -nc --arg iss "$RELEASE_GATE_APP_ID" --argjson now "$now" \
+  claims=$(jq -cjn --arg iss "$RELEASE_GATE_APP_ID" --argjson now "$now" \
     '{iss:$iss, iat:($now-60), exp:($now+480)}' | base64url)
   unsigned="$header.$claims"
   signature=$(printf '%s' "$unsigned" | openssl dgst -sha256 \
     -sign <(printf '%s\n' "$RELEASE_GATE_PRIVATE_KEY") -binary | base64url)
-  gate_token=$unsigned.$signature
+  printf '%s\n' "$unsigned.$signature"
+}
+
+status_token() {
+  local gate_token
+  gate_token=$(app_jwt)
   jq -nc --arg name "${GITHUB_REPOSITORY#*/}" \
     '{repositories:[$name],permissions:{statuses:"write"}}' |
     GH_TOKEN="${gate_token}" gh api --method POST \

@@ -273,11 +273,12 @@ work=0
 status=0
 job_start="$(date +%s)"
 : >"$tmp/file-times"
+# Each bats run reads /dev/null, so a test that reads standard input cannot consume the file list.
 if [ "$count" -gt 0 ]; then
   while IFS= read -r file; do
     start="$(date +%s)"
     rc=0
-    bats "$file" || rc=$?
+    bats "$file" </dev/null || rc=$?
     end="$(date +%s)"
     dur=$((end - start))
     work=$((work + dur))
