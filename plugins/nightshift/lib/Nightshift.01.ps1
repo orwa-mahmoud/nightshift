@@ -2138,6 +2138,33 @@ function Get-NSShiftHost {
     return 'claude'
 }
 
+# Test-NSClaudeLimitTurn <transcript> <note|ended> - true when the transcript's turn ended at a usage
+# limit and nothing has continued it since. Claude Code marks the limit with its own meta note
+# ("Usage limit reached; ..."), and overrides a Stop hook that kept blocking with a system line ("A
+# hook blocked the turn from ending ..."). The model's replies and the Stop hook's feedback after the
+# note do not count; a real prompt, or any other meta prompt (Claude Code continuing after the
+# reset), clears it. 'note' reads the limit note alone; 'ended' also takes the override. Mirrors
+# ns_claude_limit_turn and claude-usage-limit-turn.awk.
+function Test-NSClaudeLimitTurn {
+    param([AllowEmptyString()][string]$Transcript = '', [Parameter(Mandatory = $true)][ValidateSet('note', 'ended')][string]$Mode)
+    if ([string]::IsNullOrEmpty($Transcript) -or -not (Test-Path -LiteralPath $Transcript -PathType Leaf) -or (Test-NSReparsePoint $Transcript)) { return $false }
+    $mark = 0
+    foreach ($line in @(Get-Content -LiteralPath $Transcript -Tail 400)) {
+        if ($line -match '[^\\]"type"\s*:\s*"user"') {
+            if ($line -match '[^\\]"isMeta"\s*:\s*true') {
+                if ($line.Contains('Usage limit reached')) { $mark = 2 }
+                elseif (-not $line.Contains('Stop hook feedback')) { $mark = 0 }
+                continue
+            }
+            if ($line -match '[^\\]"tool_use_id"') { continue }
+            $mark = 0
+            continue
+        }
+        if ($line -match '[^\\]"type"\s*:\s*"system"' -and $line.Contains('A hook blocked the turn from ending') -and $mark -eq 0) { $mark = 1 }
+    }
+    return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
+}
+
 function Test-NSClaudeForeignCursorSurface {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
