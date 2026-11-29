@@ -71,3 +71,25 @@ requirement() {
   run release_merge_status ''
   [ "$output" = $'success\tStandard pull request' ]
 }
+
+@test "the gate app's JWT segments decode to their exact JSON and the signature verifies" {
+  openssl genrsa -out "$BATS_TEST_TMPDIR/key.pem" 2048 2>/dev/null
+  openssl rsa -in "$BATS_TEST_TMPDIR/key.pem" -pubout -out "$BATS_TEST_TMPDIR/pub.pem" 2>/dev/null
+  RELEASE_GATE_APP_ID=5978486 RELEASE_GATE_PRIVATE_KEY="$(cat "$BATS_TEST_TMPDIR/key.pem")" \
+    run app_jwt
+  [ "$status" -eq 0 ]
+  IFS=. read -r header claims signature <<<"$output"
+  decode() {
+    local s
+    s=$(printf '%s' "$1" | tr '_-' '/+')
+    while [ $((${#s} % 4)) -ne 0 ]; do s="$s="; done
+    printf '%s' "$s" | openssl base64 -d -A
+  }
+  [ "$(decode "$header")" = '{"alg":"RS256","typ":"JWT"}' ]
+  decode "$claims" >"$BATS_TEST_TMPDIR/claims"
+  [ "$(tail -c 1 "$BATS_TEST_TMPDIR/claims")" = '}' ]
+  jq -e '.iss == "5978486" and .exp - .iat == 540' "$BATS_TEST_TMPDIR/claims"
+  decode "$signature" >"$BATS_TEST_TMPDIR/signature"
+  printf '%s' "$header.$claims" | openssl dgst -sha256 -verify "$BATS_TEST_TMPDIR/pub.pem" \
+    -signature "$BATS_TEST_TMPDIR/signature"
+}
