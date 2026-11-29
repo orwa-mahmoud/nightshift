@@ -143,6 +143,32 @@ EOF
   is_release
 }
 
+@test "block holds clock-out until the item receipt can be read" {
+  p="$(new_project evidence-gate-unreadable)"
+  cat >"$p/.nightshift/punch-list.md" <<'EOF'
+## Items
+
+- [x] **Proof.** <!-- id: ab12 -->
+  - Evidence: the output `proof.txt` check: block
+EOF
+  receipt="$(bash -c '. "$1"; ns_receipt_path "$2" "Proof." ab12' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" "$p")"
+  mkdir -p "${receipt%.md}"
+  printf 'evidence\n' >"${receipt%.md}/proof.txt"
+  printf '## Verification\n' >"$receipt"
+  chmod a-r "$receipt"
+  if [ -r "$receipt" ]; then skip 'requires a user that cannot read the receipt'; fi
+
+  bats_require_minimum_version 1.5.0
+  run --separate-stderr gate "$p"
+  is_block "$output"
+  printf '%s\n' "$output" | grep -qF 'Proof. is ticked and its evidence could not be checked'
+  [ ! -f "$p/.nightshift/.ended" ]
+
+  chmod u+r "$receipt"
+  run gate "$p"
+  is_release
+}
+
 @test "releases when every box is ticked" {
   p="$(new_project)"
   punch_done "$p"

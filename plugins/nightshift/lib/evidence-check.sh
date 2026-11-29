@@ -208,7 +208,10 @@ ns_evidence_hold() {
     [ -n "$label" ] || continue
     line="$(ns_evidence_item_line "$punch" "$label")"
     [ "$(ns_evidence_effective "$project" "$line" check)" = block ] || continue
-    problems="$(ns_evidence_problems "$project" "$punch" "$label")"
+    if ! problems="$(ns_evidence_problems "$project" "$punch" "$label" 2>/dev/null)"; then
+      printf 'DO NOT STOP — %s is ticked and its evidence could not be checked. Restore read access to the item receipt and try again.\n' "$label"
+      return 0
+    fi
     [ -n "$problems" ] || continue
     flat="$(printf '%s\n' "$problems" | paste -sd ', ' -)"
     printf 'DO NOT STOP — %s is ticked and its evidence is not present: %s. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n' \
@@ -245,7 +248,10 @@ ns_evidence_receipt_text() {
   line="$(ns_evidence_item_line "$punch" "$label")"
   check="$(ns_evidence_effective "$project" "$line" check)"
   [ "$check" = off ] && return 1
-  problems="$(ns_evidence_problems "$project" "$punch" "$label")"
+  if ! problems="$(ns_evidence_problems "$project" "$punch" "$label" 2>/dev/null)"; then
+    printf 'Evidence could not be checked. Restore read access to the item receipt and try again.\n'
+    return 0
+  fi
   if ns_evidence_mechanical "$project" "$line"; then
     if [ -n "$problems" ]; then
       printf '%s\n' "$problems"

@@ -28,6 +28,36 @@ write_item() { # <project> <evidence-line>
 EOF
 }
 
+@test "receipt read errors hold block and are reported without holding report" {
+  p="$(new_project evidence-receipt-read-error)"
+  punch="$p/.nightshift/punch-list.md"
+  write_item "$p" 'the output `proof.txt` check: block'
+  receipt="$(ns_receipt_path "$p" "Shot." ab12)"
+  mkdir -p "${receipt%.md}"
+  printf 'evidence\n' >"${receipt%.md}/proof.txt"
+  printf '## Verification\n' >"$receipt"
+  chmod a-r "$receipt"
+  if [ -r "$receipt" ]; then skip 'requires a user that cannot read the receipt'; fi
+
+  run ns_evidence_hold "$p" "$punch"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'Shot. is ticked and its evidence could not be checked'
+
+  write_item "$p" 'the output `proof.txt` check: report'
+  run ns_evidence_hold "$p" "$punch"
+  [ -z "$output" ]
+  run ns_evidence_receipt_text "$p" "$punch" "Shot."
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'Evidence could not be checked'
+
+  chmod u+r "$receipt"
+  write_item "$p" 'the output `proof.txt` check: block'
+  run ns_evidence_hold "$p" "$punch"
+  [ -z "$output" ]
+  run ns_evidence_receipt_text "$p" "$punch" "Shot."
+  [ "$output" = present ]
+}
+
 @test "check off ignores a missing file, and block names it" {
   p="$(new_project evidence-off)"
   punch="$p/.nightshift/punch-list.md"
