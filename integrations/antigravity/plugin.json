@@ -1,0 +1,12 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "nightshift",
+  "displayName": "Nightshift",
+  "description": "Plan a local coding task, work one approved item at a time, and leave a receipt you can review.",
+  "logo": "assets/nightshift-logo.png",
+  "repository": "https://github.com/orwa-mahmoud/nightshift",
+  "license": "MIT",
+  "suggestedPrompts": [
+    "Use Nightshift to draft a plan for one small change. Show me the plan before making edits."
+  ]
+}

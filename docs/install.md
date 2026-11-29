@@ -32,6 +32,13 @@ Open **Customize → Add → From GitHub Repository**, paste
 Nightshift from the imported marketplace to install it. The
 [Cursor Directory listing](https://cursor.directory/plugins/nightshift) links here for discovery.
 
+## Google Antigravity app and CLI preview
+
+The [Antigravity integration](../integrations/antigravity/README.md) installs an attended
+Nightshift workflow in the app and interactive `agy` on macOS and Linux. It shares the
+Nightshift workspace and terminal inspection commands. The guide describes its boundaries and
+how to assemble, validate, and install the local plugin.
+
 ## The skills-only edition for ChatGPT
 
 The [OpenAI Plugin Directory](https://chatgpt.com/plugins/plugins_6a7c58f65d708191b3a705a8625baffe)

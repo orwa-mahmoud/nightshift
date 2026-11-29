@@ -67,7 +67,8 @@ Then review and trust its hooks, with `/hooks` in the CLI or, in the Codex app, 
 
 Open **Customize → Add → From GitHub Repository**, paste `https://github.com/orwa-mahmoud/nightshift`, select **Import**, and install Nightshift from the imported marketplace.
 
-[Installation and host support](docs/install.md#install)
+[Installation and host support](docs/install.md#install) ·
+[Google Antigravity app and CLI preview](docs/install.md#google-antigravity-app-and-cli-preview)
 
 ## Your first shift
 
