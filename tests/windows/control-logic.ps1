@@ -193,6 +193,12 @@ try {
         $plain.Refresh()
         Expect-True ($plain.HasExited) 'two-line process is gone'
 
+        # Wait until no earlier fixture is listed, so the search below can only find this one.
+        $listedUntil = [DateTime]::UtcNow.AddSeconds(15)
+        while ((Find-NSWatchmanForProject $canon) -ne 0 -and [DateTime]::UtcNow -lt $listedUntil) {
+            Start-Sleep -Milliseconds 200
+        }
+        Expect-True ((Find-NSWatchmanForProject $canon) -eq 0) 'no stopped fixture watchman is still listed'
         $unrecorded = Start-FixtureWatchman -WithProject
         $spawned.Add($unrecorded)
         $found = Find-NSWatchmanForProject $canon
