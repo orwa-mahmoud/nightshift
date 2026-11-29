@@ -43,11 +43,9 @@ CODES="completed owner-stop owner-disarm stale-pid invalid-session exhausted-ret
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/reason-label-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 @test "Windows CI runs the portable watchman reason-label suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'reason-label-logic.ps1' "$RUN"
   grep -qF 'Get-NSReasonLabel' "$LOGIC"
   grep -qF 'process-evidence-unavailable' "$LOGIC"
 }

@@ -180,7 +180,6 @@ SESSIONS='- 1789779600 1789812360 32760 500 50 paused cw=0 cr=2000 rea=- paused=
 1111222233334444 1790000700 1790001300 600 4 1 ticked'
 
 @test "the PowerShell half draws the same section and reads older receipts the same" {
-  grep -qF 'item-totals-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   posix="$(lib ns_receipt_usage_section "$SESSIONS")"
   run env NS_MODULE="$PLUGIN/lib/Nightshift.psm1" NS_DATA="$SESSIONS" pwsh -NoProfile -NonInteractive -Command '

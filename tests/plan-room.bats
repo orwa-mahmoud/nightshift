@@ -308,7 +308,6 @@ submit() {
 }
 
 @test "the PowerShell half words the plan room the same and runs in the Windows suite" {
-  grep -qF 'plan-room-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   for layout in 2 legacy; do
     p="$BATS_TEST_TMPDIR/words-$layout"

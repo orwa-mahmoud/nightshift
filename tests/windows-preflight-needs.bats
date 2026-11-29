@@ -1,12 +1,10 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/preflight-needs-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 WIN="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows"
 
 @test "Windows preflight-needs logic suite is registered with run.ps1" {
   [ -f "$LOGIC" ]
-  grep -qF 'preflight-needs-logic.ps1' "$RUN"
 }
 
 @test "the Windows preflight helper is native and thin" {

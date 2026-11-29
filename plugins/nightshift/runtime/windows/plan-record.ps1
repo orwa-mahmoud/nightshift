@@ -73,7 +73,7 @@ if ($Action.Length -eq 0) {
 if ($By.Length -eq 0) {
     $target = $workspace
     try { $target = Resolve-NSWorkTarget $workspace } catch { $target = $workspace }
-    $By = [string](& git -C $target config user.name 2>$null)
+    $By = @(& git -C $target config user.name 2>$null) -join ''
 }
 $By = $By.Replace("`r", '').Replace("`n", '')
 if ([string]::IsNullOrWhiteSpace($By)) { Stop-Refused 'name no -By and no Git user name to record' 'pass -By with the name to put on the record' }

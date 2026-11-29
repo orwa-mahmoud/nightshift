@@ -64,3 +64,10 @@ requirement() {
   [ "$status" -eq 1 ]
   [[ $output == *'missing: RELEASE_GATE_APP_ID RELEASE_GATE_PRIVATE_KEY.'* ]] || false
 }
+
+@test "a release change is held as pending with its reason, an ordinary change succeeds" {
+  run release_merge_status 'Release Please PR requires the release owner to merge'
+  [ "$output" = $'pending\tRelease Please PR requires the release owner to merge' ]
+  run release_merge_status ''
+  [ "$output" = $'success\tStandard pull request' ]
+}

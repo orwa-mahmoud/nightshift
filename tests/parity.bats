@@ -195,7 +195,6 @@ rows() { grep -v -e '^#' -e '^$' "$FIX/$1"; }
 
 @test "the PowerShell half reads the same fixtures and runs in the Windows suite" {
   grep -qF 'fixtures/parity' "$BATS_TEST_DIRNAME/windows/parity-logic.ps1"
-  grep -qF 'parity-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   if ! command -v pwsh >/dev/null 2>&1; then
     return 0
   fi

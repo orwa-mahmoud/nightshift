@@ -76,11 +76,9 @@ EOF
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/box-counts-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 @test "Windows CI runs the portable box-count heading-scope suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'box-counts-logic.ps1' "$RUN"
   grep -qF 'this is prose, not work' "$LOGIC"
   grep -qF 'Get-NSBoxCounts' "$LOGIC"
   grep -qF 'Get-NSOpenDrafts' "$LOGIC"

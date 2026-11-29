@@ -252,7 +252,7 @@ function Add-NSRunStartRecord {
     if (-not $staged -or (Get-NSPlanRecordFile $ns $key).Length -eq 0) { return }
     $target = $workspace
     try { $target = Resolve-NSWorkTarget $workspace } catch { $target = $workspace }
-    $who = ([string](& git -C $target config user.name 2>$null)).Replace("`r", '').Replace("`n", '')
+    $who = (@(& git -C $target config user.name 2>$null) -join '').Replace("`r", '').Replace("`n", '')
     if ($who.Length -eq 0) { $who = 'unknown' }
     $extra = @("run $run")
     try {

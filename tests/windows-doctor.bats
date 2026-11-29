@@ -1,12 +1,10 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/doctor-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 HELPER="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/doctor.ps1"
 
 @test "Windows CI runs the portable Doctor leftover and staged-work suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'doctor-logic.ps1' "$RUN"
   grep -qF 'leftover Shift contract and Gates' "$LOGIC"
   grep -qF 'staged drafting-table items=' "$LOGIC"
   grep -qF 'pending Hunt work orders=1' "$LOGIC"

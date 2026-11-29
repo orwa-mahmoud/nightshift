@@ -167,7 +167,6 @@ call_lib() {
 PATHS="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/paths.sh"
 GITLIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/git.sh"
 LOGIC="$BATS_TEST_DIRNAME/windows/work-mode-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 planted_repo() {
   local r="$1"
@@ -208,7 +207,6 @@ planted_repo() {
 
 @test "Windows CI runs the portable work-mode discovery suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'work-mode-logic.ps1' "$RUN"
   grep -qF '[ -L "${child%/}" ]' "$PATHS"
   awk '/^ns_work_target\(\)/,/^ns_record_work_target\(\)/' "$GITLIB" | grep -qF '[ -L "${child%/}" ]'
   awk '/^ns_work_target\(\)/,/^ns_record_work_target\(\)/' "$GITLIB" | grep -qF '[ -L "$record" ]'

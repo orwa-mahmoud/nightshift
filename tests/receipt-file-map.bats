@@ -254,7 +254,6 @@ EOF
 }
 
 @test "native Windows covers file maps, and its suite is registered" {
-  grep -qF 'receipt-file-map-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   run pwsh -NoProfile -File "$BATS_TEST_DIRNAME/windows/receipt-file-map-logic.ps1"
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }

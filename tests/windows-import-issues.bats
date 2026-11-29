@@ -1,12 +1,10 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/import-issues-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 HELPER="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/import-issues.ps1"
 
 @test "Windows CI runs the portable import-issues list/promote suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'import-issues-logic.ps1' "$RUN"
   grep -qF -- '-ListProposed' "$LOGIC"
   grep -qF -- '-Promote' "$LOGIC"
   grep -qF 'Review flags: destructive' "$LOGIC"

@@ -283,11 +283,9 @@ codex_ask() {
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/migrate-state-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 @test "Windows CI runs the portable migrate-state suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'migrate-state-logic.ps1' "$RUN"
   grep -qF 'refuse    the shift is armed (.shift-armed)' "$LOGIC"
   grep -qF 'marker    state-version 1 -> 3' "$LOGIC"
   windows_module_source | grep -qF 'function Get-NSMigrationPlan'

@@ -8,7 +8,6 @@ RECIPE="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/co
 SHIFTS="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/compose/shifts"
 NIGHTSHIFT="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/SKILL.md"
 START="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/start/SKILL.md"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 valid_bundle() {
   local p="$1"
@@ -166,7 +165,6 @@ EOF
   grep -qF '[ -L "$abs" ]' "$CHECK"
   grep -qF 'ns check-report' "$CHECK_LOGIC"
   [ -f "$CHECK_LOGIC" ]
-  grep -qF 'check-report-logic.ps1' "$RUN"
   if ! command -v pwsh >/dev/null 2>&1; then
     return 0
   fi

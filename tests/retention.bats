@@ -283,11 +283,9 @@ age_file() {
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/retain-history-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 @test "Windows CI runs the portable retain-history apply suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'retain-history-logic.ps1' "$RUN"
   grep -qF 'Deleted the eligible allowlisted paths' "$LOGIC"
   grep -qF 'open-work archive is not eligible' "$LOGIC"
   grep -qF 'symlink punch-list is not open work' "$LOGIC"

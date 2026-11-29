@@ -62,7 +62,7 @@ function New-Team {
     $dir = Join-Path $root $Name
     $null = Invoke-Quiet $root @('init', '-q', '--bare', (Join-Path $dir 'remote.git'))
     $a = Join-Path $dir 'alice'
-    $null = Invoke-Quiet $root @('clone', '-q', (Join-Path $dir 'remote.git'), $a)
+    $null = Invoke-Quiet $root @('clone', '-q', '-c', 'core.autocrlf=false', (Join-Path $dir 'remote.git'), $a)
     $null = Invoke-Quiet $a @('symbolic-ref', 'HEAD', 'refs/heads/main')
     $null = Invoke-Quiet $a @('config', 'user.email', 'alice@example.com')
     $null = Invoke-Quiet $a @('config', 'user.name', 'alice')
@@ -82,7 +82,7 @@ function New-Team {
 function New-Member {
     param([string]$Team, [string]$Name)
     $m = Join-Path (Join-Path $root $Team) $Name
-    $null = Invoke-Quiet $root @('clone', '-q', '-b', 'main', (Join-Path (Join-Path $root $Team) 'remote.git'), $m)
+    $null = Invoke-Quiet $root @('clone', '-q', '-c', 'core.autocrlf=false', '-b', 'main', (Join-Path (Join-Path $root $Team) 'remote.git'), $m)
     $null = Invoke-Quiet $m @('config', 'user.email', "$Name@example.com")
     $null = Invoke-Quiet $m @('config', 'user.name', $Name)
     Set-LocalSite $m

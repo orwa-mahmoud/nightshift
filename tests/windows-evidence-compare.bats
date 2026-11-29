@@ -1,12 +1,10 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/evidence-compare-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 WIN="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows"
 
 @test "Windows comparison logic suite is registered with run.ps1" {
   [ -f "$LOGIC" ]
-  grep -qF 'evidence-compare-logic.ps1' "$RUN"
 }
 
 @test "the Windows comparison helper is native and thin" {

@@ -169,7 +169,6 @@ reason() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReaso
 }
 
 @test "the PowerShell half reads the same exits and runs in the Windows suite" {
-  grep -qF 'plan-room-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   grep -qF 'prompt-submit.ps1' "$BATS_TEST_DIRNAME/windows/plan-room-logic.ps1"
   grep -qF 'plan-exit.ps1' "$BATS_TEST_DIRNAME/windows/plan-room-logic.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'

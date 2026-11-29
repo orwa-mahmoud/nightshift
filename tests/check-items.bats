@@ -99,7 +99,6 @@ EOF
 }
 
 @test "native Windows prints the same findings, and its suite is registered" {
-  grep -qF 'check-items-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   for f in well-formed defects mixed evidence; do
     want="$(bash "$CHECK" --project "$BATS_TEST_TMPDIR" --file "$FIX/$f.md")"

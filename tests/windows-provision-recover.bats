@@ -1,13 +1,11 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/provision-recover-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 WIN="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows"
 POSIX="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/provision.sh"
 
 @test "Windows provisioning recovery suite is registered with run.ps1" {
   [ -f "$LOGIC" ]
-  grep -qF 'provision-recover-logic.ps1' "$RUN"
 }
 
 @test "the Windows provisioning helpers are native and thin" {

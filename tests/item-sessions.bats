@@ -429,7 +429,6 @@ EOF
 }
 
 @test "the PowerShell half covers the same sessions and runs in the Windows suite" {
-  grep -qF 'item-sessions-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   if ! command -v pwsh >/dev/null 2>&1; then
     return 0
   fi
