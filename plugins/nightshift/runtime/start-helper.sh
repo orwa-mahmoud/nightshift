@@ -89,9 +89,12 @@ ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$IT
 HELPER="$PARENT-$ROLE-$ITEM"
 ns_run_name_ok "$HELPER" || refuse "helper $HELPER is not a run folder name"
 DIR="$NS/runs/$HELPER"
-{ [ ! -e "$DIR" ] && [ ! -L "$DIR" ]; } ||
-  refuse "helper $HELPER already exists" "a $ROLE already ran on item $ITEM: merge or remove its branch and worktree and remove its run folder, then start it again"
-mkdir -p "$DIR" || refuse "helper could not make $DIR" "check that .nightshift/ is writable, then run this again"
+if ! mkdir "$DIR" 2>/dev/null; then
+  if [ -e "$DIR" ] || [ -L "$DIR" ]; then
+    refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
+  fi
+  refuse "helper could not make $DIR" "check that .nightshift/ is writable, then run this again"
+fi
 export NIGHTSHIFT_RUN="$HELPER"
 RECORD="$(ns_layout_path "$NS" helper)"
 # undo — take back the run folder, before the helper has done anything in it.
@@ -100,6 +103,17 @@ if ! mkdir -p "${RECORD%/*}" || ! { printf 'parent=%s\nitem=%s\n' "$PARENT" "$IT
   rm -f "$RECORD.$$"
   undo
   refuse "helper could not write its record $(ns_layout_name "$NS" helper)" "check that .nightshift/ is writable, then run this again"
+fi
+
+# Resolve the host with the helper's inherited policy before preparing a worktree.
+SCOPE="$(ns_recovery_effective_scope "$WORKSPACE" "$HOST_NAME")"
+if ! PROGRAM="$(ns_background_worker_program "$WORKSPACE" "$HOST_NAME" "$SCOPE" || { printf '%s' "$NS_WORKER_ERR"; exit 1; })"; then
+  undo
+  refuse "worker $PROGRAM" "work the item in the shift itself"
+fi
+if ! command -v "$PROGRAM" >/dev/null 2>&1; then
+  undo
+  refuse "worker $PROGRAM is not installed or not on PATH" "install and sign in to the $HOST_NAME CLI, or work the item in the shift itself"
 fi
 ok "helper $HELPER"
 
@@ -128,11 +142,6 @@ case "$HOST_NAME" in
   codex) PROJECT_ENV=CODEX_PROJECT_DIR ;;
   cursor) PROJECT_ENV=CURSOR_PROJECT_DIR ;;
 esac
-SCOPE="$(ns_recovery_effective_scope "$WORKSPACE" "$HOST_NAME")"
-PROGRAM="$(ns_background_worker_program "$WORKSPACE" "$HOST_NAME" "$SCOPE")" ||
-  refuse "worker $NS_WORKER_ERR" "work the item in the shift itself"
-command -v "$PROGRAM" >/dev/null 2>&1 ||
-  refuse "worker $PROGRAM is not installed or not on PATH" "install and sign in to the $HOST_NAME CLI, or work the item in the shift itself"
 PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. Work only item $ITEM of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
 [ "$ROLE" = helper ] ||
   PROMPT="Nightshift reviewer: you are run $HELPER, the reviewer of item $ITEM of the shift $PARENT, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $ITEM, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
