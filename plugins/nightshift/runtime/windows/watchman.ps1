@@ -155,6 +155,13 @@ function Test-NSErroredTail {
     return $last -match '[^\\]"isApiErrorMessage"\s*:\s*true'
 }
 
+# Test-NSLimitEndedTail - the Claude conversation's turn ended at a usage limit (Claude Code's limit
+# note, or its override of a Stop hook) and nothing has continued it. Mirrors limit_ended_tail.
+function Test-NSLimitEndedTail {
+    if ($HostName -ne 'claude') { return $false }
+    return (Test-NSClaudeLimitTurn (Get-NSTranscript) 'ended')
+}
+
 # Test-NSUsageLimitRevivalOff - true when the owner set watchAfterUsageLimit to false.
 function Test-NSUsageLimitRevivalOff {
     return ([string](Get-NSRule $workspace 'watchAfterUsageLimit' ([string]$env:NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT))) -eq 'false'
@@ -441,12 +448,18 @@ function Get-NSSiteVerdict {
             if (Test-NSErroredTail) {
                 return 'wedge'
             }
+            if (Test-NSLimitEndedTail) {
+                return 'limited'
+            }
             return 'silent'
         }
         $registry = Get-NSRegistryState
         if ($registry -eq 'Present') {
             if (Test-NSErroredTail) {
                 return 'wedge'
+            }
+            if (Test-NSLimitEndedTail) {
+                return 'limited'
             }
             return 'silent'
         }
@@ -461,6 +474,9 @@ function Get-NSSiteVerdict {
         if ($registry -eq 'Present') {
             if (Test-NSErroredTail) {
                 return 'wedge'
+            }
+            if (Test-NSLimitEndedTail) {
+                return 'limited'
             }
             return 'silent'
         }
@@ -736,7 +752,7 @@ function Get-NSHoldReason {
     $verdict = Get-NSSiteVerdict
     if ($verdict -eq 'alive') { return 'session activity' }
     if ($verdict -eq 'esc') { return 'owner Esc' }
-    if ($verdict -eq 'silent') { return '' }
+    if ($verdict -eq 'silent' -or $verdict -eq 'limited') { return '' }
     if ($verdict -eq 'tabs') { return "a live $HostName process" }
     if ($verdict -eq 'unavailable') { return 'process evidence unavailable' }
     return ''
@@ -1021,7 +1037,9 @@ try {
         }
 
         $verdict = Get-NSSiteVerdict
-        if ($verdict -eq 'wedge' -and $HostName -eq 'claude' -and (Test-NSUsageLimitedTail) -and (Test-NSUsageLimitRevivalOff)) {
+        $limitStop = ($verdict -eq 'wedge' -and $HostName -eq 'claude' -and (Test-NSUsageLimitedTail)) -or
+            ($verdict -eq 'limited' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'note'))
+        if ($limitStop -and (Test-NSUsageLimitRevivalOff)) {
             Write-NSReason $ns 'usage-limit' 'revival after a usage limit is off'
             if ($previousStandby -ne 'usage-limit') {
                 $null = Write-NSUsagePause $ns 'usage limit'
@@ -1101,6 +1119,9 @@ try {
             if ($verdict -eq 'wedge') {
                 Write-NSLogLine 'watchman: probable API wedge - reviving the recorded conversation'
             }
+            if ($verdict -eq 'limited') {
+                Write-NSLogLine "watchman: the session's turn ended at a usage limit and nothing continued it - reviving its conversation"
+            }
 
             if (Test-NSIdleRevivalBlocked $ns) {
                 Write-NSReason $ns 'idle-stuck' 'two recoveries failed'
@@ -1158,7 +1179,7 @@ try {
                 $stamp = Get-NSLocalNow -Seconds
                 $cursorWorker = Get-NSCursorWorkerId
                 # A wedge is a live session stopped at an errored prompt, not a dead one.
-                $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } else { 'died' }
+                $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } elseif ($verdict -eq 'limited') { 'stopped at a usage limit' } else { 'died' }
                 $notice = if (-not [string]::IsNullOrEmpty($sessionId) -and $HostName -eq 'claude') {
                     "- [notice] $stamp - the shift session $how and the watchman revived it. One thread: claude --resume $sessionId $([char]0x00B7) cursor://anthropic.claude-code/open?session=$sessionId $([char]0x00B7) vscode://anthropic.claude-code/open?session=$sessionId"
                 }
