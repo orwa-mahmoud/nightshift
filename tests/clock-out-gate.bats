@@ -159,7 +159,8 @@ EOF
   chmod a-r "$receipt"
   if [ -r "$receipt" ]; then skip 'requires a user that cannot read the receipt'; fi
 
-  run gate "$p"
+  bats_require_minimum_version 1.5.0
+  run --separate-stderr gate "$p"
   chmod u+r "$receipt"
   is_release
   grep -qF 'Evidence for Proof. could not be checked' "$lot"
