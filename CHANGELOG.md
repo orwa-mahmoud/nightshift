@@ -3,6 +3,21 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.44.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.44.0...v0.44.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* hold clock-out when evidence cannot be checked ([3ddbc68](https://github.com/orwa-mahmoud/nightshift/commit/3ddbc680f9b828dce5e5d3cdba802ba52f4d2b3a))
+* hold clock-out when evidence cannot be checked ([#285](https://github.com/orwa-mahmoud/nightshift/issues/285)) ([165905f](https://github.com/orwa-mahmoud/nightshift/commit/165905f2c33936c07941894f027f0696c719d758))
+* make helper startup exclusive and retryable ([297fd26](https://github.com/orwa-mahmoud/nightshift/commit/297fd266e7ca2987dd151b9dbec35a9c1aa47f37))
+* make helper startup exclusive and retryable ([#287](https://github.com/orwa-mahmoud/nightshift/issues/287)) ([e7029d7](https://github.com/orwa-mahmoud/nightshift/commit/e7029d7389043122bc00b66c48aa8e4d62090668))
+* park a ticked item whose evidence cannot be checked ([bbeeca8](https://github.com/orwa-mahmoud/nightshift/commit/bbeeca861a882d096ffb0d071df4fe46e3938c6c))
+* release the stop at a usage limit instead of blocking it ([5016ec3](https://github.com/orwa-mahmoud/nightshift/commit/5016ec3f3a4c106599ea87b8696ec8e9ac8f2b75))
+* resolve the Stop skill's marker paths through ns path ([916c2da](https://github.com/orwa-mahmoud/nightshift/commit/916c2daef07edabc9b4f8d46b948fcfa6a652028))
+* revive a shift left idle after a usage limit ([217dd07](https://github.com/orwa-mahmoud/nightshift/commit/217dd07932c6e2d344d3e700022cd1b8d0e84d5f))
+* time the Windows worker start check from the CLI's launch ([38bdb64](https://github.com/orwa-mahmoud/nightshift/commit/38bdb640d8b58b8f6526eece0965017648fe37c1))
+
 ## [0.44.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.43.0...v0.44.0) (2026-11-29)
 
 
