@@ -71,10 +71,15 @@ app_jwt() {
 status_token() {
   local gate_token
   gate_token=$(app_jwt)
+  # An app JWT is accepted only as a Bearer credential; gh sends GH_TOKEN as "token".
   jq -nc --arg name "${GITHUB_REPOSITORY#*/}" \
     '{repositories:[$name],permissions:{statuses:"write"}}' |
-    GH_TOKEN="${gate_token}" gh api --method POST \
-      "app/installations/$RELEASE_GATE_INSTALLATION_ID/access_tokens" --input - --jq .token
+    curl -sS --fail-with-body --max-time 15 -X POST \
+      -H "Authorization: Bearer ${gate_token}" \
+      -H 'Accept: application/vnd.github+json' \
+      --data-binary @- \
+      "$GITHUB_API_URL/app/installations/$RELEASE_GATE_INSTALLATION_ID/access_tokens" |
+    jq -er .token
 }
 
 matching_pulls() {
