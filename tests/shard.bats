@@ -261,3 +261,27 @@ EOF
   grep -q 'tests/a.bats' "$tmp/timings/observed/linux-shard-1.tsv"
   grep -q 'tests/b.bats' "$tmp/timings/observed/linux-shard-1.tsv"
 }
+
+@test "a bats file that reads standard input does not stop the files after it" {
+  local tmp bin
+  tmp="$BATS_TEST_TMPDIR/stdin"
+  bin="$tmp/bin"
+  mkdir -p "$bin" "$tmp/timings"
+  cat >"$bin/bats" <<'EOF2'
+#!/bin/bash
+printf '%s\n' "$1" >>"$BATS_SEEN"
+cat >/dev/null
+exit 0
+EOF2
+  chmod +x "$bin/bats"
+  printf '%s\n' tests/a.bats tests/b.bats tests/c.bats >"$tmp/files.txt"
+  run env PATH="$bin:$PATH" \
+    BATS_SEEN="$tmp/seen" \
+    NIGHTSHIFT_SHARD_PLATFORM=linux \
+    NIGHTSHIFT_SHARD_TIMINGS="$tmp/timings" \
+    NIGHTSHIFT_SHARD_FILES="$tmp/files.txt" \
+    NIGHTSHIFT_SHARD_RECORD=0 \
+    "$REPO_ROOT/tests/run-shard.sh" 1 1
+  [ "$status" -eq 0 ]
+  [ "$(cat "$tmp/seen")" = "$(printf '%s\n' tests/a.bats tests/b.bats tests/c.bats)" ]
+}
