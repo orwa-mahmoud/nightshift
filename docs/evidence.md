@@ -72,11 +72,10 @@ and `check:` on an item's `Evidence:` line sets it for that item:
 | `report` | The tick stands, and the receipt and morning receipt list the missing file. |
 | `block` | The item counts as open until the file exists, so the shift cannot clock out on it. |
 
-On Bash, an unreadable item receipt also prevents the evidence check from finishing. With `block`,
-normal clock-out waits and asks you to restore read access. With `report`, the morning receipt
-shows that the check could not run and the shift can clock out. For example, the `check: block`
-version of the screenshot example waits if its item receipt cannot be read, even when
-`checkout-375.png` is already on disk. An explicit Stop still ends the shift.
+An item receipt that cannot be read stops the check from running, and that never holds the shift.
+With `block`, clock-out parks the item in the parking lot with the read error and the tick stands;
+with `report`, the item's receipt and the morning receipt say the check could not run. Restore read
+access to the receipt and the check runs again.
 
 When the evidence cannot be produced at all, `receipts.evidence.unavailable` (or `unavailable:` on
 the line) decides: `hold` closes the item as stopped, `park` records a decision for you and keeps

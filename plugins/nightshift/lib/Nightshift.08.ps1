@@ -520,7 +520,8 @@ function Get-NSBackgroundWorkerCommand {
         [Parameter(Mandatory = $true)][string]$Workspace,
         [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
         [Parameter(Mandatory = $true)][string]$Scope,
-        [Parameter(Mandatory = $true)][string]$Prompt
+        [Parameter(Mandatory = $true)][string]$Prompt,
+        [switch]$DeferCursorChat
     )
     $arguments = New-Object Collections.Generic.List[string]
     $result = [pscustomobject]@{ Name = ''; Arguments = $arguments; Error = ''; Session = '' }
@@ -554,6 +555,8 @@ function Get-NSBackgroundWorkerCommand {
             $arguments.Add($Workspace)
         }
         'cursor:host-default' {
+            $result.Name = 'agent'
+            if ($DeferCursorChat) { return $result }
             $minted = ''
             try { $minted = ([string](& agent create-chat 2>$null)).Trim() } catch { $minted = '' }
             $record = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'worker'
@@ -561,7 +564,6 @@ function Get-NSBackgroundWorkerCommand {
                 $result.Error = 'agent create-chat did not give a CLI chat to start the worker in'
                 return $result
             }
-            $result.Name = 'agent'
             $arguments.Add("--resume=$minted")
             $arguments.Add('-p')
             $arguments.Add('--workspace')

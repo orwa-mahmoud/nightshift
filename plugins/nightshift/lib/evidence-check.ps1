@@ -209,12 +209,68 @@ function Get-NSEvidenceHold {
     foreach ($row in (Get-NSItemRows $PunchList 'ticked')) {
         $line = Get-NSEvidenceItemLine $PunchList $row.Label
         if ((Get-NSEvidenceEffective $Workspace $line 'check') -cne 'block') { continue }
-        $problems = @(Get-NSEvidenceProblems $Workspace $PunchList $row.Label)
+        # A check that could not run never holds the stop: Invoke-NSEvidenceParkUnreadable parks it
+        # for the owner at clock-out, with the read error, and the tick stands.
+        try { $problems = @(Get-NSEvidenceProblems $Workspace $PunchList $row.Label) }
+        catch { continue }
         if ($problems.Count -eq 0) { continue }
         $dash = [string][char]0x2014
         return ('DO NOT STOP ' + $dash + ' ' + $row.Label + ' is ticked and its evidence is not present: ' + ($problems -join ', ') + '. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.')
     }
     return ''
+}
+
+# The error a failed check threw, on one line.
+function Get-NSEvidenceReadError {
+    param([Parameter(Mandatory = $true)]$ErrorRecord)
+    $reason = (([string]$ErrorRecord.Exception.Message -replace '[\r\n\t]', ' ') -replace ' +', ' ').Trim()
+    if ([string]::IsNullOrEmpty($reason)) { $reason = 'the item receipt could not be read' }
+    return $reason
+}
+
+# One parking-lot entry per marker. $false when the parking lot is a link.
+function Add-NSEvidenceParking {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Marker, [Parameter(Mandatory = $true)][string]$Action, [Parameter(Mandatory = $true)][string]$Reason)
+    $dot = [string][char]0x00B7
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if (Test-NSReparsePoint $lot) { return $false }
+    if (-not (Test-Path -LiteralPath $lot -PathType Leaf)) {
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $lot) -Force
+        [IO.File]::WriteAllText($lot, "# Parking Lot`n`n", (New-Object Text.UTF8Encoding($false)))
+    }
+    $existing = [IO.File]::ReadAllText($lot)
+    if ($existing.Contains($Marker)) { return $true }
+    if (-not $existing.EndsWith("`n")) { $existing += "`n" }
+    $bullet = '- ' + $Marker + ' ' + $dot + ' ' + $Action + ' ' + $dot + ' ' + $Reason
+    [IO.File]::WriteAllText($lot, ($existing + $bullet + "`n"), (New-Object Text.UTF8Encoding($false)))
+    return $true
+}
+
+# Park each ticked block item whose evidence check could not run, naming the error, and return the
+# shift-log lines (none when every check ran). The tick stands, so a done clock-out never waits on a
+# file nobody can read while the owner is away.
+function Invoke-NSEvidenceParkUnreadable {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$PunchList)
+    $notes = New-Object Collections.Generic.List[string]
+    if (-not (Test-Path -LiteralPath $PunchList -PathType Leaf) -or (Test-NSReparsePoint $PunchList)) { return $notes.ToArray() }
+    $parked = New-Object Collections.Generic.List[string]
+    $failed = New-Object Collections.Generic.List[string]
+    foreach ($row in (Get-NSItemRows $PunchList 'ticked')) {
+        $line = Get-NSEvidenceItemLine $PunchList $row.Label
+        if ((Get-NSEvidenceEffective $Workspace $line 'check') -cne 'block') { continue }
+        $reason = ''
+        try { $null = Get-NSEvidenceProblems $Workspace $PunchList $row.Label }
+        catch { $reason = Get-NSEvidenceReadError $_ }
+        if ($reason.Length -eq 0) { continue }
+        try {
+            if (Add-NSEvidenceParking $NightshiftDir ('Evidence for ' + $row.Label + ' could not be checked') 'restore read access to its receipt; the tick stands' $reason) { $parked.Add($row.Label) }
+            else { $failed.Add($row.Label + ' (the parking lot is a link)') }
+        }
+        catch { $failed.Add($row.Label + ' (' + (Get-NSEvidenceReadError $_) + ')') }
+    }
+    if ($parked.Count -gt 0) { $notes.Add('evidence could not be checked for ' + ($parked -join ', ') + '; parked for the owner, the tick stands') }
+    if ($failed.Count -gt 0) { $notes.Add('evidence could not be checked for ' + ($failed -join ', ') + ', and its parking entry could not be written; the tick stands') }
+    return $notes.ToArray()
 }
 
 function Test-NSEvidenceMechanical {
@@ -232,7 +288,8 @@ function Get-NSEvidenceReceiptText {
     param([Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$PunchList, [Parameter(Mandatory = $true)][string]$Label)
     $line = Get-NSEvidenceItemLine $PunchList $Label
     if ((Get-NSEvidenceEffective $Workspace $line 'check') -ceq 'off') { return $null }
-    $problems = @(Get-NSEvidenceProblems $Workspace $PunchList $Label | Where-Object { -not [string]::IsNullOrEmpty($_) })
+    try { $problems = @(Get-NSEvidenceProblems $Workspace $PunchList $Label | Where-Object { -not [string]::IsNullOrEmpty($_) }) }
+    catch { return ('Evidence could not be checked: ' + (Get-NSEvidenceReadError $_)) }
     $lines = New-Object Collections.Generic.List[string]
     if (Test-NSEvidenceMechanical $Workspace $line) {
         if ($problems.Count -gt 0) { foreach ($one in $problems) { $lines.Add($one) } }
@@ -337,20 +394,7 @@ function Invoke-NSEvidenceUnavailable {
         }
     }
     elseif ($mode -ceq 'park') {
-        $lot = Get-NSLayoutPath $ns 'parking-lot'
-        $marker = 'Evidence for ' + $Label + ' could not be produced'
-        $bullet = '- ' + $marker + ' ' + $dot + ' leave the item open and keep working ' + $dot + ' ' + $clean
-        if (-not (Test-Path -LiteralPath $lot -PathType Leaf)) {
-            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $lot) -Force
-            [IO.File]::WriteAllText($lot, "# Parking Lot`n`n", (New-Object Text.UTF8Encoding($false)))
-        }
-        if (-not (Test-NSReparsePoint $lot)) {
-            $existing = [IO.File]::ReadAllText($lot)
-            if (-not $existing.Contains($marker)) {
-                if (-not $existing.EndsWith("`n")) { $existing += "`n" }
-                [IO.File]::WriteAllText($lot, ($existing + $bullet + "`n"), (New-Object Text.UTF8Encoding($false)))
-            }
-        }
+        if (-not (Add-NSEvidenceParking $ns ('Evidence for ' + $Label + ' could not be produced') 'leave the item open and keep working' $clean)) { return '' }
     }
     else {
         if (-not (Set-NSEvidenceBox $punch $Label 'x')) { return '' }

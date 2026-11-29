@@ -407,7 +407,7 @@ session_gone_or_idle() {
 
 # Runs the shared ending under the site lock. 0 when .ended is real and the armed marker is gone.
 clock_out_direct() { # <ticked|stop|deadline> <gone|idle>
-  local why="$1" how="$2" summary reason open_now ticked total own_rc detail hold
+  local why="$1" how="$2" summary reason open_now ticked total own_rc detail hold note
   # shellcheck disable=SC2034 # read by ownership.sh
   LEASE_NONCE="${NIGHTSHIFT_LEASE_NONCE:-}"
   # shellcheck disable=SC2034 # read by ownership.sh
@@ -431,6 +431,8 @@ clock_out_direct() { # <ticked|stop|deadline> <gone|idle>
   total=$((open_now + ticked))
   if [ "$why" = ticked ]; then
     ns_punch_list_note "$NS" "$PUNCH" || :
+    note="$(ns_evidence_park_unreadable "$NS" "$PROJECT" "$PUNCH")" || :
+    [ -z "$note" ] || log_line "watchman: $note"
     hold="$(ns_evidence_hold "$PROJECT" "$PUNCH" 2>/dev/null || true)"
     if [ -n "$hold" ]; then
       log_line "watchman: clock-out refused: $hold"
