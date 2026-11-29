@@ -87,12 +87,15 @@ paths_of() {
   [ "$status" -eq 2 ]
 }
 
-@test "the six shard check names still call this runner" {
-  local wf="$REPO_ROOT/.github/workflows/ci.yaml"
-  grep -q '^  bats:' "$wf"
-  grep -q '^  bats-macos:' "$wf"
-  [ "$(grep -c 'shard: \[1, 2, 3, 4, 5, 6\]' "$wf")" -eq 2 ]
-  [ "$(grep -c 'tests/run-shard.sh "$SHARD" 6' "$wf")" -eq 2 ]
+@test "each Bats job passes its own matrix size to this runner" {
+  local wf="$REPO_ROOT/.github/workflows/ci.yaml" job block shards total
+  for job in bats bats-macos; do
+    block="$(awk -v name="  $job:" '$0 == name { found = 1; next } found && /^  [a-z][a-z-]*:$/ { exit } found' "$wf")"
+    shards="$(printf '%s\n' "$block" | sed -n 's/^ *shard: \[\(.*\)\]$/\1/p' | awk -F, '{ print NF }')"
+    total="$(printf '%s\n' "$block" | sed -n 's/.*tests\/run-shard\.sh "\$SHARD" \([0-9][0-9]*\)$/\1/p')"
+    [ -n "$shards" ]
+    [ "$shards" = "$total" ]
+  done
 }
 
 @test "weights separate two heavy files that round-robin stacks" {
