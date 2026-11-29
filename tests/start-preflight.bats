@@ -724,7 +724,6 @@ probe_from() {
 }
 
 @test "the Windows suite runs the portable start-preflight logic" {
-  grep -qF 'start-preflight-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   [ -f "$BATS_TEST_DIRNAME/windows/start-preflight-logic.ps1" ]
 }
 

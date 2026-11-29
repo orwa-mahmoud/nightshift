@@ -10,7 +10,6 @@ PLUGIN="$ROOT/plugins/nightshift"
 SH="$PLUGIN/runtime/normalize-output.sh"
 PS1_TWIN="$PLUGIN/runtime/windows/normalize-output.ps1"
 LOGIC="$BATS_TEST_DIRNAME/windows/normalize-output-logic.ps1"
-RUN_PS1="$BATS_TEST_DIRNAME/windows/run.ps1"
 FIX="$BATS_TEST_DIRNAME/fixtures/normalize"
 PWSH_BIN="$(command -v pwsh 2>/dev/null || true)"
 
@@ -473,7 +472,6 @@ digest_of() {
 @test "the native Windows twin ships and is registered in the Windows suite" {
   [ -f "$PS1_TWIN" ]
   [ -f "$LOGIC" ]
-  grep -qF 'normalize-output-logic.ps1' "$RUN_PS1"
   grep -qF 'normalize-output.ps1' "$PS1_TWIN"
 }
 

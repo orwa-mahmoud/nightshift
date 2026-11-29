@@ -1,12 +1,10 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/schedule-empty-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 HELPER="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/schedule.ps1"
 
 @test "Windows CI runs the portable Schedule empty-list parked-work suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'schedule-empty-logic.ps1' "$RUN"
   grep -qF 'NOTE 1 parked Hunt work order' "$LOGIC"
   grep -qF 'Parked Hunt work orders: 1' "$LOGIC"
   grep -qF 'Drafting-table items: 1' "$LOGIC"

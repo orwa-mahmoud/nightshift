@@ -369,12 +369,10 @@ with open(p, "w") as f:
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/export-support-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 WIN_EXPORT="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/export-support.ps1"
 
 @test "Windows CI runs the portable export-support allowlist suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'export-support-logic.ps1' "$RUN"
   grep -qF 'supersecret' "$LOGIC"
   grep -qF 'lease_mode: recovered' "$LOGIC"
   grep -qF 'Write-NSAtomicLines -Path $tmp -Lines @($lines) -Private' "$WIN_EXPORT"

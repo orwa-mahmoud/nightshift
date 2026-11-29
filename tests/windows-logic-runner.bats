@@ -7,8 +7,17 @@ RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
   [ -f "$LOGIC" ]
   [ -f "$BATS_TEST_DIRNAME/windows/logic-runner.ps1" ]
   grep -qF 'logic-runner.ps1' "$RUN"
-  grep -qF 'logic-runner-logic.ps1' "$RUN"
   grep -qF 'NIGHTSHIFT_LOGIC_DEGREE' "$RUN"
+}
+
+@test "run.ps1 lists its inline checks and every Windows logic suite as shard units" {
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh not installed'
+  fi
+  run pwsh -NoProfile -NonInteractive -File "$RUN" -ListUnits
+  [ "$status" -eq 0 ]
+  expected="$(cd "$BATS_TEST_DIRNAME/.." && { echo tests/windows/run.ps1; ls tests/windows/*-logic.ps1; } | LC_ALL=C sort)"
+  [ "$(printf '%s\n' "$output" | tr -d '\r' | LC_ALL=C sort)" = "$expected" ]
 }
 
 @test "serial and overlapped logic suites agree, and a failure or timeout names the suite" {

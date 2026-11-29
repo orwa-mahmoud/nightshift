@@ -10,7 +10,6 @@ WRAPPER="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/hardhat.sh"
 
 @test "Windows CI runs the portable hardhat expected-email suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'hardhat-logic.ps1' "$RUN"
   grep -qF 'NIGHTSHIFT_EXPECTED_EMAIL' "$RUN"
   grep -qF 'committer identity' "$LOGIC"
   grep -qF "repository's configured identity" "$LOGIC"

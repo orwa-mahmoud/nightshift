@@ -136,7 +136,6 @@ bound() {
   grep -qF 'compact' "$W"
   grep -qF 'resume' "$W"
   [ -f "$BATS_TEST_DIRNAME/windows/session-start-logic.ps1" ]
-  grep -qF 'session-start-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   run pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/windows/session-start-logic.ps1"
   [ "$status" -eq 0 ]

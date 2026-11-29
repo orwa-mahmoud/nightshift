@@ -329,7 +329,6 @@ ids() { sed -n 's/^- \[[ xX]\].*<!-- id: \([a-z0-9]*\) -->$/\1/p' "$1/.nightshif
 }
 
 @test "the PowerShell half covers the same ids and runs in the Windows suite" {
-  grep -qF 'item-ids-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   if ! command -v pwsh >/dev/null 2>&1; then
     return 0
   fi

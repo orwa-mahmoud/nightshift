@@ -113,7 +113,6 @@ EOF
 }
 
 @test "native Windows prints the same estimate, and its suite is registered" {
-  grep -qF 'shift-estimate-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   for case in mixed:3 empty:2 few:2; do
     name="${case%%:*}"

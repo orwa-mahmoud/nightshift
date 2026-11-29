@@ -205,7 +205,6 @@ denied() { printf '%s' "$1" | grep -q '"permissionDecision":"deny"'; }
 }
 
 @test "the PowerShell half reads, measures and words a budget the same and runs in the Windows suite" {
-  grep -qF 'item-budgets-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   for t in 'soft 30m / 1M tokens, hard 45m / 2M tokens' 'hard 1h 30m' 'soft 500k tokens' 'hard 2.5M tokens / 90s'; do
     run env NS_MODULE="$PLUGIN/lib/Nightshift.psm1" NS_T="$t" pwsh -NoProfile -NonInteractive -Command '

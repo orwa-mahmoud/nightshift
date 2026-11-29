@@ -390,11 +390,9 @@ JSON
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/apply-profile-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 @test "Windows CI runs the portable apply-profile armed-refuse suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'apply-profile-logic.ps1' "$RUN"
   grep -qF 'refuse to write rules while the shift is armed' "$LOGIC"
 }
 

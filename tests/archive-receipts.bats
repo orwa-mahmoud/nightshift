@@ -153,7 +153,6 @@ new_artifact() {
 
 @test "Windows archive-receipts logic passes when pwsh is present" {
   [ -f "$ARCHIVE_LOGIC" ]
-  grep -qF 'archive-receipts-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   grep -qF 'skip-only receipts create no archive folder' "$ARCHIVE_LOGIC"
   grep -qF 'leaves the first live receipt' "$ARCHIVE_LOGIC"
   grep -qF 'does not copy a nested receipt' "$ARCHIVE_LOGIC"

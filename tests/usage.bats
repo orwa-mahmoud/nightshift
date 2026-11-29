@@ -1087,7 +1087,6 @@ parity_normalise() {
   grep -qF 'Invoke-NSPulseMarks' "$PULSE_PS1"
   grep -qF 'Invoke-NSGateUsageSync' "$GATE_PS1"
   [ -f "$LOGIC" ]
-  grep -qF 'usage-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   run pwsh -NoProfile -NonInteractive -File "$LOGIC"
   [ "$status" -eq 0 ]

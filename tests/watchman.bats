@@ -1700,7 +1700,6 @@ STUB
   # And Windows CI runs the resolver suite that proves it, rather than assuming parity.
   logic="$BATS_TEST_DIRNAME/windows/recovery-scope-logic.ps1"
   [ -f "$logic" ]
-  grep -qF 'recovery-scope-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
 }
 
 @test "Windows resolves the recovery scope the same way POSIX does" {

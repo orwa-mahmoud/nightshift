@@ -1059,7 +1059,6 @@ cursor_shell() { # <project> <conversation-id> <command>
 @test "the Windows hooks leave a shift armed but never bound to its own Start" {
   logic="$BATS_TEST_DIRNAME/windows/session-claim-logic.ps1"
   [ -f "$logic" ]
-  grep -qF 'session-claim-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
   run pwsh -NoProfile -NonInteractive -File "$logic"
   [ "$status" -eq 0 ]

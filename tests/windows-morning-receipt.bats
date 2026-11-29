@@ -1,13 +1,11 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/morning-receipt-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 WIN="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows"
 HOOK="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/clock-out-gate.ps1"
 
 @test "Windows morning-receipt logic suite is registered with run.ps1" {
   [ -f "$LOGIC" ]
-  grep -qF 'morning-receipt-logic.ps1' "$RUN"
 }
 
 @test "the Windows morning-receipt helper is native and thin" {

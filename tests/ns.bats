@@ -336,7 +336,6 @@ bound() {
 
 @test "the Windows dispatcher decides the workspace the same way, and its suite is registered" {
   [ -f "$BATS_TEST_DIRNAME/windows/ns-logic.ps1" ]
-  grep -qF 'ns-logic.ps1' "$BATS_TEST_DIRNAME/windows/run.ps1"
   ps_ready
   run pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/windows/ns-logic.ps1"
   [ "$status" -eq 0 ]

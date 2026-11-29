@@ -749,11 +749,9 @@ EOF
 }
 
 LOGIC="$BATS_TEST_DIRNAME/windows/codex-identity-logic.ps1"
-RUN="$BATS_TEST_DIRNAME/windows/run.ps1"
 
 @test "Windows CI runs the portable Codex identity shape suite" {
   [ -f "$LOGIC" ]
-  grep -qF 'codex-identity-logic.ps1' "$RUN"
   grep -qF 'Get-NSCodexIdentityKind' "$LOGIC"
   grep -qF 'thread_abc' "$LOGIC"
   windows_module_source | grep -qF 'function Get-NSCodexIdentityKind'

@@ -10,7 +10,6 @@ PLUGIN="$ROOT/plugins/nightshift"
 SH="$PLUGIN/runtime/inventory.sh"
 PS1_TWIN="$PLUGIN/runtime/windows/inventory.ps1"
 LOGIC="$BATS_TEST_DIRNAME/windows/inventory-logic.ps1"
-RUN_PS1="$BATS_TEST_DIRNAME/windows/run.ps1"
 FIX="$BATS_TEST_DIRNAME/fixtures/inventory"
 PWSH_BIN="$(command -v pwsh 2>/dev/null || true)"
 
@@ -347,7 +346,6 @@ setup() {
 @test "the native Windows twin ships and is registered in the Windows suite" {
   [ -f "$PS1_TWIN" ]
   [ -f "$LOGIC" ]
-  grep -qF 'inventory-logic.ps1' "$RUN_PS1"
 }
 
 @test "the Windows logic suite passes when pwsh is present" {
