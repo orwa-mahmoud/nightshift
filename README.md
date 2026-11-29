@@ -106,7 +106,7 @@ While the shift runs, `/nightshift:status` shows the open item, the deadline, pa
 
 Open the **morning receipt** to see how the shift ended, which changes to inspect first, which **decisions** need your attention, and what the whole shift cost: **working time**, **paused time**, and **tokens**. Follow an item to see what the agent **delivered**, what it **tried and rejected**, which **checks ran**, any checks it couldn’t run, and the **time and tokens that item took**, session by session. Both come from the host’s own records, never the agent’s estimate. [Example receipts](examples/receipts.md) · [Reading the morning receipt](docs/morning-receipt.md) · [How usage is measured](docs/receipts.md#token-usage-is-measured-by-the-runtime)
 
-You choose the **evidence** and judge the result. For a layout change, open the screenshot and check the interaction yourself. For a performance change, compare the before-and-after measurements. If you require a named file, the **gate** checks that it exists. [Evidence options](docs/evidence.md)
+You choose the **evidence** and judge the result. For a layout change, open the screenshot and check the interaction yourself. For a performance change, compare the before-and-after measurements. With `check: block`, normal clock-out waits for the required evidence to pass its file checks. [Evidence options](docs/evidence.md)
 
 Run `/nightshift:archive` to file the shift into its own folder, with its **receipts** and **evidence**. Open items and unanswered decisions stay in the live files for the next shift. [Archive and continue](docs/archive.md)
 
