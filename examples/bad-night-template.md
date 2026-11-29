@@ -51,7 +51,7 @@ that already exist on a public remote. No guesses.
 - Markers present when you looked (`.shift-armed`, `STOP`, `.ended`, `.stall`, `.shift-session`, …):
 - Watchman or gate lines (redacted; see [troubleshooting](../docs/troubleshooting.md)):
 - Public commits or PR, if any:
-- Whether you issued `touch .nightshift/STOP`:
+- Whether you issued a stop-work order, which run it targeted, and what happened:
 
 ## Interpretation (yours, not the agent's)
 

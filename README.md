@@ -75,6 +75,8 @@ In Codex, type `$` and select the matching Nightshift skill, such as `$nightshif
 
 Open the project you want to work on and run `/nightshift:setup`. Answer a few questions to set your preferences. [What Setup asks](docs/setup.md)
 
+For your first run, pick one item you can verify while you watch. Use the [first-night checklist](docs/first-night-checklist.md) to try stopping the run, and compare what you get with the [two-item align-cli example](examples/align-cli-trailers.md).
+
 ### Plan
 
 Enter the **plan room** with `/nightshift:plan`, continue one of your **plans** or start a new one with a name, and describe what you want **in your own words**: a feature, a refactor, a bug, a whole backlog, or GitHub issues you stage with `/nightshift:import-issues`. Your project code stays **read-only** while the room is open, so the agent can't jump into implementing while you're still brainstorming. It reads the relevant code, tests, and history, explains what **each approach buys you**, and turns what you agree on into **punch list** items.

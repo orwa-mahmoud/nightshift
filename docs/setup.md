@@ -41,12 +41,14 @@ Setup detects your stack, monorepos included, and proposes the commands that ver
 where each proposal came from, and a stack of your own in the catalog replaces the shipped one.
 Answer with:
 
-- **accept** to use the proposal as it is,
+- **accept** to save the proposed workspace gates,
 - **edit** to add, remove or replace commands with your own (any shell command is a valid check), or
-- **none** to run shifts without automated checks.
+- **none** to leave the workspace gate list empty.
 
-The accepted commands go in the `## Gates` block of the punch list, where you can edit them at any
-time.
+The accepted commands go in the `## Gates` block of the punch list. Choose a verification profile
+on the defaults screen to decide when that block runs. The shipped `fast` profile skips workspace
+gates. Choose `balanced` to run them before clock-out, or `strict` to run them before each tick and
+again before clock-out. Items can still have their own `Verify:` checks.
 
 ### Defaults
 
@@ -87,8 +89,10 @@ defaults now in `rules.json`. From there, plan in the [plan room](plan-room.md#t
 say "improve this project for 5 hours" and Hunt composes a shift from the catalog and starts it.
 
 Change any setting later with `/nightshift:customize`, by editing `.nightshift/rules.json`, or by
-asking in plain words. The hooks read the file on every tool call, so an edit applies at once.
-[Owner knobs](knobs.md#owner-knobs) lists every setting.
+asking in plain words. The hooks read live rules on each tool call. Start records the active
+shift's deadline, verification cadence, and tooling policy in its shift policy, so changes to
+those defaults take effect when a new policy is written. [Owner knobs](knobs.md#owner-knobs)
+lists the rules and shift settings.
 
 ---
 

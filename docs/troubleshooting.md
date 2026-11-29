@@ -7,16 +7,15 @@ nothing. For a failed night you want to report, use the
 [Failed shift](https://github.com/orwa-mahmoud/nightshift/issues/new?template=failed_shift.yml)
 form — not a paste of the transcript.
 
-Three controls work from any terminal, in the folder that holds `.nightshift/`:
+Use the dispatcher in your installed plugin from the folder that holds `.nightshift/`:
 
 | To | Run | Native Windows |
 | --- | --- | --- |
-| Stop at the agent's next stop | `touch .nightshift/STOP` | `New-Item -ItemType File -Force .nightshift\STOP` |
-| Pause right now, even if the agent is stuck | `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift` | `ns.ps1 stop-shift` |
-| Delete this project's `.nightshift/` | `ns purge-workspace --confirm-path <path to .nightshift>` | `ns.ps1 purge-workspace` |
+| Stop a shift and stand down recovery | `ns stop-shift [--run <name>]` | `ns.ps1 stop-shift [--run <name>]` |
+| Delete this project's `.nightshift/` | `ns purge-workspace --confirm-path <path to .nightshift>` | `ns.ps1 purge-workspace --confirm-path <path to .nightshift>` |
 
-None of them uninstall the plugin. A STOP file next to a `.nightshift-link` is not the order: write
-it where `.nightshift/` is. How recovery differs per host is in
+See [Terminal controls](commands.md#terminal-controls) for dispatcher paths and the manual stop-work
+marker for each layout. How recovery differs per host is in
 [How Nightshift works](how-it-works.md#recovery), and the Windows boundary in
 [Native Windows](windows.md#native-windows).
 
@@ -65,11 +64,10 @@ ls -l .nightshift/state-version
 cat .nightshift/state-version
 ```
 
-A current workspace has a regular file containing the integer `2` and a newline. Version `1`,
-and a missing file (legacy version `0`), keep every state file at the top of `.nightshift/`;
-hooks still run and guard it there. A newer integer, a symlink, extra text, or anything that is
-not a single unsigned integer fails closed: start, hooks, status, archive, and recovery will not
-guess and will not rewrite the marker.
+Doctor reports whether this workspace's marker is current, supported but older, or invalid.
+Layout 3 keeps each shift under `.nightshift/runs/<run>/`. Layout 2 groups one shift's files by
+purpose. Layout 1 and a missing marker (legacy layout 0) keep state at the top of `.nightshift/`.
+The runtime refuses unsupported or malformed markers and leaves them in place.
 
 **Repair.** Upgrade Nightshift when the marker is newer than this plugin supports. Never
 downgrade or overwrite a future version. To move an older workspace into the current layout,
@@ -186,16 +184,11 @@ editing this file — change it yourself between sessions.
 
 ## 5. STOP vs stale arming
 
-**Check.**
-
-```sh
-ls -l .nightshift/STOP .nightshift/run/.shift-armed .nightshift/run/.ended \
-  .nightshift/run/.session-end .nightshift/run/.shift-pulse .nightshift/run/.shift-lease .nightshift/run/.stall \
-  .nightshift/run/.watchman 2>/dev/null
-sed -n '1,5p' .nightshift/STOP 2>/dev/null
-```
-
-Native Windows: `Get-Content -TotalCount 5 .nightshift\STOP`
+**Check.** Use Status and Doctor to identify the affected run. To locate its markers, use
+`ns path stop armed ended session-end pulse lease stall watchman` (native Windows: `ns.ps1 path`
+with the same keys). Set `NIGHTSHIFT_RUN` to the run name in that terminal when several runs exist.
+Inspect the marker names and timestamps first. The run-aware paths keep the inspection scoped to
+the run you intend to repair.
 
 | Marker | Meaning |
 |---|---|
@@ -218,14 +211,10 @@ and issue-close list. The next Hunt cut inherits that text. Status and Doctor re
 the contract and Gates before composing a new campaign. Do not delete the punch list to "clear"
 it. Re-run Setup while Items are empty to be offered a restore of the shipped contract.
 
-**Repair (you want the shift ended now).** From any terminal at the workspace that owns
-`.nightshift/`:
-
-```sh
-touch .nightshift/STOP
-```
-
-Native Windows: `New-Item -ItemType File -Force .nightshift\STOP`.
+**Repair (you want to stop the shift).** From the workspace, run `ns stop-shift` (native Windows:
+`ns.ps1 stop-shift`). Add `--run <name>` when several runs are present. This records the stop
+order and stands down recovery for that run. The active session honors the order at its next
+stop attempt.
 
 **Repair (you want a new shift and no session is alive).** Run start. It is what clears last
 night's leftovers. Killing `.watchman`'s pid is start's job when that pid is still live.
@@ -337,11 +326,10 @@ project remain ordinary and can work normally; only a second Start is refused wh
 active.
 
 If Doctor says the lease is malformed, or work was already interleaved before the fence took
-effect, run Stop (`/nightshift:stop`) from a
-separate helper conversation, or run `ns` from a terminal — adding `--project <path>` when you are
-not already in the project.
-That disarms immediately and releases the lease. Wait for the active process to stop, inspect the work target and shift log, then run Start; do not rewrite `.shift-lease` by hand. A bare `touch` leaves the watchman running until it checks the marker after the current
-subprocess returns or on its next wake.
+effect, run Stop (`/nightshift:stop`) from a separate conversation, or use `ns stop-shift` from a
+terminal. Add `--project <path>` when you are outside the project and `--run <name>` when several
+runs are present. Wait for the active process to stop, inspect the work target and shift log, then
+run Start. Leave the lease file to the runtime.
 
 Automatic refresh is tracked in
 [anthropics/claude-code#82655](https://github.com/anthropics/claude-code/issues/82655),
