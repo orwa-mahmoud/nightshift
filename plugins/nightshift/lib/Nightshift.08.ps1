@@ -480,7 +480,14 @@ function Get-NSAgentInvocation {
         [AllowEmptyString()][string]$OutputPath = '',
         [AllowEmptyString()][string]$ResultPath = ''
     )
-    $invocation = '& { & ' + (Quote-NSPowerShellLiteral $CommandName)
+    $invocation = '& { '
+    if ($ResultPath.Length -gt 0) {
+        # The launch is recorded before the CLI starts, so a start check counts from the CLI's start
+        # rather than from powershell.exe's.
+        $invocation += 'Add-Content -LiteralPath ' + (Quote-NSPowerShellLiteral $ResultPath) +
+            ' -Value ("launched=" + (Get-Date -Format ''yyyy-MM-dd HH:mm:ss zzz'')) -ErrorAction SilentlyContinue; '
+    }
+    $invocation += '& ' + (Quote-NSPowerShellLiteral $CommandName)
     foreach ($argument in $CommandArguments) {
         $invocation += ' ' + (Quote-NSPowerShellLiteral $argument)
     }
@@ -1046,3 +1053,43 @@ function Get-NSMessageNotice {
 # Get-NSWorkerSettleSeconds - how long start-run watches a new background worker before calling it
 # started. Mirrors ns_worker_settle_seconds.
 function Get-NSWorkerSettleSeconds { return 5 }
+
+# How long a start check waits for the worker's wrapper to record its launch.
+function Get-NSWorkerLaunchSeconds { return 60 }
+
+# Test-NSWorkerResultLine <result-path> <field> - whether the worker-result record has a <field>= line.
+function Test-NSWorkerResultLine {
+    param([Parameter(Mandatory = $true)][string]$ResultPath, [Parameter(Mandatory = $true)][string]$Field)
+    if (-not (Test-Path -LiteralPath $ResultPath -PathType Leaf)) { return $false }
+    try { $lines = [IO.File]::ReadAllLines($ResultPath) }
+    catch [IO.IOException] {
+        # The wrapper is appending to it; the next second's read sees the line.
+        return $false
+    }
+    foreach ($line in $lines) {
+        if ($line.StartsWith("$Field=", [StringComparison]::Ordinal)) { return $true }
+    }
+    return $false
+}
+
+# Test-NSWorkerSettled <result-path> <pid> <seconds> - $true when the worker is still running <seconds>
+# after its CLI started, $false when it exited first. The window starts at the launch its wrapper
+# records, so a slow powershell.exe start never uses it up.
+function Test-NSWorkerSettled {
+    param(
+        [Parameter(Mandatory = $true)][string]$ResultPath,
+        [Parameter(Mandatory = $true)][int]$ProcessId,
+        [Parameter(Mandatory = $true)][int]$Seconds
+    )
+    $alive = { $null -ne (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) }
+    for ($waited = 0; $waited -lt (Get-NSWorkerLaunchSeconds); $waited++) {
+        if (Test-NSWorkerResultLine $ResultPath 'launched') { break }
+        if (-not (& $alive)) { return $false }
+        Start-Sleep -Seconds 1
+    }
+    for ($waited = 0; $waited -lt $Seconds; $waited++) {
+        if (-not (& $alive) -or (Test-NSWorkerResultLine $ResultPath 'exit')) { return $false }
+        Start-Sleep -Seconds 1
+    }
+    return ((& $alive) -and -not (Test-NSWorkerResultLine $ResultPath 'exit'))
+}

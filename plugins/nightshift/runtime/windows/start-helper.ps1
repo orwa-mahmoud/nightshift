@@ -184,10 +184,7 @@ if ((Test-Path -LiteralPath $parentStop) -or (Test-Path -LiteralPath (Get-NSLayo
 # never worked the item: its run is closed and the coordinator hears its own last words. Mirrors
 # start-helper.sh.
 $settle = $(if ([string]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS -match '^[0-9]+$') { [int]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS } else { Get-NSWorkerSettleSeconds })
-for ($waited = 0; $waited -lt $settle -and $null -ne (Get-Process -Id $workerPid -ErrorAction SilentlyContinue); $waited++) {
-    Start-Sleep -Seconds 1
-}
-if ($null -eq (Get-Process -Id $workerPid -ErrorAction SilentlyContinue)) {
+if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid $settle)) {
     Close-NSHelperRun $ns $helper
     $output = Get-NSLayoutPath $ns 'worker-output'
     $last = ''

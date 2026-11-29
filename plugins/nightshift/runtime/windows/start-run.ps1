@@ -292,10 +292,7 @@ if ($workerPid -le 0) {
 # A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
 # never worked the run: say so instead of reporting it started. Mirrors start-run.sh.
 $settle = $(if ([string]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS -match '^[0-9]+$') { [int]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS } else { Get-NSWorkerSettleSeconds })
-for ($waited = 0; $waited -lt $settle -and $null -ne (Get-Process -Id $workerPid -ErrorAction SilentlyContinue); $waited++) {
-    Start-Sleep -Seconds 1
-}
-if ($null -eq (Get-Process -Id $workerPid -ErrorAction SilentlyContinue)) {
+if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid $settle)) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     Stop-Refused "worker the $HostName CLI exited at once" ('run ' + $worker.Name + " once in $workTarget and settle what it asks, then run this again")
 }
