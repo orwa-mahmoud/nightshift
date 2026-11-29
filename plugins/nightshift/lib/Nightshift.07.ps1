@@ -4247,6 +4247,7 @@ function Invoke-NSWatchmanDirectClockOut {
     }
     if ($why -eq 'ticked') {
         $null = Invoke-NSPunchListNote $ns $punch
+        foreach ($note in @(Invoke-NSEvidenceParkUnreadable $ns $Workspace $punch)) { Write-NSShiftEndLog $ns ('watchman: ' + $note) }
         $evidenceHold = ''
         try { $evidenceHold = [string](Get-NSEvidenceHold $Workspace $punch) } catch { $evidenceHold = '' }
         if (-not [string]::IsNullOrEmpty($evidenceHold)) {

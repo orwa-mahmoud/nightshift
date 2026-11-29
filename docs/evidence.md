@@ -72,6 +72,11 @@ and `check:` on an item's `Evidence:` line sets it for that item:
 | `report` | The tick stands, and the receipt and morning receipt list the missing file. |
 | `block` | The item counts as open until the file exists, so the shift cannot clock out on it. |
 
+An item receipt that cannot be read stops the check from running, and that never holds the shift.
+With `block`, clock-out parks the item in the parking lot with the read error and the tick stands;
+with `report`, the item's receipt and the morning receipt say the check could not run. Restore read
+access to the receipt and the check runs again.
+
 When the evidence cannot be produced at all, `receipts.evidence.unavailable` (or `unavailable:` on
 the line) decides: `hold` closes the item as stopped, `park` records a decision for you and keeps
 working, and `note` ticks the item with the reason in its receipt.

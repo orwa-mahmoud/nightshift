@@ -349,6 +349,7 @@ try {
         if (-not (Test-Path -LiteralPath $punch -PathType Leaf) -or $counts.Open -eq 0) {
             # A list that moved on the way to done is recorded, never refused.
             try { $null = Invoke-NSPunchListNote $ns $punch } catch { Write-NSLogLine "punch list history could not be recorded: $_" }
+            foreach ($note in @(Invoke-NSEvidenceParkUnreadable $ns $workspace $punch)) { Write-NSLogLine $note }
             $evidenceHold = Get-NSEvidenceHold $workspace $punch
             if (-not [string]::IsNullOrEmpty($evidenceHold)) {
                 Write-NSLogLine 'evidence missing - the done clock-out stays blocked until the named files are present'

@@ -143,6 +143,30 @@ EOF
   is_release
 }
 
+@test "an unreadable receipt under check: block is parked and the done clock-out goes ahead" {
+  p="$(new_project evidence-gate-unreadable)"
+  cat >"$p/.nightshift/punch-list.md" <<'EOF'
+## Items
+
+- [x] **Proof.** <!-- id: ab12 -->
+  - Evidence: the output `proof.txt` check: block
+EOF
+  receipt="$(bash -c '. "$1"; ns_receipt_path "$2" "Proof." ab12' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" "$p")"
+  lot="$(bash -c '. "$1"; ns_layout_path "$2" parking-lot' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" "$p/.nightshift")"
+  mkdir -p "${receipt%.md}"
+  printf 'evidence\n' >"${receipt%.md}/proof.txt"
+  printf '## Verification\n' >"$receipt"
+  chmod a-r "$receipt"
+  if [ -r "$receipt" ]; then skip 'requires a user that cannot read the receipt'; fi
+
+  bats_require_minimum_version 1.5.0
+  run --separate-stderr gate "$p"
+  chmod u+r "$receipt"
+  is_release
+  grep -qF 'Evidence for Proof. could not be checked' "$lot"
+  grep -qF 'Permission denied' "$lot"
+}
+
 @test "releases when every box is ticked" {
   p="$(new_project)"
   punch_done "$p"

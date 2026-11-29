@@ -28,6 +28,42 @@ write_item() { # <project> <evidence-line>
 EOF
 }
 
+@test "a receipt read error never holds the stop: block parks it once, report only reports it" {
+  p="$(new_project evidence-receipt-read-error)"
+  ns="$p/.nightshift"
+  punch="$ns/punch-list.md"
+  lot="$(ns_layout_path "$ns" parking-lot)"
+  write_item "$p" 'the output `proof.txt` check: report'
+  receipt="$(ns_receipt_path "$p" "Shot." ab12)"
+  mkdir -p "${receipt%.md}"
+  printf 'evidence\n' >"${receipt%.md}/proof.txt"
+  printf '## Verification\n' >"$receipt"
+  chmod a-r "$receipt"
+  if [ -r "$receipt" ]; then skip 'requires a user that cannot read the receipt'; fi
+
+  run ns_evidence_park_unreadable "$ns" "$p" "$punch"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -f "$lot" ] || [ "$(grep -cF 'Shot.' "$lot")" -eq 0 ]
+  run ns_evidence_receipt_text "$p" "$punch" "Shot."
+  printf '%s\n' "$output" | grep -qF 'Evidence could not be checked: '
+
+  write_item "$p" 'the output `proof.txt` check: block'
+  run ns_evidence_hold "$p" "$punch"
+  [ -z "$output" ]
+  run ns_evidence_park_unreadable "$ns" "$p" "$punch"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'evidence could not be checked for Shot.; parked for the owner'
+  run ns_evidence_park_unreadable "$ns" "$p" "$punch"
+  [ "$(grep -cF 'Evidence for Shot. could not be checked' "$lot")" -eq 1 ]
+
+  chmod u+r "$receipt"
+  run ns_evidence_park_unreadable "$ns" "$p" "$punch"
+  [ -z "$output" ]
+  run ns_evidence_receipt_text "$p" "$punch" "Shot."
+  [ "$output" = present ]
+}
+
 @test "check off ignores a missing file, and block names it" {
   p="$(new_project evidence-off)"
   punch="$p/.nightshift/punch-list.md"
