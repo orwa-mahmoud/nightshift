@@ -27,6 +27,17 @@ release_merge_requirement() {
     end' <<<"$1"
 }
 
+# release_merge_status <requirement> — the commit status state and description, tab-separated, for
+# the gate's verdict. A release change stays pending: the required check keeps it unmergeable until
+# the release owner merges through the bypass, without marking the contributor's change as broken.
+release_merge_status() {
+  if [ -n "$1" ]; then
+    printf 'pending\t%s\n' "$1"
+  else
+    printf 'success\tStandard pull request\n'
+  fi
+}
+
 base64url() {
   openssl base64 -A | tr '/+' '_-' | tr -d '='
 }
@@ -72,8 +83,8 @@ pull_snapshot() {
 
 report_release_merge_status() {
   set -euo pipefail
-  local head numbers number repo pull files requirement current token
-  local state=success description='Standard pull request'
+  local head numbers number repo pull files requirement current token state description
+  local block=""
   require_gate_app
   head=$(jq -er '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")
   files=$(mktemp)
@@ -93,11 +104,9 @@ report_release_merge_status() {
     requirement=$(release_merge_requirement "$pull" "$files")
     current=$(gh api "$repo/pulls/$number" | pull_snapshot)
     [ "$(pull_snapshot <<< "$pull")" = "$current" ] || return 0
-    if [ -n "$requirement" ]; then
-      state=failure
-      description="$requirement"
-    fi
+    [ -n "$block" ] || block=$requirement
   done <<< "$numbers"
+  IFS=$'\t' read -r state description < <(release_merge_status "$block")
 
   token=$(status_token)
   GH_TOKEN="$token" gh api --method POST "$repo/statuses/$head" \
