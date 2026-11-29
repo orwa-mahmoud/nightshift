@@ -1,3 +1,5 @@
+param([switch]$ListUnits)
+
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
@@ -397,6 +399,64 @@ function Invoke-Gate {
     return Invoke-TestScript $gate @('-HostName', 'codex') $payload $environment
 }
 
+# The units CI shards with tests/run-shard.sh: the inline checks in this file and every logic suite
+# beside it, each named by its repository path. -ListUnits prints them. NIGHTSHIFT_WINDOWS_UNITS
+# names a file listing one shard's units; without it every unit runs.
+$inlineUnit = 'tests/windows/run.ps1'
+$logicSuites = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*-logic.ps1' -File | Sort-Object Name |
+    ForEach-Object { @{ Name = $_.Name; Path = $_.FullName; Label = '' } })
+if ($ListUnits) {
+    Write-Output $inlineUnit
+    foreach ($suite in $logicSuites) { Write-Output ('tests/windows/' + $suite.Name) }
+    exit 0
+}
+$runInline = $true
+if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_WINDOWS_UNITS)) {
+    $units = @([IO.File]::ReadAllLines($env:NIGHTSHIFT_WINDOWS_UNITS) | ForEach-Object { $_.Trim() } |
+        Where-Object { $_ })
+    $known = @($inlineUnit) + @($logicSuites | ForEach-Object { 'tests/windows/' + $_.Name })
+    $unknown = @($units | Where-Object { $known -notcontains $_ })
+    if ($unknown.Count -gt 0) {
+        throw "NIGHTSHIFT_WINDOWS_UNITS ($env:NIGHTSHIFT_WINDOWS_UNITS) names units this run does not have: $($unknown -join ', ')"
+    }
+    $runInline = $units -contains $inlineUnit
+    $logicSuites = @($logicSuites | Where-Object { $units -contains ('tests/windows/' + $_.Name) })
+}
+
+function Invoke-TestLogicBatch {
+    param([object[]]$Suites)
+    if ($Suites.Count -eq 0) { return }
+    $degree = 2
+    if ($env:NIGHTSHIFT_LOGIC_DEGREE -match '^[1-9][0-9]*$') {
+        $degree = [int]$env:NIGHTSHIFT_LOGIC_DEGREE
+    }
+    $batch = Invoke-NSLogicSuites -Engine $hostExecutable -Suites $Suites -Degree $degree
+    foreach ($result in @($batch.Results)) {
+        Assert-Equal 0 $result.ExitCode "$($result.Name): $($result.Stdout) $($result.Stderr)"
+    }
+}
+
+function Exit-TestVerdict {
+    if ($script:Failures.Count -gt 0) {
+        Write-Host "Windows-native verification failed ($($script:Failures.Count) of $script:Assertions):"
+        foreach ($failure in $script:Failures) {
+            Write-Host " - $failure"
+        }
+        exit 1
+    }
+    $skippedNote = if ($script:Skipped -gt 0) { ", $script:Skipped Windows-only blocks skipped" } else { '' }
+    Write-Host "Windows-native verification passed ($script:Assertions assertions$skippedNote)."
+    # GitHub Actions' PowerShell shells fail the step on a leftover native $LASTEXITCODE; the
+    # inline checks end on a child that must exit non-zero.
+    exit 0
+}
+
+if (-not $runInline) {
+    Write-Host ("Running {0} logic suites; the inline checks run in another shard" -f $logicSuites.Count)
+    Invoke-TestLogicBatch $logicSuites
+    Exit-TestVerdict
+}
+
 $tempBase = if ([string]::IsNullOrEmpty($env:RUNNER_TEMP)) { [IO.Path]::GetTempPath() } else { $env:RUNNER_TEMP }
 $root = Join-Path $tempBase ("nightshift windows {0}" -f [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root
@@ -501,75 +561,7 @@ try {
     Assert-True $importIssues.EndsWith('import-issues.ps1') 'import-issues helper is bundled'
     $scaffold = Join-Path $plugin 'runtime/windows/scaffold.ps1'
     Assert-True (Test-Path -LiteralPath $scaffold) 'the Windows scaffold ships'
-    $logicDegree = 2
-    if ($env:NIGHTSHIFT_LOGIC_DEGREE -match '^[1-9][0-9]*$') {
-        $logicDegree = [int]$env:NIGHTSHIFT_LOGIC_DEGREE
-    }
-    $logicSuites = @(
-        @{ Name = 'import-issues-logic.ps1'; Path = (Join-Path $PSScriptRoot 'import-issues-logic.ps1'); Label = 'import-issues list/promote' }
-        @{ Name = 'doctor-logic.ps1'; Path = (Join-Path $PSScriptRoot 'doctor-logic.ps1'); Label = 'doctor leftover/staged counts' }
-        @{ Name = 'schedule-empty-logic.ps1'; Path = (Join-Path $PSScriptRoot 'schedule-empty-logic.ps1'); Label = 'schedule empty-list notes' }
-        @{ Name = 'status-facts-logic.ps1'; Path = (Join-Path $PSScriptRoot 'status-facts-logic.ps1'); Label = 'status fact readers' }
-        @{ Name = 'punch-list-logic.ps1'; Path = (Join-Path $PSScriptRoot 'punch-list-logic.ps1'); Label = 'punch-list reader and contract digests' }
-        @{ Name = 'parity-logic.ps1'; Path = (Join-Path $PSScriptRoot 'parity-logic.ps1'); Label = 'shared Bash and PowerShell fixtures' }
-        @{ Name = 'item-ids-logic.ps1'; Path = (Join-Path $PSScriptRoot 'item-ids-logic.ps1'); Label = 'permanent item ids' }
-        @{ Name = 'item-sessions-logic.ps1'; Path = (Join-Path $PSScriptRoot 'item-sessions-logic.ps1'); Label = 'item sessions' }
-        @{ Name = 'item-totals-logic.ps1'; Path = (Join-Path $PSScriptRoot 'item-totals-logic.ps1'); Label = 'item totals' }
-        @{ Name = 'item-budgets-logic.ps1'; Path = (Join-Path $PSScriptRoot 'item-budgets-logic.ps1'); Label = 'item budgets' }
-        @{ Name = 'plan-room-logic.ps1'; Path = (Join-Path $PSScriptRoot 'plan-room-logic.ps1'); Label = 'plan room' }
-        @{ Name = 'shift-worktree-logic.ps1'; Path = (Join-Path $PSScriptRoot 'shift-worktree-logic.ps1'); Label = 'shift worktree' }
-        @{ Name = 'shift-estimate-logic.ps1'; Path = (Join-Path $PSScriptRoot 'shift-estimate-logic.ps1'); Label = 'shift estimate' }
-        @{ Name = 'receipt-file-map-logic.ps1'; Path = (Join-Path $PSScriptRoot 'receipt-file-map-logic.ps1'); Label = 'file maps' }
-        @{ Name = 'receipt-architecture-logic.ps1'; Path = (Join-Path $PSScriptRoot 'receipt-architecture-logic.ps1'); Label = 'architecture diagram' }
-        @{ Name = 'check-items-logic.ps1'; Path = (Join-Path $PSScriptRoot 'check-items-logic.ps1'); Label = 'check items' }
-        @{ Name = 'local-time-logic.ps1'; Path = (Join-Path $PSScriptRoot 'local-time-logic.ps1'); Label = 'local times' }
-        @{ Name = 'box-counts-logic.ps1'; Path = (Join-Path $PSScriptRoot 'box-counts-logic.ps1'); Label = 'box counts heading scope' }
-        @{ Name = 'work-mode-logic.ps1'; Path = (Join-Path $PSScriptRoot 'work-mode-logic.ps1'); Label = 'work-mode discovery skips' }
-        @{ Name = 'codex-identity-logic.ps1'; Path = (Join-Path $PSScriptRoot 'codex-identity-logic.ps1'); Label = 'Codex identity kinds' }
-        @{ Name = 'codex-limit-logic.ps1'; Path = (Join-Path $PSScriptRoot 'codex-limit-logic.ps1'); Label = 'Codex usage-limit recovery' }
-        @{ Name = 'usage-limit-turn-logic.ps1'; Path = (Join-Path $PSScriptRoot 'usage-limit-turn-logic.ps1'); Label = 'Claude usage-limit turn' }
-        @{ Name = 'clock-out-logic.ps1'; Path = (Join-Path $PSScriptRoot 'clock-out-logic.ps1'); Label = 'direct cursor clock-out' }
-        @{ Name = 'idle-logic.ps1'; Path = (Join-Path $PSScriptRoot 'idle-logic.ps1'); Label = 'alive-but-idle rule' }
-        @{ Name = 'reason-label-logic.ps1'; Path = (Join-Path $PSScriptRoot 'reason-label-logic.ps1'); Label = 'watchman reason labels' }
-        @{ Name = 'recovery-scope-logic.ps1'; Path = (Join-Path $PSScriptRoot 'recovery-scope-logic.ps1'); Label = 'recovery launch scope' }
-        @{ Name = 'cursor-launch-logic.ps1'; Path = (Join-Path $PSScriptRoot 'cursor-launch-logic.ps1'); Label = 'cursor launch record' }
-        @{ Name = 'watchman-install-logic.ps1'; Path = (Join-Path $PSScriptRoot 'watchman-install-logic.ps1'); Label = 'watchman install handoff' }
-        @{ Name = 'migrate-state-logic.ps1'; Path = (Join-Path $PSScriptRoot 'migrate-state-logic.ps1'); Label = 'migrate-state armed refuse' }
-        @{ Name = 'apply-profile-logic.ps1'; Path = (Join-Path $PSScriptRoot 'apply-profile-logic.ps1'); Label = 'apply-profile armed refuse' }
-        @{ Name = 'export-support-logic.ps1'; Path = (Join-Path $PSScriptRoot 'export-support-logic.ps1'); Label = 'export-support allowlist' }
-        @{ Name = 'receipts-logic.ps1'; Path = (Join-Path $PSScriptRoot 'receipts-logic.ps1'); Label = 'receipts layout' }
-        @{ Name = 'archive-receipts-logic.ps1'; Path = (Join-Path $PSScriptRoot 'archive-receipts-logic.ps1'); Label = 'archive-receipts copy' }
-        @{ Name = 'check-report-logic.ps1'; Path = (Join-Path $PSScriptRoot 'check-report-logic.ps1'); Label = 'check-report cited research' }
-        @{ Name = 'retain-history-logic.ps1'; Path = (Join-Path $PSScriptRoot 'retain-history-logic.ps1'); Label = 'retain-history apply' }
-        @{ Name = 'hardhat-logic.ps1'; Path = (Join-Path $PSScriptRoot 'hardhat-logic.ps1'); Label = 'hardhat expectedEmail' }
-        @{ Name = 'control-logic.ps1'; Path = (Join-Path $PSScriptRoot 'control-logic.ps1'); Label = 'control stop/reset/purge' }
-        @{ Name = 'purge-workspace-logic.ps1'; Path = (Join-Path $PSScriptRoot 'purge-workspace-logic.ps1'); Label = 'purge-workspace entry point' }
-        @{ Name = 'reset-shift-logic.ps1'; Path = (Join-Path $PSScriptRoot 'reset-shift-logic.ps1'); Label = 'reset-shift entry point' }
-        @{ Name = 'fence-check-logic.ps1'; Path = (Join-Path $PSScriptRoot 'fence-check-logic.ps1'); Label = 'fence-check on-disk lease' }
-        @{ Name = 'link-workspace-logic.ps1'; Path = (Join-Path $PSScriptRoot 'link-workspace-logic.ps1'); Label = 'link-workspace usage' }
-        @{ Name = 'evidence-logic.ps1'; Path = (Join-Path $PSScriptRoot 'evidence-logic.ps1'); Label = 'evidence ledger fixtures and canonical JSON' }
-        @{ Name = 'shift-policy-logic.ps1'; Path = (Join-Path $PSScriptRoot 'shift-policy-logic.ps1'); Label = 'shift policy precedence and exact-plan binding' }
-        @{ Name = 'preflight-needs-logic.ps1'; Path = (Join-Path $PSScriptRoot 'preflight-needs-logic.ps1'); Label = 'permission preflight and parking' }
-        @{ Name = 'evidence-compare-logic.ps1'; Path = (Join-Path $PSScriptRoot 'evidence-compare-logic.ps1'); Label = 'baseline, checkpoint and comparison classes' }
-        @{ Name = 'morning-receipt-logic.ps1'; Path = (Join-Path $PSScriptRoot 'morning-receipt-logic.ps1'); Label = 'morning receipt sections and views' }
-        @{ Name = 'provision-recover-logic.ps1'; Path = (Join-Path $PSScriptRoot 'provision-recover-logic.ps1'); Label = 'provisioning recovery and rollback' }
-        @{ Name = 'start-preflight-logic.ps1'; Path = (Join-Path $PSScriptRoot 'start-preflight-logic.ps1'); Label = 'Start preflight verdicts' }
-        @{ Name = 'session-end-logic.ps1'; Path = (Join-Path $PSScriptRoot 'session-end-logic.ps1'); Label = 'session-end owner reasons and the Codex lease' }
-        @{ Name = 'ownership-host-logic.ps1'; Path = (Join-Path $PSScriptRoot 'ownership-host-logic.ps1'); Label = 'installing host and foreign copies' }
-        @{ Name = 'normalize-output-logic.ps1'; Path = (Join-Path $PSScriptRoot 'normalize-output-logic.ps1'); Label = 'tool-output summaries' }
-        @{ Name = 'inventory-logic.ps1'; Path = (Join-Path $PSScriptRoot 'inventory-logic.ps1'); Label = 'project inventory' }
-        @{ Name = 'usage-logic.ps1'; Path = (Join-Path $PSScriptRoot 'usage-logic.ps1'); Label = 'usage accounting' }
-        @{ Name = 'ns-logic.ps1'; Path = (Join-Path $PSScriptRoot 'ns-logic.ps1'); Label = 'dispatcher workspace binding' }
-        @{ Name = 'session-start-logic.ps1'; Path = (Join-Path $PSScriptRoot 'session-start-logic.ps1'); Label = 'SessionStart context reset' }
-        @{ Name = 'pulse-logic.ps1'; Path = (Join-Path $PSScriptRoot 'pulse-logic.ps1'); Label = 'receipt duty injection' }
-        @{ Name = 'session-claim-logic.ps1'; Path = (Join-Path $PSScriptRoot 'session-claim-logic.ps1'); Label = 'unbound shift claims' }
-        @{ Name = 'logic-runner-logic.ps1'; Path = (Join-Path $PSScriptRoot 'logic-runner-logic.ps1'); Label = 'logic runner overlap, failure and timeout' }
-    )
-    $logicBatch = Invoke-NSLogicSuites -Engine $hostExecutable -Suites $logicSuites -Degree $logicDegree
-    foreach ($logicResult in @($logicBatch.Results)) {
-        Assert-Equal 0 $logicResult.ExitCode `
-            "$($logicResult.Name) $($logicResult.Label): $($logicResult.Stdout) $($logicResult.Stderr)"
-    }
+    Invoke-TestLogicBatch $logicSuites
 
     $linkedHost = Join-Path $root 'linked host'
     $null = New-Item -ItemType Directory -Path $linkedHost
@@ -1425,19 +1417,7 @@ exit 0
         Skip-WindowsOnly 'bounded clock-out and launcher refusal, whose children run powershell.exe'
     }
 
-    if ($script:Failures.Count -gt 0) {
-        Write-Host "Windows-native verification failed ($($script:Failures.Count) of $script:Assertions):"
-        foreach ($failure in $script:Failures) {
-            Write-Host " - $failure"
-        }
-        exit 1
-    }
-    $skippedNote = if ($script:Skipped -gt 0) { ", $script:Skipped Windows-only blocks skipped" } else { '' }
-    Write-Host "Windows-native verification passed ($script:Assertions assertions$skippedNote)."
-    # GitHub Actions' PowerShell shells fail the step on a leftover native
-    # $LASTEXITCODE. The last child here is the broken-rules launcher, which
-    # must exit non-zero.
-    exit 0
+    Exit-TestVerdict
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

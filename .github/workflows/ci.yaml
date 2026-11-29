@@ -12,7 +12,7 @@ permissions:
   pull-requests: read
 
 # Path buckets decide which expensive steps run. Required job names (shellcheck, validate,
-# bats (1-6), bats-macos (1-6), windows-native (powershell), windows-native (pwsh)) always
+# bats (1-6), bats-macos (1-6), windows-native (powershell, 1-4), windows-native (pwsh, 1-4)) always
 # start so a docs-only or Release Please pull request is not left waiting on a check that
 # never reported. Workflow-level `paths` would skip the whole workflow and revive that
 # pending state. A job that only reports a skip runs on Linux, where a runner is available
@@ -199,6 +199,7 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -215,8 +216,21 @@ jobs:
         run: echo 'No suite paths; Windows native suite not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.suite == 'true'
-      - name: Run native Windows lifecycle suite
+      - name: Pick Windows shard ${{ matrix.shard }}/4
         if: needs.changes.outputs.suite == 'true'
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          temp="$(cygpath -u "$RUNNER_TEMP")"
+          pwsh -NoProfile -NonInteractive -File tests/windows/run.ps1 -ListUnits | tr -d '\r' >"$temp/windows-units"
+          NIGHTSHIFT_SHARD_PLATFORM=windows NIGHTSHIFT_SHARD_FILES="$temp/windows-units" \
+            tests/run-shard.sh "$SHARD" 4 --list >"$temp/windows-shard"
+          cat "$temp/windows-shard"
+      - name: Run native Windows shard ${{ matrix.shard }}/4
+        if: needs.changes.outputs.suite == 'true'
+        env:
+          NIGHTSHIFT_WINDOWS_UNITS: ${{ runner.temp }}/windows-shard
         run: ./tests/windows/run.ps1
 
   remote-ssh:
