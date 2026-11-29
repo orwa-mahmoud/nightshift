@@ -503,6 +503,26 @@ try {
         Expect-True (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv/run/.shift-armed')) 'the parent stays armed'
     }
 
+    $retry = New-HelperParent (Join-Path $root 'helper missing executable')
+    $retryNs = Join-Path $retry '.nightshift'
+    $retryRun = Join-Path $retryNs 'runs/export-csv-helper-ab12'
+    $retryRepo = Join-Path $retry 'repo'
+    $before = @(& git -C $retryRepo worktree list --porcelain | Where-Object { $_ -like 'worktree *' }).Count
+    $claim = Get-RunValue 'export-csv' { Enter-NSMutex $retryNs 'start-helper:export-csv-helper-ab12' }
+    Expect-True ($null -ne $claim) 'the test holds the helper claim mutex'
+    try { $busy = Invoke-StartHelper $retry 'ab12' } finally { Exit-NSMutex $claim }
+    Expect-True ($busy.ExitCode -eq 1 -and $busy.Text.Contains('could not claim its run folder')) "competing claim: $($busy.Text)"
+    Expect-True (-not (Test-Path -LiteralPath $retryRun)) 'a competing claim leaves the run untouched'
+    $env:NIGHTSHIFT_WATCH_AGENT = 'nightshift-test-missing-executable'
+    try { $missing = Invoke-StartHelper $retry 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    Expect-True ($missing.ExitCode -eq 1 -and $missing.Text.Contains('is not installed or not on PATH')) "missing executable: $($missing.Text)"
+    Expect-True (-not (Test-Path -LiteralPath $retryRun)) 'a missing executable leaves no helper record'
+    Expect-True (@(& git -C $retryRepo worktree list --porcelain | Where-Object { $_ -like 'worktree *' }).Count -eq $before) 'a missing executable leaves no worktree'
+    $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+    try { $retryResult = Invoke-StartHelper $retry 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    Expect-True ($retryResult.Text.Contains('ok worktree') -and -not $retryResult.Text.Contains('already exists')) "retry prepares a worktree: $($retryResult.Text)"
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) { $null = Stop-NSHelper $retryNs 'export-csv-helper-ab12' 'test over' }
+
     # A reviewer starts on the parent's commit in a worktree of its own, with role=review in its record.
     $rv = New-HelperParent (Join-Path $root 'helper review')
     $rvns = Join-Path $rv '.nightshift'

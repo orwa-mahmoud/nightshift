@@ -88,8 +88,21 @@ $role = $(if ($Review) { 'review' } else { 'helper' })
 $helper = "$parent-$role-$Item"
 if (-not (Test-NSRunName $helper)) { Stop-Refused "helper $helper is not a run folder name" }
 $dir = [IO.Path]::Combine($ns, 'runs', $helper)
-if (Test-Path -LiteralPath $dir) {
-    Stop-Refused "helper $helper already exists" "a $role already ran on item ${Item}: merge or remove its branch and worktree and remove its run folder, then start it again"
+$claimMutex = Enter-NSMutex $ns "start-helper:$helper"
+if ($null -eq $claimMutex) {
+    Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
+}
+try {
+    if (Test-Path -LiteralPath $dir) {
+        Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
+    }
+    $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
+}
+catch {
+    Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
+}
+finally {
+    Exit-NSMutex $claimMutex
 }
 $env:NIGHTSHIFT_RUN = $helper
 $record = Get-NSLayoutPath $ns 'helper'
@@ -104,6 +117,22 @@ try {
 catch {
     Undo-NSHelperRun
     Stop-Refused ('helper could not write its record ' + (Get-NSLayoutName $ns 'helper')) 'check that .nightshift/ is writable, then run this again'
+}
+
+# Resolve the host with the helper's inherited policy before preparing a worktree.
+$prompt = "Nightshift helper: you are run $helper, a helper of the shift $parent. Work only item $Item of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $Item, commit on this branch, write the item's receipt, never tick it, then stop."
+if ($Review) {
+    $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
+}
+$scope = Get-NSRecoveryEffectiveScope $workspace $HostName
+$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -DeferCursorChat
+if ($worker.Error.Length -gt 0) {
+    Undo-NSHelperRun
+    Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself'
+}
+if ($null -eq (Get-Command $worker.Name -ErrorAction SilentlyContinue)) {
+    Undo-NSHelperRun
+    Stop-Refused ('worker ' + $worker.Name + ' is not installed or not on PATH') "install and sign in to the $HostName CLI, or work the item in the shift itself"
 }
 Write-Verdict 'ok' "helper $helper"
 
@@ -130,15 +159,10 @@ if ($workTarget -ceq $parentTarget) {
 }
 
 # ---------------------------------------------------------------- the helper's worker
-$prompt = "Nightshift helper: you are run $helper, a helper of the shift $parent. Work only item $Item of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $Item, commit on this branch, write the item's receipt, never tick it, then stop."
-if ($Review) {
-    $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
-}
-$scope = Get-NSRecoveryEffectiveScope $workspace $HostName
-$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt
-if ($worker.Error.Length -gt 0) { Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself' }
-if ($null -eq (Get-Command $worker.Name -ErrorAction SilentlyContinue)) {
-    Stop-Refused ('worker ' + $worker.Name + ' is not installed or not on PATH') "install and sign in to the $HostName CLI, or work the item in the shift itself"
+# The native Cursor command has no arguments until the launcher creates its CLI chat.
+if ($worker.Arguments.Count -eq 0) {
+    $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt
+    if ($worker.Error.Length -gt 0) { Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself' }
 }
 $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }

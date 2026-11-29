@@ -497,6 +497,81 @@ STUB
   grep -qF "helper $h started on item ab12" "$w/.nightshift/runs/export-csv/run/shift-log.md"
 }
 
+@test "a missing helper executable leaves the item retryable" {
+  w="$(helper_parent "missing host")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  export NIGHTSHIFT_WATCH_AGENT="$BATS_TEST_TMPDIR/absent-host"
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q 'is not installed or not on PATH'
+  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 2 ]
+
+  NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  stop_run_processes "$w" export-csv-helper-ab12
+}
+
+@test "competing helper launches keep one worker and preserve its lease and result" {
+  w="$(helper_parent "concurrent launch")"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  export NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
+  export NIGHTSHIFT_WORKER_SETTLE_SECONDS=0
+  export CLAIM_SYNC="$BATS_TEST_TMPDIR/claim"
+  export CLAIM_TARGET="$w/.nightshift/runs/export-csv-helper-ab12"
+  export REAL_MKDIR="$(command -v mkdir)"
+  mkdir -p "$CLAIM_SYNC"
+  cat >"$BATS_TEST_TMPDIR/bin/mkdir" <<'SH'
+#!/usr/bin/env bash
+# Let both launchers reach folder creation, then let one complete before the other resumes.
+if [ "$1" = "$CLAIM_TARGET" ] || { [ "$1" = -p ] && [ "${2-}" = "$CLAIM_TARGET" ]; }; then
+  : >"$CLAIM_SYNC/arrived-$LAUNCH"
+  if [ "$LAUNCH" = first ]; then wait_for=arrived-second; else wait_for=finished-first; fi
+  for ((i = 0; i < 300; i++)); do
+    [ ! -f "$CLAIM_SYNC/$wait_for" ] || break
+    sleep 0.05
+  done
+  [ -f "$CLAIM_SYNC/$wait_for" ] || exit 1
+fi
+exec "$REAL_MKDIR" "$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/mkdir"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  (
+    export LAUNCH=first
+    rc=0
+    start_helper "$w" --item ab12 || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      cp "$CLAIM_TARGET/run/.shift-lease" "$CLAIM_SYNC/lease"
+      cp "$CLAIM_TARGET/run/worker-result" "$CLAIM_SYNC/result"
+    fi
+    : >"$CLAIM_SYNC/finished-first"
+    exit "$rc"
+  ) >"$CLAIM_SYNC/first.out" 2>&1 &
+  first=$!
+  (export LAUNCH=second; start_helper "$w" --item ab12) >"$CLAIM_SYNC/second.out" 2>&1 &
+  second=$!
+  wait "$first" || { cat "$CLAIM_SYNC/first.out"; return 1; }
+  rc=0
+  wait "$second" || rc=$?
+  for ((i = 0; i < 30; i++)); do
+    [ ! -s "$FAKE_AGENT_CALLS" ] || break
+    sleep 0.1
+  done
+  stop_run_processes "$w" export-csv-helper-ab12
+  while IFS='|' read -r where name pid; do
+    kill "$pid" 2>/dev/null || :
+  done <"$FAKE_AGENT_CALLS"
+  [ "$rc" -eq 1 ] || { cat "$CLAIM_SYNC/second.out"; return 1; }
+  [ "$(wc -l <"$FAKE_AGENT_CALLS" | tr -d ' ')" -eq 1 ]
+  grep -q 'already exists' "$CLAIM_SYNC/second.out"
+  cmp "$CLAIM_SYNC/lease" "$CLAIM_TARGET/run/.shift-lease"
+  # Stop can append exit details after startup, so compare the original launch fields.
+  head -n "$(wc -l <"$CLAIM_SYNC/result" | tr -d ' ')" "$CLAIM_TARGET/run/worker-result" | cmp "$CLAIM_SYNC/result" -
+  [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 3 ]
+}
+
 @test "a helper writes into its parent's records and works only its own item" {
   w="$(helper_parent "helper records")"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"

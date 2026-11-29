@@ -170,6 +170,8 @@ if [ "$PUNCH_UNREADABLE" -ne 1 ]; then
   if [ ! -f "$PUNCH" ] || [ "$OPEN" -eq 0 ]; then
     # A list that moved on the way to done is recorded, never refused.
     ns_punch_list_note "$NS" "$PUNCH" || :
+    NS_EVIDENCE_NOTE="$(ns_evidence_park_unreadable "$NS" "$PROJECT_DIR" "$PUNCH")" || :
+    [ -z "$NS_EVIDENCE_NOTE" ] || log_line "$NS_EVIDENCE_NOTE"
     NS_EVIDENCE_HOLD="$(ns_evidence_hold "$PROJECT_DIR" "$PUNCH")" || NS_EVIDENCE_HOLD=""
     if [ -n "$NS_EVIDENCE_HOLD" ]; then
       log_line "evidence missing — the done clock-out stays blocked until the named files are present"

@@ -182,6 +182,9 @@ helper on it with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-helper --item <id>
 from this shift: it gets a run of its own, a worktree branched from your current commit, and a
 headless worker. Keep working the next item yourself; the helper's item stays open.
 
+If Start refuses because the host executable is missing, retry the same item after restoring it.
+If a helper for the item already exists, check its status before starting another.
+
 A helper runs on your own host unless the contract names others ("helpers may use Codex or Cursor").
 Among those, use only a host whose CLI is installed and signed in (`claude`, `codex`, Cursor's
 `agent`; a quick `--version` or status call tells you), pick the one that suits the item, and name

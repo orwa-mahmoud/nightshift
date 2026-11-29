@@ -113,6 +113,38 @@ $present = Invoke-NSWatchmanDirectClockOut -Workspace $blocked -HostName cursor 
 Expect-True $present.Released 'a present image lets the ticked shift clock out'
 Remove-Item -LiteralPath $blocked -Recurse -Force
 
+# A receipt that cannot be read never holds the stop: the item is parked with the error and the shift
+# clocks out with the tick standing.
+$lockedPunch = @"
+## Items
+- [x] **Proof.** <!-- id: ab12 -->
+  - Evidence: the output ``proof.txt`` check: block
+"@
+$locked = New-Workspace $lockedPunch
+$lockedReceipt = Get-NSReceiptPath $locked 'Proof.' 'ab12'
+$lockedDir = $lockedReceipt.Substring(0, $lockedReceipt.Length - 3)
+New-Item -ItemType Directory -Force -Path $lockedDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $lockedDir 'proof.txt'), "evidence`n")
+[IO.File]::WriteAllText($lockedReceipt, "## Verification`n")
+$lockedPunchPath = Get-NSLayoutPath (Join-Path $locked '.nightshift') 'punch-list'
+$lockedLot = Get-NSLayoutPath (Join-Path $locked '.nightshift') 'parking-lot'
+$lock = [IO.File]::Open($lockedReceipt, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try {
+    Expect-True ([string]::IsNullOrEmpty((Get-NSEvidenceHold $locked $lockedPunchPath))) 'an unreadable receipt holds no stop'
+    Expect-True ((Get-NSEvidenceReceiptText $locked $lockedPunchPath 'Proof.').StartsWith('Evidence could not be checked: ')) 'an unreadable receipt is reported with its error'
+    $lockedResult = Invoke-NSWatchmanDirectClockOut -Workspace $locked -HostName cursor -IntervalMinutes 20
+    Expect-True $lockedResult.Released 'an unreadable receipt lets the ticked shift clock out'
+    $lotText = [IO.File]::ReadAllText($lockedLot)
+    Expect-True $lotText.Contains('Evidence for Proof. could not be checked') 'an unreadable receipt is parked for the owner'
+    $null = Invoke-NSEvidenceParkUnreadable (Join-Path $locked '.nightshift') $locked $lockedPunchPath
+    $entries = @([IO.File]::ReadAllLines($lockedLot) | Where-Object { $_.Contains('Evidence for Proof. could not be checked') })
+    Expect-True ($entries.Count -eq 1) 'an unreadable receipt is parked once'
+}
+finally {
+    $lock.Dispose()
+}
+Remove-Item -LiteralPath $locked -Recurse -Force
+
 # The end of a shift stops its watchman now; a watchman ending the shift itself is left running.
 $watched = New-Workspace "## Items`n- [x] **1.**`n"
 $watchedNs = Join-Path $watched '.nightshift'

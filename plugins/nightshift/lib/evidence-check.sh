@@ -208,7 +208,9 @@ ns_evidence_hold() {
     [ -n "$label" ] || continue
     line="$(ns_evidence_item_line "$punch" "$label")"
     [ "$(ns_evidence_effective "$project" "$line" check)" = block ] || continue
-    problems="$(ns_evidence_problems "$project" "$punch" "$label")"
+    # A check that could not run never holds the stop: ns_evidence_park_unreadable parks it for the
+    # owner at clock-out, with the read error, and the tick stands.
+    problems="$(ns_evidence_problems "$project" "$punch" "$label" 2>/dev/null)" || continue
     [ -n "$problems" ] || continue
     flat="$(printf '%s\n' "$problems" | paste -sd ', ' -)"
     printf 'DO NOT STOP — %s is ticked and its evidence is not present: %s. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n' \
@@ -217,6 +219,56 @@ ns_evidence_hold() {
   done <<ROWS
 $(ns_item_rows "$punch" ticked 2>/dev/null || true)
 ROWS
+}
+
+# _ns_evidence_read_error <stderr-file> — the first line of a failed check's error, on one line.
+_ns_evidence_read_error() {
+  local reason
+  reason="$(head -n 1 "$1" | tr '\t\r' '  ')"
+  printf '%s' "${reason:-the item receipt could not be read}"
+}
+
+# _ns_evidence_park <nightshift-dir> <marker> <action> <reason> — one parking-lot entry per marker.
+_ns_evidence_park() {
+  local lot
+  ns_layout_set lot "$1" parking-lot
+  mkdir -p "${lot%/*}" || return 1
+  [ ! -L "$lot" ] || return 1
+  if [ ! -f "$lot" ]; then
+    printf '# Parking Lot\n\n' >"$lot" || return 1
+  fi
+  grep -qF -- "$2" "$lot" && return 0
+  printf -- '- %s · %s · %s\n' "$2" "$3" "$4" >>"$lot"
+}
+
+# ns_evidence_park_unreadable <nightshift-dir> <project> <punch-list> — park each ticked block item
+# whose evidence check could not run, naming the error, and print the shift-log line (nothing when
+# every check ran). The tick stands, so a done clock-out never waits on a file nobody can read while
+# the owner is away. Status 1 when a parking entry could not be written; the line says which.
+ns_evidence_park_unreadable() {
+  local ns="$1" project="$2" punch="$3" label id line errf reason parked="" failed=""
+  [ -f "$punch" ] && [ ! -L "$punch" ] || return 0
+  errf="$(mktemp "${TMPDIR:-/tmp}/ns-evidence.XXXXXX")" || return 1
+  while IFS=$'\t' read -r label id; do
+    [ -n "$label" ] || continue
+    line="$(ns_evidence_item_line "$punch" "$label")"
+    [ "$(ns_evidence_effective "$project" "$line" check)" = block ] || continue
+    ns_evidence_problems "$project" "$punch" "$label" >/dev/null 2>"$errf" && continue
+    reason="$(_ns_evidence_read_error "$errf")"
+    if _ns_evidence_park "$ns" "Evidence for ${label} could not be checked" \
+      "restore read access to its receipt; the tick stands" "$reason"; then
+      parked="${parked:+$parked, }$label"
+    else
+      failed="${failed:+$failed, }$label"
+    fi
+  done <<ROWS
+$(ns_item_rows "$punch" ticked 2>/dev/null || true)
+ROWS
+  rm -f "$errf"
+  [ -z "$parked" ] || printf 'evidence could not be checked for %s; parked for the owner, the tick stands\n' "$parked"
+  [ -z "$failed" ] && return 0
+  printf 'evidence could not be checked for %s, and its parking entry could not be written; the tick stands\n' "$failed"
+  return 1
 }
 
 # ns_evidence_mechanical <project> <line> — 0 when the line names a file, a missing kind, or a kind
@@ -241,11 +293,17 @@ KINDS
 # ns_evidence_receipt_text <project> <punch-list> <label> — the block a report or block check writes.
 # Status 1 when check is off, so the receipt is left as it was.
 ns_evidence_receipt_text() {
-  local project="$1" punch="$2" label="$3" line check problems
+  local project="$1" punch="$2" label="$3" line check problems errf
   line="$(ns_evidence_item_line "$punch" "$label")"
   check="$(ns_evidence_effective "$project" "$line" check)"
   [ "$check" = off ] && return 1
-  problems="$(ns_evidence_problems "$project" "$punch" "$label")"
+  errf="$(mktemp "${TMPDIR:-/tmp}/ns-evidence.XXXXXX")" || return 1
+  if ! problems="$(ns_evidence_problems "$project" "$punch" "$label" 2>"$errf")"; then
+    printf 'Evidence could not be checked: %s\n' "$(_ns_evidence_read_error "$errf")"
+    rm -f "$errf"
+    return 0
+  fi
+  rm -f "$errf"
   if ns_evidence_mechanical "$project" "$line"; then
     if [ -n "$problems" ]; then
       printf '%s\n' "$problems"
@@ -355,15 +413,8 @@ ROWS
       fi
       ;;
     park)
-      ns_layout_set lot "$ns" parking-lot
-      mkdir -p "${lot%/*}" || return 1
-      marker="Evidence for ${label} could not be produced"
-      if [ ! -f "$lot" ]; then
-        printf '# Parking Lot\n\n' >"$lot"
-      fi
-      if [ ! -L "$lot" ] && ! grep -qF -- "$marker" "$lot"; then
-        printf -- '- %s · leave the item open and keep working · %s\n' "$marker" "$reason" >>"$lot"
-      fi
+      _ns_evidence_park "$ns" "Evidence for ${label} could not be produced" \
+        "leave the item open and keep working" "$reason" || return 1
       ;;
     note)
       ns_evidence_set_box "$punch" "$label" 'x' || return 1
