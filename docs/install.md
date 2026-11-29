@@ -35,9 +35,9 @@ Nightshift from the imported marketplace to install it. The
 ## Google Antigravity app and CLI preview
 
 The [Antigravity integration](../integrations/antigravity/README.md) installs an attended
-Nightshift workflow in the app and interactive `agy` on macOS and Linux. It shares the
-Nightshift workspace and terminal inspection commands. The guide describes its boundaries and
-how to assemble, validate, and install the local plugin.
+Nightshift workflow in the app and interactive `agy` on macOS and Linux. It also provides an
+opt-in CLI launcher with clock-out and a bounded retry for an approved local punch list.
+The guide describes how to assemble, validate, and install the plugin.
 
 ## The skills-only edition for ChatGPT
 

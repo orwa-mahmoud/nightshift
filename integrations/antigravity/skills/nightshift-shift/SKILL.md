@@ -1,6 +1,6 @@
 ---
 name: nightshift-shift
-description: Draft, work, or review an attended Nightshift item in a local Git repository.
+description: Draft, work, or review a Nightshift item in a local Git repository.
 license: MIT
 ---
 
@@ -8,6 +8,13 @@ Use the Nightshift dispatcher at `runtime/ns` in the installed plugin directory.
 relative to this skill's file, two directories up. If the path cannot be resolved, use
 `agy plugin list --json` to find the installation. Use the absolute dispatcher path from the
 host-opened repository for every command below.
+
+For a managed CLI run identified by the Nightshift PreInvocation hook, use the run and approved
+punch list named by the hook. The launcher has already armed that run. Work the existing list
+without adding items or changing the contract. Apply steps 3 and 4 to each item. If blocked or
+waiting for permission, write what happened in the receipt and end the turn.
+
+For an attended run:
 
 1. Run `git rev-parse --show-toplevel` and work from that repository root. Ask which repository
    to use if the workspace has several. If Nightshift already exists, run `ns status` first.

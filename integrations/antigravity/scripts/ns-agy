@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Run an approved local Antigravity punch list. Keep the original host permissions.
+set -u
+set -o pipefail
+
+die() { printf 'ns-agy: %s\n' "$*" >&2; exit 1; }
+[ "$#" -le 1 ] || die 'usage: ns-agy [run-name]'
+command -v jq >/dev/null 2>&1 || die 'jq is required for Antigravity hook payloads'
+command -v agy >/dev/null 2>&1 || die 'install and sign in to agy first'
+here="$(cd -P "${BASH_SOURCE[0]%/*}" && pwd)" || exit 1
+project="$(git rev-parse --show-toplevel 2>/dev/null)" || die 'open the local Git repository first'
+cd -P "$project" || exit 1
+project="$PWD"
+ns="$project/.nightshift"
+# shellcheck source=/dev/null
+. "$here/../lib/lib.sh"
+[ -d "$ns" ] && [ ! -L "$ns" ] && [ "$(ns_state_kind "$project")" = current ] ||
+  die 'prepare an approved punch list in a current Nightshift workspace in this repository'
+ns_run_choose "$ns" "${1:-}" || die "$NS_RUN_ERR"
+declare armed stop ended punch lease session watch
+ns_layout_set armed "$ns" armed
+ns_layout_set stop "$ns" stop
+ns_layout_set ended "$ns" ended
+ns_layout_set punch "$ns" punch-list
+ns_layout_set lease "$ns" lease
+ns_layout_set session "$ns" session
+ns_layout_set watch "$ns" watchman
+[ -f "$punch" ] && [ ! -L "$punch" ] || die 'the punch list is missing or unreadable'
+open="$(ns_open_boxes "$punch")" || die 'the punch list could not be read'
+[ "$open" -gt 0 ] || die 'the punch list has no approved open items'
+plan_checksum() {
+  sed '/^## Items[[:space:]]*$/,$s/^\([[:space:]]*-[[:space:]]*\)\[[ xX]\]/\1[ ]/' "$punch" | cksum
+}
+approved_plan="$(plan_checksum)" || die 'the approved plan could not be read'
+for marker in "$armed" "$stop" "$ended" "$lease" "$session" "$watch"; do
+  [ ! -e "$marker" ] && [ ! -L "$marker" ] || die "run already controlled by $marker"
+done
+[ "$(ns_work_target "$project")" = "$project" ] ||
+  die 'open the approved work target before starting this Antigravity run'
+
+state="${armed%/*}/antigravity"
+umask 077
+mkdir "$state" 2>/dev/null || die 'run already has an Antigravity launcher'
+token=""
+owns_armed=no
+worker=""
+cleanup() {
+  local marker=""
+  if [ -n "$worker" ]; then
+    kill "$worker" 2>/dev/null || :
+    wait "$worker" 2>/dev/null || :
+  fi
+  if [ "$owns_armed" = yes ] && [ -f "$armed" ] && [ ! -L "$armed" ] &&
+      IFS= read -r marker <"$armed" && [ "$marker" = "$token" ]; then
+    rm -f "$armed"
+  fi
+  rm -f "$state/token" "$state/conversation" "$state/reminder"
+  rmdir "$state" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+[ "${#token}" -eq 32 ] || die 'could not generate an invocation marker'
+printf '%s\n' "$token" >"$state/token" || die 'could not write the invocation marker'
+(set -C; printf '%s\n' "$token" >"$armed") 2>/dev/null || die 'another worker armed the run'
+owns_armed=yes
+
+prompt="Nightshift launch $token"$'\n'"Use the installed nightshift-shift skill. The owner has approved the existing punch list at $punch. Work only its existing approved items. Verify and leave receipts. If blocked or waiting for permission, end the turn with unfinished items still open. Keep all changes local."
+
+launch() {
+  agy --sandbox --print-timeout 1800s "$@" -p "$prompt" </dev/null &
+  worker=$!
+  rc=0
+  wait "$worker" || rc=$?
+  worker=""
+}
+
+launch
+if [ "$rc" -ne 0 ] && [ ! -e "$stop" ] && [ ! -L "$stop" ] &&
+    [ -f "$punch" ] && [ ! -L "$punch" ] && [ "$(ns_open_boxes "$punch")" -gt 0 ] &&
+    [ -f "$state/conversation" ] && [ ! -L "$state/conversation" ]; then
+  [ "$(plan_checksum)" = "$approved_plan" ] || die 'the approved punch list changed'
+  IFS= read -r sid <"$state/conversation" || die 'conversation record is unreadable'
+  case "$sid" in '' | *[!a-fA-F0-9-]*) die 'conversation record is invalid' ;; esac
+  [ "${#sid}" -eq 36 ] || die 'conversation record is invalid'
+  printf 'ns-agy: retrying the recorded Antigravity conversation once\n' >&2
+  rm -f "$state/reminder"
+  launch --conversation "$sid"
+fi
+
+[ "$rc" -eq 0 ] || exit "$rc"
+[ ! -e "$stop" ] && [ ! -L "$stop" ] || die 'stop order recorded; unfinished items were kept'
+[ -f "$punch" ] && [ ! -L "$punch" ] || die 'the punch list is unavailable; completion could not be checked'
+[ "$(plan_checksum)" = "$approved_plan" ] || die 'the approved punch list changed'
+open="$(ns_open_boxes "$punch")" || die 'the punch list could not be read'
+[ "$open" -eq 0 ] || die 'Antigravity returned with unfinished items'
+while IFS=$'\t' read -r label _; do
+  [ -n "$label" ] || continue
+  line="$(ns_evidence_item_line "$punch" "$label")"
+  [ "$(ns_evidence_effective "$project" "$line" check)" = block ] || continue
+  problems="$(ns_evidence_problems "$project" "$punch" "$label")" ||
+    die "evidence for $label could not be checked"
+  [ -z "$problems" ] || die "evidence for $label: $problems"
+done <<ITEMS
+$(ns_item_rows "$punch" ticked)
+ITEMS
+[ -f "$state/conversation" ] || die 'the Antigravity lifecycle hook did not identify this conversation'
+(set -C; : >"$ended") 2>/dev/null || die 'could not mark the run complete'
+ns_shift_log "$ns" 'Antigravity CLI clocked out after the approved items were completed'
+printf 'Antigravity returned with the approved punch list complete. Review the item receipts.\n'
