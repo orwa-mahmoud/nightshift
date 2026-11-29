@@ -3,6 +3,13 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.44.2](https://github.com/orwa-mahmoud/nightshift/compare/v0.44.1...v0.44.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* start a Windows run when Git has no user name ([c0ba450](https://github.com/orwa-mahmoud/nightshift/commit/c0ba4506c3e6fd56375eea84aed2dc00cf4a1cdf))
+
 ## [0.44.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.44.0...v0.44.1) (2026-11-29)
 
 
