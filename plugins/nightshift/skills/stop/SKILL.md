@@ -18,16 +18,21 @@ verbs, and `ns bind` prints the six resolved facts (`TASK_ROOT`, `NIGHTSHIFT_WOR
 directory persists between calls. Each `$NS/...` path below is where the current layout keeps that file;
 `ns path <key>` prints where this workspace keeps it, and `ns path --list` names every key.
 
-Run the trusted helper so the runtime selects the run and resolves its control files:
+Run the trusted helper. Do not write the stop-work order (`ns path stop`) by hand, do not delete the
+armed marker (`ns path armed`), and do not kill the watchman (`ns path watchman`) yourself — the
+helper selects the run and performs the safe teardown:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift
 ```
 
-The helper writes the selected run's stop marker with a reason and timestamp, logs the order, and
-stands down its verified watchman. It drops the run's session claim. The selected run remains
-armed until the active session's next stop attempt, when the gate records clock-out. The deadline,
-punch list, rules, and receipts stay on disk. Open boxes stay open.
+The helper writes the selected run's stop-work order with a reason and UTC timestamp, appends
+`stopped by owner` to its shift log, and kills only a verified live Nightshift watchman. It does not
+remove the armed marker. It drops the run's session claim so the same conversation is not a second
+agent on the next Start. Open boxes stay open as the record. Hardhat stays until clock-out writes the
+run's `.ended` marker. Reset is the manual escape. The deadline, punch list, rules, parking lot, work
+orders, receipts, archives, research, opportunities, and shift history stay on disk. Do not wait for
+a later Stop event to write the marker — the helper writes it now.
 
 When the workspace holds several runs, Stop acts on one run: the owner's named run with
 `--run <name>` (native Windows: `-Run`), or the run this conversation works on. With several runs and
@@ -41,8 +46,14 @@ Report the helper's `open-items` count and that the deadline was preserved. A se
 
 Resume later with Start (`/nightshift:start` on Claude Code, or ask Nightshift to start on Codex).
 Start clears the pause markers and begins a new ownership lease. A future preserved deadline
-remains the deadline. Run Reset before Start if you want to clear an expired deadline.
+remains the deadline. An expired preserved deadline is not silently renewed: write a new UNIX epoch
+to the deadline file (`ns path deadline`), or run Reset then Start.
 
 This works from the bound conversation, from a helper conversation, and when a failed clock-out left a recovery nonce that still fences the recorded conversation.
 
-For manual stop-work markers, the terminal command reference lists the path for each layout.
+**Panic form (does not disarm immediately):** from any POSIX terminal,
+`touch "$("$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" path stop)"`. In native Windows PowerShell, run
+`New-Item -ItemType File -Force (& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" path stop)`. With
+several runs, set `NIGHTSHIFT_RUN` to the run first (native Windows: `$env:NIGHTSHIFT_RUN`). That
+marker is honored at the next Stop event or watchman wake. Prefer the helper when the model is
+stuck — it does not wait for that event.

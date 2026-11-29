@@ -232,19 +232,22 @@ PY
   grep -qF 'ns_lease_reset_stale' "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/start-preflight.sh"
 }
 
-@test "stop uses the trusted dispatcher and supports selecting a named run" {
+@test "stop writes the stop-work order through the trusted helper" {
   grep -qF '$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift' "$STOP"
   grep -qF -- '--run <name>' "$STOP"
-  grep -qF 'verified watchman' "$STOP"
-  grep -qF 'failed clock-out left a recovery nonce' "$STOP"
+  grep -qF 'ns path stop' "$STOP"
+  grep -qF 'ns path watchman' "$STOP"
+  grep -qi 'kill' "$STOP"
 }
 
-@test "manual STOP paths are documented by layout in the terminal reference" {
-  commands="$BATS_TEST_DIRNAME/../docs/commands.md"
-  grep -qF '.nightshift/runs/<run>/STOP' "$commands"
-  grep -qF '`.nightshift/STOP`' "$commands"
-  if grep -Eq '^[[:space:]]*(touch |New-Item .*STOP)' "$STOP"; then
-    echo "manual marker creation belongs in the terminal reference" >&2
+@test "stop panic commands resolve the run's stop path, not the working directory" {
+  grep -qF 'touch "$("$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" path stop)"' "$STOP"
+  grep -qF 'New-Item -ItemType File -Force (& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" path stop)' "$STOP"
+  grep -qF 'failed clock-out left a recovery nonce' "$STOP"
+  if grep -qF 'New-Item -ItemType File -Force .nightshift\STOP' "$STOP"; then
+    return 1
+  fi
+  if grep -qF 'touch .nightshift/STOP' "$STOP"; then
     return 1
   fi
 }
