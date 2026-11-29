@@ -1,5 +1,7 @@
 load helpers
 
+setup_file() { seed_project_fixture standard; }
+
 ARCHIVE_SH="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/archive-receipts.sh"
 LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
 ARCHIVE_PS1="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/archive-receipts.ps1"
@@ -509,7 +511,7 @@ closed() { # <project> — the shift ended
   ! grep -qF 'Fix the resolver' "$r/README.md" || false
   ! grep -qF 'Cover the parser' "$r/README.md" || false
   grep -qF '# Receipts — 2026-09-05' "$d/README.md"
-  grep -qF '| 1. Fix the resolver. | ticked | **input 100 · cache_write 0 · cache_read 0 · output 20 · reasoning 0** | **10m 0s working** | [./1-fix-the-resolver.md](./1-fix-the-resolver.md) |' \
+  grep -qF '| 1. Fix the resolver. | ticked | — | **input 100 · cache_write 0 · cache_read 0 · output 20 · reasoning 0** | **10m 0s working** | [./1-fix-the-resolver.md](./1-fix-the-resolver.md) |' \
     "$d/README.md"
   grep -qF '| 2. Cover the parser. | ticked |' "$d/README.md"
   ! grep -qF 'Trim the bundle' "$d/README.md" || false
@@ -1444,6 +1446,31 @@ PS
     "$p/.nightshift/snag-log.md"
   # Each folder holds its own shift's handled entries and nothing else: no pointer is filed.
   [ "$(cat "$p/.nightshift/archive/2026-09-09-shift-2/snag-log.md")" = "$(printf '# Snag Log\n\n- second · y · answered · 2026-09-09')" ]
+}
+
+@test "archive files snag and parking-lot entries whose disposition starts the next wrapped line" {
+  p="$(new_project review-break-wrap)"
+  review_ended "$p" aaaa1111bbbb2222 date
+  printf '%s\n' \
+    '# Snag Log' \
+    '' \
+    '- leak · found reading tests/x.bats ·' \
+    '  fixed in abc123 · 2026-09-13' \
+    '- still open · looking' \
+    >"$p/.nightshift/snag-log.md"
+  printf '%s\n' \
+    '# Parking Lot' \
+    '' \
+    '- Which port? · default 8080 · it is free ·' \
+    '  answered by owner: keep 8080' \
+    >"$p/.nightshift/parking-lot.md"
+  run bash "$ARCHIVE_SH" --project "$p" --date 2026-09-13
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qF 'fixed in abc123' "$p/.nightshift/archive/2026-09-13/snag-log.md"
+  ! grep -qF 'leak ·' "$p/.nightshift/snag-log.md" || false
+  grep -qF 'still open · looking' "$p/.nightshift/snag-log.md"
+  grep -qF 'answered by owner: keep 8080' "$p/.nightshift/archive/2026-09-13/parking-lot.md"
+  ! grep -qF 'Which port?' "$p/.nightshift/parking-lot.md" || false
 }
 
 @test "a broken Filed pointer is reported in the snag log" {

@@ -138,6 +138,15 @@ ns_item_evidence_asked() {
   ns_items_section "$1" 2>/dev/null | awk -v want="$2" -f "$NS_STATE_ITEM_AWK" -f "$NS_STATE_LIB/state-item-evidence-asked.awk"
 }
 
+# ns_item_order_notice <punch-list> <label> — the reminder an item gets at its start when its text
+# says it comes after other items: that line, quoted, and which of those items are still open. A
+# reminder only; nothing is held. Nothing for an item with no such line.
+ns_item_order_notice() {
+  local open
+  open="$(ns_item_rows "$1" open | cut -f1 | sed -n 's/^\([0-9][0-9]*\)\..*/\1/p' | tr '\n' ' ')"
+  ns_punch_item "$1" "$2" | awk -v open="$open" -f "$NS_STATE_LIB/state-item-order.awk"
+}
+
 # ns_item_id_for <punch-list> <label> — the id of the first item with that label, or nothing.
 ns_item_id_for() {
   ns_items_section "$1" 2>/dev/null | awk -v want="$2" -f "$NS_STATE_ITEM_AWK" -f "$NS_STATE_LIB/state-item-id-for.awk"
@@ -425,11 +434,18 @@ ns_receipt_path() {
 
 # ns_active_item <project-dir> — the item being worked: the open item whose receipt the model
 # wrote last since Start, or the active span or first open item when none was written. The runtime
-# keeps a receipt's time when it refreshes it. Ties go to the earlier item.
+# keeps a receipt's time when it refreshes it. Ties go to the earlier item. A helper works the one
+# item its record names, and its coordinator never takes for its own an item a running helper holds,
+# though both write receipts in the same folder.
 ns_active_item() {
-  local punch dir label id f cand ref active="" current="" best="" best_f="" first=""
+  local punch dir label id f cand ref active="" current="" best="" best_f="" first="" held mine
   ns_layout_set punch "$1/.nightshift" punch-list
   [ -f "$punch" ] || return 1
+  if mine="$(ns_layout_helper_field "$1/.nightshift" "${NIGHTSHIFT_RUN-}" item)"; then
+    ns_item_rows "$punch" open | awk -F '\t' -v id="$mine" '$2 == id { printf "%s", $1; exit }'
+    return 0
+  fi
+  held=" $(ns_run_held_items "$1/.nightshift" "${NIGHTSHIFT_RUN-}" | tr '\n' ' ')"
   dir="$(ns_receipts_dir "$1")"
   ref="$(ns_usage_start_ref "$1/.nightshift")"
   if [ -f "$ref" ] && [ ! -L "$ref" ]; then
@@ -439,6 +455,7 @@ ns_active_item() {
   fi
   while IFS=$'\t' read -r label id; do
     [ -n "$label" ] || continue
+    case "$held" in *" $id "*) [ -z "$id" ] || continue ;; esac
     [ -n "$first" ] || first="$label"
     [ "$label" != "$active" ] || current="$label"
     f=""
@@ -588,11 +605,22 @@ ns_session_host_words() {
   printf '%s' "$1" | awk -v RS='+' -f "$NS_STATE_LIB/state-session-host-words.awk"
 }
 
-# ns_receipt_session_file <receipt> — the runtime's session ledger for a live item.
+# ns_receipt_session_file <receipt> — the runtime's session ledger for a live item: under
+# .nightshift/receipts/, or under the run folder .nightshift/runs/<run>/receipts/ names, whoever
+# writes the receipt. Status 1 for a receipt anywhere else, such as one already filed.
 ns_receipt_session_file() {
-  local ns="${1%/*/*}" dir
-  [ "${ns##*/}" = .nightshift ] || return 1
-  dir="$(ns_layout_path "$ns" item-sessions)" || return 1
+  local up="${1%/*/*}" ns run="" dir
+  if [ "${up##*/}" = .nightshift ]; then
+    ns="$up"
+    dir="$(ns_layout_path "$ns" item-sessions)" || return 1
+  else
+    run="${up##*/}"
+    ns="${up%/*}"
+    [ "${ns##*/}" = runs ] || return 1
+    ns="${ns%/*}"
+    [ "${ns##*/}" = .nightshift ] && ns_run_name_ok "$run" || return 1
+    dir="$(NIGHTSHIFT_RUN="$run" ns_layout_path "$ns" item-sessions)" || return 1
+  fi
   printf '%s/%s.tsv' "$dir" "${1##*/}"
 }
 
@@ -995,6 +1023,10 @@ ns_receipt_add_session() {
   [ -n "$data" ] || data="$(ns_receipt_legacy_sessions "$f")"
   row="$3 $4 $5 $6 $7 $8 $9"
   [ -z "${10:-}" ] || row="$row ${10}"
+  # Which run worked the session: the shift's own, or a helper writing into its receipts.
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && [ -z "$(ns_session_extra "$row" run)" ]; then
+    row="$row run=$NIGHTSHIFT_RUN"
+  fi
   key="$(ns_session_extra "$row" checkpoint)"
   while IFS= read -r prior; do
     if [ "$prior" = "$row" ] || { [ -n "$key" ] && [ "$(ns_session_extra "$prior" checkpoint)" = "$key" ]; }; then
@@ -1343,8 +1375,44 @@ EOF
       printf 'Shift file map: [shift-map.md](./shift-map.md)\n\n'
     fi
   fi
-  printf '| Item | State | **Usage** | **Time** | Receipt |\n'
-  printf '| --- | --- | --- | --- | --- |\n'
+  [ ! -s "${3:-}" ] || awk -f "$NS_STATE_LIB/state-receipts-timeline.awk" "$3"
+  printf '| Item | State | Worker | **Usage** | **Time** | Receipt |\n'
+  printf '| --- | --- | --- | --- | --- | --- |\n'
+}
+
+# ns_receipts_owner_run <receipts-dir> — the run whose receipts a folder holds, live under
+# runs/<run>/receipts or filed the same way; empty for a workspace that keeps one shift.
+ns_receipts_owner_run() {
+  local up
+  case "$1" in
+    */runs/*/receipts)
+      up="${1%/receipts}"
+      printf '%s' "${up##*/}"
+      ;;
+  esac
+}
+
+# ns_receipt_span_facts <receipt> <owner-run> — what an item's sessions say about when and by whom
+# it was worked: first start, last end, models and workers, separated by the unit separator.
+ns_receipt_span_facts() {
+  ns_receipt_session_data "$1" | awk -v owner="$2" -f "$NS_STATE_LIB/state-receipt-span-facts.awk"
+}
+
+# _ns_index_workers <facts> — an index row's Worker cell: who worked the item, or — when nobody has.
+_ns_index_workers() {
+  local _a _b _c workers
+  IFS=$'\037' read -r _a _b _c workers <<<"$1"
+  printf '%s' "${workers:-—}"
+}
+
+# ns_receipts_span_line <label> <facts> <in> <cw> <cr> <out> — one line of the timeline's input for
+# an item with a span: its label, start, end, models, and tokens in (input and both caches) and out.
+ns_receipts_span_line() {
+  local start end models _workers
+  IFS=$'\037' read -r start end models _workers <<<"$2"
+  [ -n "$start" ] || return 0
+  printf '%s\037%s\037%s\037%s\037%s\037%s\n' "$1" "$start" "$end" "$models" \
+    "$(ns_usage_scale "$(($3 + $4 + $5))")" "$(ns_usage_scale "$6")"
 }
 # _ns_index_total <cell> <any-off> — a totals cell: off when nothing was measured because a row's
 # measurement was turned off, the cell as it stands otherwise.
@@ -1354,7 +1422,7 @@ _ns_index_total() {
 
 # ns_receipts_index_totals <usage-cell> <time-cell> — the closing totals row of an index page.
 ns_receipts_index_totals() {
-  printf '| **Totals** |  | **%s** | **%s** |  |\n' "${1:-—}" "${2:-—}"
+  printf '| **Totals** |  |  | **%s** | **%s** |  |\n' "${1:-—}" "${2:-—}"
 }
 
 # _ns_flags_or <flags> <flags> — two measured-dimension strings, `1` wherever either has one.
@@ -1468,14 +1536,16 @@ _ns_archive_receipt_headings() {
 # newline-separated <open-names> belongs to an item still open and is listed as open. Links stay
 # siblings, because the receipts it lists are in that directory too.
 ns_receipts_write_archive_index() {
-  local dir="$1" date_s="$2" open="${3:-}" index rows f base label cells state
+  local dir="$1" date_s="$2" open="${3:-}" index rows spans f base label cells state facts owner
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
   { [ -d "$dir" ] && [ ! -L "$dir" ]; } || return 0
   index="$dir/README.md"
   [ -L "$index" ] && return 0
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-archive-index.XXXXXX")" || return 0
+  spans="$(mktemp "${TMPDIR:-/tmp}/ns-archive-spans.XXXXXX")" || { rm -f "$rows"; return 0; }
   : >"$rows"
+  owner="$(ns_receipts_owner_run "$dir")"
   while IFS=$'\t' read -r label f; do
     [ -n "$f" ] || continue
     base="${f##*/}"
@@ -1493,23 +1563,25 @@ EOF
       *$'\n'"$base"$'\n'*) state=open ;;
       *) state=ticked ;;
     esac
-    printf '| %s | %s | **%s** | **%s** | %s |\n' \
-      "$label" "$state" "$usage" "$time" "$(ns_receipt_cell "$dir" "$base")" >>"$rows"
+    facts="$(ns_receipt_span_facts "$f" "$owner")"
+    ns_receipts_span_line "$label" "$facts" "$in" "$cw" "$cr" "$out" >>"$spans"
+    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
+      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$time" "$(ns_receipt_cell "$dir" "$base")" >>"$rows"
   done <<FIND
 $(_ns_archive_receipt_headings "$dir" | ns_receipts_heading_order)
 FIND
   if [ ! -s "$rows" ]; then
-    rm -f "$rows"
+    rm -f "$rows" "$spans"
     return 0
   fi
   {
-    ns_receipts_index_head "$date_s" "$dir"
+    ns_receipts_index_head "$date_s" "$dir" "$spans"
     cat "$rows"
     ns_receipts_index_totals \
       "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
       "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
   } >"$index" 2>/dev/null || :
-  rm -f "$rows"
+  rm -f "$rows" "$spans"
 }
 
 # ns_receipts_write_index <project-dir> [remaining] — rewrite receipts/README.md from the list,
@@ -1520,7 +1592,7 @@ ns_receipts_write_index() {
   local dir index date_s state base cells
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
-  local label id items rows armed read_failed=0
+  local label id items rows spans armed facts owner read_failed=0
   ns_layout_set punch "$project/.nightshift" punch-list
   dir="$(ns_receipts_dir "$project")"
   [ -n "$dir" ] || return 0
@@ -1539,6 +1611,8 @@ ns_receipts_write_index() {
   date_s="$(ns_receipts_shift_date "$project")"
   items="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-index.XXXXXX")" || return 0
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-rows.XXXXXX")" || { rm -f "$items"; return 0; }
+  spans="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-spans.XXXXXX")" || { rm -f "$items" "$rows"; return 0; }
+  owner="$(ns_receipts_owner_run "$dir")"
   : >"$items"
   if [ -f "$punch" ]; then
     ns_item_states "$punch" >"$items" || :
@@ -1563,22 +1637,28 @@ EOF
     case "$usage" in off) offu=1 ;; '—') ;; *) anyu=1 ;; esac
     turns="$turns$(ns_receipt_shared_readings "$dir/${base}.md")"$'\n'
     [ "$time" != off ] || offt=1
-    printf '| %s | %s | **%s** | **%s** | %s |\n' \
-      "$label" "$state" "$usage" "$time" "$(ns_receipt_cell "$dir" "${base}.md")" >>"$rows"
+    facts="$(ns_receipt_span_facts "$dir/${base}.md" "$owner")"
+    ns_receipts_span_line "$label" "$facts" "$in" "$cw" "$cr" "$out" >>"$spans"
+    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
+      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$time" "$(ns_receipt_cell "$dir" "${base}.md")" >>"$rows"
   done <"$items"
-  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows"; return 1; fi
+  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans"; return 1; fi
   if [ "$mode" = remaining ] && [ ! -s "$rows" ]; then
-    rm -f "$index" "$items" "$rows"
+    rm -f "$index" "$items" "$rows" "$spans"
     return 0
   fi
-  {
-    ns_receipts_index_head "$date_s" "$dir"
+  # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
+  # reader never sees half of it.
+  if ! {
+    ns_receipts_index_head "$date_s" "$dir" "$spans"
     cat "$rows"
     ns_receipts_index_totals \
       "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
       "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
-  } >"$index" 2>/dev/null || :
-  rm -f "$items" "$rows"
+  } >"$index.$$" 2>/dev/null || ! mv -f "$index.$$" "$index" 2>/dev/null; then
+    rm -f "$index.$$"
+  fi
+  rm -f "$items" "$rows" "$spans"
 }
 
 # ns_archive <project-dir> <field> — one field of the archive block, or empty.
@@ -3109,6 +3189,13 @@ ns_punch_contract() {
   awk -f "$NS_STATE_LIB/state-punch-contract.awk" "$1" 2>/dev/null
 }
 
+# ns_contract_allows_helpers <punch-list> — status 0 when the contract, outside HTML comments, names
+# helpers: the owner's line allowing them, such as "use at most one helper". How many is the
+# coordinator's to read from that line.
+ns_contract_allows_helpers() {
+  ns_punch_contract "$1" | awk '/<!--/ { c = 1 } !c && tolower($0) ~ /helper/ { f = 1 } /-->/ { c = 0 } END { exit !f }'
+}
+
 # ns_punch_items_normalised <punch-list> — every item line and sub-bullet with the checkbox state
 # flattened, so ticking a box changes nothing and any other edit — a reworded item, a deleted one,
 # an inserted one — changes everything. Closing an item as stopped is the other permitted move: its
@@ -3293,19 +3380,24 @@ ns_status_transitions() {
   awk -v max="${2:-3}" -f "$NS_STATE_LIB/state-status-transitions.awk" "$1" 2>/dev/null
 }
 
-# ns_status_run_summary <ns> <run> — one run at a glance: its state (ended, stopped, armed or not
-# armed), its open item and its deadline.
-ns_status_run_summary() {
-  local run="$2" state ended stop armed punch title deadline
-  NIGHTSHIFT_RUN="$run" ns_layout_set ended "$1" ended
-  NIGHTSHIFT_RUN="$run" ns_layout_set stop "$1" stop
-  NIGHTSHIFT_RUN="$run" ns_layout_set armed "$1" armed
-  NIGHTSHIFT_RUN="$run" ns_layout_set punch "$1" punch-list
-  if [ -f "$ended" ] && [ ! -L "$ended" ]; then state=ended
-  elif [ -f "$stop" ] && [ ! -L "$stop" ]; then state=stopped
-  elif [ -f "$armed" ]; then state=armed
-  else state="not armed"
+# ns_status_run_state <ns> — state of the selected run.
+ns_status_run_state() {
+  local ended stop armed
+  ns_layout_set ended "$1" ended
+  ns_layout_set stop "$1" stop
+  ns_layout_set armed "$1" armed
+  if [ -f "$stop" ] && [ ! -L "$stop" ]; then printf 'stopped'
+  elif [ -f "$ended" ] && [ ! -L "$ended" ]; then printf 'ended'
+  elif [ -f "$armed" ]; then printf 'armed'
+  else printf 'not armed'
   fi
+}
+
+# ns_status_run_summary <ns> <run> — the run's state, open item and deadline.
+ns_status_run_summary() {
+  local run="$2" state punch title deadline
+  state="$(NIGHTSHIFT_RUN="$run" ns_status_run_state "$1")"
+  NIGHTSHIFT_RUN="$run" ns_layout_set punch "$1" punch-list
   title="$(ns_status_open_title "$punch")"
   deadline="$(NIGHTSHIFT_RUN="$run" ns_status_deadline_remaining "$1")"
   printf '%s, open item %s, deadline %s' "$state" "${title:-none}" "${deadline:-none (finite list)}"

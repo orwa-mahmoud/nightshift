@@ -172,6 +172,19 @@ function Get-NSPunchDigest {
     return ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
 }
 
+# Test-NSContractAllowsHelpers <punch-list> - whether the contract, outside HTML comments, names
+# helpers. Mirrors ns_contract_allows_helpers.
+function Test-NSContractAllowsHelpers {
+    param([Parameter(Mandatory = $true)][string]$PunchList)
+    $inComment = $false
+    foreach ($line in (Get-NSPunchContract $PunchList)) {
+        if ($line.Contains('<!--')) { $inComment = $true }
+        if (-not $inComment -and $line -match 'helper') { return $true }
+        if ($line.Contains('-->')) { $inComment = $false }
+    }
+    return $false
+}
+
 function Get-NSPunchContractDigest {
     param([Parameter(Mandatory = $true)][string]$PunchList)
     return (Get-NSPunchDigest (Get-NSPunchContract $PunchList))
@@ -528,17 +541,22 @@ function Get-NSStatusDeadlineRemaining {
 # It writes to the console rather than the pipeline. A function that both prints and returns cannot
 # be called as an expression: `exit (Write-NSStatusReport ...)` captured every line as the value of
 # that expression and the owner saw an empty response with exit 0.
-# Get-NSStatusRunSummary <state-dir> <run> - one run at a glance: its state (ended, stopped, armed or
-# not armed), its open item and its deadline. Mirrors ns_status_run_summary.
+# Get-NSStatusRunState <state-dir> - state of the selected run.
+function Get-NSStatusRunState {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'stop')) { return 'stopped' }
+    if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'ended')) { return 'ended' }
+    if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'armed')) { return 'armed' }
+    return 'not armed'
+}
+
+# Get-NSStatusRunSummary <state-dir> <run> - the run's state, open item and deadline.
 function Get-NSStatusRunSummary {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Run)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = $Run
     try {
-        $state = 'not armed'
-        if (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'ended')) { $state = 'ended' }
-        elseif (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'stop')) { $state = 'stopped' }
-        elseif (Test-NSPathEntry (Get-NSLayoutPath $NightshiftDir 'armed')) { $state = 'armed' }
+        $state = Get-NSStatusRunState $NightshiftDir
         $title = Get-NSStatusOpenTitle (Get-NSLayoutPath $NightshiftDir 'punch-list')
         if ([string]::IsNullOrEmpty($title)) { $title = 'none' }
         $deadline = Get-NSStatusDeadlineRemaining $NightshiftDir
@@ -746,6 +764,10 @@ function Write-NSStatusReport {
     else {
         $isolation = [string](Get-NSPolicyGroupSetting $Workspace 'shift.isolation')['value']
         Fact 'isolation' $(if ($isolation.Length -gt 0) { $isolation } else { 'none' })
+    }
+    $statusNs = Join-Path $Workspace '.nightshift'
+    if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) {
+        foreach ($helper in (Get-NSRunHelpers $statusNs $env:NIGHTSHIFT_RUN)) { Fact 'helper' (Get-NSHelperStatus $statusNs $helper) }
     }
     $receipts = 0
     try { $receipts = [int](Get-NSReceiptsCount $Workspace) } catch { $receipts = 0 }
@@ -1922,6 +1944,18 @@ function Invoke-NSGateUsageSwitch {
     Set-NSUsageActive $NightshiftDir $Active
 }
 
+# Invoke-NSGateUsageHandback <nightshift-dir> <project> - a helper clocking out closes the session of the
+# item it worked, which its coordinator merges and ticks. Mirrors ns_gate_usage_handback.
+function Invoke-NSGateUsageHandback {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Project)
+    if (-not (Test-NSGateUsageAccounting $NightshiftDir $Project)) { return }
+    $owner = Get-NSUsageActive $NightshiftDir
+    if ([string]::IsNullOrEmpty($owner)) { return }
+    $null = Write-NSUsageMark $NightshiftDir $owner 'switch'
+    Invoke-NSGateSessionRow $NightshiftDir $Project $owner 'switched-away'
+    Set-NSUsageActive $NightshiftDir
+}
+
 # Invoke-NSGateUsageFlush <nightshift-dir> <project> [epoch] - a shift ending with an item open closes that
 # item's session as paused. The next shift continues the same receipt.
 function Invoke-NSGateUsageFlush {
@@ -1974,6 +2008,9 @@ function Invoke-NSGateUsageSync {
     if (-not (Test-NSReceiptsEnabled $Project)) { return $false }
     if ($Ticked -lt 0) { return $false }
     if ((Get-NSUsageMarkCount $NightshiftDir) -le 0) { $null = Write-NSUsageMarkArm $NightshiftDir $Transcripts }
+    # A helper never ticks: the boxes it sees ticked are its coordinator's, and are billed there. Its
+    # own item's session closes when the helper clocks out.
+    if ((Get-NSHelperParent $NightshiftDir).Length -gt 0) { return $true }
     [string[]]$labels = Get-NSGateUnchargedLabels $NightshiftDir $PunchList -Observe
     if ($null -eq $labels -or $labels.Count -eq 0) { return $true }
     # The span running now belongs to the item being worked. When that item is among the newly
@@ -2182,6 +2219,17 @@ function Get-NSActiveItem {
     $ns = Join-Path $Workspace '.nightshift'
     $punch = Get-NSLayoutPath $ns 'punch-list'
     if (-not (Test-Path -LiteralPath $punch -PathType Leaf)) { return '' }
+    # A helper works the one item its record names, and its coordinator never takes for its own an
+    # item a running helper holds, though both write receipts in the same folder.
+    $run = [string]$env:NIGHTSHIFT_RUN
+    if ($run.Length -gt 0) {
+        $mine = Get-NSLayoutHelperField $ns $run 'item'
+        if ($mine.Length -gt 0) {
+            foreach ($row in (Get-NSItemRows $punch 'open')) { if ($row.Id -ceq $mine) { return $row.Label } }
+            return ''
+        }
+    }
+    $held = Get-NSRunHeldItems $ns $run
     $ref = Get-NSUsageStartRef $ns
     $active = ''
     $start = [DateTime]::MinValue
@@ -2205,6 +2253,7 @@ function Get-NSActiveItem {
     $best = ''
     $bestTime = [DateTime]::MinValue
     foreach ($row in (Get-NSItemRows $punch 'open')) {
+        if ($row.Id -and $held -ccontains $row.Id) { continue }
         if ([string]::IsNullOrEmpty($first)) { $first = $row.Label }
         if ($row.Label -ceq $active) { $current = $active }
         $name = ''
@@ -2323,6 +2372,46 @@ function Get-NSPulseReceiptsSections {
     return ($clause + '; short evidence inline, large files in ' + $folder + ' linked relatively, and evidence that could not be produced written as `unavailable ' + $dash + ' <reason>`.')
 }
 
+# Get-NSItemOrderNotice <punch-list> <label> - the reminder an item gets at its start when its text
+# says it comes after other items: that line, quoted, and which of those items are still open. A
+# reminder only; nothing is held. Empty for an item with no such line. Mirrors ns_item_order_notice.
+function Get-NSItemOrderNotice {
+    param([Parameter(Mandatory = $true)][string]$PunchList, [AllowEmptyString()][string]$Label)
+    $quote = ''
+    $phrase = ''
+    foreach ($line in (Get-NSPunchItem $PunchList $Label)) {
+        $m = [regex]::Match($line.ToLowerInvariant(), 'after items? [0-9]+(( to | and |, )[0-9]+)*')
+        if ($m.Success) {
+            $phrase = $m.Value
+            $quote = ($line -creplace '^[ \t]*(- )?', '').TrimEnd()
+            break
+        }
+    }
+    if ($phrase.Length -eq 0) { return '' }
+    $nums = New-Object Collections.Generic.List[int]
+    $range = $false
+    $prev = -1
+    foreach ($word in @($phrase -split '[ ,]+' | Where-Object { $_.Length -gt 0 })) {
+        if ($word -cmatch '^[0-9]+$') {
+            $n = [int]$word
+            if ($range -and $prev -ge 0) { for ($x = $prev + 1; $x -le $n; $x++) { $nums.Add($x) }; $range = $false }
+            else { $nums.Add($n) }
+            $prev = $n
+        }
+        elseif ($word -ceq 'to') { $range = $true }
+    }
+    $open = @(foreach ($row in (Get-NSItemRows $PunchList 'open')) {
+            if ($row.Label -cmatch '^([0-9]+)\.') { [int]$Matches[1] }
+        })
+    $still = @($nums | Where-Object { $open -contains $_ })
+    if ($quote.Length -gt 200) { $quote = $quote.Substring(0, 197) + '...' }
+    $state = ''
+    if ($still.Count -eq 0) { $state = $(if ($nums.Count -eq 1) { 'it is ticked' } else { 'all of them are ticked' }) }
+    elseif ($still.Count -eq 1) { $state = "item $($still[0]) is still open" }
+    else { $state = 'items ' + (($still | Select-Object -First ($still.Count - 1)) -join ', ') + ' and ' + $still[-1] + ' are still open' }
+    return ('order: this item says "' + $quote + '" ' + [string][char]0x2014 + ' ' + $state + '.')
+}
+
 # Get-NSPulseReceiptsStartLine <workspace> <label> - with the architecture diagram on, the notice also
 # carries the step the item owes it.
 function Get-NSPulseReceiptsStartLine {
@@ -2331,6 +2420,13 @@ function Get-NSPulseReceiptsStartLine {
     $sections = Get-NSPulseReceiptsSections $Workspace $Label
     $diagram = Get-NSArchitectureNotice $Workspace
     if ($diagram.Length -gt 0) { $sections = $sections.TrimEnd('.') + '; ' + $diagram + '.' }
+    # A coordinator whose contract allows helpers hears it at every item; a helper never hands out.
+    $pulseNs = Join-Path $Workspace '.nightshift'
+    if ((Test-NSContractAllowsHelpers (Get-NSLayoutPath $pulseNs 'punch-list')) -and (Get-NSHelperParent $pulseNs).Length -eq 0) {
+        $sections = $sections.TrimEnd('.') + '; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.'
+    }
+    $order = Get-NSItemOrderNotice (Get-NSLayoutPath $pulseNs 'punch-list') $Label
+    if ($order.Length -gt 0) { $sections = $sections.TrimEnd('.') + '; ' + $order }
     return ('receipts: item ' + $Label + ' started ' + $dash + ' open ' + (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') + '/' +
         (Get-NSReceiptBase $Workspace $Label) + '.md with one paragraph on the approach; ' + $sections)
 }
@@ -3882,6 +3978,47 @@ function Invoke-NSShiftEndQuiet {
     }
 }
 
+# Invoke-NSHelperEnd <ns> <parent> <summary> - clock out a helper run. Its contract, deadline and
+# policy belong to the parent, which ends them; the helper only closes its own run: the ended marker,
+# the armed marker and its lease, with a line in the shift log, which is its parent's. Mirrors
+# ns_helper_end.
+function Invoke-NSHelperEnd {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Parent,
+        [Parameter(Mandatory = $true)][string]$Summary
+    )
+    $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+    $armed = Get-NSLayoutPath $NightshiftDir 'armed'
+    if (Test-NSReparsePoint $ended) { Remove-Item -LiteralPath $ended -Force -ErrorAction SilentlyContinue }
+    try { [IO.File]::WriteAllText($ended, '', $script:NSUtf8NoBom) }
+    catch {
+        Write-NSShiftEndLog $NightshiftDir ('clock-out refused: cannot write ' + (Get-NSLayoutName $NightshiftDir 'ended'))
+        return $false
+    }
+    Invoke-NSGateUsageHandback $NightshiftDir (Split-Path -Parent $NightshiftDir)
+    Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
+    if (-not (Release-NSLease $NightshiftDir)) {
+        Start-Sleep -Milliseconds 200
+        if (-not (Release-NSLease $NightshiftDir)) {
+            Write-NSShiftEndLog $NightshiftDir 'process lease release deferred: lease mutex remained busy'
+        }
+    }
+    $helper = [string]$env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Parent
+    try { Write-NSShiftEndLog $NightshiftDir "helper $helper clocked out: $Summary" }
+    finally { $env:NIGHTSHIFT_RUN = $helper }
+    return ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended) -and -not (Test-Path -LiteralPath $armed))
+}
+
+# Get-NSHelperParent <ns> - the parent run of the run NIGHTSHIFT_RUN names, empty for a run that is
+# no helper.
+function Get-NSHelperParent {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ([string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) { return '' }
+    return (Get-NSLayoutHelperField $NightshiftDir $env:NIGHTSHIFT_RUN 'parent')
+}
+
 # The one terminal sequence. Every Windows gate and the Cursor watchman end a shift here.
 # Returns true once .ended is a real file and the armed marker is gone.
 function Invoke-NSShiftEnd {
@@ -3891,6 +4028,10 @@ function Invoke-NSShiftEnd {
     )
     $ns = Join-Path $Workspace '.nightshift'
     if (-not (Test-Path -LiteralPath $ns -PathType Container)) { return $false }
+    $helperParent = Get-NSHelperParent $ns
+    if ($helperParent.Length -gt 0) { return (Invoke-NSHelperEnd $ns $helperParent $Summary) }
+    # Whatever ends the shift - its stop-work order, quitting time, the last tick - ends its helpers.
+    $null = Stop-NSRunHelpers $ns ([string]$env:NIGHTSHIFT_RUN) 'stopped with its shift'
     $ended = Get-NSLayoutPath $ns 'ended'
     $armed = Get-NSLayoutPath $ns 'armed'
     if (Test-NSReparsePoint $ended) {

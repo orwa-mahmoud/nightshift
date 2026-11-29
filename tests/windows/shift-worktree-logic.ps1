@@ -113,9 +113,74 @@ function Invoke-StartRun {
     finally { $env:NIGHTSHIFT_RUN = $saved }
 }
 
+# Invoke-StartHelper <workspace> <item> - start-helper.ps1's verdicts and exit code, from the run
+# export-csv.
+function Invoke-StartHelper {
+    param([string]$Path, [string]$Item, [string]$HostName = 'claude', [switch]$Review)
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = 'export-csv'
+    try {
+        $extra = @()
+        if ($Review) { $extra = @('-Review') }
+        $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName @extra 2>&1 | ForEach-Object { [string]$_ })
+        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
+    }
+    finally { $env:NIGHTSHIFT_RUN = $saved }
+}
+
+# New-HelperParent <path> - a runs site whose "Export CSV" run is on shift in its own worktree, with
+# one commit of its own and its item's id set to ab12. Returns the workspace.
+function New-HelperParent {
+    param([string]$Path)
+    $site = New-RunsSite $Path
+    $null = Invoke-StartRun $site 'Export CSV'
+    $runDir = Join-Path $site '.nightshift/runs/export-csv'
+    $list = Join-Path $runDir 'punch-list.md'
+    [IO.File]::WriteAllText($list, ([IO.File]::ReadAllText($list) -creplace '<!-- id: [a-z0-9]+ -->', '<!-- id: ab12 -->'), $utf8)
+    [IO.File]::WriteAllText((Join-Path $runDir 'run/.shift-armed'), '', $utf8)
+    $env:NIGHTSHIFT_RUN = 'export-csv'
+    try { $tree = Resolve-NSWorkTarget $site } finally { $env:NIGHTSHIFT_RUN = $null }
+    [IO.File]::WriteAllText((Join-Path $tree 'parent.txt'), "parent change`n", $utf8)
+    Invoke-Git $tree @('add', 'parent.txt')
+    Invoke-Git $tree @('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'feat: parent')
+    return $site
+}
+
+# Get-RunValue <run> <scriptblock> - the block's value with NIGHTSHIFT_RUN set to <run>.
+function Get-RunValue {
+    param([string]$Run, [scriptblock]$Block)
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $Run
+    try { return (& $Block) } finally { $env:NIGHTSHIFT_RUN = $saved }
+}
+
+function New-TestWorker {
+    param([string]$Directory, [string]$Name, [switch]$RecordExit)
+    $path = Join-Path $Directory $Name
+    if (Test-NSWindows) {
+        $script = if ($RecordExit) { "@echo worked a bit`r`n@exit /b 3`r`n" }
+        else { "@powershell.exe -NoProfile -NonInteractive -Command Start-Sleep -Seconds 30`r`n" }
+        [IO.File]::WriteAllText("$path.cmd", $script, $utf8)
+    }
+    else {
+        $script = if ($RecordExit) { "#!/bin/sh`necho worked a bit`nexit 3`n" }
+        else { "#!/bin/sh`nexec sleep 30`n" }
+        [IO.File]::WriteAllText($path, $script, $utf8)
+        & chmod +x $path
+    }
+}
+
 $root = Join-Path ([IO.Path]::GetTempPath()) ('ns-shift-worktree-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root -Force
+$stubDir = Join-Path $root 'stub-bin'
+$null = New-Item -ItemType Directory -Path $stubDir
+$blockingWorker = 'nightshift-test-worker'
+$exitingWorker = 'nightshift-test-exit'
+$savedPath = $env:PATH
+$env:PATH = $stubDir + [IO.Path]::PathSeparator + $savedPath
 try {
+    New-TestWorker $stubDir $blockingWorker
+    New-TestWorker $stubDir $exitingWorker -RecordExit
     # isolation none leaves the shift in the work target.
     $plain = New-Site (Join-Path $root 'plain')
     $run = Invoke-Worktree $plain
@@ -277,7 +342,7 @@ try {
     # Each host's headless launch, at the watchman's launch scope. The workspace that holds the run
     # folder is a working folder of the session, so a worker started in a worktree can open it.
     $claude = Get-NSBackgroundWorkerCommand -Workspace $runs -HostName claude -Scope 'host-default' -Prompt 'go'
-    Expect-True ($claude.Name -ceq 'claude' -and ($claude.Arguments -join '|') -ceq "--add-dir|$runs|-p|go") "claude launch: $($claude.Arguments -join ' ')"
+    Expect-True ($claude.Name -ceq 'claude' -and ($claude.Arguments -join '|') -ceq "--add-dir|$runs|--session-id|$($claude.Session)|-p|go") "claude launch: $($claude.Arguments -join ' ')"
     $codex = Get-NSBackgroundWorkerCommand -Workspace $runs -HostName codex -Scope 'recorded:workspace-write' -Prompt 'go'
     Expect-True ($codex.Name -ceq 'codex' -and ($codex.Arguments -join '|') -ceq "exec|-s|workspace-write|--add-dir|$runs|go") "codex launch: $($codex.Arguments -join ' ')"
     $codexDefault = Get-NSBackgroundWorkerCommand -Workspace $runs -HostName codex -Scope 'host-default' -Prompt 'go'
@@ -336,8 +401,150 @@ try {
     Expect-True ((Get-NSFileMapField $resumed 'shift') -ceq $resumedId) 'the file map names the new shift'
     Expect-True ((Get-NSFileMapField $resumed 'base') -ceq $resumedBase) 'the file map still starts where the shift did'
     Expect-True ((& git -C $resumedTree rev-parse HEAD) -ceq $resumedWork) 'the commits made before the stop are still there'
+
+    # A helper starts at the parent's current commit and reads the parent's contract, deadline and
+    # policy, keeping no copy of them. The launch needs powershell.exe; the run and its worktree are
+    # made before it either way.
+    $hp = New-HelperParent (Join-Path $root 'helper start')
+    $hns = Join-Path $hp '.nightshift'
+    [IO.File]::WriteAllText((Join-Path $hns 'runs/export-csv/run/deadline'), ([string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 3600)) + "`n", $utf8)
+    $parentPolicy = [IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json'))
+    $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+    try { $started = Invoke-StartHelper $hp 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    $h = 'export-csv-helper-ab12'
+    Expect-True ($started.Text.Contains("ok helper $h")) "helper start: $($started.Text)"
+    if ($null -eq (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        Expect-True ($started.ExitCode -eq 1 -and $started.Text.Contains('could not be started headless')) "helper launch without powershell.exe: $($started.Text)"
+    }
+    else {
+        Expect-True ($started.ExitCode -eq 0) "helper launch: $($started.Text)"
+    }
+    Expect-True ((Get-NSLayoutHelperField $hns $h 'parent') -ceq 'export-csv' -and (Get-NSLayoutHelperField $hns $h 'item') -ceq 'ab12') 'the helper record names its parent and item'
+    $parentTree = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $hp }
+    $helperTree = Get-RunValue $h { Resolve-NSWorkTarget $hp }
+    Expect-True ($helperTree -cne $parentTree) 'the helper has a worktree of its own'
+    Expect-True ((& git -C $helperTree rev-parse HEAD) -ceq (& git -C $parentTree rev-parse HEAD)) "the helper starts at the parent's commit"
+    Expect-True ((& git -C $helperTree symbolic-ref --short HEAD) -ceq ((& git -C $parentTree symbolic-ref --short HEAD) + '-helper-ab12')) 'the helper branch is named for its parent and item'
+    foreach ($key in @('punch-list', 'deadline', 'shift-policy')) {
+        Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns $key }) -ceq (Get-RunValue 'export-csv' { Get-NSLayoutPath $hns $key })) "the helper reads the parent's $key"
+    }
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/punch-list.md")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/shift-policy.json"))) 'nothing of the parent is copied into the helper'
+    # Its receipt, evidence, snags, parked decisions and shift-log lines are the parent's files; its
+    # worker's output stays in its own folder.
+    foreach ($key in @('receipts', 'receipts-index', 'evidence', 'snag-log', 'parking-lot', 'shift-log')) {
+        Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns $key }) -ceq (Get-RunValue 'export-csv' { Get-NSLayoutPath $hns $key })) "the helper writes the parent's $key"
+    }
+    Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns 'worker-output' }) -ceq (Get-RunValue $h { Join-Path (Split-Path -Parent (Get-NSLayoutPath $hns 'helper')) 'worker-output.log' })) "the helper's worker output stays in its own folder"
+    # The helper works only its own item, and while its worker runs the coordinator never takes it,
+    # though both write receipts in the same folder.
+    $hlist = Join-Path $hns 'runs/export-csv/punch-list.md'
+    [IO.File]::AppendAllText($hlist, "- [ ] **2. Import CSV.** <!-- id: cd34 -->`n  - Do Import CSV.`n", $utf8)
+    $hrows = Get-NSItemRows $hlist 'open'
+    $one = @($hrows | Where-Object { $_.Id -ceq 'ab12' })[0].Label
+    $two = @($hrows | Where-Object { $_.Id -ceq 'cd34' })[0].Label
+    $hreceipts = Get-RunValue 'export-csv' { Get-NSReceiptsDir $hp }
+    $null = New-Item -ItemType Directory -Path $hreceipts -Force
+    $twoReceipt = Join-Path $hreceipts ((Get-RunValue 'export-csv' { Get-NSReceiptBase $hp $two 'cd34' }) + '.md')
+    $oneReceipt = Join-Path $hreceipts ((Get-RunValue $h { Get-NSReceiptBase $hp $one 'ab12' }) + '.md')
+    [IO.File]::WriteAllText($twoReceipt, "# two`n", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($twoReceipt, [DateTime]::UtcNow.AddHours(-1))
+    [IO.File]::WriteAllText($oneReceipt, "# one`n", $utf8)
+    Expect-True ((Get-RunValue $h { Get-NSActiveItem $hp }) -ceq $one) 'the helper works the item its record names'
+    $helperLease = Join-Path $hns "runs/$h/run/.shift-lease"
+    $savedLease = $(if (Test-Path -LiteralPath $helperLease) { [IO.File]::ReadAllText($helperLease) } else { $null })
+    [IO.File]::WriteAllText($helperLease, "`nclaude`n1`nnonce1`n$PID`n`n", $utf8)
+    Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $two) "the coordinator keeps its own item while the helper's worker runs"
+    if ($null -eq $savedLease) { Remove-Item -LiteralPath $helperLease -Force } else { [IO.File]::WriteAllText($helperLease, $savedLease, $utf8) }
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $null = Stop-NSHelper $hns $h 'test over'
+    }
+    Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $one) "once the helper's worker is gone, the item is the coordinator's"
+    # A background worker's command appends its output to the run's log and its exit code and end
+    # time to the run's worker-result record. Use the launcher argument line with the test shell.
+    $wOut = Join-Path $root 'worker-output.log'
+    $wResult = Join-Path $root 'worker-result'
+    [IO.File]::WriteAllText($wResult, "host=claude`n", $utf8)
+    $workerLine = Get-NSAgentArgumentLine $exitingWorker (New-Object Collections.Generic.List[string]) -OutputPath $wOut -ResultPath $wResult
+    $exited = Start-Process -FilePath $hostExe -ArgumentList $workerLine -NoNewWindow -Wait -PassThru
+    Expect-True ($exited.ExitCode -eq 3) "the worker's exit code passes through: $($exited.ExitCode)"
+    Expect-True ([IO.File]::ReadAllText($wOut).Contains('worked a bit')) "the worker's output is in its log"
+    $wLines = [IO.File]::ReadAllLines($wResult)
+    Expect-True ($wLines -ccontains 'host=claude' -and $wLines -ccontains 'exit=3' -and @($wLines | Where-Object { $_.StartsWith('ended=') }).Count -eq 1) "the worker's exit is recorded: $($wLines -join ' | ')"
+    $claudeWorker = Get-NSBackgroundWorkerCommand -Workspace $hp -HostName claude -Scope 'host-default' -Prompt 'p'
+    Expect-True ($claudeWorker.Session -match '^[0-9a-f-]{36}$' -and ($claudeWorker.Arguments -join ' ').Contains("--session-id $($claudeWorker.Session)")) 'a Claude worker gets a session named in advance'
+    # The helper's first stop closes only its own run.
+    [IO.File]::WriteAllText((Join-Path $hns "runs/$h/run/.shift-armed"), '', $utf8)
+    $closed = Get-RunValue $h { Invoke-NSShiftEnd -Workspace $hp -Summary 'helper stopped' }
+    Expect-True ($closed) 'the helper clocks out'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.ended")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.shift-armed"))) 'the helper run is ended'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.shift-armed')) -and -not (Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.ended'))) "the parent's shift goes on"
+    Expect-True ([IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json')) -ceq $parentPolicy) "the parent's policy is untouched"
+
+    # A helper can run on another host: its record names that host before the worker starts, and
+    # the launch (powershell.exe, on Windows) runs that host's CLI.
+    $hh = New-HelperParent (Join-Path $root 'helper host')
+    $hhns = Join-Path $hh '.nightshift'
+    New-TestWorker $stubDir 'codex'
+    $hostStarted = Invoke-StartHelper $hh 'ab12' 'codex'
+    $hhelper = 'export-csv-helper-ab12'
+    Expect-True ((Get-NSWorkerResultField $hhns $hhelper 'host') -ceq 'codex') "a codex helper's record names codex: $($hostStarted.Text)"
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        Expect-True ($hostStarted.ExitCode -eq 0) "codex helper launch: $($hostStarted.Text)"
+        $null = Stop-NSHelper $hhns $hhelper 'test over'
+
+        $quickHelper = New-HelperParent (Join-Path $root 'quick helper exit')
+        $env:NIGHTSHIFT_WATCH_AGENT = 'cmd /c exit 1'
+        try { $refusedHelper = Invoke-StartHelper $quickHelper 'ab12' }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        $quickRuns = Join-Path $quickHelper '.nightshift/runs'
+        $quickWorker = Join-Path $quickRuns 'export-csv-helper-ab12/run'
+        Expect-True ($refusedHelper.ExitCode -eq 1 -and $refusedHelper.Text.Contains('refuse worker')) "a worker that cannot start is refused: $($refusedHelper.Text)"
+        Expect-True ((Test-Path -LiteralPath (Join-Path $quickWorker '.ended')) -and -not (Test-Path -LiteralPath (Join-Path $quickWorker '.shift-armed'))) 'the refused helper is closed'
+        Expect-True (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv/run/.shift-armed')) 'the parent stays armed'
+    }
+
+    # A reviewer starts on the parent's commit in a worktree of its own, with role=review in its record.
+    $rv = New-HelperParent (Join-Path $root 'helper review')
+    $rvns = Join-Path $rv '.nightshift'
+    $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+    try { $reviewStarted = Invoke-StartHelper $rv 'ab12' -Review } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    $reviewer = 'export-csv-review-ab12'
+    Expect-True ($reviewStarted.Text.Contains("ok helper $reviewer")) "reviewer start: $($reviewStarted.Text)"
+    Expect-True ((Get-NSLayoutHelperField $rvns $reviewer 'role') -ceq 'review' -and (Get-NSLayoutHelperField $rvns $reviewer 'item') -ceq 'ab12') 'the reviewer record names its role and item'
+    $rvParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $rv }
+    $rvTree = Get-RunValue $reviewer { Resolve-NSWorkTarget $rv }
+    Expect-True ($rvTree -cne $rvParent -and (& git -C $rvTree rev-parse HEAD) -ceq (& git -C $rvParent rev-parse HEAD)) "the reviewer reads the parent's commit in its own worktree"
+    Expect-True ((& git -C $rvTree symbolic-ref --short HEAD) -ceq ((& git -C $rvParent symbolic-ref --short HEAD) + '-review-ab12')) 'the reviewer branch is named for its role and item'
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) { $null = Stop-NSHelper $rvns $reviewer 'test over' }
+
+    # A parent with a stop-work order starts no helper.
+    $hs = New-HelperParent (Join-Path $root 'helper refused')
+    [IO.File]::WriteAllText((Join-Path $hs '.nightshift/runs/export-csv/STOP'), "stopped by owner`n", $utf8)
+    $refused = Invoke-StartHelper $hs 'ab12'
+    Expect-True ($refused.ExitCode -eq 1 -and $refused.Text.Contains('refuse stop ')) "stopped parent: $($refused.Text)"
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $hs '.nightshift/runs/export-csv-helper-ab12'))) 'a stopped parent leaves no helper run'
+
+    # A stop-work order written while a helper launches leaves no helper running: the helper's
+    # worktree preparation writes it. The launch needs powershell.exe, so this runs on Windows.
+    if ($null -ne (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $hr = New-HelperParent (Join-Path $root 'helper raced')
+        $hrNs = Join-Path $hr '.nightshift'
+        $parentStop = Join-Path $hrNs 'runs/export-csv/STOP'
+        $policyFile = Join-Path $hrNs 'runs/export-csv/run/shift-policy.json'
+        $policy = [IO.File]::ReadAllText($policyFile) | ConvertFrom-Json
+        $policy.shift.prepare = "Set-Content -LiteralPath '$parentStop' -Value 'stopped by owner'"
+        [IO.File]::WriteAllText($policyFile, ($policy | ConvertTo-Json -Depth 10), $utf8)
+        $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+        try { $raced = Invoke-StartHelper $hr 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        Expect-True ($raced.ExitCode -eq 1 -and $raced.Text.Contains('was starting, so it was stopped')) "raced helper: $($raced.Text)"
+        Expect-True (Test-Path -LiteralPath (Join-Path $hrNs 'runs/export-csv-helper-ab12/STOP')) 'the raced helper has its own stop-work order'
+        $lease = Get-RunValue 'export-csv-helper-ab12' { Read-NSLease $hrNs }
+        Start-Sleep -Seconds 1
+        Expect-True ($null -ne $lease -and $null -eq (Get-Process -Id ([int]$lease.ProcessId) -ErrorAction SilentlyContinue)) 'the raced helper worker is gone'
+    }
 }
 finally {
+    $env:PATH = $savedPath
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 

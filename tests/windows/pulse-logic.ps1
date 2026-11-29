@@ -33,6 +33,30 @@ try {
         'item-start injection fires once'
     $again = Get-NSPulseReceiptsNotice $ns $w
     Expect-True (-not $again.Contains('started ')) 'a second pulse on the same item does not restart it'
+    Expect-True (-not $first.Contains('contract allows helpers')) 'a contract without a helper line is not told about helpers'
+
+    # A contract that allows helpers says so at every item start.
+    $hw = Join-Path $root 'helpers'
+    $hns = Join-Path $hw '.nightshift'
+    $null = New-Item -ItemType Directory -Path $hns -Force
+    [IO.File]::WriteAllText((Join-Path $hns 'punch-list.md'), "# Punch List`n`n## Contract`n`n- Use at most one helper.`n`n## Items`n- [ ] **1. First.**`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $hns '.shift-armed'), '', $utf8)
+    $helperNotice = Get-NSPulseReceiptsNotice $hns $hw
+    Expect-True ($helperNotice.Contains('the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`')) "the helper line reaches the item start: $helperNotice"
+
+    # An item that says it comes after others is reminded at its start of what is still open, and
+    # still starts; an item with no order line gets no reminder.
+    $ow = Join-Path $root 'order'
+    $ons = Join-Path $ow '.nightshift'
+    $null = New-Item -ItemType Directory -Path $ons -Force
+    [IO.File]::WriteAllText((Join-Path $ons 'punch-list.md'), "# Punch List`n`n## Items`n- [ ] **5. Build on it.**`n  - Work this item after item 3, once its schema lands.`n- [ ] **3. Base.**`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $ons '.shift-armed'), '', $utf8)
+    $orderNotice = Get-NSPulseReceiptsNotice $ons $ow
+    Expect-True ($orderNotice.Contains("receipts: item 5. Build on it. started $dash")) "the item still starts: $orderNotice"
+    Expect-True ($orderNotice.Contains("order: this item says `"Work this item after item 3, once its schema lands.`" $dash item 3 is still open.")) "the order reminder: $orderNotice"
+    [IO.File]::WriteAllText((Join-Path $ons 'punch-list.md'), "# Punch List`n`n## Items`n- [ ] **5. Build on it.**`n  - Work this item after item 3, once its schema lands.`n- [x] **3. Base.**`n", $utf8)
+    Expect-True ((Get-NSItemOrderNotice (Join-Path $ons 'punch-list.md') '5. Build on it.').EndsWith("$dash it is ticked.")) 'once item 3 is ticked the reminder says so'
+    Expect-True ((Get-NSItemOrderNotice (Join-Path $ons 'punch-list.md') '3. Base.') -ceq '') 'an item with no order line gets no reminder'
 
     # In a Cursor session the Claude copy's pulse records nothing, and the Cursor copy's records the turn.
     $pulseScript = Join-Path $repository 'plugins/nightshift/hooks/windows/pulse.ps1'

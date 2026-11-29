@@ -53,6 +53,13 @@ if ($choice.Code -ne 0) {
     Write-NSArchiveReceiptsError ('archive-receipts: ' + $choice.Error)
     exit 2
 }
+# A helper keeps no records of its own: its item's receipt, snags and log lines are its parent's,
+# and are filed with the parent.
+$helperParent = Get-NSHelperParent $ns
+if ($helperParent.Length -gt 0) {
+    Write-Output "archive-receipts: nothing to file for ${env:NIGHTSHIFT_RUN}: it is a helper of $helperParent, whose records hold its work and are filed with that shift"
+    exit 0
+}
 if ([string]::IsNullOrWhiteSpace($Date)) {
     $Date = Get-Date -Format 'yyyy-MM-dd'
 }

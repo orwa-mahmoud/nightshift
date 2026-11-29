@@ -78,7 +78,7 @@ ps_ready() { command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"; }
   printf '# leftover\n\n**Usage:** input 10 · cache_write 0 · cache_read 0 · output 4 · reasoning 1\n  Source: claude claude-opus-5, cumulative counters, segments 1; exact: 10 / 0 / 0 / 4 / 1\n**Duration:** 5m 00s\n' \
     >"$p/.nightshift/receipts/x-1-title-without-bold.md"
   lib ns_receipts_write_index "$p"
-  grep -qF '| 1. Title without bold. | ticked | **input 10 · cache_write 0 · cache_read 0 · output 4 · reasoning 1** | **5m 0s working** |' \
+  grep -qF '| 1. Title without bold. | ticked | — | **input 10 · cache_write 0 · cache_read 0 · output 4 · reasoning 1** | **5m 0s working** |' \
     "$p/.nightshift/receipts/README.md"
 }
 
@@ -92,11 +92,11 @@ ps_ready() { command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"; }
   printf '# 2. Second.\n\n**Usage:** input 2 · cache_write 0 · cache_read 0 · output 2 · reasoning 0\n  Source: claude claude-opus-5, cumulative counters, segments 1; exact: 2 / 0 / 0 / 2 / 0\n**Duration:** 10m 0s working; 2026-09-14T11:00Z → 2026-09-14T11:10Z\n' \
     >"$p/.nightshift/receipts/2-second.md"
   lib ns_receipts_write_index "$p"
-  grep -qF '| 1. First. | ticked | **input 1 · cache_write 0 · cache_read 0 · output 1 · reasoning 0** | **30m 0s working · 30m 0s paused** |' \
+  grep -qF '| 1. First. | ticked | — | **input 1 · cache_write 0 · cache_read 0 · output 1 · reasoning 0** | **30m 0s working · 30m 0s paused** |' \
     "$p/.nightshift/receipts/README.md"
-  grep -qF '| 2. Second. | ticked | **input 2 · cache_write 0 · cache_read 0 · output 2 · reasoning 0** | **10m 0s working** |' \
+  grep -qF '| 2. Second. | ticked | — | **input 2 · cache_write 0 · cache_read 0 · output 2 · reasoning 0** | **10m 0s working** |' \
     "$p/.nightshift/receipts/README.md"
-  grep -qF '| **Totals** |  | **input 3 · cache_write 0 · cache_read 0 · output 3 · reasoning 0** | **40m 0s working · 30m 0s paused** |' \
+  grep -qF '| **Totals** |  |  | **input 3 · cache_write 0 · cache_read 0 · output 3 · reasoning 0** | **40m 0s working · 30m 0s paused** |' \
     "$p/.nightshift/receipts/README.md"
 }
 
@@ -125,7 +125,7 @@ ps_ready() { command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"; }
     '| wall | 10m 0s |' \
     >"$p/.nightshift/receipts/1-first.md"
   lib ns_receipts_write_index "$p"
-  grep -qF '| 1. First. | ticked | **input 1 · cache_write 0 · cache_read 0 · output 1 · reasoning 0** | **10m 0s working** |' \
+  grep -qF '| 1. First. | ticked | — | **input 1 · cache_write 0 · cache_read 0 · output 1 · reasoning 0** | **10m 0s working** |' \
     "$p/.nightshift/receipts/README.md"
 }
 
@@ -137,7 +137,7 @@ ps_ready() { command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"; }
   idx="$p/.nightshift/receipts/README.md"
   [ -f "$idx" ]
   grep -qF '# Receipts — 2026-09-09' "$idx"
-  grep -qF '| Item | State | **Usage** | **Time** | Receipt |' "$idx"
+  grep -qF '| Item | State | Worker | **Usage** | **Time** | Receipt |' "$idx"
   grep -qF '| 2. Make the packed Node-only build reproducible. | ticked |' "$idx"
   grep -qF '| 3. Ship it | open |' "$idx"
   grep -qF './2-make-the-packed-node-only-build-reproducible.md' "$idx"
@@ -157,7 +157,7 @@ ps_ready() { command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"; }
   idx="$r/README.md"
   [ "$(sed -n 3p "$idx")" = 'Shift summary: [morning-2026-09-09-aaa.md](./morning-2026-09-09-aaa.md)' ]
   [ "$(sed -n 5p "$idx")" = 'Shift summary: [morning-2026-09-09-bbb.md](./morning-2026-09-09-bbb.md)' ]
-  [ "$(sed -n 7p "$idx")" = '| Item | State | **Usage** | **Time** | Receipt |' ]
+  [ "$(sed -n 7p "$idx")" = '| Item | State | Worker | **Usage** | **Time** | Receipt |' ]
   ! grep -qF 'original' "$idx" || false
   ! grep -qF '| morning-' "$idx" || false
 

@@ -89,7 +89,7 @@ try {
     Expect-True (([regex]::Matches($r2, 'across items P01, P02')).Count -eq 1) 'a second reading of the same turn rewrites it'
     Expect-True ((Get-NSUsageTotal $ns) -ceq 'input=1300,cache_read=4100,output=30') "the turn counts once in the total ($(Get-NSUsageTotal $ns))"
     $index = [IO.File]::ReadAllText((Join-Path $ns 'receipts/README.md'))
-    Expect-True $index.Contains("| **Totals** |  | **input 1.3k $([char]0x00B7) cache_write unavailable $([char]0x00B7) cache_read 4.1k $([char]0x00B7) output 30 $([char]0x00B7) reasoning unavailable** |") 'the index counts the shared turn once'
+    Expect-True $index.Contains("| **Totals** |  |  | **input 1.3k $([char]0x00B7) cache_write unavailable $([char]0x00B7) cache_read 4.1k $([char]0x00B7) output 30 $([char]0x00B7) reasoning unavailable** |") 'the index counts the shared turn once'
 
     # One Cursor turn across items 2 to 5 is one shared reading on each of their receipts, and the item
     # still being worked when it ended takes it when it ticks.
@@ -122,7 +122,7 @@ try {
         Expect-True $r.Contains('<!-- tokens - - - - - -->') "item $k marks every dimension unmeasured"
     }
     $index = [IO.File]::ReadAllText((Join-Path $ns 'receipts/README.md'))
-    Expect-True $index.Contains("| **Totals** |  | **input 15.9M $([char]0x00B7) cache_write unavailable $([char]0x00B7) cache_read 15.0M $([char]0x00B7) output 60.2k $([char]0x00B7) reasoning unavailable** |") 'the index counts the shared turn once, not once per item'
+    Expect-True $index.Contains("| **Totals** |  |  | **input 15.9M $([char]0x00B7) cache_write unavailable $([char]0x00B7) cache_read 15.0M $([char]0x00B7) output 60.2k $([char]0x00B7) reasoning unavailable** |") 'the index counts the shared turn once, not once per item'
 
     # A Cursor turn that reports no usage leaves its item unavailable, never zero.
     $w = Join-Path $root 'cursor-none'
@@ -140,8 +140,8 @@ try {
     Expect-True $r.Contains('<!-- tokens - - - - - -->') 'the marker records no measurement, not zero'
     Expect-True (-not ($r -cmatch '\| (input|output) \| 0 \|')) 'no reading never reads zero'
     $index = [IO.File]::ReadAllText((Join-Path $ns 'receipts/README.md'))
-    Expect-True $index.Contains('| P02 | ticked | **unavailable** |') 'the index row says unavailable'
-    Expect-True $index.Contains("| P01 | ticked | **input 300 $([char]0x00B7) cache_write unavailable $([char]0x00B7) cache_read unavailable $([char]0x00B7) output 3 $([char]0x00B7) reasoning unavailable** |") 'an unreported dimension is unavailable in the index'
+    Expect-True $index.Contains('| P02 | ticked | main worker | **unavailable** |') 'the index row says unavailable'
+    Expect-True $index.Contains("| P01 | ticked | main worker | **input 300 $([char]0x00B7) cache_write unavailable $([char]0x00B7) cache_read unavailable $([char]0x00B7) output 3 $([char]0x00B7) reasoning unavailable** |") 'an unreported dimension is unavailable in the index'
 
     # A Cursor turn that reports zero reads zero.
     $w = Join-Path $root 'cursor-zero'
@@ -352,7 +352,7 @@ try {
     Expect-True (($kinds -join '|') -ceq 'arm|P01:tick') "both off still ticks (got $($kinds -join '|'))"
     Expect-True (-not $rec.Contains('| Tokens |') -and -not $rec.Contains('| Time |')) 'both off writes neither table'
     Expect-True ($rec.Contains('| off | off | off | ticked |')) 'the session reads off'
-    Expect-True (@([IO.File]::ReadAllLines((Join-Path $w '.nightshift/receipts/README.md'))) -ccontains '| **Totals** |  | **off** | **off** |  |') `
+    Expect-True (@([IO.File]::ReadAllLines((Join-Path $w '.nightshift/receipts/README.md'))) -ccontains '| **Totals** |  |  | **off** | **off** |  |') `
         'the index totals read off'
 
     # The cadence.
@@ -409,6 +409,23 @@ try {
     Expect-True (Invoke-NSPulseMarks $ns $w) 'the pulse runs after STOP is gone'
     $resumeLines = @([IO.File]::ReadAllLines((Join-Path $usage 'resumes.tsv')) | Where-Object { -not [string]::IsNullOrEmpty($_) })
     Expect-True ($resumeLines.Count -eq 1) "removing STOP lets the next pulse record one resume (got $($resumeLines.Count))"
+
+    # The index timeline: one bar per worked item, overlapping items side by side, and the time they
+    # took against one after another; with nothing side by side the two are equal.
+    $spans = @(
+        [pscustomobject]@{ Label = '1. Add auth to the login page.'; Start = [long]1795880000; End = [long]1795882100; Models = 'Opus 5.5'; In = '19.4k'; Out = '50' },
+        [pscustomobject]@{ Label = '2. Add comments.'; Start = [long]1795882100; End = [long]1795885100; Models = 'Opus 5.5'; In = '300'; Out = '40' },
+        [pscustomobject]@{ Label = '3. Add search.'; Start = [long]1795882100; End = [long]1795884200; Models = 'gpt-5.5'; In = '400'; Out = '30' })
+    $timeline = Get-NSReceiptsTimeline $spans
+    Expect-True ($timeline -ccontains "  Add auth to the login $([char]0x00B7) Opus 5.5 $([char]0x00B7) 19.4k in $([char]0x00B7) 50 out :t1, 1795880000, 1795882100") "the first bar: $($timeline -join ' | ')"
+    Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m.') "the time line: $($timeline -join ' | ')"
+    Expect-True ($timeline -ccontains 'Side by side: Add comments and Add search.') 'the side-by-side line'
+    $serial = Get-NSReceiptsTimeline @($spans[0])
+    Expect-True ($serial -ccontains 'Took 35m 0s. One after another it would have taken 35m 0s.') "one item took as long as one after another: $($serial -join ' | ')"
+    Expect-True (@($serial | Where-Object { $_.StartsWith('Side by side') }).Count -eq 0) 'nothing side by side'
+    $emptyTimeline = Get-NSReceiptsTimeline @()
+    Expect-True ($emptyTimeline.Count -eq 0) 'no spans, no timeline'
+    Expect-True ((Format-NSModelName 'claude-opus-5-5') -ceq 'Opus 5.5' -and (Format-NSModelName 'gpt-5.5') -ceq 'gpt-5.5') 'model names read as a person reads them'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

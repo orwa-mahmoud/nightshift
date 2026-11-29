@@ -330,6 +330,46 @@ try {
         Expect-True (-not ([IO.File]::ReadAllText($fourthPath).Contains('parked='))) 'the failed write left no parked count'
     }
     Expect-True (([regex]::Matches($fifth, 'parked=2')).Count -eq 1) 'the fifth item counts those two once'
+
+    # A receipt in a run folder keeps its ledger in that run; a filed receipt has none.
+    $runsNs = Join-Path (Join-Path $root 'run-ledger') '.nightshift'
+    $runReceipt = [IO.Path]::Combine($runsNs, 'runs', 'a', 'receipts', '01-a-first-aa11.md')
+    $wantLedger = [IO.Path]::Combine($runsNs, 'runs', 'a', 'run', 'item-sessions', '01-a-first-aa11.md.tsv')
+    $null = New-Item -ItemType Directory -Path ([IO.Path]::Combine($runsNs, 'runs', 'a', 'receipts')) -Force
+    [IO.File]::WriteAllText((Join-Path $runsNs 'state-version'), "3`n", $utf8)
+    Expect-True ((Get-NSReceiptSessionFile $runReceipt) -ceq $wantLedger) "a run folder's receipt uses that run's ledger: $(Get-NSReceiptSessionFile $runReceipt)"
+    $filedReceipt = [IO.Path]::Combine($runsNs, 'archive', '2026-11-28-a', 'runs', 'a', 'receipts', '01-a-first-aa11.md')
+    Expect-True ((Get-NSReceiptSessionFile $filedReceipt) -ceq '') 'a filed receipt has no live ledger'
+
+    # A helper bills only its own item, closed when it clocks out, never its coordinator's ticks.
+    $hw = Join-Path $root 'helper-billing'
+    $hns = Join-Path $hw '.nightshift'
+    $hpunch = [IO.Path]::Combine($hns, 'runs', 'a', 'punch-list.md')
+    $null = New-Item -ItemType Directory -Path ([IO.Path]::Combine($hns, 'runs', 'a', 'run')) -Force
+    $null = New-Item -ItemType Directory -Path ([IO.Path]::Combine($hns, 'runs', 'a-helper-bb22', 'run')) -Force
+    Copy-Item -LiteralPath $rulesTemplate -Destination (Join-Path $hns 'rules.json') -Force
+    [IO.File]::WriteAllText((Join-Path $hns 'state-version'), "3`n", $utf8)
+    [IO.File]::WriteAllText($hpunch, "# Punch List - a`n`n## Items`n- [ ] **1. a first.** <!-- id: aa11 -->`n- [ ] **2. a second.** <!-- id: bb22 -->`n", $utf8)
+    [IO.File]::WriteAllText([IO.Path]::Combine($hns, 'runs', 'a-helper-bb22', 'run', 'helper'), "parent=a`nitem=bb22`n", $utf8)
+    [IO.File]::WriteAllText([IO.Path]::Combine($hns, 'runs', 'a-helper-bb22', 'run', '.shift-armed'), '', $utf8)
+    $savedRun = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = 'a-helper-bb22'
+    try {
+        $null = Write-NSUsageMarkArm $hns
+        Set-NSUsageActive $hns '2. a second.'
+        $null = Write-NSUsageRecord $hns claude claude-opus-5 transcript-incremental /t/h 10 'input=7,output=3'
+        [IO.File]::WriteAllText($hpunch, "# Punch List - a`n`n## Items`n- [x] **1. a first.** <!-- id: aa11 -->`n- [ ] **2. a second.** <!-- id: bb22 -->`n", $utf8)
+        $null = Invoke-NSGateUsageSync $hns $hw $hpunch 1
+        $env:NIGHTSHIFT_RUN = 'a'
+        $hr1 = Join-Path (Get-NSReceiptsDir $hw) ((Get-NSReceiptBase $hw '1. a first.' 'aa11') + '.md')
+        $hr2 = Join-Path (Get-NSReceiptsDir $hw) ((Get-NSReceiptBase $hw '2. a second.' 'bb22') + '.md')
+        $env:NIGHTSHIFT_RUN = 'a-helper-bb22'
+        Expect-True (-not (Test-Path -LiteralPath $hr1)) "the helper charges none of its coordinator's ticks"
+        $null = Invoke-NSHelperEnd $hns 'a' 'helper stopped'
+        $rows = @((Get-NSReceiptSessionData $hr2) | Where-Object { $_.Contains(' run=a-helper-bb22') })
+        Expect-True ($rows.Count -eq 1 -and $rows[0].Contains(' switched-away ')) "the helper's clock-out closes its own item's session: $($rows -join ' | ')"
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedRun }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

@@ -297,7 +297,33 @@ if [ "$PHASE" = worktree ]; then
     IFS= read -r CHOSEN <"$BRANCH_RECORD" || CHOSEN=""
   fi
   NEW_BRANCH=1
-  if [ -n "$CHOSEN" ]; then
+  # A helper run works one item of its parent on a branch of its own, made from the commit the
+  # parent's worktree stands on now, so it starts from everything the parent has committed.
+  HELPER_ITEM=""
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && HELPER_ITEM="$(ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" item)"; then
+    HELPER_PARENT="$(ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" parent)"
+    PARENT_WT="$(NIGHTSHIFT_RUN="$HELPER_PARENT" ns_work_target "$WORKSPACE" 2>/dev/null)" || PARENT_WT=""
+    PARENT_BRANCH="$(git -C "$PARENT_WT" symbolic-ref --quiet --short HEAD 2>/dev/null)" || PARENT_BRANCH=""
+    BASE="$(git -C "$PARENT_WT" rev-parse HEAD 2>/dev/null)" || BASE=""
+    if [ -z "$PARENT_WT" ] || [ -z "$PARENT_BRANCH" ] || [ -z "$BASE" ]; then
+      refuse "worktree the parent run $HELPER_PARENT has no worktree on a branch to start a helper from"
+      repair "start the helper from a run that works in its own worktree"
+      exit 1
+    fi
+    # A reviewer of the item reads a snapshot of its own, beside any helper that worked it.
+    if [ "$(ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" role 2>/dev/null)" = review ]; then
+      BRANCH="$PARENT_BRANCH-review-$HELPER_ITEM"
+      WT="$WT-review-$HELPER_ITEM"
+    else
+      BRANCH="$PARENT_BRANCH-helper-$HELPER_ITEM"
+      WT="$WT-$HELPER_ITEM"
+    fi
+    if git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH" || [ -e "$WT" ]; then
+      refuse "worktree $BRANCH or $WT already exists"
+      repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+      exit 1
+    fi
+  elif [ -n "$CHOSEN" ]; then
     BRANCH="$CHOSEN"
     if [ "$(git -C "$CHECKOUT" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$BRANCH" ]; then
       ok "worktree none - the run works on $BRANCH in the checkout itself"
@@ -406,6 +432,32 @@ esac
 if ns_plan_room_open "$NS"; then
   PLAN_BOUND="$(ns_plan_room_line "$NS" 1)"
   refuse "plan-room the plan room is open${PLAN_BOUND:+, bound to conversation $PLAN_BOUND}, and a shift never arms over it"
+fi
+
+# A run choice is read-only. Return before touching any run or inspecting staged work.
+if [ "$REFUSED" -eq 0 ] && [ -z "${NIGHTSHIFT_RUN:-}" ] && ns_layout_per_run "$NS" punch-list; then
+  declare run_punch
+  RUN_FACTS=()
+  RUN_HAS_OPEN=0
+  while IFS= read -r run; do
+    [ -n "$run" ] || continue
+    if ns_layout_helper_field "$NS" "$run" parent >/dev/null; then continue; fi
+    NIGHTSHIFT_RUN="$run" ns_layout_set run_punch "$NS" punch-list
+    run_open=0
+    if [ -f "$run_punch" ] && [ ! -L "$run_punch" ]; then
+      run_open="$(ns_open_boxes "$run_punch")" || run_open=0
+    fi
+    run_state="$(NIGHTSHIFT_RUN="$run" ns_status_run_state "$NS")"
+    RUN_FACTS+=("run $run: $run_state, $run_open open")
+    [ "$run_open" -eq 0 ] || RUN_HAS_OPEN=1
+  done <<RUNS
+$(ns_layout_runs "$NS")
+RUNS
+  if [ "$RUN_HAS_OPEN" -eq 1 ]; then
+    for run_fact in "${RUN_FACTS[@]}"; do ok "$run_fact"; done
+    refuse "run-selection named runs have open work; choose a run before arming"
+    exit 1
+  fi
 fi
 
 # --------------------------------------------------------- work mode/target
@@ -928,11 +980,19 @@ case "$HOST_NAME" in
         [ -f "$f" ] && grep -q 'bypassPermissions\|"allow"' "$f" 2>/dev/null && { GRANT_AT="$f"; break; }
       done
     fi
+    # A project grant counts only in a repository Claude Code has trusted; elsewhere it is ignored.
+    IGNORED_AT=""
+    if [ -n "$GRANT_AT" ]; then
+      ns_claude_trusts_repo "$WORK_TARGET"
+      [ "$?" -ne 1 ] || { IGNORED_AT="$GRANT_AT"; GRANT_AT=""; }
+    fi
     if [ -z "$GRANT_AT" ] && [ -f "$USER_SETTINGS" ] && grep -q 'bypassPermissions\|"allow"' "$USER_SETTINGS" 2>/dev/null; then
       GRANT_AT="$USER_SETTINGS"
     fi
     if [ -n "$GRANT_AT" ]; then
       ok "permissions frictionless permissions are granted in $GRANT_AT, which a headless worker reads"
+    elif [ -n "$IGNORED_AT" ]; then
+      warn "permissions the grant in $IGNORED_AT is ignored: Claude Code has not trusted $(ns_claude_repo_root "$WORK_TARGET"), and nothing in $USER_SETTINGS grants permissions - open Claude Code there once and accept its trust dialog; a permission prompt mid-shift freezes the night and a headless revival is denied outright"
     else
       warn "permissions no frictionless grant in $READS or $USER_SETTINGS, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix"
     fi

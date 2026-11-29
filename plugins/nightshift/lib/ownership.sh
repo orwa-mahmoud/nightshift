@@ -627,8 +627,7 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
   mark="$(ns_worker_progress_mark "$ns" "$project")"
   child_log=""
   if [ "$host" = cursor ]; then
-    child_log="$(ns_layout_path "$ns" shift-log)"
-    child_log="${child_log%/*}/worker-output.log"
+    child_log="$(ns_layout_path "$ns" worker-output)"
     mkdir -p "${child_log%/*}" 2>/dev/null || true
   fi
   (
@@ -696,6 +695,142 @@ ns_detach() {
   NS_DETACHED_PID=$!
 }
 
+# ns_run_helpers <ns> <parent> — every helper run whose record names <parent>, one per line, sorted.
+ns_run_helpers() {
+  local r
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    [ "$(ns_layout_helper_field "$1" "$r" parent 2>/dev/null)" = "$2" ] && printf '%s\n' "$r"
+  done <<RUNS
+$(ns_layout_runs "$1")
+RUNS
+}
+
+# ns_helper_running <ns> <helper> — status 0 while the helper's run has not ended and the worker its
+# lease names is alive.
+ns_helper_running() {
+  local ended
+  ended="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" ended)" || return 1
+  [ ! -f "$ended" ] || return 1
+  NIGHTSHIFT_RUN="$2" ns_lease_valid "$1" && [ -n "${NS_LEASE_PID:-}" ] &&
+    ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"
+}
+
+# ns_run_held_items <ns> <run> — the ids of the items helpers of <run> are working now, one per line.
+ns_run_held_items() {
+  local h
+  [ -n "$2" ] || return 0
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    # In a subshell: the lease it reads must not replace the caller's own.
+    (ns_helper_running "$1" "$h") || continue
+    ns_layout_helper_field "$1" "$h" item && printf '\n'
+  done <<HELPERS
+$(ns_run_helpers "$1" "$2")
+HELPERS
+}
+
+# ns_helper_stop <ns> <helper> <reason> — stop one helper run: a stop-work order in its own folder,
+# then its worker, when its lease names one that is still the recorded process, is ended with its
+# whole process group (a detached worker leads one), so the tools it started stop with it. Work the
+# helper left in its worktree stays on disk. Prints `stopped`, `absent` (no live worker) or
+# `unverified` (a pid that cannot be shown to be the worker is left running); status 1 only for
+# unverified.
+ns_helper_stop() {
+  local ns="$1" helper="$2" reason="$3" stop rc
+  stop="$(NIGHTSHIFT_RUN="$helper" ns_layout_path "$ns" stop)" || return 1
+  if [ ! -e "$stop" ] || [ -L "$stop" ]; then
+    rm -f "$stop"
+    printf '%s · %s\n' "$reason" "$(ns_local_now second)" >"$stop" || :
+  fi
+  NIGHTSHIFT_RUN="$helper" ns_lease_valid "$ns" && [ -n "${NS_LEASE_PID:-}" ] || { printf absent; return 0; }
+  ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"
+  rc=$?
+  case "$rc" in
+    1) printf absent; return 0 ;;
+    0) ;;
+    *) printf unverified; return 1 ;;
+  esac
+  kill -TERM -- "-$NS_LEASE_PID" 2>/dev/null || kill -TERM "$NS_LEASE_PID" 2>/dev/null || :
+  printf stopped
+}
+
+# ns_worker_result_field <ns> <run> <field> — one `field=value` line of <run>'s worker-result record,
+# the last when there are several. Status 1 when there is none.
+ns_worker_result_field() {
+  local f v
+  f="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" worker-result)" || return 1
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  v="$(sed -n "s/^$3=//p" "$f" | tail -n 1)"
+  [ -n "$v" ] || return 1
+  printf '%s' "$v"
+}
+
+# ns_helper_status <ns> <helper> — one line for Status: the helper, its item, its branch, and
+# `running (pid N)` while the worker its lease names is alive, `ended` once its run has clocked out,
+# or `not running`. A worker that has ended adds how (`exit N`, and the signal when one ended it),
+# and its output log; a helper no longer running whose item is still open says so.
+ns_helper_status() {
+  local ns="$1" h="$2" state ended branch item code sig out
+  item="$(ns_layout_helper_field "$ns" "$h" item)"
+  ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
+  if [ -f "$ended" ] && [ ! -L "$ended" ]; then
+    state=ended
+  elif ns_helper_running "$ns" "$h"; then
+    state="running (pid $NS_LEASE_PID)"
+  else
+    state="not running"
+  fi
+  case "$state" in
+    running*) ;;
+    *)
+      if code="$(ns_worker_result_field "$ns" "$h" exit)"; then
+        sig="$(ns_worker_result_field "$ns" "$h" signal)" || sig=""
+        state="$state, worker exit $code${sig:+ (signal $sig)}"
+      fi
+      out="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" worker-output)"
+      [ ! -s "$out" ] || state="$state, log $(NIGHTSHIFT_RUN="$h" ns_layout_name "$ns" worker-output)"
+      ns_item_rows "$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" punch-list)" open | cut -f2 | grep -qx "$item" &&
+        state="$state, item still open"
+      ;;
+  esac
+  branch="$(NIGHTSHIFT_RUN="$h" ns_shift_worktree_field "${ns%/.nightshift}" branch 2>/dev/null)" || branch=""
+  printf '%s, item %s, %s%s' "$h" "$item" "$state" "${branch:+, branch $branch}"
+}
+
+# ns_helper_close <ns> <helper> — close a helper run whose worker is gone: its ended marker written,
+# its armed marker removed. Status 1 when the marker cannot be written.
+ns_helper_close() {
+  local ended armed
+  ended="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" ended)" || return 1
+  armed="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" armed)" || return 1
+  if [ -L "$ended" ]; then rm -f "$ended"; fi
+  [ -f "$ended" ] || : >"$ended" || return 1
+  rm -f "$armed"
+}
+
+# ns_stop_run_helpers <ns> <run> <reason> — stop every helper run of <run> that has not ended, with
+# a line in <run>'s shift log for each. Prints `helper <name> <item> <stopped|absent|unverified>`
+# per helper; status 1 when any worker could not be verified.
+ns_stop_run_helpers() {
+  local ns="$1" run="$2" reason="$3" h ended state rc=0
+  [ -n "$run" ] || return 0
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    ended="$(NIGHTSHIFT_RUN="$h" ns_layout_path "$ns" ended)"
+    [ ! -f "$ended" ] || continue
+    state="$(ns_helper_stop "$ns" "$h" "$reason")" || rc=1
+    # A helper whose worker is gone will never clock out: its run is closed here, so nothing of it
+    # stays armed once its shift has ended.
+    case "$state" in stopped | absent) ns_helper_close "$ns" "$h" || rc=1 ;; esac
+    NIGHTSHIFT_RUN="$run" ns_shift_log "$ns" "helper $h $state: $reason"
+    printf 'helper %s %s %s\n' "$h" "$(ns_layout_helper_field "$ns" "$h" item)" "$state"
+  done <<HELPERS
+$(ns_run_helpers "$ns" "$run")
+HELPERS
+  return "$rc"
+}
+
 # ns_background_worker_program <workspace> <host> <scope> — the program a background worker on <host>
 # runs at launch scope <scope>: the owner's watchAgent when set, as it is for the watchman, else the
 # host's own CLI. Status 1 when this host has no headless launch at that scope, with the reason in
@@ -757,6 +892,17 @@ ns_worker_progress_mark() {
   printf '%s:%s' "${ticked:-0}" "$(ns_progress_token "$2")"
 }
 
+# ns_new_uuid — a random UUID in lower case, or nothing when the system cannot make one.
+ns_new_uuid() {
+  local u=""
+  if command -v uuidgen >/dev/null 2>&1; then
+    u="$(uuidgen 2>/dev/null)"
+  elif [ -r /proc/sys/kernel/random/uuid ]; then
+    u="$(cat /proc/sys/kernel/random/uuid 2>/dev/null)"
+  fi
+  printf '%s' "$u" | tr '[:upper:]' '[:lower:]'
+}
+
 # ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt>
 # — start a headless worker on a run nobody works yet, the way a revival starts one: the command each
 # host's watchman uses for a fresh revival at the same launch scope (or the owner's watchAgent), with
@@ -765,12 +911,14 @@ ns_worker_progress_mark() {
 # resumes it. A run working in its own worktree gets the link there that leads the worker's hooks
 # back to the workspace, and the workspace that holds the run folder is added as a working folder of
 # the session on each host whose CLI has the option (Cursor's --workspace already is the workspace).
-# Detached, so it outlives the conversation that started it. Prints the pid. Status 4
+# Detached, so it outlives the conversation that started it. The run's worker-result record says
+# which host worked it and its session when the host lets one be named, and gets the worker's exit
+# status, the signal that ended it, and when, once it ends. Prints the pid. Status 4
 # when there is no command to run (ns_background_worker_program says why, or Cursor minted no chat),
 # 3 when the lease cannot be taken, 1 when the worker does not start.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
-  local agent minted lease generation nonce pid start mark
+  local agent minted lease generation nonce pid start mark result worker_script session=""
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
@@ -779,7 +927,14 @@ ns_start_background_worker() {
     set -- $agent "$prompt"
   else
     case "$host:$scope" in
-      claude:host-default) set -- claude --add-dir "$project" -p "$prompt" ;;
+      claude:host-default)
+        session="$(ns_new_uuid)"
+        if [ -n "$session" ]; then
+          set -- claude --add-dir "$project" --session-id "$session" -p "$prompt"
+        else
+          set -- claude --add-dir "$project" -p "$prompt"
+        fi
+        ;;
       codex:host-default) set -- codex exec --add-dir "$project" "$prompt" ;;
       codex:recorded:*) set -- codex exec -s "${scope#recorded:}" --add-dir "$project" "$prompt" ;;
       cursor:host-default)
@@ -798,9 +953,29 @@ ns_start_background_worker() {
   nonce="${lease#* }"
   mark="$(ns_worker_progress_mark "$ns" "$project")"
   mkdir -p "${out%/*}" 2>/dev/null || :
+  result="$(ns_layout_path "$ns" worker-result)"
+  mkdir -p "${result%/*}" || return 1
+  {
+    printf 'host=%s\n' "$host"
+    [ -z "$session" ] || printf 'session=%s\n' "$session"
+    printf 'output=%s\n' "$out"
+    printf 'started=%s\n' "$(ns_local_now second)"
+  } >"$result" || return 1
+  # Keep the wrapper local to launches. It records the foreground command's result even when
+  # a stop signal reaches the whole process group.
+  worker_script="$(cat <<'WORKER'
+result="$1"; shift
+trap : TERM INT HUP
+"$@"; rc=$?
+{ printf 'exit=%s\n' "$rc"
+  [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
+  printf 'ended=%s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"; } >>"$result" 2>/dev/null
+exit "$rc"
+WORKER
+)" || return 1
   pid="$(
     cd "$work" || exit 1
-    ns_detach "$out" env "${env_name}=${project}" \
+    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" env "${env_name}=${project}" \
       NIGHTSHIFT_RUN="${NIGHTSHIFT_RUN-}" \
       NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$generation" \

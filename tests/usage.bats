@@ -334,9 +334,9 @@ tick_to() {
   [ "$(grep -c '^<!-- shared ' "$r2")" = 1 ]
   # The shift total and the receipts index both count the shared turn once.
   [ "$(lib ns_usage_total "$p/.nightshift")" = 'input=1300,cache_read=4100,output=30' ]
-  grep -qF '| **Totals** |  | **input 1.3k · cache_write unavailable · cache_read 4.1k · output 30 · reasoning unavailable** |' \
+  grep -qF '| **Totals** |  |  | **input 1.3k · cache_write unavailable · cache_read 4.1k · output 30 · reasoning unavailable** |' \
     "$p/.nightshift/receipts/README.md"
-  grep -qF '| P02 | ticked | **input not attributable · cache_write unavailable · cache_read not attributable · output not attributable · reasoning unavailable** |' \
+  grep -qF '| P02 | ticked | main worker | **input not attributable · cache_write unavailable · cache_read not attributable · output not attributable · reasoning unavailable** |' \
     "$p/.nightshift/receipts/README.md"
 }
 
@@ -364,7 +364,7 @@ tick_to() {
     grep -qF '<!-- tokens - - - - - -->' "$r"
   done
   # Counted once in the index, not once per item.
-  grep -qF '| **Totals** |  | **input 15.9M · cache_write unavailable · cache_read 15.0M · output 60.2k · reasoning unavailable** |' \
+  grep -qF '| **Totals** |  |  | **input 15.9M · cache_write unavailable · cache_read 15.0M · output 60.2k · reasoning unavailable** |' \
     "$p/.nightshift/receipts/README.md"
 }
 
@@ -382,8 +382,8 @@ tick_to() {
   grep -qF '<!-- tokens - - - - - -->' "$r"
   run grep -qE '\| (input|output) \| 0 \|' "$r"
   [ "$status" -ne 0 ]
-  grep -qF '| P02 | ticked | **unavailable** |' "$p/.nightshift/receipts/README.md"
-  grep -qF '| P01 | ticked | **input 300 · cache_write unavailable · cache_read unavailable · output 3 · reasoning unavailable** |' \
+  grep -qF '| P02 | ticked | main worker | **unavailable** |' "$p/.nightshift/receipts/README.md"
+  grep -qF '| P01 | ticked | main worker | **input 300 · cache_write unavailable · cache_read unavailable · output 3 · reasoning unavailable** |' \
     "$p/.nightshift/receipts/README.md"
 }
 
@@ -479,7 +479,7 @@ ticked_under() {
   ! grep -qF '| Tokens |' "$rec" || false
   ! grep -qF '| Time |' "$rec" || false
   grep -qF '| off | off | off | ticked |' "$rec"
-  grep -qxF '| **Totals** |  | **off** | **off** |  |' "$p/.nightshift/receipts/README.md"
+  grep -qxF '| **Totals** |  |  | **off** | **off** |  |' "$p/.nightshift/receipts/README.md"
 }
 
 # The cadence is the runtime's arithmetic against the same marks and the same counter. None of it
@@ -1171,4 +1171,57 @@ pulse_marks() {
   run lib ns_receipt_usage_section '- 1000 1600 540 5 1 ticked cw=- cr=- rea=- paused=60 host=claude/claude-opus-5'
   [ "$status" -eq 0 ]
   [[ "$output" == *$'| working | 9m 0s |\n| paused | 1m 0s |\n| wall | 10m 0s |'* ]] || false
+}
+
+ps_ready() {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+}
+
+# timeline_item <project> <run> <label> <id> <start> <end> <input> <output> <extras> — one worked
+# session of an item of run a, written by <run>.
+timeline_item() {
+  local f
+  f="$(NIGHTSHIFT_RUN=a lib ns_receipt_path "$1" "$3" "$4")"
+  NIGHTSHIFT_RUN="$2" lib ns_receipt_add_session "$f" "$3" s1 "$5" "$6" "$(($6 - $5))" "$7" "$8" ticked "$9"
+}
+
+@test "the receipts index opens with a timeline of the items, who worked them and what side by side saved" {
+  p="$(two_runs index-timeline)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. Add auth to the login page.** <!-- id: aa11 -->\n- [x] **2. Add comments.** <!-- id: bb22 -->\n- [x] **3. Add search.** <!-- id: cc33 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a '1. Add auth to the login page.' aa11 1795880000 1795882100 100 50 'cw=200 cr=19100 host=claude/claude-opus-5-5'
+  timeline_item "$p" a '2. Add comments.' bb22 1795882100 1795885100 300 40 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a-helper-cc33 '3. Add search.' cc33 1795882100 1795884200 400 30 'host=codex/gpt-5.5'
+  NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  grep -qxF '```mermaid' "$idx"
+  grep -qxF '  Add auth to the login · Opus 5.5 · 19.4k in · 50 out :t1, 1795880000, 1795882100' "$idx" || { cat "$idx"; return 1; }
+  grep -qxF '  Add comments · Opus 5.5 · 300 in · 40 out :t2, 1795882100, 1795885100' "$idx"
+  grep -qxF '  Add search · gpt-5.5 · 400 in · 30 out :t3, 1795882100, 1795884200' "$idx"
+  grep -qxF 'Took 1h 25m. One after another it would have taken 2h 0m.' "$idx"
+  grep -qxF 'Side by side: Add comments and Add search.' "$idx"
+  grep -qxF 'In includes cached context re-read on every turn.' "$idx"
+  grep -qF '| 1. Add auth to the login page. | ticked | main worker | **' "$idx"
+  grep -qF '| 3. Add search. | ticked | helper · codex | **' "$idx"
+  # The chart comes before the table.
+  [ "$(grep -n '^```mermaid$' "$idx" | cut -d: -f1)" -lt "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" ]
+  ps_ready
+  mv "$idx" "$p/bash-index.md"
+  NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-index.md" "$idx"
+}
+
+@test "with nothing side by side, the index says the items took as long as one after another" {
+  p="$(two_runs index-serial)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. First.** <!-- id: aa11 -->\n- [x] **2. Second.** <!-- id: bb22 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a '1. First.' aa11 1795880000 1795880600 10 5 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a '2. Second.' bb22 1795880600 1795881800 10 5 'host=claude/claude-opus-5-5'
+  NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  grep -qxF 'Took 30m 0s. One after another it would have taken 30m 0s.' "$idx" || { cat "$idx"; return 1; }
+  ! grep -q '^Side by side' "$idx" || false
 }

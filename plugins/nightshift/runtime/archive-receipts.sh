@@ -104,6 +104,12 @@ ns_run_choose "$NS" "$RUN_NAME" || {
   printf 'archive-receipts: %s\n' "$NS_RUN_ERR" >&2
   exit 2
 }
+# A helper keeps no records of its own: its item's receipt, snags and log lines are its parent's,
+# and are filed with the parent.
+if HELPER_PARENT="$(ns_layout_helper_field "$NS" "${NIGHTSHIFT_RUN-}" parent)"; then
+  printf 'archive-receipts: nothing to file for %s: it is a helper of %s, whose records hold its work and are filed with that shift\n' "$NIGHTSHIFT_RUN" "$HELPER_PARENT"
+  exit 0
+fi
 declare ARMED_FILE ENDED_FILE USAGE_DIR USAGE_PREFIX POLICY_FILE RECEIPTS_REL USAGE_REL POLICY_REL JOURNAL_REL PUNCH_REL
 urel=""
 krel=""

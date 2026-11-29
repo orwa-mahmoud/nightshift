@@ -16,13 +16,15 @@
 NS_LAYOUT_VERSION=3
 
 _ns_layout_load() { # <table>
-  local key since path kind v
+  local key since path kind reach v
   NS_LAYOUT_ROWS=''
-  while IFS=$'\t' read -r key since path kind; do
+  NS_LAYOUT_PARENT_KEYS=' '
+  while IFS=$'\t' read -r key since path kind reach; do
     case "$key" in '' | '#'*) continue ;; esac
     NS_LAYOUT_ROWS="$NS_LAYOUT_ROWS$key	$since	$path	$kind
 "
     case "$kind" in field | retired | stray) continue ;; esac
+    [ "$reach" != parent ] || NS_LAYOUT_PARENT_KEYS="$NS_LAYOUT_PARENT_KEYS$key "
     v="$since"
     while [ "$v" -le "$NS_LAYOUT_VERSION" ]; do
       printf -v "_NS_L${v}_${key//-/_}" '%s' "$path"
@@ -188,10 +190,35 @@ RUNS
   export NIGHTSHIFT_RUN
 }
 
+# ns_layout_helper_field <state-dir> <run> <field> — one `field=value` line of <run>'s helper record:
+# `parent`, the run that started it, and `item`, the punch-list item it works. Status 1 when the run
+# is no helper or the record has no such line.
+ns_layout_helper_field() {
+  local _nslh_f _nslh_line
+  ns_layout_rel_at _nslh_f "$NS_LAYOUT_VERSION" helper || return 1
+  _nslh_f="$1/runs/$2/${_nslh_f#runs/\*/}"
+  [ -f "$_nslh_f" ] && [ ! -L "$_nslh_f" ] || return 1
+  while IFS= read -r _nslh_line || [ -n "$_nslh_line" ]; do
+    _nslh_line="${_nslh_line%$'\r'}"
+    case "$_nslh_line" in "$3="?*) printf '%s' "${_nslh_line#*=}"; return 0 ;; esac
+  done <"$_nslh_f"
+  return 1
+}
+
+# ns_layout_helper_parent_set <var> <state-dir> <run> — the run a helper reads its parent's keys
+# from: the parent its helper record names, when that is a run folder name; otherwise <run> itself.
+# <var> must not begin with _nslp.
+ns_layout_helper_parent_set() {
+  local _nslp_parent
+  _nslp_parent="$(ns_layout_helper_field "$2" "$3" parent)" && ns_run_name_ok "$_nslp_parent" ||
+    _nslp_parent="$3"
+  printf -v "$1" '%s' "$_nslp_parent"
+}
+
 # ns_layout_rel_set <var> <state-dir> <key> [instance] — the path of <key> relative to the state
 # directory, in that directory's layout. A per-run key (`runs/*/…`) takes its run from
-# ns_layout_run_set, or `.unnamed` when no single run is named; <instance> fills the remaining `*`
-# of a family such as usage-*. Status 1 for a key this layout does not have. <var> must not begin
+# ns_layout_run_set, or `.unnamed` when no single run is named, and a key the table marks `parent`
+# resolves in a helper run's parent; <instance> fills the remaining `*` of a family such as usage-*. Status 1 for a key this layout does not have. <var> must not begin
 # with _nsl or __nsl.
 ns_layout_rel_set() {
   local __nsl_v __nsl_name __nsl_rel __nsl_run
@@ -202,6 +229,7 @@ ns_layout_rel_set() {
   case "$__nsl_rel" in
     'runs/*/'*)
       ns_layout_run_set __nsl_run "$2" || __nsl_run=.unnamed
+      case "$NS_LAYOUT_PARENT_KEYS" in *" $3 "*) ns_layout_helper_parent_set __nsl_run "$2" "$__nsl_run" ;; esac
       __nsl_rel="runs/$__nsl_run/${__nsl_rel#runs/\*/}"
       ;;
   esac

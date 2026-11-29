@@ -393,6 +393,18 @@ ns_gate_usage_switch() {
   ns_usage_set_active "$ns" "$active"
 }
 
+# ns_gate_usage_handback <nightshift-dir> <project-dir> — a helper clocking out closes the session of
+# the item it worked, which its coordinator merges and ticks.
+ns_gate_usage_handback() {
+  local ns="$1" project="$2" owner
+  ns_gate_usage_accounting "$ns" "$project" || return 0
+  owner="$(ns_usage_active "$ns")"
+  [ -n "$owner" ] || return 0
+  ns_usage_mark "$ns" "$owner" switch || return 1
+  ns_gate_session_row "$ns" "$project" "$owner" switched-away
+  ns_usage_set_active "$ns"
+}
+
 # ns_gate_usage_flush <nightshift-dir> <project-dir> [epoch] — a shift ending with an item open closes that
 # item's session as paused. The next shift continues the same receipt.
 ns_gate_usage_flush() {
@@ -454,6 +466,11 @@ ns_gate_usage_sync() {
   if [ "$marked" -eq 0 ]; then
     shift 4
     ns_usage_mark_arm "$ns" "$@"
+  fi
+  # A helper never ticks: the boxes it sees ticked are its coordinator's, and are billed there. Its
+  # own item's session closes when the helper clocks out.
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && ns_layout_helper_field "$ns" "$NIGHTSHIFT_RUN" parent >/dev/null; then
+    return 0
   fi
   labels="$(ns_gate_uncharged_labels "$ns" "$list" observe)" || return 1
   [ -n "$labels" ] || return 0
@@ -749,13 +766,40 @@ ns_shift_end_watchman() {
     ns_shift_log "$ns" "clock-out left the watchman to its next wake: its process could not be verified"
 }
 
+# ns_helper_end <ns> <parent> <summary> — clock out a helper run. Its contract, deadline and policy
+# belong to the parent, which ends them; the helper only closes its own run: the ended marker, the
+# armed marker and its lease, with a line in the shift log, which is its parent's.
+ns_helper_end() {
+  local ns="$1" parent="$2" summary="$3" helper="${NIGHTSHIFT_RUN-}" ended armed
+  ns_layout_set ended "$ns" ended
+  ns_layout_set armed "$ns" armed
+  if [ -L "$ended" ]; then rm -f "$ended"; fi
+  if ! : >"$ended" 2>/dev/null; then
+    ns_shift_log "$ns" "clock-out refused: cannot write $(ns_layout_name "$ns" ended)"
+    return 1
+  fi
+  ns_gate_usage_handback "$ns" "${ns%/.nightshift}" ||
+    ns_shift_log "$ns" "helper $helper could not close its item's session"
+  rm -f "$armed"
+  ns_lease_release_retry "$ns" \
+    || ns_shift_log "$ns" "process lease release deferred: lease mutex remained busy"
+  NIGHTSHIFT_RUN="$parent" ns_shift_log "$ns" "helper $helper clocked out: $summary"
+  [ -f "$ended" ] && [ ! -L "$ended" ] && [ ! -e "$armed" ]
+}
+
 # ns_shift_end <project-dir> <summary>
 ns_shift_end() {
   local project="$1" summary="${2:-}"
-  local ns ended armed shift_id pending
+  local ns ended armed shift_id pending parent
   [ -n "$project" ] && [ -d "$project" ] || return 1
   ns="${project%/}/.nightshift"
   [ -d "$ns" ] || return 1
+  if [ -n "${NIGHTSHIFT_RUN-}" ] && parent="$(ns_layout_helper_field "$ns" "$NIGHTSHIFT_RUN" parent)"; then
+    ns_helper_end "$ns" "$parent" "$summary"
+    return
+  fi
+  # Whatever ends the shift — its stop-work order, quitting time, the last tick — ends its helpers.
+  ns_stop_run_helpers "$ns" "${NIGHTSHIFT_RUN-}" "stopped with its shift" >/dev/null || :
   NS_SHIFT_END_PROJECT="$project"
   NS_SHIFT_END_NS="$ns"
   ns_layout_set ended "$ns" ended
@@ -794,6 +838,15 @@ deadline_passed() { ns_gate_deadline_passed; }
 
 # The terminal sequence lives once, in gate-core.sh. The watchman calls the same function.
 end_shift() { ns_shift_end "$PROJECT_DIR" "$1"; }
+
+# ns_gate_helper_done — a helper run is never held: its coordinator merges its branch, runs the gates
+# on the combined work and ticks the item. The helper's first stop ends its run; status 1 for any
+# other run.
+ns_gate_helper_done() {
+  [ -n "${NIGHTSHIFT_RUN-}" ] && ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" parent >/dev/null || return 1
+  end_shift "helper stopped" || :
+  return 0
+}
 
 honor_stop() {
   local reason

@@ -18,33 +18,42 @@ while IFS='=' read -r _v _; do
   case "$_v" in NIGHTSHIFT_*) unset "$_v" ;; esac
 done < <(env)
 
-new_project() {
-  local p="$BATS_TEST_TMPDIR/${1:-proj}"
-  mkdir -p "$p/.nightshift"
-  cp "$RULES_TEMPLATE" "$p/.nightshift/rules.json" # as setup does — the one copy of every knob
-  : >"$p/.nightshift/.shift-armed"                 # as /nightshift:start does — a shift is running
-  git -C "$p" init -q
-  git -C "$p" config user.email dev@example.com
-  git -C "$p" config user.name tester
-  git -C "$p" commit -q --allow-empty -m init
+# Suites that use many identical projects can seed one of each needed kind in setup_file.
+seed_project_fixture() {
+  local BATS_TEST_TMPDIR="$BATS_FILE_TMPDIR"
+  _new_project "$1" ".project-$1" >/dev/null
+}
+
+_new_project() {
+  local kind="$1" p="$BATS_TEST_TMPDIR/${2:-proj}"
+  local fixture="${BATS_FILE_TMPDIR:-}/.project-$kind"
+  if [ -n "${BATS_FILE_TMPDIR:-}" ] && [ -d "$fixture" ] && [ ! -e "$p" ]; then
+    cp -R "$fixture" "$p" || return
+  else
+    mkdir -p "$p/.nightshift" || return
+    cp "$RULES_TEMPLATE" "$p/.nightshift/rules.json" || return
+    : >"$p/.nightshift/.shift-armed" || return
+    git -C "$p" init -q || return
+    git -C "$p" config user.email dev@example.com || return
+    git -C "$p" config user.name tester || return
+    git -C "$p" commit -q --allow-empty -m init || return
+    if [ "$kind" = guarded ]; then guard_elevation "$p" || return; fi
+  fi
   printf '%s' "$p"
 }
+
+new_project() { _new_project standard "$@"; }
 
 # guard_elevation <workspace> — every elevation category set to deny, the owner who guards them.
 # The shipped template allows them, so a test of the guard itself starts from here.
 guard_elevation() {
   local f="$1/.nightshift/rules.json"
-  jq '.elevation |= with_entries(.value.policy = "deny")' "$f" >"$f.new"
+  jq '.elevation |= with_entries(.value.policy = "deny")' "$f" >"$f.new" || return
   mv "$f.new" "$f"
 }
 
 # new_guarded_project [name] — new_project with every elevation category denied. Echoes the path.
-new_guarded_project() {
-  local p
-  p="$(new_project "$@")"
-  guard_elevation "$p"
-  printf '%s' "$p"
-}
+new_guarded_project() { _new_project guarded "$@"; }
 
 # Create the recommended layout: a plain workspace folder that is NOT a repo, holding the code
 # repo one level down and .nightshift beside it. Echoes the workspace path.
@@ -138,6 +147,26 @@ two_runs() {
       _ "$_TEST_ROOT/../plugins/nightshift/lib/lib.sh" "$p/.nightshift" "sid-$r"
   done
   printf '%s' "$p"
+}
+
+# helper_run <project> <parent> <item> <pid> — a helper run of <parent> working <item>: its record,
+# its armed marker, a lease naming <pid> as its worker, and a worktree record pointing at a folder
+# that holds the helper's uncommitted work.wip. Echoes the helper's name.
+helper_run() {
+  local h="$2-helper-$3" d
+  d="$1/.nightshift/runs/$h"
+  mkdir -p "$d/run" "$1/helper-worktree"
+  printf 'parent=%s\nitem=%s\n' "$2" "$3" >"$d/run/helper"
+  : >"$d/run/.shift-armed"
+  printf '\nclaude\n1\nnonce1\n%s\n\n' "$4" >"$d/run/.shift-lease"
+  printf 'half done\n' >"$1/helper-worktree/work.wip"
+  printf 'path=%s\nbranch=shift/x-helper-%s\n' "$1/helper-worktree" "$3" >"$d/run/shift-worktree"
+  printf '%s' "$h"
+}
+
+# worker_lease <project> <run> <pid> — a lease naming <pid> as the run's worker.
+worker_lease() {
+  printf '\nclaude\n1\nnonce1\n%s\n\n' "$3" >"$1/.nightshift/runs/$2/run/.shift-lease"
 }
 
 # runs_site [name] — a version-3 workspace with no run yet, its code repo beside it holding a commit

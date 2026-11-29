@@ -250,26 +250,15 @@ ns_rules_check() {
   return 1
 }
 
-# _ns_rules_row <p1> <p2> <p3> — type<TAB>json-value of that path, or status 1.
+# _ns_rules_row <p1> <p2> <p3> — type<TAB>json-value of that path, or status 1. One match over the
+# held rows finds the first row of that path: a row-by-row walk copies the rest of the rows at each
+# step, which bash 3.2 makes quadratic, and every hook reads many rules.
 _ns_rules_row() {
-  local rest="$NS_RULES_ROWS" line p1 p2 p3
-  while [ -n "$rest" ]; do
-    line="${rest%%"$_NS_RULES_NL"*}"
-    case "$rest" in *"$_NS_RULES_NL"*) rest="${rest#*"$_NS_RULES_NL"}" ;; *) rest="" ;; esac
-    [ -n "$line" ] || continue
-    p1="${line%%"$_NS_RULES_TAB"*}"
-    line="${line#*"$_NS_RULES_TAB"}"
-    p2="${line%%"$_NS_RULES_TAB"*}"
-    line="${line#*"$_NS_RULES_TAB"}"
-    p3="${line%%"$_NS_RULES_TAB"*}"
-    line="${line#*"$_NS_RULES_TAB"}"
-    if [ "$p1" != "$1" ] || [ "$p2" != "$2" ] || [ "$p3" != "$3" ]; then
-      continue
-    fi
-    printf '%s' "$line"
-    return 0
-  done
-  return 1
+  local key="$_NS_RULES_NL$1$_NS_RULES_TAB$2$_NS_RULES_TAB$3$_NS_RULES_TAB" rest
+  rest="$_NS_RULES_NL$NS_RULES_ROWS"
+  case "$rest" in *"$key"*) ;; *) return 1 ;; esac
+  rest="${rest#*"$key"}"
+  printf '%s' "${rest%%"$_NS_RULES_NL"*}"
 }
 
 # ns_json_text <compact-json> — a JSON string unquoted; any other scalar as-is.

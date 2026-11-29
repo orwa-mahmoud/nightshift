@@ -46,6 +46,7 @@ function Test-NSWindows {
 $script:NSLayoutVersion = $script:NSStateVersion
 $script:NSLayoutRows = New-Object 'System.Collections.Generic.List[object]'
 $script:NSLayoutPaths = @{}
+$script:NSLayoutParentKeys = @{}
 
 # Get-NSCurrentStateVersion - the state-version this plugin writes.
 function Get-NSCurrentStateVersion {
@@ -60,7 +61,7 @@ function Import-NSLayoutTable {
     foreach ($line in [IO.File]::ReadAllLines($Path)) {
         if ($line.Length -eq 0 -or $line.StartsWith('#')) { continue }
         $fields = $line.Split("`t")
-        if ($fields.Count -ne 4) { throw "state-layout.tsv: malformed row: $line" }
+        if ($fields.Count -ne 4 -and $fields.Count -ne 5) { throw "state-layout.tsv: malformed row: $line" }
         $row = [pscustomobject]@{
             Key = $fields[0]
             Since = [int]$fields[1]
@@ -69,6 +70,7 @@ function Import-NSLayoutTable {
         }
         $script:NSLayoutRows.Add($row)
         if ($row.Kind -ceq 'field' -or $row.Kind -ceq 'retired' -or $row.Kind -ceq 'stray') { continue }
+        if ($fields.Count -eq 5 -and $fields[4] -ceq 'parent') { $script:NSLayoutParentKeys[$row.Key] = $true }
         for ($v = $row.Since; $v -le $script:NSLayoutVersion; $v++) {
             $script:NSLayoutPaths[$v][$row.Key] = $row.Path
         }
@@ -255,10 +257,30 @@ function Get-NSPayloadSessionId {
     return ''
 }
 
+# Get-NSLayoutHelperField <state-dir> <run> <field> - one field=value line of <run>'s helper record:
+# parent, the run that started it, and item, the punch-list item it works. Empty when the run is no
+# helper or the record has no such line. Mirrors ns_layout_helper_field.
+function Get-NSLayoutHelperField {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Run,
+        [Parameter(Mandatory = $true)][string]$Field
+    )
+    $rel = (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'helper').Substring(7)
+    $file = [IO.Path]::Combine($NightshiftDir, 'runs', $Run, $rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    if (-not [IO.File]::Exists($file) -or ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)) { return '' }
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        $line = $line.TrimEnd("`r")
+        if ($line.StartsWith("$Field=") -and $line.Length -gt $Field.Length + 1) { return $line.Substring($Field.Length + 1) }
+    }
+    return ''
+}
+
 # Get-NSLayoutRelativePath <state-dir> <key> [instance] - the path of <key> relative to the state
 # directory, with / separators, in that directory's layout. A per-run key (runs/*/...) takes its run
-# from Get-NSLayoutRun, or .unnamed when no single run is named; <instance> fills the remaining * of
-# a family such as usage-*. Empty for a key this layout does not have.
+# from Get-NSLayoutRun, or .unnamed when no single run is named, and a key the table marks parent
+# resolves in a helper run's parent; <instance> fills the remaining * of a family such as usage-*.
+# Empty for a key this layout does not have.
 function Get-NSLayoutRelativePath {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -271,6 +293,10 @@ function Get-NSLayoutRelativePath {
     if ($rel.StartsWith('runs/*/')) {
         $run = Get-NSLayoutRun $NightshiftDir
         if ($run.Length -eq 0) { $run = '.unnamed' }
+        if ($script:NSLayoutParentKeys.ContainsKey($Key)) {
+            $parent = Get-NSLayoutHelperField $NightshiftDir $run 'parent'
+            if (Test-NSRunName $parent) { $run = $parent }
+        }
         $rel = 'runs/' + $run + '/' + $rel.Substring(7)
     }
     $star = $rel.IndexOf('*')
@@ -753,6 +779,34 @@ function Get-NSGitDiffText {
 
 # Get-NSShiftWorktreeField <workspace> <key> - one key=value line of the shift worktree record (path,
 # branch, base, checkout, shift), or ''. Mirrors ns_shift_worktree_field.
+# Test-NSClaudeTrustsRepo <dir> - 'Trusted' when Claude Code has trusted the repository <dir> belongs
+# to, 'Untrusted' when it has not, 'Unknown' when that cannot be read. Claude Code keys trust by the
+# repository's main checkout and ignores the permission grants in the project settings of a
+# repository it has not trusted. Mirrors ns_claude_trusts_repo.
+function Test-NSClaudeTrustsRepo {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    $base = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { $HOME } else { $env:CLAUDE_CONFIG_DIR }
+    $config = Join-Path $base '.claude.json'
+    if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { return 'Unknown' }
+    $repo = Get-NSClaudeRepoRoot $Directory
+    if ($repo.Length -eq 0) { return 'Unknown' }
+    try { $projects = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).projects } catch { return 'Unknown' }
+    if ($null -eq $projects) { return 'Untrusted' }
+    $entry = $projects.PSObject.Properties[$repo]
+    if ($null -ne $entry -and $null -ne $entry.Value.PSObject.Properties['hasTrustDialogAccepted'] -and $entry.Value.hasTrustDialogAccepted -eq $true) { return 'Trusted' }
+    return 'Untrusted'
+}
+
+# Get-NSClaudeRepoRoot <dir> - the main checkout of the repository <dir> belongs to, '' outside one.
+function Get-NSClaudeRepoRoot {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    $found = Invoke-NSGitCommand $Directory @('rev-parse', '--path-format=absolute', '--git-common-dir')
+    if ($found.ExitCode -ne 0) { return '' }
+    $common = ([string]$found.Text).Trim()
+    if ($common.EndsWith('/.git')) { return $common.Substring(0, $common.Length - 5) }
+    return $common
+}
+
 function Get-NSShiftWorktreeField {
     param([Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$Key)
     $path = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'shift-worktree'
@@ -3041,6 +3095,7 @@ function Stop-NSShift {
     $watch = Stop-NSWatchman $ns
     $null = Write-NSReason $ns 'owner-stop'
     Write-NSControlLog $ns 'stopped by owner'
+    $helpers = @(Stop-NSRunHelpers $ns ([string]$env:NIGHTSHIFT_RUN) 'stopped with its shift')
     $open = 0
     if (Test-Path -LiteralPath $punch -PathType Leaf) {
         $open = (Get-NSBoxCounts $punch).Open
@@ -3051,6 +3106,7 @@ function Stop-NSShift {
     if ($ctx.HostRoot -ne $ctx.Workspace) { Write-Output "host $($ctx.HostRoot)" }
     Write-Output "watchman $watch"
     Write-Output "open-items $open"
+    foreach ($line in $helpers) { Write-Output $line }
     Write-Output 'deadline preserved'
 }
 
@@ -3065,12 +3121,14 @@ function Reset-NSShift {
     Stop-NSShift -Project $Project -Reason 'reset by owner'
     $ctx = Resolve-NSControlWorkspace $Project
     Clear-NSRuntimeMarkers $ctx.NightshiftDir
+    # A helper's deadline and policy are its parent's, and stay with the parent.
+    $helperRun = (Get-NSHelperParent $ctx.NightshiftDir).Length -gt 0
     Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'stop')
-    Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'deadline')
+    if (-not $helperRun) { Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'deadline') }
     Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'watch-reason')
     # shift-defaults.json (remembered convenience) and rules.json (permanent boundaries) survive
     # a reset exactly like the punch list and parking lot do; only tonight's snapshot goes.
-    Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'shift-policy')
+    if (-not $helperRun) { Remove-NSPath (Get-NSLayoutPath $ctx.NightshiftDir 'shift-policy') }
     Write-NSControlLog $ctx.NightshiftDir 'reset by owner - runtime markers, deadline, and shift policy cleared'
     Write-Output "reset $($ctx.NightshiftDir)"
     Write-Output 'deadline removed'

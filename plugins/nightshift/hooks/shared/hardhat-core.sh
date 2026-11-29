@@ -251,20 +251,56 @@ ns_hardhat_runs_word_in() {
   printf '%s' "$1" | grep -qE '(^|[/[:space:];&|()])runs(/|[[:space:];&|()]|$)'
 }
 
-# ns_hardhat_control_matches <canonical> <key> — status 0 when <canonical> is that control file of
-# any guarded run: one run never deletes or forges another run's STOP, marker or lease either.
-ns_hardhat_control_matches() {
-  local run exp
+# The control files a shift guards, by layout key. A key some layout lacks resolves to nothing.
+NS_HH_CONTROL_KEYS='stop armed ended session worker work-target work-mode shift-policy shift-defaults deadline budget punch-list'
+
+# ns_hardhat_control_table_load — resolve, once per hook call, every guarded run's control files
+# (`<key> <canonical>` lines in _NS_HH_CTRL_FILES), its item-sessions folder (_NS_HH_CTRL_PREFIX) and
+# the folders that hold control files (_NS_HH_CTRL_DIRS). Each candidate word of a command is then a
+# lookup instead of a fresh resolution of every run's paths.
+_NS_HH_CTRL_LOADED=''
+ns_hardhat_control_table_load() {
+  local run key path canon rel
+  [ -z "$_NS_HH_CTRL_LOADED" ] || return 0
+  _NS_HH_CTRL_FILES="$NS_HARDHAT_NL"
+  _NS_HH_CTRL_PREFIX="$NS_HARDHAT_NL"
+  _NS_HH_CTRL_DIRS="$NS_HARDHAT_NL"
+  _NS_HH_CTRL_LOADED=1
+  [ -n "${NS:-}" ] || return 0
   while IFS= read -r run; do
+    for key in $NS_HH_CONTROL_KEYS item-sessions; do
+      if [ -n "$run" ]; then
+        NIGHTSHIFT_RUN="$run" ns_layout_set path "$NS" "$key" || continue
+      else
+        ns_layout_set path "$NS" "$key" || continue
+      fi
+      ns_hardhat_canon_set canon "$path" || continue
+      if [ "$key" = item-sessions ]; then
+        _NS_HH_CTRL_PREFIX="$_NS_HH_CTRL_PREFIX$canon$NS_HARDHAT_NL"
+      else
+        _NS_HH_CTRL_FILES="$_NS_HH_CTRL_FILES$key $canon$NS_HARDHAT_NL"
+      fi
+    done
     if [ -n "$run" ]; then
-      exp="$(NIGHTSHIFT_RUN="$run" ns_hardhat_control_expected "$2")" || continue
-    else
-      exp="$(ns_hardhat_control_expected "$2")" || continue
+      ns_hardhat_canon_set canon "$NS/runs/$run" && _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
+      ns_hardhat_canon_set canon "$NS/runs/$run/run" && _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
     fi
-    [ "$1" = "$exp" ] && return 0
   done <<RUNS
 $(ns_hardhat_control_runs)
 RUNS
+  if ns_hardhat_control_dir_rel rel && ns_hardhat_canon_set canon "$NS/$rel"; then
+    _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
+  fi
+  if ns_layout_per_run "$NS" punch-list && ns_hardhat_canon_set canon "$NS/runs"; then
+    _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
+  fi
+}
+
+# ns_hardhat_control_matches <canonical> <key> — status 0 when <canonical> is that control file of
+# any guarded run: one run never deletes or forges another run's STOP, marker or lease either.
+ns_hardhat_control_matches() {
+  ns_hardhat_control_table_load
+  case "$_NS_HH_CTRL_FILES" in *"$NS_HARDHAT_NL$2 $1$NS_HARDHAT_NL"*) return 0 ;; esac
   return 1
 }
 
@@ -311,19 +347,8 @@ ns_hardhat_control_dir_bare() {
 # True when <canonical> is the runtime directory itself or, in a workspace that keeps runs, the runs
 # folder, a run's folder or a run's own runtime directory: each holds control files.
 ns_hardhat_control_dir_hit() {
-  local rel exp run
-  if ns_hardhat_control_dir_rel rel; then
-    exp="$(ns_hardhat_canon_write_target "$NS/$rel")" && [ "$1" = "$exp" ] && return 0
-  fi
-  [ -n "${NS:-}" ] && ns_layout_per_run "$NS" punch-list || return 1
-  exp="$(ns_hardhat_canon_write_target "$NS/runs")" && [ "$1" = "$exp" ] && return 0
-  while IFS= read -r run; do
-    [ -n "$run" ] || continue
-    exp="$(ns_hardhat_canon_write_target "$NS/runs/$run")" && [ "$1" = "$exp" ] && return 0
-    exp="$(ns_hardhat_canon_write_target "$NS/runs/$run/run")" && [ "$1" = "$exp" ] && return 0
-  done <<RUNS
-$(ns_hardhat_control_runs)
-RUNS
+  ns_hardhat_control_table_load
+  case "$_NS_HH_CTRL_DIRS" in *"$NS_HARDHAT_NL$1$NS_HARDHAT_NL"*) return 0 ;; esac
   return 1
 }
 
@@ -370,47 +395,70 @@ ns_hardhat_lex_abs() {
   printf '%s' "$out"
 }
 
-# Canonical absolute path of a write target. The leaf need not exist; directory
-# symlinks are followed. Relative paths resolve against CWD, then PROJECT_DIR.
-ns_hardhat_canon_write_target() {
-  local p="$1" base dir leaf
-  [ -n "$p" ] || return 1
-  p="$(printf '%s' "$p" | sed "s#\\\\#/#g; s#[\"']##g")"
-  [ -n "$p" ] || return 1
-  case "$p" in
+# ns_hardhat_canon_set <var> <path> — set <var> to the canonical absolute path of a write target.
+# The leaf need not exist; directory symlinks are followed. Relative paths resolve against CWD, then
+# PROJECT_DIR. Status 1 when the path cannot be resolved. A directory already resolved in this shell
+# is looked up rather than resolved again: a command names many words, and each one is a candidate.
+# <var> must not begin with _nshc.
+_NS_HH_CD_CACHE=''
+ns_hardhat_canon_set() {
+  local _nshc_p="$1" _nshc_base _nshc_dir _nshc_leaf _nshc_hit
+  _nshc_p="${2//\\//}"
+  _nshc_p="${_nshc_p//\"/}"
+  _nshc_p="${_nshc_p//\'/}"
+  [ -n "$_nshc_p" ] || return 1
+  case "$_nshc_p" in
     /*) ;;
     *)
       if [ -n "${CWD:-}" ]; then
-        base="${CWD%/}"
+        _nshc_base="${CWD%/}"
       elif [ -n "${PROJECT_DIR:-}" ]; then
-        base="${PROJECT_DIR%/}"
+        _nshc_base="${PROJECT_DIR%/}"
       else
         return 1
       fi
-      case "$base" in
+      case "$_nshc_base" in
         /*) ;;
         *)
           [ -n "${PROJECT_DIR:-}" ] || return 1
-          base="${PROJECT_DIR%/}/$base"
+          _nshc_base="${PROJECT_DIR%/}/$_nshc_base"
           ;;
       esac
-      p="$base/$p"
+      _nshc_p="$_nshc_base/$_nshc_p"
       ;;
   esac
-  p="$(ns_hardhat_lex_abs "$p")" || return 1
-  if [ "$p" = / ]; then
-    printf '/'
+  _nshc_p="$(ns_hardhat_lex_abs "$_nshc_p")" || return 1
+  if [ "$_nshc_p" = / ]; then
+    printf -v "$1" '/'
     return 0
   fi
-  leaf="${p##*/}"
-  dir="${p%/*}"
-  [ -n "$dir" ] || dir=/
-  dir="$(cd -P "$dir" >/dev/null 2>&1 && pwd -P)" || return 1
-  if [ "$dir" = / ]; then
-    printf '/%s' "$leaf"
+  _nshc_leaf="${_nshc_p##*/}"
+  _nshc_dir="${_nshc_p%/*}"
+  [ -n "$_nshc_dir" ] || _nshc_dir=/
+  case "$_NS_HH_CD_CACHE" in
+    *"$NS_HARDHAT_NL$_nshc_dir	"*)
+      _nshc_hit="${_NS_HH_CD_CACHE#*"$NS_HARDHAT_NL$_nshc_dir	"}"
+      _nshc_dir="${_nshc_hit%%"$NS_HARDHAT_NL"*}"
+      ;;
+    *)
+      _nshc_hit="$(cd -P "$_nshc_dir" >/dev/null 2>&1 && pwd -P)" || return 1
+      _NS_HH_CD_CACHE="$_NS_HH_CD_CACHE$NS_HARDHAT_NL$_nshc_dir	$_nshc_hit$NS_HARDHAT_NL"
+      _nshc_dir="$_nshc_hit"
+      ;;
+  esac
+  if [ "$_nshc_dir" = / ]; then
+    printf -v "$1" '/%s' "$_nshc_leaf"
   else
-    printf '%s/%s' "$dir" "$leaf"
+    printf -v "$1" '%s/%s' "$_nshc_dir" "$_nshc_leaf"
   fi
+}
+
+# Canonical absolute path of a write target, printed. ns_hardhat_canon_set says how it resolves.
+ns_hardhat_canon_write_target() {
+  local out
+  [ -n "$1" ] || return 1
+  ns_hardhat_canon_set out "$1" || return 1
+  printf '%s' "$out"
 }
 
 # Absolute lexical path for walking components. Does not follow symlinks.
@@ -688,43 +736,19 @@ ns_hardhat_is_inert_parking_lot_write() {
   esac
 }
 
-ns_hardhat_control_expected() { # <key>
-  local path
-  [ -n "${NS:-}" ] || return 1
-  ns_layout_set path "$NS" "$1" || return 1
-  ns_hardhat_canon_write_target "$path"
-}
-
 ns_hardhat_control_rewrite_hit() {
-  local key run expected
-  while IFS= read -r run; do
-    if [ -n "$run" ]; then
-      expected="$(NIGHTSHIFT_RUN="$run" ns_layout_path "$NS" item-sessions)"
-    else
-      expected="$(ns_layout_path "$NS" item-sessions)"
-    fi
-    if expected="$(ns_hardhat_canon_write_target "$expected")"; then
-      case "$1" in "$expected" | "$expected"/*) return 0 ;; esac
-    fi
-  done <<RUNS
-$(ns_hardhat_control_runs)
-RUNS
-  while IFS= read -r key; do
-    [ -n "$key" ] || continue
+  local prefix key
+  ns_hardhat_control_table_load
+  while IFS= read -r prefix; do
+    [ -n "$prefix" ] || continue
+    case "$1" in "$prefix" | "$prefix"/*) return 0 ;; esac
+  done <<PREFIXES
+$_NS_HH_CTRL_PREFIX
+PREFIXES
+  for key in $NS_HH_CONTROL_KEYS; do
+    [ "$key" != punch-list ] || continue
     ns_hardhat_control_matches "$1" "$key" && return 0
-  done <<'EOF'
-stop
-armed
-ended
-session
-worker
-work-target
-work-mode
-shift-policy
-shift-defaults
-deadline
-budget
-EOF
+  done
   return 1
 }
 
@@ -737,16 +761,17 @@ ns_hardhat_control_candidates() {
 }
 
 ns_hardhat_control_candidate_hits() {
-  local cand="$1" full="$2" canon leaf rel
+  local cand="$1" full="$2" canon leaf rel key path
   leaf="${cand##*/}"
   leaf="${leaf#./}"
   if ns_hardhat_control_bare_name "$cand" && ns_hardhat_nightshift_dir_context "$full"; then
-    canon="$(ns_hardhat_control_expected "$(ns_hardhat_control_key "$leaf")")" || return 1
+    key="$(ns_hardhat_control_key "$leaf")" && [ -n "${NS:-}" ] && ns_layout_set path "$NS" "$key" &&
+      ns_hardhat_canon_set canon "$path" || return 1
   elif ns_hardhat_control_dir_bare "$cand" && ns_hardhat_nightshift_dir_context "$full"; then
     ns_hardhat_control_dir_rel rel || return 1
-    canon="$(ns_hardhat_canon_write_target "$NS/$rel")" || return 1
+    ns_hardhat_canon_set canon "$NS/$rel" || return 1
   else
-    canon="$(ns_hardhat_canon_write_target "$cand")" || return 1
+    ns_hardhat_canon_set canon "$cand" || return 1
   fi
   ns_hardhat_control_rewrite_hit "$canon" && return 0
   { ns_hardhat_control_list_hit "$canon" || ns_hardhat_control_dir_hit "$canon"; } \
@@ -758,6 +783,7 @@ ns_hardhat_control_targeted() {
   normalized="$(printf '%s' "$1" | sed "s#\\\\#/#g; s#[\"']##g")"
   ns_hardhat_control_prefilter "$normalized" || return 1
   [ -n "${NS:-}" ] || return 1
+  ns_hardhat_control_table_load
   if ! printf '%s' "$normalized" | grep -qE '[[:space:];&|<>()]'; then
     ns_hardhat_control_candidate_hits "$normalized" "$normalized"
     return
@@ -1159,6 +1185,7 @@ NS_ELEV_HEREDOC
 ns_hardhat_mask_data_line() {
   local line="$1" out="" tok data=0 redir=0 base
   ns_hardhat_split_tokens "$line" || { printf '%s' "$line"; return 0; }
+  [ "${#__ns_hh_tok[@]}" -gt 0 ] || { printf '%s' "$line"; return 0; }
   for tok in "${__ns_hh_tok[@]}"; do
     case "$tok" in
       '|' | '||' | ';' | '&&' | '&')

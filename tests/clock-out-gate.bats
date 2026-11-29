@@ -1,5 +1,7 @@
 load helpers
 
+setup_file() { seed_project_fixture standard; }
+
 # A valid tonight's snapshot, standing in for what composition or Start would have written.
 write_policy_with_deadline() { # <project> <deadlineEpoch-or-null>
   printf '{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-09-02T02:30:00Z","source":"composition","deadlineEpoch":%s,"verificationLevel":"final","toolingPolicy":"existing-tools"}\n' \
@@ -127,10 +129,19 @@ EOF
   p="$(new_project)"
   punch_done "$p"
   wm="$BATS_TEST_TMPDIR/watchman.sh"
-  printf '#!/bin/sh\nsleep 300\n' >"$wm"
+  ready="$BATS_TEST_TMPDIR/watchman-ready"
+  block="$BATS_TEST_TMPDIR/watchman-block"
+  mkfifo "$block"
+  cat >"$wm" <<'SH'
+#!/bin/sh
+exec 9<>"$1"
+: >"$2"
+IFS= read -r line <&9
+SH
   chmod +x "$wm"
-  "$wm" &
+  "$wm" "$block" "$ready" >/dev/null 2>&1 &
   wpid=$!
+  wait_writer "$ready" || { kill "$wpid" 2>/dev/null; return 1; }
   printf '%s\nscript:%s\n' "$wpid" "$wm" >"$p/.nightshift/.watchman"
   run gate "$p"
   is_release
@@ -246,6 +257,16 @@ EOF
   printf '%s' "$output" | grep -qF 'line 6: - Help text is stale'
   printf '%s' "$output" | grep -vqF 'Parser drops a comma'
   # Asked once: the next stop is released.
+  run gate "$p"
+  is_release
+}
+
+@test "a snag whose disposition starts the next wrapped line is not named as open" {
+  p="$(new_project snag-break-wrap)"
+  punch_open "$p"
+  snag="$(bash -c '. "$1"; ns_layout_path "$2" snag-log' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" "$p/.nightshift")"
+  printf '# Snag Log\n\n---\n\n- Parser drops a comma · found reading tests/parse.bats ·\n  fixed in abc123 · 2026-09-13\n' >"$snag"
+  : >"$p/.nightshift/STOP"
   run gate "$p"
   is_release
 }

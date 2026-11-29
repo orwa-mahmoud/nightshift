@@ -16,9 +16,15 @@
 # to one run, and its first `*` is that run's folder name, filled by the resolver; a second `*`
 # names one instance inside the run, as in usage-<shiftId>/. Everything else is shared by every run.
 #
-# key	since	path	kind
+# An optional fifth column, `parent`, marks a per-run key a helper run reads from its parent run: a
+# run whose `helper` record names a parent resolves that key inside the parent's folder, so the
+# helper works under the parent's contract, deadline and policy and keeps no copy of them, and
+# writes its item's receipt, evidence, snags, parked decisions and shift-log lines into the
+# parent's records, where the item belongs. The helper's own folder keeps its runtime files.
+#
+# key	since	path	kind	reach
 punch-list	0	punch-list.md	file
-punch-list	3	runs/*/punch-list.md	file
+punch-list	3	runs/*/punch-list.md	file	parent
 rules	0	rules.json	file
 state-version	0	state-version	file
 stop	0	STOP	file
@@ -29,16 +35,16 @@ receipts-repo	0	.git	dir
 receipt-template	0	receipt-item.md	stray
 shift-defaults	0	shift-defaults.json	file
 receipts	0	receipts	dir
-receipts	3	runs/*/receipts	dir
+receipts	3	runs/*/receipts	dir	parent
 receipts-index	0	receipts/README.md	file
-receipts-index	3	runs/*/receipts/README.md	file
+receipts-index	3	runs/*/receipts/README.md	file	parent
 shift-map	0	receipts/shift-map.md	file
-shift-map	3	runs/*/receipts/shift-map.md	file
+shift-map	3	runs/*/receipts/shift-map.md	file	parent
 architecture	0	receipts/architecture.md	file
-architecture	3	runs/*/receipts/architecture.md	file
+architecture	3	runs/*/receipts/architecture.md	file	parent
 previous-report	0	shift-report.md	file
 previous-report	1	receipts/previous-report.md	file
-previous-report	3	runs/*/receipts/previous-report.md	file
+previous-report	3	runs/*/receipts/previous-report.md	file	parent
 archive	0	archive	dir
 runs	3	runs	dir
 support	0	support	dir
@@ -46,10 +52,10 @@ inbox	2	inbox	group
 inbox	3	runs/*/inbox	group
 parking-lot	0	parking-lot.md	file
 parking-lot	2	inbox/parking-lot.md	file
-parking-lot	3	runs/*/inbox/parking-lot.md	file
+parking-lot	3	runs/*/inbox/parking-lot.md	file	parent
 snag-log	0	snag-log.md	file
 snag-log	2	inbox/snag-log.md	file
-snag-log	3	runs/*/inbox/snag-log.md	file
+snag-log	3	runs/*/inbox/snag-log.md	file	parent
 messages	2	inbox/messages.md	file
 messages	3	runs/*/inbox/messages.md	file
 staging	2	staging	group
@@ -65,12 +71,12 @@ product-research	2	product/product-research.md	file
 run	2	run	group
 shift-log	0	shift-log.md	file
 shift-log	2	run/shift-log.md	file
-shift-log	3	runs/*/run/shift-log.md	file
+shift-log	3	runs/*/run/shift-log.md	file	parent
 scheduled-log	0	scheduled.log	file
 scheduled-log	2	run/scheduled.log	file
 shift-policy	0	shift-policy.json	file
 shift-policy	2	run/shift-policy.json	file
-shift-policy	3	runs/*/run/shift-policy.json	file
+shift-policy	3	runs/*/run/shift-policy.json	file	parent
 shift-defaults-backup	0	shift-defaults.json.bak	file
 shift-defaults-backup	2	run/shift-defaults.json.bak	file
 work-target	0	work-target	file
@@ -86,7 +92,7 @@ capabilities	0	capabilities.json	file
 capabilities	2	run/capabilities.json	file
 deadline	0	deadline	file
 deadline	2	run/deadline	file
-deadline	3	runs/*/run/deadline	file
+deadline	3	runs/*/run/deadline	file	parent
 file-map	0	file-map	file
 file-map	2	run/file-map	file
 file-map	3	runs/*/run/file-map	file
@@ -101,7 +107,7 @@ usage-shift	2	run/usage-*	dir
 usage-shift	3	runs/*/run/usage-*	dir
 evidence	0	evidence	dir
 evidence	2	run/evidence	dir
-evidence	3	runs/*/run/evidence	dir
+evidence	3	runs/*/run/evidence	dir	parent
 evidence-kinds	2	evidence/kinds	dir
 gates-stacks	2	gates/stacks	dir
 edge-case-packs	2	edge-cases/packs	dir
@@ -176,6 +182,11 @@ plan-records	3	staging/records	dir
 settings	3	settings	dir
 member-settings	3	runs/*/run/member-settings	file
 run-branch	3	runs/*/run/branch	file
+helper	3	runs/*/run/helper	file
+worker-output	2	run/worker-output.log	file
+worker-output	3	runs/*/run/worker-output.log	file
+worker-result	2	run/worker-result	file
+worker-result	3	runs/*/run/worker-result	file
 pulse	0	.shift-pulse	file
 pulse	2	run/.shift-pulse	file
 pulse	3	runs/*/run/.shift-pulse	file

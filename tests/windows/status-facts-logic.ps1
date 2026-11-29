@@ -156,6 +156,23 @@ finally {
 
 # With two runs, the report lists every run with its state, open item and deadline; named, the run's
 # own facts follow.
+# New-HelperRun <state-dir> <parent> <item> <pid> - a helper run of <parent> working <item>: its record,
+# its armed marker, a lease naming <pid> as its worker, and a worktree record pointing at a folder
+# holding the helper's uncommitted work.wip. Returns the helper's name.
+function New-HelperRun {
+    param([string]$NightshiftDir, [string]$Parent, [string]$Item, [string]$WorkerId)
+    $helper = "$Parent-helper-$Item"
+    $dir = Join-Path $NightshiftDir "runs/$helper/run"
+    $tree = Join-Path (Split-Path -Parent $NightshiftDir) 'helper-worktree'
+    $null = New-Item -ItemType Directory -Path $dir, $tree -Force
+    [IO.File]::WriteAllText((Join-Path $dir 'helper'), "parent=$Parent`nitem=$Item`n")
+    [IO.File]::WriteAllText((Join-Path $dir '.shift-armed'), '')
+    [IO.File]::WriteAllText((Join-Path $dir '.shift-lease'), "`nclaude`n1`nnonce1`n$WorkerId`n`n")
+    [IO.File]::WriteAllText((Join-Path $tree 'work.wip'), "half done`n")
+    [IO.File]::WriteAllText((Join-Path $dir 'shift-worktree'), "path=$tree`nbranch=shift/x-helper-$Item`n")
+    return $helper
+}
+
 $twoRuns = Join-Path ([IO.Path]::GetTempPath()) ("ns-status-runs-" + [guid]::NewGuid().ToString('N'))
 $savedRun = $env:NIGHTSHIFT_RUN
 $env:NIGHTSHIFT_RUN = $null
@@ -177,6 +194,23 @@ try {
     $report = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $statusHelper -Project $twoRuns -Run b 2>&1) -join "`n"
     Expect-True ($report -cmatch '(?m)^run b\r?$') "the named run: $report"
     Expect-True ((Get-NSStatusField $report 'open item') -ceq '1. b first.') "the named run's open item: $report"
+
+    # Status lists each helper of the run, its item and whether it is running.
+    $worker = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru
+    try {
+        $helper = New-HelperRun $runsNs 'a' 'ab12' ([string]$worker.Id)
+        $report = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $statusHelper -Project $twoRuns -Run a 2>&1) -join "`n"
+        Expect-True ((Get-NSStatusField $report 'helper') -ceq "$helper, item ab12, running (pid $($worker.Id)), branch shift/x-helper-ab12") "a running helper: $report"
+        $report = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $statusHelper -Project $twoRuns -Run b 2>&1) -join "`n"
+        Expect-True ([string]::IsNullOrEmpty((Get-NSStatusField $report 'helper'))) "another run lists no helper of a: $report"
+    }
+    finally { Stop-Process -Id $worker.Id -Force -ErrorAction SilentlyContinue }
+    $worker.WaitForExit(5000) | Out-Null
+    $report = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $statusHelper -Project $twoRuns -Run a 2>&1) -join "`n"
+    Expect-True ((Get-NSStatusField $report 'helper') -ceq "$helper, item ab12, not running, branch shift/x-helper-ab12") "a helper whose worker is gone: $report"
+    [IO.File]::WriteAllText((Join-Path $runsNs "runs/$helper/run/.ended"), '')
+    $report = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $statusHelper -Project $twoRuns -Run a 2>&1) -join "`n"
+    Expect-True ((Get-NSStatusField $report 'helper') -ceq "$helper, item ab12, ended, branch shift/x-helper-ab12") "an ended helper: $report"
 }
 finally {
     $env:NIGHTSHIFT_RUN = $savedRun

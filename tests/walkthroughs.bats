@@ -1,5 +1,8 @@
-HUNT="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/hunt/SKILL.md"
-START="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/start/SKILL.md"
+load helpers
+
+PLUGIN="$BATS_TEST_DIRNAME/../plugins/nightshift"
+HUNT="$PLUGIN/skills/hunt/SKILL.md"
+START="$PLUGIN/skills/start/SKILL.md"
 
 # The catalog's own rules live in catalog.bats (structural, globbed) and tests/shifts/<entry>.bats
 # (one file per entry), so adding a shift never edits a test file someone else is also editing.
@@ -25,13 +28,22 @@ START="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/start/SKILL.md"
   grep -qF 'ns_control_stop_watchman "$NS"' "$pre"
 }
 
-# With work queued, start must be silent — that is what lets cron run it and the watchman revive
-# it. It speaks only when there is nothing to work, where silence would be useless instead of safe.
-@test "start is silent when the punch list has work" {
-  grep -qi 'this command asks nothing' "$START"
-  grep -qi 'never asked' "$START"         # the deadline is read, not requested
-  grep -qi 'punch list is the shift' "$START"
-  grep -qi 'promotes nothing on its own' "$START"
+@test "start preflights open work without cutting a staged draft" {
+  p="$(new_project walkthrough-start)"
+  ns="$p/.nightshift"
+  rm -f "$ns/.shift-armed"
+  punch_open "$p"
+  printf '# Drafting Table\n\n---\n\n- [ ] Separate work\n' >"$ns/drafting-table.md"
+  cp "$ns/punch-list.md" "$p/punch-before.md"
+  cp "$ns/drafting-table.md" "$p/drafts-before.md"
+
+  run bash "$PLUGIN/runtime/start-preflight.sh" --project "$p" --host codex
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=1 ticked=1'
+  printf '%s\n' "$output" | grep -q '^ok deadline none '
+  ! printf '%s\n' "$output" | grep -q '^warn punch-list empty' || false
+  cmp "$ns/punch-list.md" "$p/punch-before.md"
+  cmp "$ns/drafting-table.md" "$p/drafts-before.md"
 }
 
 # Hunt writes a heading plus hours plus the item. Cutting only the checkbox leaves an empty

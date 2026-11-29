@@ -21,8 +21,12 @@
 #              leading `- `, cut at the first ` · `, with surrounding spaces trimmed. A disposition
 #              or an answer appended later does not change it.
 
-function handled(s) {
-  return tolower(s) ~ (" · (" dispositions ")")
+# A line break and the indentation after it read as one space, so a disposition that starts the next
+# wrapped line still follows its separator.
+function handled(s,    t) {
+  t = s
+  gsub(/[ \t]*\r?\n[ \t]*/, " ", t)
+  return tolower(t) ~ (" · (" dispositions ")")
 }
 
 function entry_key(s,    first, cut) {

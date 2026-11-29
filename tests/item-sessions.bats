@@ -307,6 +307,46 @@ SH
   [ "$(lib ns_mtime "$p/.nightshift/receipts/cc33-blocked-on-a-reply.md")" = "$before" ]
 }
 
+@test "a helper bills only its own item, closed when it clocks out, never its coordinator's ticks" {
+  p="$(two_runs helper-billing)"
+  ns="$p/.nightshift"
+  punch="$ns/runs/a/punch-list.md"
+  printf '# Punch List — a\n\n## Items\n- [ ] **1. a first.** <!-- id: aa11 -->\n- [ ] **2. a second.** <!-- id: bb22 -->\n' >"$punch"
+  h="$(helper_run "$p" a bb22 "")"
+  NIGHTSHIFT_RUN="$h" lib ns_usage_mark_arm "$ns"
+  NIGHTSHIFT_RUN="$h" lib ns_usage_set_active "$ns" '2. a second.'
+  NIGHTSHIFT_RUN="$h" lib ns_usage_record "$ns" claude claude-opus-5 transcript-incremental /t/h 10 'input=7,output=3'
+  # The coordinator ticks its own item while the helper works; the helper's sync charges nothing.
+  sed -i.bak 's/^- \[ \] \*\*1\./- [x] **1./' "$punch"
+  NIGHTSHIFT_RUN="$h" core ns_gate_usage_sync "$ns" "$p" "$punch" 1
+  r1="$(NIGHTSHIFT_RUN=a lib ns_receipt_path "$p" '1. a first.' aa11)"
+  [ ! -e "$r1" ]
+  # Its clock-out closes its own item's session, in the coordinator's receipts, under its run.
+  NIGHTSHIFT_RUN="$h" core ns_helper_end "$ns" a 'helper stopped'
+  r2="$(NIGHTSHIFT_RUN=a lib ns_receipt_path "$p" '2. a second.' bb22)"
+  [ "${r2%/*}" = "$ns/runs/a/receipts" ]
+  row="$(sed -n '/^<!-- session-data$/,/^-->$/p' "$r2" | grep " run=$h")" || { cat "$r2"; return 1; }
+  case "$row" in *' switched-away '*) ;; *) echo "$row"; return 1 ;; esac
+  [ -f "$ns/runs/$h/run/.ended" ]
+}
+
+@test "a receipt in a run folder keeps its sessions in that run's ledger, whatever the model writes" {
+  p="$(two_runs run-ledger)"
+  f="$p/.nightshift/runs/a/receipts/01-a-first-aa11.md"
+  mkdir -p "${f%/*}"
+  [ "$(lib ns_receipt_session_file "$f")" = "$p/.nightshift/runs/a/run/item-sessions/01-a-first-aa11.md.tsv" ]
+  lib ns_receipt_add_session "$f" '1. a first.' 1111222233334444 1790210000 1790210600 600 12 3 switched-away
+  [ -f "$p/.nightshift/runs/a/run/item-sessions/01-a-first-aa11.md.tsv" ]
+  # The model rewrites the receipt and drops the runtime section; the next session keeps both.
+  printf '# 1. a first.\n\nRewritten by hand.\n' >"$f"
+  lib ns_receipt_add_session "$f" '1. a first.' 1111222233334444 1790210700 1790211300 600 5 2 ticked
+  [ "$(sed -n '/^<!-- session-data$/,/^-->$/p' "$f" | grep -c '^1111222233334444 ')" -eq 2 ]
+  grep -qxF 'Rewritten by hand.' "$f"
+  # A filed receipt has no live ledger.
+  run lib ns_receipt_session_file "$p/.nightshift/archive/2026-11-28-a/runs/a/receipts/01-a-first-aa11.md"
+  [ "$status" -eq 1 ]
+}
+
 @test "the Sessions table is not the model's text" {
   p="$(site model-text)"
   f="$p/.nightshift/receipts/ff66-runtime-only.md"

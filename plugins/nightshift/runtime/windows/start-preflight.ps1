@@ -279,7 +279,46 @@ if ($Phase -eq 'worktree') {
         }
     }
     $newBranch = $true
-    if ($chosen.Length -gt 0) {
+    # A helper run works one item of its parent on a branch of its own, made from the commit the
+    # parent's worktree stands on now. Mirrors start-preflight.sh.
+    $helperItem = ''
+    if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) { $helperItem = Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'item' }
+    if ($helperItem.Length -gt 0) {
+        $helperParent = Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'parent'
+        $savedRun = $env:NIGHTSHIFT_RUN
+        $env:NIGHTSHIFT_RUN = $helperParent
+        try { $parentWorktree = [string](Resolve-NSWorkTarget $workspace) } catch { $parentWorktree = '' }
+        finally { $env:NIGHTSHIFT_RUN = $savedRun }
+        $parentBranch = ''
+        $base = ''
+        if ($parentWorktree.Length -gt 0) {
+            $found = Invoke-NSGitCommand $parentWorktree @('symbolic-ref', '--quiet', '--short', 'HEAD')
+            if ($found.ExitCode -eq 0) { $parentBranch = ([string]$found.Text).Trim() }
+            $found = Invoke-NSGitCommand $parentWorktree @('rev-parse', 'HEAD')
+            if ($found.ExitCode -eq 0) { $base = ([string]$found.Text).Trim() }
+        }
+        if ($parentBranch.Length -eq 0 -or $base.Length -eq 0) {
+            Write-Refuse "worktree the parent run $helperParent has no worktree on a branch to start a helper from"
+            Write-Repair 'start the helper from a run that works in its own worktree'
+            exit 1
+        }
+        # A reviewer of the item reads a snapshot of its own, beside any helper that worked it.
+        if ((Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'role') -ceq 'review') {
+            $branch = "$parentBranch-review-$helperItem"
+            $worktree = "$worktree-review-$helperItem"
+        }
+        else {
+            $branch = "$parentBranch-helper-$helperItem"
+            $worktree = "$worktree-$helperItem"
+        }
+        $branchExists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")).ExitCode -eq 0
+        if ($branchExists -or (Test-Path -LiteralPath $worktree)) {
+            Write-Refuse "worktree $branch or $worktree already exists"
+            Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+            exit 1
+        }
+    }
+    elseif ($chosen.Length -gt 0) {
         $branch = $chosen
         if ((Invoke-NSGit $checkout @('symbolic-ref', '--quiet', '--short', 'HEAD')) -ceq $branch) {
             Write-Ok "worktree none - the run works on $branch in the checkout itself"
@@ -411,6 +450,30 @@ if (Test-NSPlanRoomOpen $ns) {
     $planBound = Get-NSPlanRoomLine $ns 1
     $planDetail = if ($planBound.Length -gt 0) { ", bound to conversation $planBound" } else { '' }
     Write-Refuse ('plan-room the plan room is open' + $planDetail + ', and a shift never arms over it')
+}
+
+# A run choice is read-only. Return before touching any run or inspecting staged work.
+if (-not $script:Refused -and [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN) -and (Test-NSLayoutPerRun $ns 'punch-list')) {
+    $runFacts = New-Object 'System.Collections.Generic.List[string]'
+    $runHasOpen = $false
+    $savedRun = $env:NIGHTSHIFT_RUN
+    try {
+        foreach ($run in (Get-NSLayoutRuns $ns)) {
+            if (Get-NSLayoutHelperField $ns $run 'parent') { continue }
+            $env:NIGHTSHIFT_RUN = $run
+            $runPunch = Get-NSLayoutPath $ns 'punch-list'
+            $runOpen = if (Test-NSPathEntry $runPunch) { (Get-NSBoxCounts $runPunch).Open } else { 0 }
+            $runState = Get-NSStatusRunState $ns
+            $runFacts.Add("run ${run}: $runState, $runOpen open")
+            if ($runOpen -gt 0) { $runHasOpen = $true }
+        }
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedRun }
+    if ($runHasOpen) {
+        foreach ($runFact in $runFacts) { Write-Ok $runFact }
+        Write-Refuse 'run-selection named runs have open work; choose a run before arming'
+        exit 1
+    }
 }
 
 # ------------------------------------------------------ work mode/target
@@ -968,12 +1031,21 @@ if ($HostName -eq 'claude') {
             }
         }
     }
+    # A project grant counts only in a repository Claude Code has trusted; elsewhere it is ignored.
+    $ignoredAt = ''
+    if ($grantAt.Length -gt 0 -and (Test-NSClaudeTrustsRepo $readsFrom) -ceq 'Untrusted') {
+        $ignoredAt = $grantAt
+        $grantAt = ''
+    }
     if ($grantAt.Length -eq 0 -and (Test-Path -LiteralPath $userSettings -PathType Leaf) -and
         [IO.File]::ReadAllText($userSettings) -match 'bypassPermissions|"allow"') {
         $grantAt = $userSettings
     }
     if ($grantAt.Length -gt 0) {
         Write-Ok "permissions frictionless permissions are granted in $grantAt, which a headless worker reads"
+    }
+    elseif ($ignoredAt.Length -gt 0) {
+        Write-Warn "permissions the grant in $ignoredAt is ignored: Claude Code has not trusted $(Get-NSClaudeRepoRoot $readsFrom), and nothing in $userSettings grants permissions - open Claude Code there once and accept its trust dialog; a permission prompt mid-shift freezes the night and a headless revival is denied outright"
     }
     else {
         Write-Warn "permissions no frictionless grant in $reads or $userSettings, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix"

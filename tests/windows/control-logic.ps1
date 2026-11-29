@@ -251,6 +251,23 @@ finally {
     }
 }
 
+# New-HelperRun <state-dir> <parent> <item> <pid> - a helper run of <parent> working <item>: its record,
+# its armed marker, a lease naming <pid> as its worker, and a worktree record pointing at a folder
+# holding the helper's uncommitted work.wip. Returns the helper's name.
+function New-HelperRun {
+    param([string]$NightshiftDir, [string]$Parent, [string]$Item, [string]$WorkerId)
+    $helper = "$Parent-helper-$Item"
+    $dir = Join-Path $NightshiftDir "runs/$helper/run"
+    $tree = Join-Path (Split-Path -Parent $NightshiftDir) 'helper-worktree'
+    $null = New-Item -ItemType Directory -Path $dir, $tree -Force
+    [IO.File]::WriteAllText((Join-Path $dir 'helper'), "parent=$Parent`nitem=$Item`n")
+    [IO.File]::WriteAllText((Join-Path $dir '.shift-armed'), '')
+    [IO.File]::WriteAllText((Join-Path $dir '.shift-lease'), "`nclaude`n1`nnonce1`n$WorkerId`n`n")
+    [IO.File]::WriteAllText((Join-Path $tree 'work.wip'), "half done`n")
+    [IO.File]::WriteAllText((Join-Path $dir 'shift-worktree'), "path=$tree`nbranch=shift/x-helper-$Item`n")
+    return $helper
+}
+
 # With two runs, Stop acts on the run it is given and leaves the other armed and untouched; an unknown
 # name, or no name, stops nothing and lists the runs.
 $runsRoot = Join-Path ([IO.Path]::GetTempPath()) ('ns-control-runs-' + [guid]::NewGuid().ToString('N'))
@@ -281,6 +298,36 @@ try {
     Expect-True (Test-Path -LiteralPath (Join-Path $runsNs 'runs/b/run/.shift-armed') -PathType Leaf) 'the other run stays armed'
     $bAfter = (Get-ChildItem -LiteralPath (Join-Path $runsNs 'runs/b') -Recurse -File | ForEach-Object { $_.FullName + ':' + $_.Length }) -join "`n"
     Expect-True ($bAfter -ceq $bBefore) "the other run's files are untouched"
+
+    # Stop on a shift stops its helpers and keeps their work on disk; another run keeps its worker.
+    Remove-Item -LiteralPath (Join-Path $runsNs 'runs/a/STOP') -Force
+    $helperWorker = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru
+    $otherWorker = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru
+    try {
+        $helper = New-HelperRun $runsNs 'a' 'ab12' ([string]$helperWorker.Id)
+        [IO.File]::WriteAllText((Join-Path $runsNs 'runs/b/run/.shift-lease'), "`nclaude`n1`nnonce1`n$($otherWorker.Id)`n`n")
+        $stopped = (@(Stop-NSShift -Project $runsRoot -Run a)) -join "`n"
+        Expect-True ($stopped -cmatch "(?m)^helper $helper ab12 stopped\r?$") "stop names the helper it stopped: $stopped"
+        Expect-True (Test-Path -LiteralPath (Join-Path $runsNs "runs/$helper/STOP") -PathType Leaf) 'the helper has its own stop-work order'
+        Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs "runs/$helper/run/.ended") -PathType Leaf) -and -not (Test-Path -LiteralPath (Join-Path $runsNs "runs/$helper/run/.shift-armed"))) 'the stopped helper run is closed'
+        $helperWorker.WaitForExit(5000) | Out-Null
+        Expect-True ($helperWorker.HasExited) "the helper's worker is gone"
+        Expect-True ([IO.File]::ReadAllText((Join-Path $runsRoot 'helper-worktree/work.wip')) -ceq "half done`n") "the helper's uncommitted work stays on disk"
+        Expect-True (-not $otherWorker.HasExited) "the other run's worker keeps working"
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $runsNs 'runs/b/STOP'))) 'the other run has no stop-work order'
+        # Reset and Archive of the helper leave the parent's deadline and policy alone.
+        [IO.File]::WriteAllText((Join-Path $runsNs 'runs/a/run/deadline'), "$deadline`n")
+        [IO.File]::WriteAllText((Join-Path $runsNs 'runs/a/run/shift-policy.json'), "{ }`n")
+        $env:NIGHTSHIFT_RUN = $helper
+        try { $null = Reset-NSShift -Project $runsRoot } finally { $env:NIGHTSHIFT_RUN = $null }
+        Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/deadline')) -and (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/shift-policy.json'))) "a helper's reset keeps its parent's deadline and policy"
+        $archive = (& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/archive-receipts.ps1') -Project $runsRoot -Run $helper 2>&1) -join "`n"
+        Expect-True ($LASTEXITCODE -eq 0 -and $archive.Contains("nothing to file for ${helper}: it is a helper of a")) "a helper files nothing of its own: $archive"
+        Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/deadline')) -and (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/shift-policy.json'))) "archiving a helper keeps its parent's deadline and policy"
+    }
+    finally {
+        foreach ($worker in @($helperWorker, $otherWorker)) { if (-not $worker.HasExited) { Stop-Process -Id $worker.Id -Force -ErrorAction SilentlyContinue } }
+    }
 }
 finally {
     $env:NIGHTSHIFT_RUN = $savedRun
