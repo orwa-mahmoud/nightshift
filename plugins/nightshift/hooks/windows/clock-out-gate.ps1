@@ -370,6 +370,16 @@ try {
         Write-Release
     }
 
+    # A usage limit ends the turn whatever this gate answers: Claude Code tells the model to wrap up,
+    # and blocking only spends the grace on re-prompts until Claude Code overrides the hook. The stop
+    # is released with the shift still armed and its boxes open; the watchman resumes the
+    # conversation once the limit lets it. Mirrors clock-out-gate.sh.
+    if (Test-NSClaudeLimitTurn $transcript 'note') {
+        $null = Write-NSUsagePause $ns 'usage limit'
+        Write-NSLogLine "usage limit - stop released with $($counts.Open) open; the shift stays armed and the watchman resumes it after the reset"
+        Write-Release
+    }
+
     if ($stallReady) {
         $fingerprint = "$($counts.Ticked):$(Get-NSProgressToken $workspace)"
         $previousFingerprint = ''

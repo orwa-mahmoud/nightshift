@@ -68,6 +68,31 @@ SH
   is_block "$output"
 }
 
+@test "a stop at a usage limit is released, with the shift left armed and its boxes open" {
+  p="$(new_project)"
+  punch_open "$p"
+  t="$BATS_TEST_TMPDIR/limit.jsonl"
+  printf '%s\n' \
+    '{"type":"user","message":{"role":"user","content":"keep going"}}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains, then this turn is cut off without warning.]"}}' \
+    '{"type":"assistant","message":{"content":[{"type":"text","text":"Stopped at the limit; the wip is committed."}]}}' \
+    >"$t"
+  bind_session "$p"
+  run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh"
+  [ "$status" -eq 0 ]
+  is_release
+  [ -f "$p/.nightshift/.shift-armed" ]
+  [ ! -e "$p/.nightshift/.ended" ]
+  grep -q '^- \[ \] \*\*1\.' "$p/.nightshift/punch-list.md"
+  grep -q 'usage limit — stop released with 1 open; the shift stays armed' "$p/.nightshift/shift-log.md"
+  # Without the note, the same stop is held as ever.
+  printf '%s\n' '{"type":"user","message":{"role":"user","content":"keep going"}}' >"$t"
+  run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh"
+  is_block "$output"
+}
+
 @test "clock-out reinjection qualifies punch-list against the workspace" {
   p="$(new_project)"
   punch_open "$p"

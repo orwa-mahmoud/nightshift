@@ -1151,6 +1151,15 @@ ns_claude_session_host() { # <transcript-path>
   esac
 }
 
+# ns_claude_limit_turn <transcript-path> <note|ended> — status 0 when the transcript's turn ended at
+# a usage limit and nothing has continued it since: `note` reads Claude Code's limit note alone,
+# `ended` also takes its override of a Stop hook that kept blocking. claude-usage-limit-turn.awk
+# says how the tail is read. Status 1 for any other tail, and for a transcript that is not there.
+ns_claude_limit_turn() {
+  [ -n "$1" ] && [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  tail -n 400 "$1" | awk -v mode="$2" -f "$NS_STATE_LIB/claude-usage-limit-turn.awk"
+}
+
 # Cursor IDE loads Claude marketplace plugins and runs their hooks in the same Agent tab.
 # Those Claude-entry hooks must not claim or fence a Cursor-owned shift. True when the
 # transcript lives under ~/.cursor, or .shift-session already records host cursor.

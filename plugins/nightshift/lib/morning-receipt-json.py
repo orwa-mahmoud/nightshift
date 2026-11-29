@@ -55,7 +55,7 @@ if OP == "recs":
         if isinstance(rec, dict):
             out.write("r" + FS + "".join(cell(field(rec, k)) + FS for k in fields))
         else:
-            out.write("u" + FS + "".join("" + FS for k in fields))
+            out.write("u" + FS + "".join("" + FS for _ in fields))
         out.write(str(i) + RS)
 elif OP == "details":
     FS, RS = sys.argv[2], sys.argv[3]

@@ -51,7 +51,10 @@
 #      a fresh .shift-pulse (epoch within 2 * watchMinutes) is the same tell for a quiet tab
 #   3. recorded pid alive (start time verified)      -> transcript's last word is the host's own
 #                                                       API-error event? the 500 wedge: alive but
-#                                                       errored, nobody home — revive.
+#                                                       errored, nobody home — revive. Its turn
+#                                                       ended at a usage limit (Claude Code's limit
+#                                                       note, or its override of a Stop hook) with
+#                                                       nothing since? limited: revive the same way.
 #                                                       Otherwise -> long silent work; stand by
 #   4. `claude agents --json` (the host's roster)    -> id present: alive, wedge rule as above —
 #                                                       it even rescues a stale recorded pid;
@@ -411,6 +414,13 @@ usage_limited_tail() {
   tail -n 400 "$t" 2>/dev/null | awk -f "$PROGRAMS/claude-watchman-usage-limited-tail.awk"
 }
 
+# The limited tell: the conversation's turn ended at a usage limit and nothing has continued it.
+# A live process waiting at that prompt will not move on its own unless Claude Code's own wait does
+# it, and a wait that moves the transcript reads as life first.
+limit_ended_tail() {
+  ns_claude_limit_turn "$(resolve_transcript)" ended
+}
+
 api_limited_tail() {
   local t
   t="$(resolve_transcript)"
@@ -467,7 +477,7 @@ registry_state() {
 # then the shift's transcript, then its process, then the host's registry. Project files never
 # vote: folder noise (a detached loop, a build, a sync) must never mute the owner's Esc, and
 # must never mask a dead session as alive.
-site_verdict() { # prints: esc | alive | silent | wedge | tabs | dead | unavailable
+site_verdict() { # prints: esc | alive | silent | wedge | limited | tabs | dead | unavailable
   local sid ps rg ph
   if owner_paused; then printf 'esc'; return; fi
   if transcript_pulse; then printf 'alive'; return; fi
@@ -477,14 +487,14 @@ site_verdict() { # prints: esc | alive | silent | wedge | tabs | dead | unavaila
     shift_process_alive
     ps=$?
     if [ "$ps" -eq 0 ]; then
-      if errored_tail; then printf 'wedge'; else printf 'silent'; fi
+      if errored_tail; then printf 'wedge'; elif limit_ended_tail; then printf 'limited'; else printf 'silent'; fi
       return
     fi
     registry_state
     rg=$?
     if [ "$rg" -eq 0 ]; then
       # The pid may be stale or unrecorded, but the host lists the session — alive.
-      if errored_tail; then printf 'wedge'; else printf 'silent'; fi
+      if errored_tail; then printf 'wedge'; elif limit_ended_tail; then printf 'limited'; else printf 'silent'; fi
       return
     fi
     if [ "$ps" -eq 1 ] || [ "$rg" -eq 1 ]; then printf 'dead'; return; fi
@@ -517,7 +527,7 @@ hold_reason() {
   case "$(site_verdict)" in
     alive) printf 'session activity' ;;
     esc) printf 'owner Esc' ;;
-    silent) ;; # a quiet live pid is what this wake is replacing, not a reason to hold
+    silent | limited) ;; # a quiet live pid is what this wake is replacing, not a reason to hold
     tabs) printf 'a live claude session in the project' ;;
     unavailable) printf 'process evidence unavailable' ;;
   esac
@@ -617,7 +627,8 @@ while :; do
   verdict="$(site_verdict)"
   # A usage limit is revived like any wedge unless the owner turned that off
   # (watchAfterUsageLimit false): then the limit is recorded and the shift waits for them.
-  if [ "$verdict" = wedge ] && usage_limited_tail &&
+  if { { [ "$verdict" = wedge ] && usage_limited_tail; } ||
+    { [ "$verdict" = limited ] && ns_claude_limit_turn "$(resolve_transcript)" note; }; } &&
     [ "$(rule "$PROJECT" watchAfterUsageLimit "${NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT:-}")" = false ]; then
     verdict="usage-limit"
   fi
@@ -695,7 +706,7 @@ while :; do
         standby_prev="stuck"
         down_notified=0
         ;;
-      wedge | dead)
+      wedge | limited | dead)
         if ns_idle_revival_blocked "$NS"; then
           note idle-stuck
           standby_prev="stuck"
@@ -706,6 +717,7 @@ while :; do
         standby_prev=""
         sid="$(shift_session_id)"
         [ "$verdict" != "wedge" ] || log_line "watchman: probable wedge — a session sits at an errored prompt with nobody there; reviving its conversation"
+        [ "$verdict" != "limited" ] || log_line "watchman: the session's turn ended at a usage limit and nothing continued it — reviving its conversation"
         attempt=0
         revived=1
         aborted=""
@@ -765,6 +777,7 @@ while :; do
           # A wedge is a live session stopped at an errored prompt, not a dead one.
           how="died"
           [ "$verdict" != "wedge" ] || how="stopped at an errored prompt"
+          [ "$verdict" != "limited" ] || how="stopped at a usage limit"
           if [ -n "$sid" ]; then
             log_line "watchman: resumed session returned — the night is one thread: claude --resume $sid · vscode://anthropic.claude-code/open?session=$sid"
             printf -- '- [notice] %s — the shift session %s and the watchman revived it. One thread: claude --resume %s · cursor://anthropic.claude-code/open?session=%s · vscode://anthropic.claude-code/open?session=%s\n' \
