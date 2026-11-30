@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.45.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.44.2...v0.45.0) (2026-11-30)
+
+
+### Features
+
+* add a Swift Package Manager gate stack ([d89c294](https://github.com/orwa-mahmoud/nightshift/commit/d89c2945f28355d73288d4cf4233923fb0fff63a))
+* add a Swift Package Manager gate stack ([#297](https://github.com/orwa-mahmoud/nightshift/issues/297)) ([b860cd8](https://github.com/orwa-mahmoud/nightshift/commit/b860cd872cfa912ab4a89612c0796168d96992e5))
+
 ## [0.44.2](https://github.com/orwa-mahmoud/nightshift/compare/v0.44.1...v0.44.2) (2026-11-29)
 
 
