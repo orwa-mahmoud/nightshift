@@ -11,7 +11,7 @@ permissions: {}
 
 # One report at a time per commit, so a late run never overwrites a newer verdict.
 concurrency:
-  group: release-merge-gate-${{ github.event.workflow_run.head_sha }}
+  group: release-merge-gate-${{ github.event.workflow_run.head_commit.id }}
   cancel-in-progress: false
 
 jobs:
