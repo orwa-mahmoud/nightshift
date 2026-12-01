@@ -1,0 +1,16 @@
+name: review
+
+# A submitted, edited or dismissed review re-runs the release merge gate, which reads the reviews
+# from the API. This run carries no token and no data; it only completes.
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: 'true'

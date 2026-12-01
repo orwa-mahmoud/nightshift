@@ -104,8 +104,20 @@ devcontainer jobs exercise their respective fixtures. [CI workflow](.github/work
 Nothing is published by merging your pull request. Version numbers and the changelog are not
 yours to edit — [release-please](.github/workflows/release-please.yaml) writes both from commit
 subjects, and holds them in a pull request titled `chore: release x.y.z` that it refreshes on
-every merge. The maintainer merges that pull request when a release is due; that merge tags the
-commit and publishes the notes.
+every merge. A releaser approves and merges that pull request when a release is due; that merge
+tags the commit and publishes the notes.
+
+Every pull request into `main` needs the `Release merge authorization` check, which passes once
+the author, or a reviewer who approved the latest commit, holds the role the change needs:
+
+| Change | Role |
+| --- | --- |
+| Ordinary changes | a maintainer, listed in [`.github/MAINTAINERS`](.github/MAINTAINERS) |
+| The release pull request and release files | a releaser, listed in [`.github/RELEASERS`](.github/RELEASERS) |
+| Workflows, the merge gate, `CODEOWNERS` and both lists | the repository owner |
+
+Each role holds the rights of the roles above it. A push after an approval returns the check to
+pending until the new commit is approved.
 
 What decides the version is the subject line of your commits, so write them to the
 [Conventional Commits](https://www.conventionalcommits.org/) spec:
