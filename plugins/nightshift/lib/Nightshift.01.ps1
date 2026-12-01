@@ -2177,9 +2177,9 @@ function Test-NSClaudeForeignCursorSurface {
     return ($null -ne $session -and $session.HostName -eq 'cursor')
 }
 
-# Get-NSInstallingHost <plugin-root> - claude, cursor, codex, or any.
-# A copy whose resolved root sits under the user profile's .claude/plugins, .cursor/plugins,
-# or .codex/plugins was installed by that host. Anything else serves every host.
+# Get-NSInstallingHost <plugin-root> - claude, cursor, codex, antigravity, or any.
+# A copy whose resolved root sits under .claude/plugins, .cursor/plugins, .codex/plugins
+# or .gemini/config/plugins in the user profile was installed by that host.
 # Mirrors ns_installing_host.
 function Get-NSInstallingHost {
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$PluginRoot)
@@ -2198,8 +2198,9 @@ function Get-NSInstallingHost {
         try { $home = (Resolve-Path -LiteralPath $home -ErrorAction Stop).ProviderPath } catch { $home = $home }
     }
     $home = $home.TrimEnd('\', '/')
-    foreach ($name in @('claude', 'cursor', 'codex')) {
-        $base = (Join-Path (Join-Path $home ".$name") 'plugins').TrimEnd('\', '/')
+    foreach ($name in @('claude', 'cursor', 'codex', 'antigravity')) {
+        $directory = if ($name -ceq 'antigravity') { '.gemini/config' } else { ".$name" }
+        $base = (Join-Path (Join-Path $home $directory) 'plugins').TrimEnd('\', '/')
         if ($root.Equals($base, [StringComparison]::OrdinalIgnoreCase)) { return $name }
         if ($root.StartsWith($base + '\', [StringComparison]::OrdinalIgnoreCase)) { return $name }
         if ($root.StartsWith($base + '/', [StringComparison]::OrdinalIgnoreCase)) { return $name }
@@ -2233,7 +2234,10 @@ function Write-NSOwnershipRefusal {
     }
     [Console]::Out.WriteLine("refuse ownership this copy was installed for $owner ($root); this session is $SessionHost")
     if ($SessionHost -ceq 'unknown') {
-        [Console]::Out.WriteLine('repair Run this from a checkout, or from the copy installed for the host this session is. This session was not identified as claude, codex, or cursor.')
+        [Console]::Out.WriteLine('repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.')
+    }
+    elseif ($SessionHost -ceq 'antigravity') {
+        [Console]::Out.WriteLine('repair Use the Antigravity copy from your profile under .gemini/config/plugins.')
     }
     else {
         [Console]::Out.WriteLine("repair Use the copy installed for $SessionHost, under the user profile's .$SessionHost/plugins directory.")
@@ -2244,7 +2248,7 @@ function Write-NSOwnershipRefusal {
 # Mirrors ns_plugin_version.
 function Get-NSPluginVersion {
     param([Parameter(Mandatory = $true)][string]$PluginRoot)
-    foreach ($manifest in @('.claude-plugin', '.codex-plugin', '.cursor-plugin')) {
+    foreach ($manifest in @('.claude-plugin', '.codex-plugin', '.cursor-plugin', '.antigravity-plugin')) {
         $path = Join-Path (Join-Path $PluginRoot $manifest) 'plugin.json'
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         foreach ($line in [IO.File]::ReadAllLines($path)) {

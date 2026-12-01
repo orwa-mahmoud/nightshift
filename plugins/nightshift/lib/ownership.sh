@@ -1080,10 +1080,10 @@ ns_lease_reset_stale() { # $1 = .nightshift; caller has proved no process or wat
   return "$rc"
 }
 
-# ns_installing_host <plugin-root> — claude, cursor, codex, or any.
+# ns_installing_host <plugin-root> — claude, cursor, codex, antigravity, or any.
 # A copy whose resolved root sits under the user profile's .claude/plugins, .cursor/plugins,
-# or .codex/plugins (Windows: the same folders under the user profile) was installed by that
-# host. A checkout, a --plugin-dir load, and any other root serve every host.
+# .codex/plugins, or .gemini/config/plugins was installed by that host. A checkout, a
+# --plugin-dir load, and any other root serve every host.
 ns_installing_host() {
   local root home name base
   root="$1"
@@ -1101,6 +1101,10 @@ ns_installing_host() {
     */) home="${home%/}" ;;
   esac
   if [ -n "$home" ]; then
+    base="$home/.gemini/config/plugins"
+    case "$root" in
+      "$base" | "$base"/*) printf 'antigravity'; return 0 ;;
+    esac
     for name in claude cursor codex; do
       base="$home/.$name/plugins"
       case "$root" in
@@ -1133,7 +1137,9 @@ ns_ownership_refuse() {
   fi
   printf 'refuse ownership this copy was installed for %s (%s); this session is %s\n' "$owner" "$root" "$2"
   if [ "$2" = unknown ]; then
-    printf 'repair Run this from a checkout, or from the copy installed for the host this session is. This session was not identified as claude, codex, or cursor.\n'
+    printf 'repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.\n'
+  elif [ "$2" = antigravity ]; then
+    printf 'repair Use the Antigravity copy from your profile under .gemini/config/plugins.\n'
   else
     printf 'repair Use the copy installed for %s, under the user profile'"'"'s .%s/plugins directory.\n' "$2" "$2"
   fi
@@ -1173,7 +1179,7 @@ ns_claude_foreign_cursor_surface() { # <ns-dir> <transcript-path>
 # ns_plugin_version <plugin-root> — the version a plugin copy's own manifest declares, or `unknown`.
 ns_plugin_version() {
   local m v
-  for m in .claude-plugin .codex-plugin .cursor-plugin; do
+  for m in .claude-plugin .codex-plugin .cursor-plugin .antigravity-plugin; do
     [ -f "$1/$m/plugin.json" ] || continue
     v="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/$m/plugin.json" | head -n1)"
     if [ -n "$v" ]; then
