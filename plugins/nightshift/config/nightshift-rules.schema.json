@@ -16,11 +16,12 @@
     },
     "toolDeny": {
       "type": "object",
-      "description": "Exact host tool_name to denial message. A non-empty value denies that tool with this message; an empty value lifts this map entry; an unlisted optional tool is allowed by this map. Other hardhat guards still apply independently. AskUserQuestion is Claude Code's native question tool, request_user_input is Codex's, and AskQuestion is Cursor's. Codex file edits report apply_patch (Edit and Write are matcher aliases only). Other built-in and MCP names may be added when that host exposes them to PreToolUse. Examples and host coverage: https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules",
+      "description": "Exact host tool_name to denial message. A non-empty value denies that tool with this message; an empty value lifts this map entry; an unlisted optional tool is allowed by this map. Other hardhat guards still apply independently. AskUserQuestion is Claude Code's native question tool, request_user_input is Codex's, AskQuestion is Cursor's, and ask_question is Antigravity's. Codex file edits report apply_patch (Edit and Write are matcher aliases only). Other built-in and MCP names may be added when that host exposes them to PreToolUse. Examples and host coverage: https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules",
       "required": [
         "AskUserQuestion",
         "request_user_input",
-        "AskQuestion"
+        "AskQuestion",
+        "ask_question"
       ],
       "properties": {
         "AskUserQuestion": {
@@ -34,6 +35,10 @@
         "AskQuestion": {
           "type": "string",
           "description": "Cursor question policy. Non-empty parks with this denial; empty allows Cursor to ask and wait."
+        },
+        "ask_question": {
+          "type": "string",
+          "description": "Antigravity question policy. Non-empty parks with this denial; empty allows Antigravity to ask and wait."
         }
       },
       "additionalProperties": {
