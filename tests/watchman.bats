@@ -6,7 +6,7 @@ load helpers
 
 setup() {
   WATCHMAN="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/claude/watchman.sh"
-  SESSION_END="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/session-end.sh"
+  SESSION_END="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh"
   P="$BATS_TEST_TMPDIR/proj"
   mkdir -p "$P/.nightshift"
   cp "$BATS_TEST_DIRNAME/../plugins/nightshift/config/nightshift-rules-template.json" "$P/.nightshift/rules.json"
@@ -52,7 +52,7 @@ calls() { grep -c called "$P/.nightshift/agent-calls" 2>/dev/null || echo 0; }
 recorded_read() {
   jq -nc --arg sid "$2" \
     '{tool_name:"Read",session_id:$sid,transcript_path:"",tool_input:{file_path:"README.md"}}' |
-    CLAUDE_PROJECT_DIR="$1" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$1" bash "$HOOKS/run.sh" claude hardhat
 }
 
 @test "interval 0 is the disabled spelling: exits at once, arms nothing" {
@@ -264,7 +264,7 @@ STUB
 @test "session-end hook writes the marker only during an active shift" {
   p="$(new_project)"
   punch_open "$p"
-  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   grep -q 'clean session end (prompt_input_exit)' "$p/.nightshift/.session-end"
 }
 
@@ -273,21 +273,21 @@ STUB
   punch_open "$p"
   for reason in prompt_input_exit logout clear resume; do
     rm -f "$p/.nightshift/.session-end"
-    printf '{"reason":"%s"}' "$reason" | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+    printf '{"reason":"%s"}' "$reason" | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
     grep -q "clean session end ($reason)" "$p/.nightshift/.session-end"
   done
   for reason in other unknown exit bypass_permissions_disabled; do
     rm -f "$p/.nightshift/.session-end"
-    printf '{"reason":"%s"}' "$reason" | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+    printf '{"reason":"%s"}' "$reason" | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
     [ ! -f "$p/.nightshift/.session-end" ]
   done
   rm -f "$p/.nightshift/.session-end"
-  printf '{"session_id":"no-reason"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"session_id":"no-reason"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ ! -f "$p/.nightshift/.session-end" ]
 }
 
 @test "an other session end leaves a dead shift to be revived" {
-  printf '{"reason":"other"}' | CLAUDE_PROJECT_DIR="$P" bash "$SESSION_END"
+  printf '{"reason":"other"}' | CLAUDE_PROJECT_DIR="$P" bash "$SESSION_END" claude session-end
   [ ! -f "$P/.nightshift/.session-end" ]
   run watch --agent "bash $BIN/tick.sh" --max-wakes 3
   [ "$status" -eq 0 ]
@@ -302,7 +302,7 @@ STUB
   punch_open "$p"
   printf 'plant\n' >"$p/.nightshift/session-end-plant"
   ln -s session-end-plant "$p/.nightshift/.session-end"
-  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ -f "$p/.nightshift/.session-end" ]
   [ ! -L "$p/.nightshift/.session-end" ]
   grep -q 'clean session end (prompt_input_exit)' "$p/.nightshift/.session-end"
@@ -312,7 +312,7 @@ STUB
   p="$(new_project)"
   punch_open "$p"
   rm "$p/.nightshift/.shift-armed"
-  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ ! -f "$p/.nightshift/.session-end" ]
 }
 
@@ -320,17 +320,17 @@ STUB
   p="$(new_project)"
   touch "$p/.nightshift/.shift-armed"
   printf '%s\n' '- [ ] planning example' '## Items' '- [x] **1. done.**' >"$p/.nightshift/punch-list.md"
-  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ ! -f "$p/.nightshift/.session-end" ]
 }
 
 @test "session-end hook is inert when the shift is done or absent" {
   p="$(new_project)"
   punch_done "$p"
-  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ ! -f "$p/.nightshift/.session-end" ]
   q="$(new_project other)"
-  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$q" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit"}' | CLAUDE_PROJECT_DIR="$q" bash "$SESSION_END" claude session-end
   [ ! -f "$q/.nightshift/.session-end" ]
 }
 
@@ -468,9 +468,9 @@ STUB
   p="$(new_project)"
   punch_open "$p"
   printf 'right-id\n\n' >"$p/.nightshift/.shift-session"
-  printf '{"reason":"prompt_input_exit","session_id":"wrong-id"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit","session_id":"wrong-id"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ ! -f "$p/.nightshift/.session-end" ]
-  printf '{"reason":"prompt_input_exit","session_id":"right-id"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit","session_id":"right-id"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   grep -q 'clean session end (prompt_input_exit)' "$p/.nightshift/.session-end"
 }
 
@@ -526,9 +526,9 @@ STUB
 @test "a helper session id does not write the shift-pulse" {
   : >"$P/.nightshift/.shift-armed"
   printf 'sid-shift\n\n\n\nclaude\n' >"$P/.nightshift/.shift-session"
-  jq -nc '{session_id:"helper-id"}' | CLAUDE_PROJECT_DIR="$P" bash "$HOOKS/pulse.sh"
+  jq -nc '{session_id:"helper-id"}' | CLAUDE_PROJECT_DIR="$P" bash "$HOOKS/run.sh" claude pulse
   [ ! -f "$P/.nightshift/.shift-pulse" ]
-  jq -nc '{session_id:"sid-shift"}' | CLAUDE_PROJECT_DIR="$P" bash "$HOOKS/pulse.sh"
+  jq -nc '{session_id:"sid-shift"}' | CLAUDE_PROJECT_DIR="$P" bash "$HOOKS/run.sh" claude pulse
   grep -qE '^[0-9]+ sid-shift$' "$P/.nightshift/.shift-pulse"
 }
 
@@ -884,7 +884,7 @@ STUB
   punch_open "$p"
   printf 'right-id\n\n\n\n' >"$p/.nightshift/.shift-session"
   printf '{"reason":"prompt_input_exit","session_id":"right-id"}' |
-    NIGHTSHIFT_REVIVAL=1 CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+    NIGHTSHIFT_REVIVAL=1 CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ ! -f "$p/.nightshift/.session-end" ]
 }
 
@@ -1260,11 +1260,10 @@ STUB
 
 @test "watchman resolves watchAgent from rules before the default ladder" {
   # Pin the seam; full spawn coverage for verbatim --agent remains in neighboring tests.
-  grep -qF 'watchAgent' "$WATCHMAN"
-  grep -qF 'NIGHTSHIFT_WATCH_AGENT' "$WATCHMAN"
+  LOOP="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/shared/watchman-loop.sh"
+  grep -qF 'watchAgent' "$LOOP"
+  grep -qF 'NIGHTSHIFT_WATCH_AGENT' "$LOOP"
   grep -qF 'claude --continue -p' "$WATCHMAN"
-  CODEX_W="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/codex/watchman.sh"
-  grep -qF 'watchAgent' "$CODEX_W"
   WIN_W="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/watchman.ps1"
   grep -qF 'watchAgent' "$WIN_W"
 }
@@ -1714,7 +1713,7 @@ STUB
   # The shipped tell requires the host's own marker on the line, so the check below is the
   # program that actually runs and not a copy of it that could drift.
   W="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/claude/watchman.sh"
-  prog="$(awk '/^api_limited_tail\(\)/, /^}/' "$W" | sed -n 's#.*-f "$PROGRAMS/\([^"]*\)".*#\1#p')"
+  prog="$(sed -n 's#^api_limited_tail() { transcript_tail [0-9]* \([^ ;]*\);.*#\1#p' "$W")"
   [ -n "$prog" ] || { echo "api_limited_tail runs no program file"; return 1; }
   prog="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/$prog"
   grep -qF 'isApiErrorMessage' "$prog" \
@@ -1874,8 +1873,11 @@ wait_watchman_armed() {
     cp -R "$src" "$old"
     cp -R "$src" "$new"
     oldv="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$new/.claude-plugin/plugin.json" | head -n1)"
-    sed "s/\"version\": \"$oldv\"/\"version\": \"9.9.9\"/" "$new/.claude-plugin/plugin.json" >"$new/.claude-plugin/plugin.json.new"
-    mv "$new/.claude-plugin/plugin.json.new" "$new/.claude-plugin/plugin.json"
+    # A release bumps every host's manifest together.
+    for manifest in "$new"/.*-plugin/plugin.json; do
+      sed "s/\"version\": \"$oldv\"/\"version\": \"9.9.9\"/" "$manifest" >"$manifest.new"
+      mv "$manifest.new" "$manifest"
+    done
     plant_host_install "$host" "$home" "$new"
     current="$(phys_dir "$(host_install_root "$host" "$home" "$new")")"
     env HOME="$home" NIGHTSHIFT_WATCH_SLEEP=2 NIGHTSHIFT_WATCH_RETRY="0 0" \
@@ -2267,7 +2269,10 @@ worker_alive() { kill -0 "$IDLE_WORKER" 2>/dev/null; }
 
 @test "removing the workspace folder makes the watchman stand down without a log error" {
   local pid i
-  watch >"$BATS_TEST_TMPDIR/watch.out" 2>"$BATS_TEST_TMPDIR/watch.err" &
+  # The host CLI is a stub that fails at once, never the one installed on the machine.
+  printf '#!/bin/sh\nexit 1\n' >"$BIN/claude"
+  chmod +x "$BIN/claude"
+  PATH="$BIN:$PATH" watch >"$BATS_TEST_TMPDIR/watch.out" 2>"$BATS_TEST_TMPDIR/watch.err" &
   pid=$!
   i=0
   while [ "$i" -lt 50 ]; do

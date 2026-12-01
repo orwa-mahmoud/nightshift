@@ -1585,7 +1585,7 @@ function Get-NSReceiptUsageLines {
         $lines.Add('')
         $word = $(if ($segments -ceq '1') { 'segment' } else { 'segments' })
         $lines.Add(('{0} {1} {2} {3}. {4}' -f $hostName, [char]0x00b7, $segments, $word,
-                (Get-NSUsageOverlapText ($hostName.Split(' ')[0]))))
+                (Get-NSUsageOverlap ($hostName.Split(' ')[0]))))
     }
     return , $lines.ToArray()
 }

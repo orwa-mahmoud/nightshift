@@ -28,7 +28,7 @@ room() {
 # claude <project> <session> <payload-json> — one PreToolUse call from that conversation.
 claude() {
   hook_payload "$(printf '%s' "$3" | jq -c --arg s "$2" '. + {session_id:$s}')" \
-    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" claude hardhat
 }
 
 edit() { jq -nc --arg t "$1" --arg f "$2" '{tool_name:$t,tool_input:{file_path:$f}}'; }
@@ -162,7 +162,7 @@ set_lists() {
 # submit <project> <session> <prompt> — one Claude Code UserPromptSubmit from that conversation.
 submit() {
   jq -nc --arg s "$2" --arg q "$3" --arg c "$1" '{session_id:$s,prompt:$q,cwd:$c,hook_event_name:"UserPromptSubmit"}' |
-    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/prompt-submit.sh"
+    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" claude prompt-submit
 }
 
 @test "each owner message in the bound conversation carries the reminder, and no other prompt does" {
@@ -187,12 +187,12 @@ submit() {
   mkdir -p "$p/.nightshift/staging"
   bash "$PLUGIN/runtime/plan-enter.sh" --project "$p" --host codex >/dev/null
   hook_payload '{"tool_name":"Bash","session_id":"codex-plan","tool_input":{"command":": nightshift-plan-probe"}}' \
-    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/hardhat.sh" >/dev/null
+    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex hardhat >/dev/null
   run hook_payload '{"session_id":"codex-plan","prompt":"how should the budget work?"}' \
-    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/prompt-submit.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex prompt-submit
   [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')" = "$(lib ns_plan_room_reminder "$p/.nightshift")" ]
   run hook_payload '{"session_id":"codex-plan","prompt":"$nightshift:plan-exit"}' \
-    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/prompt-submit.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex prompt-submit
   [[ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.additionalContext')" == 'nightshift: the owner left the plan room.'* ]] || { echo "$output"; return 1; }
   ! lib ns_plan_room_open "$p/.nightshift" || false
 }
@@ -262,16 +262,16 @@ submit() {
   mkdir -p "$p/.nightshift/staging" "$p/src"
   bash "$PLUGIN/runtime/plan-enter.sh" --project "$p" --host codex >/dev/null
   hook_payload '{"tool_name":"Bash","session_id":"codex-plan","tool_input":{"command":": nightshift-plan-probe"}}' \
-    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/hardhat.sh" >/dev/null
+    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex hardhat >/dev/null
   run hook_payload "$(jq -nc --arg c '*** Begin Patch
 *** Update File: src/app.js
 *** End Patch' '{tool_name:"apply_patch",session_id:"codex-plan",tool_input:{command:$c}}')" \
-    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/hardhat.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex hardhat
   [[ "$output" == *'the plan room is open'* ]] || { echo "codex: $output"; return 1; }
   run hook_payload "$(jq -nc --arg c '*** Begin Patch
 *** Add File: .nightshift/staging/plan.md
 *** End Patch' '{tool_name:"apply_patch",session_id:"codex-plan",tool_input:{command:$c}}')" \
-    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/hardhat.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex hardhat
   [[ "$output" != *'plan room'* ]] || { echo "codex staging: $output"; return 1; }
 
   q="$(new_project other-hosts-cursor)"
@@ -279,12 +279,12 @@ submit() {
   mkdir -p "$q/src"
   bash "$PLUGIN/runtime/plan-enter.sh" --project "$q" --host cursor >/dev/null
   jq -nc --arg p "$q" '{tool_name:"Shell",conversation_id:"cursor-plan",transcript_path:"",cwd:$p,tool_input:{command:": nightshift-plan-probe"}}' |
-    env CURSOR_PROJECT_DIR="$q" bash "$PLUGIN/hooks/cursor/hardhat.sh" >/dev/null
+    env CURSOR_PROJECT_DIR="$q" bash "$PLUGIN/hooks/run.sh" cursor hardhat >/dev/null
   run bash -c 'jq -nc --arg p "$1" '\''{tool_name:"Shell",conversation_id:"cursor-plan",transcript_path:"",cwd:$p,tool_input:{command:"git push"}}'\'' |
-    env CURSOR_PROJECT_DIR="$1" bash "$2"' _ "$q" "$PLUGIN/hooks/cursor/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$1" bash "$2" cursor hardhat' _ "$q" "$PLUGIN/hooks/run.sh"
   [[ "$output" == *'planRoom.blockedCommands'* ]] || { echo "cursor push: $output"; return 1; }
   run bash -c 'jq -nc --arg p "$1" '\''{tool_name:"Shell",conversation_id:"cursor-plan",transcript_path:"",cwd:$p,tool_input:{command:"npm install"}}'\'' |
-    env CURSOR_PROJECT_DIR="$1" bash "$2"' _ "$q" "$PLUGIN/hooks/cursor/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$1" bash "$2" cursor hardhat' _ "$q" "$PLUGIN/hooks/run.sh"
   [[ "$output" != *'plan room'* ]] || { echo "cursor install: $output"; return 1; }
 }
 

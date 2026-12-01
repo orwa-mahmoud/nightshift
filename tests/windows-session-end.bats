@@ -3,22 +3,18 @@
 load helpers
 
 LOGIC="$BATS_TEST_DIRNAME/windows/session-end-logic.ps1"
-REASONS="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/session-end-reasons.sh"
+HOSTS="$BATS_TEST_DIRNAME/../plugins/nightshift/hosts"
 PS1="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/session-end.ps1"
 
 @test "owner session-end reasons are one list per host" {
   for word in clear resume logout prompt_input_exit; do
-    grep -qF "$word" "$REASONS"
+    grep -qF "$word" "$HOSTS/claude.sh"
     grep -qF "$word" "$PS1"
   done
-  grep -qF 'aborted | user_close' "$REASONS"
+  grep -qF "NS_HOST_OWNER_END_REASONS='aborted user_close'" "$HOSTS/cursor.sh"
   grep -qF "'aborted', 'user_close'" "$PS1"
-  grep -qF 'ns_session_end_owner_reason claude' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/session-end.sh"
-  grep -qF 'ns_session_end_owner_reason cursor' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/cursor/session-end.sh"
-  grep -qF 'ns_lease_allows' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/codex/session-end.sh"
+  grep -qF "NS_HOST_OWNER_END_REASONS='*'" "$HOSTS/codex.sh"
+  grep -qF 'ns_lease_allows' "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/session-end.sh"
 }
 
 @test "Windows session-end logic passes when pwsh is present" {

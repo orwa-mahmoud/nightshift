@@ -7,7 +7,7 @@ load helpers
 ROOT="$BATS_TEST_DIRNAME/.."
 LIB="$ROOT/plugins/nightshift/lib/lib.sh"
 CORE="$ROOT/plugins/nightshift/hooks/shared/gate-core.sh"
-PULSE="$ROOT/plugins/nightshift/hooks/pulse.sh"
+PULSE="$ROOT/plugins/nightshift/hooks/shared/pulse-core.sh"
 SP="$ROOT/plugins/nightshift/runtime/shift-policy.sh"
 PL="$ROOT/plugins/nightshift/runtime/punch-list.sh"
 

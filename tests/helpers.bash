@@ -209,7 +209,7 @@ gate_sid() {
   local p="$1" sid="$2"
   shift 2
   hook_payload "$(jq -nc --arg sid "$sid" '{hook_event_name:"Stop",session_id:$sid,transcript_path:""}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate
 }
 
 # gate <project> [ENV=VAL ...] — a Stop from the shift's own conversation; the gate reads stdin now.
@@ -218,7 +218,7 @@ gate() {
   shift
   bind_session "$p"
   hook_payload "$(jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate
 }
 
 # hardhat_bash <project> <command> [ENV=VAL ...]
@@ -226,7 +226,7 @@ hardhat_bash() {
   local p="$1" c="$2"
   shift 2
   hook_payload "$(jq -nc --arg c "$c" '{tool_name:"Bash",tool_input:{command:$c}}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 # hardhat_sid_bash <project> <session-id> <command> [ENV=VAL ...]
@@ -235,7 +235,7 @@ hardhat_sid_bash() {
   shift 3
   hook_payload "$(jq -nc --arg sid "$sid" --arg c "$c" \
     '{tool_name:"Bash",session_id:$sid,tool_input:{command:$c}}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 # hardhat_bash_cwd <project> <cwd> <command> [ENV=VAL ...]
@@ -243,7 +243,7 @@ hardhat_bash_cwd() {
   local p="$1" w="$2" c="$3"
   shift 3
   hook_payload "$(jq -nc --arg c "$c" --arg w "$w" '{tool_name:"Bash",cwd:$w,tool_input:{command:$c}}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 # hardhat_ask <project> [ENV=VAL ...]
@@ -251,7 +251,7 @@ hardhat_ask() {
   local p="$1"
   shift
   hook_payload "$(jq -nc '{tool_name:"AskUserQuestion",tool_input:{}}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 # ---------------------------------------------------------------------------------------------

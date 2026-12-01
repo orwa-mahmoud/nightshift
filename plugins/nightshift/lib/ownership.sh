@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Session, lease, and shift-ownership fencing shared by Nightshift hooks.
 
+# The dispatch shims load this file alone, so it brings the host descriptor reader with it.
+# shellcheck source=plugins/nightshift/lib/hosts.sh
+declare -F ns_host_known >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/hosts.sh"
+
 # Cross-session mutex over one .nightshift/. The claim is the holder's pid file, created with the
 # shell's noclobber redirection: an exclusive create in bash itself, on every platform here (macOS
 # has no flock, and a coreutils mkdir is not atomic everywhere — uutils' is not). A lock whose
@@ -65,7 +69,7 @@ ns_session_write() { # <ns> <sid> <transcript> <pid> <start> <host> <tmp>; valid
   ns_lease_safe_line "$sid" && ns_lease_safe_line "$transcript" \
     && ns_lease_safe_line "$pid" && ns_lease_safe_line "$start" || return 1
   case "$pid" in *[!0-9]*) return 1 ;; esac
-  case "$host" in claude | codex | cursor) ;; *) return 1 ;; esac
+  ns_host_known "$host" || return 1
   (umask 077; printf '%s\n%s\n%s\n%s\n%s\n' \
     "$sid" "$transcript" "$pid" "$start" "$host" >"$tmp") || {
     rm -f "$tmp"
@@ -154,7 +158,7 @@ ns_lease_load() { # $1 = the .nightshift dir; one descriptor gives one coherent 
   ns_lease_safe_line "$NS_LEASE_SID" && ns_lease_safe_line "$NS_LEASE_HOST" \
     && ns_lease_safe_line "$NS_LEASE_GENERATION" && ns_lease_safe_line "$NS_LEASE_NONCE" \
     && ns_lease_safe_line "$NS_LEASE_PID" && ns_lease_safe_line "$NS_LEASE_START" || return 1
-  case "$NS_LEASE_HOST" in claude | codex | cursor) ;; *) return 1 ;; esac
+  ns_host_known "$NS_LEASE_HOST" || return 1
   case "$NS_LEASE_GENERATION" in '' | *[!0-9]*) return 1 ;; esac
   [ "$NS_LEASE_GENERATION" -gt 0 ] 2>/dev/null || return 1
   ns_ascii_only "$NS_LEASE_NONCE" lower upper digit ._- || return 1
@@ -169,7 +173,7 @@ ns_lease_write_unlocked() { # <ns> <sid> <host> <generation> <nonce> <pid> <star
   local ns="$1" sid="$2" host="$3" generation="$4" nonce="$5" pid="$6" start="$7" lease tmp
   ns_layout_set lease "$ns" lease
   ns_lease_safe_line "$sid" && ns_lease_safe_line "$start" || return 1
-  case "$host" in claude | codex | cursor) ;; *) return 1 ;; esac
+  ns_host_known "$host" || return 1
   case "$generation" in '' | *[!0-9]*) return 1 ;; esac
   [ "$generation" -gt 0 ] 2>/dev/null || return 1
   ns_ascii_only "$nonce" lower upper digit ._- || return 1
@@ -493,7 +497,7 @@ ns_shift_rebind() { # <host> <pid> <start> <mode:hardhat|gate>
 # shellcheck disable=SC2034
 ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
   local host="$1" pid="$2" start="$3" mode="$4"
-  local rec session_pid lease_scope check_sid lease_rc transcript worker lease_file
+  local rec session_pid lease_scope check_sid lease_rc transcript worker lease_file adopt
   : "${LEASE_NONCE:=}" "${LEASE_GENERATION:=}"
   NS_SHIFT_FAIL=""
   rec="${NS_SHIFT_REC:-$(ns_session_line "$NS" 1)}"
@@ -501,7 +505,7 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
   lease_scope=""
   if ns_lease_valid "$NS"; then lease_scope="$NS_LEASE_SID"; fi
   worker=""
-  if [ "$host" = cursor ]; then
+  if [ "$(ns_host_field "$host" CLI_WORKER)" = 1 ]; then
     worker="$(ns_cursor_worker_id "$NS")"
   fi
   if [ -n "$rec" ] && [ -n "${SID:-}" ] && [ "$SID" != "$rec" ] \
@@ -525,25 +529,26 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
       fi
       return 2
     fi
-  elif [ "$host" = cursor ] && ns_lease_valid "$NS" \
-    && [ "$NS_LEASE_HOST" = claude ] && [ "$NS_LEASE_SID" = "$rec" ] \
+  elif adopt="$(ns_host_field "$host" ADOPTS_LEASE_FROM)" && [ -n "$adopt" ] && ns_lease_valid "$NS" \
+    && [ "$NS_LEASE_HOST" = "$adopt" ] && [ "$NS_LEASE_SID" = "$rec" ] \
     && [ -z "$NS_LEASE_NONCE" ] && [ -z "${LEASE_NONCE:-}" ]; then
-    # Cursor IDE also ran Claude marketplace hooks, which leased as host claude while
-    # .shift-session already names cursor. Reclaim so the Cursor hardhat can own the shift.
+    # Another host's hooks also ran in this conversation and leased under that host's name while
+    # .shift-session already names this one (Cursor IDE runs the Claude marketplace hooks).
+    # Reclaim so this host's own hardhat owns the shift.
     ns_lease_lock "$NS" || {
       if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for Cursor. Issue STOP from another session, then run Start again."
+        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
       else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for Cursor. Issue STOP from another session, then run Start again."
+        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
       fi
       return 2
     }
-    if ! ns_lease_write_unlocked "$NS" "$rec" cursor 1 "" "$pid" "$start"; then
+    if ! ns_lease_write_unlocked "$NS" "$rec" "$host" 1 "" "$pid" "$start"; then
       ns_lease_unlock "$NS"
       if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for Cursor. Issue STOP from another session, then run Start again."
+        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
       else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for Cursor. Issue STOP from another session, then run Start again."
+        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
       fi
       return 2
     fi
@@ -626,7 +631,7 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
   nonce="${lease#* }"
   mark="$(ns_worker_progress_mark "$ns" "$project")"
   child_log=""
-  if [ "$host" = cursor ]; then
+  if [ "$(ns_host_field "$host" CLI_WORKER)" = 1 ]; then
     child_log="$(ns_layout_path "$ns" worker-output)"
     mkdir -p "${child_log%/*}" 2>/dev/null || true
   fi
@@ -853,15 +858,11 @@ ns_background_worker_program() {
     printf '%s' "$1"
     return 0
   fi
-  case "$host:$scope" in
-    claude:host-default) printf 'claude' ;;
-    codex:host-default | codex:recorded:*) printf 'codex' ;;
-    cursor:host-default) printf 'agent' ;;
-    *)
-      NS_WORKER_ERR="$host has no headless launch at launch scope $scope"
-      return 1
-      ;;
-  esac
+  # The host's own command line, planned without starting anything.
+  if ! (ns_host_call "$host" host_worker_command "" "$scope" "$ws" "" plan && printf '%s' "${NS_WORKER_ARGV[0]}"); then
+    NS_WORKER_ERR="$host has no headless launch at launch scope $scope"
+    return 1
+  fi
 }
 
 # ns_progress_token <workspace> — what moves when work moves, after the tick count: the work target's
@@ -918,7 +919,7 @@ ns_new_uuid() {
 # 3 when the lease cannot be taken, 1 when the worker does not start.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
-  local agent minted lease generation nonce pid start mark result worker_script session=""
+  local agent lease generation nonce pid start mark result worker_script session=""
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
@@ -926,24 +927,10 @@ ns_start_background_worker() {
     # shellcheck disable=SC2086
     set -- $agent "$prompt"
   else
-    case "$host:$scope" in
-      claude:host-default)
-        session="$(ns_new_uuid)"
-        if [ -n "$session" ]; then
-          set -- claude --add-dir "$project" --session-id "$session" -p "$prompt"
-        else
-          set -- claude --add-dir "$project" -p "$prompt"
-        fi
-        ;;
-      codex:host-default) set -- codex exec --add-dir "$project" "$prompt" ;;
-      codex:recorded:*) set -- codex exec -s "${scope#recorded:}" --add-dir "$project" "$prompt" ;;
-      cursor:host-default)
-        minted="$(agent create-chat 2>/dev/null | tr -d '[:space:]')"
-        # No CLI chat to start the worker in.
-        if [ -z "$minted" ] || ! ns_cursor_worker_write "$ns" "$minted"; then return 4; fi
-        set -- agent --resume="$minted" -p --workspace "$project" "$prompt"
-        ;;
-    esac
+    # The host's own command line: NS_WORKER_ARGV, and NS_WORKER_SESSION when it names the session.
+    ns_host_call "$host" host_worker_command "$ns" "$scope" "$project" "$prompt" || return 4
+    set -- "${NS_WORKER_ARGV[@]}"
+    session="${NS_WORKER_SESSION:-}"
   fi
   # The host names the worker's working folder as its project, so a run working in its own
   # worktree needs the link there that leads its hooks back to the workspace, as a revival has.
@@ -1080,10 +1067,10 @@ ns_lease_reset_stale() { # $1 = .nightshift; caller has proved no process or wat
   return "$rc"
 }
 
-# ns_installing_host <plugin-root> — claude, cursor, codex, antigravity, or any.
-# A copy whose resolved root sits under the user profile's .claude/plugins, .cursor/plugins,
-# .codex/plugins, or .gemini/config/plugins was installed by that host. A checkout, a
-# --plugin-dir load, and any other root serve every host.
+# ns_installing_host <plugin-root> — the host that installed this copy, or any. A copy whose
+# resolved root sits under a host's plugin directory in the user profile (its descriptor's
+# NS_HOST_PLUGIN_DIR) was installed by that host. A checkout, a --plugin-dir load, and any other
+# root serve every host.
 ns_installing_host() {
   local root home name base
   root="$1"
@@ -1101,12 +1088,10 @@ ns_installing_host() {
     */) home="${home%/}" ;;
   esac
   if [ -n "$home" ]; then
-    base="$home/.gemini/config/plugins"
-    case "$root" in
-      "$base" | "$base"/*) printf 'antigravity'; return 0 ;;
-    esac
-    for name in claude cursor codex; do
-      base="$home/.$name/plugins"
+    for name in $(ns_host_names); do
+      base="$(ns_host_field "$name" PLUGIN_DIR)"
+      [ -n "$base" ] || continue
+      base="$home/$base"
       case "$root" in
         "$base" | "$base"/*)
           printf '%s' "$name"
@@ -1138,10 +1123,8 @@ ns_ownership_refuse() {
   printf 'refuse ownership this copy was installed for %s (%s); this session is %s\n' "$owner" "$root" "$2"
   if [ "$2" = unknown ]; then
     printf 'repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.\n'
-  elif [ "$2" = antigravity ]; then
-    printf 'repair Use the Antigravity copy from your profile under .gemini/config/plugins.\n'
   else
-    printf 'repair Use the copy installed for %s, under the user profile'"'"'s .%s/plugins directory.\n' "$2" "$2"
+    printf 'repair Use the copy installed for %s, under the user profile'"'"'s %s directory.\n' "$2" "$(ns_host_field "$2" PLUGIN_DIR)"
   fi
 }
 
@@ -1166,20 +1149,11 @@ ns_claude_limit_turn() {
   tail -n 400 "$1" | awk -v mode="$2" -f "$NS_STATE_LIB/claude-usage-limit-turn.awk"
 }
 
-# Cursor IDE loads Claude marketplace plugins and runs their hooks in the same Agent tab.
-# Those Claude-entry hooks must not claim or fence a Cursor-owned shift. True when the
-# transcript lives under ~/.cursor, or .shift-session already records host cursor.
-ns_claude_foreign_cursor_surface() { # <ns-dir> <transcript-path>
-  case "$2" in
-    */.cursor/*) return 0 ;;
-  esac
-  [ "$(ns_session_host "$1")" = "cursor" ]
-}
-
-# ns_plugin_version <plugin-root> — the version a plugin copy's own manifest declares, or `unknown`.
+# ns_plugin_version <plugin-root> [host] — the version a plugin copy's own manifest declares, or
+# `unknown`. The named host's manifest is read first, then every other host's, in name order.
 ns_plugin_version() {
-  local m v
-  for m in .claude-plugin .codex-plugin .cursor-plugin .antigravity-plugin; do
+  local m v h
+  for m in $(for h in ${2:-} $(ns_host_names); do ns_host_field "$h" MANIFEST_DIR; printf '\n'; done); do
     [ -f "$1/$m/plugin.json" ] || continue
     v="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/$m/plugin.json" | head -n1)"
     if [ -n "$v" ]; then
@@ -1207,7 +1181,7 @@ ns_hook_copy_note() {
     [ $((now - ${last:-0})) -ge 60 ] || return 0
   fi
   mkdir -p "${f%/*}" 2>/dev/null || return 0
-  printf '%s\t%s\t%s\t%s\t%s\n' "$now" "$2" "$3" "$root" "$(ns_plugin_version "$root")" >>"$f" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\t%s\t%s\n' "$now" "$2" "$3" "$root" "$(ns_plugin_version "$root" "$2")" >>"$f" 2>/dev/null || return 0
   if [ "$(wc -l <"$f" | tr -d ' ')" -gt 500 ]; then
     tmp="$f.$$"
     if ! { awk -F '\t' -v cut="$((now - 86400))" '$1 >= cut' "$f" >"$tmp" 2>/dev/null && mv "$tmp" "$f"; }; then
@@ -1694,13 +1668,10 @@ ns_fence_check() { # <ns>
     session_start="$(ns_session_line "$ns" 4)"
     session_host="$(ns_session_line "$ns" 5 | tr -d '[:space:]')"
     [ -n "$session_host" ] || session_host=claude
-    case "$session_host" in
-      claude | codex | cursor) ;;
-      *)
-        ns_fence_print refuse 0 0 0 0
-        return 2
-        ;;
-    esac
+    if ! ns_host_known "$session_host"; then
+      ns_fence_print refuse 0 0 0 0
+      return 2
+    fi
     [ -n "$session_sid" ] || {
       ns_fence_print refuse 0 0 0 0
       return 2

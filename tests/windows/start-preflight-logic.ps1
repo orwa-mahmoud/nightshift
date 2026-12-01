@@ -479,8 +479,12 @@ try {
     Expect-True (Test-Path -LiteralPath $posix -PathType Leaf) 'the POSIX helper ships beside the Windows twin'
     $helperBytes = [IO.File]::ReadAllBytes($helper)
     Expect-True (-not ($helperBytes | Where-Object { $_ -gt 127 })) 'the Windows twin is ASCII only'
-    $posixText = [IO.File]::ReadAllText($posix)
-    $helperText = [IO.File]::ReadAllText($helper)
+    # The POSIX helper's verdicts, with the host checks it runs from hosts/<host>.sh.
+    $hostChecks = Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent (Split-Path -Parent $posix)) 'hosts') -Filter '*.sh'
+    $posixText = (@($posix) + @($hostChecks.FullName) | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
+    # The Windows helper's verdicts, with the host checks it runs from hosts/<host>.ps1.
+    $hostBehaviours = Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $helper))) 'hosts') -Filter '*.ps1'
+    $helperText = (@($helper) + @($hostBehaviours.FullName) | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`n"
     foreach ($phrase in @(
             'workspace no usable .nightshift/ at',
             'control a paused shift with an expired deadline does not get a silent new budget',

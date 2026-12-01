@@ -417,12 +417,15 @@ Import-NSLayoutTable (Join-Path $PSScriptRoot 'state-layout.tsv')
 # shift must not read stdin. Revival workers stay in so they can refuse to
 # continue after clock-out. A .nightshift-link is resolved after this returns.
 function Test-NSHookIdle {
+    param([Parameter(Mandatory = $true)][hashtable]$Descriptor)
     if ($env:NIGHTSHIFT_REVIVAL -eq '1') {
         return $false
     }
-    $hostDir = $env:CURSOR_PROJECT_DIR
-    if ([string]::IsNullOrEmpty($hostDir)) { $hostDir = $env:CLAUDE_PROJECT_DIR }
-    if ([string]::IsNullOrEmpty($hostDir)) { $hostDir = $env:CODEX_PROJECT_DIR }
+    $hostDir = ''
+    foreach ($name in (Get-NSHostList $Descriptor 'PROJECT_ENV')) {
+        $hostDir = [string][Environment]::GetEnvironmentVariable($name)
+        if ($hostDir.Length -gt 0) { break }
+    }
     if ([string]::IsNullOrEmpty($hostDir)) {
         return $false
     }
@@ -1847,7 +1850,7 @@ function Test-NSRecordedProcess {
 
 function Get-NSHostProcess {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [int]$StartingProcessId = $PID
     )
     try {
@@ -2069,7 +2072,7 @@ function Claim-NSSession {
         [AllowEmptyString()][string]$Transcript = '',
         [AllowEmptyString()][string]$ProcessId = '',
         [AllowEmptyString()][string]$Start = '',
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName
     )
     if ([string]::IsNullOrEmpty($SessionId)) {
         return $false
@@ -2165,22 +2168,187 @@ function Test-NSClaudeLimitTurn {
     return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
 }
 
-function Test-NSClaudeForeignCursorSurface {
+# Get-NSHostDescriptor <plugin-root> <host> - the host's data from hosts/<host>.sh, the one file
+# that writes it and the one Bash sources. Keys drop the NS_HOST_ prefix (NS_HOST itself is Name).
+# The behaviours only that host has are in hosts/<host>.ps1, which the caller dot-sources into its
+# own scope. Throws when the host has no descriptor, so an unknown host never runs as some other one.
+# Each file is read once: the module's own descriptors at import, so a watchman whose install was
+# removed under it still knows its hosts. Mirrors hosts.sh.
+$script:NSHostDescriptors = @{}
+function Get-NSHostDescriptor {
     param(
-        [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [AllowEmptyString()][string]$Transcript = ''
+        [Parameter(Mandatory = $true)][string]$PluginRoot,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$HostName
     )
-    if ($Transcript -match '[/\\]\.cursor([/\\]|$)') {
-        return $true
+    $dir = Join-Path $PluginRoot 'hosts'
+    $path = Join-Path $dir "$HostName.sh"
+    if ($HostName -cmatch '^[a-z0-9-]+$' -and $script:NSHostDescriptors.ContainsKey($path)) {
+        return $script:NSHostDescriptors[$path].Clone()
     }
-    $session = Read-NSSession $NightshiftDir
-    return ($null -ne $session -and $session.HostName -eq 'cursor')
+    if ($HostName -notmatch '^[a-z0-9-]+$' -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "nightshift: no host named '$HostName' (expected a descriptor at $path)"
+    }
+    $descriptor = @{}
+    foreach ($line in [IO.File]::ReadAllLines($path)) {
+        $match = [regex]::Match($line, "^NS_HOST(?:_([A-Z_]+))?=(?:'([^']*)'|(\S*))\s*$")
+        if (-not $match.Success) { continue }
+        $key = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { 'Name' }
+        if ($descriptor.ContainsKey($key)) { continue }
+        $descriptor[$key] = if ($match.Groups[2].Success) { $match.Groups[2].Value } else { $match.Groups[3].Value }
+    }
+    $script:NSHostDescriptors[$path] = $descriptor
+    return $descriptor.Clone()
 }
 
-# Get-NSInstallingHost <plugin-root> - claude, cursor, codex, antigravity, or any.
-# A copy whose resolved root sits under .claude/plugins, .cursor/plugins, .codex/plugins
-# or .gemini/config/plugins in the user profile was installed by that host.
-# Mirrors ns_installing_host.
+# Get-NSHostNames - every host this module ships a descriptor for, in name order.
+$script:NSPluginRoot = Split-Path -Parent $PSScriptRoot
+$script:NSHostNames = @(Get-ChildItem -LiteralPath (Join-Path $script:NSPluginRoot 'hosts') -Filter '*.sh' -ErrorAction SilentlyContinue |
+        Sort-Object Name | ForEach-Object { $_.BaseName } | Where-Object { $_ -cmatch '^[a-z0-9-]+$' })
+foreach ($name in $script:NSHostNames) { $null = Get-NSHostDescriptor $script:NSPluginRoot $name }
+function Get-NSHostNames { return @($script:NSHostNames) }
+
+# Test-NSEnvNamesHost <host> - true when a variable the host's descriptor lists in DETECT_ENV is set,
+# and no host its DETECT_MASKED_BY names is set too. Mirrors ns_env_names_host.
+function Test-NSEnvNamesHost {
+    param([Parameter(Mandatory = $true)][string]$HostName)
+    if ($HostName -cnotin $script:NSHostNames) { return $false }
+    $descriptor = Get-NSHostDescriptor $script:NSPluginRoot $HostName
+    foreach ($masked in (Get-NSHostList $descriptor 'DETECT_MASKED_BY')) {
+        if (Test-NSEnvListsSet $masked) { return $false }
+    }
+    return (Test-NSEnvListsSet $HostName)
+}
+
+function Test-NSEnvListsSet {
+    param([Parameter(Mandatory = $true)][string]$HostName)
+    if ($HostName -cnotin $script:NSHostNames) { return $false }
+    foreach ($name in (Get-NSHostList (Get-NSHostDescriptor $script:NSPluginRoot $HostName) 'DETECT_ENV')) {
+        if (-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($name))) { return $true }
+    }
+    return $false
+}
+
+# Get-NSEnvHost <plugin-root> - the host this process runs under, from the environment the hooks
+# already read: NIGHTSHIFT_HOST when set, else the one host the environment names. When it names
+# more than one, the copy's installing host wins, then a host whose descriptor sets DETECT_WINS.
+# Never from searching. Mirrors ns_env_host.
+function Get-NSEnvHost {
+    param([AllowEmptyString()][string]$PluginRoot = '')
+    if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_HOST)) { return $env:NIGHTSHIFT_HOST }
+    $named = @($script:NSHostNames | Where-Object { Test-NSEnvNamesHost $_ })
+    if ($named.Count -eq 0) { return 'unknown' }
+    if ($named.Count -eq 1) { return $named[0] }
+    $owner = Get-NSInstallingHost $PluginRoot
+    if ($named -ccontains $owner) { return $owner }
+    foreach ($name in $named) {
+        if ([string](Get-NSHostDescriptor $script:NSPluginRoot $name)['DETECT_WINS'] -ceq '1') { return $name }
+    }
+    return $named[0]
+}
+
+# Invoke-NSHostBehaviour <host> <behaviour> [arguments] - that host's behaviour from hosts/<host>.ps1,
+# run in a scope of its own so one host's functions never answer for another, from the text read at
+# import. $null when the host has no such behaviour. Mirrors ns_host_call.
+$script:NSHostScripts = @{}
+foreach ($name in $script:NSHostNames) {
+    $path = Join-Path $script:NSPluginRoot "hosts/$name.ps1"
+    if (Test-Path -LiteralPath $path -PathType Leaf) { $script:NSHostScripts[$name] = [IO.File]::ReadAllText($path) }
+}
+function Invoke-NSHostBehaviour {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$HostName,
+        [Parameter(Mandatory = $true)][string]$Behaviour,
+        [object[]]$ArgumentList = @()
+    )
+    if (-not $script:NSHostScripts.ContainsKey($HostName)) { return $null }
+    return (& {
+            param([string]$Text, [string]$Name, [object[]]$Arguments)
+            . ([scriptblock]::Create($Text))
+            if (-not (Test-Path -LiteralPath "function:$Name")) { return $null }
+            & $Name @Arguments
+        } $script:NSHostScripts[$HostName] $Behaviour $ArgumentList)
+}
+
+# Get-NSHostList <descriptor> <field> - a space-separated descriptor field as an array.
+function Get-NSHostList {
+    param([Parameter(Mandatory = $true)][hashtable]$Descriptor, [Parameter(Mandatory = $true)][string]$Field)
+    return @(([string]$Descriptor[$Field]) -split '\s+' | Where-Object { $_.Length -gt 0 })
+}
+
+# Get-NSPayloadPath <payload> <expression> - the first non-empty value among `.a.b // .c[0]`.
+# The same expressions Bash hands jq.
+function Get-NSPayloadPath {
+    param($Payload, [AllowEmptyString()][string]$Expression)
+    if ($null -eq $Payload) { return '' }
+    foreach ($alternative in ($Expression -split '//')) {
+        $value = $Payload
+        foreach ($step in (($alternative.Trim()) -split '\.' | Where-Object { $_.Length -gt 0 })) {
+            if ($null -eq $value) { break }
+            $index = $null
+            if ($step -match '^([^\[]+)\[(\d+)\]$') { $step = $Matches[1]; $index = [int]$Matches[2] }
+            $property = if ($value -is [psobject]) { $value.PSObject.Properties[$step] } else { $null }
+            $value = if ($null -eq $property) { $null } else { $property.Value }
+            if ($null -ne $index) { $value = if ($value -is [array] -and $value.Count -gt $index) { $value[$index] } else { $null } }
+        }
+        if ($null -ne $value -and ([string]$value).Length -gt 0) { return [string]$value }
+    }
+    return ''
+}
+
+# Get-NSHostProjectDir <descriptor> <payload> - where the shift lives: the host's own project
+# variable, then the payload cwd, then the working directory. Mirrors ns_hook_project_dir.
+function Get-NSHostProjectDir {
+    param([Parameter(Mandatory = $true)][hashtable]$Descriptor, $Payload)
+    foreach ($name in (Get-NSHostList $Descriptor 'PROJECT_ENV')) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if (-not [string]::IsNullOrEmpty($value)) { return $value }
+    }
+    $cwd = Get-NSPayloadPath $Payload $Descriptor['IN_CWD']
+    if ($cwd.Length -gt 0) { return $cwd }
+    return [Environment]::CurrentDirectory
+}
+
+# Format-NSHostReply <template> <text> [event] - the template with @R@ as the text in a JSON string
+# and @EVENT@ as the event name. Mirrors _ns_hook_fill.
+function Format-NSHostReply {
+    param([AllowEmptyString()][string]$Template, [AllowEmptyString()][string]$Text, [string]$EventName = '')
+    $literal = ConvertTo-Json -Compress $Text
+    return $Template.Replace('@EVENT@', $EventName).Replace('@R@', $literal)
+}
+
+# Write-NSHostReply <descriptor> <Deny|Block|PromptBlock> <text> - a refused tool, a held stop, or a
+# prompt turned back, in the host's own shape. Nothing where the host has no such reply.
+function Write-NSHostReply {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Descriptor,
+        [Parameter(Mandatory = $true)][ValidateSet('Deny', 'Block', 'PromptBlock')][string]$Kind,
+        [AllowEmptyString()][string]$Text
+    )
+    $field = @{ Deny = 'DENY'; Block = 'BLOCK'; PromptBlock = 'PROMPT_BLOCK' }[$Kind]
+    $template = [string]$Descriptor[$field]
+    if ($template.Length -eq 0) { return }
+    Write-Output (Format-NSHostReply $template $Text)
+}
+
+# Write-NSHostRelease <descriptor> - a permitted stop, in the host's own words.
+function Write-NSHostRelease {
+    param([Parameter(Mandatory = $true)][hashtable]$Descriptor)
+    $release = [string]$Descriptor['RELEASE']
+    if ($release.Length -gt 0) { Write-Output $release }
+}
+
+# Write-NSHostContext <descriptor> <event> <text> - context for the model on the events where this
+# host carries it. Mirrors ns_hook_emit_context.
+function Write-NSHostContext {
+    param([Parameter(Mandatory = $true)][hashtable]$Descriptor, [string]$EventName, [AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return }
+    if ($EventName -notin (Get-NSHostList $Descriptor 'CONTEXT_EVENTS')) { return }
+    Write-Output (Format-NSHostReply ([string]$Descriptor['CONTEXT']) $Text $EventName)
+}
+
+# Get-NSInstallingHost <plugin-root> - the host that installed this copy, or any. A copy whose
+# resolved root sits under a host's plugin directory in the user profile (its descriptor's
+# NS_HOST_PLUGIN_DIR) was installed by that host. Mirrors ns_installing_host.
 function Get-NSInstallingHost {
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$PluginRoot)
     if ([string]::IsNullOrWhiteSpace($PluginRoot)) { return 'any' }
@@ -2198,9 +2366,10 @@ function Get-NSInstallingHost {
         try { $home = (Resolve-Path -LiteralPath $home -ErrorAction Stop).ProviderPath } catch { $home = $home }
     }
     $home = $home.TrimEnd('\', '/')
-    foreach ($name in @('claude', 'cursor', 'codex', 'antigravity')) {
-        $directory = if ($name -ceq 'antigravity') { '.gemini/config' } else { ".$name" }
-        $base = (Join-Path (Join-Path $home $directory) 'plugins').TrimEnd('\', '/')
+    foreach ($name in (Get-NSHostNames)) {
+        $directory = [string](Get-NSHostDescriptor $script:NSPluginRoot $name)['PLUGIN_DIR']
+        if ($directory.Length -eq 0) { continue }
+        $base = (Join-Path $home $directory).TrimEnd('\', '/')
         if ($root.Equals($base, [StringComparison]::OrdinalIgnoreCase)) { return $name }
         if ($root.StartsWith($base + '\', [StringComparison]::OrdinalIgnoreCase)) { return $name }
         if ($root.StartsWith($base + '/', [StringComparison]::OrdinalIgnoreCase)) { return $name }
@@ -2236,19 +2405,23 @@ function Write-NSOwnershipRefusal {
     if ($SessionHost -ceq 'unknown') {
         [Console]::Out.WriteLine('repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.')
     }
-    elseif ($SessionHost -ceq 'antigravity') {
-        [Console]::Out.WriteLine('repair Use the Antigravity copy from your profile under .gemini/config/plugins.')
-    }
     else {
-        [Console]::Out.WriteLine("repair Use the copy installed for $SessionHost, under the user profile's .$SessionHost/plugins directory.")
+        $directory = ''
+        try { $directory = [string](Get-NSHostDescriptor (Split-Path -Parent $PSScriptRoot) $SessionHost)['PLUGIN_DIR'] } catch { $directory = '' }
+        [Console]::Out.WriteLine("repair Use the copy installed for $SessionHost, under the user profile's $directory directory.")
     }
 }
 
-# Get-NSPluginVersion <plugin-root> - the version a plugin copy's own manifest declares, or 'unknown'.
+# Get-NSPluginVersion <plugin-root> [host] - the version a plugin copy's own manifest declares, or
+# 'unknown'. The named host's manifest is read first, then every other host's, in name order.
 # Mirrors ns_plugin_version.
 function Get-NSPluginVersion {
-    param([Parameter(Mandatory = $true)][string]$PluginRoot)
-    foreach ($manifest in @('.claude-plugin', '.codex-plugin', '.cursor-plugin', '.antigravity-plugin')) {
+    param([Parameter(Mandatory = $true)][string]$PluginRoot, [AllowEmptyString()][string]$HostName = '')
+    $hosts = Get-NSHostNames
+    if ($HostName.Length -gt 0) { $hosts = @($HostName) + @($hosts | Where-Object { $_ -cne $HostName }) }
+    foreach ($name in $hosts) {
+        $manifest = [string](Get-NSHostDescriptor $script:NSPluginRoot $name)['MANIFEST_DIR']
+        if ($manifest.Length -eq 0) { continue }
         $path = Join-Path (Join-Path $PluginRoot $manifest) 'plugin.json'
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         foreach ($line in [IO.File]::ReadAllLines($path)) {
@@ -2277,7 +2450,7 @@ function Add-NSHookCopyNote {
     }
     if ($now - $last -lt 60) { return }
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
-    $record = @([string]$now, $HostName, $SessionId, $root, (Get-NSPluginVersion $root)) -join "`t"
+    $record = @([string]$now, $HostName, $SessionId, $root, (Get-NSPluginVersion $root $HostName)) -join "`t"
     [IO.File]::AppendAllText($path, $record + "`n", (New-Object Text.UTF8Encoding($false)))
     if ($lines.Count -gt 500) {
         $kept = @([IO.File]::ReadAllLines($path) | Where-Object { $_.Split("`t")[0] -as [long] -ge ($now - 86400) })
@@ -2315,7 +2488,7 @@ function Write-NSSession {
         [AllowEmptyString()][string]$Transcript = '',
         [AllowEmptyString()][string]$ProcessId = '',
         [AllowEmptyString()][string]$Start = '',
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName
     )
     foreach ($value in @($SessionId, $Transcript, $ProcessId, $Start)) {
         if (-not (Test-NSSafeLine $value)) {
@@ -2382,7 +2555,7 @@ function Write-NSLease {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [AllowEmptyString()][string]$SessionId,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [Parameter(Mandatory = $true)][int]$Generation,
         [AllowEmptyString()][string]$Nonce,
         [AllowEmptyString()][string]$ProcessId,
@@ -2415,7 +2588,7 @@ function Claim-NSInitialLease {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [Parameter(Mandatory = $true)][string]$SessionId,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$ProcessId = '',
         [AllowEmptyString()][string]$Start = ''
     )
@@ -2456,7 +2629,7 @@ function Takeover-NSLease {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [AllowEmptyString()][string]$SessionId = '',
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName
     )
     $mutex = Enter-NSMutex $NightshiftDir '.lease-lock.d'
     if ($null -eq $mutex) {
@@ -2490,7 +2663,7 @@ function Takeover-NSLease {
 function Test-NSLeaseNonce {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$Nonce,
         [AllowEmptyString()][string]$Generation
     )
@@ -2506,7 +2679,7 @@ function Bind-NSLeaseSession {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [Parameter(Mandatory = $true)][string]$SessionId,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [Parameter(Mandatory = $true)][string]$Nonce,
         [Parameter(Mandatory = $true)][string]$Generation
     )
@@ -2533,7 +2706,7 @@ function Bind-NSLeaseSession {
 function Attach-NSLeaseProcess {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [Parameter(Mandatory = $true)][string]$Nonce,
         [Parameter(Mandatory = $true)][string]$Generation,
         [Parameter(Mandatory = $true)][string]$ProcessId,
@@ -2562,7 +2735,7 @@ function Attach-NSLeaseProcess {
 function Invoke-NSLeaseHandBack {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [Parameter(Mandatory = $true)][string]$Nonce,
         [Parameter(Mandatory = $true)][string]$Generation
     )
@@ -2621,7 +2794,7 @@ function Test-NSLeaseAllows {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [AllowEmptyString()][string]$SessionId,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$ProcessId = '',
         [AllowEmptyString()][string]$Start = '',
         [AllowEmptyString()][string]$Nonce = '',
@@ -2684,7 +2857,7 @@ function Test-NSLeaseAllows {
 function Reclaim-NSLeaseRecorded {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [Parameter(Mandatory = $true)][string]$SessionId,
         [Parameter(Mandatory = $true)][int]$OldGeneration,
         [Parameter(Mandatory = $true)][string]$OldNonce,
@@ -3474,37 +3647,9 @@ function Get-NSHostCurrentInstall {
     )
     $home = Get-NSProfileHome
     if ([string]::IsNullOrEmpty($home)) { return '' }
-    switch ($HostName) {
-        'claude' {
-            $root = if (-not [string]::IsNullOrEmpty([string]$env:CLAUDE_CODE_PLUGIN_CACHE_DIR)) {
-                [string]$env:CLAUDE_CODE_PLUGIN_CACHE_DIR
-            }
-            else {
-                Join-Path $home '.claude/plugins'
-            }
-            $last = ''
-            foreach ($install in @(Get-NSClaudePluginInstalls (Join-Path $root 'installed_plugins.json'))) {
-                if (Test-NSPluginInstallUsable $install $Runtime) { $last = $install }
-            }
-            if ([string]::IsNullOrEmpty($last)) { return '' }
-            return (Get-NSWatchmanCanonDir $last)
-        }
-        'codex' {
-            $root = if (-not [string]::IsNullOrEmpty([string]$env:CODEX_HOME)) { [string]$env:CODEX_HOME } else { Join-Path $home '.codex' }
-            $last = ''
-            foreach ($market in @(Get-NSCodexEnabledMarkets (Join-Path $root 'config.toml'))) {
-                $dir = Get-NSNewestUsableChild (Join-Path $root "plugins/cache/$market/nightshift") $Runtime
-                if (-not [string]::IsNullOrEmpty($dir)) { $last = $dir }
-            }
-            return $last
-        }
-        'cursor' {
-            $found = Get-NSCursorScanInstalls (Join-Path $home '.cursor/plugins/cache') $Runtime
-            if (-not [string]::IsNullOrEmpty($found)) { return $found }
-            return (Get-NSCursorScanInstalls (Join-Path $home '.cursor/plugins/local') $Runtime)
-        }
-        default { return '' }
-    }
+    $found = Invoke-NSHostBehaviour $HostName 'Find-NSHostInstall' @($home, $Runtime)
+    if ($null -eq $found) { return '' }
+    return [string]$found
 }
 
 function Get-NSWatchmanStartCommand {

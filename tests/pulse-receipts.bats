@@ -4,7 +4,8 @@
 load helpers
 
 LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
-PULSE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
+PULSE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh"
+RUN="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh"
 CORE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/gate-core.sh"
 ADAPT="$BATS_TEST_DIRNAME/fixtures/receipts/adapttable/punch-list.md"
 
@@ -188,7 +189,7 @@ SEND="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/send-message.sh"
 # pulse_sid <project> <session-id> — one PostToolUse pulse from a named conversation, its notice text.
 pulse_sid() {
   hook_payload "$(jq -nc --arg sid "$2" '{hook_event_name:"PostToolUse",session_id:$sid,transcript_path:"",tool_name:"Bash",tool_input:{command:"true"}}')" \
-    env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR="$1" bash "$PULSE" |
+    env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR="$1" bash "$RUN" claude pulse |
     jq -r '.hookSpecificOutput.additionalContext // empty'
 }
 
@@ -238,7 +239,7 @@ pulse_worker() {
   local p="$1" r="$2" sid="$3"
   shift 3
   hook_payload "$(jq -nc --arg sid "$sid" '{hook_event_name:"PostToolUse",session_id:$sid,transcript_path:"",tool_name:"Bash",tool_input:{command:"true"}}')" \
-    env -u CLAUDE_CODE_SESSION_ID "$@" NIGHTSHIFT_RUN="$r" CLAUDE_PROJECT_DIR="$p" bash "$PULSE" |
+    env -u CLAUDE_CODE_SESSION_ID "$@" NIGHTSHIFT_RUN="$r" CLAUDE_PROJECT_DIR="$p" bash "$RUN" claude pulse |
     jq -r '.hookSpecificOutput.additionalContext // empty'
 }
 

@@ -85,9 +85,9 @@ EOF
   rm -f "$p/.nightshift/.shift-armed"
   bash "$PLUGIN/runtime/plan-enter.sh" --project "$p" >/dev/null
   hook_payload '{"tool_name":"Bash","session_id":"planner","tool_input":{"command":": nightshift-plan-probe"}}' \
-    env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/hardhat.sh" >/dev/null
+    env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" claude hardhat >/dev/null
   run hook_payload "$(jq -nc --arg c "\"$PLUGIN/runtime/ns\" check-items" '{tool_name:"Bash",session_id:"planner",tool_input:{command:$c}}')" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" claude hardhat
   [ -z "$output" ] || { echo "$output"; return 1; }
   # An item check-items would flag still arms: the shape is the owner's call, never Start's.
   q="$(new_project start)"

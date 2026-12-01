@@ -70,7 +70,7 @@ ns_doctor_cursor_duplicate_hooks() {
     fi
     seen="$seen$key
 "
-    if grep -qE 'hooks/cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh' "$file" 2>/dev/null; then
+    if grep -qE 'hooks/(run\.sh cursor |cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh)' "$file" 2>/dev/null; then
       warn "project hooks file $key points at Nightshift's hook scripts while the Cursor plugin is installed; remove $key"
       act confirm "remove $key; the installed Cursor plugin already runs these hooks, and Doctor does not delete the file"
     fi
@@ -614,14 +614,7 @@ elif [ -f "$SESSION_FILE" ]; then
   fact "recorded host $HOST_REC"
   if [ -n "$SID" ]; then
     fact "session id is present (not printed)"
-    if [ "$HOST_REC" = "codex" ]; then
-      kind="$(ns_codex_identity_kind "$SID")"
-      fact "Codex identity kind $kind"
-      if [ "$kind" != "resumable" ]; then
-        warn "recorded Codex identity is $kind — watchman must not claim it resumed that thread"
-        act blocked "capture a resumable Codex session id before relying on overnight revival"
-      fi
-    fi
+    ns_host_call "$HOST_REC" host_doctor_identity "$SID" || :
   else
     warn "session id line is empty"
     act confirm "let the next tool call record identity, or accept a fresh-session fallback"

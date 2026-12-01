@@ -1,5 +1,5 @@
           def string_values: .. | strings;
-          .tool_input
+          getpath($input_path | ltrimstr(".") | split("."))
           | ..
           | objects
           | . as $object

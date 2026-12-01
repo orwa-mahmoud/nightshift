@@ -270,7 +270,7 @@ ns() { printf '%s/.nightshift' "$1"; }
     '{"conversation_id":"c1","generation_id":"g1","input_tokens":500,"output_tokens":10}' \
     '{"conversation_id":"c1","generation_id":"g1","input_tokens":500,"output_tokens":10}' \
     '{"conversation_id":"c1","generation_id":"g2","input_tokens":800,"output_tokens":20}'; do
-    bash -c '. "$1"; . "$2"; ns_pulse_usage "$3" cursor c1 "$4"' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" \
+    bash -c '. "$1"; . "$2"; ns_pulse_usage "$3" cursor c1 "$4"' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" \
       "$p/.nightshift" "$payload"
   done
   # g1 read twice counts once; g2 reads higher and still counts in full.
@@ -288,7 +288,7 @@ ns() { printf '%s/.nightshift' "$1"; }
 
 # cursor_turn <project> <payload> — one Cursor turn's reading, delivered the way the pulse gets it.
 cursor_turn() {
-  bash -c '. "$1"; . "$2"; ns_pulse_usage "$3" cursor c1 "$4"' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" \
+  bash -c '. "$1"; . "$2"; ns_pulse_usage "$3" cursor c1 "$4"' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" \
     "$1/.nightshift" "$2"
 }
 
@@ -407,7 +407,7 @@ tick_to() {
   mkdir -p "$lock"
   printf '%s' "$$" >"$lock/pid"
   marks() {
-    bash -c '. "$1"; . "$2"; ns_pulse_marks "$3" "$4" c1' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" \
+    bash -c '. "$1"; . "$2"; ns_pulse_marks "$3" "$4" c1' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" \
       "$p/.nightshift" "$p"
   }
   marks
@@ -600,7 +600,7 @@ mark_at() {
   mark_at "$p/.nightshift" "$(( $(date +%s) - 90 * 60 ))" arm ''
 
   run bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" "$p"
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$p"
   [ "$status" -eq 0 ]
   [ "$output" = 'receipts: progress update due for P01 — refresh the progress paragraph in .nightshift/receipts/P01.md: where it stands, what is left.' ]
   [ -f "$p/.nightshift/.receipt-due" ]
@@ -608,7 +608,7 @@ mark_at() {
   # The same notice stands rather than being written afresh: the marker is what a revived session
   # or a dropped hook output finds at the next pulse.
   run bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" "$p"
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$p"
   [ "$output" = 'receipts: progress update due for P01 — refresh the progress paragraph in .nightshift/receipts/P01.md: where it stands, what is left.' ]
 }
 
@@ -621,30 +621,33 @@ mark_at() {
   mark_at "$p/.nightshift" "$(( $(date +%s) - 25 * 60 ))" arm ''
 
   run bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" "$p"
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$p"
   [ "$status" -eq 0 ]
   [ -f "$p/.nightshift/.receipt-due" ]
 
   printf '# P01\n\nWhere it has got to, updated.\n' >"$p/.nightshift/receipts/P01.md"
   run bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" "$p"
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$p"
   [ "$status" -ne 0 ]
   [ -z "$output" ]
   [ ! -f "$p/.nightshift/.receipt-due" ]
 }
 
 @test "the notice reaches the model in each host's own context field" {
-  run bash -c '. "$1"; . "$2"; ns_pulse_context claude "report: progress update due for P01"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
+  context() { # <host> <line>
+    bash -c '. "$1/lib/lib.sh"; . "$1/hosts/$2.sh"; . "$1/hooks/shared/hook-io.sh"; ns_hook_emit_context PostToolUse "$3"' \
+      _ "$BATS_TEST_DIRNAME/../plugins/nightshift" "$1" "$2"
+  }
+  run context claude "report: progress update due for P01"
   printf '%s' "$output" | jq -e '.hookSpecificOutput.additionalContext == "report: progress update due for P01"' >/dev/null
+  run context codex "report: progress update due for P01"
+  printf '%s' "$output" | jq -e '.hookSpecificOutput.hookEventName == "PostToolUse"' >/dev/null
 
-  run bash -c '. "$1"; . "$2"; ns_pulse_context cursor "report: progress update due for P01"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
+  run context cursor "report: progress update due for P01"
   printf '%s' "$output" | jq -e '.additional_context == "report: progress update due for P01"' >/dev/null
 
   # An ordinary pulse says nothing at all.
-  run bash -c '. "$1"; . "$2"; ns_pulse_context claude ""' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
+  run context claude ""
   [ -z "$output" ]
 }
 
@@ -755,7 +758,7 @@ mark_at() {
     receipts:{enabled:false},handoff:{enabled:true}}' >"$p/.nightshift/shift-policy.json"
   # Reporting is off, so no notice is ever due — the handoff is a separate page and unaffected.
   run bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" "$p"
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$p"
   [ "$status" -ne 0 ]
   run lib ns_handoff_enabled "$p"
   [ "$status" -eq 0 ]
@@ -769,7 +772,7 @@ mark_at() {
     receipts:{enabled:true},handoff:{enabled:false}}' >"$q/.nightshift/shift-policy.json"
   mark_at "$q/.nightshift" "$(( $(date +%s) - 25 * 60 ))" arm ''
   run bash -c '. "$1"; . "$2"; ns_pulse_report_due "$3/.nightshift" "$3"' _ \
-    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" "$q"
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$q"
   [ "$status" -eq 0 ]
   run lib ns_handoff_enabled "$q"
   [ "$status" -ne 0 ]
@@ -784,8 +787,7 @@ mark_at() {
 # reading at that moment. These drive the hooks as processes, because that is the only way the
 # ordering is real.
 
-PULSE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
-GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
+RUN="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh"
 
 # three_open <name> — an armed workspace with three open items and an empty transcript.
 three_open() {
@@ -802,7 +804,7 @@ three_open() {
 tick() { sed -i.bak "s/- \[ \] \*\*$2/- [x] **$2/" "$1/.nightshift/punch-list.md"; rm -f "$1/.nightshift/punch-list.md.bak"; }
 grow() { cat "$FIX/claude-multiline.jsonl" >>"$1/transcript.jsonl"; }
 fire() {
-  run env CLAUDE_PROJECT_DIR="$1" bash "$PULSE" <<<"$(printf '{"session_id":"sess-marks","transcript_path":"%s/transcript.jsonl","cwd":"%s","tool_name":"Edit","tool_input":{}}' "$1" "$1")"
+  run env CLAUDE_PROJECT_DIR="$1" bash "$RUN" claude pulse <<<"$(printf '{"session_id":"sess-marks","transcript_path":"%s/transcript.jsonl","cwd":"%s","tool_name":"Edit","tool_input":{}}' "$1" "$1")"
   [ "$status" -eq 0 ]
 }
 marks() { cat "$1/.nightshift/usage/marks.tsv"; }
@@ -833,7 +835,7 @@ marks() { cat "$1/.nightshift/usage/marks.tsv"; }
   p="$(three_open marks-catchup)"
   tick "$p" A1; tick "$p" A2; tick "$p" A3
   cp "$FIX/claude-multiline.jsonl" "$p/transcript.jsonl"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$GATE" <<<"$(printf '{"session_id":"sess-marks","transcript_path":"%s/transcript.jsonl","cwd":"%s","hook_event_name":"Stop"}' "$p" "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$RUN" claude clock-out-gate <<<"$(printf '{"session_id":"sess-marks","transcript_path":"%s/transcript.jsonl","cwd":"%s","hook_event_name":"Stop"}' "$p" "$p")"
   [ "$(marks "$p" | wc -l | tr -d ' ')" -eq 4 ]
 }
 
@@ -1102,7 +1104,7 @@ parity_normalise() {
     receipts:{enabled:false}}' >"$p/.nightshift/shift-policy.json"
   grow "$p"; fire "$p"
   tick "$p" A1; tick "$p" A2; grow "$p"; fire "$p"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$GATE" <<<"$(printf '{"session_id":"sess-marks","transcript_path":"%s/transcript.jsonl","cwd":"%s","hook_event_name":"Stop"}' "$p" "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$RUN" claude clock-out-gate <<<"$(printf '{"session_id":"sess-marks","transcript_path":"%s/transcript.jsonl","cwd":"%s","hook_event_name":"Stop"}' "$p" "$p")"
   [ ! -e "$p/.nightshift/receipts/A1.md" ]
   [ ! -e "$p/.nightshift/usage" ]
 }
@@ -1137,7 +1139,7 @@ pause_fixture() {
 }
 
 pulse_marks() {
-  bash -c '. "$1"; . "$2"; ns_pulse_marks "$3" "$4" c1' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh" \
+  bash -c '. "$1"; . "$2"; ns_pulse_marks "$3" "$4" c1' _ "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" \
     "$1/.nightshift" "$1"
 }
 

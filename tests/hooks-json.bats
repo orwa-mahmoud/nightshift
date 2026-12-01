@@ -1,5 +1,17 @@
 load helpers
 
+# run_command_files <plugin-root> <root-variable> <command> — a `run.sh <host> <hook>` manifest
+# command names a real entry, a real host descriptor and a real hook program.
+run_command_files() {
+  local prog host hook
+  read -r prog host hook <<<"${3//\"/}"
+  prog="${prog/\$\{$2\}/$1}"
+  [ -f "$prog" ] && [ -f "$1/hosts/$host.sh" ] && [ -f "$1/hooks/$hook.sh" ] || {
+    echo "hooks.json names a missing file: $3"
+    return 1
+  }
+}
+
 # The plugin root can live at a path containing spaces (e.g. a local marketplace checkout);
 # an unquoted ${CLAUDE_PLUGIN_ROOT} makes the shell split the path and every hook fails.
 
@@ -87,11 +99,11 @@ load helpers
   [ "$(jq -r '[.hooks.PreToolUse[].matcher] | join(",")' "$f")" = "*" ]
   [ "$(jq -r '[.. | .command? // empty] | length' "$f")" -eq 5 ]
   [ "$(jq -r '[.. | .commandWindows? // empty] | length' "$f")" -eq 5 ]
-  jq -e '.hooks.PreToolUse[0].hooks[0].command | test("codex/hardhat")' "$f" >/dev/null
-  jq -e '.hooks.PostToolUse[0].hooks[0].command | test("codex/pulse")' "$f" >/dev/null
-  jq -e '.hooks.SessionEnd[0].hooks[0].command | test("codex/session-end")' "$f" >/dev/null
-  jq -e '.hooks.Stop[0].hooks[0].command | test("codex/clock-out-gate")' "$f" >/dev/null
-  jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("codex/prompt-submit")' "$f" >/dev/null
+  jq -e '.hooks.PreToolUse[0].hooks[0].command | test("run.sh.? codex hardhat$")' "$f" >/dev/null
+  jq -e '.hooks.PostToolUse[0].hooks[0].command | test("run.sh.? codex pulse$")' "$f" >/dev/null
+  jq -e '.hooks.SessionEnd[0].hooks[0].command | test("run.sh.? codex session-end$")' "$f" >/dev/null
+  jq -e '.hooks.Stop[0].hooks[0].command | test("run.sh.? codex clock-out-gate$")' "$f" >/dev/null
+  jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("run.sh.? codex prompt-submit$")' "$f" >/dev/null
   jq -e '[.. | .commandWindows? // empty]
     | all(test("^powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand [A-Za-z0-9+/]+={0,2}$"))' "$f" >/dev/null
   while IFS="$(printf '\t')" read -r event cmd; do
@@ -110,10 +122,7 @@ load helpers
     [ -f "$root/hooks/windows/$script_name" ] || { echo "Codex Windows hook names a missing file: $script_name"; return 1; }
   done < <(jq -r '.hooks | to_entries[] | [.key, .value[0].hooks[0].commandWindows] | @tsv' "$f")
   while IFS= read -r cmd; do
-    path="${cmd%\"}"
-    path="${path#\"}"
-    path="${path/\$\{PLUGIN_ROOT\}/$root}"
-    [ -f "$path" ] || { echo "Codex hooks.json names a missing file: $path"; return 1; }
+    run_command_files "$root" PLUGIN_ROOT "$cmd"
   done < <(jq -r '.. | .command? // empty' "$f")
 }
 
@@ -127,16 +136,15 @@ load helpers
   [ "$(jq -r '[.hooks.stop[].command] | length' "$f")" -eq 2 ]
   [ "$(jq -r '[.hooks.sessionEnd[].command] | length' "$f")" -eq 1 ]
   [ "$(jq -r '[.hooks.beforeSubmitPrompt[].command] | length' "$f")" -eq 1 ]
-  jq -e '.hooks.preToolUse[0].command | test("cursor/hardhat")' "$f" >/dev/null
-  jq -e '.hooks.postToolUse[0].command | test("cursor/pulse")' "$f" >/dev/null
-  jq -e '.hooks.afterAgentThought[0].command | test("cursor/pulse")' "$f" >/dev/null
-  jq -e '.hooks.stop[0].command | test("cursor/clock-out-gate")' "$f" >/dev/null
-  jq -e '.hooks.stop[1].command | test("cursor/pulse")' "$f" >/dev/null
-  jq -e '.hooks.sessionEnd[0].command | test("cursor/session-end")' "$f" >/dev/null
-  jq -e '.hooks.beforeSubmitPrompt[0].command | test("cursor/before-submit")' "$f" >/dev/null
+  jq -e '.hooks.preToolUse[0].command | test("run.sh cursor hardhat$")' "$f" >/dev/null
+  jq -e '.hooks.postToolUse[0].command | test("run.sh cursor pulse$")' "$f" >/dev/null
+  jq -e '.hooks.afterAgentThought[0].command | test("run.sh cursor pulse$")' "$f" >/dev/null
+  jq -e '.hooks.stop[0].command | test("run.sh cursor clock-out-gate$")' "$f" >/dev/null
+  jq -e '.hooks.stop[1].command | test("run.sh cursor pulse$")' "$f" >/dev/null
+  jq -e '.hooks.sessionEnd[0].command | test("run.sh cursor session-end$")' "$f" >/dev/null
+  jq -e '.hooks.beforeSubmitPrompt[0].command | test("run.sh cursor prompt-submit$")' "$f" >/dev/null
   while IFS= read -r cmd; do
-    path="${cmd/\$\{CURSOR_PLUGIN_ROOT\}/$root}"
-    [ -f "$path" ] || { echo "Cursor hooks.json names a missing file: $path"; return 1; }
+    run_command_files "$root" CURSOR_PLUGIN_ROOT "$cmd"
   done < <(jq -r '.. | .command? // empty' "$f")
 }
 

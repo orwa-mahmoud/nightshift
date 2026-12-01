@@ -31,7 +31,8 @@ _here="${BASH_SOURCE[0]%/*}"; [ "$_here" != "${BASH_SOURCE[0]}" ] || _here=.
 
 PROJECT="$(pwd)"
 AT=""
-AGENT="claude -p"
+DEFAULT_AGENT="$(ns_host_field claude SCHEDULE_AGENT)"
+AGENT="$DEFAULT_AGENT"
 MODE="generate"
 TARGET=""
 
@@ -286,20 +287,20 @@ if [ "$MODE" = "preflight" ]; then
     pf "OK   cron marker $MARKER"
   fi
 
-  SAMPLE_RUN="cd $QPROJECT && claude -p $QSTART >> $QLOG 2>&1"
-  if bash -n <<<"$SAMPLE_RUN" 2>/dev/null; then
-    pf "OK   Claude shell entry parses"
-  else
-    pf "FAIL Claude shell entry is not valid shell"
-    fail=1
-  fi
-  CODEX_RUN="cd $QPROJECT && codex exec -s danger-full-access $QSTART >> $QLOG 2>&1"
-  if bash -n <<<"$CODEX_RUN" 2>/dev/null; then
-    pf "OK   Codex shell entry parses"
-  else
-    pf "FAIL Codex shell entry is not valid shell"
-    fail=1
-  fi
+  # Every host with a headless scheduled entry, in name order.
+  SCHEDULED_HOSTS=""
+  for h in $(ns_host_names); do
+    [ -n "$(ns_host_field "$h" SCHEDULE_AGENT)" ] && SCHEDULED_HOSTS="$SCHEDULED_HOSTS $h"
+  done
+  SAMPLE_RUN="cd $QPROJECT && $DEFAULT_AGENT $QSTART >> $QLOG 2>&1"
+  for h in $SCHEDULED_HOSTS; do
+    if bash -n <<<"cd $QPROJECT && $(ns_host_field "$h" SCHEDULE_AGENT) $QSTART >> $QLOG 2>&1" 2>/dev/null; then
+      pf "OK   $(ns_host_field "$h" TITLE) shell entry parses"
+    else
+      pf "FAIL $(ns_host_field "$h" TITLE) shell entry is not valid shell"
+      fail=1
+    fi
+  done
 
   SAMPLE_XML="$(xml_escape "$SAMPLE_RUN")"
   SAMPLE_PLIST="<?xml version=\"1.0\" encoding=\"UTF-8\"?>
@@ -337,42 +338,19 @@ if [ "$MODE" = "preflight" ]; then
     fail=1
   fi
 
-  pf ""
-  pf "Claude Code"
-  claude_bin="claude"
-  if command -v "$claude_bin" >/dev/null 2>&1; then
-    pf "OK   binary $(command -v "$claude_bin")"
-  else
-    pf "WARN claude is not on PATH — a Claude scheduled run cannot start"
-  fi
-  perm_ok=0
-  for f in "$PROJECT/.claude/settings.local.json" "$PROJECT/.claude/settings.json" \
-           "$HOST/.claude/settings.local.json" "$HOST/.claude/settings.json"; do
-    [ -f "$f" ] || continue
-    if grep -q 'bypassPermissions\|allow' "$f" 2>/dev/null; then perm_ok=1; break; fi
+  for h in $SCHEDULED_HOSTS; do
+    title="$(ns_host_field "$h" TITLE)"
+    bin="$(ns_host_field "$h" SCHEDULE_AGENT)"
+    bin="${bin%% *}"
+    pf ""
+    pf "$title"
+    if command -v "$bin" >/dev/null 2>&1; then
+      pf "OK   binary $(command -v "$bin")"
+    else
+      pf "WARN $bin is not on PATH — a ${title%% *} scheduled run cannot start"
+    fi
+    (ns_host_call "$h" host_schedule_check "$PROJECT" "$HOST" "$AGENT") || :
   done
-  if [ "$perm_ok" -eq 1 ]; then
-    pf "OK   headless permissions look granted"
-  else
-    pf "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall"
-  fi
-
-  pf ""
-  pf "Codex"
-  if command -v codex >/dev/null 2>&1; then
-    pf "OK   binary $(command -v codex)"
-  else
-    pf "WARN codex is not on PATH — a Codex scheduled run cannot start"
-  fi
-  pf "OK   recommended agent: codex exec -s danger-full-access"
-  case "$AGENT" in
-    *codex*)
-      case "$AGENT" in
-        *danger-full-access*|*bypass*) pf "OK   --agent carries a headless sandbox grant" ;;
-        *) pf "WARN --agent names Codex without a headless grant; the run may stall on the first tool" ;;
-      esac
-      ;;
-  esac
 
   if registered; then
     pf ""

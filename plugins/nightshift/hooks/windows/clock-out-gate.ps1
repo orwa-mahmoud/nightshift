@@ -1,6 +1,5 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('claude', 'codex')]
     [string]$HostName,
     [Parameter(ValueFromPipeline = $true)]
     [AllowEmptyString()]
@@ -17,7 +16,10 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
 . (Join-Path $pluginRoot 'lib/evidence-check.ps1')
-if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) { exit 0 }
+$hostData = Get-NSHostDescriptor $pluginRoot $HostName
+$hostScript = Join-Path $pluginRoot "hosts/$HostName.ps1"
+if (Test-Path -LiteralPath $hostScript -PathType Leaf) { . $hostScript }
+if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) { Write-NSHostRelease $hostData; exit 0 }
 
 # The reason a block carries: the whole contract, or one line when the gate positively knows
 # nothing has moved. The decision is the shared one; only the shape around it is this host's.
@@ -57,14 +59,13 @@ function Write-Block {
     if ((Test-Path Variable:workspace) -and -not [string]::IsNullOrEmpty($workspace)) {
         $Reason = Expand-NSInjectedPaths $workspace $Reason
     }
-    [Console]::Out.WriteLine((@{ decision = 'block'; reason = $Reason } | ConvertTo-Json -Compress))
+    [Console]::Out.WriteLine((Format-NSHostReply ([string]$hostData['BLOCK']) $Reason))
     exit 0
 }
 
 function Write-Release {
-    if ($HostName -eq 'codex') {
-        [Console]::Out.WriteLine('{"continue":true}')
-    }
+    $release = [string]$hostData['RELEASE']
+    if ($release.Length -gt 0) { [Console]::Out.WriteLine($release) }
     exit 0
 }
 
@@ -187,7 +188,7 @@ function Test-NSDeadlinePassed {
     return (Get-NSUnixTime) -ge $target
 }
 
-if (Test-NSHookIdle) {
+if (Test-NSHookIdle $hostData) {
     Write-Release
     exit 0
 }
@@ -205,19 +206,11 @@ if (-not [string]::IsNullOrWhiteSpace($raw)) {
         $payload = $null
     }
 }
-$sessionId = [string](Get-PropertyValue $payload 'session_id')
-$transcript = [string](Get-PropertyValue $payload 'transcript_path')
+$sessionId = Get-NSPayloadPath $payload $hostData['IN_SESSION']
+$transcript = [string](Get-NSPayloadPath $payload $hostData['IN_TRANSCRIPT'])
 $payloadCwd = [string](Get-PropertyValue $payload 'cwd' ([Environment]::CurrentDirectory))
 
-if ($HostName -eq 'claude') {
-    $hostRoot = if (-not [string]::IsNullOrEmpty($env:CLAUDE_PROJECT_DIR)) { $env:CLAUDE_PROJECT_DIR } else { $payloadCwd }
-}
-else {
-    $hostRoot = if (-not [string]::IsNullOrEmpty($env:CODEX_PROJECT_DIR)) { $env:CODEX_PROJECT_DIR } else { $payloadCwd }
-}
-if ([string]::IsNullOrEmpty($hostRoot)) {
-    $hostRoot = [Environment]::CurrentDirectory
-}
+$hostRoot = Get-NSHostProjectDir $hostData $payload
 
 try {
     $workspace = Resolve-NSWorkspaceRoot $hostRoot
@@ -280,8 +273,9 @@ if (Test-Path -LiteralPath $stop -PathType Leaf) {
     Write-Release
 }
 
-# Cursor IDE also runs this Claude gate; leave Cursor's gate as the only clock-out owner.
-if ($HostName -eq 'claude' -and (Test-NSClaudeForeignCursorSurface -NightshiftDir $ns -Transcript $transcript)) {
+# Another host's own copy owns a conversation this copy only overhears.
+if ((Get-Command Test-NSHostStandsDown -ErrorAction SilentlyContinue) -and
+    (Test-NSHostStandsDown -NightshiftDir $ns -Transcript $transcript)) {
     Write-Release
 }
 
@@ -298,13 +292,18 @@ $unbound = Resolve-NSShiftUnbound -NightshiftDir $ns -HostName $HostName `
 if ($unbound.Status -eq 'Pass') { Write-Release }
 if ($unbound.Status -eq 'Fail') { Write-Block $unbound.Message }
 
-$hostProcess = Get-NSHostProcess $HostName
-$processId = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Id }
-$processStart = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Start }
+$processId = ''
+$processStart = ''
+if ($hostData['VOUCHES_ANCESTRY'] -eq '1') {
+    $hostProcess = Get-NSHostProcess $HostName
+    $processId = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Id }
+    $processStart = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Start }
+}
 
 $session = Read-NSSession $ns
 if ($null -eq $session -and -not [string]::IsNullOrEmpty($sessionId)) {
-    $null = Claim-NSSession $ns $sessionId $transcript $processId $processStart $HostName
+    $sessionHost = if (Get-Command Get-NSHostSessionHost -ErrorAction SilentlyContinue) { Get-NSHostSessionHost $transcript } else { $HostName }
+    $null = Claim-NSSession $ns $sessionId $transcript $processId $processStart $sessionHost
 }
 
 $owned = Resolve-NSShiftOwnership -NightshiftDir $ns -HostName $HostName `
@@ -371,11 +370,10 @@ try {
         Write-Release
     }
 
-    # A usage limit ends the turn whatever this gate answers: Claude Code tells the model to wrap up,
-    # and blocking only spends the grace on re-prompts until Claude Code overrides the hook. The stop
-    # is released with the shift still armed and its boxes open; the watchman resumes the
-    # conversation once the limit lets it. Mirrors clock-out-gate.sh.
-    if (Test-NSClaudeLimitTurn $transcript 'note') {
+    # A usage limit the host says ends the turn whatever this gate answers: blocking would only spend
+    # the grace on re-prompts. The stop is released with the shift still armed and its boxes open; the
+    # watchman resumes the conversation once the limit lets it. Mirrors clock-out-gate.sh.
+    if ((Get-Command Test-NSHostStopAtLimit -ErrorAction SilentlyContinue) -and (Test-NSHostStopAtLimit $transcript)) {
         $null = Write-NSUsagePause $ns 'usage limit'
         Write-NSLogLine "usage limit - stop released with $($counts.Open) open; the shift stays armed and the watchman resumes it after the reset"
         Write-Release

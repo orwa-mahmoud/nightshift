@@ -10,13 +10,13 @@
 
 load helpers
 
-HOOK="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/session-start.sh"
+HOOK="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh"
 
 # start <project> <source> <session-id> — one SessionStart event as Claude Code sends it.
 start() {
   hook_payload "$(jq -nc --arg s "$2" --arg id "$3" \
     '{hook_event_name:"SessionStart",source:$s,session_id:$id}')" \
-    env CLAUDE_PROJECT_DIR="$1" bash "$HOOK"
+    env CLAUDE_PROJECT_DIR="$1" bash "$HOOK" claude session-start
 }
 
 # bound <project> — a shift armed and owned by session `sess-1`.

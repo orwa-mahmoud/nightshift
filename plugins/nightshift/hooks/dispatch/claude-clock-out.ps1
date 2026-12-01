@@ -23,7 +23,7 @@ case "${OS:-}:$(uname -s 2>/dev/null)" in
     exec powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$script" -HostName claude
     ;;
 esac
-exec "$CLAUDE_PLUGIN_ROOT/hooks/clock-out-gate.sh"
+exec "$CLAUDE_PLUGIN_ROOT/hooks/run.sh" claude clock-out-gate
 exit #>
 $nsRoot = $env:CLAUDE_PLUGIN_ROOT
 if ([string]::IsNullOrEmpty($nsRoot)) { $nsRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath }

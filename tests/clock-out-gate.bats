@@ -26,7 +26,7 @@ gate_from() {
   shift 2
   bind_session "$p"
   hook_payload "$(jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$root/hooks/clock-out-gate.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$root/hooks/run.sh" claude clock-out-gate
 }
 
 # renderer_ok <plugin-root> — a renderer that writes its own arguments into the file it was
@@ -79,7 +79,7 @@ SH
     >"$t"
   bind_session "$p"
   run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate
   [ "$status" -eq 0 ]
   is_release
   [ -f "$p/.nightshift/.shift-armed" ]
@@ -89,7 +89,7 @@ SH
   # Without the note, the same stop is held as ever.
   printf '%s\n' '{"type":"user","message":{"role":"user","content":"keep going"}}' >"$t"
   run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate
   is_block "$output"
 }
 
@@ -568,15 +568,12 @@ SH
 @test "every host gate renders the morning receipt the same way" {
   hooks="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks"
   shared="$hooks/shared/gate-core.sh"
-  for h in "$hooks/clock-out-gate.sh" "$hooks/codex/clock-out-gate.sh" \
-    "$hooks/cursor/clock-out-gate.sh"; do
-    grep -qF 'ns_shift_end' "$shared" \
-      || { echo "gate does not call the shared ending: $shared"; return 1; }
-    if grep -qF -- '--view owner' "$h"; then
-      echo "the gate forces a view over the owner's configured one: $h"
-      return 1
-    fi
-  done
+  grep -qF 'ns_shift_end' "$shared" \
+    || { echo "gate does not call the shared ending: $shared"; return 1; }
+  if grep -qF -- '--view owner' "$hooks/clock-out-gate.sh"; then
+    echo "the gate forces a view over the owner's configured one"
+    return 1
+  fi
   grep -qF 'render_morning_receipt "$shift_id"' "$shared" \
     || { echo "no receipt render in the shared ending"; return 1; }
   grep -qF 'ns_handoff_enabled' "$shared" || { echo "no handoff switch"; return 1; }
@@ -995,10 +992,10 @@ SH
   fp="$(sed -n 1p "$p/.nightshift/.stall")"
   printf '%s\n2\n' "$fp" >"$p/.nightshift/.stall"
   jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh" >/dev/null &
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate >/dev/null &
   g1=$!
   jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh" >/dev/null &
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate >/dev/null &
   g2=$!
   wait "$g1" "$g2" 2>/dev/null || true
   [ "$(grep -c 'stall warning' "$p/.nightshift/shift-log.md")" -eq 1 ]

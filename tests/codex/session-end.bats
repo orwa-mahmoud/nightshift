@@ -7,7 +7,7 @@ codex_session_end() {
   local p="$1" sid="$2" reason="${3:-other}"
   hook_payload "$(jq -nc --arg p "$p" --arg sid "$sid" --arg reason "$reason" \
     '{session_id:$sid,cwd:$p,reason:$reason}')" \
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/session-end.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex session-end
 }
 
 @test "codex session-end writes the marker only for the bound session" {
@@ -25,7 +25,7 @@ codex_session_end() {
   punch_open "$p"
   printf 'right-id\n\n\n\ncodex\n' >"$p/.nightshift/.shift-session"
   jq -nc --arg p "$p" '{session_id:"right-id",cwd:$p,reason:"other"}' |
-    env CODEX_PROJECT_DIR="$p" NIGHTSHIFT_REVIVAL=1 bash "$CODEX_HOOKS/session-end.sh"
+    env CODEX_PROJECT_DIR="$p" NIGHTSHIFT_REVIVAL=1 bash "$CODEX_HOOKS/../run.sh" codex session-end
   [ ! -f "$p/.nightshift/.session-end" ]
 }
 
@@ -39,7 +39,7 @@ codex_session_end() {
   [ ! -f "$p/.nightshift/.session-end" ]
   jq -nc --arg p "$p" '{session_id:"right-id",cwd:$p,reason:"other"}' |
     env CODEX_PROJECT_DIR="$p" NIGHTSHIFT_LEASE_NONCE=revival-nonce \
-      NIGHTSHIFT_LEASE_GENERATION=2 bash "$CODEX_HOOKS/session-end.sh"
+      NIGHTSHIFT_LEASE_GENERATION=2 bash "$CODEX_HOOKS/../run.sh" codex session-end
   grep -q 'clean session end (other)' "$p/.nightshift/.session-end"
 }
 
@@ -48,6 +48,6 @@ codex_session_end() {
   punch_open "$p"
   printf 'right-id\n\n\n\ncodex\n' >"$p/.nightshift/.shift-session"
   jq -nc --arg p "$p" '{session_id:"right-id",cwd:$p}' |
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/session-end.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex session-end
   grep -q 'clean session end (other)' "$p/.nightshift/.session-end"
 }

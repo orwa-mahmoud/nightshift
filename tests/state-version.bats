@@ -21,12 +21,12 @@ kind() {
 codex_gate() {
   bind_session "$1" test-shift-session codex
   hook_payload "$(jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}')" \
-    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/clock-out-gate.sh"
+    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/../run.sh" codex clock-out-gate
 }
 
 codex_ask() {
   hook_payload "$(jq -nc '{tool_name:"request_user_input",tool_input:{}}')" \
-    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/hardhat.sh"
+    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 @test "helpers classify missing, older, current, legacy-zero, malformed, and future markers" {

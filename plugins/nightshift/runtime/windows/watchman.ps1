@@ -1,8 +1,6 @@
 param(
     [string]$Project = [Environment]::CurrentDirectory,
-    [Parameter(Mandatory = $true)]
-    [ValidateSet('claude', 'codex', 'cursor')]
-    [string]$HostName,
+    [Parameter(Mandatory = $true)][string]$HostName,
     [int]$IntervalMinutes = -1,
     [string]$Agent = '',
     [int]$MaxWakes = 0,
@@ -17,10 +15,9 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 if ($Run.Length -gt 0) { $env:NIGHTSHIFT_RUN = $Run }
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+if ($HostName -cnotin (Get-NSHostNames)) { throw "watchman: no host named '$HostName' (expected one of: $((Get-NSHostNames) -join ', '))" }
 if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) { exit 0 }
 $script:NSWatchmanHandoff = $false
-$script:NSCursorModelSaid = $false
-$script:NSCursorLaunchSaid = $false
 try { $script:NSWatchmanScript = (Resolve-Path -LiteralPath $PSCommandPath).ProviderPath } catch { $script:NSWatchmanScript = $PSCommandPath }
 $script:NSWatchmanSelfVersion = Get-NSPluginVersion $pluginRoot.ProviderPath
 
@@ -87,11 +84,8 @@ function Get-NSTranscript {
     if (-not [string]::IsNullOrEmpty($override) -and (Test-Path -LiteralPath $override -PathType Container)) {
         $directory = $override
     }
-    elseif ($HostName -eq 'claude') {
-        $directory = Get-NSClaudeProjectDir -Project $workspace
-    }
     else {
-        return ''
+        $directory = Get-NSWatchTranscriptDir
     }
     if ([string]::IsNullOrEmpty($directory) -or -not (Test-Path -LiteralPath $directory -PathType Container)) {
         return ''
@@ -105,82 +99,71 @@ function Get-NSTranscript {
     return $latest.FullName
 }
 
-function Get-NSLastConversationLine {
-    $transcript = Get-NSTranscript
-    if ([string]::IsNullOrEmpty($transcript)) {
-        return ''
-    }
-    try {
-        $lines = @(Get-Content -LiteralPath $transcript -Tail 25 -ErrorAction Stop)
-    }
-    catch {
-        return ''
-    }
-    $last = ''
-    foreach ($line in $lines) {
-        if ($line -match '[^\\]"type"\s*:\s*"(user|assistant)"') {
-            $last = $line
-        }
-    }
-    return $last
+# What a host's own hosts/<host>.ps1 changes about the watchman. Each default below is the answer for a
+# host that does not say otherwise; the host file, loaded after them, overrides only what differs. A
+# host's file must define Get-NSWatchVerdict and Get-NSWatchRevival.
+
+# Get-NSWatchTranscriptDir - where the host keeps the session transcripts, when the record names none.
+function Get-NSWatchTranscriptDir { return '' }
+
+# Test-NSOwnerPaused - the owner interrupted the session (Esc), so it is stood by, never resumed.
+function Test-NSOwnerPaused { return $false }
+
+# Test-NSWatchLimitStop <verdict> - the verdict is a session stopped at a usage limit.
+function Test-NSWatchLimitStop { param([string]$Verdict) return $false }
+
+# Initialize-NSWatchRevival <session-id> - the session a revival runs under, and whether it starts from
+# the fresh prompt; $null when there is none to run, logged.
+function Initialize-NSWatchRevival {
+    param([AllowEmptyString()][string]$SessionId)
+    return [pscustomobject]@{ SessionId = $SessionId; FreshPrompt = $false }
 }
 
-function Test-NSOwnerPaused {
-    if ($HostName -ne 'claude') {
-        return $false
-    }
-    return (Get-NSLastConversationLine) -match 'Request interrupted by user'
+# Undo-NSWatchRevival <session-id> - forget what Initialize-NSWatchRevival recorded for a revival that
+# never ran.
+function Undo-NSWatchRevival { param([AllowEmptyString()][string]$SessionId) }
+
+# Invoke-NSWatchAfterRevival - anything the host does once a revival proved itself.
+function Invoke-NSWatchAfterRevival {
+    param([string]$CommandName, $Arguments, [string]$FileName, [string]$SessionId, [int]$OpenBefore)
 }
 
-function Test-NSErroredTail {
-    if ($HostName -ne 'claude') {
-        return $false
+# Invoke-NSWatchClockOut <ticked|deadline|stop> - one clock-out for a shift that is over: released,
+# failed, wait (the session is still working) or notdue. The default spawns the clock-out turn.
+$script:NSWatchStopClocksOut = $false
+function Invoke-NSWatchClockOut {
+    param([Parameter(Mandatory = $true)][string]$Why)
+    $label = if ($Why -eq 'ticked') { 'every box is ticked' } else { 'quitting time passed' }
+    Write-NSLogLine "watchman: $label but the shift never clocked out - spawning the clock-out (attempt 1/1)"
+    $null = Start-NSAgent 1 2
+    if (Test-NSRealEnded) {
+        $null = Release-NSLease $ns
+        return 'released'
     }
-    $transcript = Get-NSTranscript
-    if ([string]::IsNullOrEmpty($transcript)) {
-        return $false
-    }
-    try {
-        $lines = @(Get-Content -LiteralPath $transcript -Tail 400 -ErrorAction Stop)
-    }
-    catch {
-        return $false
-    }
-    $last = ''
-    foreach ($line in $lines) {
-        if ($line -match '[^\\]"type"\s*:\s*"(user|assistant)"') {
-            $last = $line
-        }
-    }
-    return $last -match '[^\\]"isApiErrorMessage"\s*:\s*true'
+    $null = Restore-NSLeaseInteractive $ns
+    Write-NSLogLine 'watchman: clock-out attempt 1/1 returned without releasing the shift - standing down'
+    return 'failed'
 }
 
-# Test-NSLimitEndedTail - the Claude conversation's turn ended at a usage limit (Claude Code's limit
-# note, or its override of a Stop hook) and nothing has continued it. Mirrors limit_ended_tail.
-function Test-NSLimitEndedTail {
-    if ($HostName -ne 'claude') { return $false }
-    return (Test-NSClaudeLimitTurn (Get-NSTranscript) 'ended')
-}
+# Test-NSWatchHold - hold this wake without revival or clock-out, the reason already written.
+function Test-NSWatchHold { return $false }
+
+# Test-NSWatchStandsDown <session-id> - the recorded session can never be revived, logged.
+function Test-NSWatchStandsDown { param([AllowEmptyString()][string]$SessionId) return $false }
+
+# Get-NSWatchResumeCommand <session-id> - how the owner opens the shift's conversation, or ''.
+function Get-NSWatchResumeCommand { param([AllowEmptyString()][string]$SessionId) return '' }
+
+# Get-NSWatchRevivedNotice <how> <stamp> <session-id> - the parking-lot line after a revival, or ''.
+function Get-NSWatchRevivedNotice { param([string]$How, [string]$Stamp, [AllowEmptyString()][string]$SessionId) return '' }
 
 # Test-NSUsageLimitRevivalOff - true when the owner set watchAfterUsageLimit to false.
 function Test-NSUsageLimitRevivalOff {
     return ([string](Get-NSRule $workspace 'watchAfterUsageLimit' ([string]$env:NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT))) -eq 'false'
 }
 
-# Test-NSUsageLimitedTail - the errored Claude tail names a usage limit, not a transient failure.
-function Test-NSUsageLimitedTail {
-    $transcript = Get-NSTranscript
-    if ([string]::IsNullOrEmpty($transcript)) { return $false }
-    try { $lines = @(Get-Content -LiteralPath $transcript -Tail 400 -ErrorAction Stop) } catch { return $false }
-    $last = ''
-    foreach ($line in $lines) {
-        if ($line -match '[^\\]"isApiErrorMessage"\s*:\s*true') { $last = $line }
-    }
-    return $last -match '(?i)usage[ _-]?limit'
-}
-
-# Host-general evidence for the watchman's own backoff, distinct from Test-NSErroredTail
-# (which only reads Claude's structured transcript field). Looks for the same signal words
+# Host-general evidence for the watchman's own backoff, distinct from a host's structured error
+# field. Looks for the same signal words
 # the POSIX watchman keys its backoff on: a rate limit, a usage limit, HTTP 429/529, or a
 # bare mention of "api" in the transcript tail.
 function Test-NSApiFailureEvidence {
@@ -231,107 +214,8 @@ function Test-NSTranscriptPulse {
     }
 }
 
-function Get-NSRegistryState {
-    if ($HostName -ne 'claude') {
-        return 'Unavailable'
-    }
-    $sessionId = Get-NSSessionValue 'SessionId'
-    if ([string]::IsNullOrEmpty($sessionId)) {
-        return 'Unavailable'
-    }
-    try {
-        $output = & claude agents --json 2>$null | Out-String
-        if ($LASTEXITCODE -ne 0 -or $output.TrimStart()[0] -ne '[') {
-            return 'Unavailable'
-        }
-        if ($output.Contains('"' + $sessionId + '"')) {
-            return 'Present'
-        }
-        return 'Absent'
-    }
-    catch {
-        return 'Unavailable'
-    }
-}
-
-function Get-NSCursorWorkerId {
-    $path = Get-NSLayoutPath $ns 'worker'
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-NSReparsePoint $path)) {
-        return ''
-    }
-    try {
-        $id = ([IO.File]::ReadAllLines($path) | Select-Object -First 1)
-        if ([string]::IsNullOrWhiteSpace($id)) { return '' }
-        return $id.Trim()
-    }
-    catch {
-        return ''
-    }
-}
-
-function Write-NSCursorWorkerId {
-    param([Parameter(Mandatory = $true)][string]$WorkerId)
-    if ($WorkerId -match '[\r\n/\\]') {
-        return $false
-    }
-    $path = Get-NSLayoutPath $ns 'worker'
-    try {
-        return Write-NSAtomicLines -Path $path -Lines @($WorkerId) -Private
-    }
-    catch {
-        return $false
-    }
-}
-
-# The CLI worker id a revival resumes, without recording it: .shift-worker is written only when a
-# revival launches under the id.
-function Resolve-NSCursorWorkerId {
-    $existing = Get-NSCursorWorkerId
-    if (-not [string]::IsNullOrEmpty($existing)) {
-        return $existing
-    }
-    if (Test-NSMintFailed) {
-        return ''
-    }
-    $transcript = Get-NSSessionValue 'Transcript'
-    $origin = Get-NSSessionValue 'SessionId'
-    if ($transcript -match '[/\\]\.cursor[/\\]chats([/\\]|$)' -and -not [string]::IsNullOrEmpty($origin)) {
-        return $origin
-    }
-    if (-not [string]::IsNullOrEmpty($Agent)) {
-        if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_CURSOR_TEST_WORKER)) {
-            return $env:NIGHTSHIFT_CURSOR_TEST_WORKER
-        }
-        return 'minted-cli-worker'
-    }
-    try {
-        $minted = (& agent create-chat 2>$null | Out-String).Trim()
-    }
-    catch {
-        Write-NSMintFailed
-        return ''
-    }
-    if ([string]::IsNullOrEmpty($minted) -or $minted -match '[\r\n/\\]') {
-        Write-NSMintFailed
-        return ''
-    }
-    return $minted
-}
-
-# An id this wake recorded for a revival that never launched goes again, so the origin tab is not
-# pointed at an empty chat. An id an earlier revival ran under stays.
-function Remove-NSFreshCursorWorker {
-    param([Parameter(Mandatory = $true)][string]$WorkerId)
-    if ((Get-NSCursorWorkerId) -ne $WorkerId) {
-        return
-    }
-    Remove-Item -LiteralPath (Get-NSLayoutPath $ns 'worker') -Force -ErrorAction SilentlyContinue
-}
-
+# Get-NSHostProcessState - whether any process of this host runs on the machine.
 function Get-NSHostProcessState {
-    if ($HostName -eq 'cursor') {
-        return 'Absent'
-    }
     try {
         $processes = @(Get-Process -Name $HostName -ErrorAction SilentlyContinue)
         if ($processes.Count -gt 0) {
@@ -344,20 +228,6 @@ function Get-NSHostProcessState {
     }
 }
 
-function Test-NSMintFailed {
-    $path = Get-NSLayoutPath $ns 'mint-failed'
-    return ((Test-Path -LiteralPath $path -PathType Leaf) -and -not (Test-NSReparsePoint $path))
-}
-
-function Write-NSMintFailed {
-    $path = Get-NSLayoutPath $ns 'mint-failed'
-    if (Test-NSReparsePoint $path) {
-        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-    }
-    $line = '{0}{1}' -f (Get-NSUnixTime), [Environment]::NewLine
-    [IO.File]::WriteAllText($path, $line, $utf8)
-}
-
 function Get-NSSiteVerdict {
     if (Test-NSOwnerPaused) {
         return 'esc'
@@ -365,160 +235,7 @@ function Get-NSSiteVerdict {
     if (Test-NSTranscriptPulse) {
         return 'alive'
     }
-    $pulseFresh = Test-NSPulseFresh $ns $IntervalMinutes
-    if ($pulseFresh -and $HostName -ne 'codex') {
-        return 'alive'
-    }
-
-    if ($HostName -eq 'cursor') {
-        $session = Read-NSSession $ns
-        $processState = 'Absent'
-        if ($null -ne $session -and -not [string]::IsNullOrEmpty($session.ProcessId)) {
-            $processState = Test-NSRecordedProcess $session.ProcessId $session.Start
-            if ($processState -eq 'Alive') {
-                return 'silent'
-            }
-        }
-        if (Test-NSLeasePidLive $ns) {
-            return 'silent'
-        }
-        if (-not (Test-NSPulseStale $ns $IntervalMinutes $script:WatchStart)) {
-            return 'silent'
-        }
-        if ($processState -eq 'Unavailable') {
-            return 'unavailable'
-        }
-        return 'dead'
-    }
-
-    if ($HostName -eq 'codex') {
-        $session = Read-NSSession $ns
-        # A turn that ended on an API error is a wedge whatever the process evidence says, until the
-        # rollout moves again. The gap is recorded once, from the moment the turn failed; a usage
-        # limit takes precedence over a pulse left by the failed turn.
-        $rollout = Get-NSTranscript
-        $turnError = Get-NSCodexTurnError $rollout
-        if ($pulseFresh -and $turnError -cne 'usage_limit_exceeded') { return 'alive' }
-        if (-not [string]::IsNullOrEmpty($turnError) -and -not (Test-NSTranscriptPulse)) {
-            $failedAt = Get-NSCodexTurnErrorAt $rollout
-            $resetAt = if ($turnError -ceq 'usage_limit_exceeded') { Get-NSCodexLimitReset $rollout } else { 0 }
-            if ($failedAt -ne $script:WedgeSeen) {
-                $script:WedgeSeen = $failedAt
-                $null = Write-NSUsagePause $ns "the session stopped on an API error ($turnError)" $failedAt
-                Write-NSLogLine "watchman: the last turn ended on an API error ($turnError) - the session is wedged, not working"
-                if ($turnError -ceq 'usage_limit_exceeded' -and $resetAt -eq 0) {
-                    Write-NSLogLine 'watchman: Codex usage limit reset time is unknown'
-                }
-            }
-            if ($turnError -ceq 'usage_limit_exceeded' -and ((Test-NSUsageLimitRevivalOff) -or $resetAt -gt (Get-NSUnixTime))) {
-                $detail = if ($resetAt -gt 0) { [string]$resetAt } else { 'reset time unknown' }
-                Write-NSReason $ns 'usage-limit' $detail
-                return 'usage-limit'
-            }
-            Write-NSReason $ns 'api-error' $turnError
-            return 'wedge'
-        }
-        $processState = 'Absent'
-        if ($null -ne $session -and -not [string]::IsNullOrEmpty($session.ProcessId)) {
-            $processState = Test-NSRecordedProcess $session.ProcessId $session.Start
-            if ($processState -eq 'Alive') {
-                return 'silent'
-            }
-        }
-        if (-not (Test-NSPulseStale $ns $IntervalMinutes $script:WatchStart)) {
-            return 'silent'
-        }
-        if ($processState -eq 'Unavailable') {
-            return 'unavailable'
-        }
-        $hostProcesses = Get-NSHostProcessState
-        if ($hostProcesses -eq 'Present') {
-            return 'tabs'
-        }
-        if ($hostProcesses -eq 'Unavailable') {
-            return 'unavailable'
-        }
-        return 'dead'
-    }
-
-    $session = Read-NSSession $ns
-    if ($null -ne $session -and -not [string]::IsNullOrEmpty($session.ProcessId)) {
-        $processState = Test-NSRecordedProcess $session.ProcessId $session.Start
-        if ($processState -eq 'Alive') {
-            if (Test-NSErroredTail) {
-                return 'wedge'
-            }
-            if (Test-NSLimitEndedTail) {
-                return 'limited'
-            }
-            return 'silent'
-        }
-        $registry = Get-NSRegistryState
-        if ($registry -eq 'Present') {
-            if (Test-NSErroredTail) {
-                return 'wedge'
-            }
-            if (Test-NSLimitEndedTail) {
-                return 'limited'
-            }
-            return 'silent'
-        }
-        if ($processState -eq 'Dead' -or $registry -eq 'Absent') {
-            return 'dead'
-        }
-        return 'unavailable'
-    }
-
-    if ($null -ne $session -and $HostName -eq 'claude') {
-        $registry = Get-NSRegistryState
-        if ($registry -eq 'Present') {
-            if (Test-NSErroredTail) {
-                return 'wedge'
-            }
-            if (Test-NSLimitEndedTail) {
-                return 'limited'
-            }
-            return 'silent'
-        }
-        if ($registry -eq 'Absent') {
-            return 'dead'
-        }
-    }
-
-    if (Test-NSErroredTail) {
-        return 'wedge'
-    }
-    $hostProcesses = Get-NSHostProcessState
-    if ($hostProcesses -eq 'Present') {
-        return 'tabs'
-    }
-    if ($hostProcesses -eq 'Unavailable') {
-        return 'unavailable'
-    }
-    return 'dead'
-}
-
-# A Cursor worker that exited after ticking a box is relaunched, unless the shift ended, stopped,
-# passed its deadline, was closed by the owner, or was taken back by another session.
-function Test-NSCursorRelaunchDue {
-    param([Parameter(Mandatory = $true)][int]$OpenBefore)
-    if (-not (Test-Path -LiteralPath $armedMarker -PathType Leaf) `
-        -or (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop') -PathType Leaf) `
-        -or -not (Test-Path -LiteralPath $punch -PathType Leaf) `
-        -or (Test-NSRealEnded) -or (Test-NSRealSessionEnd) -or (Test-NSDeadlinePassed)) {
-        return $false
-    }
-    $open = [int](Get-NSBoxCounts $punch).Open
-    if ($open -le 0 -or $open -ge $OpenBefore) {
-        return $false
-    }
-    # The worker's own lease, or the one it handed back when it exited: either way no live process
-    # took the site back.
-    $lease = Read-NSLease $ns
-    if ($null -eq $lease -or ([string]::IsNullOrEmpty($lease.Nonce) -and -not [string]::IsNullOrEmpty($lease.ProcessId))) {
-        return $false
-    }
-    return -not (Test-NSLeasePidLive $ns)
+    return (Get-NSWatchVerdict -PulseFresh ([bool](Test-NSPulseFresh $ns $IntervalMinutes)))
 }
 
 function Start-NSAgent {
@@ -537,40 +254,21 @@ function Start-NSAgent {
         Write-NSReason -NightshiftDir $ns -Code 'recovery-scope-unavailable'
         return $false
     }
-    $sessionId = Get-NSSessionValue 'SessionId'
-    $hadCursorWorker = $false
-    $freshCursorWorker = $false
-    if ($HostName -eq 'cursor') {
-        $hadCursorWorker = -not [string]::IsNullOrEmpty((Get-NSCursorWorkerId))
-        $workerId = Resolve-NSCursorWorkerId
-        if ([string]::IsNullOrEmpty($workerId)) {
-            Write-NSLogLine 'watchman: could not mint a CLI worker - not passing the IDE conversation to agent --resume'
-            return $false
-        }
-        $sessionId = $workerId
-        $freshCursorWorker = -not $hadCursorWorker
-        # Minting has no deadline of its own, and the tab it replaces can come back meanwhile.
-        if ($freshCursorWorker -and (Get-NSSiteVerdict) -ne 'dead') {
-            Write-NSLogLine 'watchman: session activity while the CLI worker was minted - not reviving'
-            $script:MintHeld = $true
-            return $false
-        }
+    # The session the revival runs under is the host's to prepare.
+    $prepared = Initialize-NSWatchRevival (Get-NSSessionValue 'SessionId')
+    if ($null -eq $prepared) {
+        return $false
     }
+    $sessionId = [string]$prepared.SessionId
     $null = Confirm-NSWorkTargetLink $workspace
     $openBefore = [int](Get-NSBoxCounts $punch).Open
     $fresh = $Attempt -ge $TotalAttempts -and $TotalAttempts -gt 1
     Write-NSLogLine ('watchman: reviving under launch scope ' + $launchScope)
-    $prompt = if ($fresh) { $freshPrompt } else { $revivalPrompt }
-    if ($HostName -eq 'cursor' -and -not $hadCursorWorker) {
-        $prompt = $freshPrompt
-    }
-    if ($freshCursorWorker -and -not (Write-NSCursorWorkerId $sessionId)) {
-        return $false
-    }
+    $prompt = if ($fresh -or $prepared.FreshPrompt) { $freshPrompt } else { $revivalPrompt }
     $lease = Takeover-NSLease $ns $sessionId $HostName
     if ($null -eq $lease) {
         Write-NSLogLine 'watchman: process lease transfer failed - not spawning beside an unfenced session'
-        if ($freshCursorWorker) { Remove-NSFreshCursorWorker $sessionId }
+        Undo-NSWatchRevival $sessionId
         return $false
     }
 
@@ -591,62 +289,23 @@ function Start-NSAgent {
         }
         $commandArguments.Add($prompt)
     }
-    elseif ($HostName -eq 'cursor') {
-        $commandName = 'agent'
-        $commandArguments.Add("--resume=$sessionId")
-        $commandArguments.Add('-p')
-        $commandArguments.Add('--workspace')
-        $commandArguments.Add($workspace)
-        $cursorLaunch = Get-NSCursorLaunch $ns
-        if (-not $script:NSCursorLaunchSaid) {
-            $launchNote = Get-NSCursorLaunchDefaultNote $ns
-            if (-not [string]::IsNullOrEmpty($launchNote)) {
-                $script:NSCursorLaunchSaid = $true
-                Write-NSLogLine $launchNote
-            }
-        }
-        if ($cursorLaunch.ModelKnown -and -not [string]::IsNullOrEmpty($cursorLaunch.Model) -and -not $script:NSCursorModelSaid -and (Test-NSCursorModelMissing $cursorLaunch.Model)) {
-            $script:NSCursorModelSaid = $true
-            Write-NSLogLine ('watchman: recorded model ' + $cursorLaunch.Model + ' is not in the Cursor model list - not substituting another')
-            Add-NSWatchmanNotice $ns ('the Cursor model ' + $cursorLaunch.Model + ' is not available; the revival still asks for it and does not switch models')
-        }
-        foreach ($extra in (Get-NSCursorLaunchArguments $ns)) { $commandArguments.Add([string]$extra) }
-        $commandArguments.Add($prompt)
-    }
-    elseif ($HostName -eq 'claude') {
-        $commandName = 'claude'
-        $resume = $Attempt -eq 1 -and -not [string]::IsNullOrEmpty($sessionId)
-        foreach ($argument in (Get-NSDefaultRevivalArguments -HostName claude -SessionId $sessionId -Resume $resume `
-                    -Fresh $fresh -LaunchScope $launchScope -Workspace $workspace -Prompt $prompt)) {
-            $commandArguments.Add($argument)
-        }
-    }
     else {
-        $commandName = 'codex'
-        $resume = $Attempt -eq 1 -and (Get-NSCodexIdentityKind $sessionId) -eq 'resumable'
-        $codexPrompt = if ($resume) { $prompt } else { $freshPrompt }
-        foreach ($argument in (Get-NSDefaultRevivalArguments -HostName codex -SessionId $sessionId -Resume $resume `
-                    -Fresh (-not $resume) -LaunchScope $launchScope -Workspace $workspace -Prompt $codexPrompt)) {
-            $commandArguments.Add($argument)
-        }
+        $revival = Get-NSWatchRevival -Attempt $Attempt -SessionId $sessionId -LaunchScope $launchScope `
+            -Fresh $fresh -Prompt $prompt -FreshPrompt $freshPrompt
+        $commandName = [string]$revival.Name
+        foreach ($argument in @($revival.Arguments)) { $commandArguments.Add([string]$argument) }
     }
     $fileName = 'powershell.exe'
 
-    $oldProject = if ($HostName -eq 'claude') { $env:CLAUDE_PROJECT_DIR } elseif ($HostName -eq 'cursor') { $env:CURSOR_PROJECT_DIR } else { $env:CODEX_PROJECT_DIR }
+    # The revival names the workspace in the variable the host's processes read it from.
+    $projectVariable = @(Get-NSHostList (Get-NSHostDescriptor "$pluginRoot" $HostName) 'PROJECT_ENV')[0]
+    $oldProject = [Environment]::GetEnvironmentVariable($projectVariable)
     $oldRevival = $env:NIGHTSHIFT_REVIVAL
     $oldGeneration = $env:NIGHTSHIFT_LEASE_GENERATION
     $oldNonce = $env:NIGHTSHIFT_LEASE_NONCE
     $oldMark = $env:NIGHTSHIFT_WORKER_MARK
     try {
-        if ($HostName -eq 'claude') {
-            $env:CLAUDE_PROJECT_DIR = $workspace
-        }
-        elseif ($HostName -eq 'cursor') {
-            $env:CURSOR_PROJECT_DIR = $workspace
-        }
-        else {
-            $env:CODEX_PROJECT_DIR = $workspace
-        }
+        [Environment]::SetEnvironmentVariable($projectVariable, $workspace)
         $env:NIGHTSHIFT_REVIVAL = '1'
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
@@ -658,7 +317,7 @@ function Start-NSAgent {
         }
         catch {
             Write-NSLogLine ('watchman: spawn failed: ' + $_.Exception.Message)
-            if ($freshCursorWorker) { Remove-NSFreshCursorWorker $sessionId }
+            Undo-NSWatchRevival $sessionId
             return $false
         }
         $start = Get-NSProcessStart $process.Id
@@ -670,56 +329,12 @@ function Start-NSAgent {
         if (-not (Test-NSWatchmanRevivalProved -NightshiftDir $ns -Sentinel '' -IntervalMinutes $IntervalMinutes -OpenBefore $openBefore)) {
             return $false
         }
-        # A headless `agent -p` worker runs no stop hook, so the clock-out gate cannot hold it: it
-        # exits when its turn ends, open boxes or not. A run that ticked a box earns the next one.
-        if ($HostName -eq 'cursor') {
-            $commandArguments[$commandArguments.Count - 1] = $revivalPrompt
-            $argumentLine = Get-NSAgentArgumentLine $commandName $commandArguments
-            while (Test-NSCursorRelaunchDue $openBefore) {
-                $openBefore = [int](Get-NSBoxCounts $punch).Open
-                if ([string]::IsNullOrEmpty($Agent)) {
-                    $relaunchScope = Get-NSRecoveryEffectiveScope $workspace $HostName
-                    if ($relaunchScope -clike 'unavailable:*') {
-                        Write-NSLogLine ('watchman: ' + (Get-NSRecoveryRefusal $relaunchScope) + '. Recovery cannot restore this configured scope.')
-                        Write-NSLogLine ('watchman: the work is untouched. ' + (Get-NSRecoveryRepair $workspace $relaunchScope))
-                        Write-NSReason -NightshiftDir $ns -Code 'recovery-scope-unavailable'
-                        break
-                    }
-                }
-                Write-NSLogLine "watchman: CLI worker $sessionId exited with $openBefore open $([char]0x2014) relaunching it"
-                $lease = Takeover-NSLease $ns $sessionId $HostName
-                if ($null -eq $lease) {
-                    Write-NSLogLine 'watchman: process lease transfer failed - not spawning beside an unfenced session'
-                    break
-                }
-                $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
-                $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
-                try {
-                    $process = Start-Process -FilePath $fileName -ArgumentList $argumentLine `
-                        -WorkingDirectory $workTarget -WindowStyle Hidden -PassThru -ErrorAction Stop
-                }
-                catch {
-                    Write-NSLogLine ('watchman: spawn failed: ' + $_.Exception.Message)
-                    break
-                }
-                $start = Get-NSProcessStart $process.Id
-                $null = Attach-NSLeaseProcess $ns $HostName $lease.Nonce ([string]$lease.Generation) ([string]$process.Id) $start
-                $process.WaitForExit()
-                if ($process.ExitCode -eq 0) { $null = Invoke-NSLeaseHandBack $ns $HostName $lease.Nonce ([string]$lease.Generation) }
-            }
-        }
+        Invoke-NSWatchAfterRevival -CommandName $commandName -Arguments $commandArguments -FileName $fileName `
+            -SessionId $sessionId -OpenBefore $openBefore
         return $true
     }
     finally {
-        if ($HostName -eq 'claude') {
-            $env:CLAUDE_PROJECT_DIR = $oldProject
-        }
-        elseif ($HostName -eq 'cursor') {
-            $env:CURSOR_PROJECT_DIR = $oldProject
-        }
-        else {
-            $env:CODEX_PROJECT_DIR = $oldProject
-        }
+        [Environment]::SetEnvironmentVariable($projectVariable, $oldProject)
         $env:NIGHTSHIFT_REVIVAL = $oldRevival
         $env:NIGHTSHIFT_LEASE_GENERATION = $oldGeneration
         $env:NIGHTSHIFT_LEASE_NONCE = $oldNonce
@@ -756,6 +371,13 @@ function Get-NSHoldReason {
     if ($verdict -eq 'tabs') { return "a live $HostName process" }
     if ($verdict -eq 'unavailable') { return 'process evidence unavailable' }
     return ''
+}
+
+# The host's own answers, over the defaults above.
+$hostBehaviours = Join-Path $pluginRoot "hosts/$HostName.ps1"
+if (Test-Path -LiteralPath $hostBehaviours -PathType Leaf) { . $hostBehaviours }
+if (-not (Test-Path -LiteralPath 'function:Get-NSWatchVerdict') -or -not (Test-Path -LiteralPath 'function:Get-NSWatchRevival')) {
+    throw "watchman: $HostName has no Windows watchman (hosts/$HostName.ps1 defines no Get-NSWatchVerdict and Get-NSWatchRevival)"
 }
 
 $workspace = Resolve-NSWorkspaceRoot (Resolve-NSCanonicalPath $Project)
@@ -907,7 +529,7 @@ try {
             Write-NSLogLine "watchman: the last worker ended blocked and parked why $([char]0x2014) not reviving until Start is run again"
             exit 0
         }
-        if ($HostName -ne 'cursor' -and (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop') -PathType Leaf)) {
+        if (-not $script:NSWatchStopClocksOut -and (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop') -PathType Leaf)) {
             Write-NSReason $ns 'owner-stop'
             Write-NSLogLine 'watchman: stop-work order - standing down'
             exit 0
@@ -996,38 +618,24 @@ try {
             try { $evidenceBlocks = -not [string]::IsNullOrEmpty([string](Get-NSEvidenceHold $workspace $punch)) } catch { $evidenceBlocks = $false }
         }
         $boxesDone = ($counts.Open -eq 0) -and (-not $evidenceBlocks)
-        if ($HostName -eq 'cursor' -and ($stopPresent -or $boxesDone -or (Test-NSDeadlinePassed))) {
-            $clock = Invoke-NSWatchmanDirectClockOut -Workspace $workspace -HostName cursor -IntervalMinutes $IntervalMinutes
-            if ($clock.Released) {
-                if ($stopPresent) { $code = 'owner-stop' }
-                elseif ($boxesDone) { $code = 'completed' }
-                else { $code = 'deadline' }
-                Write-NSReason $ns $code
+        $clockWhy = if ($stopPresent -and $script:NSWatchStopClocksOut) { 'stop' }
+            elseif ($boxesDone) { 'ticked' }
+            elseif (Test-NSDeadlinePassed) { 'deadline' }
+            else { '' }
+        if ($clockWhy.Length -gt 0) {
+            $clock = Invoke-NSWatchClockOut $clockWhy
+            if ($clock -eq 'released') {
+                Write-NSReason $ns $(if ($clockWhy -eq 'stop') { 'owner-stop' } elseif ($clockWhy -eq 'ticked') { 'completed' } else { 'deadline' })
                 exit 0
             }
-            if ($clock.Waiting) {
-                Write-NSLogLine $clock.Reason
+            if ($clock -eq 'wait') {
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
-            if ($clock.Reason -ne 'not due') {
+            if ($clock -ne 'notdue') {
                 Write-NSReason $ns 'clock-out-failed'
                 exit 0
             }
-        }
-        if ($HostName -ne 'cursor' -and ($boxesDone -or (Test-NSDeadlinePassed))) {
-            $label = if ($boxesDone) { 'every box is ticked' } else { 'quitting time passed' }
-            Write-NSLogLine "watchman: $label but the shift never clocked out - spawning the clock-out (attempt 1/1)"
-            $null = Start-NSAgent 1 2
-            if (Test-NSRealEnded) {
-                $null = Release-NSLease $ns
-                Write-NSReason $ns $(if ($boxesDone) { 'completed' } else { 'deadline' })
-                exit 0
-            }
-            $null = Restore-NSLeaseInteractive $ns
-            Write-NSReason $ns 'clock-out-failed'
-            Write-NSLogLine 'watchman: clock-out attempt 1/1 returned without releasing the shift - standing down'
-            exit 0
         }
 
         if (Test-NSRealSessionEnd) {
@@ -1037,9 +645,7 @@ try {
         }
 
         $verdict = Get-NSSiteVerdict
-        $limitStop = ($verdict -eq 'wedge' -and $HostName -eq 'claude' -and (Test-NSUsageLimitedTail)) -or
-            ($verdict -eq 'limited' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'note'))
-        if ($limitStop -and (Test-NSUsageLimitRevivalOff)) {
+        if ((Test-NSWatchLimitStop $verdict) -and (Test-NSUsageLimitRevivalOff)) {
             Write-NSReason $ns 'usage-limit' 'revival after a usage limit is off'
             if ($previousStandby -ne 'usage-limit') {
                 $null = Write-NSUsagePause $ns 'usage limit'
@@ -1098,8 +704,7 @@ try {
         }
         else {
             $previousStandby = ''
-            if ($HostName -eq 'cursor' -and [string]::IsNullOrEmpty((Get-NSCursorWorkerId)) -and (Test-NSMintFailed)) {
-                Write-NSReason $ns 'silent-standby' 'mint-failed'
+            if (Test-NSWatchHold) {
                 Set-NSTranscriptBaseline
                 [IO.File]::WriteAllText($tick, '', $utf8)
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) {
@@ -1108,13 +713,8 @@ try {
                 continue
             }
             $sessionId = Get-NSSessionValue 'SessionId'
-            if ($HostName -eq 'codex' -and [string]::IsNullOrEmpty($Agent)) {
-                $kind = Get-NSCodexIdentityKind $sessionId
-                if ($kind -notin @('resumable', 'missing')) {
-                    Write-NSReason $ns 'non-resumable-session' $kind
-                    Write-NSLogLine "watchman: recorded Codex identity is $kind - standing down"
-                    exit 0
-                }
+            if ([string]::IsNullOrEmpty($Agent) -and (Test-NSWatchStandsDown $sessionId)) {
+                exit 0
             }
             if ($verdict -eq 'wedge') {
                 Write-NSLogLine 'watchman: probable API wedge - reviving the recorded conversation'
@@ -1177,21 +777,16 @@ try {
                 }
                 $downNotified = $false
                 $stamp = Get-NSLocalNow -Seconds
-                $cursorWorker = Get-NSCursorWorkerId
                 # A wedge is a live session stopped at an errored prompt, not a dead one.
                 $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } elseif ($verdict -eq 'limited') { 'stopped at a usage limit' } else { 'died' }
-                $notice = if (-not [string]::IsNullOrEmpty($sessionId) -and $HostName -eq 'claude') {
-                    "- [notice] $stamp - the shift session $how and the watchman revived it. One thread: claude --resume $sessionId $([char]0x00B7) cursor://anthropic.claude-code/open?session=$sessionId $([char]0x00B7) vscode://anthropic.claude-code/open?session=$sessionId"
-                }
-                elseif ($HostName -eq 'cursor' -and -not [string]::IsNullOrEmpty($cursorWorker)) {
-                    "- [notice] $stamp - the shift session died and the watchman revived it in a CLI worker. To see it, run this in a terminal: agent --resume=`"$cursorWorker`" --workspace `"$workspace`". To stop it, ask Nightshift to stop."
-                }
-                else {
-                    "- [notice] $stamp - the shift session $how and the watchman revived it (details in shift-log.md)."
+                $notice = [string](Get-NSWatchRevivedNotice -How $how -Stamp $stamp -SessionId $sessionId)
+                if ($notice.Length -eq 0) {
+                    $notice = "- [notice] $stamp - the shift session $how and the watchman revived it (details in shift-log.md)."
                 }
                 [IO.File]::AppendAllText((Get-NSLayoutPath $ns 'parking-lot'), $notice + [Environment]::NewLine, $utf8)
-                if (-not [string]::IsNullOrEmpty($sessionId) -and $HostName -eq 'claude') {
-                    Write-NSLogLine "watchman: revival returned - the night is one thread: claude --resume $sessionId"
+                $resumeCommand = [string](Get-NSWatchResumeCommand $sessionId)
+                if ($resumeCommand.Length -gt 0) {
+                    Write-NSLogLine "watchman: revival returned - the night is one thread: $resumeCommand"
                 }
                 else {
                     Write-NSLogLine 'watchman: revival returned - the night continues'
@@ -1217,8 +812,9 @@ try {
                 if (-not [string]::IsNullOrEmpty($notify) -and -not $downNotified) {
                     $downNotified = $true
                     $summary = 'nightshift: the shift session is down and revival failed - it needs you'
-                    if (-not [string]::IsNullOrEmpty($sessionId) -and $HostName -eq 'claude') {
-                        $summary = "$summary : claude --resume $sessionId"
+                    $resumeCommand = [string](Get-NSWatchResumeCommand $sessionId)
+                    if ($resumeCommand.Length -gt 0) {
+                        $summary = "$summary : $resumeCommand"
                     }
                     $oldSummary = $env:NIGHTSHIFT_SUMMARY
                     try {

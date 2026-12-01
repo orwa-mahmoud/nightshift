@@ -9,10 +9,10 @@ replay() { # <host-dir> <adapter> <fixture>
   sid="$(jq -r '.session_id // empty' "$fixture")"
   [ -z "$sid" ] || bind_session "$host" "$sid" "${adapter%%-*}"
   case "$adapter" in
-    claude-stop) env CLAUDE_PROJECT_DIR="$host" bash "$HOOKS/clock-out-gate.sh" <"$fixture" ;;
-    claude-hardhat) env CLAUDE_PROJECT_DIR="$host" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' bash "$HOOKS/hardhat.sh" <"$fixture" ;;
-    codex-stop) env CODEX_PROJECT_DIR="$host" bash "$CODEX_HOOKS/clock-out-gate.sh" <"$fixture" ;;
-    codex-hardhat) env CODEX_PROJECT_DIR="$host" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' bash "$CODEX_HOOKS/hardhat.sh" <"$fixture" ;;
+    claude-stop) env CLAUDE_PROJECT_DIR="$host" bash "$HOOKS/run.sh" claude clock-out-gate <"$fixture" ;;
+    claude-hardhat) env CLAUDE_PROJECT_DIR="$host" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' bash "$HOOKS/run.sh" claude hardhat <"$fixture" ;;
+    codex-stop) env CODEX_PROJECT_DIR="$host" bash "$CODEX_HOOKS/../run.sh" codex clock-out-gate <"$fixture" ;;
+    codex-hardhat) env CODEX_PROJECT_DIR="$host" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' bash "$CODEX_HOOKS/../run.sh" codex hardhat <"$fixture" ;;
     *) echo "unknown adapter: $adapter" >&2; return 2 ;;
   esac
 }

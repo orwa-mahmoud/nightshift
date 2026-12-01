@@ -77,7 +77,7 @@ stale_pulse() {
 
 @test "empty pid with no pulse on the first wake stands by" {
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
   [ ! -f "$P/.nightshift/.shift-worker" ]
   if grep -q 'minting a CLI worker' "$P/.nightshift/shift-log.md"; then
@@ -88,7 +88,7 @@ stale_pulse() {
 @test "a stale pulse with no growth and no session-end mints a CLI worker then resumes it" {
   stale_pulse
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -ge 1 ]
   [ "$(cat "$P/.nightshift/.shift-worker")" = "minted-cli-worker" ]
   [ "$(sed -n 1p "$P/.nightshift/.shift-session")" = "origin-ide" ]
@@ -101,7 +101,7 @@ stale_pulse() {
 @test "a missing pulse with an old enough armed marker mints a CLI worker" {
   touch -t 202001010000 "$P/.nightshift/.shift-armed"
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -ge 1 ]
   [ "$(cat "$P/.nightshift/.shift-worker")" = "minted-cli-worker" ]
   grep -q 'minting a CLI worker' "$P/.nightshift/shift-log.md"
@@ -112,7 +112,7 @@ stale_pulse() {
   start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
   printf 'origin-ide\ncursor\n1\n\n%s\n%s\n' "$$" "$start" >"$P/.nightshift/.shift-lease"
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
   [ ! -f "$P/.nightshift/.shift-worker" ]
 }
@@ -124,7 +124,7 @@ stale_pulse() {
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(cat "$P/.nightshift/.shift-worker")" = "kept-cli-worker" ]
   [ -f "$AGENT_LOG" ]
   grep -q 'resume=kept-cli-worker' "$AGENT_LOG"
@@ -137,7 +137,7 @@ stale_pulse() {
   stale_pulse
   printf 'kept-cli-worker\n' >"$P/.nightshift/.shift-worker"
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(cat "$P/.nightshift/.shift-worker")" = "kept-cli-worker" ]
   grep -q 'resuming CLI worker kept-cli-worker' "$P/.nightshift/shift-log.md"
   if grep -q 'minting a CLI worker' "$P/.nightshift/shift-log.md"; then
@@ -150,7 +150,7 @@ stale_pulse() {
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ -f "$AGENT_LOG" ]
   grep -q 'create-chat' "$AGENT_LOG"
   grep -q 'resume=minted-from-agent' "$AGENT_LOG"
@@ -167,7 +167,7 @@ stale_pulse() {
   printf 'cli-origin\n%s\n\n\ncursor\n' "$cli_transcript" >"$P/.nightshift/.shift-session"
   stale_pulse cli-origin
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(cat "$P/.nightshift/.shift-worker")" = "cli-origin" ]
   [ "$(sed -n 1p "$P/.nightshift/.shift-session")" = "cli-origin" ]
 }
@@ -192,7 +192,7 @@ stale_pulse() {
   stale_pulse
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 2
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(grep -c 'Recovery cannot restore this configured scope' "$P/.nightshift/shift-log.md")" -eq 1 ]
   [ "$(grep -c 'unattended revival and watchman clock-out are stuck' "$P/.nightshift/parking-lot.md")" -eq 1 ]
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason" | tr -d '[:space:]')" = recovery-stuck ]
@@ -204,7 +204,7 @@ stale_pulse() {
   printf 'recovery-stuck\nunavailable:unrecorded\n' >"$P/.nightshift/.watch-reason"
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason" | tr -d '[:space:]')" != recovery-stuck ]
   if grep -q 'stay refused until recovery.launchScope changes' "$P/.nightshift/shift-log.md"; then return 1; fi
 }
@@ -216,7 +216,7 @@ stale_pulse() {
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   grep -q 'Recovery cannot restore this configured scope' "$P/.nightshift/shift-log.md"
   [ ! -e "$P/.nightshift/.shift-worker" ]
   [ ! -e "$AGENT_LOG" ]
@@ -227,7 +227,7 @@ stale_pulse() {
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   grep -q 'reviving under launch scope host-default' "$P/.nightshift/shift-log.md"
   grep -q '^create-chat' "$AGENT_LOG"
   grep -q 'resume=minted-from-agent' "$AGENT_LOG"
@@ -247,7 +247,7 @@ exit 0
 STUB
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   grep -q 'session activity while the CLI worker was minted' "$P/.nightshift/shift-log.md"
   [ ! -e "$P/.nightshift/.shift-worker" ]
   if grep -q -- '--resume' "$P/.nightshift/agent-argv"; then
@@ -260,7 +260,7 @@ STUB
   stale_pulse
   printf 'not a lease\n' >"$P/.nightshift/.shift-lease"
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   grep -q 'process lease transfer failed' "$P/.nightshift/shift-log.md"
   [ ! -e "$P/.nightshift/.shift-worker" ]
   [ "$(calls)" -eq 0 ]
@@ -274,7 +274,7 @@ STUB
   printf '## Items\n- [ ] **1.**\n- [ ] **2.**\n- [ ] **3.**\n' >"$P/.nightshift/punch-list.md"
   stale_pulse
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 3 ]
   [ "$(grep -c 'exited with .* open — relaunching it' "$P/.nightshift/shift-log.md")" -eq 2 ]
   [ "$(grep -c '^- \[ \]' "$P/.nightshift/punch-list.md")" -eq 0 ]
@@ -292,7 +292,7 @@ STUB
   chmod +x "$BIN/once.sh"
   stale_pulse
   run watch --agent "bash $BIN/once.sh" --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 2 ]
   [ "$(grep -c 'relaunching it' "$P/.nightshift/shift-log.md")" -eq 1 ]
 }
@@ -309,7 +309,7 @@ STUB
   chmod +x "$BIN/stop.sh"
   stale_pulse
   run watch --agent "bash $BIN/stop.sh" --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 1 ]
 }
 
@@ -333,7 +333,7 @@ STUB
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(grep -c -- '--resume=kept-cli-worker' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--model composer-2' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--force' "$AGENT_LOG")" -eq 2 ]
@@ -346,7 +346,7 @@ STUB
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   grep -q -- '--resume=kept-cli-worker' "$AGENT_LOG"
   if grep -q -- '--model\|--force\|--trust' "$AGENT_LOG"; then return 1; fi
   grep -qF 'use the CLI default' "$P/.nightshift/shift-log.md"
@@ -369,7 +369,7 @@ STUB
   AGENT_LOG="$P/.nightshift/agent-argv"
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   grep -qF 'not substituting another' "$P/.nightshift/shift-log.md"
   grep -qF 'missing-model is not available' "$P/.nightshift/parking-lot.md"
   grep -qF -- '--model missing-model' "$AGENT_LOG"
@@ -438,7 +438,7 @@ morning_receipt() {
   noop_agent
   stale_pulse
   run watch --agent "bash $BIN/noop.sh" --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ ! -e "$P/.nightshift/.ended" ]
   [ -f "$P/.nightshift/.shift-armed" ]
   if grep -qF 'watchman: clocking out' "$P/.nightshift/shift-log.md"; then return 1; fi
@@ -449,7 +449,7 @@ morning_receipt() {
   printf '## Items\n- [x] **1.**\n' >"$P/.nightshift/punch-list.md"
   printf '%s origin-ide\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
   run watch --agent "bash $BIN/noop.sh" --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
   [ ! -e "$P/.nightshift/.ended" ]
   [ -f "$P/.nightshift/.shift-armed" ]
@@ -467,7 +467,7 @@ STUB
   stale_pulse
   run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1 --agent "bash $BIN/verbatim.sh"
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ -f "$P/.nightshift/agent-argv" ]
   if grep -q -- '--model\|--force\|--trust' "$P/.nightshift/agent-argv"; then return 1; fi
 }

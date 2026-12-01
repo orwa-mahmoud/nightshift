@@ -86,10 +86,7 @@ while [ $# -gt 0 ]; do
 done
 PLAN="$(printf '%s' "$PLAN" | tr -d '\r\n')"
 [ -n "${PLAN//[[:space:]]/}" ] || { printf 'start-run: --plan is required\n' >&2; exit 2; }
-case "$HOST_NAME" in
-  claude | codex | cursor) ;;
-  *) printf 'start-run: --host must be claude, codex or cursor\n' >&2; exit 2 ;;
-esac
+ns_host_known "$HOST_NAME" || { printf 'start-run: --host must name a host in hosts/: %s\n' "$(ns_host_names | tr '\n' ' ')" >&2; exit 2; }
 
 ok() { printf 'ok %s\n' "$1"; }
 warn() { printf 'warn %s\n' "$1"; }
@@ -282,11 +279,7 @@ if [ "$BACKGROUND" -eq 0 ]; then
 fi
 
 # ---------------------------------------------------------------- the background worker
-case "$HOST_NAME" in
-  claude) PROJECT_ENV=CLAUDE_PROJECT_DIR ;;
-  codex) PROJECT_ENV=CODEX_PROJECT_DIR ;;
-  cursor) PROJECT_ENV=CURSOR_PROJECT_DIR ;;
-esac
+PROJECT_ENV="$(ns_host_project_env "$HOST_NAME")"
 PROMPT="$(ns_expand_injected_paths "$WORKSPACE" "$(rule "$WORKSPACE" freshRevivalPrompt "${NIGHTSHIFT_FRESH_PROMPT:-}")")"
 [ -n "$PROMPT" ] || refuse "rules freshRevivalPrompt is missing from $(ns_layout_name "$NS" rules)" "run Setup again, then run this again"
 SCOPE="$(ns_recovery_effective_scope "$WORKSPACE" "$HOST_NAME")"

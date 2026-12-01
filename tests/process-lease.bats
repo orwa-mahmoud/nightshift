@@ -8,7 +8,7 @@ claude_bind() {
   local p="$1" sid="$2"
   hook_payload "$(jq -nc --arg sid "$sid" \
     '{tool_name:"Bash",session_id:$sid,transcript_path:"",tool_input:{command:": nightshift-binding-probe"}}')" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 claude_read() {
@@ -16,7 +16,7 @@ claude_read() {
   shift 2
   hook_payload "$(jq -nc --arg sid "$sid" \
     '{tool_name:"Read",session_id:$sid,transcript_path:"",tool_input:{file_path:"README.md"}}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 claude_bash() {
@@ -24,14 +24,14 @@ claude_bash() {
   shift 3
   hook_payload "$(jq -nc --arg sid "$sid" --arg command "$command" \
     '{tool_name:"Bash",session_id:$sid,tool_input:{command:$command}}')" \
-    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env "$@" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
 }
 
 codex_bind() {
   local p="$1" sid="$2"
   hook_payload "$(jq -nc --arg sid "$sid" \
     '{tool_name:"Bash",session_id:$sid,transcript_path:"",tool_input:{command:": nightshift-binding-probe"}}')" \
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 codex_read() {
@@ -39,7 +39,7 @@ codex_read() {
   shift 2
   hook_payload "$(jq -nc --arg sid "$sid" \
     '{tool_name:"mcp__filesystem__read_file",session_id:$sid,transcript_path:"",tool_input:{path:"README.md"}}')" \
-    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 take_lease() {
@@ -239,7 +239,7 @@ lease_mode() {
   take_lease "$p" shift-session claude >/dev/null
 
   printf '{"reason":"prompt_input_exit","session_id":"shift-session"}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/session-end.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude session-end
   [ ! -e "$p/.nightshift/.session-end" ]
 }
 
@@ -269,11 +269,11 @@ payload="$3"
 stub="$4"
 printf 'shift-session\n\n%s\nMon Jan  1 00:00:00 2026\nclaude\n' "$$" >"$p/.nightshift/.shift-session"
 printf 'shift-session\nclaude\n1\n\n%s\nMon Jan  1 00:00:00 2026\n' "$$" >"$p/.nightshift/.shift-lease"
-CLAUDE_PROJECT_DIR="$p" PATH="$stub:$PATH" exec bash "$hook" <"$payload"
+CLAUDE_PROJECT_DIR="$p" PATH="$stub:$PATH" exec bash "$hook" claude session-end <"$payload"
 RUNNER
   chmod +x "$runner"
 
-  run bash "$runner" "$p" "$HOOKS/session-end.sh" "$payload" "$stub"
+  run bash "$runner" "$p" "$HOOKS/run.sh" "$payload" "$stub"
   [ "$status" -eq 0 ]
   [ -f "$p/.nightshift/.session-end" ]
 }
@@ -316,7 +316,7 @@ RUNNER
     'jq -nc '\''{hook_event_name:"Stop",session_id:"shift-session",transcript_path:""}'\'' |
       CODEX_PROJECT_DIR="$1" NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$3" NIGHTSHIFT_LEASE_NONCE="$4" \
-      bash "$2/codex/clock-out-gate.sh"' \
+      bash "$2/run.sh" codex clock-out-gate' \
     nightshift "$c" "$HOOKS" "${claim%% *}" "${claim#* }"
   [ "$status" -eq 0 ]
 
@@ -555,33 +555,33 @@ STUB
 
   run bash -c \
     'jq -nc '\''{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:"git commit -m \"document .nightshift/.shift-lease\""}}'\'' |
-      CLAUDE_PROJECT_DIR="$1" bash "$2/hardhat.sh"' \
+      CLAUDE_PROJECT_DIR="$1" bash "$2/run.sh" claude hardhat' \
     nightshift "$p" "$HOOKS"
   is_allow
 
   payload="$(jq -nc --arg command $'git commit -m "line one\nline two: .nightshift/.shift-lease"' \
     '{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:$command}}')"
-  run bash -c 'printf "%s" "$1" | CLAUDE_PROJECT_DIR="$2" bash "$3/hardhat.sh"' \
+  run bash -c 'printf "%s" "$1" | CLAUDE_PROJECT_DIR="$2" bash "$3/run.sh" claude hardhat' \
     nightshift "$payload" "$p" "$HOOKS"
   is_allow
 
   payload="$(jq -nc --arg command $'git commit -m "$(printf x;\nrm -f .nightshift/.shift-lease)"' \
     '{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:$command}}')"
-  run bash -c 'printf "%s" "$1" | CLAUDE_PROJECT_DIR="$2" bash "$3/hardhat.sh"' \
+  run bash -c 'printf "%s" "$1" | CLAUDE_PROJECT_DIR="$2" bash "$3/run.sh" claude hardhat' \
     nightshift "$payload" "$p" "$HOOKS"
   is_deny "$output"
   [ -f "$p/.nightshift/.shift-lease" ]
 
   run bash -c \
     'jq -nc '\''{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:"rm -f .nightshift/.shift-{lease,armed}"}}'\'' |
-      CLAUDE_PROJECT_DIR="$1" bash "$2/hardhat.sh"' \
+      CLAUDE_PROJECT_DIR="$1" bash "$2/run.sh" claude hardhat' \
     nightshift "$p" "$HOOKS"
   is_deny "$output"
   [ -f "$p/.nightshift/.shift-lease" ]
 
   run bash -c \
     'jq -nc '\''{tool_name:"apply_patch",session_id:"shift-session",tool_input:{patch:"*** Update File: .nightshift/.shift-lease"}}'\'' |
-      CODEX_PROJECT_DIR="$1" bash "$2/codex/hardhat.sh"' \
+      CODEX_PROJECT_DIR="$1" bash "$2/run.sh" codex hardhat' \
     nightshift "$p" "$HOOKS"
   is_deny "$output"
 }
@@ -598,7 +598,7 @@ STUB
   payload="$(jq -nc \
     '{tool_name:"mcp__filesystem__write_file",session_id:"helper-session",tool_input:{path:".nightshift/.shift-lease",content:"broken"}}')"
 
-  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/hardhat.sh"' \
+  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/run.sh" claude hardhat' \
     nightshift "$payload" "$noparser" "$p" "$HOOKS"
   is_deny "$output"
   printf '%s' "$output" | grep -q "process lease is runtime-owned"
@@ -617,20 +617,20 @@ STUB
 
   payload="$(jq -nc \
     '{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:"rm -f .nightshift/.shift-{lease,armed}"}}')"
-  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/hardhat.sh"' \
+  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/run.sh" claude hardhat' \
     nightshift "$payload" "$nojq" "$p" "$HOOKS"
   is_deny "$output"
   [ -f "$p/.nightshift/.shift-lease" ]
 
   payload="$(jq -nc \
     '{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:"git commit -m \"document .nightshift/.shift-lease\""}}')"
-  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/hardhat.sh"' \
+  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/run.sh" claude hardhat' \
     nightshift "$payload" "$nojq" "$p" "$HOOKS"
   is_allow
 
   payload="$(jq -nc --arg command $'git commit -m "line one\nline two: .nightshift/.shift-lease"' \
     '{tool_name:"mcp__shell__run",session_id:"helper-session",tool_input:{command:$command}}')"
-  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/hardhat.sh"' \
+  run bash -c 'printf "%s" "$1" | env PATH="$2" CLAUDE_PROJECT_DIR="$3" bash "$4/run.sh" claude hardhat' \
     nightshift "$payload" "$nojq" "$p" "$HOOKS"
   is_allow
 }
@@ -670,7 +670,7 @@ STUB
   take_lease "$p" shift-session claude >/dev/null
   run bash -c \
     'jq -nc '\''{tool_name:"Read",tool_input:{file_path:"README.md"}}'\'' |
-      CLAUDE_PROJECT_DIR="$1" bash "$2/hardhat.sh"' \
+      CLAUDE_PROJECT_DIR="$1" bash "$2/run.sh" claude hardhat' \
     nightshift "$p" "$HOOKS"
   is_deny "$output"
 
@@ -680,7 +680,7 @@ STUB
   take_lease "$c" shift-session codex >/dev/null
   run bash -c \
     'jq -nc '\''{tool_name:"mcp__filesystem__read_file",tool_input:{path:"README.md"}}'\'' |
-      CODEX_PROJECT_DIR="$1" bash "$2/codex/hardhat.sh"' \
+      CODEX_PROJECT_DIR="$1" bash "$2/run.sh" codex hardhat' \
     nightshift "$c" "$HOOKS"
   is_deny "$output"
 }
@@ -714,7 +714,7 @@ STUB
   : >"$c/.nightshift/STOP"
   run bash -c \
     'jq -nc '\''{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}'\'' |
-      CODEX_PROJECT_DIR="$1" bash "$2/codex/clock-out-gate.sh"' \
+      CODEX_PROJECT_DIR="$1" bash "$2/run.sh" codex clock-out-gate' \
     nightshift "$c" "$HOOKS"
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e '.continue == true' >/dev/null
@@ -742,7 +742,7 @@ STUB
 
   run bash -c \
     'jq -nc '\''{hook_event_name:"Stop",session_id:"helper-session",transcript_path:""}'\'' |
-      CODEX_PROJECT_DIR="$1" bash "$2/codex/clock-out-gate.sh"' \
+      CODEX_PROJECT_DIR="$1" bash "$2/run.sh" codex clock-out-gate' \
     nightshift "$c" "$HOOKS"
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e '.continue == true' >/dev/null
@@ -945,30 +945,30 @@ STOP_SHIFT="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/stop-shift.sh"
 
 claude_stop() { # <project> <sid>
   hook_payload "$(jq -nc --arg sid "$2" '{hook_event_name:"Stop",session_id:$sid,transcript_path:""}')" \
-    env CLAUDE_PROJECT_DIR="$1" bash "$HOOKS/clock-out-gate.sh"
+    env CLAUDE_PROJECT_DIR="$1" bash "$HOOKS/run.sh" claude clock-out-gate
 }
 
 codex_stop() { # <project> <sid>
   hook_payload "$(jq -nc --arg sid "$2" '{hook_event_name:"Stop",session_id:$sid,transcript_path:""}')" \
-    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/clock-out-gate.sh"
+    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/../run.sh" codex clock-out-gate
 }
 
 codex_bash() { # <project> <sid> <command>
   hook_payload "$(jq -nc --arg sid "$2" --arg c "$3" \
     '{tool_name:"Bash",session_id:$sid,transcript_path:"",tool_input:{command:$c}}')" \
-    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/hardhat.sh"
+    env CODEX_PROJECT_DIR="$1" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 cursor_stop() { # <project> <conversation-id>
   hook_payload "$(jq -nc --arg sid "$2" --arg p "$1" \
     '{hook_event_name:"stop",status:"completed",loop_count:0,conversation_id:$sid,session_id:$sid,transcript_path:"",cwd:$p}')" \
-    env CURSOR_PROJECT_DIR="$1" bash "$HOOKS/cursor/clock-out-gate.sh"
+    env CURSOR_PROJECT_DIR="$1" bash "$HOOKS/run.sh" cursor clock-out-gate
 }
 
 cursor_shell() { # <project> <conversation-id> <command>
   hook_payload "$(jq -nc --arg sid "$2" --arg p "$1" --arg c "$3" \
     '{tool_name:"Shell",conversation_id:$sid,transcript_path:"",cwd:$p,tool_input:{command:$c}}')" \
-    env CURSOR_PROJECT_DIR="$1" bash "$HOOKS/cursor/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$1" bash "$HOOKS/run.sh" cursor hardhat
 }
 
 @test "a Stop from another conversation does not claim a shift Start armed but never bound" {

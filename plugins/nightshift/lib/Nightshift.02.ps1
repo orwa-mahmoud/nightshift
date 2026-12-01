@@ -14,7 +14,7 @@ function New-NSShiftDecision {
 function Resolve-NSShiftUnbound {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$Nonce = '',
         [AllowEmptyString()][string]$Generation = '',
         [bool]$Revival = $false,
@@ -53,7 +53,7 @@ function Resolve-NSShiftUnbound {
 function Resolve-NSShiftRebind {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$SessionId = '',
         [AllowEmptyString()][string]$Transcript = '',
         [AllowEmptyString()][string]$ProcessId = '',
@@ -107,7 +107,7 @@ function Resolve-NSShiftRebind {
 function Resolve-NSShiftAuthorize {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$SessionId = '',
         [AllowEmptyString()][string]$ProcessId = '',
         [AllowEmptyString()][string]$ProcessStart = '',
@@ -137,18 +137,22 @@ function Resolve-NSShiftAuthorize {
         }
         return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the shift process lease is unreadable. Issue STOP from another session, then run Start again.'
     }
-    elseif ($HostName -eq 'cursor') {
+    elseif ($HostName -cin (Get-NSHostNames) -and
+        ($adopt = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['ADOPTS_LEASE_FROM']).Length -gt 0) {
+        # Another host's hooks also ran in this conversation and leased under that host's name while
+        # the session record already names this one. Mirrors ns_shift_authorize.
         $contaminated = Read-NSLease $NightshiftDir
         if ($null -ne $contaminated `
-            -and $contaminated.HostName -eq 'claude' `
+            -and $contaminated.HostName -eq $adopt `
             -and $contaminated.SessionId -eq $Session.SessionId `
             -and [string]::IsNullOrEmpty($contaminated.Nonce) `
             -and [string]::IsNullOrEmpty($Nonce)) {
-            if (-not (Write-NSLease $NightshiftDir $Session.SessionId 'cursor' 1 '' $ProcessId $ProcessStart)) {
+            if (-not (Write-NSLease $NightshiftDir $Session.SessionId $HostName 1 '' $ProcessId $ProcessStart)) {
+                $title = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['TITLE']
                 if ($Mode -eq 'hardhat') {
-                    return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the shift process lease could not be reclaimed for Cursor. Issue STOP from another session, then run Start again.'
+                    return New-NSShiftDecision -Status Fail -Session $Session -Message "BLOCKED: the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
                 }
-                return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the shift process lease could not be reclaimed for Cursor. Issue STOP from another session, then run Start again.'
+                return New-NSShiftDecision -Status Fail -Session $Session -Message "DO NOT STOP - the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
             }
         }
     }
@@ -214,7 +218,7 @@ function Resolve-NSShiftAuthorize {
 function Resolve-NSShiftOwnership {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
-        [Parameter(Mandatory = $true)][ValidateSet('claude', 'codex', 'cursor')][string]$HostName,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
         [AllowEmptyString()][string]$SessionId = '',
         [AllowEmptyString()][string]$Transcript = '',
         [AllowEmptyString()][string]$ProcessId = '',
@@ -321,6 +325,25 @@ function Test-NSPulseStale {
         $Clock = $now
     }
     return ($now - $Clock) -ge $window
+}
+
+# Get-NSCursorWorkerId <nightshift-dir> - the CLI chat id a Cursor revival runs under, or ''.
+# Mirrors ns_cursor_worker_id.
+function Get-NSCursorWorkerId {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $path = Get-NSLayoutPath $NightshiftDir 'worker'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-NSReparsePoint $path)) { return '' }
+    try { $id = [string]([IO.File]::ReadAllLines($path) | Select-Object -First 1) } catch { return '' }
+    return $id.Trim()
+}
+
+# Write-NSCursorWorkerId <nightshift-dir> <id> - record the CLI chat id a Cursor revival runs under.
+# Mirrors ns_cursor_worker_write.
+function Write-NSCursorWorkerId {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$WorkerId)
+    if ($WorkerId -match '[\r\n/\\]') { return $false }
+    try { return (Write-NSAtomicLines -Path (Get-NSLayoutPath $NightshiftDir 'worker') -Lines @($WorkerId) -Private) }
+    catch { return $false }
 }
 
 # A recorded Cursor worker holds the shift only once a revival ran it: the lease carries a recovery

@@ -101,7 +101,7 @@ EOF
   bash "$PLUGIN/runtime/plan-enter.sh" --project "$p" >/dev/null
   claude() {
     hook_payload "$(printf '%s' "$2" | jq -c '. + {session_id:"planner"}')" \
-      env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/hardhat.sh"
+      env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" claude hardhat
   }
   claude "$p" '{"tool_name":"Bash","tool_input":{"command":": nightshift-plan-probe"}}' >/dev/null
   for f in inbox/parking-lot.md inbox/snag-log.md staging/drafting-table.md; do

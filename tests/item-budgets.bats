@@ -9,7 +9,7 @@ ROOT="$BATS_TEST_DIRNAME/.."
 PLUGIN="$ROOT/plugins/nightshift"
 LIB="$PLUGIN/lib/lib.sh"
 CORE="$PLUGIN/hooks/shared/gate-core.sh"
-PULSE="$PLUGIN/hooks/pulse.sh"
+PULSE="$PLUGIN/hooks/shared/pulse-core.sh"
 
 lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
 core() { bash -c '. "$1"; . "$2"; shift 2; "$@"' _ "$LIB" "$CORE" "$@"; }
@@ -44,7 +44,7 @@ notices() { pulse ns_pulse_notices "$1/.nightshift" "$1" | grep '^budget:' || :;
 deny_reason() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReason'; }
 
 hardhat_tool() { # <project> <payload-json>
-  hook_payload "$2" env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/hardhat.sh"
+  hook_payload "$2" env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" claude hardhat
 }
 
 denied() { printf '%s' "$1" | grep -q '"permissionDecision":"deny"'; }
@@ -165,7 +165,7 @@ denied() { printf '%s' "$1" | grep -q '"permissionDecision":"deny"'; }
   notices "$p" >/dev/null
   for c in 'npm test' 'git status'; do
     r="$(hook_payload "$(jq -nc --arg c "$c" '{tool_name:"Bash",session_id:"test-shift-session",tool_input:{command:$c}}')" \
-      env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/codex/hardhat.sh")"
+      env CODEX_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" codex hardhat)"
     case "$c" in
       'npm test') [[ "$r" == *"$ITEM reached its hard budget"* ]] || { echo "codex: $r"; return 1; } ;;
       *) [[ "$r" != *'hard budget'* ]] || { echo "codex denied $c: $r"; return 1; } ;;
@@ -179,7 +179,7 @@ denied() { printf '%s' "$1" | grep -q '"permissionDecision":"deny"'; }
   bind_session "$p" cursor-tab cursor
   for c in 'npm test' 'git status'; do
     r="$(jq -nc --arg p "$p" --arg c "$c" '{tool_name:"Shell",conversation_id:"cursor-tab",transcript_path:"",cwd:$p,tool_input:{command:$c}}' |
-      env CURSOR_PROJECT_DIR="$p" bash "$PLUGIN/hooks/cursor/hardhat.sh")"
+      env CURSOR_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" cursor hardhat)"
     case "$c" in
       'npm test') [[ "$r" == *"$ITEM reached its hard budget"* ]] || { echo "cursor: $r"; return 1; } ;;
       *) [[ "$r" != *'hard budget'* ]] || { echo "cursor denied $c: $r"; return 1; } ;;
@@ -233,7 +233,7 @@ denied() { printf '%s' "$1" | grep -q '"permissionDecision":"deny"'; }
   victim="$p/src/keep.txt"
   printf 'unchanged\n' >"$victim"
   ln -s "$victim" "$p/.nightshift/.budget.tsv"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/hardhat.sh" <<EOF
+  run env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" claude hardhat <<EOF
 {"session_id":"test-shift-session","tool_name":"Bash","tool_input":{"command":"echo forged > .nightshift/.budget.tsv"}}
 EOF
   printf '%s' "$output" | grep -q 'BLOCKED'

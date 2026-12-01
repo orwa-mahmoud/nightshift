@@ -312,14 +312,12 @@ PY
 }
 
 @test "start and schedule inspect Claude settings at the task root" {
-  grep -qF '.claude/settings.local.json' "$PREFLIGHT"
-  grep -qF '.claude/settings.json' "$PREFLIGHT"
-  grep -qF '.claude/settings.local.json' "$PREFLIGHT_PS1"
-  runtime="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime"
-  grep -qF '.claude/settings.local.json' "$runtime/schedule.sh"
-  grep -qF '.claude/settings.json' "$runtime/schedule.sh"
-  grep -qF '.claude/settings.local.json' "$runtime/windows/schedule.ps1"
-  grep -qF '.claude/settings.json' "$runtime/windows/schedule.ps1"
+  # Start's permission note and the schedule preflight's check are Claude Code's own, in its host files.
+  for claude_host in "$BATS_TEST_DIRNAME/../plugins/nightshift/hosts/claude.sh" \
+    "$BATS_TEST_DIRNAME/../plugins/nightshift/hosts/claude.ps1"; do
+    grep -qF '.claude/settings.local.json' "$claude_host"
+    grep -qF '.claude/settings.json' "$claude_host"
+  done
   grep -qF 'ns schedule --preflight`) checks the project'"'"'s Claude Code settings' "$SCHEDULE"
 }
 

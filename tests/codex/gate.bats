@@ -22,7 +22,7 @@ codex_gate() {
   shift
   bind_session "$p" test-shift-session codex
   hook_payload "$(jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}')" \
-    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/clock-out-gate.sh"
+    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex clock-out-gate
 }
 
 @test "codex gate blocks while a box is open" {
@@ -39,7 +39,7 @@ codex_gate() {
   punch_open "$p"
   bind_session "$p" test-shift-session codex
   out="$(jq -nc --arg p "$p" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:null,cwd:$p}' |
-    bash "$CODEX_HOOKS/clock-out-gate.sh")"
+    bash "$CODEX_HOOKS/../run.sh" codex clock-out-gate)"
   is_block "$out"
 }
 
@@ -90,7 +90,7 @@ codex_gate() {
   p="$(new_project)"
   punch_open "$p"
   jq -nc '{tool_name:"Bash",session_id:"test-shift-session",transcript_path:"",tool_input:{command:": nightshift-binding-probe"}}' |
-    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
   run codex_gate "$p"
   is_block "$output"
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "test-shift-session" ]

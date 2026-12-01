@@ -10,7 +10,7 @@ ROOT="$BATS_TEST_DIRNAME/.."
 PLUGIN="$ROOT/plugins/nightshift"
 LIB="$PLUGIN/lib/lib.sh"
 CORE="$PLUGIN/hooks/shared/gate-core.sh"
-PULSE="$PLUGIN/hooks/pulse.sh"
+PULSE="$PLUGIN/hooks/shared/pulse-core.sh"
 FIX="$BATS_TEST_DIRNAME/fixtures/receipts"
 
 lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
@@ -224,10 +224,10 @@ SESSIONS='- 1789779600 1789812360 32760 500 50 paused cw=0 cr=2000 rea=- paused=
   [ "$in:$out:$work" = 8:10:180 ]
   ledger="$(lib ns_receipt_session_file "$r")"
   payload="$(jq -nc --arg f "$ledger" '{session_id:"sid",tool_name:"Edit",tool_input:{file_path:$f}}')"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/hardhat.sh" <<<"$payload"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" claude hardhat <<<"$payload"
   printf '%s' "$output" | grep -q 'BLOCKED'
   payload="$(jq -nc --arg c "rm -rf '${ledger%/*}'" '{session_id:"sid",tool_name:"Bash",tool_input:{command:$c}}')"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/hardhat.sh" <<<"$payload"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" claude hardhat <<<"$payload"
   printf '%s' "$output" | grep -q 'BLOCKED'
   command -v pwsh >/dev/null 2>&1 || return 0
   for cmd in "rm -rf '${ledger%/*}'" "cd '$p/.nightshift'; rm -rf .item-sessions"; do

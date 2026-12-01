@@ -34,7 +34,7 @@ function Add-NSCursorDuplicateHookWarnings {
         try { $key = Resolve-NSCanonicalPath $hooksFile } catch { $key = $hooksFile }
         if (-not $seen.Add([string]$key)) { continue }
         try { $text = [IO.File]::ReadAllText($hooksFile) } catch { continue }
-        if ($text -notmatch 'hooks/cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh') { continue }
+        if ($text -notmatch 'hooks/(run\.sh cursor |cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh)') { continue }
         Add-NSWarn "project hooks file $key points at Nightshift's hook scripts while the Cursor plugin is installed; remove $key"
         Add-NSAct confirm "remove $key; the installed Cursor plugin already runs these hooks, and Doctor does not delete the file"
     }
@@ -668,12 +668,15 @@ elseif (Test-Path -LiteralPath $sessionPath -PathType Leaf) {
     Add-NSFact "recorded host $hostRec"
     if (-not [string]::IsNullOrEmpty($sid)) {
         Add-NSFact 'session id is present (not printed)'
-        if ($hostRec -eq 'codex') {
-            $kind = Get-NSCodexIdentityKind $sid
-            Add-NSFact "Codex identity kind $kind"
-            if ($kind -ne 'resumable') {
-                Add-NSWarn "recorded Codex identity is $kind - watchman must not claim it resumed that thread"
-                Add-NSAct blocked 'capture a resumable Codex session id before relying on overnight revival'
+        # The recorded host's own identity check, as fact, warn and act lines.
+        foreach ($line in @(Invoke-NSHostBehaviour $hostRec 'Get-NSHostDoctorIdentity' @($sid))) {
+            if ($null -eq $line) { continue }
+            $kind, $text = ([string]$line) -split ' ', 2
+            switch -CaseSensitive ($kind) {
+                'fact' { Add-NSFact $text }
+                'warn' { Add-NSWarn $text }
+                'act' { $level, $what = $text -split ' ', 2; Add-NSAct $level $what }
+                default { throw "nightshift: a host check returned an unknown doctor line: $line" }
             }
         }
     }
