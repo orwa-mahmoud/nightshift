@@ -516,6 +516,20 @@ STUB
     "$WATCHMAN" --project "$P" --interval 1 --max-wakes "$#"
 }
 
+@test "a finished Codex shift waits for the usage reset before its one clock-out attempt" {
+  quota_fixture primary
+  printf '## Items\n- [x] **1.**\n' >"$P/.nightshift/punch-list.md"
+  run watch_quota 2000001920
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = usage-limit ]
+  [ ! -e "$P/.nightshift/codex-calls" ]
+  [ -f "$P/.nightshift/.shift-armed" ]
+  rm "$BATS_TEST_TMPDIR/clock.poll"
+
+  run watch_quota 2000001920 2000001921
+  [ "$(cat "$P/.nightshift/codex-calls")" = '2000001921 exec resume eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' ]
+}
+
 @test "Codex waits for the primary reset then resumes the recorded chat on that poll" {
   quota_fixture primary
   run watch_quota 2000001920

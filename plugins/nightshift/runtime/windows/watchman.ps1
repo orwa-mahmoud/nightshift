@@ -622,6 +622,17 @@ try {
             elseif ($boxesDone) { 'ticked' }
             elseif (Test-NSDeadlinePassed) { 'deadline' }
             else { '' }
+        # A clock-out the host's agent runs would spend its one attempt on a usage limit that has not
+        # reset: it waits for the reset, then clocks out.
+        if ($clockWhy.Length -gt 0 -and -not $script:NSWatchStopClocksOut -and (Get-NSSiteVerdict) -eq 'usage-limit') {
+            if ($previousStandby -ne 'usage-limit') {
+                Write-NSLogLine 'watchman: the session stopped on a usage limit that has not reset - the clock-out waits for the reset'
+            }
+            $previousStandby = 'usage-limit'
+            [IO.File]::WriteAllText($tick, '', $utf8)
+            if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
+            continue
+        }
         if ($clockWhy.Length -gt 0) {
             $clock = Invoke-NSWatchClockOut $clockWhy
             if ($clock -eq 'released') {

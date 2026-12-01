@@ -72,6 +72,10 @@ _ns_watch_here="${BASH_SOURCE[0]%/*}"; [ "$_ns_watch_here" != "${BASH_SOURCE[0]}
 PROGRAMS="$_ns_watch_here/../../lib"
 # shellcheck source=plugins/nightshift/lib/lib.sh
 . "$_ns_watch_here/../../lib/lib.sh" # pure-bash path — no dirname dependency
+# This host's own descriptor, held for the whole run: an update that removes this install still
+# leaves the watchman able to find the one that replaced it.
+# shellcheck source=plugins/nightshift/hosts/claude.sh
+. "$_ns_watch_here/../../hosts/$WATCH_HOST.sh"
 # shellcheck source=plugins/nightshift/runtime/shared/watchman-core.sh
 . "$_ns_watch_here/watchman-core.sh"
 # shellcheck source=plugins/nightshift/hooks/shared/gate-core.sh
@@ -313,6 +317,17 @@ while :; do
     clock_why=deadline
   fi
   if [ -n "$clock_why" ]; then
+    # A clock-out the host's agent runs would spend its one attempt on a usage limit that has not
+    # reset: it waits for the reset, then clocks out.
+    if [ "${WATCH_STOP_CLOCKS_OUT:-0}" != 1 ]; then
+      WATCH_LIMIT_RESET=""
+      watch_verdict peek
+      if [ "$WATCH_VERDICT" = wait ]; then
+        standby wait usage-limit "the session stopped on a usage limit that has not reset — the clock-out waits for the reset" "$WATCH_LIMIT_RESET"
+        end_wake
+        continue
+      fi
+    fi
     clock_out "$clock_why"
     end_wake
     continue
