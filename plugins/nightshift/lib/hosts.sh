@@ -69,12 +69,20 @@ ns_list_has() {
 # it can use and set the caller's state (the runtime's ok/warn/refuse, REFUSED). Status 3 when the
 # host defines no such function, otherwise the function's own. Loading the descriptor sets its
 # NS_HOST_* data, so this is for the runtime scripts, never for a hook that runs as another host.
+# A descriptor whose file was removed under a running process answers only for the host that
+# process already loaded (a watchman's own).
 ns_host_call() {
-  local host="$1" fn="$2"
+  local host="$1" fn="$2" file
   shift 2
   ns_host_known "$host" || return 3
-  unset -f "$fn" 2>/dev/null || :
-  eval "$(ns_host_source "$host")"
+  file="$_ns_hosts_dir/$host.sh"
+  if [ -f "$file" ]; then
+    unset -f "$fn" 2>/dev/null || :
+    # shellcheck source=plugins/nightshift/hosts/claude.sh
+    . "$file"
+  elif [ "${NS_HOST:-}" != "$host" ]; then
+    return 3
+  fi
   declare -F "$fn" >/dev/null || return 3
   "$fn" "$@"
 }

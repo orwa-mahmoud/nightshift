@@ -2247,26 +2247,23 @@ function Get-NSEnvHost {
 }
 
 # Invoke-NSHostBehaviour <host> <behaviour> [arguments] - that host's behaviour from hosts/<host>.ps1,
-# run in a scope of its own so one host's functions never answer for another, from the text read at
-# import. $null when the host has no such behaviour. Mirrors ns_host_call.
-$script:NSHostScripts = @{}
-foreach ($name in $script:NSHostNames) {
-    $path = Join-Path $script:NSPluginRoot "hosts/$name.ps1"
-    if (Test-Path -LiteralPath $path -PathType Leaf) { $script:NSHostScripts[$name] = [IO.File]::ReadAllText($path) }
-}
+# run in a scope of its own so one host's functions never answer for another. $null when the host
+# has no such behaviour or no host file. Mirrors ns_host_call.
 function Invoke-NSHostBehaviour {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$HostName,
         [Parameter(Mandatory = $true)][string]$Behaviour,
         [object[]]$ArgumentList = @()
     )
-    if (-not $script:NSHostScripts.ContainsKey($HostName)) { return $null }
+    if ($HostName -cnotin $script:NSHostNames) { return $null }
+    $path = Join-Path $script:NSPluginRoot "hosts/$HostName.ps1"
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
     return (& {
-            param([string]$Text, [string]$Name, [object[]]$Arguments)
-            . ([scriptblock]::Create($Text))
+            param([string]$HostFile, [string]$Name, [object[]]$Arguments)
+            . $HostFile
             if (-not (Test-Path -LiteralPath "function:$Name")) { return $null }
             & $Name @Arguments
-        } $script:NSHostScripts[$HostName] $Behaviour $ArgumentList)
+        } $path $Behaviour $ArgumentList)
 }
 
 # Get-NSHostList <descriptor> <field> - a space-separated descriptor field as an array.
