@@ -16,17 +16,26 @@ permissions: {}
 jobs:
   release-please:
     runs-on: ubuntu-latest
-    environment: release-version
+    environment: release-merge-check
     permissions:
-      contents: write # tag the commit and create the release
-      pull-requests: write # open and refresh the release pull request
+      contents: read # check out the token script
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+          RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          # Not GITHUB_TOKEN: a pull request it opens triggers no workflows, so the release
-          # pull request would carry none of the checks main requires and could never merge.
-          # A repository-scoped token also keeps "Actions may create pull requests" switched
-          # off, which would otherwise grant every workflow here the right to approve them.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          # The release app's token, not GITHUB_TOKEN: a pull request GITHUB_TOKEN opens triggers
+          # no workflows, so the release pull request would carry none of the checks main
+          # requires. The app opens it as its own bot, so a releaser can approve it, and
+          # "Actions may create pull requests" stays switched off.
+          token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
