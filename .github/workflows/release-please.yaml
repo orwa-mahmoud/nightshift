@@ -16,7 +16,7 @@ permissions: {}
 jobs:
   release-please:
     runs-on: ubuntu-latest
-    environment: release-version
+    environment: release-merge-check
     permissions:
       contents: read # check out the token script
     steps:
