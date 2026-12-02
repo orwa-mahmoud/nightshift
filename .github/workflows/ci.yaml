@@ -9,13 +9,18 @@ on:
 
 # Nothing here writes to the repository: the suite reads the tree and reports. Declaring it means
 # a job that starts wanting more fails rather than inheriting whatever the default happens to be.
+# A new commit on a pull request makes its earlier run moot, so that run stops and frees its runners.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   actions: read
   contents: read
   pull-requests: read
 
 # Path buckets decide which expensive steps run. Required job names (shellcheck, validate,
-# bats (1-6), bats-macos (1-5), windows-native (powershell, 1-4), windows-native (pwsh, 1-4)) always
+# bats (1-3), bats-macos (1-2), windows-native (powershell, 1-2), windows-native (pwsh, 1-2)) always
 # start so a docs-only or Release Please pull request is not left waiting on a check that
 # never reported. Workflow-level `paths` would skip the whole workflow and revive that
 # pending state. A job that only reports a skip runs on Linux, where a runner is available
@@ -128,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3]
     steps:
       - name: Require a successful change classification
         if: needs.changes.result != 'success'
@@ -145,7 +150,7 @@ jobs:
       - name: Install bats and shellcheck
         if: needs.changes.outputs.suite == 'true'
         run: sudo apt-get update && sudo apt-get install -y bats shellcheck
-      - name: Run bats shard ${{ matrix.shard }}/6
+      - name: Run bats shard ${{ matrix.shard }}/3
         if: needs.changes.outputs.suite == 'true'
         env:
           NIGHTSHIFT_CLASSIFIED_AT: ${{ needs.changes.outputs.classified_at }}
@@ -157,7 +162,9 @@ jobs:
             exit 0
           fi
           chmod +x tests/run-shard.sh
-          tests/run-shard.sh "$SHARD" 6
+          NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
+          export NIGHTSHIFT_SHARD_JOBS
+          tests/run-shard.sh "$SHARD" 3
       - name: Install bats
         if: needs.changes.outputs.suite != 'true' && (needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1
         run: sudo apt-get update && sudo apt-get install -y bats
@@ -187,7 +194,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2]
     steps:
       - name: Require a successful change classification
         if: needs.changes.result != 'success'
@@ -204,7 +211,7 @@ jobs:
       - name: Install bats
         if: needs.changes.outputs.suite == 'true'
         run: brew install bats-core
-      - name: Run bats shard ${{ matrix.shard }}/5 under macOS system bash
+      - name: Run bats shard ${{ matrix.shard }}/2 under macOS system bash
         if: needs.changes.outputs.suite == 'true'
         env:
           NIGHTSHIFT_CLASSIFIED_AT: ${{ needs.changes.outputs.classified_at }}
@@ -217,7 +224,9 @@ jobs:
           command -v bash
           bash --version
           chmod +x tests/run-shard.sh
-          tests/run-shard.sh "$SHARD" 5
+          NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
+          export NIGHTSHIFT_SHARD_JOBS
+          tests/run-shard.sh "$SHARD" 2
 
   windows-native:
     needs: changes
@@ -228,7 +237,7 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -245,7 +254,7 @@ jobs:
         run: echo 'No suite paths; Windows native suite not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.suite == 'true'
-      - name: Pick Windows shard ${{ matrix.shard }}/4
+      - name: Pick Windows shard ${{ matrix.shard }}/2
         if: needs.changes.outputs.suite == 'true'
         shell: bash
         env:
@@ -254,9 +263,9 @@ jobs:
           temp="$(cygpath -u "$RUNNER_TEMP")"
           pwsh -NoProfile -NonInteractive -File tests/windows/run.ps1 -ListUnits | tr -d '\r' >"$temp/windows-units"
           NIGHTSHIFT_SHARD_PLATFORM=windows NIGHTSHIFT_SHARD_FILES="$temp/windows-units" \
-            tests/run-shard.sh "$SHARD" 4 --list >"$temp/windows-shard"
+            tests/run-shard.sh "$SHARD" 2 --list >"$temp/windows-shard"
           cat "$temp/windows-shard"
-      - name: Run native Windows shard ${{ matrix.shard }}/4
+      - name: Run native Windows shard ${{ matrix.shard }}/2
         if: needs.changes.outputs.suite == 'true'
         env:
           NIGHTSHIFT_WINDOWS_UNITS: ${{ runner.temp }}/windows-shard
