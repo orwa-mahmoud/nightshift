@@ -863,5 +863,5 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -q '^warn plan Dark mode changed while Start ran'
   grep -q 'Added by the owner' "$plan"
-  ! grep -q 'Added by the owner' "$w/.nightshift/runs/dark-mode/punch-list.md"
+  ! grep -q 'Added by the owner' "$w/.nightshift/runs/dark-mode/punch-list.md" || false
 }
