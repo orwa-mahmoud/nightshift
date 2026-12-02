@@ -874,7 +874,7 @@ REPORT
 clock_out() {
   bind_session "$1"
   jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}' |
-    env CLAUDE_PROJECT_DIR="$1" bash "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
+    env CLAUDE_PROJECT_DIR="$1" bash "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh" claude clock-out-gate
 }
 
 # composed <project> <shift-id> — a workspace whose shift was composed and is ready to end. The

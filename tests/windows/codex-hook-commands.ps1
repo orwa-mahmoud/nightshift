@@ -57,6 +57,7 @@ try {
     $spacedPlugin = Join-Path $root 'plugin with spaces'
     $null = New-Item -ItemType Directory -Path $spacedPlugin
     Copy-Item -LiteralPath (Join-Path $plugin 'lib') -Destination $spacedPlugin -Recurse
+    Copy-Item -LiteralPath (Join-Path $plugin 'hosts') -Destination $spacedPlugin -Recurse
     $null = New-Item -ItemType Directory -Path (Join-Path $spacedPlugin 'hooks')
     Copy-Item -LiteralPath (Join-Path $plugin 'hooks/windows') -Destination (Join-Path $spacedPlugin 'hooks') -Recurse
     $shells = @($hostExecutable)

@@ -154,6 +154,20 @@ PLUGIN_FILE='[{"filename":"plugins/nightshift/runtime/start-preflight.sh"}]'
     -signature "$BATS_TEST_TMPDIR/signature"
 }
 
+@test "a pull request from a fork is found by its head commit" {
+  # gh as the API answers: two open pull requests into main, one of them from a fork.
+  gh() {
+    printf '%s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
+    printf '[[%s,%s]]' \
+      '{"number":7,"state":"open","head":{"sha":"forkhead","repo":{"full_name":"someone/nightshift"}},"base":{"ref":"main","repo":{"full_name":"owner/nightshift"}}}' \
+      '{"number":8,"state":"open","head":{"sha":"other","repo":{"full_name":"owner/nightshift"}},"base":{"ref":"main","repo":{"full_name":"owner/nightshift"}}}'
+  }
+  GITHUB_REPOSITORY=owner/nightshift GITHUB_REF_NAME=main run matching_pulls forkhead
+  [ "$status" -eq 0 ]
+  [ "$output" = 7 ]
+  grep -qF 'repos/owner/nightshift/pulls?state=open&base=main' "$BATS_TEST_TMPDIR/calls"
+}
+
 @test "the entry point names its subcommands" {
   run bash .github/release-merge-gate.sh
   [ "$status" -eq 2 ]

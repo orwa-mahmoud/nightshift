@@ -22,7 +22,6 @@
 #>
 param(
     [string]$Project = [Environment]::CurrentDirectory,
-    [ValidateSet('claude', 'codex', 'cursor', 'unknown', '')]
     [string]$HostName = '',
     [ValidateSet('preflight', 'snapshot', 'worktree', 'bind')]
     [string]$Phase = 'preflight',
@@ -80,11 +79,23 @@ function Write-Refuse {
     Write-Explain $Text
 }
 
-if ([string]::IsNullOrEmpty($HostName)) {
-    if (-not [string]::IsNullOrEmpty([string]$env:CURSOR_PLUGIN_ROOT)) { $HostName = 'cursor' }
-    elseif (-not [string]::IsNullOrEmpty([string]$env:CODEX_PROJECT_DIR + [string]$env:CODEX_SANDBOX + [string]$env:CODEX_SANDBOX_MODE + [string]$env:CODEX_THREAD_ID + [string]$env:CODEX_SESSION_ID)) { $HostName = 'codex' }
-    elseif (-not [string]::IsNullOrEmpty([string]$env:CLAUDE_PLUGIN_ROOT + [string]$env:CLAUDE_PROJECT_DIR)) { $HostName = 'claude' }
-    else { $HostName = 'unknown' }
+# A verdict line a host's own check returned, through the writer its first word names.
+function Write-NSVerdictLine {
+    param([AllowEmptyString()][string]$Line)
+    $kind, $text = $Line -split ' ', 2
+    switch -CaseSensitive ($kind) {
+        'ok' { Write-Ok $text }
+        'warn' { Write-Warn $text }
+        'refuse' { Write-Refuse $text }
+        'repair' { Write-Repair $text }
+        default { throw "nightshift: a host check returned an unknown verdict: $Line" }
+    }
+}
+
+if ([string]::IsNullOrEmpty($HostName)) { $HostName = Get-NSEnvHost "$pluginRoot" }
+if ($HostName -cne 'unknown' -and $HostName -cnotin (Get-NSHostNames)) {
+    [Console]::Error.WriteLine("start-preflight: no host named '$HostName' (expected one of: $((Get-NSHostNames) -join ', '), or unknown)")
+    exit 2
 }
 
 try {
@@ -146,18 +157,12 @@ if ($Phase -eq 'bind') {
         Write-Repair "remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, then disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again"
         exit 1
     }
-    if ($recordedHost -ne 'codex') {
-        Write-Ok 'codex-identity not-applicable'
-        exit 0
-    }
     $sid = if ($null -eq $session) { '' } else { [string]$session.SessionId }
-    $kind = Get-NSCodexIdentityKind $sid
-    if ($kind -eq 'resumable') {
-        Write-Ok 'codex-identity resumable'
-    }
-    elseif ($kind -eq 'missing') {
-        Write-Warn 'codex-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list'
-    }
+    $verdicts = Invoke-NSHostBehaviour $recordedHost 'Get-NSHostIdentityVerdicts' @($sid)
+    if ($null -eq $verdicts) { Write-Ok 'session-identity not-applicable' }
+    else { foreach ($line in @($verdicts)) { Write-NSVerdictLine $line } }
+    if ($script:Refused) { exit 1 }
+    exit 0
     else {
         Write-Refuse "codex-identity $kind - the watchman must not claim it resumed that thread"
         Write-Repair 'remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, append one failed-preflight line to shift-log.md, and stop before the watchman or item work'
@@ -915,11 +920,12 @@ if ($open -eq 0) {
 }
 
 # Whether an unattended revival could happen at all, said before the night rather than discovered
-# after it. Cursor records no permission mode, so inheriting leaves nothing to restore.
+# after it. A host that records no launch scope leaves inheriting nothing to restore.
 $recoveryScope = ''
 try { $recoveryScope = [string](Get-NSRecoveryEffectiveScope $workspace $HostName) } catch { $recoveryScope = '' }
-if ($recoveryScope -ceq 'unavailable:unrecorded' -and $HostName -eq 'cursor') {
-    Write-Warn ("recovery Cursor records no launch scope, so under inherit-recorded-scope an unattended revival and a watchman clock-out are impossible. Set recovery.launchScope to host-default in $(Get-NSLayoutName $ns 'rules') to allow them.")
+$unrecordedNote = if ($HostName -cin (Get-NSHostNames)) { [string](Get-NSHostDescriptor $pluginRoot $HostName)['UNRECORDED_SCOPE'] } else { '' }
+if ($recoveryScope -ceq 'unavailable:unrecorded' -and $unrecordedNote.Length -gt 0) {
+    Write-Warn ("recovery $unrecordedNote Set recovery.launchScope to host-default in $(Get-NSLayoutName $ns 'rules') to allow them.")
 }
 elseif ($recoveryScope -clike 'unavailable:*') {
     Write-Warn ("recovery $(Get-NSRecoveryRefusal $recoveryScope) - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in $(Get-NSLayoutName $ns 'rules') to authorize one.")
@@ -997,69 +1003,14 @@ if (-not $DryRun -and (Test-Path -LiteralPath $logPath -PathType Leaf) -and -not
 }
 
 # ------------------------------------------------ host permission mode
-if ($HostName -eq 'claude') {
-    # A headless worker or revival starts in the work target and reads that folder's project settings
-    # and the owner's user settings. A worktree Start has yet to make holds the checkout's committed
-    # files only, so its project settings are the committed settings.json. Mirrors start-preflight.sh.
-    $readsFrom = if ($workTargetOk) { $workTarget } else { $workspace }
-    $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-    $userSettings = Join-Path $configDir 'settings.json'
-    $reads = "$readsFrom/.claude"
-    $grantAt = ''
-    $chosenBranch = ''
-    if (Test-NSLayoutKey $ns 'run-branch') {
-        $chosenRecord = Get-NSLayoutPath $ns 'run-branch'
-        if ([IO.File]::Exists($chosenRecord)) {
-            $chosenLines = @([IO.File]::ReadAllLines($chosenRecord))
-            if ($chosenLines.Count -gt 0) { $chosenBranch = $chosenLines[0].TrimEnd("`r") }
-        }
-    }
-    $isolationNow = [string](Get-NSPolicyGroupSetting $workspace 'shift.isolation')['value']
-    if ($isolationNow -ceq 'worktree' -and (Get-NSShiftWorktreeCurrent $workspace).Length -eq 0 -and
-        ($chosenBranch.Length -eq 0 -or (Invoke-NSGit $readsFrom @('symbolic-ref', '--quiet', '--short', 'HEAD')) -cne $chosenBranch)) {
-        $reads = "the new worktree's .claude (committed in $readsFrom)"
-        $committed = Invoke-NSGitCommand $readsFrom @('show', 'HEAD:.claude/settings.json')
-        if ($committed.ExitCode -eq 0 -and $committed.Text -match 'bypassPermissions|"allow"') {
-            $grantAt = "$readsFrom/.claude/settings.json as committed"
-        }
-    }
-    else {
-        foreach ($settingsFile in @((Join-Path $readsFrom '.claude/settings.local.json'), (Join-Path $readsFrom '.claude/settings.json'))) {
-            if ((Test-Path -LiteralPath $settingsFile -PathType Leaf) -and [IO.File]::ReadAllText($settingsFile) -match 'bypassPermissions|"allow"') {
-                $grantAt = $settingsFile
-                break
-            }
-        }
-    }
-    # A project grant counts only in a repository Claude Code has trusted; elsewhere it is ignored.
-    $ignoredAt = ''
-    if ($grantAt.Length -gt 0 -and (Test-NSClaudeTrustsRepo $readsFrom) -ceq 'Untrusted') {
-        $ignoredAt = $grantAt
-        $grantAt = ''
-    }
-    if ($grantAt.Length -eq 0 -and (Test-Path -LiteralPath $userSettings -PathType Leaf) -and
-        [IO.File]::ReadAllText($userSettings) -match 'bypassPermissions|"allow"') {
-        $grantAt = $userSettings
-    }
-    if ($grantAt.Length -gt 0) {
-        Write-Ok "permissions frictionless permissions are granted in $grantAt, which a headless worker reads"
-    }
-    elseif ($ignoredAt.Length -gt 0) {
-        Write-Warn "permissions the grant in $ignoredAt is ignored: Claude Code has not trusted $(Get-NSClaudeRepoRoot $readsFrom), and nothing in $userSettings grants permissions - open Claude Code there once and accept its trust dialog; a permission prompt mid-shift freezes the night and a headless revival is denied outright"
-    }
-    else {
-        Write-Warn "permissions no frictionless grant in $reads or $userSettings, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix"
-    }
-}
-elseif ($HostName -eq 'codex') {
-    Write-Warn 'permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access, and the workspace-write sandbox blocks git commit; a contract that only ticks needs only workspace-write'
-}
-elseif ($HostName -eq 'cursor') {
-    Write-Warn 'permissions arm the Cursor watchman only; revival mints or resumes a CLI worker in .shift-worker and never passes the IDE conversation id to agent --resume'
-}
-else {
-    Write-Ok 'permissions host unknown - no permission-mode note'
-}
+# What a headless worker or revival of this host will be allowed to do, in the host's own terms.
+$readsFrom = if ($workTargetOk) { $workTarget } else { $workspace }
+$verdicts = Invoke-NSHostBehaviour $HostName 'Get-NSHostPermissionsVerdicts' @($readsFrom, $ns, $workspace)
+if ($null -eq $verdicts) { Write-Ok 'permissions host unknown - no permission-mode note' }
+else { foreach ($line in @($verdicts)) { Write-NSVerdictLine $line } }
+# A host whose question tool reaches no hook: the deny is the owner's answer though nothing enforces it.
+$unfencedQuestions = if ($HostName -cin (Get-NSHostNames)) { [string](Get-NSHostDescriptor "$pluginRoot" $HostName)['UNFENCED_QUESTIONS'] } else { '' }
+if ($unfencedQuestions.Length -gt 0) { Write-Warn "questions $unfencedQuestions" }
 
 # --------------------------------------------------------- gate baseline
 # Opt-in through baselineGates. Each `## Gates` command runs once in the work target before arming,

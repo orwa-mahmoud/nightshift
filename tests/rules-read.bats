@@ -88,7 +88,7 @@ no_json_bin() {
 
   out="$(jq -nc --arg c 'sudo id' '{tool_name:"Bash",tool_input:{command:$c}}' |
     env -i PATH="$bin" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
-      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -qF "needs allowance: sudo"
   if printf '%s' "$out" | grep -qF 'jq or python3'; then

@@ -31,7 +31,7 @@ payload() { # <project>
 
 @test "the Claude pulse runs as a process and records a reading" {
   p="$(armed_site hook-entry-claude)"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/pulse.sh" <<<"$(payload "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude pulse <<<"$(payload "$p")"
   [ "$status" -eq 0 ]
   # The defect was invisible in stdout and in the exit code. It was only ever on stderr.
   [ -z "$stderr" ] || { echo "stderr: $stderr"; return 1; }
@@ -42,7 +42,7 @@ payload() { # <project>
 @test "the Codex and Cursor pulses run as processes too" {
   for host in codex cursor; do
     p="$(armed_site "hook-entry-$host")"
-    run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/$host/pulse.sh" <<<"$(payload "$p")"
+    run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" "$host" pulse <<<"$(payload "$p")"
     [ "$status" -eq 0 ] || { echo "$host exited $status"; return 1; }
     [ -z "$stderr" ] || { echo "$host stderr: $stderr"; return 1; }
   done
@@ -50,8 +50,8 @@ payload() { # <project>
 
 @test "the gate and the session hooks run as processes without an undefined name" {
   p="$(armed_site hook-entry-others)"
-  for h in clock-out-gate.sh session-end.sh session-start.sh hardhat.sh; do
-    run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/$h" <<<"$(payload "$p")"
+  for h in clock-out-gate session-end session-start hardhat prompt-submit prompt-expansion; do
+    run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude "$h" <<<"$(payload "$p")"
     printf '%s' "$stderr" | grep -q 'command not found' \
       && { echo "$h: $stderr"; return 1; }
   done
@@ -63,9 +63,8 @@ payload() { # <project>
 # whose execution path happens not to reach the undefined name today.
 @test "every hook puts its executable block after the last function it defines" {
   local f exec_line last_fn rel
-  for f in "$HOOKS"/*.sh "$HOOKS"/codex/*.sh "$HOOKS"/cursor/*.sh; do
+  for f in "$HOOKS"/*.sh; do
     [ -f "$f" ] || continue
-    case "$f" in */lib-io.sh) continue ;; esac
     exec_line="$(grep -nF 'BASH_SOURCE[0]}" = "$0"' "$f" | head -1 | cut -d: -f1)"
     [ -n "$exec_line" ] || continue
     last_fn="$(grep -nE '^[A-Za-z_][A-Za-z_0-9]*\(\) \{' "$f" | tail -1 | cut -d: -f1)"
@@ -106,28 +105,28 @@ held_open() {
   payload="$(payload "$ws")"
 
   # Cursor's before-submit is where this was found live: the payload was in argv the whole time.
-  held_open "$HOOKS/cursor/before-submit.sh" "$payload"
+  held_open "$HOOKS/run.sh" cursor prompt-submit "$payload"
   [ "$HELD_ELAPSED" -lt 8 ]
 
   # The pulse proves the argv payload was actually read: no session id, no pulse file.
   rm -f "$ws/.nightshift/.shift-pulse"
-  held_open "$HOOKS/cursor/pulse.sh" "$payload"
+  held_open "$HOOKS/run.sh" cursor pulse "$payload"
   [ "$HELD_ELAPSED" -lt 8 ]
   [ -f "$ws/.nightshift/.shift-pulse" ]
   grep -q 'sess-hook-entry$' "$ws/.nightshift/.shift-pulse"
 
   # Codex documents no argv fallback, so it has nothing to fall back to and simply finishes.
-  held_open "$HOOKS/codex/pulse.sh" "$payload"
+  held_open "$HOOKS/run.sh" codex pulse "$payload"
   [ "$HELD_ELAPSED" -lt 8 ]
 
   # The guard hook decides on the same payload and lets an ordinary command through.
-  held_open "$HOOKS/cursor/hardhat.sh" "$payload"
+  held_open "$HOOKS/run.sh" cursor hardhat "$payload"
   [ "$HELD_ELAPSED" -lt 8 ]
 }
 
 @test "a payload delivered on stdin parses the way it always did" {
   ws="$(armed_site stdin-normal)"
-  run env CLAUDE_PROJECT_DIR="$ws" bash "$HOOKS/pulse.sh" <<<"$(payload "$ws")"
+  run env CLAUDE_PROJECT_DIR="$ws" bash "$HOOKS/run.sh" claude pulse <<<"$(payload "$ws")"
   [ "$status" -eq 0 ]
   [ -f "$ws/.nightshift/.shift-pulse" ]
   grep -q 'sess-hook-entry$' "$ws/.nightshift/.shift-pulse"
@@ -136,7 +135,7 @@ held_open() {
 @test "empty stdin falls through to the environment the host set" {
   ws="$(armed_site stdin-env)"
   run env CURSOR_PROJECT_DIR="$ws" CURSOR_HOOK_INPUT="$(payload "$ws")" \
-    bash "$HOOKS/cursor/pulse.sh" </dev/null
+    bash "$HOOKS/run.sh" cursor pulse </dev/null
   [ "$status" -eq 0 ]
   [ -f "$ws/.nightshift/.shift-pulse" ]
 }
@@ -162,7 +161,7 @@ held_open() {
 
 @test "no hook reads stdin unbounded" {
   # The bound belongs to every hook, not to the one where the hang was found.
-  for h in "$HOOKS"/*.sh "$HOOKS"/codex/*.sh "$HOOKS"/cursor/*.sh; do
+  for h in "$HOOKS"/*.sh "$HOOKS"/shared/prelude.sh "$HOOKS"/shared/hook-io.sh; do
     ! grep -qE '\$\(cat\)|`cat`' "$h" || { echo "reads stdin unbounded: $h"; return 1; }
   done
   grep -qF 'ns_read_stdin_bounded()' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/common.sh"
@@ -170,19 +169,11 @@ held_open() {
 
 @test "every hook stands down before loading the library when the site is unarmed" {
   local h rel
-  for h in "$HOOKS"/*.sh "$HOOKS"/codex/*.sh "$HOOKS"/cursor/*.sh; do
+  for h in "$HOOKS"/*.sh; do
     [ -f "$h" ] || continue
-    case "$h" in
-      */lib-io.sh) continue ;;
-      */clock-out-gate.sh)
-        rel="${h#"$HOOKS"/}"
-        grep -qF 'hooks/shared/cold-stop.sh' "$h" \
-          || { echo "stop hook does not source cold-stop.sh: $rel"; return 1; }
-        continue
-        ;;
-    esac
+    case "$h" in */run.sh) continue ;; esac
     rel="${h#"$HOOKS"/}"
-    grep -qF 'hooks/shared/idle.sh' "$h" || { echo "does not source idle.sh: $rel"; return 1; }
+    grep -qF 'shared/prelude.sh' "$h" || { echo "does not source the prelude: $rel"; return 1; }
   done
   grep -qF 'ns_read_stdin_bounded()' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/common.sh"
   grep -qF '/bin/sleep' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/common.sh"
@@ -207,26 +198,26 @@ held_open() {
   p="$(unarmed_site stdin-unarmed)"
   start="$(date +%s)"
   run env CLAUDE_PROJECT_DIR="$p" CURSOR_PROJECT_DIR="$p" CODEX_PROJECT_DIR="$p" \
-    bash "$HOOKS/cursor/hardhat.sh" < <(sleep 30)
+    bash "$HOOKS/run.sh" cursor hardhat < <(sleep 30)
   elapsed=$(($(date +%s) - start))
   [ "$status" -eq 0 ]
   [ "$elapsed" -lt 2 ]
 
   start="$(date +%s)"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" < <(sleep 30)
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat < <(sleep 30)
   elapsed=$(($(date +%s) - start))
   [ "$status" -eq 0 ]
   [ "$elapsed" -lt 2 ]
 
   empty="$(mktemp -d "$BATS_TEST_TMPDIR/install.XXXXXX")"
   start="$(date +%s)"
-  run env CURSOR_PROJECT_DIR="$empty" bash "$HOOKS/cursor/hardhat.sh" < <(sleep 30)
+  run env CURSOR_PROJECT_DIR="$empty" bash "$HOOKS/run.sh" cursor hardhat < <(sleep 30)
   elapsed=$(($(date +%s) - start))
   [ "$status" -eq 0 ]
   [ "$elapsed" -lt 2 ]
 
   start="$(date +%s)"
-  run env CODEX_PROJECT_DIR="$p" bash "$HOOKS/codex/clock-out-gate.sh" < <(sleep 30)
+  run env CODEX_PROJECT_DIR="$p" bash "$HOOKS/run.sh" codex clock-out-gate < <(sleep 30)
   elapsed=$(($(date +%s) - start))
   [ "$status" -eq 0 ]
   [ "$elapsed" -lt 2 ]
@@ -251,23 +242,23 @@ unarmed_site() { # <name> — scaffolded, punch list present, not armed
 
 @test "a pulse before the shift arms records nothing and leaves no arm mark" {
   p="$(unarmed_site hook-entry-unarmed)"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/pulse.sh" <<<"$(payload "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude pulse <<<"$(payload "$p")"
   [ "$status" -eq 0 ]
   [ ! -e "$p/.nightshift/usage" ]
 }
 
 @test "a stop before the shift arms records nothing either" {
   p="$(unarmed_site hook-entry-unarmed-gate)"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh" <<<"$(payload "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate <<<"$(payload "$p")"
   [ ! -e "$p/.nightshift/usage" ]
 }
 
 @test "arming after pre-shift pulses still records the baseline where the transcript stands" {
   p="$(unarmed_site hook-entry-then-armed)"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/pulse.sh" <<<"$(payload "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude pulse <<<"$(payload "$p")"
   before="$(wc -c <"$p/transcript.jsonl" | tr -d ' ')"
   : >"$p/.nightshift/.shift-armed"
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/pulse.sh" <<<"$(payload "$p")"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude pulse <<<"$(payload "$p")"
   [ "$status" -eq 0 ]
   seg="$p/.nightshift/usage/segments.tsv"
   [ -f "$seg" ]
@@ -279,7 +270,7 @@ unarmed_site() { # <name> — scaffolded, punch list present, not armed
 @test "a session that does not own the shift is not billed to it" {
   p="$(armed_site hook-entry-foreign)"
   foreign='{"session_id":"sess-someone-else","transcript_path":"'"$p"'/transcript.jsonl","cwd":"'"$p"'","tool_name":"Edit","tool_input":{}}'
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/pulse.sh" <<<"$foreign"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude pulse <<<"$foreign"
   [ "$status" -eq 0 ]
   [ ! -e "$p/.nightshift/usage" ]
 }
@@ -288,19 +279,17 @@ unarmed_site() { # <name> — scaffolded, punch list present, not armed
   p="$(armed_site hook-entry-foreign-stop)"
   sed -i.bak 's/- \[ \] \*\*A1/- [x] **A1/' "$p/.nightshift/punch-list.md"; rm -f "$p/.nightshift/punch-list.md.bak"
   foreign='{"session_id":"sess-someone-else","transcript_path":"'"$p"'/transcript.jsonl","cwd":"'"$p"'","hook_event_name":"Stop"}'
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh" <<<"$foreign"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate <<<"$foreign"
   [ ! -e "$p/.nightshift/usage" ]
   # The owner's own stop closes the item.
-  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/clock-out-gate.sh" <<<"$(payload "$p" | sed 's/"tool_name":"Edit","tool_input":{}/"hook_event_name":"Stop"/')"
+  run env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude clock-out-gate <<<"$(payload "$p" | sed 's/"tool_name":"Edit","tool_input":{}/"hook_event_name":"Stop"/')"
   [ -f "$p/.nightshift/usage/marks.tsv" ]
 }
 
 @test "every gate accounts only after ownership is settled" {
-  for g in clock-out-gate.sh codex/clock-out-gate.sh cursor/clock-out-gate.sh; do
-    own="$(grep -n 'ns_shift_ownership' "$HOOKS/$g" | tail -1 | cut -d: -f1)"
-    sync="$(grep -n 'ns_gate_usage_sync' "$HOOKS/$g" | tail -1 | cut -d: -f1)"
-    [ -n "$own" ] && [ -n "$sync" ] && [ "$sync" -gt "$own" ] || { echo "$g: sync at $sync, ownership at $own"; return 1; }
-  done
+  own="$(grep -n 'ns_shift_ownership' "$HOOKS/clock-out-gate.sh" | tail -1 | cut -d: -f1)"
+  sync="$(grep -n 'ns_gate_usage_sync' "$HOOKS/clock-out-gate.sh" | tail -1 | cut -d: -f1)"
+  [ -n "$own" ] && [ -n "$sync" ] && [ "$sync" -gt "$own" ] || { echo "sync at $sync, ownership at $own"; return 1; }
   own="$(grep -n 'Resolve-NSShiftOwnership' "$HOOKS/windows/clock-out-gate.ps1" | tail -1 | cut -d: -f1)"
   sync="$(grep -n 'Invoke-NSGateUsageSync' "$HOOKS/windows/clock-out-gate.ps1" | tail -1 | cut -d: -f1)"
   [ "$sync" -gt "$own" ] || { echo "windows: sync at $sync, ownership at $own"; return 1; }

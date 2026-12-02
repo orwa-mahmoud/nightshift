@@ -19,6 +19,7 @@ function Expect-True {
     }
 }
 
+$claude = Get-NSHostDescriptor (Join-Path $repository 'plugins/nightshift') 'claude'
 $idleRoot = Join-Path ([IO.Path]::GetTempPath()) ('ns-idle-' + [guid]::NewGuid().ToString('N'))
 $previousClaude = $env:CLAUDE_PROJECT_DIR
 $previousCursor = $env:CURSOR_PROJECT_DIR
@@ -28,14 +29,14 @@ try {
     $env:CLAUDE_PROJECT_DIR = $idleRoot
     Remove-Item Env:CURSOR_PROJECT_DIR -ErrorAction SilentlyContinue
     Remove-Item Env:CODEX_PROJECT_DIR -ErrorAction SilentlyContinue
-    Expect-True (Test-NSHookIdle) 'a directory with no .nightshift is idle'
+    Expect-True (Test-NSHookIdle $claude) 'a directory with no .nightshift is idle'
     $idleNs = Join-Path $idleRoot '.nightshift'
     $null = New-Item -ItemType Directory -Path $idleNs
-    Expect-True (Test-NSHookIdle) 'a scaffold with no armed marker is idle'
+    Expect-True (Test-NSHookIdle $claude) 'a scaffold with no armed marker is idle'
     $null = New-Item -ItemType File -Path (Join-Path $idleNs '.shift-armed')
-    Expect-True (-not (Test-NSHookIdle)) 'an armed scaffold is not idle'
+    Expect-True (-not (Test-NSHookIdle $claude)) 'an armed scaffold is not idle'
     $null = New-Item -ItemType File -Path (Join-Path $idleNs '.ended')
-    Expect-True (Test-NSHookIdle) 'an ended shift is idle'
+    Expect-True (Test-NSHookIdle $claude) 'an ended shift is idle'
 }
 finally {
     if ($null -eq $previousClaude) { Remove-Item Env:CLAUDE_PROJECT_DIR -ErrorAction SilentlyContinue }

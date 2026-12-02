@@ -370,11 +370,9 @@ EOF
 }
 
 @test "every watchman guards that trap, so no host loses a claim on exit" {
-  # One line each, and all three have to have it: the bash halves share this shape rather than
-  # this file.
-  for host in claude codex cursor; do
-    w="$ROOT/plugins/nightshift/runtime/$host/watchman.sh"
-    grep -qF "trap 'holds_pidfile && rm -f \"\$PIDFILE\"' EXIT" "$w" \
-      || { echo "$host removes the pidfile unconditionally"; return 1; }
+  # The trap lives once, in the loop every host's watchman runs.
+  grep -qF "trap 'holds_pidfile && rm -f \"\$PIDFILE\"' EXIT" "$ROOT/plugins/nightshift/runtime/shared/watchman-loop.sh"
+  for w in "$ROOT"/plugins/nightshift/runtime/*/watchman.sh; do
+    grep -qF '/../shared/watchman-loop.sh' "$w" || { echo "$w does not run the shared loop"; return 1; }
   done
 }

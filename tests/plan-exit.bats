@@ -37,17 +37,17 @@ expansion() {
 
 codex_prompt() {
   jq -nc --arg t "$2" --arg p "$1" '{session_id:"planner",turn_id:"t1",cwd:$p,hook_event_name:"UserPromptSubmit",prompt:$t}' |
-    CODEX_PROJECT_DIR="$1" bash "$PLUGIN/hooks/codex/prompt-submit.sh"
+    CODEX_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" codex prompt-submit
 }
 
 cursor_prompt() {
-  CURSOR_PROJECT_DIR="$1" bash "$PLUGIN/hooks/cursor/before-submit.sh" \
+  CURSOR_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" cursor prompt-submit \
     "$(jq -nc --arg t "$2" --arg p "$1" '{conversation_id:"planner",cwd:$p,prompt:$t}')"
 }
 
 hardhat() {
   hook_payload "$(printf '%s' "$3" | jq -c --arg s "$2" '. + {session_id:$s}')" \
-    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" claude hardhat
 }
 
 reason() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'; }
@@ -110,7 +110,7 @@ reason() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReaso
   run codex_prompt "$q" '/nightshift:start'
   [ ! -e "$(marker "$q")" ]
   f="$PLUGIN/hooks/codex/hooks.json"
-  jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("codex/prompt-submit.sh")' "$f" >/dev/null
+  jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("hooks/run.sh. codex prompt-submit")' "$f" >/dev/null
 }
 
 @test "Cursor: beforeSubmitPrompt closes the room on the owner's command and lets every prompt through" {

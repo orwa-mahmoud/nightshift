@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$PROJECT" ] || { printf 'plan-enter: --project is required\n' >&2; exit 1; }
-case "$HOST_NAME" in claude | codex | cursor) ;; *) printf 'plan-enter: unknown host: %s\n' "$HOST_NAME" >&2; exit 1 ;; esac
+ns_host_known "$HOST_NAME" || { printf 'plan-enter: unknown host: %s\n' "$HOST_NAME" >&2; exit 1; }
 
 WORKSPACE="$(ns_workspace_root "$PROJECT" 2>/dev/null)" || { printf 'plan-enter: no workspace at %s\n' "$PROJECT" >&2; exit 1; }
 NS="$WORKSPACE/.nightshift"

@@ -1,6 +1,6 @@
 # How Nightshift works
 
-Nightshift is a native plugin for Claude Code, Codex, and Cursor. It adds no proxy, hosted
+Nightshift is a native plugin for Claude Code, Codex, Cursor, and Antigravity. It adds no proxy, hosted
 service, or second agent runtime. Skills define the working method, files preserve the contract, hooks enforce
 the host-specific boundaries that are available, and local shell or PowerShell processes handle
 scheduling and recovery when no live session can act.
@@ -133,7 +133,7 @@ needs no third-party parser.
 
 ## Mechanical gates and owner rules
 
-On Claude Code, Codex, and Cursor, an attempted stop with open punch-list items receives the
+On Claude Code, Codex, Cursor, and Antigravity, an attempted stop with open punch-list items receives the
 focused contract again. On every host, hook-backed rules can deny commands, protected paths,
 suspicious secret patterns, or commits under the wrong identity.
 
@@ -159,8 +159,10 @@ owner. An owner watching live can answer immediately; otherwise the decision rem
 morning review.
 
 That mechanical policy is explicit in `rules.json`: `toolDeny.AskUserQuestion` controls Claude
-Code, `toolDeny.request_user_input` controls Codex, and `toolDeny.AskQuestion` controls Cursor.
-A non-empty value denies that exact tool with the owner's message; an empty value allows it. The
+Code, `toolDeny.request_user_input` controls Codex, `toolDeny.AskQuestion` controls Cursor, and
+`toolDeny.ask_question` controls Antigravity. A non-empty value denies that exact tool with the owner's
+message; an empty value allows it. Cursor runs no hook for its Questions card, so nothing enforces
+its entry there: Start says so, and the agent parks instead of opening it. The
 [tool-rules reference](knobs.md#tool-rules) explains the remaining contract text an owner changes
 for an interactive, ask-and-wait shift. When a workspace's rules file lacks one of these entries,
 Setup offers to add it.
@@ -211,7 +213,7 @@ and how to leave. No conversation may touch the marker or run `plan-exit`.
 `UserPromptExpansion` hook, which fires only for a command you type, on `/nightshift:plan-exit` or
 `/nightshift:start`. On Codex it is the `UserPromptSubmit` hook, on a message that starts with
 one of those commands. On Cursor it is `beforeSubmitPrompt`, on the same
-commands. A skill the agent invokes reaches none of these. `ns plan-exit` in a terminal works
+commands. On Antigravity it is `PreInvocation`, on the last message you typed. A skill the agent invokes reaches none of these. `ns plan-exit` in a terminal works
 everywhere, and it is the exit wherever a host's prompt hook does not run. Start refuses while the
 room is open, and `/nightshift:start` clears the room before Start's preflight runs. The
 [host references](../plugins/nightshift/skills/nightshift/references/hosts/) record what each host's
@@ -395,8 +397,8 @@ For the review workflow, see [Receipts and token usage](receipts.md#receipts-and
 
 ## Different strengths on each host
 
-Claude Code, Codex, and Cursor each expose the stop event the clock-out gate uses to refuse an early
-clock-out while items remain open. All three get the persistent contract, owner rules, bounded
+Claude Code, Codex, Cursor, and Antigravity each expose the stop event the clock-out gate uses to
+refuse an early clock-out while items remain open. All four get the persistent contract, owner rules, bounded
 shifts, recovery after a dead session, isolated changes, and reviewable progress, from one package
 of native skills and hook wiring; Nightshift wraps and proxies nothing.
 
@@ -426,10 +428,19 @@ headless turn to fire it. A project
 Nightshift's own hook scripts runs those hooks a second time, so Setup does not write
 that file. Remove it while the plugin is installed; Doctor names the file.
 
+Antigravity is a fourth front door (`.antigravity-plugin`, the shared skills, and the plugin-root
+`hooks.json`). Its `PreToolUse` hook runs the hardhat, `ask_question` included; `PostToolUse` runs the
+pulse; `Stop` runs the clock-out gate, which holds an open shift with `continue`. A turn the owner
+cancels (`USER_CANCELED`) is released like Escape. Antigravity names no project variable, so the
+hooks read the workspace from the payload's `cwd`. Its watchman resumes the bound conversation with
+`agy --conversation <id> -p` and falls back to a fresh `agy -p`. Antigravity hands the model no
+context after a tool call, and its hooks report no token use, so receipts show usage as unavailable.
+
 The differences among the hosts are in recovery evidence. Claude Code exposes Escape,
 clean session-end, process, transcript, pulse, and API-error signals. Codex exposes SessionEnd
 (reason `other`), pulse, process, rollout activity, and the API-error turn signature with its
-usage-limit reset time, but not Escape. Cursor liveness is pulse plus recorded pid plus transcript growth plus lease pid;
+usage-limit reset time, but not Escape. Antigravity liveness is pulse plus transcript growth plus
+recorded process. Cursor liveness is pulse plus recorded pid plus transcript growth plus lease pid;
 an empty pid is never death by itself.
 Same-conversation Codex recovery also depends on a resumable identity recorded before the original
 process disappears.

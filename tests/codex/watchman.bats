@@ -94,7 +94,7 @@ calls() { grep -c called "$P/.nightshift/agent-calls" 2>/dev/null || echo 0; }
 
 @test "a dead record with open boxes is revived, marked as a revival" {
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -ge 1 ]
   grep -q 'called 1' "$P/.nightshift/agent-calls" # NIGHTSHIFT_REVIVAL=1 reached the child
   grep -q 'resume attempt 1' "$P/.nightshift/shift-log.md"
@@ -109,7 +109,7 @@ STUB
   chmod +x "$BIN/tick.sh"
 
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ -n "$(sed -n 1p "$P/.nightshift/lease-env")" ]
   [ "$(sed -n 1p "$P/.nightshift/lease-env")" = "$(sed -n 1p "$P/.nightshift/lease-at-spawn")" ]
   [ "$(sed -n 2p "$P/.nightshift/lease-env")" = "$(sed -n 2p "$P/.nightshift/lease-at-spawn")" ]
@@ -119,7 +119,7 @@ STUB
   start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
   printf 'sid\n%s\n%s\n%s\ncodex\n' "$ROLLOUT" "$$" "$start" >"$P/.nightshift/.shift-session"
   run watch --max-wakes 2
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
 }
 
@@ -136,7 +136,7 @@ STUB
   done
   run env NIGHTSHIFT_WATCH_SLEEP=1 NIGHTSHIFT_WATCH_RETRY="0 0"     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 3
   kill "$appender" 2>/dev/null || true
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
 }
 
@@ -203,7 +203,7 @@ STUB
   run watch --max-wakes 1
   [ "$status" -eq 0 ]
   [ "$(calls)" -eq 1 ]
-  grep -q 'past the deadline' "$P/.nightshift/shift-log.md"
+  grep -q 'quitting time passed' "$P/.nightshift/shift-log.md"
 }
 
 @test ".ended stands it down before anything else spawns" {
@@ -402,14 +402,14 @@ STUB
 @test "a fresh pulse stands the Codex watchman by" {
   printf '%s dead-sid\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
   run watch --max-wakes 2
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
 }
 
 @test "a stale pulse with no growth and no session-end revives" {
   printf '%s dead-sid\n' "$(($(date +%s) - 100000))" >"$P/.nightshift/.shift-pulse"
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -ge 1 ]
   grep -q 'resume attempt 1' "$P/.nightshift/shift-log.md"
 }
@@ -435,7 +435,7 @@ STUB
   chmod +x "$BIN/fail.sh"
   run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0" \
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/fail.sh" --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(reason)" = "exhausted-retry" ]
   [ "$(sed -n 1p "$P/.nightshift/.shift-lease")" = "dead-sid" ]
   [ -z "$(sed -n 4p "$P/.nightshift/.shift-lease")" ]
@@ -454,7 +454,7 @@ errored_turn() { # <codex_error_info>
   printf 'sid\n%s\n%s\n%s\ncodex\n' "$ROLLOUT" "$$" "$start" >"$P/.nightshift/.shift-session"
   printf '%s sid\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
   run watch --max-wakes 1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(calls)" -ge 1 ]
   grep -qF 'the last turn ended on an API error (other)' "$P/.nightshift/shift-log.md"
   grep -qxF "$(printf '1790378886\tthe session stopped on an API error (other)')" "$P/.nightshift/usage/pauses.tsv"
@@ -516,17 +516,31 @@ STUB
     "$WATCHMAN" --project "$P" --interval 1 --max-wakes "$#"
 }
 
+@test "a finished Codex shift waits for the usage reset before its one clock-out attempt" {
+  quota_fixture primary
+  printf '## Items\n- [x] **1.**\n' >"$P/.nightshift/punch-list.md"
+  run watch_quota 2000001920
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = usage-limit ]
+  [ ! -e "$P/.nightshift/codex-calls" ]
+  [ -f "$P/.nightshift/.shift-armed" ]
+  rm "$BATS_TEST_TMPDIR/clock.poll"
+
+  run watch_quota 2000001920 2000001921
+  [ "$(cat "$P/.nightshift/codex-calls")" = '2000001921 exec resume eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' ]
+}
+
 @test "Codex waits for the primary reset then resumes the recorded chat on that poll" {
   quota_fixture primary
   run watch_quota 2000001920
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(reason)" = usage-limit ]
   [ "$(sed -n 2p "$P/.nightshift/.watch-reason")" = 2000001921 ]
   [ ! -e "$P/.nightshift/codex-calls" ]
   rm "$BATS_TEST_TMPDIR/clock.poll"
 
   run watch_quota 2000001920 2000001921
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(cat "$P/.nightshift/codex-calls")" = '2000001921 exec resume eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' ]
   [ "$(reason)" = revived ]
 }
@@ -535,7 +549,7 @@ STUB
   quota_fixture stale
   export QUOTA_FAIL=1
   run watch_quota 2000000001
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ "$(wc -l <"$P/.nightshift/codex-calls" | tr -d ' ')" -eq 3 ]
   [ "$(reason)" = exhausted-retry ]
   grep -qF 'Codex usage limit reset time is unknown' "$P/.nightshift/shift-log.md"
@@ -546,7 +560,7 @@ STUB
   jq '.watchAfterUsageLimit = false' "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
   mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
   run watch_quota 2000001920 2000001921
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 7 ]
   [ ! -e "$P/.nightshift/codex-calls" ]
   [ "$(reason)" = usage-limit ]
 }

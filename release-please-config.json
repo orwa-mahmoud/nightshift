@@ -21,6 +21,11 @@
           "type": "json",
           "path": "plugins/nightshift/.cursor-plugin/plugin.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/nightshift/.antigravity-plugin/plugin.json",
+          "jsonpath": "$.version"
         }
       ]
     }

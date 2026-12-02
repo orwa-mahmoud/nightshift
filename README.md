@@ -4,7 +4,7 @@
 
 <p align="center">
 <strong>Turn an idea into a plan your agent can run autonomously, and it leaves results you can review.</strong><br>
-Plugin for Claude Code, Codex, and Cursor
+Plugin for Claude Code, Codex, Cursor, and Antigravity
 </p>
 
 [![OpenAI Plugin Directory](https://img.shields.io/badge/OpenAI-Plugin_Directory-111111)](https://chatgpt.com/plugins/plugins_6a7c58f65d708191b3a705a8625baffe)
@@ -67,6 +67,13 @@ Then review and trust its hooks, with `/hooks` in the CLI or, in the Codex app, 
 
 Open **Customize → Add → From GitHub Repository**, paste `https://github.com/orwa-mahmoud/nightshift`, select **Import**, and install Nightshift from the imported marketplace.
 
+### Antigravity
+
+```sh
+git clone https://github.com/orwa-mahmoud/nightshift.git
+cp -R nightshift/plugins/nightshift ~/.gemini/config/plugins/nightshift
+```
+
 [Installation and host support](docs/install.md#install)
 
 ## Your first shift
@@ -115,7 +122,7 @@ Run `/nightshift:archive` to file the shift into its own folder, with its **rece
 | What you want to do | How Nightshift handles it |
 | --- | --- |
 | [Finish an agreed list](docs/how-it-works.md#the-work-contract) | The **punch list** lives on disk, so it survives **compaction** and new sessions. If the agent tries to stop with work still open, the **clock-out gate** sends it back to the list. |
-| [Switch agents mid-shift](examples/adapttable-continuity.md) | The whole shift lives on disk, so moving between **Claude Code, Codex, and Cursor**, in any order, is just `/nightshift:stop` in one and `/nightshift:start` in the other. The new agent reads the **punch list**, **receipts**, **parked decisions**, **snag log**, and **shift log** and carries on, with nothing to re-explain. |
+| [Switch agents mid-shift](examples/adapttable-continuity.md) | The whole shift lives on disk, so moving between **Claude Code, Codex, Cursor, and Antigravity**, in any order, is just `/nightshift:stop` in one and `/nightshift:start` in the other. The new agent reads the **punch list**, **receipts**, **parked decisions**, **snag log**, and **shift log** and carries on, with nothing to re-explain. |
 | [Keep the agent inside your rules](docs/how-it-works.md#mechanical-gates-and-owner-rules) | Deny **commands**, **protected paths**, **secret patterns**, or commits under the wrong **identity**. Hooks enforce them in **every permission mode**, fully unattended included. |
 | [Keep your checkout untouched](docs/knobs.md#shift-worktrees) | With `shift.isolation` set to `worktree`, each shift gets its own **worktree and branch**. Your checkout, index, and uncommitted edits stay as you left them. |
 | [Recover an interrupted shift](docs/how-it-works.md#recovery) | A **watchman outside the session** monitors the shift and **resumes interrupted work**. If Claude’s API starts returning **500 errors overnight**, the watchman retries recovery and resumes the shift when the service responds again. **You can stay asleep.** It also handles crashes, stalls, and usage limits using your host’s recovery signals, carrying on from the **punch list and saved progress**. |

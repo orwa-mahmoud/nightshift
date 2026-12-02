@@ -1,7 +1,7 @@
 param(
     [string]$Project = [Environment]::CurrentDirectory,
     [string]$At = '',
-    [string]$Agent = 'claude -p',
+    [string]$Agent = '',
     [string]$Prompt = '/nightshift:start',
     [switch]$List,
     [switch]$Remove,
@@ -14,6 +14,8 @@ $ErrorActionPreference = 'Stop'
 
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+# The default entry runs the default host's headless command, from its descriptor.
+if ([string]::IsNullOrEmpty($Agent)) { $Agent = [string](Get-NSHostDescriptor "$pluginRoot" 'claude')['SCHEDULE_AGENT'] }
 
 # 0 ok  -  1 unusable receipts path  -  2 malformed work-mode  -  3 unset artifact proposal
 function Test-NSScheduleArtifactReceipts {
@@ -290,54 +292,23 @@ if ($Preflight) {
     else {
         "OK   selected agent executable $agentExecutable"
     }
-    ''
-    'Claude Code'
-    $claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
-    if ($null -eq $claudeCommand) {
-        'WARN claude is not on PATH - a Claude scheduled run cannot start'
-    }
-    else {
-        "OK   binary $($claudeCommand.Source)"
-    }
-    $permissionGranted = $false
-    $permissionFiles = @(
-        (Join-Path $workspace '.claude/settings.local.json'),
-        (Join-Path $workspace '.claude/settings.json'),
-        (Join-Path $hostPath '.claude/settings.local.json'),
-        (Join-Path $hostPath '.claude/settings.json')
-    ) | Select-Object -Unique
-    foreach ($permissionFile in $permissionFiles) {
-        if (Test-Path -LiteralPath $permissionFile -PathType Leaf) {
-            $settingsText = [IO.File]::ReadAllText($permissionFile)
-            if ($settingsText -match 'bypassPermissions|allow') {
-                $permissionGranted = $true
-                break
-            }
-        }
-    }
-    if ($permissionGranted) {
-        'OK   headless permissions look granted'
-    }
-    else {
-        'WARN no bypassPermissions/allow in .claude\settings*.json - a headless Claude run may stall'
-    }
-    ''
-    'Codex'
-    $codexCommand = Get-Command codex -ErrorAction SilentlyContinue
-    if ($null -eq $codexCommand) {
-        'WARN codex is not on PATH - a Codex scheduled run cannot start'
-    }
-    else {
-        "OK   binary $($codexCommand.Source)"
-    }
-    'OK   recommended agent: codex exec -s danger-full-access'
-    if ($Agent -match '(?i)codex') {
-        if ($Agent -match '(?i)danger-full-access|bypass') {
-            'OK   -Agent carries a headless sandbox grant'
+    # Every host with a headless scheduled entry, in name order, with its own check.
+    foreach ($scheduled in (Get-NSHostNames)) {
+        $descriptor = Get-NSHostDescriptor "$pluginRoot" $scheduled
+        $entry = [string]$descriptor['SCHEDULE_AGENT']
+        if ($entry.Length -eq 0) { continue }
+        $title = [string]$descriptor['TITLE']
+        $binary = ($entry -split '\s+')[0]
+        ''
+        $title
+        $command = Get-Command $binary -ErrorAction SilentlyContinue
+        if ($null -eq $command) {
+            "WARN $binary is not on PATH - a $(($title -split ' ')[0]) scheduled run cannot start"
         }
         else {
-            'WARN -Agent names Codex without a headless grant; the run may stall on the first tool'
+            "OK   binary $($command.Source)"
         }
+        Invoke-NSHostBehaviour $scheduled 'Get-NSHostScheduleCheck' @($workspace, $hostPath, $Agent)
     }
     if ($null -ne (Get-NSTask $taskName)) {
         'WARN an entry is already registered for this project - generation will refuse a second one'

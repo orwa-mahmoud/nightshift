@@ -1,13 +1,13 @@
 load ../helpers
 
 HOOKS="$BATS_TEST_DIRNAME/../../plugins/nightshift/hooks"
-CURSOR_PULSE="$HOOKS/cursor/pulse.sh"
+RUN="$HOOKS/run.sh"
 
 cursor_pulse() {
   local p="$1" sid="$2"
   hook_payload "$(jq -nc --arg p "$p" --arg sid "$sid" \
     '{hook_event_name:"postToolUse",conversation_id:$sid,session_id:$sid,cwd:$p,tool_name:"Read"}')" \
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_PULSE"
+    env CURSOR_PROJECT_DIR="$p" bash "$RUN" cursor pulse
 }
 
 @test "cursor pulse helpers do not write" {
@@ -50,7 +50,7 @@ cursor_pulse() {
   printf 'bound-id\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   out="$(jq -nc --arg p "$p" \
     '{hook_event_name:"stop",conversation_id:"bound-id",session_id:"bound-id",cwd:$p,status:"completed"}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_PULSE")"
+    env CURSOR_PROJECT_DIR="$p" bash "$RUN" cursor pulse)"
   printf '%s' "$out" | grep -qF 'additional_context'
   printf '%s' "$out" | grep -qF 'receipts: item'
 }

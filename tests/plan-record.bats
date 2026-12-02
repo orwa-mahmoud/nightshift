@@ -21,7 +21,7 @@ workspace() {
 
 claude() {
   hook_payload "$(printf '%s' "$3" | jq -c --arg s "$2" '. + {session_id:$s}')" \
-    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$1" bash "$PLUGIN/hooks/run.sh" claude hardhat
 }
 
 reason() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'; }

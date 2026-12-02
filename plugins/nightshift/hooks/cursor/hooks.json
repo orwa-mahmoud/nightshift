@@ -3,37 +3,37 @@
   "hooks": {
     "preToolUse": [
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/hardhat.sh",
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor hardhat",
         "matcher": "Shell|Read|Write|Grep|Delete|Task|MCP:.*"
       }
     ],
     "postToolUse": [
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/pulse.sh"
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor pulse"
       }
     ],
     "afterAgentThought": [
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/pulse.sh"
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor pulse"
       }
     ],
     "stop": [
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/clock-out-gate.sh",
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor clock-out-gate",
         "loop_limit": null
       },
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/pulse.sh"
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor pulse"
       }
     ],
     "sessionEnd": [
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/session-end.sh"
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor session-end"
       }
     ],
     "beforeSubmitPrompt": [
       {
-        "command": "${CURSOR_PLUGIN_ROOT}/hooks/cursor/before-submit.sh"
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor prompt-submit"
       }
     ]
   }

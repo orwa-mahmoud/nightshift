@@ -37,11 +37,10 @@ done
 ROOT="$(cd "$ROOT" && pwd)"
 LIB="$ROOT/plugins/nightshift/lib/lib.sh"
 LINK="$ROOT/plugins/nightshift/runtime/link-workspace.sh"
-CLAUDE_HARDHAT="$ROOT/plugins/nightshift/hooks/hardhat.sh"
-CODEX_HARDHAT="$ROOT/plugins/nightshift/hooks/codex/hardhat.sh"
+HOOK_RUN="$ROOT/plugins/nightshift/hooks/run.sh"
 WATCHMAN="$ROOT/plugins/nightshift/runtime/claude/watchman.sh"
 RULES="$ROOT/plugins/nightshift/config/nightshift-rules-template.json"
-for shipped_file in "$LIB" "$LINK" "$CLAUDE_HARDHAT" "$CODEX_HARDHAT" "$WATCHMAN" "$RULES"; do
+for shipped_file in "$LIB" "$LINK" "$HOOK_RUN" "$WATCHMAN" "$RULES"; do
   [ -f "$shipped_file" ] || {
     printf 'environment probe: shipped file is missing: %s\n' "${shipped_file#"$ROOT"/}" >&2
     exit 1
@@ -90,13 +89,13 @@ resolved_target="$(ns_work_target "$resolved_workspace")"
 claude_bound="$(
   jq -nc --arg cwd "$host_root" \
     '{tool_name:"Bash",session_id:"environment-claude",transcript_path:"",cwd:$cwd,tool_input:{command:": nightshift-binding-probe"}}' |
-    env CLAUDE_PROJECT_DIR="$host_root" bash "$CLAUDE_HARDHAT"
+    env CLAUDE_PROJECT_DIR="$host_root" bash "$HOOK_RUN" claude hardhat
 )"
 [ -z "$claude_bound" ]
 claude_output="$(
   jq -nc --arg cwd "$host_root" \
     '{tool_name:"AskUserQuestion",session_id:"environment-claude",transcript_path:"",cwd:$cwd,tool_input:{}}' |
-    env CLAUDE_PROJECT_DIR="$host_root" bash "$CLAUDE_HARDHAT"
+    env CLAUDE_PROJECT_DIR="$host_root" bash "$HOOK_RUN" claude hardhat
 )"
 printf '%s' "$claude_output" |
   jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null
@@ -106,13 +105,13 @@ rm -f "$workspace/.nightshift/.shift-session" "$workspace/.nightshift/.shift-lea
 codex_bound="$(
   jq -nc --arg cwd "$host_root" \
     '{tool_name:"Bash",session_id:"12345678-1234-1234-1234-123456789abc",cwd:$cwd,tool_input:{command:": nightshift-binding-probe"}}' |
-    env CODEX_PROJECT_DIR="$host_root" bash "$CODEX_HARDHAT"
+    env CODEX_PROJECT_DIR="$host_root" bash "$HOOK_RUN" codex hardhat
 )"
 [ -z "$codex_bound" ]
 codex_output="$(
   jq -nc --arg cwd "$host_root" \
     '{tool_name:"request_user_input",session_id:"12345678-1234-1234-1234-123456789abc",cwd:$cwd,tool_input:{}}' |
-    env CODEX_PROJECT_DIR="$host_root" bash "$CODEX_HARDHAT"
+    env CODEX_PROJECT_DIR="$host_root" bash "$HOOK_RUN" codex hardhat
 )"
 printf '%s' "$codex_output" |
   jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null

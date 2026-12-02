@@ -8,6 +8,9 @@ ROOT="$BATS_TEST_DIRNAME/.."
 PLUGIN="$ROOT/plugins/nightshift"
 PREFLIGHT="$PLUGIN/runtime/start-preflight.sh"
 PS1_TWIN="$PLUGIN/runtime/windows/start-preflight.ps1"
+# The POSIX helper's verdicts, with the host checks it runs from hosts/<host>.sh.
+preflight_verdicts() { cat "$PREFLIGHT" "$PLUGIN"/hosts/*.sh; }
+twin_verdicts() { cat "$PS1_TWIN" "$PLUGIN"/hosts/*.ps1; }
 START="$PLUGIN/skills/start/SKILL.md"
 HOSTS="$PLUGIN/skills/nightshift/references/hosts/"
 
@@ -39,6 +42,18 @@ setup_site() { # <name> [punch-body]
   run bash "$PREFLIGHT" --project "$p" --host cursor
   [ "$status" -eq 0 ]
   if printf '%s\n' "$output" | grep -qE '^warn recovery'; then
+    printf '%s\n' "$output"
+    return 1
+  fi
+}
+
+@test "a Cursor start warns that its question tool reaches no hook, and a Claude start does not" {
+  p="$(setup_site preflight-cursor-questions)"
+  run bash "$PREFLIGHT" --project "$p" --host cursor
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qE '^warn questions .*never open the question tool during the shift'
+  run bash "$PREFLIGHT" --project "$p" --host claude
+  if printf '%s\n' "$output" | grep -qE '^warn questions'; then
     printf '%s\n' "$output"
     return 1
   fi
@@ -602,7 +617,7 @@ open_label() { bash -c '. "$1"; ns_item_rows "$2" open | head -n1 | cut -f1' _ "
   printf 'sid\n/tmp/t.jsonl\n\n\nclaude\n' >"$p/.nightshift/.shift-session"
   run bash "$PREFLIGHT" --project "$p" --phase bind
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -qF 'ok codex-identity not-applicable'
+  printf '%s\n' "$output" | grep -qF 'ok session-identity not-applicable'
 }
 
 # plugin_copy <dir> <version> — a second install of the plugin, as a marketplace or directory copy
@@ -619,7 +634,7 @@ plugin_copy() {
 probe_from() {
   hook_payload "$(jq -nc --arg sid "$3" --arg w "$2" \
     '{session_id:$sid,cwd:$w,tool_name:"Bash",tool_input:{command:": nightshift-binding-probe"}}')" \
-    env CODEX_PROJECT_DIR="$2" bash "$1/hooks/codex/hardhat.sh" >/dev/null
+    env CODEX_PROJECT_DIR="$2" bash "$1/hooks/run.sh" codex hardhat >/dev/null
 }
 
 @test "two Nightshift copies answering one session are refused at bind and named by Doctor" {
@@ -708,8 +723,8 @@ probe_from() {
     'watch-minutes 0 (watchman disarmed)' \
     'codex-identity resumable' \
     'policy none - arming from rules.json'; do
-    grep -qF "$phrase" "$PREFLIGHT" || { echo "POSIX helper lost: $phrase"; return 1; }
-    grep -qF "$phrase" "$PS1_TWIN" || { echo "Windows twin lost: $phrase"; return 1; }
+    preflight_verdicts | grep -qF "$phrase" || { echo "POSIX helper lost: $phrase"; return 1; }
+    twin_verdicts | grep -qF "$phrase" || { echo "Windows twin lost: $phrase"; return 1; }
   done
 }
 
@@ -823,7 +838,7 @@ verdicts_only() { printf '%s\n' "$1" | grep -E '^(ok|warn|refuse) ' || true; }
 
 @test "every topic the table explains is one the helper can actually emit" {
   for topic in $(grep -E '^(explain|repair)	' "$TABLE" | cut -f2 | sort -u); do
-    grep -qE "(refuse|warn) \"$topic " "$PREFLIGHT" \
+    preflight_verdicts | grep -qE "(refuse|warn) \"$topic " \
       || { echo "table explains '$topic', which no verdict emits"; return 1; }
   done
 }

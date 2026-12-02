@@ -1413,11 +1413,16 @@ function Get-NSUsageBoundSource {
     $file = Get-NSUsageStatePath $NightshiftDir
     if (Test-NSReparsePoint $file) { return '' }
     $hostName = $Session.HostName
+    if ($hostName -cnotin (Get-NSHostNames)) { return '' }
+    $descriptor = Get-NSHostDescriptor $script:NSPluginRoot $hostName
+    # A host that carries its figures on the payload keys them by conversation; the others by the
+    # transcript the record names. Mirrors ns_usage_bound_source.
+    $byPayload = [string]$descriptor['USAGE_SOURCE'] -ceq 'payload'
     $id = $Session.Transcript
-    if ($hostName -ceq 'cursor') {
+    if ($byPayload) {
         $id = $Session.SessionId
-        if (Test-NSCursorWorkerRan $NightshiftDir) { $id = Get-NSCursorWorkerId $NightshiftDir }
-        if ($id) { $id = 'cursor:' + $id }
+        if ([string]$descriptor['CLI_WORKER'] -ceq '1' -and (Test-NSCursorWorkerRan $NightshiftDir)) { $id = Get-NSCursorWorkerId $NightshiftDir }
+        if ($id) { $id = $hostName + ':' + $id }
     }
     if (-not $id) { return '' }
     $source = ''
@@ -1426,23 +1431,11 @@ function Get-NSUsageBoundSource {
         if ($fields.Length -lt 7 -or $fields[1] -cne $hostName -or -not $fields[6]) { continue }
         $segment = $fields[0]
         if ($segment -ceq $id -or $segment.StartsWith($id + '#', [StringComparison]::Ordinal) -or
-            ($hostName -ceq 'cursor' -and $segment.StartsWith($id + ':', [StringComparison]::Ordinal))) {
+            ($byPayload -and $segment.StartsWith($id + ':', [StringComparison]::Ordinal))) {
             $source = $hostName + '/' + $(if ($fields[2]) { $fields[2] } else { '-' })
         }
     }
     return $source
-}
-
-# What each host's figures overlap. Input is fresh input on every host; what is still counted
-# inside what is stated, so a total can be checked against the host's own figures.
-function Get-NSUsageOverlapText {
-    param([AllowEmptyString()][string]$HostName)
-    switch ($HostName) {
-        'claude' { return 'Cache reads and cache writes are separate from the input figure; reasoning is inside output.' }
-        'codex' { return 'Cache reads and cache writes are separate from the input figure; reasoning is inside output.' }
-        'cursor' { return 'The input figure overlaps the cache figures; Cursor reports no reasoning or subagent tokens.' }
-        default { return 'Overlap between the dimensions is unknown for this host.' }
-    }
 }
 
 function Get-NSUsageDimLabel {
@@ -2097,45 +2090,8 @@ function Invoke-NSPulseUsage {
     $project = [IO.Path]::GetDirectoryName($NightshiftDir)
     if (-not (Test-NSReceiptsEnabled $project)) { return $false }
     if ((Get-NSReceiptsField $project 'usage') -ceq 'off') { return $false }
-    $agents = @()
-    if ($HostName -ceq 'claude') { $agents = Get-NSUsageSubagents $Source }
-    if ($HostName -ceq 'claude') {
-        $null = Write-NSUsageMarkArm $NightshiftDir (@($Source) + $agents)
-    }
-    else {
-        $null = Write-NSUsageMarkArm $NightshiftDir
-    }
-    switch ($HostName) {
-        'claude' {
-            foreach ($t in (@($Source) + $agents)) {
-                $reading = Read-NSUsageClaude $t (Get-NSUsageOffset $NightshiftDir $t) `
-                    (Get-NSUsageCarry $NightshiftDir $t)
-                if ([string]::IsNullOrEmpty($reading)) { continue }
-                $f = $reading.Split("`t")
-                $null = Write-NSUsageRecord $NightshiftDir 'claude' $f[2] 'transcript-incremental' `
-                    $t $f[1] $f[0] $f[4]
-            }
-            return $true
-        }
-        'codex' {
-            $reading = Read-NSUsageCodex $Source
-            if ([string]::IsNullOrEmpty($reading)) { return $false }
-            $f = $reading.Split("`t")
-            return (Write-NSUsageRecord $NightshiftDir 'codex' $f[2] 'rollout' $Source '0' $f[0])
-        }
-        'cursor' {
-            $reading = Read-NSUsageCursor $Source
-            if ([string]::IsNullOrEmpty($reading)) { return $false }
-            $f = $reading.Split("`t")
-            # Each Cursor generation is one turn with its own counter. Mirrors ns_pulse_usage.
-            $identity = 'cursor:' + $SessionId
-            if ($f.Length -ge 4 -and $f[3] -cne '0' -and $f[3].Length -gt 0) { $identity += ':' + $f[3] }
-            if (-not (Write-NSUsageRecord $NightshiftDir 'cursor' $f[2] 'stop-payload' $identity '0' $f[0])) { return $false }
-            Invoke-NSPulseTurn $NightshiftDir $identity $f[0]
-            return $true
-        }
-    }
-    return $false
+    # How the reading is taken, and where the shift's own start is stood up, is the host's.
+    return [bool](Invoke-NSHostBehaviour $HostName 'Read-NSHostUsage' @($NightshiftDir, $SessionId, $Source))
 }
 
 # Invoke-NSPulseTurn <ns> <turn-identity> <turn-fields> - record which items this Cursor turn
@@ -2720,22 +2676,6 @@ function Get-NSPulseReceiptsNotice {
     }
     if ($lines.Count -eq 0) { return '' }
     return ($lines -join "`n")
-}
-
-function Write-NSPulseContext {
-    param([string]$HostName, [AllowEmptyString()][string]$Line)
-    if ([string]::IsNullOrEmpty($Line)) { return }
-    if ($HostName -ceq 'cursor') {
-        Write-Output (ConvertTo-Json -Compress ([pscustomobject]@{ additional_context = $Line }))
-        return
-    }
-    $hook = [pscustomobject]@{
-        hookSpecificOutput = [pscustomobject]@{
-            hookEventName     = 'PostToolUse'
-            additionalContext = $Line
-        }
-    }
-    Write-Output (ConvertTo-Json -Compress $hook)
 }
 
 # Copy-NSUsageSnapshot - copy the live readings to the ended shift's own folder, the one

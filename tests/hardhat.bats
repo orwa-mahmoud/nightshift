@@ -274,7 +274,7 @@ elevation_message() { # <project> <category>
     src="$(command -v "$b")" && ln -sf "$src" "$bindir/$b"
   done
   input="$(jq -nc '{tool_name:"Bash",tool_input:{command:"git push"}}')"
-  out="$(printf '%s' "$input" | env PATH="$bindir" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+  out="$(printf '%s' "$input" | env PATH="$bindir" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
 }
 
@@ -549,10 +549,10 @@ elevation_message() { # <project> <category>
   p="$(new_guarded_project)"
   punch_open "$p"
   jq -nc '{tool_name:"Bash",session_id:"first-tab",transcript_path:"/tmp/a.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "first-tab" ]
   jq -nc '{tool_name:"Bash",session_id:"second-tab",transcript_path:"/tmp/b.jsonl",tool_input:{command:"echo hi"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "first-tab" ]
 }
 
@@ -562,7 +562,7 @@ elevation_message() { # <project> <category>
   printf 'planted-tab\n/tmp/plant.jsonl\n99999\nstart\nclaude\n' >"$p/.nightshift/session-plant"
   ln -s session-plant "$p/.nightshift/.shift-session"
   jq -nc '{tool_name:"Bash",session_id:"first-tab",transcript_path:"/tmp/a.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ -f "$p/.nightshift/.shift-session" ]
   [ ! -L "$p/.nightshift/.shift-session" ]
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "first-tab" ]
@@ -574,7 +574,7 @@ elevation_message() { # <project> <category>
   p="$(new_guarded_project)"
   punch_open "$p"
   jq -nc '{tool_name:"Bash",session_id:"cursor-tab",transcript_path:"/Users/o/.cursor/projects/x/agent-transcripts/u/u.jsonl",tool_input:{command:"echo hi"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ ! -f "$p/.nightshift/.shift-session" ]
   [ ! -f "$p/.nightshift/.shift-lease" ]
 }
@@ -583,7 +583,7 @@ elevation_message() { # <project> <category>
   p="$(new_guarded_project)"
   punch_open "$p"
   jq -nc '{tool_name:"Bash",session_id:"claude-tab",transcript_path:"/Users/o/.claude/projects/x/u.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ "$(sed -n 5p "$p/.nightshift/.shift-session")" = "claude" ]
 }
 
@@ -591,7 +591,7 @@ elevation_message() { # <project> <category>
   p="$(new_guarded_project)"
   punch_done "$p"
   jq -nc '{tool_name:"Bash",session_id:"s1",transcript_path:"",tool_input:{command:"echo hi"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ ! -f "$p/.nightshift/.shift-session" ]
 }
 
@@ -612,7 +612,7 @@ esac
 STUB
   chmod +x "$stub/ps"
   jq -nc '{tool_name:"Bash",session_id:"pid-tab",transcript_path:"/tmp/t.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-    PATH="$stub:$PATH" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    PATH="$stub:$PATH" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "pid-tab" ]
   sed -n 3p "$p/.nightshift/.shift-session" | grep -qE '^[0-9]+$'
   [ "$(sed -n 4p "$p/.nightshift/.shift-session")" = "Mon Jan  1 00:00:00 2026" ]
@@ -622,7 +622,7 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   jq -nc '{tool_name:"Bash",session_id:"bare-tab",transcript_path:"",tool_input:{command:": nightshift-binding-probe"}}' |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "bare-tab" ]
   [ "$(wc -l <"$p/.nightshift/.shift-session")" -eq 5 ]
   [ -z "$(sed -n 3p "$p/.nightshift/.shift-session")" ]
@@ -636,10 +636,10 @@ STUB
     p="$(new_guarded_project "race$round")"
     punch_open "$p"
     jq -nc '{tool_name:"Bash",session_id:"race-a",transcript_path:"/tmp/a.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" &
+      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat &
     one=$!
     jq -nc '{tool_name:"Bash",session_id:"race-b",transcript_path:"/tmp/b.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" &
+      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat &
     two=$!
     wait "$one" "$two"
     [ "$(wc -l <"$p/.nightshift/.shift-session")" -eq 5 ]
@@ -661,10 +661,10 @@ STUB
   punch_open "$p"
   printf 'the-shift\n\n\n\n' >"$p/.nightshift/.shift-session"
   out="$(jq -nc '{tool_name:"AskUserQuestion",tool_input:{},session_id:"helper-tab"}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] # the question is the helper's to ask
   out="$(jq -nc '{tool_name:"Bash",tool_input:{command:"git push origin main"},session_id:"helper-tab"}' |
-    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] # the owner's other tab pushes if the owner pleases
 }
 
@@ -673,7 +673,7 @@ STUB
   punch_open "$p"
   printf 'the-shift\n\n\n\n' >"$p/.nightshift/.shift-session"
   out="$(jq -nc '{tool_name:"Bash",tool_input:{command:"git push origin main"},session_id:"the-shift"}' |
-    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
 }
 
@@ -689,15 +689,15 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc '{tool_name:"Read",tool_input:{file_path:"README.md"},session_id:"helper-tab"}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   [ ! -f "$p/.nightshift/.shift-session" ]
   out="$(jq -nc '{tool_name:"Bash",tool_input:{command:"pwd"},session_id:"shift-tab"}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   [ ! -f "$p/.nightshift/.shift-session" ]
   out="$(jq -nc '{tool_name:"Bash",tool_input:{command:": nightshift-binding-probe"},session_id:"shift-tab"}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "shift-tab" ]
 }
@@ -732,12 +732,12 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc '{tool_name:"WebSearch",tool_input:{}}' |
-    env NIGHTSHIFT_TOOL_RULES='{"WebSearch":"no browsing tonight"}' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_TOOL_RULES='{"WebSearch":"no browsing tonight"}' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "no browsing tonight"
   out="$(jq -nc '{tool_name:"WebFetch",tool_input:{query:"how to git push"}}' |
     env NIGHTSHIFT_TOOL_RULES='{"WebSearch":"no browsing tonight"}' \
-      NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+      NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
 }
 
@@ -746,7 +746,7 @@ STUB
   punch_open "$p"
   out="$(jq -nc '{tool_name:"mcp__router__invoke",tool_input:{tool_name:"AskUserQuestion"}}' |
     env NIGHTSHIFT_TOOL_RULES='{"AskUserQuestion":"","request_user_input":"","mcp__router__invoke":"router blocked"}' \
-      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+      CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "router blocked"
 }
@@ -764,11 +764,11 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc '{tool_name:"WebSearch",tool_input:{}}' |
-    env NIGHTSHIFT_TOOL_RULES='not json' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_TOOL_RULES='not json' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "toolDeny"
   out="$(jq -nc '{tool_name:"WebSearch",tool_input:{}}' |
-    env NIGHTSHIFT_TOOL_RULES='{"WebSearch":1}' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_TOOL_RULES='{"WebSearch":1}' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
 }
 
@@ -781,7 +781,7 @@ STUB
     command -v "$t" >/dev/null && ln -sf "$(command -v "$t")" "$nojq/$t"
   done
   out="$(jq -nc '{tool_name:"AskUserQuestion",tool_input:{}}' |
-    env PATH="$nojq" NIGHTSHIFT_TOOL_RULES='{"AskUserQuestion":"welded shut"}' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env PATH="$nojq" NIGHTSHIFT_TOOL_RULES='{"AskUserQuestion":"welded shut"}' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "welded shut"
 }
@@ -795,7 +795,7 @@ STUB
     command -v "$t" >/dev/null && ln -sf "$(command -v "$t")" "$nojq/$t"
   done
   out="$(jq -nc '{tool_name:"AskUserQuestion",tool_input:{}}' |
-    env PATH="$nojq" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env PATH="$nojq" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "park"
 }
@@ -809,7 +809,7 @@ STUB
     command -v "$t" >/dev/null && ln -sf "$(command -v "$t")" "$noparser/$t"
   done
   out="$(jq -nc '{tool_name:"AskUserQuestion",tool_input:{}}' |
-    env PATH="$noparser" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env PATH="$noparser" CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "park"
   if printf '%s' "$out" | grep -q "jq or python3"; then
@@ -842,19 +842,19 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc --arg fp "$p/.nightshift/rules.json" '{tool_name:"Write",tool_input:{file_path:$fp,content:"{}"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "rules file is the owner"
   run hardhat_bash "$p" "echo '{}' > .nightshift/rules.json"
   is_deny "$output"
   out="$(jq -nc --arg fp "$p/.nightshift/rules.json" '{tool_name:"mcp__filesystem__write_file",tool_input:{path:$fp,content:"{}"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   out="$(jq -nc '{tool_name:"mcp__filesystem__write_file",tool_input:{directory:".nightshift",name:"rules.json",content:"{}"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   out="$(jq -nc '{tool_name:"mcp__filesystem__copy",tool_input:{source:".nightshift/template.json",destination:"docs/rules.json"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] # two independent paths must not be combined into a third
 }
 
@@ -862,11 +862,11 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc '{tool_name:"Write",tool_input:{file_path:"/tmp/notes.md",content:"document .nightshift/rules.json and how to git push"}}' |
-    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] # file content is neither a command nor the target path
   q="$(new_guarded_project other)"
   out="$(jq -nc --arg fp "$q/.nightshift/rules.json" '{tool_name:"Write",tool_input:{file_path:$fp,content:"{}"}}' |
-    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] # no shift, no rules — the owner edits freely
 }
 
@@ -893,7 +893,7 @@ STUB
   run hardhat_bash "$p" "rm -f .nightshift/punch-list.md"
   is_deny "$output"
   out="$(jq -nc --arg fp "$p/.nightshift/.shift-session" '{tool_name:"Write",tool_input:{file_path:$fp,content:"forged"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
 }
 
@@ -913,13 +913,13 @@ STUB
   write_tool() {
     jq -nc --arg t "$1" --arg fp "$2" \
       '{tool_name:$t,tool_input:{file_path:$fp,content:"forged",old_string:"a",new_string:"b"}}' |
-      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   }
 
   patch_tool() {
     jq -nc --arg proj "$p" --arg fp "$1" \
       '{tool_name:"apply_patch",cwd:$proj,tool_input:{command:("*** Begin Patch\n*** Update File: " + $fp + "\n@@\n+x\n*** End Patch")}}' |
-      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   }
 
   check_form() {
@@ -953,7 +953,7 @@ STUB
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc --arg fp "$p/.nightshift/punch-list.md" '{tool_name:"Write",tool_input:{file_path:$fp,content:"## Items\n- [x] **1.**\n"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   run hardhat_bash "$p" "printf 'ticked\n' >> .nightshift/punch-list.md"
   is_allow
@@ -967,10 +967,10 @@ STUB
   punch_open "$p"
   printf 'the-shift\n\n\n\n' >"$p/.nightshift/.shift-session"
   out="$(jq -nc --arg fp "$p/.nightshift/STOP" '{tool_name:"Write",session_id:"helper-tab",tool_input:{file_path:$fp,content:"stop"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   out="$(jq -nc '{tool_name:"Bash",session_id:"helper-tab",tool_input:{command:"touch .nightshift/STOP"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
 }
 
@@ -1048,14 +1048,14 @@ unlink .nightshift/.shift-armed
 printf '{}' > .nightshift/rules.json
 CMDS
   out="$(jq -nc --arg sid "$sid" '{tool_name:"AskUserQuestion",session_id:$sid,tool_input:{}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] || { echo "the question rule applied to a disarmed site: [$sid] -> $out"; return 1; }
   out="$(jq -nc --arg sid "$sid" --arg fp "$p/.nightshift/.shift-session" \
     '{tool_name:"Write",session_id:$sid,tool_input:{file_path:$fp,content:"forged"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] || { echo "the control rule applied to a disarmed site: [$sid] -> $out"; return 1; }
   out="$(jq -nc --arg sid "$sid" '{tool_name:"Read",session_id:$sid,tool_input:{file_path:"README.md"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ] || { echo "the fence applied to a disarmed site: [$sid] -> $out"; return 1; }
   return 0
 }
@@ -1135,11 +1135,11 @@ CMDS
     is_deny "$output" || { echo "name delete allowed: $f"; return 1; }
     out="$(jq -nc --arg fp "$p/.nightshift/$f" \
       '{tool_name:"Write",tool_input:{file_path:$fp,content:"forged"}}' |
-      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
     is_deny "$out" || { echo "Write allowed: $f"; return 1; }
     out="$(jq -nc --arg fp "$p/.nightshift/$f" \
       '{tool_name:"Edit",tool_input:{file_path:$fp,old_string:"a",new_string:"b"}}' |
-      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+      env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
     is_deny "$out" || { echo "Edit allowed: $f"; return 1; }
   done
   # The bare name outside .nightshift is somebody else's file.
@@ -1612,7 +1612,7 @@ ROWS
   is_allow
   out="$(jq -nc --arg fp "$p/.nightshift/parking-lot.md" \
     '{tool_name:"Write",tool_input:{file_path:$fp,content:"needs .nightshift/rules.json"}}' |
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
 }
 
@@ -1662,7 +1662,7 @@ ROWS
   ! is_deny "$output" || false
   # Every other rule still comes from the shared file: the question tool stays parked in run a.
   run hook_payload "$(jq -nc '{tool_name:"AskUserQuestion",session_id:"sid-a",tool_input:{}}')" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   is_deny "$output"
   # A run rules file that cannot be read fails closed for that run, naming it.
   printf '{ broken\n' >"$p/.nightshift/runs/a/rules.json"
@@ -1727,11 +1727,11 @@ EOF
 CMD
 )"
   out="$(printf '%s' "$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')" |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" 2>"$BATS_TEST_TMPDIR/stderr")"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat 2>"$BATS_TEST_TMPDIR/stderr")"
   [ ! -s "$BATS_TEST_TMPDIR/stderr" ] || { cat "$BATS_TEST_TMPDIR/stderr"; return 1; }
   [ -z "$out" ]
   # The same command that also removes the armed marker is refused.
   out="$(printf '%s' "$(jq -nc --arg c "$cmd"$'\nrm -f .nightshift/.shift-armed' '{tool_name:"Bash",tool_input:{command:$c}}')" |
-    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/hardhat.sh" 2>/dev/null)"
+    CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat 2>/dev/null)"
   is_deny "$out"
 }

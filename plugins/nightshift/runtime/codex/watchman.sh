@@ -1,161 +1,46 @@
 #!/usr/bin/env bash
-# watchman.sh — the night watchman for Codex shifts. Revives a session that DIED mid-shift;
-# never one that ended, and never another host's.
+# watchman.sh — the night watchman's Codex half: how this host shows life, and how a revival is
+# spawned. runtime/shared/watchman-loop.sh is the watchman itself and documents the options.
 #
-# A hook can only act inside a living session; a session killed by an API outage, a crash, or a
-# closed terminal fires nothing, and the punch list just sits there. This is the outside half for
-# Codex: armed at shift start, it wakes every interval and, only when the site is mid-shift and
-# provably dead quiet, resumes the shift's own conversation —
+# Revival resumes the shift's own conversation —
 #
 #   codex exec resume <session-id> "<revival order>"
 #
-# A persisted .nightshift/run/work-target keeps the resumed session aimed at the same child repository
-# when run state lives in a parent workspace. The command appends to the same rollout the session
-# was writing when it died (verified live: a
-# SIGKILLed session's rollout ends mid-event with no terminal marker, and the resume continues
-# that very file). The fallback is a fresh headless run; the punch list on disk is its handover.
-# Before either spawn, the watchman advances a process lease and passes its generation/nonce to
-# the child. An older Desktop or terminal process on that conversation then loses observed tools.
+# — which appends to the same rollout the session was writing when it died (a SIGKILLed session's
+# rollout ends mid-event with no terminal marker, and the resume continues that very file). The
+# fallback is a fresh headless run; the punch list on disk is its handover. A recorded identity that
+# cannot be resumed is never passed to `codex exec resume` and never answered with a fresh thread.
 #
 # Recovery restores a recorded restricted sandbox or uses independently configured host defaults.
-# It never adds a bypass grant. Missing or unsupported recorded scopes refuse recovery.
-# Each revival logs its scope, and retries keep that scope.
-#
-#   watchman.sh [--project DIR] [--interval MIN] [--agent CMD] [--max-wakes N]
-#
-#   --interval  minutes between wakes (default: the rules file's watchMinutes, overridable by
-#               $NIGHTSHIFT_WATCH; 0 exits immediately — the "disabled" spelling)
-#   --agent     override the spawn command entirely (the test suite's lever). It is invoked as
-#               $AGENT "<prompt>" with the project as cwd.
-#   --max-wakes bound the number of wakes (0 = unbounded; tests use this)
+# It never adds a bypass grant. Missing or unsupported recorded scopes refuse recovery. Each revival
+# logs its scope, and retries keep that scope.
 #
 # Evidence, conservative by construction — revive only on strong positive evidence of death:
 #   ALIVE (stand by), any of:
-#     · a fresh .shift-pulse (epoch within 2 * watchMinutes)
-#     · a missing pulse still inside the first two wake intervals after arm
-#     · a live worker still inside idleWindowMinutes, or any busy signal
-#     · an empty recorded pid — empty pid never decides death unless the pulse is stale
+#     · the recorded rollout (line 2) grew since the last wake, or a fresh .shift-pulse
+#     · a live recorded process still inside idleWindowMinutes, or any busy signal
 #     · any `codex` process whose cwd is this project and which is outside the worker tree
-#     · the recorded rollout (line 2) grew since the last wake
-#   DEAD (revive): the idle window elapsed and the tree was stopped, or the process
-#     is already dead. Missing process evidence stands by.
-# Missing process evidence stands by. One signature overrides it: a turn that ended on an API
-# error. Codex closes that turn with `task_complete` carrying an `error` object and leaves the
-# session open and quiet, so a live process there is a wedge, not work. It is revived at once,
-# except a usage limit with a known reset, which waits until the quota clears.
-#
-# Stand-down order, checked at every wake — never override a declared ending:
-#   0. the armed marker is gone (.shift-armed)        -> down (a disarmed site has no shift)
-#   1. stop-work order (.nightshift/STOP)             -> down
-#   2. shift ended (.nightshift/run/.ended, or no punch)  -> down
-#   3. clean session end (.nightshift/run/.session-end)   -> down (owner closed it; Start re-arms)
-#   4. another host's shift (.shift-session line 5)   -> down (its own watchman minds it)
-#   5. every box ticked                                -> one clock-out spawn if .ended missing,
-#                                                        then down (a crash at the finish line
-#                                                        still gets receipts and the whistle)
-#   6. deadline passed                                 -> one clock-out spawn, then down
+#   DEAD (revive): the idle window elapsed and the tree was stopped, or the process is already dead.
+# Missing process evidence stands by. One signature overrides it: a turn that ended on an API error.
+# Codex closes that turn with `task_complete` carrying an `error` object and leaves the session open
+# and quiet, so a live process there is a wedge, not work. It is revived at once, except a usage
+# limit with a known reset, which waits until the quota clears.
 set -u
 
-_here="${BASH_SOURCE[0]%/*}"; [ "$_here" != "${BASH_SOURCE[0]}" ] || _here=.
-# shellcheck source=plugins/nightshift/lib/lib.sh
-. "$_here/../../lib/lib.sh" # pure-bash path — no dirname dependency
-# shellcheck source=plugins/nightshift/runtime/shared/watchman-core.sh
-. "$_here/../shared/watchman-core.sh"
-ns_copy_serves_host "$_here/../.." codex || exit 0
+# shellcheck disable=SC2034 # read by watchman-loop.sh
+WATCH_HOST=codex
+# shellcheck disable=SC2034 # read by watchman-loop.sh
+WATCH_CLOCK_OUT_HOW='spawning the clock-out (attempt 1/1)'
 
-PROJECT="$PWD"
-INTERVAL_MIN="${NIGHTSHIFT_WATCH:-}"
-# Resolved from rules watchAgent (env override) after the project is known.
-AGENT=""
-MAX_WAKES=0
+watch_setup() {
+  WEDGE_SEEN=-1
+  ROLLOUT_SEEN=""
+}
 
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --project) need_value "$1" $#; PROJECT="$2"; shift 2 ;;
-    --run) need_value "$1" $#; NIGHTSHIFT_RUN="$2"; export NIGHTSHIFT_RUN; shift 2 ;;
-    --interval) need_value "$1" $#; INTERVAL_MIN="$2"; shift 2 ;;
-    --agent) need_value "$1" $#; AGENT="$2"; shift 2 ;;
-    --max-wakes) need_value "$1" $#; MAX_WAKES="$2"; shift 2 ;;
-    -h | --help) usage ;;
-    *) printf 'watchman: unknown argument: %s\n' "$1" >&2; usage ;;
-  esac
-done
+rollout() { [ -L "$SESSION_FILE" ] && return; sed -n 2p "$SESSION_FILE" 2>/dev/null; }
 
-NS_WATCHMAN_SCRIPT="$_here/watchman.sh"
-case "$NS_WATCHMAN_SCRIPT" in
-  /*) ;;
-  *) NS_WATCHMAN_SCRIPT="$(pwd)/$NS_WATCHMAN_SCRIPT" ;;
-esac
-# shellcheck disable=SC2034 # read by watchman-install.sh
-NS_WATCHMAN_SELF_VERSION="$(ns_plugin_version "$(ns_plugin_root_from_script "$NS_WATCHMAN_SCRIPT")")"
-
-cd "$PROJECT" 2>/dev/null || exit 1
-PROJECT="$PWD"
-NS="$PROJECT/.nightshift"
-WORK_TARGET="$(ns_work_target "$PROJECT" 2>/dev/null || true)"
-[ -n "$WORK_TARGET" ] || WORK_TARGET="$PROJECT"
-# shellcheck disable=SC2034 # read by common.sh
-declare PUNCH LOG TICK SESSION_FILE SESSION_END ENDED DEADLINE STOP
-ns_layout_set PUNCH "$NS" punch-list
-ns_layout_set LOG "$NS" shift-log
-ns_layout_set TICK "$NS" watchman-tick
-ns_layout_set SESSION_FILE "$NS" session
-ns_layout_set SESSION_END "$NS" session-end
-ns_layout_set ENDED "$NS" ended
-ns_layout_set DEADLINE "$NS" deadline
-ns_layout_set STOP "$NS" stop
-STATE_KIND="$(ns_state_kind "$PROJECT")"
-case "$STATE_KIND" in
-  malformed | future)
-    note unsupported-state "$STATE_KIND"
-    printf 'watchman: %s\n' "$(ns_state_refuse_message "$STATE_KIND")" >&2
-    exit 1
-    ;;
-esac
-
-[ -n "$INTERVAL_MIN" ] || INTERVAL_MIN="$(rule "$PROJECT" watchMinutes "")"
-case "$INTERVAL_MIN" in
-  '' | *[!0-9]*)
-    note unreadable-rules watchMinutes
-    printf 'watchman: watchMinutes missing or not whole minutes — %s absent or incomplete; run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)\n' "$(ns_layout_name "$NS" rules)" >&2
-    exit 1
-    ;;
-esac
-[ "$INTERVAL_MIN" -gt 0 ] || exit 0 # 0 = disabled, by design
-
-# Empty watchAgent keeps Codex's default resume/fresh ladder; non-empty is owner verbatim.
-[ -n "$AGENT" ] || AGENT="$(rule "$PROJECT" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
-
-RETRY_SPACING="$(rule "$PROJECT" watchRetrySeconds "${NIGHTSHIFT_WATCH_RETRY:-}")"
-PROMPT_RESUME="$(ns_expand_injected_paths "$PROJECT" "$(rule "$PROJECT" revivalPrompt "${NIGHTSHIFT_REVIVAL_PROMPT:-}")")"
-PROMPT_FRESH="$(ns_expand_injected_paths "$PROJECT" "$(rule "$PROJECT" freshRevivalPrompt "${NIGHTSHIFT_FRESH_PROMPT:-}")")"
-for _req in "watchRetrySeconds:$RETRY_SPACING" "revivalPrompt:$PROMPT_RESUME" "freshRevivalPrompt:$PROMPT_FRESH"; do
-  if [ -z "${_req#*:}" ]; then
-    note unreadable-rules "${_req%%:*}"
-    printf 'watchman: %s unreadable — %s absent or incomplete; run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)\n' "${_req%%:*}" "$(ns_layout_name "$NS" rules)" >&2
-    exit 1
-  fi
-done
-
-# The marker is the shift. Without it there is nothing to revive and no reading to take, and
-# the watchman never writes the marker back.
-# shellcheck disable=SC2034 # ARMED is read by watchman-core.sh
-declare ARMED
-ns_layout_set ARMED "$NS" armed
-
-# One watchman per site — either host's. A stale pidfile from a dead holder is taken over.
-declare PIDFILE
-ns_layout_set PIDFILE "$NS" watchman
-ns_watchman_claim "$PIDFILE" "$NS_WATCHMAN_SCRIPT" || exit 1
-trap 'holds_pidfile && rm -f "$PIDFILE"' EXIT
-# shellcheck disable=SC2034 # WATCH_CLOCK is read by watchman-core.sh
-WATCH_CLOCK="$(date +%s)"
-
-rollout()    { [ -L "$SESSION_FILE" ] && return; sed -n 2p "$SESSION_FILE" 2>/dev/null; }
-
-# Any codex working in this project stands the watchman by — matched on the exact executable
-# name, never a substring: unrelated processes carry "codex" deep in their environment.
+# Any codex working in this project stands the watchman by — matched on the exact executable name,
+# never a substring: unrelated processes carry "codex" deep in their environment.
 codex_in_project() {
   local p cwd
   ns_have_cmd pgrep || return 2
@@ -166,11 +51,8 @@ codex_in_project() {
   return 1
 }
 
-# The rollout is the session's own pulse: a live session streams events into it. Growth since
-# the last wake is life; the sentinel is re-baselined every wake and after every failed spawn so
-# the watchman's own attempts never read as site activity.
-ROLLOUT_SEEN=""
-baseline_rollout() {
+# The rollout is the session's own pulse: a live session streams events into it.
+watch_rebaseline() {
   local r
   r="$(rollout)"
   [ -n "$r" ] && [ -f "$r" ] && ROLLOUT_SEEN="$(wc -c <"$r" 2>/dev/null | tr -d ' ')" || ROLLOUT_SEEN=""
@@ -183,47 +65,35 @@ rollout_grew() {
   [ -n "$ROLLOUT_SEEN" ] && [ "$now" != "$ROLLOUT_SEEN" ]
 }
 
-# Spawn one revival attempt. Ownership transfers atomically before the child starts; every hook
-# in that child inherits the new generation/nonce, and an older Desktop or terminal process on
-# the same conversation is fenced. Rung 1 resumes the recorded conversation; rung 2 is a fresh
-# headless run with the punch list as its handover.
-# A non-resumable recorded id is never passed to `codex exec resume` and never treated as a
-# successful resume of that thread.
 # A fresh headless run at the resolved scope. The scope never widens between rungs: a revival that
 # failed is retried at the same permissions, never at broader ones. The workspace that holds the run
 # folder is added as a writable folder beside the work target; `codex exec resume` has no such option.
 spawn_fresh() {
-  local mode
   log_line "watchman: reviving under launch scope $1"
   case "$1" in
     host-default)
-      ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" \
-        CODEX_PROJECT_DIR "$PROJECT" \
+      ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" CODEX_PROJECT_DIR "$PROJECT" \
         codex exec --add-dir "$PROJECT" "$PROMPT_FRESH"
-      return $?
       ;;
     recorded:*)
-      mode="${1#recorded:}"
-      ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" \
-        CODEX_PROJECT_DIR "$PROJECT" \
-        codex exec -s "$mode" --add-dir "$PROJECT" "$PROMPT_FRESH"
-      return $?
+      ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" CODEX_PROJECT_DIR "$PROJECT" \
+        codex exec -s "${1#recorded:}" --add-dir "$PROJECT" "$PROMPT_FRESH"
       ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
-# Set once when a revival is refused because the recorded scope cannot be reproduced. Retrying
-# cannot change that answer, so the ladder stops instead of spending its rungs on it.
-RECOVERY_REFUSED=0
-
-spawn() { # $1 = rung (1|2)
+# One revival attempt. Ownership transfers atomically before the child starts; every hook in that
+# child inherits the new generation and nonce, and an older Desktop or terminal process on the same
+# conversation is fenced. Rung 1 resumes the recorded conversation; later rungs are fresh.
+spawn_rung() { # <rung>
   local prompt kind rc scope open_before
   ns_ensure_work_target_link "$PROJECT" || true
-  open_before="$(ns_open_boxes "$PUNCH")"
+  open_before="$(open_boxes)"
   scope="$(ns_recovery_effective_scope "$PROJECT" codex)"
   case "$scope" in
     unavailable:*)
+      # shellcheck disable=SC2034 # read by watchman-loop.sh
       RECOVERY_REFUSED=1
       log_line "watchman: $(ns_recovery_refusal "$scope"). Recovery cannot restore this configured scope."
       log_line "watchman: the work is untouched. $(ns_recovery_repair "$PROJECT" "$scope")"
@@ -231,31 +101,23 @@ spawn() { # $1 = rung (1|2)
       return 1
       ;;
   esac
-  if [ -n "$AGENT" ]; then
+  if [ "$AGENT_IS_DEFAULT" -eq 0 ]; then
     if [ "$1" -eq 1 ]; then prompt="$PROMPT_RESUME"; else prompt="$PROMPT_FRESH"; fi
     # shellcheck disable=SC2086 # owner-provided command line; splitting is intentional
-    ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" \
-      CODEX_PROJECT_DIR "$PROJECT" $AGENT "$prompt"
-  elif [ "$1" -eq 1 ]; then
-    kind="$(ns_codex_identity_kind "$(sid)")"
-    if [ "$kind" = "resumable" ]; then
-      log_line "watchman: reviving under launch scope $scope"
-      case "$scope" in
-        host-default)
-          ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" \
-            CODEX_PROJECT_DIR "$PROJECT" \
-            codex exec resume "$(sid)" "$PROMPT_RESUME"
-          ;;
-        recorded:*)
-          ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" \
-            CODEX_PROJECT_DIR "$PROJECT" \
-            codex exec resume -c "sandbox_mode=\"${scope#recorded:}\"" "$(sid)" "$PROMPT_RESUME"
-          ;;
-        *) return 1 ;;
-      esac
-    else
-      spawn_fresh "$scope"
-    fi
+    ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" CODEX_PROJECT_DIR "$PROJECT" $AGENT "$prompt"
+  elif [ "$1" -eq 1 ] && [ "$(ns_codex_identity_kind "$(sid)")" = resumable ]; then
+    log_line "watchman: reviving under launch scope $scope"
+    case "$scope" in
+      host-default)
+        ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" CODEX_PROJECT_DIR "$PROJECT" \
+          codex exec resume "$(sid)" "$PROMPT_RESUME"
+        ;;
+      recorded:*)
+        ns_watchman_run_child "$NS" codex "$(sid)" "$WORK_TARGET" CODEX_PROJECT_DIR "$PROJECT" \
+          codex exec resume -c "sandbox_mode=\"${scope#recorded:}\"" "$(sid)" "$PROMPT_RESUME"
+        ;;
+      *) return 1 ;;
+    esac
   else
     spawn_fresh "$scope"
   fi
@@ -271,243 +133,118 @@ spawn() { # $1 = rung (1|2)
   return 1
 }
 
-rung_name() { if [ "$1" -eq 1 ] && [ -n "$(sid)" ]; then printf 'resuming the recorded conversation'; else printf 'fresh session'; fi; }
+watch_spawn() { # <attempt> <total>
+  if [ "$1" -eq 1 ]; then spawn_rung 1; else spawn_rung 2; fi
+}
 
-log_line "watchman (codex) armed · every ${INTERVAL_MIN}m"
-BASE_SLEEP="${NIGHTSHIFT_WATCH_SLEEP:-$((INTERVAL_MIN * 60))}"
-wake=0
-WEDGE_SEEN=-1
-baseline_rollout
-: >"$TICK" 2>/dev/null || true
+watch_rung_label() { # <attempt> <total>
+  if [ "$AGENT_IS_DEFAULT" -eq 0 ]; then printf 'owner agent'; return; fi
+  if [ "$1" -eq 1 ] && [ -n "$(sid)" ]; then printf 'resuming the recorded conversation'; else printf 'fresh session'; fi
+}
 
-while :; do
-  if [ "${NIGHTSHIFT_WATCH_IMMEDIATE:-}" = 1 ]; then
-    unset NIGHTSHIFT_WATCH_IMMEDIATE
-  else
-    sleep "$BASE_SLEEP"
-  fi
-  wake=$((wake + 1))
+watch_clock_out() {
+  spawn_rung 1 || true
+  ns_watchman_clockout_pending "$NS" "$TICK"
+}
 
-  armed || stand_down_disarmed
-  stand_down_blocked_worker
-  holds_pidfile || stand_down_unclaimed
-  if [ -f "$STOP" ]; then note owner-stop; log_line "watchman: stop-work order — standing down"; exit 0; fi
-  if [ -f "$ENDED" ] && [ ! -L "$ENDED" ]; then note completed; exit 0; fi
-  if [ ! -f "$PUNCH" ]; then note stand-down "punch list missing"; exit 0; fi
-  if [ -f "$SESSION_END" ] && [ ! -L "$SESSION_END" ]; then
-    note clean-session-end
-    log_line "watchman: clean session end — the owner closed it; standing down (start re-arms)"
-    exit 0
-  fi
-
-  # Another host's shift is another watchman's business: resuming it from here would spawn
-  # codex against a conversation a different agent owns.
-  host="$(ns_session_host "$NS")"
-  if [ "$host" != codex ]; then
-    note wrong-host "$host"
-    log_line "watchman: shift is owned by $host — standing down"
-    exit 0
-  fi
-
-  ns_watchman_settle codex
-  settle_rc=$?
-  if [ "$settle_rc" -eq 1 ]; then
-    if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-    continue
-  fi
-
-  if [ "$(open_boxes)" -eq 0 ]; then
-    log_line "watchman: every box ticked but the shift never clocked out — spawning the clock-out (attempt 1/1)"
-    spawn 1 || true
-    ns_watchman_clockout_pending "$NS" "$TICK"
-    clock_rc=$?
-    if [ "$clock_rc" -eq 0 ]; then
-      note completed
-      exit 0
-    fi
-    note clock-out-failed
-    log_line "watchman: clock-out attempt 1/1 returned without releasing the shift — standing down"
-    exit 0
-  fi
-  if [ -f "$DEADLINE" ] && [ ! -L "$DEADLINE" ]; then
-    dl="$(tr -d '[:space:]' <"$DEADLINE" 2>/dev/null)"
-    if printf '%s' "$dl" | grep -qE '^[0-9]+$' && [ "$(date +%s)" -ge "$dl" ]; then
-      log_line "watchman: past the deadline with the session gone — spawning the clock-out (attempt 1/1)"
-      spawn 1 || true
-      ns_watchman_clockout_pending "$NS" "$TICK"
-      clock_rc=$?
-      if [ "$clock_rc" -eq 0 ]; then
-        note deadline
-        exit 0
-      fi
-      note clock-out-failed
-      log_line "watchman: clock-out attempt 1/1 returned without releasing the shift — standing down"
-      exit 0
-    fi
-  fi
-
-  # A turn that ended on an API error is a wedge whatever the process evidence says, until the
-  # rollout moves again. The gap is recorded once, from the moment the turn failed.
-  WEDGED=0
-  rollout_path="$(rollout)"
-  turn_error="$(ns_codex_turn_error "$rollout_path")"
-  if [ -n "$turn_error" ] && ! rollout_grew; then
-    failed_at="$(ns_codex_turn_error_at "$rollout_path")"
-    reset_at=""
-    if [ "$turn_error" = usage_limit_exceeded ]; then
-      reset_at="$(ns_codex_limit_reset "$rollout_path")"
-    fi
+# A turn that ended on an API error is a wedge whatever the process evidence says, until the rollout
+# moves again. The gap is recorded once, from the moment the turn failed. Sets TURN_VERDICT to
+# wedge, usage-limited or wait, or empty.
+turn_verdict() { # [peek]
+  local path error failed_at reset_at=""
+  TURN_VERDICT=""
+  path="$(rollout)"
+  error="$(ns_codex_turn_error "$path")"
+  [ -n "$error" ] && ! rollout_grew || return 0
+  [ "$error" != usage_limit_exceeded ] || reset_at="$(ns_codex_limit_reset "$path")"
+  if [ "${1:-}" != peek ]; then
+    failed_at="$(ns_codex_turn_error_at "$path")"
     if [ "$failed_at" != "$WEDGE_SEEN" ]; then
       WEDGE_SEEN="$failed_at"
-      ns_usage_pause "$NS" "the session stopped on an API error ($turn_error)" "$failed_at" || true
-      log_line "watchman: the last turn ended on an API error ($turn_error) — the session is wedged, not working"
-      if [ "$turn_error" = usage_limit_exceeded ] && [ -z "$reset_at" ]; then
+      ns_usage_pause "$NS" "the session stopped on an API error ($error)" "$failed_at" || true
+      log_line "watchman: the last turn ended on an API error ($error) — the session is wedged, not working"
+      if [ "$error" = usage_limit_exceeded ] && [ -z "$reset_at" ]; then
         log_line "watchman: Codex usage limit reset time is unknown"
       fi
     fi
-    if [ "$turn_error" = usage_limit_exceeded ] &&
-      { [ "$(rule "$PROJECT" watchAfterUsageLimit "${NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT:-}")" = false ] ||
-        { [ -n "$reset_at" ] && [ "$(date +%s)" -lt "$reset_at" ]; }; }; then
-      note usage-limit "${reset_at:-reset time unknown}"
-      : >"$TICK" 2>/dev/null || true
-      if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-      continue
-    fi
-    note api-error "$turn_error"
-    WEDGED=1
   fi
+  if [ "$error" = usage_limit_exceeded ]; then
+    TURN_VERDICT='usage-limited'
+    # shellcheck disable=SC2034 # read by watchman-loop.sh
+    WATCH_LIMIT_RESET="$reset_at"
+    if [ -n "$reset_at" ] && [ "$(date +%s)" -lt "$reset_at" ]; then TURN_VERDICT='wait'; fi
+    return 0
+  fi
+  [ "${1:-}" = peek ] || note api-error "$error"
+  TURN_VERDICT=wedge
+}
 
-  # Life, in evidence order: the recorded process, any codex in the project, the rollout pulse.
-  # A live recorded process is not life by itself: the shared idle rule stops it
-  # once the window is quiet. A codex outside that tree still means stand by.
-  # Missing optional tools are not death — stand down rather than revive beside a living session.
-  rec_rc=1
-  if [ "$WEDGED" -eq 0 ] && [ -n "$(rec_pid)" ]; then
+# Life, in evidence order: the rollout pulse, the recorded process, any codex in the project.
+# A live recorded process is not life by itself: the shared idle rule stops it once the window is
+# quiet. A codex outside that tree still means stand by. Missing optional tools are not death.
+watch_verdict() { # [peek]
+  local rec_rc=1 in_rc=1 kind
+  turn_verdict "${1:-}"
+  WATCH_VERDICT="$TURN_VERDICT"
+  [ -z "$WATCH_VERDICT" ] || return 0
+  WATCH_VERDICT=alive
+  if rollout_grew || pulse_alive; then return 0; fi
+  if [ -n "$(rec_pid)" ]; then
     recorded_process_alive
     rec_rc=$?
   fi
-  in_rc=1
-  [ "$WEDGED" -eq 1 ] || { codex_in_project; in_rc=$?; }
-  if [ "$WEDGED" -eq 0 ] && { rollout_grew || pulse_alive; }; then
-    ns_idle_note_busy "$NS"
-    note silent-standby
-    baseline_rollout
-    : >"$TICK" 2>/dev/null || true
-    if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-    continue
-  fi
-  if [ "$WEDGED" -eq 0 ] && [ "$rec_rc" -eq 0 ]; then
-    # shellcheck disable=SC2086
-    if [ "$in_rc" -eq 0 ] && ns_idle_host_outside_tree codex "$PROJECT" "$(rec_pid)"; then
-      note silent-standby
-      baseline_rollout
-      : >"$TICK" 2>/dev/null || true
-      if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-      continue
-    fi
+  codex_in_project
+  in_rc=$?
+  WATCH_VERDICT='tabs'
+  if [ "$rec_rc" -eq 0 ]; then
+    if [ "$in_rc" -eq 0 ] && ns_idle_host_outside_tree codex "$PROJECT" "$(rec_pid)"; then return 0; fi
+    WATCH_VERDICT=silent
+    [ "${1:-}" != peek ] || return 0
     ns_idle_take "$NS" "$PROJECT" "$(rollout)" stale "$(rec_pid)"
-    idle_take=$?
-    case "$idle_take" in
-      10) rec_rc=1 ;;
-      12)
-        note process-evidence-unavailable
-        log_line "watchman: process evidence unavailable — standing down, not reviving"
-        if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-        continue
-        ;;
-      13)
-        note idle-stuck
-        baseline_rollout
-        : >"$TICK" 2>/dev/null || true
-        if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-        continue
-        ;;
-      *)
-        note silent-standby
-        baseline_rollout
-        : >"$TICK" 2>/dev/null || true
-        if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-        continue
-        ;;
+    case "$?" in
+      10) ;;
+      12) WATCH_VERDICT=unavailable; return 0 ;;
+      13) WATCH_VERDICT=stuck; return 0 ;;
+      *) return 0 ;;
     esac
+  elif [ "$in_rc" -eq 0 ]; then
+    return 0
+  elif [ "$rec_rc" -eq 3 ] || { [ "$in_rc" -eq 2 ] && [ "$rec_rc" -ne 1 ]; }; then
+    WATCH_VERDICT=unavailable
+    return 0
   fi
-  if [ "$WEDGED" -eq 0 ] && [ "$in_rc" -eq 0 ]; then
-    note silent-standby
-    baseline_rollout
-    : >"$TICK" 2>/dev/null || true
-    if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-    continue
-  fi
-  if [ "$WEDGED" -eq 0 ] && { [ "$rec_rc" -eq 3 ] || { [ "$in_rc" -eq 2 ] && [ "$rec_rc" -ne 1 ]; }; }; then
-    note process-evidence-unavailable
-    log_line "watchman: process evidence unavailable — standing down, not reviving"
-    if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-    continue
-  fi
-
-  # A recorded identity that cannot be resumed is not a missing first-record (that still gets
-  # the fresh fallback). Guessing, or starting an unrelated conversation, would claim a thread
-  # this watchman did not resume.
-  if [ -z "$AGENT" ]; then
+  # A recorded identity that cannot be resumed is not a missing first record (that still gets the
+  # fresh fallback). Guessing, or starting an unrelated conversation, would claim a thread this
+  # watchman did not resume.
+  if [ "$AGENT_IS_DEFAULT" -eq 1 ]; then
     kind="$(ns_codex_identity_kind "$(sid)")"
-    if [ "$kind" != "resumable" ] && [ "$kind" != "missing" ]; then
-      note non-resumable-session "$kind"
-      log_line "watchman: recorded Codex identity is $kind — standing down; not resuming and not starting a fresh thread"
-      exit 0
-    fi
-  fi
-
-  if ns_idle_revival_blocked "$NS"; then
-    note idle-stuck
-    baseline_rollout
-    : >"$TICK" 2>/dev/null || true
-    if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-    continue
-  fi
-
-  # Dead quiet, mid-shift: revive. Attempts = watchRetrySeconds values + 1, re-checking
-  # life between them — a site that comes back mid-wake cancels the rest.
-  attempt=0
-  revived=1
-  # shellcheck disable=SC2086  # RETRY_SPACING is a space-separated list; splitting is the point
-  set -- $RETRY_SPACING
-  total=$(( $# + 1 ))
-  for gap in 0 $RETRY_SPACING; do
-    [ "$gap" -gt 0 ] && sleep "$gap"
-    stand_down_blocked_worker
-    if rollout_grew || { [ "$WEDGED" -eq 0 ] && { recorded_process_alive || codex_in_project || pulse_alive; }; }; then
-      note silent-standby
-      log_line "watchman: session activity during retries — holding the remaining attempts"
-      break
-    fi
-    attempt=$((attempt + 1))
-    [ "$attempt" -le "$total" ] || break
-    log_line "watchman: site dead quiet mid-shift — resume attempt $attempt ($(rung_name $attempt))"
-    if [ "$RECOVERY_REFUSED" -eq 1 ]; then break; fi
-    if spawn "$attempt"; then
-      revived=0
-      ns_idle_after_revival "$NS" revived || true
-      if [ "$attempt" -ge 2 ] || [ -z "$(sid)" ]; then
-        note fresh-fallback
-      else
-        note revived
+    if [ "$kind" != resumable ] && [ "$kind" != missing ]; then
+      if [ "${1:-}" != peek ]; then
+        note non-resumable-session "$kind"
+        log_line "watchman: recorded Codex identity is $kind — standing down; not resuming and not starting a fresh thread"
       fi
-      log_line "watchman: revival returned — the night continues: codex exec resume $(sid)"
-      break
+      WATCH_VERDICT=gone
+      return 0
     fi
-    baseline_rollout
-  done
-  if [ "$revived" -eq 1 ] && [ "$attempt" -gt 0 ]; then
-    ns_idle_after_revival "$NS" failed
-    if [ "$?" -ne 2 ]; then
-      note exhausted-retry
-    fi
-    # Every attempt took the lease for its own child. A ladder that revived nothing hands it
-    # back, so the recorded conversation is not left waiting on a generation nobody holds.
-    ns_lease_restore_interactive "$NS" || true
   fi
-  baseline_rollout
-  : >"$TICK" 2>/dev/null || true
+  WATCH_VERDICT=dead
+}
 
-  if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 0; fi
-done
+watch_resume_command() {
+  local id
+  id="$(sid)"
+  [ -z "$id" ] || printf 'codex resume %s' "$id"
+}
+
+watch_revived_notice() { # <how>
+  local id
+  id="$(sid)"
+  log_line "watchman: revival returned — the night continues${id:+: codex resume $id}"
+  printf 'the shift session %s and the watchman revived it%s' "$1" "${id:+. One thread: codex resume $id}"
+}
+
+watch_backoff_due() { return 1; }
+
+_ns_watch_adapter="${BASH_SOURCE[0]%/*}"; [ "$_ns_watch_adapter" != "${BASH_SOURCE[0]}" ] || _ns_watch_adapter=.
+# shellcheck source=plugins/nightshift/runtime/shared/watchman-loop.sh
+. "$_ns_watch_adapter/../shared/watchman-loop.sh" "$@"

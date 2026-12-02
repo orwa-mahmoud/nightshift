@@ -1,6 +1,5 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('claude', 'codex', 'cursor')]
     [string]$HostName,
     [Parameter(ValueFromPipeline = $true)]
     [AllowEmptyString()]
@@ -25,9 +24,10 @@ if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
 
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+$hostData = Get-NSHostDescriptor $pluginRoot $HostName
 if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) { exit 0 }
 
-if (Test-NSHookIdle) { exit 0 }
+if (Test-NSHookIdle $hostData) { exit 0 }
 
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 
@@ -52,14 +52,7 @@ function Get-PayloadValue {
     return [string]$property.Value
 }
 
-$hostEnv = switch ($HostName) {
-    'claude' { [string]$env:CLAUDE_PROJECT_DIR }
-    'codex' { [string]$env:CODEX_PROJECT_DIR }
-    'cursor' { [string]$env:CURSOR_PROJECT_DIR }
-}
-$hostRoot = if (-not [string]::IsNullOrEmpty($hostEnv)) { $hostEnv }
-elseif (-not [string]::IsNullOrEmpty((Get-PayloadValue $payload 'cwd'))) { Get-PayloadValue $payload 'cwd' }
-else { [Environment]::CurrentDirectory }
+$hostRoot = Get-NSHostProjectDir $hostData $payload
 
 try {
     $workspace = Resolve-NSWorkspaceRoot $hostRoot
@@ -87,7 +80,7 @@ if ((Get-PayloadValue $payload 'source') -notin @('compact', 'resume')) {
 # The session that owns the shift, and no other.
 $session = Read-NSSession $ns
 if ($null -eq $session -or [string]::IsNullOrEmpty($session.SessionId)) { exit 0 }
-$sessionId = Get-PayloadValue $payload 'session_id'
+$sessionId = Get-NSPayloadPath $payload $hostData['IN_SESSION']
 if ([string]::IsNullOrEmpty($sessionId) -or $session.SessionId -cne $sessionId) { exit 0 }
 
 $marker = Get-NSLayoutPath $ns 'context-reset'
@@ -108,11 +101,6 @@ if (-not [string]::IsNullOrEmpty($active)) {
     $line = $line + ' Receipts: one file per item under ' + (Get-NSLayoutName (Join-Path $workspace '.nightshift') 'receipts') + '/; the current item is ' +
         $active + ' -> ' + (Get-NSReceiptBase $workspace $active) + '.md.'
 }
-$out = [pscustomobject]@{
-    hookSpecificOutput = [pscustomobject]@{
-        hookEventName    = 'SessionStart'
-        additionalContext = $line
-    }
-}
-[Console]::Out.WriteLine(($out | ConvertTo-Json -Compress -Depth 4))
+$reply = Write-NSHostContext $hostData 'SessionStart' $line
+if ($null -ne $reply) { [Console]::Out.WriteLine($reply) }
 exit 0

@@ -1,8 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$Project,
-    [Parameter(Mandatory = $true)]
-    [ValidateSet('claude', 'codex', 'cursor')]
-    [string]$HostName
+    [Parameter(Mandatory = $true)][string]$HostName
 )
 
 # start-watchman.ps1 - launch this host's watchman hidden and confirm it armed. The native twin of
@@ -17,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 $watchman = Join-Path $PSScriptRoot 'watchman.ps1'
 $pluginRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+if ($HostName -cnotin (Get-NSHostNames)) { throw "start-watchman: no host named '$HostName' (expected one of: $((Get-NSHostNames) -join ', '))" }
 if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) {
     Write-NSOwnershipRefusal $pluginRoot $HostName
     exit 2

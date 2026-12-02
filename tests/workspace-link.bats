@@ -65,9 +65,9 @@ CODEX_HOOKS="$HOOKS/codex"
   bash "$RUNTIME/link-workspace.sh" --host-root "$host" --workspace "$workspace" >/dev/null
   bind_session "$host" test-shift-session codex
 
-  run bash -c 'jq -nc '\''{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}'\'' | env CODEX_PROJECT_DIR="$1" bash "$2/clock-out-gate.sh"' _ "$host" "$CODEX_HOOKS"
+  run bash -c 'jq -nc '\''{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}'\'' | env CODEX_PROJECT_DIR="$1" bash "$2/../run.sh" codex clock-out-gate' _ "$host" "$CODEX_HOOKS"
   is_block "$output"
-  run bash -c 'jq -nc --arg c "git push origin main" '\''{tool_name:"Bash",tool_input:{command:$c}}'\'' | env CODEX_PROJECT_DIR="$1" NIGHTSHIFT_FORBIDDEN_COMMANDS="git push" bash "$2/hardhat.sh"' _ "$host" "$CODEX_HOOKS"
+  run bash -c 'jq -nc --arg c "git push origin main" '\''{tool_name:"Bash",tool_input:{command:$c}}'\'' | env CODEX_PROJECT_DIR="$1" NIGHTSHIFT_FORBIDDEN_COMMANDS="git push" bash "$2/../run.sh" codex hardhat' _ "$host" "$CODEX_HOOKS"
   is_deny "$output"
 }
 
@@ -77,7 +77,7 @@ CODEX_HOOKS="$HOOKS/codex"
   run gate "$host"
   is_block "$output"
   printf '%s' "$output" | grep -q 'invalid'
-  run bash -c 'jq -nc '\''{hook_event_name:"Stop",session_id:"test-shift-session"}'\'' | env CODEX_PROJECT_DIR="$1" bash "$2/clock-out-gate.sh"' _ "$host" "$CODEX_HOOKS"
+  run bash -c 'jq -nc '\''{hook_event_name:"Stop",session_id:"test-shift-session"}'\'' | env CODEX_PROJECT_DIR="$1" bash "$2/../run.sh" codex clock-out-gate' _ "$host" "$CODEX_HOOKS"
   is_block "$output"
 }
 
@@ -120,6 +120,6 @@ CODEX_HOOKS="$HOOKS/codex"
   printf 'linked-session\n\n\n\nclaude\n' >"$workspace/.nightshift/.shift-session"
   bash "$RUNTIME/link-workspace.sh" --host-root "$host" --workspace "$workspace" >/dev/null
   jq -nc '{session_id:"linked-session",reason:"prompt_input_exit"}' |
-    env CLAUDE_PROJECT_DIR="$host" bash "$HOOKS/session-end.sh"
+    env CLAUDE_PROJECT_DIR="$host" bash "$HOOKS/run.sh" claude session-end
   grep -q 'clean session end' "$workspace/.nightshift/.session-end"
 }

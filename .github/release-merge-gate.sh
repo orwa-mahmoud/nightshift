@@ -128,7 +128,9 @@ installation_token() {
 }
 
 matching_pulls() {
-  gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$1/pulls?per_page=100" |
+  # The open pull requests into the base branch, matched on their head commit: a commit that
+  # lives only in a fork is listed there, though the commit's own pulls list leaves it out.
+  gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&base=$GITHUB_REF_NAME&per_page=100" |
     jq -r --arg sha "$1" --arg ref "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
       .[][] | select(.state == "open" and .head.sha == $sha
         and .base.ref == $ref and .base.repo.full_name == $repo) | .number'

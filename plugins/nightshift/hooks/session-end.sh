@@ -1,42 +1,39 @@
 #!/usr/bin/env bash
-# session-end.sh — SessionEnd hook. Only the owner's own exit is a hand on the door.
+# session-end.sh — the session-end hook for every host, run through hooks/run.sh <host> session-end.
+# Only the owner's own exit is a hand on the door.
 #
-# The night watchman (runtime/claude/watchman.sh) revives a session that dies mid-shift — but a session
-# the owner ended on purpose must stay ended. Claude Code's SessionEnd reason table names that hand:
-# prompt_input_exit, logout, clear, and resume. other, a missing reason, and anything the table does
-# not name write nothing, so a headless run that dies mid-shift leaves the watchman to revive it.
-# The watchman stands down on the marker; Start and the Hunt cut clear it, which is what re-arms the night.
+# The night watchman revives a session that dies mid-shift — but a session the owner ended on
+# purpose must stay ended. The host's descriptor names which session-end reasons are that hand;
+# any other reason writes nothing, so a run that dies mid-shift leaves the watchman to revive it.
+# The watchman stands down on the marker; Start and the Hunt cut clear it, which is what re-arms
+# the night.
 #
 # Inert outside an active shift: no punch list, no open box, or an already-ended shift writes
 # nothing, so ordinary sessions leave no residue.
 set -u
-
-_here="${BASH_SOURCE[0]%/*}"; [ "$_here" != "${BASH_SOURCE[0]}" ] || _here=.
-# shellcheck source=plugins/nightshift/hooks/shared/idle.sh
-. "$_here/shared/idle.sh"
-# shellcheck source=plugins/nightshift/lib/lib.sh
-. "$_here/../lib/lib.sh"
-ns_copy_serves_host "$_here/.." claude || exit 0
-# shellcheck source=plugins/nightshift/hooks/shared/session-end-reasons.sh
-. "$_here/shared/session-end-reasons.sh"
 
 # A watchman-spawned revival carries this mark. Its exit — finished, or dead on the API again —
 # is never the owner's hand on the door; writing the marker for it would stand the watchman down
 # mid-outage after the first revival.
 [ "${NIGHTSHIFT_REVIVAL:-}" != "1" ] || exit 0
 
-ns_hook_idle_exit
-INPUT="$(ns_read_stdin_bounded 2)"
-HOST_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
+# shellcheck source=plugins/nightshift/hooks/shared/prelude.sh
+. "${BASH_SOURCE[0]%/*}/shared/prelude.sh"
+
+ns_hook_read_input "$@"
+SID="$NS_IN_SESSION_ID"
+HOST_DIR="$(ns_hook_project_dir)"
+ns_hook_idle_exit "$HOST_DIR"
 PROJECT_DIR="$(ns_workspace_root "$HOST_DIR" 2>/dev/null)" || exit 0
 STATE_KIND="$(ns_state_kind "$PROJECT_DIR")"
 case "$STATE_KIND" in
   malformed | future) exit 0 ;;
 esac
 NS="$PROJECT_DIR/.nightshift"
+ns_hook_copy_note "$NS" "$NS_HOST" "$SID" "$NS_PLUGIN_DIR"
 declare PUNCH ARMED ENDED SESSION LEASE SESSION_END
 # The run this session works on, before any file of one run is resolved.
-ns_select_session_run "$NS" "$(ns_payload_session_id "$INPUT")"
+ns_select_session_run "$NS" "$SID"
 ns_layout_set PUNCH "$NS" punch-list
 ns_layout_set ARMED "$NS" armed
 ns_layout_set ENDED "$NS" ended
@@ -52,37 +49,30 @@ fi
 OPEN="$(ns_open_boxes "$PUNCH")" || OPEN=1
 [ "$OPEN" -gt 0 ] || exit 0
 
-# jq preferred, sed fallback — same policy as hardhat: a missing jq never disables the hook.
 # Only the shift's own session ending is the owner's hand on the door — a helper tab closing in
-# the same project proves nothing about the shift.
-if command -v jq >/dev/null 2>&1; then
-  SID="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null || true)"
+# the same project proves nothing about the shift. A host with its own handover decides whose
+# session that is; otherwise it is the recorded conversation's, and only while its process holds
+# the lease: after a revival the stale original still carries the same conversation id, and
+# closing it must not masquerade as the recovered owner's clean exit. A missing lease keeps the
+# behaviour of a workspace that has never revived.
+if ns_host_has host_session_end_owner; then
+  host_session_end_owner "$NS" "$SID" "$SESSION" || exit 0
 else
-  SID="$(printf '%s' "$INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
-fi
-if [ -f "$SESSION" ] && [ ! -L "$SESSION" ]; then
-  REC="$(sed -n 1p "$SESSION" 2>/dev/null)"
-  [ -n "$REC" ] && [ "$SID" != "$REC" ] && exit 0
+  if [ -f "$SESSION" ] && [ ! -L "$SESSION" ]; then
+    REC="$(sed -n 1p "$SESSION" 2>/dev/null)"
+    [ -n "$REC" ] && [ "$SID" != "$REC" ] && exit 0
+  fi
+  if [ -e "$LEASE" ] || [ -L "$LEASE" ]; then
+    CURRENT_PID="$(ns_ancestor_pid "$NS_HOST" "$$" 2>/dev/null || true)"
+    CURRENT_START=""
+    [ -z "$CURRENT_PID" ] || CURRENT_START="$(ns_process_start "$CURRENT_PID" 2>/dev/null || true)"
+    ns_lease_allows "$NS" "$SID" "$NS_HOST" "$CURRENT_PID" "$CURRENT_START" \
+      "${NIGHTSHIFT_LEASE_NONCE:-}" "${NIGHTSHIFT_LEASE_GENERATION:-}" || exit 0
+  fi
 fi
 
-# After recovery, the stale IDE process still carries the same conversation id. Closing that
-# stale panel must not masquerade as the recovered owner's clean exit and stand the watchman down.
-# Only the current process lease may write the marker; a missing lease keeps legacy behavior.
-if [ -e "$LEASE" ] || [ -L "$LEASE" ]; then
-  CURRENT_PID="$(ns_ancestor_pid claude "$$" 2>/dev/null || true)"
-  CURRENT_START=""
-  [ -z "$CURRENT_PID" ] || CURRENT_START="$(ns_process_start "$CURRENT_PID" 2>/dev/null || true)"
-  ns_lease_allows "$NS" "$SID" claude "$CURRENT_PID" "$CURRENT_START" \
-    "${NIGHTSHIFT_LEASE_NONCE:-}" "${NIGHTSHIFT_LEASE_GENERATION:-}" || exit 0
-fi
-
-if command -v jq >/dev/null 2>&1; then
-  REASON="$(printf '%s' "$INPUT" | jq -r '.reason // "unknown"' 2>/dev/null || printf 'unknown')"
-else
-  REASON="$(printf '%s' "$INPUT" | sed -n 's/.*"reason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
-  REASON="${REASON:-unknown}"
-fi
-ns_session_end_owner_reason claude "$REASON" || exit 0
+REASON="${NS_IN_END_REASON:-$NS_HOST_END_REASON_DEFAULT}"
+[ "$NS_HOST_OWNER_END_REASONS" = '*' ] || ns_list_has "$REASON" "$NS_HOST_OWNER_END_REASONS" || exit 0
 
 [ -L "$SESSION_END" ] && rm -f "$SESSION_END"
 printf '%s · clean session end (%s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$REASON" >"$SESSION_END"

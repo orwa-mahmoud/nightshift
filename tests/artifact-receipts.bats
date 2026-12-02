@@ -8,7 +8,6 @@ DOCTOR="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/doctor.sh"
 DOCTOR_PS1="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/doctor.ps1"
 PSM1="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1"
 GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
-CODEX_GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/codex/clock-out-gate.sh"
 WIN_GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/clock-out-gate.ps1"
 CORE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/gate-core.sh"
 SKILLS="$BATS_TEST_DIRNAME/../plugins/nightshift/skills"
@@ -406,14 +405,15 @@ stall_count() { sed -n '2p' "$1/.nightshift/.stall"; }
   grep -qF 'Get-NSProgressToken' "$WIN_GATE"
   grep -qF 'ns_gate_progress_token' "$CORE"
   grep -qF 'ns_gate_progress_token' "$GATE"
-  grep -qF 'ns_gate_progress_token' "$CODEX_GATE"
 }
 
 @test "a receipt's evidence: a section when asked, a folder beside it, and the owner's check" {
   flat() { tr '\n' ' ' <"$1" | tr -s ' '; }
-  flat "$NIGHTSHIFT" | grep -qF 'An item with an `Evidence:` line also gets an `## Evidence` section after Verification.'
-  flat "$NIGHTSHIFT" | grep -qF 'could not be produced is written as `unavailable — <reason>`, never left out. check off leaves the tick alone, report names a missing file, and block keeps the stop open.'
-  flat "$NIGHTSHIFT" | grep -qF 'a folder named after the receipt, beside it, linked relatively'
+  evidence="$SKILLS/nightshift/references/evidence/receipt-evidence.md"
+  flat "$NIGHTSHIFT" | grep -qF 'An item with an `Evidence:` line also gets an `## Evidence` section after Verification'
+  flat "$NIGHTSHIFT" | grep -qF 'references/evidence/receipt-evidence.md'
+  flat "$evidence" | grep -qF 'could not be produced is written as `unavailable — <reason>`, never left out. check off leaves the tick alone, report names a missing file, and block keeps the stop open.'
+  flat "$evidence" | grep -qF 'a folder named after the receipt, beside it, linked relatively'
   receipt="$SKILLS/nightshift/references/templates/receipt-item.md"
   grep -qx '## Evidence' "$receipt"
   flat "$receipt" | grep -qF '`unavailable — <reason>`'

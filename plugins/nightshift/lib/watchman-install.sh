@@ -9,11 +9,13 @@
 ns_plugin_install_usable() {
   local root="$1" host="$2" script
   [ -d "$root" ] || return 1
-  case "$host" in
-    windows) script="$root/runtime/windows/watchman.ps1" ;;
-    claude | codex | cursor) script="$root/runtime/$host/watchman.sh" ;;
-    *) return 1 ;;
-  esac
+  if [ "$host" = windows ]; then
+    script="$root/runtime/windows/watchman.ps1"
+  elif ns_host_known "$host"; then
+    script="$root/runtime/$host/watchman.sh"
+  else
+    return 1
+  fi
   [ -f "$script" ] || return 1
   [ -f "$root/lib/lib.sh" ] || return 1
   [ -f "$root/lib/policy-emit.jq" ] || return 1
@@ -152,41 +154,13 @@ EOF
 # and the version directory under plugins/cache. Cursor's cache and local plugin folders are the
 # record the client writes; a marketplace install wins over a local one.
 ns_host_current_install() {
-  local host="$1" home="${HOME:-}" root last="" p market dir found=""
+  local host="$1" home="${HOME:-}"
   [ -n "$home" ] || return 0
-  case "$host" in
-    claude)
-      root="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$home/.claude/plugins}"
-      while IFS= read -r p; do
-        [ -n "$p" ] || continue
-        ns_plugin_install_usable "$p" claude || continue
-        last="$p"
-      done <<EOF
-$(ns_claude_plugin_installs "$root/installed_plugins.json")
-EOF
-      [ -n "$last" ] || return 0
-      ns_watchman_canon_dir "$last"
-      ;;
-    codex)
-      root="${CODEX_HOME:-$home/.codex}"
-      while IFS= read -r market; do
-        [ -n "$market" ] || continue
-        dir="$(ns_newest_usable_child "$root/plugins/cache/$market/nightshift" codex)"
-        [ -n "$dir" ] && last="$dir"
-      done <<EOF
-$(ns_codex_enabled_markets "$root/config.toml")
-EOF
-      [ -n "$last" ] && printf '%s' "$last"
-      ;;
-    cursor)
-      found="$(ns_cursor_scan_installs "$home/.cursor/plugins/cache" cursor)"
-      if [ -n "$found" ]; then
-        printf '%s' "$found"
-        return 0
-      fi
-      ns_cursor_scan_installs "$home/.cursor/plugins/local" cursor
-      ;;
-  esac
+  local status=0
+  # In a subshell: the descriptor's functions and data stay out of the caller.
+  (ns_host_call "$host" host_current_install "$home") || status=$?
+  [ "$status" -ne 3 ] || status=0
+  return "$status"
 }
 
 ns_watchman_write_pidfile() { # pidfile script
@@ -338,7 +312,7 @@ ns_watchman_install_plan() {
   NS_WATCH_MESSAGE=""
   NS_WATCH_REASON=""
   self="$(ns_plugin_root_from_script "$script")"
-  self_ver="$(ns_plugin_version "$self")"
+  self_ver="$(ns_plugin_version "$self" "$host")"
   if [ "$self_ver" = unknown ] && [ -n "${NS_WATCHMAN_SELF_VERSION:-}" ]; then
     self_ver="$NS_WATCHMAN_SELF_VERSION"
   fi
@@ -367,7 +341,7 @@ ns_watchman_install_plan() {
     reg="$(ns_watchman_canon_dir "$reg")"
   fi
   if [ -n "$reg" ] && [ "$reg" != "$self" ] && ns_plugin_install_usable "$reg" "$host"; then
-    reg_ver="$(ns_plugin_version "$reg")"
+    reg_ver="$(ns_plugin_version "$reg" "$host")"
     NS_WATCH_ACTION=reexec
     NS_WATCH_TARGET="$reg/runtime/$host/watchman.sh"
     NS_WATCH_MESSAGE="watchman: install ${self_ver} at ${self} is gone; re-running ${reg_ver} at ${reg}"
@@ -468,14 +442,11 @@ ns_watchman_removed_sentence() { # ns pidfile pid
   ver="$(ns_watchman_version_line "$file")"
   [ -n "$ver" ] || ver="unknown"
   host="$(ns_session_host "$ns")"
-  case "$host" in
-    claude | codex | cursor) ;;
-    *) host="claude" ;;
-  esac
+  ns_host_known "$host" || host="claude"
   current="$(ns_host_current_install "$host")"
   ws="${ns%/.nightshift}"
   if [ -n "$current" ]; then
-    curver="$(ns_plugin_version "$current")"
+    curver="$(ns_plugin_version "$current" "$host")"
     cmd="$(ns_watchman_start_command "$host" "$ws" "$current")"
     printf 'watchman running from a removed install (version %s); current install is %s (%s). Replace it: kill %s; %s' \
       "$ver" "$curver" "$current" "$pid" "$cmd"

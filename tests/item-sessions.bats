@@ -7,7 +7,7 @@ load helpers
 ROOT="$BATS_TEST_DIRNAME/.."
 LIB="$ROOT/plugins/nightshift/lib/lib.sh"
 CORE="$ROOT/plugins/nightshift/hooks/shared/gate-core.sh"
-PULSE="$ROOT/plugins/nightshift/hooks/pulse.sh"
+PULSE="$ROOT/plugins/nightshift/hooks/shared/pulse-core.sh"
 
 lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
 core() { bash -c '. "$1"; . "$2"; shift 2; "$@"' _ "$LIB" "$CORE" "$@"; }

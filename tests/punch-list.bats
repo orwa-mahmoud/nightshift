@@ -13,9 +13,9 @@ load helpers
 SH="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/punch-list.sh"
 LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
 CORE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/gate-core.sh"
-GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
+GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh"
 
-PULSE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
+PULSE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh"
 
 lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
 core() { bash -c '. "$1"; . "$2"; shift 2; "$@"' _ "$LIB" "$CORE" "$@"; }
@@ -233,7 +233,7 @@ edit() {
 block() {
   bind_session "$1"
   jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}' |
-    env CLAUDE_PROJECT_DIR="$1" bash "$GATE"
+    env CLAUDE_PROJECT_DIR="$1" bash "$GATE" claude clock-out-gate
 }
 reason() { printf '%s' "$1" | jq -r '.reason // empty'; }
 

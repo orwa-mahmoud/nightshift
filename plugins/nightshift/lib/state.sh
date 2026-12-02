@@ -2466,32 +2466,12 @@ ns_recovery_launch_scope() {
   printf 'inherit-recorded-scope'
 }
 
-# ns_policy_host_name — which host this session is, from what the host itself sets.
-ns_policy_host_name() {
-  if [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
-    printf 'cursor'
-  elif [ -n "${CODEX_PROJECT_DIR:-}${CODEX_SANDBOX:-}${CODEX_SANDBOX_MODE:-}${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}" ]; then
-    printf 'codex'
-  elif [ -n "${CLAUDE_PLUGIN_ROOT:-}${CLAUDE_PROJECT_DIR:-}" ]; then
-    printf 'claude'
-  else
-    printf 'unknown'
-  fi
-}
-
 # ns_launch_scope_supported <host> <scope> — true when the host can actually be asked to start a
 # session at that scope. A recorded scope is only useful if a revival can name it on the command
 # line, so this is the vocabulary the watchmen are allowed to pass through, and nothing else
 # reaches a native flag.
 ns_launch_scope_supported() {
-  case "$1" in
-    codex)
-      case "$2" in
-        read-only | workspace-write) return 0 ;;
-      esac
-      ;;
-  esac
-  return 1
+  [ -n "$2" ] && ns_list_has "$2" "$(ns_host_field "$1" LAUNCH_SCOPES 2>/dev/null)"
 }
 
 # ns_launch_observed <host> — the execution scope this session is running under, in the host's own
@@ -2517,24 +2497,18 @@ _ns_scan_process_scope() {
 }
 
 ns_launch_observed() {
-  case "$1" in
-    codex)
-      if [ -n "${CODEX_SANDBOX_MODE:-}" ]; then
-        printf '%s\tobserved' "$CODEX_SANDBOX_MODE"
-        return 0
-      fi
-      if [ -n "${CODEX_SANDBOX:-}" ]; then
-        printf '%s\tobserved' "$CODEX_SANDBOX"
-        return 0
-      fi
-      ;;
-    claude | cursor)
-      if [ -n "${CLAUDE_PROJECT_DIR:-}${CLAUDE_PLUGIN_ROOT:-}${CURSOR_PLUGIN_ROOT:-}" ] \
-        && _ns_scan_process_scope "$$"; then
-        return 0
-      fi
-      ;;
-  esac
+  local name
+  for name in $(ns_host_field "$1" SCOPE_ENV 2>/dev/null); do
+    if [ -n "${!name:-}" ]; then
+      printf '%s\tobserved' "${!name}"
+      return 0
+    fi
+  done
+  for name in $(ns_host_field "$1" SCOPE_FROM_ARGS 2>/dev/null); do
+    [ -n "${!name:-}" ] || continue
+    _ns_scan_process_scope "$$" && return 0
+    break
+  done
   printf 'unknown\tunavailable'
 }
 

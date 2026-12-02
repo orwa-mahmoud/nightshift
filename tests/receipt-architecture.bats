@@ -9,7 +9,7 @@ ROOT="$BATS_TEST_DIRNAME/.."
 PLUGIN="$ROOT/plugins/nightshift"
 LIB="$PLUGIN/lib/lib.sh"
 CORE="$PLUGIN/hooks/shared/gate-core.sh"
-PULSE="$PLUGIN/hooks/pulse.sh"
+PULSE="$PLUGIN/hooks/shared/pulse-core.sh"
 PSM1="$PLUGIN/lib/Nightshift.psm1"
 
 lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }

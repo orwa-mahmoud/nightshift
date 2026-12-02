@@ -142,12 +142,12 @@ say 'preflight-needs → 2 (fail closed; not on the armed path)'
 say 'Start armed .shift-armed from rules.json and tonight-s snapshot'
 
 hardhat() {
-  printf '%s' "$1" | env CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOKS/hardhat.sh"
+  printf '%s' "$1" | env CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOKS/run.sh" claude hardhat
 }
 
 gate() {
   printf '%s' '{"hook_event_name":"Stop","session_id":"armed-path-session","transcript_path":""}' |
-    env CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOKS/clock-out-gate.sh"
+    env CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOKS/run.sh" claude clock-out-gate
 }
 
 probe_out="$(hardhat '{"tool_name":"Bash","session_id":"armed-path-session","transcript_path":"","tool_input":{"command":": nightshift-binding-probe"}}')"

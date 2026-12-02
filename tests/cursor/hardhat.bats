@@ -17,7 +17,7 @@ is_cursor_deny() {
   jq -nc --arg p "$p" \
     '{tool_name:"AskQuestion",conversation_id:"cursor-tab",transcript_path:"",cwd:$p,tool_input:{}}' \
     >"$BATS_TEST_TMPDIR/ask-question.json"
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh" <"$BATS_TEST_TMPDIR/ask-question.json"
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/ask-question.json"
   is_cursor_deny
   printf '%s' "$output" | grep -q "park"
 }
@@ -27,7 +27,7 @@ is_cursor_deny() {
   punch_open "$p"
   bind_session "$p" fixture-cursor-conversation cursor
   run env CURSOR_PROJECT_DIR="$p" NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' \
-    bash "$CURSOR_HOOKS/hardhat.sh" <"$FIXTURES/shell-forbidden.json"
+    bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$FIXTURES/shell-forbidden.json"
   is_cursor_deny
 }
 
@@ -36,7 +36,7 @@ is_cursor_deny() {
   punch_open "$p"
   jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"cursor-tab",transcript_path:"/Users/o/.cursor/projects/x/agent-transcripts/u/u.jsonl",cwd:$p,tool_input:{command:": nightshift-binding-probe"}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "cursor-tab" ]
   [ "$(sed -n 5p "$p/.nightshift/.shift-session")" = "cursor" ]
   [ "$(sed -n 2p "$p/.nightshift/.shift-lease")" = "cursor" ]
@@ -52,7 +52,7 @@ is_cursor_deny() {
   chmod 600 "$p/.nightshift/.shift-session" "$p/.nightshift/.shift-lease"
   jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"cursor-tab",transcript_path:"/Users/o/.cursor/projects/x/agent-transcripts/u/u.jsonl",cwd:$p,tool_input:{command:"echo hi"}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-lease")" = "cursor-tab" ]
   [ "$(sed -n 2p "$p/.nightshift/.shift-lease")" = "cursor" ]
 }
@@ -65,7 +65,7 @@ is_cursor_deny() {
   printf 'the-shift\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   out="$(jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"helper-tab",transcript_path:"",cwd:$p,tool_input:{command:"git push origin main"}}' |
-    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat)"
   [ -z "$out" ]
 }
 
@@ -77,7 +77,7 @@ is_cursor_deny() {
     '{tool_name:"Shell",conversation_id:"the-shift",transcript_path:"",cwd:$p,tool_input:{command:"git push origin main"}}' \
     >"$BATS_TEST_TMPDIR/held-shell.json"
   run env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CURSOR_PROJECT_DIR="$p" \
-    bash "$CURSOR_HOOKS/hardhat.sh" <"$BATS_TEST_TMPDIR/held-shell.json"
+    bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/held-shell.json"
   is_cursor_deny
 }
 
@@ -89,7 +89,7 @@ is_cursor_deny() {
   jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:"echo hi"}}' \
     >"$BATS_TEST_TMPDIR/origin-shell.json"
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh" <"$BATS_TEST_TMPDIR/origin-shell.json"
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/origin-shell.json"
   is_cursor_deny
   printf '%s' "$output" | grep -q 'agent --resume='
   printf '%s' "$output" | grep -q 'live-cli-worker'
@@ -107,7 +107,7 @@ is_cursor_deny() {
   jq -nc --arg p "$p" --arg cmd "bash $plugin/runtime/stop-shift.sh --project $p" \
     '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:$cmd}}' \
     >"$BATS_TEST_TMPDIR/origin-stop-helper.json"
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh" <"$BATS_TEST_TMPDIR/origin-stop-helper.json"
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/origin-stop-helper.json"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
@@ -119,7 +119,7 @@ is_cursor_deny() {
   cursor_worker_ran "$p" live-cli-worker
   out="$(jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"helper-tab",transcript_path:"",cwd:$p,tool_input:{command:"git push origin main"}}' |
-    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git .*push' CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat)"
   [ -z "$out" ]
 }
 
@@ -128,7 +128,7 @@ is_cursor_deny() {
   punch_open "$p"
   jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"bind-me",transcript_path:"",cwd:$p,tool_input:{command:": nightshift-binding-probe"}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "bind-me" ]
   [ "$(sed -n 5p "$p/.nightshift/.shift-session")" = "cursor" ]
 }
@@ -141,7 +141,7 @@ cursor_shell() {
   bind_session "$p" cursor-tab cursor
   jq -nc --arg p "$p" --arg c "$c" \
     '{tool_name:"Shell",conversation_id:"cursor-tab",transcript_path:"",cwd:$p,tool_input:{command:$c}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat
 }
 
 @test "cursor denies rewriting the shift policy, its defaults, and the deadline" {
@@ -207,7 +207,7 @@ cursor_sid_shell() {
   shift 3
   jq -nc --arg p "$p" --arg sid "$sid" --arg c "$c" \
     '{tool_name:"Shell",conversation_id:$sid,transcript_path:"",cwd:$p,tool_input:{command:$c}}' |
-    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh"
+    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat
 }
 
 # cursor_shift_helper_passes <project> <conversation-id>
@@ -259,15 +259,15 @@ printf '{}' > .nightshift/rules.json
 CMDS
   out="$(jq -nc --arg p "$p" --arg sid "$sid" \
     '{tool_name:"request_user_input",conversation_id:$sid,transcript_path:"",cwd:$p,tool_input:{}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh")"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat)"
   [ -z "$out" ] || { echo "the question rule applied to a disarmed site: [$sid] -> $out"; return 1; }
   out="$(jq -nc --arg p "$p" --arg sid "$sid" --arg fp "$p/.nightshift/.shift-session" \
     '{tool_name:"Write",conversation_id:$sid,transcript_path:"",cwd:$p,tool_input:{file_path:$fp,content:"forged"}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh")"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat)"
   [ -z "$out" ] || { echo "the control rule applied to a disarmed site: [$sid] -> $out"; return 1; }
   out="$(jq -nc --arg p "$p" --arg sid "$sid" \
     '{tool_name:"Read",conversation_id:$sid,transcript_path:"",cwd:$p,tool_input:{file_path:"README.md"}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh")"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat)"
   [ -z "$out" ] || { echo "the fence applied to a disarmed site: [$sid] -> $out"; return 1; }
   return 0
 }
@@ -367,7 +367,7 @@ CMDS
   jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:"echo hi"}}' \
     >"$BATS_TEST_TMPDIR/origin-shell.json"
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh" <"$BATS_TEST_TMPDIR/origin-shell.json"
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/origin-shell.json"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

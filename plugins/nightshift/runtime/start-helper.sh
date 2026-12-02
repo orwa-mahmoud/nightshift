@@ -58,10 +58,7 @@ done
 case "$ITEM" in
   '' | *[!a-z0-9]*) printf 'start-helper: --item needs the item id, the letters and digits of its <!-- id: --> comment\n' >&2; exit 2 ;;
 esac
-case "$HOST_NAME" in
-  claude | codex | cursor) ;;
-  *) printf 'start-helper: --host must be claude, codex or cursor\n' >&2; exit 2 ;;
-esac
+ns_host_known "$HOST_NAME" || { printf 'start-helper: --host must name a host in hosts/: %s\n' "$(ns_host_names | tr '\n' ' ')" >&2; exit 2; }
 
 ok() { printf 'ok %s\n' "$1"; }
 refuse() {
@@ -137,11 +134,7 @@ if [ "$WORK" = "$(NIGHTSHIFT_RUN="$PARENT" ns_work_target "$WORKSPACE" 2>/dev/nu
 fi
 
 # ---------------------------------------------------------------- the helper's worker
-case "$HOST_NAME" in
-  claude) PROJECT_ENV=CLAUDE_PROJECT_DIR ;;
-  codex) PROJECT_ENV=CODEX_PROJECT_DIR ;;
-  cursor) PROJECT_ENV=CURSOR_PROJECT_DIR ;;
-esac
+PROJECT_ENV="$(ns_host_project_env "$HOST_NAME")"
 PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. Work only item $ITEM of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
 [ "$ROLE" = helper ] ||
   PROMPT="Nightshift reviewer: you are run $HELPER, the reviewer of item $ITEM of the shift $PARENT, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $ITEM, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."

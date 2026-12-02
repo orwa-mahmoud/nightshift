@@ -8,7 +8,7 @@ CURSOR_HOOKS="$HOOKS/cursor"
   punch_open "$p"
   printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   cursor_worker_ran "$p" live-cli-worker
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/before-submit.sh" \
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor prompt-submit \
     "$(jq -nc --arg p "$p" '{conversation_id:"origin-ide",cwd:$p,prompt:"continue"}')" </dev/null
   [ "$status" -eq 0 ]
   printf '%s' "$output" | jq -e '.continue == false' >/dev/null || {
@@ -26,7 +26,7 @@ CURSOR_HOOKS="$HOOKS/cursor"
   punch_open "$p"
   printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   cursor_worker_ran "$p" live-cli-worker
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/before-submit.sh" \
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor prompt-submit \
     "$(jq -nc --arg p "$p" '{conversation_id:"origin-ide",cwd:$p,prompt:"ask Nightshift to stop"}')" </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -37,7 +37,7 @@ CURSOR_HOOKS="$HOOKS/cursor"
   punch_open "$p"
   printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   cursor_worker_ran "$p" live-cli-worker
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/before-submit.sh" \
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor prompt-submit \
     "$(jq -nc --arg p "$p" '{conversation_id:"helper-tab",cwd:$p,prompt:"hi"}')" </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -48,7 +48,7 @@ CURSOR_HOOKS="$HOOKS/cursor"
   punch_open "$p"
   printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   printf 'never-ran-worker\n' >"$p/.nightshift/.shift-worker"
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/before-submit.sh" \
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor prompt-submit \
     "$(jq -nc --arg p "$p" '{conversation_id:"origin-ide",cwd:$p,prompt:"continue"}')" </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -60,7 +60,7 @@ CURSOR_HOOKS="$HOOKS/cursor"
   printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
   printf 'kept-cli-worker\n' >"$p/.nightshift/.shift-worker"
   lease_record "$p" origin-ide cursor 3 "" "" ""
-  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/before-submit.sh" \
+  run env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor prompt-submit \
     "$(jq -nc --arg p "$p" '{conversation_id:"origin-ide",cwd:$p,prompt:"continue"}')" </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
