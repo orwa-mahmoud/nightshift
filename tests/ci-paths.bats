@@ -149,8 +149,8 @@ seen_with() {
   tested_tree_site
   run seen_with fail
   [ "$status" -eq 2 ]
-  [[ "$output" == *"looking up tested-tree-$TREE in owner/nightshift failed"* ]]
+  [[ "$output" == *"looking up tested-tree-$TREE in owner/nightshift failed"* ]] || false
   run bash -c "cd '$BATS_TEST_TMPDIR/repo' && bash '$BATS_TEST_DIRNAME/tested-tree.sh' seen 0123456789abcdef0123456789abcdef01234567"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"is not in this checkout"* ]]
+  [[ "$output" == *"is not in this checkout"* ]] || false
 }
