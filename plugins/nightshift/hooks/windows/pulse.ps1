@@ -1,6 +1,5 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('claude', 'codex', 'cursor')]
     [string]$HostName,
     [Parameter(ValueFromPipeline = $true)]
     [AllowEmptyString()]
@@ -15,9 +14,12 @@ if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
 
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+$hostData = Get-NSHostDescriptor $pluginRoot $HostName
+$hostScript = Join-Path $pluginRoot "hosts/$HostName.ps1"
+if (Test-Path -LiteralPath $hostScript -PathType Leaf) { . $hostScript }
 if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) { exit 0 }
 
-if (Test-NSHookIdle) { exit 0 }
+if (Test-NSHookIdle $hostData) { exit 0 }
 
 # The notice can carry any text (an item title, the owner's message), so it goes out as UTF-8.
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
@@ -45,30 +47,8 @@ function Get-PropertyValue {
     return [string]$property.Value
 }
 
-$sessionId = Get-PropertyValue $payload 'session_id'
-if ($HostName -eq 'cursor') {
-    $conversation = Get-PropertyValue $payload 'conversation_id'
-    if (-not [string]::IsNullOrEmpty($conversation)) {
-        $sessionId = $conversation
-    }
-}
-
-$hostRoot = ''
-if ($HostName -eq 'claude' -and -not [string]::IsNullOrEmpty($env:CLAUDE_PROJECT_DIR)) {
-    $hostRoot = $env:CLAUDE_PROJECT_DIR
-}
-elseif ($HostName -eq 'codex' -and -not [string]::IsNullOrEmpty($env:CODEX_PROJECT_DIR)) {
-    $hostRoot = $env:CODEX_PROJECT_DIR
-}
-elseif ($HostName -eq 'cursor' -and -not [string]::IsNullOrEmpty($env:CURSOR_PROJECT_DIR)) {
-    $hostRoot = $env:CURSOR_PROJECT_DIR
-}
-elseif (-not [string]::IsNullOrEmpty((Get-PropertyValue $payload 'cwd'))) {
-    $hostRoot = Get-PropertyValue $payload 'cwd'
-}
-else {
-    $hostRoot = [Environment]::CurrentDirectory
-}
+$sessionId = Get-NSPayloadPath $payload $hostData['IN_SESSION']
+$hostRoot = Get-NSHostProjectDir $hostData $payload
 
 try {
     $workspace = Resolve-NSWorkspaceRoot $hostRoot
@@ -112,18 +92,19 @@ if ((Test-Path -LiteralPath $workerPath -PathType Leaf) -and -not (Test-NSRepars
     }
 }
 if (-not [string]::IsNullOrEmpty($worker) -and $sessionId -ne $worker -and (Test-NSCursorWorkerRan $ns)) {
-    if ($leaseHolder) { Write-NSPulseContext $HostName $stopNotice }
+    if ($leaseHolder) { Write-NSHostContext $hostData 'PostToolUse' $stopNotice }
     exit 0
 }
 if (([string]::IsNullOrEmpty($worker) -or $sessionId -ne $worker) `
     -and ($null -eq $session -or [string]::IsNullOrEmpty($session.SessionId) -or $session.SessionId -ne $sessionId)) {
-    if ($leaseHolder) { Write-NSPulseContext $HostName $stopNotice }
+    if ($leaseHolder) { Write-NSHostContext $hostData 'PostToolUse' $stopNotice }
     exit 0
 }
 
-# Cursor loads the Claude plugin beside its own. In a Cursor session the Cursor copy keeps the records;
-# this copy would only stamp a stale Claude reading onto them. Mirrors hooks/pulse.sh.
-if ($HostName -eq 'claude' -and (Test-NSClaudeForeignCursorSurface -NightshiftDir $ns -Transcript ([string](Get-PropertyValue $payload 'transcript_path')))) {
+# A host plugin loaded inside another host's conversation would only stamp a stale reading onto
+# records the other host's own copy keeps. Mirrors hooks/pulse.sh.
+if ((Get-Command Test-NSHostStandsDown -ErrorAction SilentlyContinue) -and
+    (Test-NSHostStandsDown -NightshiftDir $ns -Transcript ([string](Get-NSPayloadPath $payload $hostData['IN_TRANSCRIPT'])))) {
     exit 0
 }
 
@@ -136,10 +117,10 @@ if ($counts.Open -gt 0) {
     [IO.File]::WriteAllText($pulse, $line, (New-Object Text.UTF8Encoding($false)))
 }
 
-# The reading rides on the pulse: no daemon, no timer, no second session. Cursor carries its figures
-# on the payload; the other two name a transcript. Never fatal - a host that reports nothing leaves
-# no snapshot, and the report says `unavailable` rather than zero.
-$source = $(if ($HostName -eq 'cursor') { $raw } else { Get-PropertyValue $payload 'transcript_path' })
+# The reading rides on the pulse: no daemon, no timer, no second session. It comes from wherever the
+# host keeps the figures: the transcript the payload names, or the payload itself. Never fatal - a
+# host that reports nothing leaves no snapshot, and the report says `unavailable` rather than zero.
+$source = $(if ($hostData['USAGE_SOURCE'] -eq 'payload') { $raw } else { Get-NSPayloadPath $payload $hostData['IN_TRANSCRIPT'] })
 try {
     $null = Invoke-NSPulseUsage $ns $HostName $sessionId $source
     $null = Invoke-NSPulseMarks $ns $workspace $source
@@ -147,11 +128,11 @@ try {
 catch {
     [Console]::Error.WriteLine('nightshift: usage accounting skipped - ' + $_.Exception.Message)
 }
-if ($HostName -eq 'cursor') {
-    Add-NSCursorLaunchNote -NightshiftDir $ns -PayloadJson $raw
+if (Get-Command Invoke-NSHostAfterPulse -ErrorAction SilentlyContinue) {
+    Invoke-NSHostAfterPulse -NightshiftDir $ns -PayloadJson $raw
 }
 try {
-    Write-NSPulseContext $HostName ((@($stopNotice, (Get-NSPulseNotices $ns $workspace)) | Where-Object { $_.Length -gt 0 }) -join "`n")
+    Write-NSHostContext $hostData 'PostToolUse' ((@($stopNotice, (Get-NSPulseNotices $ns $workspace)) | Where-Object { $_.Length -gt 0 }) -join "`n")
 }
 catch {
     [Console]::Error.WriteLine('nightshift: receipts notice skipped - ' + $_.Exception.Message)

@@ -50,8 +50,7 @@ LIB_DIR="$BATS_TEST_DIRNAME/../plugins/nightshift/lib"
 $ns/run/.shift-armed" ]
   root="$BATS_TEST_DIRNAME/../plugins/nightshift"
   run bash -c 'cd "$1" && grep -RlF --include="*.sh" "lib/layout.sh" hooks runtime | sort' _ "$root"
-  [ "$output" = "hooks/shared/cold-stop.sh
-hooks/shared/idle.sh
+  [ "$output" = "hooks/shared/prelude.sh
 runtime/evidence.sh" ]
 }
 

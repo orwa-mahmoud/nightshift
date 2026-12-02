@@ -79,18 +79,18 @@ host_env() {
   payload="$(jq -nc --arg w "$p" \
     '{conversation_id:"sess-own",session_id:"sess-own",cwd:$w,tool_name:"Shell",tool_input:{command:"true"},prompt:"hello",status:"completed",reason:"completed"}')"
 
-  for hook in hardhat.sh pulse.sh clock-out-gate.sh session-end.sh before-submit.sh; do
+  for hook in hardhat pulse clock-out-gate session-end prompt-submit; do
     rm -f "$copies"
     run hook_payload "$payload" host_env "$home" \
       env CURSOR_PROJECT_DIR="$p" CLAUDE_PROJECT_DIR="$p" \
-      bash "$claude_root/hooks/cursor/$hook"
+      bash "$claude_root/hooks/run.sh" cursor "$hook"
     [ "$status" -eq 0 ]
     [ -z "$output" ]
     [ ! -e "$copies" ]
 
     run hook_payload "$payload" host_env "$home" \
       env CURSOR_PROJECT_DIR="$p" CLAUDE_PROJECT_DIR="$p" \
-      bash "$cursor_root/hooks/cursor/$hook"
+      bash "$cursor_root/hooks/run.sh" cursor "$hook"
     [ "$status" -eq 0 ]
     [ -f "$copies" ]
     roots="$(awk -F '\t' '{print $4}' "$copies" | sort -u)"
@@ -105,7 +105,7 @@ host_env() {
 
   run hook_payload "$payload" host_env "$home" \
     env CURSOR_PROJECT_DIR="$p" CLAUDE_PROJECT_DIR="$p" \
-    bash "$cursor_extra/hooks/cursor/hardhat.sh"
+    bash "$cursor_extra/hooks/run.sh" cursor hardhat
   run host_env "$home" env CURSOR_AGENT=1 CLAUDE_PROJECT_DIR="$p" \
     bash "$cursor_root/runtime/start-preflight.sh" --project "$p" --phase bind
   [ "$status" -eq 1 ]
@@ -115,12 +115,12 @@ host_env() {
   claude_payload="$(jq -nc --arg w "$p" \
     '{session_id:"sess-own",cwd:$w,tool_name:"Bash",tool_input:{command:"true"}}')"
   run hook_payload "$claude_payload" host_env "$home" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$cursor_root/hooks/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$cursor_root/hooks/run.sh" claude hardhat
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ ! -e "$copies" ]
   run hook_payload "$claude_payload" host_env "$home" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$claude_root/hooks/hardhat.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$claude_root/hooks/run.sh" claude hardhat
   [ -f "$copies" ]
   [ "$(awk -F '\t' '{print $4}' "$copies" | sort -u)" = "$claude_root" ]
 
@@ -128,18 +128,18 @@ host_env() {
   codex_payload="$(jq -nc --arg w "$p" \
     '{session_id:"sess-own",cwd:$w,tool_name:"Bash",tool_input:{command:"true"}}')"
   run hook_payload "$codex_payload" host_env "$home" \
-    env CODEX_PROJECT_DIR="$p" bash "$claude_root/hooks/codex/hardhat.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$claude_root/hooks/run.sh" codex hardhat
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ ! -e "$copies" ]
   run hook_payload "$codex_payload" host_env "$home" \
-    env CODEX_PROJECT_DIR="$p" bash "$codex_root/hooks/codex/hardhat.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$codex_root/hooks/run.sh" codex hardhat
   [ -f "$copies" ]
   [ "$(awk -F '\t' '{print $4}' "$copies" | sort -u)" = "$codex_root" ]
 
   rm -f "$copies"
   run hook_payload "$payload" host_env "$home" \
-    env CURSOR_PROJECT_DIR="$p" bash "$PLUGIN/hooks/cursor/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$PLUGIN/hooks/run.sh" cursor hardhat
   [ -f "$copies" ]
   [ "$(awk -F '\t' '{print $4}' "$copies" | sort -u)" = "$(cd -P "$PLUGIN" && pwd)" ]
 

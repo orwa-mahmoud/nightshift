@@ -44,65 +44,8 @@ NS_PLUGIN_ROOT="${NS_RUNTIME%/*}"
 # shellcheck source=plugins/nightshift/lib/lib.sh
 . "$NS_PLUGIN_ROOT/lib/lib.sh"
 
-# True when the environment names <host>. Cursor's agent shell sets CURSOR_AGENT. Its hooks
-# set CURSOR_PROJECT_DIR, CURSOR_PLUGIN_ROOT and CURSOR_VERSION, and also CLAUDE_PROJECT_DIR
-# as a compatibility alias — that alias is not Claude Code.
-ns_env_names_host() {
-  case "$1" in
-    cursor)
-      [ -n "${CURSOR_AGENT:-}${CURSOR_PROJECT_DIR:-}${CURSOR_PLUGIN_ROOT:-}${CURSOR_VERSION:-}${CURSOR_TRACE_ID:-}" ]
-      ;;
-    claude)
-      [ -n "${CLAUDE_PROJECT_DIR:-}${CLAUDECODE:-}${CLAUDE_PLUGIN_ROOT:-}" ]
-      ;;
-    codex)
-      [ -n "${CODEX_PROJECT_DIR:-}${CODEX_HOME:-}${CODEX_SANDBOX:-}${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}" ]
-      ;;
-    *) return 1 ;;
-  esac
-}
-
-# The host, from the environment the hooks already read. Never from searching, and never from a
-# model-authored file: a wrong answer here picks the wrong watchman. A Cursor session is never
-# reported as Claude Code. When the environment names more than one host, this copy's installing
-# host breaks the tie.
-ns_dispatch_host() {
-  local owner h
-  local -a hosts=()
-  if [ -n "${NIGHTSHIFT_HOST:-}" ]; then
-    printf '%s' "$NIGHTSHIFT_HOST"
-    return 0
-  fi
-  for h in claude codex cursor; do
-    ns_env_names_host "$h" || continue
-    if [ "$h" = claude ] && ns_env_names_host cursor; then
-      continue
-    fi
-    hosts+=("$h")
-  done
-  if [ "${#hosts[@]}" -eq 0 ]; then
-    printf 'unknown'
-    return 0
-  fi
-  if [ "${#hosts[@]}" -eq 1 ]; then
-    printf '%s' "${hosts[0]}"
-    return 0
-  fi
-  owner="$(ns_installing_host "$NS_PLUGIN_ROOT")"
-  for h in "${hosts[@]}"; do
-    if [ "$h" = "$owner" ]; then
-      printf '%s' "$owner"
-      return 0
-    fi
-  done
-  for h in "${hosts[@]}"; do
-    if [ "$h" = cursor ]; then
-      printf 'cursor'
-      return 0
-    fi
-  done
-  printf '%s' "${hosts[0]}"
-}
+# The host, from the environment the hooks already read (lib/hosts.sh).
+ns_dispatch_host() { ns_env_host "$NS_PLUGIN_ROOT"; }
 
 # The file that implements a verb here: the host's own copy when there is one, else the shared
 # helper. Prints nothing and fails when the verb does not resolve.

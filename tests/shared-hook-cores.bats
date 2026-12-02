@@ -1,7 +1,6 @@
 load helpers
 
 HOOKS="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks"
-CODEX_HOOKS="$HOOKS/codex"
 
 @test "command, tool-deny, and scrub decisions live in the shared core" {
   for fn in ns_hardhat_command_reason ns_hardhat_tool_deny_reason \
@@ -10,41 +9,26 @@ CODEX_HOOKS="$HOOKS/codex"
     grep -qF "$fn" "$HOOKS/shared/hardhat-core.sh" || { echo "missing $fn"; return 1; }
   done
   grep -qF 'ns_hardhat_command_reason' "$HOOKS/hardhat.sh"
-  grep -qF 'ns_hardhat_command_reason' "$HOOKS/codex/hardhat.sh"
   grep -qF 'ns_hardhat_required_tool_deny_reason' "$HOOKS/hardhat.sh"
-  grep -qF 'ns_hardhat_required_tool_deny_reason' "$HOOKS/codex/hardhat.sh"
 }
 
-@test "both hardhats and gates share one ownership protocol" {
+@test "one hardhat and one gate follow one ownership protocol for every host" {
   LIB_DIR="$BATS_TEST_DIRNAME/../plugins/nightshift/lib"
   for fn in ns_shift_unbound ns_shift_rebind ns_shift_authorize ns_shift_ownership \
     ns_lease_reclaim_recorded; do
     grep -qF "$fn() {" "$LIB_DIR"/*.sh || { echo "missing $fn"; return 1; }
   done
-  grep -qF 'ns_shift_unbound claude hardhat' "$HOOKS/hardhat.sh"
-  grep -qF 'ns_shift_rebind claude' "$HOOKS/hardhat.sh"
-  grep -qF 'ns_shift_authorize claude' "$HOOKS/hardhat.sh"
-  grep -qF 'ns_shift_unbound codex hardhat' "$HOOKS/codex/hardhat.sh"
-  grep -qF 'ns_shift_authorize codex' "$HOOKS/codex/hardhat.sh"
-  grep -qF 'ns_shift_unbound cursor hardhat' "$HOOKS/cursor/hardhat.sh"
-  grep -qF 'ns_shift_authorize cursor' "$HOOKS/cursor/hardhat.sh"
-  grep -qF 'ns_shift_unbound claude gate' "$HOOKS/clock-out-gate.sh"
-  grep -qF 'ns_shift_ownership claude' "$HOOKS/clock-out-gate.sh"
-  grep -qF 'ns_shift_unbound codex gate' "$HOOKS/codex/clock-out-gate.sh"
-  grep -qF 'ns_shift_ownership codex' "$HOOKS/codex/clock-out-gate.sh"
-  grep -qF 'ns_shift_unbound cursor gate' "$HOOKS/cursor/clock-out-gate.sh"
-  grep -qF 'ns_shift_ownership cursor' "$HOOKS/cursor/clock-out-gate.sh"
+  grep -qF 'ns_shift_unbound "$NS_HOST" hardhat' "$HOOKS/hardhat.sh"
+  grep -qF 'ns_shift_rebind "$NS_HOST"' "$HOOKS/hardhat.sh"
+  grep -qF 'ns_shift_authorize "$NS_HOST"' "$HOOKS/hardhat.sh"
+  grep -qF 'ns_shift_unbound "$NS_HOST" gate' "$HOOKS/clock-out-gate.sh"
+  grep -qF 'ns_shift_ownership "$NS_HOST"' "$HOOKS/clock-out-gate.sh"
   awk '/ns_shift_unbound/{u=NR} /ns_session_claim/{if(!c)c=NR} END{exit !(u && c && u<c)}' "$HOOKS/hardhat.sh"
-  awk '/ns_shift_unbound/{u=NR} /ns_session_claim/{if(!c)c=NR} END{exit !(u && c && u<c)}' "$HOOKS/codex/hardhat.sh"
-  awk '/ns_shift_unbound/{u=NR} /ns_session_claim/{if(!c)c=NR} END{exit !(u && c && u<c)}' "$HOOKS/cursor/hardhat.sh"
   awk '/ns_hardhat_binding_probe/{p=NR} /ns_shift_authorize/{a=NR} END{exit !(p && a && p<a)}' "$HOOKS/hardhat.sh"
-  awk '/ns_hardhat_binding_probe/{p=NR} /ns_shift_authorize/{a=NR} END{exit !(p && a && p<a)}' "$HOOKS/codex/hardhat.sh"
   # The owner's Stop, reset, and purge helpers are reachable from a fenced conversation only
-  # if that allowance is consulted before the ownership protocol runs. Every host, every time.
-  for h in "$HOOKS/hardhat.sh" "$HOOKS/codex/hardhat.sh" "$HOOKS/cursor/hardhat.sh"; do
-    awk '/ns_hardhat_trusted_shift_control/{t=NR} /ns_shift_unbound/{u=NR} END{exit !(t && u && t<u)}' "$h" \
-      || { echo "the helper allowance runs after the ownership protocol: $h"; return 1; }
-  done
+  # if that allowance is consulted before the ownership protocol runs.
+  awk '/ns_hardhat_trusted_shift_control/{t=NR} /ns_shift_unbound/{u=NR} END{exit !(t && u && t<u)}' "$HOOKS/hardhat.sh" \
+    || { echo "the helper allowance runs after the ownership protocol"; return 1; }
 }
 
 @test "both watchmen spawn through one child runner" {
@@ -77,8 +61,8 @@ parity_row() {
   fi
   claude="$output"
 
-  run bash -c 'jq -nc --arg c "$2" '\''{tool_name:"Bash",tool_input:{command:$c}}'\'' | env CODEX_PROJECT_DIR="$1" NIGHTSHIFT_FORBIDDEN_COMMANDS="git push" NIGHTSHIFT_PROTECTED_DIRS="secrets" NIGHTSHIFT_EXPECTED_EMAIL="dev@example.com" bash "$3/hardhat.sh"' \
-    _ "$p" "$cmd" "$CODEX_HOOKS"
+  run bash -c 'jq -nc --arg c "$2" '\''{tool_name:"Bash",tool_input:{command:$c}}'\'' | env CODEX_PROJECT_DIR="$1" NIGHTSHIFT_FORBIDDEN_COMMANDS="git push" NIGHTSHIFT_PROTECTED_DIRS="secrets" NIGHTSHIFT_EXPECTED_EMAIL="dev@example.com" bash "$3/run.sh" codex hardhat' \
+    _ "$p" "$cmd" "$HOOKS"
   if [ "$expect" = deny ]; then
     is_deny "$output" || { echo "codex allow: $cmd -> $output"; return 1; }
     printf '%s' "$output" | grep -qF "$needle" || { echo "codex reason: $output"; return 1; }
@@ -102,7 +86,7 @@ parity_row() {
   is_deny "$output"
   printf '%s' "$output" | grep -q 'claude park'
   claude_reason="$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
-  run bash -c 'jq -nc '\''{tool_name:"request_user_input",tool_input:{}}'\'' | env CODEX_PROJECT_DIR="$1" NIGHTSHIFT_TOOL_RULES="$3" bash "$2/hardhat.sh"' _ "$p" "$CODEX_HOOKS" "$rules"
+  run bash -c 'jq -nc '\''{tool_name:"request_user_input",tool_input:{}}'\'' | env CODEX_PROJECT_DIR="$1" NIGHTSHIFT_TOOL_RULES="$3" bash "$2/run.sh" codex hardhat' _ "$p" "$HOOKS" "$rules"
   is_deny "$output"
   printf '%s' "$output" | grep -q 'codex park'
   codex_reason="$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
@@ -115,12 +99,12 @@ parity_row() {
     p="$(new_project "unreadable-$host")"
     punch_open "$p"
     case "$host" in
-      claude) dir=CLAUDE_PROJECT_DIR hook="$HOOKS/hardhat.sh" ;;
-      codex) dir=CODEX_PROJECT_DIR hook="$HOOKS/codex/hardhat.sh" ;;
-      cursor) dir=CURSOR_PROJECT_DIR hook="$HOOKS/cursor/hardhat.sh" ;;
+      claude) dir=CLAUDE_PROJECT_DIR ;;
+      codex) dir=CODEX_PROJECT_DIR ;;
+      cursor) dir=CURSOR_PROJECT_DIR ;;
     esac
     for raw in '' '{"tool_name":"Bash","tool_input":{"command":"ls"' 'not json at all' '[1,2]'; do
-      run hook_payload "$raw" env "$dir=$p" bash "$hook"
+      run hook_payload "$raw" env "$dir=$p" bash "$HOOKS/run.sh" "$host" hardhat
       # Cursor answers in its own shape: permission and agent_message.
       if [ "$host" = cursor ]; then
         [ "$(printf '%s' "$output" | jq -r .permission)" = deny ] || { echo "$host allowed: $raw -> $output"; return 1; }
@@ -135,7 +119,7 @@ parity_row() {
     log="$(bash -c '. "$1"; ns_layout_path "$2" shift-log' _ "$HOOKS/../lib/lib.sh" "$p/.nightshift")"
     [ "$(grep -c 'hardhat: the host sent a hook payload that is not a JSON object, and the call was refused' "$log")" -eq 1 ] \
       || { echo "$host log:"; cat "$log"; return 1; }
-    run hook_payload '{"tool_name":"Bash","tool_input":{"command":"ls"}}' env "$dir=$p" bash "$hook"
+    run hook_payload '{"tool_name":"Bash","tool_input":{"command":"ls"}}' env "$dir=$p" bash "$HOOKS/run.sh" "$host" hardhat
     is_allow || { echo "$host refused a readable payload: $output"; return 1; }
   done
 }

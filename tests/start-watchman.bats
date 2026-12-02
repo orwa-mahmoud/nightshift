@@ -114,7 +114,7 @@ launch_from() {
   printf '%s\n' "$output" | grep -qF -- '--project is required'
   run launch --project "$P" --host other
   [ "$status" -eq 1 ]
-  printf '%s\n' "$output" | grep -qF -- '--host must be claude, codex or cursor'
+  printf '%s\n' "$output" | grep -qF -- '--host must name a host in hosts/'
   [ ! -e "$P/.nightshift/watchman.log" ]
 }
 

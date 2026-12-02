@@ -19,7 +19,7 @@ cursor_tool() {
   bind_session "$p" conv-1 cursor
   hook_payload "$(jq -nc --arg c "$c" --arg w "$p" \
     '{tool_name:"Bash",conversation_id:"conv-1",cwd:$w,tool_input:{command:$c}}')" \
-    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR/hardhat.sh"
+    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR/../run.sh" cursor hardhat
 }
 
 # cursor_stop <project> — a stop payload as Cursor sends it, from the shift's own conversation.
@@ -29,7 +29,7 @@ cursor_stop() {
   bind_session "$p" conv-1 cursor
   hook_payload "$(jq -nc --arg w "$p" \
     '{conversation_id:"conv-1",cwd:$w,status:"completed",loop_count:1}')" \
-    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR/clock-out-gate.sh"
+    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR/../run.sh" cursor clock-out-gate
 }
 
 # Cursor denies with {"permission":"deny","agent_message":…} — its own shape, not Claude's.
@@ -111,7 +111,7 @@ cursor_blocked() {
   payload="$(jq -nc --arg w "$p" \
     '{tool_name:"Bash",conversation_id:"conv-1",cwd:$w,tool_input:{command:"sudo id"}}')"
   run env -i PATH="$bin" HOME="$HOME" CURSOR_PROJECT_DIR="$p" \
-    bash -c 'printf "%s" "$1" | bash "$2"' _ "$payload" "$CURSOR/hardhat.sh"
+    bash -c 'printf "%s" "$1" | bash "$2" cursor hardhat' _ "$payload" "$CURSOR/../run.sh"
   [ "$status" -eq 0 ]
   printf '%s' "$output" | grep -qF '"permission":"deny"' \
     || { echo "no denial without jq: $output"; return 1; }
@@ -120,8 +120,8 @@ cursor_blocked() {
 
 # cursor_pulse <project> <conversation-id>
 cursor_pulse() {
-  env CURSOR_PROJECT_DIR="$1" bash -c 'printf "%s" "$1" | bash "$2"' _ \
-    "$(jq -nc --arg id "$2" --arg w "$1" '{conversation_id:$id,cwd:$w}')" "$CURSOR/pulse.sh"
+  env CURSOR_PROJECT_DIR="$1" bash -c 'printf "%s" "$1" | bash "$2" cursor pulse' _ \
+    "$(jq -nc --arg id "$2" --arg w "$1" '{conversation_id:$id,cwd:$w}')" "$CURSOR/../run.sh"
 }
 
 @test "the Cursor pulse records the session that owns the shift, and only that one" {
@@ -154,7 +154,7 @@ cursor_pulse() {
   t="$BATS_TEST_TMPDIR/home/.cursor/projects/w/agent-transcripts/conv-1.jsonl"
   cp "$BATS_TEST_DIRNAME/fixtures/usage/claude-multiline.jsonl" "$t"
   run hook_payload "$(jq -nc --arg t "$t" '{session_id:"conv-1",transcript_path:$t,tool_name:"Bash"}')" \
-    env CLAUDE_PROJECT_DIR="$p" bash "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/pulse.sh"
+    env CLAUDE_PROJECT_DIR="$p" bash "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh" claude pulse
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [ ! -e "$usage/marks.tsv" ] || { echo "the Claude copy wrote a mark"; return 1; }
@@ -162,7 +162,7 @@ cursor_pulse() {
 
   # The Cursor copy takes the turn's reading from its own stop payload, once.
   run hook_payload "$(jq -nc --arg w "$p" '{conversation_id:"conv-1",generation_id:"g1",cwd:$w,input_tokens:700,output_tokens:30}')" \
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/pulse.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/../run.sh" cursor pulse
   [ "$status" -eq 0 ]
   [ "$(grep -c '	arm	' "$usage/marks.tsv")" = 1 ]
   [ "$(cut -f2 "$usage/segments.tsv" | sort -u)" = cursor ]
@@ -184,9 +184,9 @@ cursor_pulse() {
   p="$(new_guarded_project cursor-session-end)"
   punch_open "$p"
   run env CURSOR_PROJECT_DIR="$p" bash -c \
-    'printf "%s" "$1" | bash "$2"' _ \
+    'printf "%s" "$1" | bash "$2" cursor session-end' _ \
     "$(jq -nc --arg w "$p" '{conversation_id:"conv-1",cwd:$w,reason:"window_close"}')" \
-    "$CURSOR/session-end.sh"
+    "$CURSOR/../run.sh"
   [ "$status" -eq 0 ]
   # A closed window is not a clock-out: the shift is still armed and still owes its boxes.
   [ -f "$p/.nightshift/.shift-armed" ]
@@ -216,18 +216,18 @@ cursor_pulse() {
   mv "$p/r.json" "$p/.nightshift/rules.json"
   hook_payload "$(jq -nc --arg w "$p" \
     '{hook_event_name:"postToolUse",conversation_id:"conv-1",cwd:$w}')" \
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/pulse.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/../run.sh" cursor pulse
   grep -qxF 'force=1' "$p/.nightshift/.cursor-launch"
   grep -qxF 'trust=1' "$p/.nightshift/.cursor-launch"
   hook_payload "$(jq -nc --arg w "$p" \
     '{hook_event_name:"postToolUse",conversation_id:"conv-1",cwd:$w,model_id:"composer-2",model:"other"}')" \
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/pulse.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/../run.sh" cursor pulse
   if grep -q 'composer-2' "$p/.nightshift/.cursor-launch"; then return 1; fi
   jq '.recovery.cursorFlags = []' "$p/.nightshift/rules.json" >"$p/r.json"
   mv "$p/r.json" "$p/.nightshift/rules.json"
   hook_payload "$(jq -nc --arg w "$p" \
     '{hook_event_name:"postToolUse",conversation_id:"conv-1",cwd:$w,model_id:"other-model"}')" \
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/pulse.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR/../run.sh" cursor pulse
   if grep -q 'other-model' "$p/.nightshift/.cursor-launch"; then return 1; fi
   grep -qxF 'force=1' "$p/.nightshift/.cursor-launch"
   if grep -q 'sandbox' "$p/.nightshift/.cursor-launch"; then return 1; fi

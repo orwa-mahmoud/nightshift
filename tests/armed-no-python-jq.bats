@@ -72,12 +72,12 @@ chmod git touch mkdir sleep kill ps stat cmp xargs ls readlink"
   bare_hardhat() {
     jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' |
       env -i PATH="$bin" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CLAUDE_PROJECT_DIR="$p" \
-        bash "$HOOKS/hardhat.sh"
+        bash "$HOOKS/run.sh" claude hardhat
   }
   bare_gate() {
     printf '%s' '{"hook_event_name":"Stop","session_id":"no-parser-session","transcript_path":""}' |
       env -i PATH="$bin" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CLAUDE_PROJECT_DIR="$p" \
-        bash "$HOOKS/clock-out-gate.sh"
+        bash "$HOOKS/run.sh" claude clock-out-gate
   }
 
   run bare_hardhat 'docker run alpine'

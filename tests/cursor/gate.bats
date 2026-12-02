@@ -23,7 +23,7 @@ cursor_gate() {
   fi
   bind_session "$p" "$(jq -r '.conversation_id // .session_id' "$fixture")" cursor
   hook_payload "$(jq -nc --argjson base "$(cat "$fixture")" --arg p "$p" '$base + {cwd:$p}')" \
-    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/clock-out-gate.sh"
+    env "$@" CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor clock-out-gate
 }
 
 @test "cursor gate blocks completed stop while a box is open" {
@@ -62,7 +62,7 @@ cursor_gate() {
   punch_open "$p"
   jq -nc --arg p "$p" \
     '{tool_name:"Shell",conversation_id:"fixture-cursor-conversation",transcript_path:"",cwd:$p,tool_input:{command:": nightshift-binding-probe"}}' |
-    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/hardhat.sh"
+    env CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat
   run cursor_gate "$p" "$FIXTURES/stop-completed.json"
   is_cursor_block
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "fixture-cursor-conversation" ]

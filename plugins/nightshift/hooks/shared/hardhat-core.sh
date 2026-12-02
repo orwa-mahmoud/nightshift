@@ -53,8 +53,7 @@ ns_hardhat_state_name() {
 }
 
 ns_hardhat_is_command_tool() {
-  case "$1" in Bash | PowerShell | Shell) return 0 ;; esac
-  return 1
+  ns_list_has "$1" "${NS_HOST_SHELL_TOOLS:-}"
 }
 
 # The answer an armed shift gives a call whose hook payload is not a JSON object: no guard can see
@@ -82,11 +81,8 @@ ns_hardhat_refuse_unreadable() {
 }
 
 ns_hardhat_binding_probe() { # $1 = canonical tool name, $2 = command
-  case "$1" in
-    Bash | Shell) [ "$2" = ": nightshift-binding-probe" ] ;;
-    PowerShell) [ "$2" = "\$null = 'nightshift-binding-probe'" ] ;;
-    *) return 1 ;;
-  esac
+  ns_hardhat_is_command_tool "$1" || return 1
+  [ "$2" = ": nightshift-binding-probe" ] || [ "$2" = "\$null = 'nightshift-binding-probe'" ]
 }
 
 ns_hardhat_rules_targeted() {
@@ -161,11 +157,11 @@ ns_hardhat_lease_targeted() {
 
 ns_hardhat_payload_targets() { # $1 = tool, $2 = raw payload, $3 = command/patch, $4 = predicate
   local targets="" predicate="$4" decoder="" encoded record_type
+  if ns_hardhat_is_command_tool "$1"; then
+    "$predicate" "$3"
+    return
+  fi
   case "$1" in
-    Bash | PowerShell | Shell)
-      "$predicate" "$3"
-      return
-      ;;
     apply_patch)
       targets="$(printf '%s\n' "$3" \
         | grep -E '^\*\*\* (Add|Update|Delete) File:|^\*\*\* Move to:' 2>/dev/null || true)"
@@ -175,7 +171,8 @@ ns_hardhat_payload_targets() { # $1 = tool, $2 = raw payload, $3 = command/patch
         targets="${NS_HARDHAT_TARGETS:-}"
         decoder="${NS_HARDHAT_TARGETS_DECODER:-}"
       elif command -v jq >/dev/null 2>&1; then
-        targets="$(printf '%s' "$2" | jq -r -f "$_ns_hardhat_core_lib/hardhat-core-payload-targets.jq" 2>/dev/null)" || return 2
+        targets="$(printf '%s' "$2" | jq -r --arg input_path "${NS_HOST_IN_TOOL_INPUT:-.tool_input}" \
+          -f "$_ns_hardhat_core_lib/hardhat-core-payload-targets.jq" 2>/dev/null)" || return 2
         decoder=jq
       else
         # No general Bash JSON parser. Missing jq fails closed.
@@ -726,14 +723,11 @@ EOF
 }
 
 ns_hardhat_is_inert_parking_lot_write() {
-  case "$1" in
-    Bash | PowerShell | Shell)
-      ns_hardhat_command_is_inert_parking_append "$3"
-      ;;
-    *)
-      ns_hardhat_file_tool_is_inert_parking "$1" "$2" "$3"
-      ;;
-  esac
+  if ns_hardhat_is_command_tool "$1"; then
+    ns_hardhat_command_is_inert_parking_append "$3"
+  else
+    ns_hardhat_file_tool_is_inert_parking "$1" "$2" "$3"
+  fi
 }
 
 ns_hardhat_control_rewrite_hit() {
@@ -798,8 +792,9 @@ EOF
 }
 
 ns_hardhat_payload_targets_control() {
+  ! ns_list_has "$1" "${NS_HOST_QUESTION_TOOLS:-}" || return 1
   case "$1" in
-    Read | Grep | Glob | LS | WebFetch | WebSearch | Task | TodoWrite | AskQuestion | AskUserQuestion | request_user_input | NotebookRead)
+    Read | Grep | Glob | LS | WebFetch | WebSearch | Task | TodoWrite | NotebookRead)
       return 1
       ;;
     *read* | *Read*)
@@ -812,23 +807,20 @@ ns_hardhat_payload_targets_control() {
 # True when a collected file-tool path, or a sole literal append, reaches the rules file.
 ns_hardhat_payload_write_reaches_rules() {
   local t
-  case "$1" in
-    Bash | PowerShell | Shell)
-      t="$(ns_hardhat_literal_append_target "$3")" || return 1
-      ns_hardhat_write_target_reaches_rules "$t"
-      ;;
-    *)
-      NS_HARDHAT_COLLECTED=""
-      ns_hardhat_payload_targets "$1" "$2" "$3" ns_hardhat_collect_one
-      while IFS= read -r t; do
-        [ -n "$t" ] || continue
-        ns_hardhat_write_target_reaches_rules "$t" && return 0
-      done <<EOF
+  if ns_hardhat_is_command_tool "$1"; then
+    t="$(ns_hardhat_literal_append_target "$3")" || return 1
+    ns_hardhat_write_target_reaches_rules "$t"
+    return
+  fi
+  NS_HARDHAT_COLLECTED=""
+  ns_hardhat_payload_targets "$1" "$2" "$3" ns_hardhat_collect_one
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    ns_hardhat_write_target_reaches_rules "$t" && return 0
+  done <<EOF
 $NS_HARDHAT_COLLECTED
 EOF
-      return 1
-      ;;
-  esac
+  return 1
 }
 
 ns_hardhat_payload_targets_rules() {
@@ -847,8 +839,9 @@ ns_hardhat_payload_targets_lease() {
   [ "$rc" -eq 2 ] || return 1
   # If toolDeny cannot be read exactly, unknown local tools fail closed rather than letting a
   # helper conversation address the lease through an opaque payload.
+  ! ns_list_has "$1" "${NS_HOST_QUESTION_TOOLS:-}" || return 1
   case "$1" in
-    AskQuestion | AskUserQuestion | request_user_input | WebFetch | WebSearch | Task | TodoWrite) return 1 ;;
+    WebFetch | WebSearch | Task | TodoWrite) return 1 ;;
     *) return 0 ;;
   esac
 }
@@ -1591,8 +1584,7 @@ ns_hardhat_readonly_tool() {
 
 # ns_hardhat_file_write_tool <tool> — a tool whose payload names the files it writes.
 ns_hardhat_file_write_tool() {
-  case "$1" in Edit | Write | MultiEdit | NotebookEdit | apply_patch) return 0 ;; esac
-  return 1
+  ns_list_has "$1" "${NS_HOST_WRITE_TOOLS:-}"
 }
 
 # ns_hardhat_restricted_places <mode> — the canonical paths a restricted mode may write, one per
@@ -1744,11 +1736,8 @@ ns_hardhat_git_subcommand() {
 # ns_hardhat_plan_probe <tool> <command> — the call that binds an unbound plan room to this
 # conversation, as the binding probe binds a shift.
 ns_hardhat_plan_probe() {
-  case "$1" in
-    Bash | Shell) [ "$2" = ": nightshift-plan-probe" ] ;;
-    PowerShell) [ "$2" = "\$null = 'nightshift-plan-probe'" ] ;;
-    *) return 1 ;;
-  esac
+  ns_hardhat_is_command_tool "$1" || return 1
+  [ "$2" = ": nightshift-plan-probe" ] || [ "$2" = "\$null = 'nightshift-plan-probe'" ]
 }
 
 # ns_hardhat_plan_room_targeted <target> — a path or command that reaches the plan room marker: its
@@ -1784,8 +1773,9 @@ ns_hardhat_payload_targets_plan_room() {
   rc=$?
   [ "$rc" -eq 0 ] && return 0
   [ "$rc" -eq 2 ] || return 1
+  ! ns_list_has "$1" "${NS_HOST_QUESTION_TOOLS:-}" || return 1
   case "$1" in
-    AskQuestion | AskUserQuestion | request_user_input | WebFetch | WebSearch | Task | TodoWrite) return 1 ;;
+    WebFetch | WebSearch | Task | TodoWrite) return 1 ;;
     *) return 0 ;;
   esac
 }

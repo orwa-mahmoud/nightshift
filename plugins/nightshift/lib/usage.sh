@@ -384,16 +384,19 @@ ns_usage_bound_source() {
   local ns="$1" host="$2" id file
   file="$(_ns_usage_state "$ns")"
   [ -f "$file" ] && [ ! -L "$file" ] || return 0
-  if [ "$host" = cursor ]; then
+  # A host that carries its figures on the payload keys them by conversation; the others by the
+  # transcript the record names.
+  if [ "$(ns_host_field "$host" USAGE_SOURCE)" = payload ]; then
     id="$(ns_session_line "$ns" 1)"
-    if ns_cursor_worker_ran "$ns"; then id="$(ns_cursor_worker_id "$ns")"; fi
+    if [ "$(ns_host_field "$host" CLI_WORKER)" = 1 ] && ns_cursor_worker_ran "$ns"; then id="$(ns_cursor_worker_id "$ns")"; fi
     [ -n "$id" ] || return 0
-    id="cursor:$id"
+    id="$host:$id"
   else
     id="$(ns_session_line "$ns" 2)"
     [ -n "$id" ] || return 0
   fi
-  NS_USAGE_BOUND_ID="$id" awk -F '\t' -v host="$host" -f "$_ns_usage_dir/usage-bound-source.awk" "$file"
+  NS_USAGE_BOUND_ID="$id" awk -F '\t' -v host="$host" -v source_kind="$(ns_host_field "$host" USAGE_SOURCE)" \
+    -f "$_ns_usage_dir/usage-bound-source.awk" "$file"
 }
 
 # ns_usage_mark <nightshift-dir> <label> [kind] [epoch] — the running total and the clock at
@@ -902,12 +905,9 @@ _ns_usage_resumed_at() {
 # ns_usage_overlap <host> — the one sentence that says what is already counted inside what, so a
 # reader never adds the same tokens twice.
 ns_usage_overlap() {
-  case "$1" in
-    claude) printf 'Cache reads and cache writes are separate from the input figure; reasoning is inside output.' ;;
-    codex) printf 'Cache reads and cache writes are separate from the input figure; reasoning is inside output.' ;;
-    cursor) printf 'The input figure overlaps the cache figures; Cursor reports no reasoning or subagent tokens.' ;;
-    *) printf 'Overlap between the dimensions is unknown for this host.' ;;
-  esac
+  local sentence
+  sentence="$(ns_host_field "$1" USAGE_OVERLAP 2>/dev/null)" || sentence=""
+  printf '%s' "${sentence:-Overlap between the dimensions is unknown for this host.}"
 }
 
 # ns_usage_dim_label <dimension> — the Tokens table name (spaces, not underscores).

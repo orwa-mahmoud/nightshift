@@ -148,18 +148,6 @@ function Get-NSUsageScale {
     return ('{0}.{1}{2}' -f [long][math]::Floor([decimal]$tenths / 10), ($tenths % 10), $suffixes[$i])
 }
 
-# Get-NSPolicyHostName - which host this session is, from what the host itself sets.
-function Get-NSPolicyHostName {
-    if (-not [string]::IsNullOrEmpty($env:CURSOR_PLUGIN_ROOT)) { return 'cursor' }
-    if (-not [string]::IsNullOrEmpty($env:CODEX_PROJECT_DIR) -or
-        -not [string]::IsNullOrEmpty($env:CODEX_SANDBOX) -or
-        -not [string]::IsNullOrEmpty($env:CODEX_SANDBOX_MODE) -or
-        -not [string]::IsNullOrEmpty($env:CODEX_THREAD_ID) -or
-        -not [string]::IsNullOrEmpty($env:CODEX_SESSION_ID)) { return 'codex' }
-    if (-not [string]::IsNullOrEmpty($env:CLAUDE_PLUGIN_ROOT) -or
-        -not [string]::IsNullOrEmpty($env:CLAUDE_PROJECT_DIR)) { return 'claude' }
-    return 'unknown'
-}
 
 # Test-NSLaunchScopeSupported <host> <scope> - true when the host can actually be asked to start
 # a session at that scope. Nothing outside this vocabulary reaches a native flag.
@@ -168,27 +156,25 @@ function Test-NSLaunchScopeSupported {
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$HostName,
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Scope
     )
-    if ($HostName -ceq 'codex') {
-        return @('read-only', 'workspace-write') -ccontains $Scope
-    }
-    return $false
+    if ($Scope.Length -eq 0 -or $HostName -cnotin (Get-NSHostNames)) { return $false }
+    return (Get-NSHostList (Get-NSHostDescriptor $script:NSPluginRoot $HostName) 'LAUNCH_SCOPES') -ccontains $Scope
 }
 
 # Get-NSLaunchObserved <host> - the scope this session runs under in the host's own words, and
-# whether the host actually said so, joined by a tab. This reader observes Codex's sandbox
-# environment and explicit ancestor bypass flags, not effective host permission rules.
+# whether the host actually said so, joined by a tab: the variables the host's descriptor names in
+# SCOPE_ENV, else the ancestor process arguments where one SCOPE_FROM_ARGS variable is set. Not the
+# host's effective permission rules. Mirrors ns_launch_observed.
 function Get-NSLaunchObserved {
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$HostName)
-    if ($HostName -ceq 'codex') {
-        if (-not [string]::IsNullOrEmpty($env:CODEX_SANDBOX_MODE)) {
-            return ($env:CODEX_SANDBOX_MODE + "`tobserved")
-        }
-        if (-not [string]::IsNullOrEmpty($env:CODEX_SANDBOX)) {
-            return ($env:CODEX_SANDBOX + "`tobserved")
-        }
+    if ($HostName -cnotin (Get-NSHostNames)) { return "unknown`tunavailable" }
+    $descriptor = Get-NSHostDescriptor $script:NSPluginRoot $HostName
+    foreach ($name in (Get-NSHostList $descriptor 'SCOPE_ENV')) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if (-not [string]::IsNullOrEmpty($value)) { return ($value + "`tobserved") }
     }
-    if (($HostName -ceq 'claude' -or $HostName -ceq 'cursor') -and
-        -not [string]::IsNullOrEmpty([string]$env:CLAUDE_PROJECT_DIR + [string]$env:CLAUDE_PLUGIN_ROOT + [string]$env:CURSOR_PLUGIN_ROOT)) {
+    $fromArgs = @(Get-NSHostList $descriptor 'SCOPE_FROM_ARGS' |
+            Where-Object { -not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($_)) })
+    if ($fromArgs.Count -gt 0) {
         $pid = $PID
         for ($hops = 0; $hops -lt 16 -and $null -ne $pid -and $pid -gt 1; $hops++) {
             try {

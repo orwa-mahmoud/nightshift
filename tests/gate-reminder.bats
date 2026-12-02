@@ -11,7 +11,7 @@ load helpers
 
 LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
 CORE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/gate-core.sh"
-GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
+GATE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/run.sh"
 
 # reminder <project> <mode> — a workspace whose owner chose that mode.
 reminder() {
@@ -23,7 +23,7 @@ reminder() {
 block() {
   bind_session "$1"
   hook_payload "$(jq -nc '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:""}')" \
-    env CLAUDE_PROJECT_DIR="$1" bash "$GATE"
+    env CLAUDE_PROJECT_DIR="$1" bash "$GATE" claude clock-out-gate
 }
 
 reason() { printf '%s' "$1" | jq -r '.reason // empty'; }
@@ -203,13 +203,11 @@ two_open() {
 }
 
 @test "every host makes the same decision on the same facts" {
-  # The decision lives in the shared core, so the three POSIX gates cannot disagree about it —
-  # and each one hands the result to its own host's block shape.
-  for host in clock-out-gate.sh codex/clock-out-gate.sh cursor/clock-out-gate.sh; do
-    f="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/$host"
-    grep -qF 'ns_gate_reminder_text' "$f" || { echo "$host does not use the shared decision"; return 1; }
-    grep -qF 'ns_gate_reminder_fingerprint' "$f" || { echo "$host builds no fingerprint"; return 1; }
-  done
+  # Every POSIX host runs the one gate program, which takes the decision from the shared core and
+  # hands the result to the host's own block shape.
+  f="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
+  grep -qF 'ns_gate_reminder_text' "$f" || { echo "the gate does not use the shared decision"; return 1; }
+  grep -qF 'ns_gate_reminder_fingerprint' "$f" || { echo "the gate builds no fingerprint"; return 1; }
   win="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/clock-out-gate.ps1"
   grep -qF 'Get-NSGateReminderText' "$win" || { echo "the Windows gate does not use it"; return 1; }
 }

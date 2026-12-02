@@ -10,7 +10,7 @@ CODEX_WM="$RUNTIME/codex/watchman.sh"
 DOCTOR="$RUNTIME/doctor.sh"
 SCHED="$RUNTIME/schedule.sh"
 LINK="$RUNTIME/link-workspace.sh"
-SESSION_END="$HOOKS/session-end.sh"
+SESSION_END="$HOOKS/run.sh"
 
 # The exact POSIX toolset the zero-gate fast-shift test below runs on: jq present, no python3, so
 # a clean run through apply-profile, shift-policy, and the clock-out gate proves the basic path
@@ -23,12 +23,12 @@ codex_gate() {
   bind_session "$p" fixture-session codex
   hook_payload "$(jq -nc --arg p "$p" \
     '{hook_event_name:"Stop",session_id:"fixture-session",transcript_path:"",cwd:$p}')" \
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/clock-out-gate.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex clock-out-gate
 }
 codex_ask() {
   local p="$1"
   hook_payload "$(jq -nc '{tool_name:"request_user_input",tool_input:{}}')" \
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 scaffold() { # <workspace> — the files setup copies, via the shipped templates
@@ -114,7 +114,7 @@ scaffold() { # <workspace> — the files setup copies, via the shipped templates
   scaffold "$p"
   printf '## Items\n- [ ] **1. real work.**\n' >"$p/.nightshift/punch-list.md"
   : >"$p/.nightshift/.shift-armed"
-  printf '{"reason":"prompt_input_exit","session_id":"fixture-session"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END"
+  printf '{"reason":"prompt_input_exit","session_id":"fixture-session"}' | CLAUDE_PROJECT_DIR="$p" bash "$SESSION_END" claude session-end
   [ -f "$p/.nightshift/.session-end" ]
 
   BIN="$BATS_TEST_TMPDIR/bin"
@@ -236,8 +236,8 @@ STUB
 
   bind_session "$p" e2e-fast-session
   payload='{"hook_event_name":"Stop","session_id":"e2e-fast-session","transcript_path":""}'
-  run bash -c 'printf "%s" "$1" | env -i PATH="$2" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CLAUDE_PROJECT_DIR="$3" bash "$4"' \
-    _ "$payload" "$bin" "$p" "$HOOKS/clock-out-gate.sh"
+  run bash -c 'printf "%s" "$1" | env -i PATH="$2" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CLAUDE_PROJECT_DIR="$3" bash "$4" claude clock-out-gate' \
+    _ "$payload" "$bin" "$p" "$HOOKS/run.sh"
   is_release
   [ ! -f "$p/.nightshift/.shift-armed" ]
   [ -f "$p/.nightshift/.ended" ]

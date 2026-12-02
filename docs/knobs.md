@@ -40,7 +40,7 @@ decide the value in force, in this order:
    verification level, the tooling policy, the completion mode, and any elevation the owner
    granted for that shift alone. It is a record, not a second settings file.
 4. **Your host's permission boundary**, which is a ceiling rather than a step. Claude Code, Codex,
-   and Cursor each decide what the agent may do at all; no Nightshift key lifts that, and an
+   Cursor, and Antigravity each decide what the agent may do at all; no Nightshift key lifts that, and an
    organization policy above it stays above it.
 
 `.nightshift/shift-defaults.json` sits outside this order on purpose. It remembers the choices a
@@ -142,21 +142,23 @@ denies that tool and becomes the model-facing reason; an empty value explicitly 
 unlisted optional tool is allowed. “Allows” here lifts this map entry; command, commit, protected
 directory, and rules-file guards still apply independently.
 
-The generated file always carries three native question names:
+The generated file always carries four native question names:
 
 ```json
 {
   "toolDeny": {
     "AskUserQuestion": "Park the question with a sensible default and continue.",
     "request_user_input": "Park the question with a sensible default and continue.",
-    "AskQuestion": "Park the question with a sensible default and continue."
+    "AskQuestion": "Park the question with a sensible default and continue.",
+    "ask_question": "Park the question with a sensible default and continue."
   }
 }
 ```
 
 `AskUserQuestion` controls Claude Code; `request_user_input` controls Codex; `AskQuestion`
-controls Cursor. They are separate on purpose, so each may have different wording. Keep all three
-keys present: delete one and that host's question tool reports an invalid configuration instead of
+controls Cursor; `ask_question` controls Antigravity. They are separate on purpose, so each may have
+different wording. Cursor runs no hook for its Questions card, so its entry is the owner's answer
+with nothing to enforce it. Keep all four keys present: delete one and that host's question tool reports an invalid configuration instead of
 applying an invisible default. Set its value to `""` to allow the question tool.
 
 Cursor's shell tool reports as `Shell` (not `Bash`). Add a `toolDeny.Shell` entry when you want the
@@ -164,8 +166,8 @@ same command-map denial on Cursor; the shared command-pattern guards (`forbidden
 friends) already treat `Shell` like `Bash`.
 
 The installed host loads its own hook manifest, so the runtime knows which native name arrived.
-Setup does not generate or persist a host-specific rules file; keeping all three entries makes one
-workspace portable between Claude Code, Codex, and Cursor.
+Setup does not generate or persist a host-specific rules file; keeping all four entries makes one
+workspace portable between Claude Code, Codex, Cursor, and Antigravity.
 
 When a rules file lacks one of these keys, Setup offers to add it and adds nothing without your
 yes.
@@ -207,7 +209,7 @@ and the next shift tool call reads the change.
 
 | Env var | Effect |
 |---|---|
-| `NIGHTSHIFT_TOOL_RULES` | Session override for the exact-name JSON map above (rules file: `toolDeny`). Include all three question keys when replacing the map |
+| `NIGHTSHIFT_TOOL_RULES` | Session override for the exact-name JSON map above (rules file: `toolDeny`). Include all four question keys when replacing the map |
 | `NIGHTSHIFT_REVIVAL_PROMPT` | your wording for the order a **resumed** conversation gets — default is one line ("you were cut off, continue"), because the thread carries its own context (rules file: `revivalPrompt`) |
 | `NIGHTSHIFT_FRESH_PROMPT` | your wording for the **fresh-session** fallback's order — the only rung that starts with no context, so its default points at the punch list (rules file: `freshRevivalPrompt`) |
 | `NIGHTSHIFT_GATE_MESSAGE` | your wording for the clock-out gate's DO-NOT-STOP reinjection (rules file: `clockOutMessage`) |

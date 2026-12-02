@@ -10,7 +10,7 @@ codex_hardhat_bash() {
   local p="$1" c="$2"
   shift 2
   hook_payload "$(jq -nc --arg c "$c" '{tool_name:"Bash",tool_input:{command:$c}}')" \
-    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 # codex_hardhat_ask <project> [tool-name] [ENV=VAL ...]
@@ -23,7 +23,7 @@ codex_hardhat_ask() {
     shift
   fi
   hook_payload "$(jq -nc --arg tool "$tool" '{tool_name:$tool,tool_input:{}}')" \
-    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 @test "the no-push recipe denies push during an active shift" {
@@ -175,12 +175,12 @@ codex_hardhat_ask() {
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc '{tool_name:"mcp__web__search",tool_input:{}}' |
-    env NIGHTSHIFT_TOOL_RULES='{"mcp__web__search":"no browsing tonight"}' CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_TOOL_RULES='{"mcp__web__search":"no browsing tonight"}' CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "no browsing tonight"
   out="$(jq -nc '{tool_name:"mcp__web__fetch",tool_input:{query:"how to git push"}}' |
     env NIGHTSHIFT_TOOL_RULES='{"mcp__web__search":"no browsing tonight"}' \
-      NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+      NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   [ -z "$out" ]
 }
 
@@ -189,7 +189,7 @@ codex_hardhat_ask() {
   punch_open "$p"
   out="$(jq -nc '{tool_name:"mcp__router__invoke",tool_input:{tool_name:"request_user_input"}}' |
     env NIGHTSHIFT_TOOL_RULES='{"AskUserQuestion":"","request_user_input":"","mcp__router__invoke":"router blocked"}' \
-      CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+      CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   is_deny "$out"
   printf '%s' "$out" | grep -q "router blocked"
 }
@@ -250,7 +250,7 @@ codex_hardhat_ask() {
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc --arg p "$p" '{tool_name:"apply_patch",cwd:$p,tool_input:{command:"*** Begin Patch\n*** Update File: .nightshift/rules.json\n@@\n-old\n+new\n*** End Patch"}}' |
-    bash "$CODEX_HOOKS/hardhat.sh")"
+    bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   is_deny "$out"
 }
 
@@ -258,7 +258,7 @@ codex_hardhat_ask() {
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc --arg p "$p" '{tool_name:"mcp__filesystem__write_file",cwd:$p,tool_input:{path:($p + "/.nightshift/rules.json"),content:"{}"}}' |
-    bash "$CODEX_HOOKS/hardhat.sh")"
+    bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   is_deny "$out"
 }
 
@@ -266,7 +266,7 @@ codex_hardhat_ask() {
   p="$(new_guarded_project)"
   punch_open "$p"
   out="$(jq -nc --arg p "$p" '{tool_name:"apply_patch",cwd:$p,tool_input:{command:"*** Begin Patch\n*** Update File: docs/deploy.md\n+document .nightshift/rules.json and run git push only after review\n*** End Patch"}}' |
-    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' bash "$CODEX_HOOKS/hardhat.sh")"
+    env NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   [ -z "$out" ]
 }
 
@@ -274,14 +274,14 @@ codex_hardhat_ask() {
   p="$(new_guarded_project)"
   punch_open "$p"
   jq -nc '{tool_name:"Bash",session_id:"first-tab",transcript_path:"/tmp/a.jsonl",tool_input:{command:": nightshift-binding-probe"}}' |
-    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "first-tab" ]
   [ "$(sed -n 2p "$p/.nightshift/.shift-session")" = "/tmp/a.jsonl" ]
   [ "$(wc -l <"$p/.nightshift/.shift-session")" -eq 5 ] # id, transcript, pid, start time, host
   [ -z "$(sed -n 3p "$p/.nightshift/.shift-session")" ] # no invented process identity
   [ "$(sed -n 5p "$p/.nightshift/.shift-session")" = "codex" ]
   jq -nc '{tool_name:"Bash",session_id:"second-tab",transcript_path:"/tmp/b.jsonl",tool_input:{command:"echo hi"}}' |
-    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "first-tab" ]
 }
 
@@ -289,13 +289,13 @@ codex_hardhat_ask() {
   p="$(new_guarded_project)"
   punch_open "$p"
   jq -nc '{tool_name:"mcp__filesystem__read_file",session_id:"helper-tab",tool_input:{path:"README.md"}}' |
-    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
   [ ! -f "$p/.nightshift/.shift-session" ]
   jq -nc '{tool_name:"Bash",session_id:"shift-tab",tool_input:{command:"pwd"}}' |
-    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
   [ ! -f "$p/.nightshift/.shift-session" ]
   jq -nc '{tool_name:"Bash",session_id:"shift-tab",tool_input:{command:": nightshift-binding-probe"}}' |
-    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = "shift-tab" ]
 }
 
@@ -308,7 +308,7 @@ codex_hardhat_ask() {
     src="$(command -v "$b")" && ln -sf "$src" "$bindir/$b"
   done
   input="$(jq -nc '{tool_name:"Bash",tool_input:{command:"git push"}}')"
-  out="$(printf '%s' "$input" | env PATH="$bindir" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+  out="$(printf '%s' "$input" | env PATH="$bindir" NIGHTSHIFT_FORBIDDEN_COMMANDS='git push' CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   is_deny "$out"
 }
 
@@ -410,7 +410,7 @@ codex_sid_bash() {
   shift 3
   jq -nc --arg sid "$sid" --arg c "$c" \
     '{tool_name:"Bash",session_id:$sid,tool_input:{command:$c}}' |
-    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh"
+    env "$@" CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat
 }
 
 # codex_shift_helper_passes <project> <session-id>
@@ -461,15 +461,15 @@ touch .nightshift/STOP
 printf '{}' > .nightshift/rules.json
 CMDS
   out="$(jq -nc --arg sid "$sid" '{tool_name:"request_user_input",session_id:$sid,tool_input:{}}' |
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   [ -z "$out" ] || { echo "the question rule applied to a disarmed site: [$sid] -> $out"; return 1; }
   out="$(jq -nc --arg sid "$sid" --arg fp "$p/.nightshift/.shift-session" \
     '{tool_name:"apply_patch",session_id:$sid,tool_input:{patch:("*** Update File: " + $fp)}}' |
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   [ -z "$out" ] || { echo "the control rule applied to a disarmed site: [$sid] -> $out"; return 1; }
   out="$(jq -nc --arg sid "$sid" \
     '{tool_name:"mcp__filesystem__read_file",session_id:$sid,tool_input:{path:"README.md"}}' |
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/hardhat.sh")"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX_HOOKS/../run.sh" codex hardhat)"
   [ -z "$out" ] || { echo "the fence applied to a disarmed site: [$sid] -> $out"; return 1; }
   return 0
 }

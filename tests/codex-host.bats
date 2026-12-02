@@ -13,7 +13,7 @@ codex_hook() {
   [ -n "$extra" ] || extra='{}'
   hook_payload "$(jq -nc --arg sid "$sid" --arg w "$p" --argjson x "$extra" \
     '{session_id:$sid,cwd:$w} + $x')" \
-    env CODEX_PROJECT_DIR="$p" bash "$CODEX/$hook.sh"
+    env CODEX_PROJECT_DIR="$p" bash "$CODEX/../run.sh" codex "$hook"
 }
 
 @test "the Codex pulse records the session that owns the shift, and only that one" {
@@ -105,7 +105,7 @@ codex_hook() {
 codex_stop() {
   bind_session "$1" sess-1 codex
   hook_payload "$(jq -nc --arg w "$1" '{session_id:"sess-1",cwd:$w,hook_event_name:"Stop"}')" \
-    env CODEX_PROJECT_DIR="$1" bash "$CODEX/clock-out-gate.sh"
+    env CODEX_PROJECT_DIR="$1" bash "$CODEX/../run.sh" codex clock-out-gate
 }
 
 @test "the Codex gate holds an ended shift once so the model can file it" {

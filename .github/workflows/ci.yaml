@@ -352,4 +352,6 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
       - name: Validate plugin and marketplace manifests
         if: needs.changes.outputs.validate == 'true'
-        run: claude plugin validate . --strict
+        run: |
+          python3 tests/check-release-versions.py
+          claude plugin validate . --strict

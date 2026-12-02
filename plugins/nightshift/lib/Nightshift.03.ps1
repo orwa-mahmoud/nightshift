@@ -1701,7 +1701,7 @@ function Set-NSShiftPolicy {
         if ($frozen.Count -gt 0) { $document[$block] = $frozen }
     }
     if (-not $document.Contains('launchScope')) {
-        $observed = (Get-NSLaunchObserved (Get-NSPolicyHostName)) -split "`t", 2
+        $observed = (Get-NSLaunchObserved (Get-NSEnvHost $script:NSPluginRoot)) -split "`t", 2
         $document['launchScope'] = $observed[0]
         $document['launchProvenance'] = $observed[1]
     }

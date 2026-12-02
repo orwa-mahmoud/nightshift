@@ -127,19 +127,13 @@ ns_workspace_root() {
   printf '%s' "$canonical"
 }
 
-# ns_hook_host_dir — project dir from the host environment, never from stdin.
-ns_hook_host_dir() {
-  printf '%s' "${CURSOR_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-$PWD}}}"
-}
-
-# ns_hook_idle_exit — after the library is loaded, leave if the resolved site
-# has no armed shift. A broken .nightshift-link is not idle: the caller fail-
-# closes. Revival workers stay in.
+# ns_hook_idle_exit <host-dir> — after the library is loaded, leave if the site the host names
+# has no armed shift. A broken .nightshift-link is not idle: the caller fail-closes. Revival
+# workers stay in.
 ns_hook_idle_exit() {
   [ "${NIGHTSHIFT_REVIVAL:-}" != "1" ] || return 0
-  local host project ns plan
-  host="$(ns_hook_host_dir)"
-  project="$(ns_workspace_root "$host" 2>/dev/null)" || return 0
+  local project ns plan
+  project="$(ns_workspace_root "$1" 2>/dev/null)" || return 0
   ns="$project/.nightshift"
   # An open plan room holds whether or not a shift is armed.
   ns_layout_set plan "$ns" plan-room

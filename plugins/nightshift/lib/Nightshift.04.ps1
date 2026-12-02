@@ -34,15 +34,13 @@ function Read-NSUsageCodex {
     return ($fields + "`t0`t" + $model + "`t0")
 }
 
-# Get-NSUsageOverlap <host> - the one sentence saying what is already counted inside what.
-# Byte-identical to ns_usage_overlap.
+# Get-NSUsageOverlap <host> - the one sentence saying what is already counted inside what, from the
+# host's descriptor. Byte-identical to ns_usage_overlap.
 function Get-NSUsageOverlap {
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$HostName)
-    switch ($HostName) {
-        'claude' { return 'Cache reads and cache writes are separate from the input figure; reasoning is inside output.' }
-        'codex' { return 'Cache reads and cache writes are separate from the input figure; reasoning is inside output.' }
-        'cursor' { return 'The input figure overlaps the cache figures; Cursor reports no reasoning or subagent tokens.' }
-    }
+    $sentence = ''
+    if ($HostName -cin (Get-NSHostNames)) { $sentence = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['USAGE_OVERLAP'] }
+    if ($sentence.Length -gt 0) { return $sentence }
     return 'Overlap between the dimensions is unknown for this host.'
 }
 

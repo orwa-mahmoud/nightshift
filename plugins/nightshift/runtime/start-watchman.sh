@@ -42,10 +42,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$PROJECT" ] || { printf 'start-watchman: --project is required\n' >&2; exit 1; }
-case "$HOST_NAME" in
-  claude | codex | cursor) ;;
-  *) printf 'start-watchman: --host must be claude, codex or cursor\n' >&2; exit 1 ;;
-esac
+ns_host_known "$HOST_NAME" || { printf 'start-watchman: --host must name a host in hosts/: %s\n' "$(ns_host_names | tr '\n' ' ')" >&2; exit 1; }
 
 # A copy never starts a watchman for a host that did not install it.
 if ! ns_copy_serves_host "$_here/.." "$HOST_NAME"; then

@@ -191,18 +191,23 @@ Expect-True ($watchman -notmatch '--dangerously-skip-permissions|--yolo|--trust|
 
 # A refused scope must not leave a Cursor worker behind: the refusal comes before the mint, the
 # mint records nothing, and the worker is written only once the revival is about to launch.
-$resolveBody = $watchman.Substring($watchman.IndexOf('function Resolve-NSCursorWorkerId {'))
+$cursorHost = [IO.File]::ReadAllText((Join-Path $repository 'plugins/nightshift/hosts/cursor.ps1'), $utf8)
+$resolveBody = $cursorHost.Substring($cursorHost.IndexOf('function Resolve-NSCursorWorkerId {'))
 $resolveBody = $resolveBody.Substring(0, $resolveBody.IndexOf("`nfunction ", 1))
 Expect-True (-not $resolveBody.Contains('Write-NSCursorWorkerId')) 'resolving the Cursor worker records nothing'
 $agentBody = $watchman.Substring($watchman.IndexOf('function Start-NSAgent {'))
 $scopeAt = $agentBody.IndexOf('Get-NSRecoveryEffectiveScope')
-$resolveAt = $agentBody.IndexOf('Resolve-NSCursorWorkerId')
-$heldAt = $agentBody.IndexOf('session activity while the CLI worker was minted')
-$writeAt = $agentBody.IndexOf('Write-NSCursorWorkerId $sessionId')
+$prepareAt = $agentBody.IndexOf('Initialize-NSWatchRevival')
 $takeoverAt = $agentBody.IndexOf('Takeover-NSLease')
-Expect-True ($scopeAt -ge 0 -and $resolveAt -gt $scopeAt) 'the launch scope is resolved before a Cursor worker is minted'
-Expect-True ($heldAt -gt $resolveAt -and $writeAt -gt $heldAt -and $takeoverAt -gt $writeAt) `
-    'the Cursor worker is recorded after the liveness re-check and just before the lease is taken'
+Expect-True ($scopeAt -ge 0 -and $prepareAt -gt $scopeAt -and $takeoverAt -gt $prepareAt) `
+    'the launch scope is resolved before the host prepares its session, and that before the lease is taken'
+$prepareBody = $cursorHost.Substring($cursorHost.IndexOf('function Initialize-NSWatchRevival {'))
+$prepareBody = $prepareBody.Substring(0, $prepareBody.IndexOf("`nfunction ", 1))
+$resolveAt = $prepareBody.IndexOf('Resolve-NSCursorWorkerId')
+$heldAt = $prepareBody.IndexOf('session activity while the CLI worker was minted')
+$writeAt = $prepareBody.IndexOf('Write-NSCursorWorkerId')
+Expect-True ($resolveAt -ge 0 -and $heldAt -gt $resolveAt -and $writeAt -gt $heldAt) `
+    'the Cursor worker is recorded after the liveness re-check'
 
 # An unrecorded scope is final: one notice, then silence, until the rules file changes.
 $holdWorkspace = New-Workspace

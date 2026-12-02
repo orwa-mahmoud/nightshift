@@ -58,17 +58,12 @@ case "$PHASE" in
   *) printf 'start-preflight: unknown phase: %s\n' "$PHASE" >&2; exit 2 ;;
 esac
 
-case "$HOST_NAME" in
-  '')
-    if [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then HOST_NAME=cursor
-    elif [ -n "${CODEX_PROJECT_DIR:-}${CODEX_SANDBOX:-}${CODEX_SANDBOX_MODE:-}" ]; then HOST_NAME=codex
-    elif [ -n "${CLAUDE_PLUGIN_ROOT:-}${CLAUDE_PROJECT_DIR:-}" ]; then HOST_NAME=claude
-    else HOST_NAME=unknown
-    fi
-    ;;
-  claude | codex | cursor) ;;
-  *) printf 'start-preflight: unknown host: %s\n' "$HOST_NAME" >&2; exit 2 ;;
-esac
+if [ -z "$HOST_NAME" ]; then
+  HOST_NAME="$(ns_env_host "$_here/..")"
+elif ! ns_host_known "$HOST_NAME"; then
+  printf 'start-preflight: unknown host: %s\n' "$HOST_NAME" >&2
+  exit 2
+fi
 
 REFUSED=0
 # shellcheck disable=SC2034 # read by state.sh
@@ -182,20 +177,9 @@ if [ "$PHASE" = bind ]; then
     repair "remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, then disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again"
     exit 1
   fi
-  if [ "$REC_HOST" != codex ]; then
-    ok "codex-identity not-applicable"
-    exit 0
-  fi
-  KIND="$(ns_codex_identity_kind "$SID")"
-  case "$KIND" in
-    resumable)
-      ok "codex-identity resumable" ;;
-    missing)
-      warn "codex-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list" ;;
-    *)
-      refuse "codex-identity $KIND - the watchman must not claim it resumed that thread"
-      repair "remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, append one failed-preflight line to shift-log.md, and stop before the watchman or item work" ;;
-  esac
+  # A host whose recorded identity decides how a revival resumes checks it here.
+  ns_host_call "$REC_HOST" host_check_identity "$SID"
+  [ "$?" -ne 3 ] || ok "session-identity not-applicable"
   [ "$REFUSED" -eq 0 ] || exit 1
   exit 0
 fi
@@ -894,8 +878,8 @@ fi
 RECOVERY_SCOPE="$(ns_recovery_effective_scope "$WORKSPACE" "$HOST_NAME" 2>/dev/null)" || RECOVERY_SCOPE=""
 case "$RECOVERY_SCOPE" in
   unavailable:unrecorded)
-    if [ "$HOST_NAME" = cursor ]; then
-      warn "recovery Cursor records no launch scope, so under inherit-recorded-scope an unattended revival and a watchman clock-out are impossible. Set recovery.launchScope to host-default in $(ns_layout_name "$NS" rules) to allow them."
+    if [ -n "$(ns_host_field "$HOST_NAME" UNRECORDED_SCOPE)" ]; then
+      warn "recovery $(ns_host_field "$HOST_NAME" UNRECORDED_SCOPE) Set recovery.launchScope to host-default in $(ns_layout_name "$NS" rules) to allow them."
     else
       warn "recovery $(ns_recovery_refusal "$RECOVERY_SCOPE") - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in $(ns_layout_name "$NS" rules) to authorize one."
     fi
@@ -956,54 +940,12 @@ if [ "$DRY_RUN" -eq 0 ] && [ -f "$LOG" ] && [ ! -L "$LOG" ]; then
 fi
 
 # ------------------------------------------------- host permission mode
-case "$HOST_NAME" in
-  claude)
-    # A headless worker or revival starts in the work target and reads that folder's project settings
-    # and the owner's user settings. A worktree Start has yet to make holds the checkout's committed
-    # files only, so its project settings are the committed settings.json.
-    USER_SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
-    READS="$WORK_TARGET/.claude"
-    GRANT_AT=""
-    CHOSEN_BRANCH=""
-    if ns_layout_set BRANCH_RECORD "$NS" run-branch 2>/dev/null && [ -f "$BRANCH_RECORD" ]; then
-      IFS= read -r CHOSEN_BRANCH <"$BRANCH_RECORD" || CHOSEN_BRANCH=""
-    fi
-    if [ "$(ns_policy_pref "$WORKSPACE" shift isolation 2>/dev/null)" = worktree ] &&
-      ! ns_shift_worktree_current "$WORKSPACE" >/dev/null 2>&1 &&
-      { [ -z "$CHOSEN_BRANCH" ] || [ "$(git -C "$WORK_TARGET" symbolic-ref --quiet --short HEAD 2>/dev/null)" != "$CHOSEN_BRANCH" ]; }; then
-      READS="the new worktree's .claude (committed in $WORK_TARGET)"
-      if git -C "$WORK_TARGET" show HEAD:.claude/settings.json 2>/dev/null | grep -q 'bypassPermissions\|"allow"'; then
-        GRANT_AT="$WORK_TARGET/.claude/settings.json as committed"
-      fi
-    else
-      for f in "$WORK_TARGET/.claude/settings.local.json" "$WORK_TARGET/.claude/settings.json"; do
-        [ -f "$f" ] && grep -q 'bypassPermissions\|"allow"' "$f" 2>/dev/null && { GRANT_AT="$f"; break; }
-      done
-    fi
-    # A project grant counts only in a repository Claude Code has trusted; elsewhere it is ignored.
-    IGNORED_AT=""
-    if [ -n "$GRANT_AT" ]; then
-      ns_claude_trusts_repo "$WORK_TARGET"
-      [ "$?" -ne 1 ] || { IGNORED_AT="$GRANT_AT"; GRANT_AT=""; }
-    fi
-    if [ -z "$GRANT_AT" ] && [ -f "$USER_SETTINGS" ] && grep -q 'bypassPermissions\|"allow"' "$USER_SETTINGS" 2>/dev/null; then
-      GRANT_AT="$USER_SETTINGS"
-    fi
-    if [ -n "$GRANT_AT" ]; then
-      ok "permissions frictionless permissions are granted in $GRANT_AT, which a headless worker reads"
-    elif [ -n "$IGNORED_AT" ]; then
-      warn "permissions the grant in $IGNORED_AT is ignored: Claude Code has not trusted $(ns_claude_repo_root "$WORK_TARGET"), and nothing in $USER_SETTINGS grants permissions - open Claude Code there once and accept its trust dialog; a permission prompt mid-shift freezes the night and a headless revival is denied outright"
-    else
-      warn "permissions no frictionless grant in $READS or $USER_SETTINGS, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix"
-    fi
-    ;;
-  codex)
-    warn "permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access, and the workspace-write sandbox blocks git commit; a contract that only ticks needs only workspace-write" ;;
-  cursor)
-    warn "permissions arm the Cursor watchman only; revival mints or resumes a CLI worker in .shift-worker and never passes the IDE conversation id to agent --resume" ;;
-  *)
-    ok "permissions host unknown - no permission-mode note" ;;
-esac
+# What a headless worker or revival of this host will be allowed to do, in the host's own terms.
+ns_host_call "$HOST_NAME" host_check_permissions
+[ "$?" -ne 3 ] || ok "permissions host unknown - no permission-mode note"
+# A host whose question tool reaches no hook: the deny is the owner's answer though nothing enforces it.
+UNFENCED_QUESTIONS="$(ns_host_field "$HOST_NAME" UNFENCED_QUESTIONS 2>/dev/null)" || UNFENCED_QUESTIONS=""
+[ -z "$UNFENCED_QUESTIONS" ] || warn "questions $UNFENCED_QUESTIONS"
 
 # ------------------------------------------------------------ gate baseline
 # Opt-in through baselineGates. Each `## Gates` command runs once in the work target before arming,

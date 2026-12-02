@@ -208,7 +208,7 @@ cmd_set() {
   # guessing. It grants nothing — it is a note of what the shift already had — and a candidate
   # that states it already is left exactly as the owner wrote it.
   if ! printf '%s' "$(cat "$candidate")" | grep -q '"launchScope"'; then
-    observed="$(ns_launch_observed "$(ns_policy_host_name)")"
+    observed="$(ns_launch_observed "$(ns_env_host "$_here/..")")"
     scope="${observed%%	*}"
     provenance="${observed#*	}"
     if ns_rules_set_block "$candidate" launchScope "\"$scope\"" >"$tmpd/with-scope.json" \

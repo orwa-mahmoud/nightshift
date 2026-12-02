@@ -1,0 +1,18 @@
+{
+  "nightshift": {
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [{ "type": "command", "command": "bash hooks/run.sh antigravity hardhat", "timeout": 60 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [{ "type": "command", "command": "bash hooks/run.sh antigravity pulse", "timeout": 60 }]
+      }
+    ],
+    "PreInvocation": [{ "type": "command", "command": "bash hooks/run.sh antigravity prompt-submit", "timeout": 60 }],
+    "Stop": [{ "type": "command", "command": "bash hooks/run.sh antigravity clock-out-gate", "timeout": 60 }]
+  }
+}

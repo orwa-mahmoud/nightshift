@@ -1,6 +1,5 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('claude', 'codex')]
     [string]$HostName,
     [Parameter(ValueFromPipeline = $true)]
     [AllowEmptyString()]
@@ -15,6 +14,9 @@ if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
 
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+$hostData = Get-NSHostDescriptor $pluginRoot $HostName
+$hostScript = Join-Path $pluginRoot "hosts/$HostName.ps1"
+if (Test-Path -LiteralPath $hostScript -PathType Leaf) { . $hostScript }
 if (-not (Test-NSCopyServesHost $pluginRoot $HostName)) { exit 0 }
 $script:cwd = ''
 $script:ns = ''
@@ -24,14 +26,7 @@ function Write-Deny {
     if ((Test-Path Variable:workspace) -and -not [string]::IsNullOrEmpty($workspace)) {
         $Reason = Expand-NSInjectedPaths $workspace $Reason
     }
-    $output = @{
-        hookSpecificOutput = @{
-            hookEventName = 'PreToolUse'
-            permissionDecision = 'deny'
-            permissionDecisionReason = $Reason
-        }
-    }
-    [Console]::Out.WriteLine(($output | ConvertTo-Json -Compress -Depth 5))
+    [Console]::Out.WriteLine((Format-NSHostReply ([string]$hostData['DENY']) $Reason))
     exit 0
 }
 
@@ -1353,7 +1348,7 @@ if ($env:NIGHTSHIFT_HARDHAT_LIB -eq '1') {
     return
 }
 
-if (Test-NSHookIdle) { exit 0 }
+if (Test-NSHookIdle $hostData) { exit 0 }
 
 $raw = Get-NSStdinText -Piped $HookJson
 if ([string]::IsNullOrWhiteSpace($raw)) {
@@ -1369,25 +1364,17 @@ if (-not [string]::IsNullOrWhiteSpace($raw)) {
     }
 }
 
-$tool = [string](Get-PropertyValue $payload 'tool_name')
+$tool = [string](Get-NSPayloadPath $payload $hostData['IN_TOOL'])
 $toolInput = Get-PropertyValue $payload 'tool_input' $null
 $command = [string](Get-PropertyValue $toolInput 'command')
 if ([string]::IsNullOrEmpty($command)) {
     $command = [string](Get-PropertyValue $toolInput 'script')
 }
 $cwd = [string](Get-PropertyValue $payload 'cwd' ([Environment]::CurrentDirectory))
-$sessionId = [string](Get-PropertyValue $payload 'session_id')
-$transcript = [string](Get-PropertyValue $payload 'transcript_path')
+$sessionId = Get-NSPayloadPath $payload $hostData['IN_SESSION']
+$transcript = [string](Get-NSPayloadPath $payload $hostData['IN_TRANSCRIPT'])
 
-if ($HostName -eq 'claude') {
-    $hostRoot = if (-not [string]::IsNullOrEmpty($env:CLAUDE_PROJECT_DIR)) { $env:CLAUDE_PROJECT_DIR } else { $cwd }
-}
-else {
-    $hostRoot = if (-not [string]::IsNullOrEmpty($env:CODEX_PROJECT_DIR)) { $env:CODEX_PROJECT_DIR } else { $cwd }
-}
-if ([string]::IsNullOrEmpty($hostRoot)) {
-    $hostRoot = [Environment]::CurrentDirectory
-}
+$hostRoot = Get-NSHostProjectDir $hostData $payload
 
 try {
     $workspace = Resolve-NSWorkspaceRoot $hostRoot
@@ -1426,9 +1413,14 @@ $nonce = [string]$env:NIGHTSHIFT_LEASE_NONCE
 $generation = [string]$env:NIGHTSHIFT_LEASE_GENERATION
 $revival = $env:NIGHTSHIFT_REVIVAL -eq '1'
 
+# A host plugin loaded inside another host's conversation stands down; that host's own copy owns
+# the surface.
+$standsDown = [bool](Get-Command Test-NSHostStandsDown -ErrorAction SilentlyContinue) -and
+    (Test-NSHostStandsDown -NightshiftDir $script:ns -Transcript $transcript)
+
 # Which copy of the plugin answered this session. A second copy running the same hooks is what Start
-# refuses and Doctor names; the Claude copy inside Cursor stands down and is not one.
-if (-not ($HostName -eq 'claude' -and (Test-NSClaudeForeignCursorSurface -NightshiftDir $script:ns -Transcript $transcript))) {
+# refuses and Doctor names; a copy that stands down is not one.
+if (-not $standsDown) {
     try { Add-NSHookCopyNote $script:ns $HostName $sessionId (Join-Path $PSScriptRoot '../..') }
     catch { [Console]::Error.WriteLine('nightshift: plugin copy not recorded - ' + $_.Exception.Message) }
 }
@@ -1512,8 +1504,7 @@ if ($tool -in @('Bash', 'PowerShell')) {
     }
 }
 
-# Cursor IDE loads the Claude marketplace plugin beside the Cursor host plugin.
-if ($HostName -eq 'claude' -and (Test-NSClaudeForeignCursorSurface -NightshiftDir $ns -Transcript $transcript)) {
+if ($standsDown) {
     exit 0
 }
 
@@ -1527,15 +1518,23 @@ $unbound = Resolve-NSShiftUnbound -NightshiftDir $ns -HostName $HostName `
 if ($unbound.Status -eq 'Pass') { exit 0 }
 if ($unbound.Status -eq 'Fail') { Write-Deny $unbound.Message }
 
-$hostProcess = Get-NSHostProcess $HostName
-$processId = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Id }
-$processStart = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Start }
+# A host whose interactive process ancestry this hook can vouch for records that process; elsewhere
+# those lines stay empty.
+$processId = ''
+$processStart = ''
+if ($hostData['VOUCHES_ANCESTRY'] -eq '1') {
+    $hostProcess = Get-NSHostProcess $HostName
+    $processId = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Id }
+    $processStart = if ($null -eq $hostProcess) { '' } else { [string]$hostProcess.Start }
+}
 
-$bindingTools = @('Bash', 'PowerShell', 'AskQuestion', 'AskUserQuestion', 'request_user_input', 'apply_patch', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit')
+# On Windows PowerShell is a shell tool on every host.
+$bindingTools = @(Get-NSHostList $hostData 'BINDING_TOOLS') + @('PowerShell')
 
 $session = Read-NSSession $ns
 if ($null -eq $session -and -not [string]::IsNullOrEmpty($sessionId) -and $tool -in $bindingTools) {
-    $null = Claim-NSSession $ns $sessionId $transcript $processId $processStart $HostName
+    $sessionHost = if (Get-Command Get-NSHostSessionHost -ErrorAction SilentlyContinue) { Get-NSHostSessionHost $transcript } else { $HostName }
+    $null = Claim-NSSession $ns $sessionId $transcript $processId $processStart $sessionHost
 }
 
 $rebind = Resolve-NSShiftRebind -NightshiftDir $ns -HostName $HostName `

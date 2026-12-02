@@ -274,15 +274,15 @@ stop_cmd() { # <project>
   cmd="$(stop_cmd "$q")"
   out="$(jq -nc --arg sid 'shift-session' --arg c "$cmd" \
     '{tool_name:"Bash",session_id:$sid,tool_input:{command:$c}}' |
-    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   out="$(jq -nc --arg sid 'helper-tab' --arg c "$cmd" \
     '{tool_name:"Bash",session_id:$sid,tool_input:{command:$c}}' |
-    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/run.sh" claude hardhat)"
   [ -z "$out" ]
   out="$(jq -nc --arg sid 'shift-session' \
     '{tool_name:"Bash",session_id:$sid,tool_input:{command:"echo hi"}}' |
-    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/hardhat.sh")"
+    env CLAUDE_PROJECT_DIR="$q" bash "$HOOKS/run.sh" claude hardhat)"
   is_deny "$out"
   run "$STOP" --project "$q"
   [ "$status" -eq 0 ]
@@ -297,7 +297,7 @@ stop_cmd() { # <project>
   cmd="$(stop_cmd "$p")"
   run hardhat_bash "$p" "$cmd"
   is_allow
-  run bash -c 'jq -nc --arg c "$2" '\''{tool_name:"Bash",tool_input:{command:$c}}'\'' | env CODEX_PROJECT_DIR="$1" bash "$3/hardhat.sh"' \
+  run bash -c 'jq -nc --arg c "$2" '\''{tool_name:"Bash",tool_input:{command:$c}}'\'' | env CODEX_PROJECT_DIR="$1" bash "$3/../run.sh" codex hardhat' \
     _ "$p" "$cmd" "$CODEX_HOOKS"
   is_allow
   run hardhat_bash "$p" "touch .nightshift/STOP"

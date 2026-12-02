@@ -2,8 +2,6 @@ load helpers
 
 HELPER="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/clock-out-gate.ps1"
 CORE="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/clock-out-gate.sh"
-CODEX="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/codex/clock-out-gate.sh"
-CURSOR="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/cursor/clock-out-gate.sh"
 
 @test "Windows unreadable-rules clock-out names Setup like POSIX" {
   grep -qF '/nightshift:setup' "$CORE"
@@ -34,16 +32,12 @@ CURSOR="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/cursor/clock-out-gate.sh"
 @test "Windows unreadable punch list does not clock out as 0 open" {
   grep -qF '$counts.Readable' "$HELPER"
   grep -qF 'PUNCH_UNREADABLE' "$CORE"
-  grep -qF 'PUNCH_UNREADABLE' "$CODEX"
-  grep -qF 'PUNCH_UNREADABLE' "$CURSOR"
 }
 
 @test "Windows stall skip matches POSIX symlink fail-closed" {
   grep -qF '[ -L "$STALL" ]' "$CORE"
-  grep -qF '[ -L "$STALL" ]' "$CODEX"
   grep -qF 'Test-NSReparsePoint $stall' "$HELPER"
   grep -qF '[ ! -L "$STALL" ]' "$CORE"
-  grep -qF '[ ! -L "$STALL" ]' "$CODEX"
 }
 
 @test "Windows notified skip matches POSIX symlink fail-closed" {
