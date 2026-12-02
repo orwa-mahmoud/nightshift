@@ -29,7 +29,7 @@ marker() { printf '%s/.nightshift/run/plan-room' "$1"; }
 # command hooks.json registers.
 expansion() {
   local cmd
-  cmd="$(jq -r '.hooks.UserPromptExpansion[0].hooks[0].command' "$PLUGIN/hooks/hooks.json")"
+  cmd="$(jq -r '.hooks.UserPromptExpansion[0].hooks[0].command' "$PLUGIN/hooks/claude/hooks.json")"
   jq -nc --arg n "$2" --arg p "$1" \
     '{session_id:"planner",cwd:$p,hook_event_name:"UserPromptExpansion",expansion_type:"slash_command",command_name:$n,command_args:"",command_source:"plugin",prompt:("/" + $n)}' |
     CLAUDE_PLUGIN_ROOT="$PLUGIN" CLAUDE_PROJECT_DIR="$1" sh -c "$cmd"
@@ -88,7 +88,7 @@ reason() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReaso
   [ ! -e "$(marker "$q")" ]
   [[ "$output" == *'by starting the shift'* ]] || false
   # The hook is registered for exactly the two commands, and through the polyglot dispatcher.
-  [ "$(jq -r '.hooks.UserPromptExpansion[0].matcher' "$PLUGIN/hooks/hooks.json")" = '^nightshift:(plan-exit|start)$' ]
+  [ "$(jq -r '.hooks.UserPromptExpansion[0].matcher' "$PLUGIN/hooks/claude/hooks.json")" = '^nightshift:(plan-exit|start)$' ]
 }
 
 @test "Codex: a prompt that starts with \$nightshift:plan-exit or \$nightshift:start closes the room" {

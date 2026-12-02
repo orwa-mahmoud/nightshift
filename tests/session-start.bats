@@ -105,7 +105,7 @@ bound() {
 }
 
 @test "the hook is registered for those two sources only" {
-  hooks="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/hooks.json"
+  hooks="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/claude/hooks.json"
   jq -e '.hooks.SessionStart | length == 1' "$hooks" >/dev/null
   jq -e '.hooks.SessionStart[0].matcher == "compact|resume"' "$hooks" >/dev/null
   jq -e '.hooks.SessionStart[0].hooks[0].command | contains("claude-session-start")' "$hooks" >/dev/null
