@@ -654,7 +654,7 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
   hd="$w/.nightshift/runs/$h/run"
-  for _ in $(seq 1 50); do grep -q '^exit=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
+  for _ in $(seq 1 50); do grep -q '^ended=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
   grep -qx 'host=claude' "$hd/worker-result"
   grep -qx 'exit=3' "$hd/worker-result"
   grep -q '^ended=' "$hd/worker-result"
@@ -764,7 +764,7 @@ SH
   run lib ns_helper_stop "$w/.nightshift" "$h" "test over"
   [ "$output" = stopped ]
   hd="$w/.nightshift/runs/$h/run"
-  for _ in $(seq 1 50); do grep -q '^exit=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
+  for _ in $(seq 1 50); do grep -q '^ended=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
   grep -qx 'exit=143' "$hd/worker-result"
   grep -qx 'signal=TERM' "$hd/worker-result"
 }
