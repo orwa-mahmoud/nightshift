@@ -471,6 +471,12 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
 | `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:history-cleanup` keeps and drops, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md); copy it and edit the copy. It shapes the condensed history and never authorizes a deletion |
 
+A template copied from a plugin file opens with a marker line naming the file, the plugin version
+and a digest of the plugin's copy (`ns template-status stamp <path>` prints it). `ns template-status`
+then reports each template a setting names as `current`, `behind` (the plugin's file has changed
+since), `gone`, `unmarked` or `missing`. It never rewrites an owner file; Doctor lists the same lines
+as warnings.
+
 `runs` decides how the folder a shift lives in while it runs is named, under `.nightshift/runs/`.
 
 | Key | Default | Values |
