@@ -417,7 +417,9 @@ try {
         [pscustomobject]@{ Label = '2. Add comments.'; Start = [long]1795882100; End = [long]1795885100; Models = 'Opus 5.5'; In = '300'; Out = '40' },
         [pscustomobject]@{ Label = '3. Add search.'; Start = [long]1795882100; End = [long]1795884200; Models = 'gpt-5.5'; In = '400'; Out = '30' })
     $timeline = Get-NSReceiptsTimeline $spans
-    Expect-True ($timeline -ccontains "  Add auth to the login $([char]0x00B7) Opus 5.5 $([char]0x00B7) 19.4k in $([char]0x00B7) 50 out :t1, 1795880000, 1795882100") "the first bar: $($timeline -join ' | ')"
+    $local = { param($e) [DateTimeOffset]::FromUnixTimeSeconds($e).ToLocalTime().ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }
+    Expect-True ($timeline -ccontains '  dateFormat YYYY-MM-DDTHH:mm:ss') "the chart plots local date and time: $($timeline -join ' | ')"
+    Expect-True ($timeline -ccontains "  Add auth to the login $([char]0x00B7) Opus 5.5 $([char]0x00B7) 19.4k in $([char]0x00B7) 50 out :t1, $(& $local 1795880000), $(& $local 1795882100)") "the first bar: $($timeline -join ' | ')"
     Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m.') "the time line: $($timeline -join ' | ')"
     Expect-True ($timeline -ccontains 'Side by side: Add comments and Add search.') 'the side-by-side line'
     $serial = Get-NSReceiptsTimeline @($spans[0])

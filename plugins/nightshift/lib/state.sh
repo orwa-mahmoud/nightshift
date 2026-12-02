@@ -1375,7 +1375,17 @@ EOF
       printf 'Shift file map: [shift-map.md](./shift-map.md)\n\n'
     fi
   fi
-  [ ! -s "${3:-}" ] || awk -f "$NS_STATE_LIB/state-receipts-timeline.awk" "$3"
+  if [ -s "${3:-}" ]; then
+    # Each span also carries its start and end as local date and time, the form the chart reads.
+    local span_line span_rest span_start span_end
+    while IFS= read -r span_line || [ -n "$span_line" ]; do
+      span_rest="${span_line#*$'\037'}"
+      span_start="${span_rest%%$'\037'*}"
+      span_rest="${span_rest#*$'\037'}"
+      span_end="${span_rest%%$'\037'*}"
+      printf '%s\037%s\037%s\n' "$span_line" "$(ns_local_iso "$span_start")" "$(ns_local_iso "$span_end")"
+    done <"$3" | awk -f "$NS_STATE_LIB/state-receipts-timeline.awk"
+  fi
   printf '| Item | State | Worker | **Usage** | **Time** | Receipt |\n'
   printf '| --- | --- | --- | --- | --- | --- |\n'
 }

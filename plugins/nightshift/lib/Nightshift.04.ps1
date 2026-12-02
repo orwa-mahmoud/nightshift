@@ -2628,7 +2628,7 @@ function Get-NSReceiptsTimeline {
     $ends = New-Object Collections.Generic.List[long]
     $lines.Add('```mermaid')
     $lines.Add('gantt')
-    $lines.Add('  dateFormat X')
+    $lines.Add('  dateFormat YYYY-MM-DDTHH:mm:ss')
     $lines.Add('  axisFormat %H:%M')
     for ($i = 0; $i -lt $items.Count; $i++) {
         $t = $items[$i].Label -creplace '^[A-Za-z]*[0-9]+\.\s+', ''
@@ -2636,12 +2636,15 @@ function Get-NSReceiptsTimeline {
         $title = ((@($t -split ' ' | Where-Object { $_.Length -gt 0 }) | Select-Object -First 5) -join ' ') -creplace '[.,]+$', ''
         $start = [long]$items[$i].Start
         $end = [long]$items[$i].End
+        # The chart plots local date and time; a bar shorter than a minute is drawn a minute long.
+        $plotStart = Get-NSLocalIso $start
+        $plotEnd = $(if ($end -le $start) { '1m' } else { Get-NSLocalIso $end })
         if ($end -le $start) { $end = $start + 60 }
         $bar = $title
         if ($items[$i].Models.Length -gt 0) { $bar += " $dot " + $items[$i].Models }
         if ($items[$i].In.Length -gt 0 -and $items[$i].In -cne '0') { $bar += " $dot " + $items[$i].In + ' in' }
         if ($items[$i].Out.Length -gt 0 -and $items[$i].Out -cne '0') { $bar += " $dot " + $items[$i].Out + ' out' }
-        $lines.Add(('  {0} :t{1}, {2}, {3}' -f $bar, ($i + 1), $start, $end))
+        $lines.Add(('  {0} :t{1}, {2}, {3}' -f $bar, ($i + 1), $plotStart, $plotEnd))
         $titles.Add($title); $starts.Add($start); $ends.Add($end)
     }
     $lines.Add('```')

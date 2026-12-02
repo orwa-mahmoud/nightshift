@@ -26,6 +26,13 @@ function Get-NSLocalTime {
         $sign, $offset.Hours, $offset.Minutes)
 }
 
+# Get-NSLocalIso <epoch> - the moment as local date and time in the form a Mermaid chart reads,
+# `2026-10-08T07:12:05`. Mirrors ns_local_iso.
+function Get-NSLocalIso {
+    param([Parameter(Mandatory = $true)][long]$Epoch)
+    return [DateTimeOffset]::FromUnixTimeSeconds($Epoch).ToLocalTime().ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+}
+
 # Get-NSLocalNow [-Seconds] - now, as Get-NSLocalTime writes it.
 function Get-NSLocalNow {
     param([switch]$Seconds)

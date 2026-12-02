@@ -26,6 +26,13 @@ ns_local_time() {
   printf '%s (UTC%s:%s)' "$stamp" "${z%??}" "${z#???}"
 }
 
+# ns_local_iso <epoch> — the moment as local date and time in the form a Mermaid chart reads,
+# `2026-10-08T07:12:05`. Status 1 for an unreadable epoch.
+ns_local_iso() {
+  case "${1:-}" in '' | *[!0-9]*) return 1 ;; esac
+  date -r "$1" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null || date -d "@$1" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null
+}
+
 # ns_worker_settle_seconds — how long start-run watches a new background worker before calling it
 # started: a CLI that stops at once on a prompt it cannot answer headless has exited by then.
 ns_worker_settle_seconds() { printf '5'; }
