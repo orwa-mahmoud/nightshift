@@ -1070,17 +1070,24 @@ function Get-NSUsageLateTick {
         if ($p.Length -lt 7 -or $p[3] -notin @('rollout', 'transcript') -or [string]::IsNullOrEmpty($p[6])) { continue }
         if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
         $n = 0
-        foreach ($line in [IO.File]::ReadLines($p[0])) {
-            $n++
-            if (-not ($line.Contains($ticked) -and $line.Contains($open))) { continue }
-            $m = [regex]::Match($line, '"timestamp":"([0-9-]+T[0-9:]+)(\.[0-9]+)?Z"')
-            if (-not $m.Success) { continue }
-            $at = [DateTimeOffset]::new([DateTime]::ParseExact($m.Groups[1].Value, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
-            if ($at -lt $Since) { continue }
-            if ($null -eq $best -or $at -lt $best.At) {
-                $best = [pscustomobject]@{ At = $at; Line = $n; Path = $p[0]; Kind = $p[3]; Key = $p[1] + '/' + $(if ([string]::IsNullOrEmpty($p[2])) { '-' } else { $p[2] }); Cur = $p[6] }
+        # A reader closed in finally: leaving the loop early must not keep the transcript open.
+        $reader = New-Object IO.StreamReader($p[0])
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) {
+                $n++
+                if (-not ($line.Contains($ticked) -and $line.Contains($open))) { continue }
+                $m = [regex]::Match($line, '"timestamp":"([0-9-]+T[0-9:]+)(\.[0-9]+)?Z"')
+                if (-not $m.Success) { continue }
+                $at = [DateTimeOffset]::new([DateTime]::ParseExact($m.Groups[1].Value, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
+                if ($at -lt $Since) { continue }
+                if ($null -eq $best -or $at -lt $best.At) {
+                    $best = [pscustomobject]@{ At = $at; Line = $n; Path = $p[0]; Kind = $p[3]; Key = $p[1] + '/' + $(if ([string]::IsNullOrEmpty($p[2])) { '-' } else { $p[2] }); Cur = $p[6] }
+                }
+                break
             }
-            break
+        }
+        finally {
+            $reader.Dispose()
         }
     }
     if ($null -eq $best) { return $null }
@@ -1088,7 +1095,15 @@ function Get-NSUsageLateTick {
     if ((Get-NSUnixTime) - $best.At -le 120) { return $null }
     $copy = [IO.Path]::GetTempFileName()
     try {
-        [IO.File]::WriteAllLines($copy, [string[]]@([IO.File]::ReadLines($best.Path) | Select-Object -First $best.Line), (New-Object Text.UTF8Encoding($false)))
+        $kept = New-Object 'System.Collections.Generic.List[string]'
+        $reader = New-Object IO.StreamReader($best.Path)
+        try {
+            while ($kept.Count -lt $best.Line -and $null -ne ($line = $reader.ReadLine())) { $kept.Add($line) }
+        }
+        finally {
+            $reader.Dispose()
+        }
+        [IO.File]::WriteAllLines($copy, $kept.ToArray(), (New-Object Text.UTF8Encoding($false)))
         $read = $(if ($best.Kind -ceq 'rollout') { Read-NSUsageCodex $copy } else { Read-NSUsageClaude $copy })
     }
     finally {
@@ -1781,7 +1796,7 @@ function Invoke-NSGateUsageTick {
     $since = [long]0
     $marks = Get-NSUsageMarksPath $NightshiftDir
     if (Test-Path -LiteralPath $marks -PathType Leaf) {
-        foreach ($markLine in [IO.File]::ReadLines($marks)) {
+        foreach ($markLine in [IO.File]::ReadAllLines($marks)) {
             $first = $markLine.Split("`t")[0]
             if ($first -match '^[0-9]+$') { $since = [long]$first }
         }

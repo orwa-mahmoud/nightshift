@@ -377,7 +377,7 @@ function Test-NSWatchmanHooksSilent {
     $copies = Get-NSLayoutPath $NightshiftDir 'hook-copies'
     $last = [long]0
     if ((Test-Path -LiteralPath $copies -PathType Leaf) -and -not (Test-NSReparsePoint $copies)) {
-        foreach ($line in [IO.File]::ReadLines($copies)) {
+        foreach ($line in [IO.File]::ReadAllLines($copies)) {
             $f = $line.Split("`t")
             if ($f.Length -ge 2 -and $f[1] -ceq $HostName -and $f[0] -match '^[0-9]+$') { $last = [long]$f[0] }
         }
