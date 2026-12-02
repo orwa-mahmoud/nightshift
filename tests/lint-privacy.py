@@ -1,5 +1,6 @@
 """Scan the Git index so local and pull request checks examine the same files."""
 
+import codecs
 import hashlib
 import json
 import os
@@ -32,6 +33,12 @@ def private_address(data):
     return False
 
 
+def display_path(raw):
+    if private_address(raw) or re.search(rb"[A-Za-z0-9_-]{32,}", raw):
+        return "path SHA-256 prefix " + hashlib.sha256(raw).hexdigest()[:12]
+    return ascii(os.fsdecode(raw))
+
+
 def blocked(path):
     name = path.name.lower()
     env_file = name == ".env" or name.startswith(".env.")
@@ -53,24 +60,34 @@ def main():
         subprocess.run(["git", "checkout-index", "--all", f"--prefix={snapshot}/"], check=True)
         for raw in filter(None, paths):
             path = Path(os.fsdecode(raw))
+            location = display_path(raw)
             if private_address(raw):
-                digest = hashlib.sha256(raw).hexdigest()[:12]
-                print(f"personal email in staged filename (path SHA-256 prefix {digest})")
+                print(f"personal email in staged filename ({location})")
                 found = True
                 continue
             if blocked(path):
-                print(f"{ascii(str(path))}: restricted file type")
+                print(f"{location}: restricted file type")
                 found = True
             source = snapshot / path
-            if source.is_symlink() or not source.is_file():
+            if source.is_symlink():
+                if private_address(os.fsencode(os.readlink(source))):
+                    print(f"{location}: personal email in link target")
+                    found = True
+                continue
+            if not source.is_file():
                 continue
             with source.open("rb") as stream:
-                if b"\0" in stream.read(8192):
-                    continue
+                prefix = stream.read(8192)
                 stream.seek(0)
-                for number, line in enumerate(stream, 1):
+                if prefix.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+                    lines = (line.encode("utf-8") for line in codecs.getreader("utf-16")(stream, errors="replace"))
+                elif b"\0" in prefix:
+                    continue
+                else:
+                    lines = stream
+                for number, line in enumerate(lines, 1):
                     if private_address(line):
-                        print(f"{ascii(str(path))}:{number}: personal email")
+                        print(f"{location}:{number}: personal email")
                         found = True
 
         report = Path(tmp) / "report.json"
@@ -87,7 +104,7 @@ def main():
             found = True
             for item in json.loads(report.read_text()):
                 path = item["File"]
-                location = "redacted filename" if private_address(os.fsencode(path)) else ascii(path)
+                location = display_path(os.fsencode(path))
                 print(f"{location}:{item['StartLine']}: {item['RuleID']}")
     return int(found)
 

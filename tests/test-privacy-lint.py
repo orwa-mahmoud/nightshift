@@ -48,6 +48,19 @@ class PrivacyLint(unittest.TestCase):
         self.assertIn("path SHA-256 prefix", result.stdout)
         self.assertFalse(name in result.stdout + result.stderr)
 
+    def test_utf16_receipt_and_private_key_in_text(self):
+        address = "contributor@" + "sample-company.org"
+        (self.root / "windows.log").write_text(address, encoding="utf-16")
+        # Generate a disposable test key so no key material lives in the fixture.
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", "notes.txt"],
+                       cwd=self.root, check=True, capture_output=True)
+        self.git("add", ".")
+        result = self.lint()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("personal email", result.stdout)
+        self.assertIn("private-key", result.stdout)
+        self.assertFalse(address in result.stdout + result.stderr)
+
     def test_reserved_example_in_template(self):
         (self.root / ".env.example").write_text("USER=contributor@example.invalid\n")
         self.git("add", "-f", ".env.example")
