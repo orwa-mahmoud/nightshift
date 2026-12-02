@@ -96,10 +96,23 @@ ns_layout_set PUNCH "$PROJECT/.nightshift" punch-list
 ns_layout_set WORK_ORDERS "$PROJECT/.nightshift" work-orders
 ns_layout_set DRAFTING_TABLE "$PROJECT/.nightshift" drafting-table
 ns_layout_set WORK_MODE_FILE "$PROJECT/.nightshift" work-mode
+# In a workspace that keeps runs, the entry starts the run selected now, named in its own command,
+# so a run added later does not change which one it starts.
+RUN_ENV=""
+declare SCHEDULED_RUN
+if ns_layout_per_run "$PROJECT/.nightshift" punch-list; then
+  if ns_layout_run_set SCHEDULED_RUN "$PROJECT/.nightshift"; then
+    RUN_ENV="NIGHTSHIFT_RUN=$(shell_quote "$SCHEDULED_RUN") "
+  elif [ "$MODE" = generate ] && [ -n "$(ns_layout_runs "$PROJECT/.nightshift")" ]; then
+    printf 'schedule: several runs and none named - set NIGHTSHIFT_RUN to one of: %s\n' \
+      "$(ns_layout_runs "$PROJECT/.nightshift" | tr '\n' ' ')" >&2
+    exit 1
+  fi
+fi
 QPROJECT="$(shell_quote "$PROJECT")"
 QSTART="$(shell_quote '/nightshift:start')"
 QLOG="$(shell_quote "$LOG")"
-RUN="cd $QPROJECT && $AGENT $QSTART >> $QLOG 2>&1"
+RUN="cd $QPROJECT && $RUN_ENV$AGENT $QSTART >> $QLOG 2>&1"
 RUN_XML="$(xml_escape "$RUN")"
 
 case "$(uname -s)" in
