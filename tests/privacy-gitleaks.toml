@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+# The generic key detector reads across two empty shell assignments and captures
+# the next variable name. Keep the exception scoped to that identifier and file.
+[[allowlists]]
+condition = "AND"
+paths = ['''(^|/)plugins/nightshift/lib/policy\.sh$''']
+regexTarget = "secret"
+regexes = ['''^NS_POLICY_SHIFT_VALS=$''']

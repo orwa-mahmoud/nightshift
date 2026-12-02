@@ -169,7 +169,7 @@ elevation_message() { # <project> <category>
 @test "commit under the wrong identity is denied when configured" {
   p="$(new_guarded_project)"
   punch_open "$p"
-  run hardhat_bash "$p" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@nope.io"
+  run hardhat_bash "$p" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@example.invalid"
   is_deny "$output"
 }
 
@@ -360,7 +360,7 @@ elevation_message() { # <project> <category>
   p="$(new_guarded_project)"
   punch_open "$p"
   git -C "$p" config user.email 'we"ird@example.com'
-  run hardhat_bash "$p" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@nope.io"
+  run hardhat_bash "$p" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@example.invalid"
   is_deny "$output"
   printf '%s' "$output" | jq -e . >/dev/null
 }
@@ -378,7 +378,7 @@ elevation_message() { # <project> <category>
 @test "workspace layout: a wrong committer identity is denied" {
   w="$(new_workspace)"
   punch_open "$w"
-  run hardhat_bash "$w" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@nope.io"
+  run hardhat_bash "$w" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@example.invalid"
   is_deny "$output"
   # the repo's identity, not whatever the machine's global config happens to hold
   printf '%s' "$output" | grep -q "dev@example.com"

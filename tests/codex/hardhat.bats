@@ -66,7 +66,7 @@ codex_hardhat_ask() {
 @test "commit under the wrong identity is denied when configured" {
   p="$(new_guarded_project)"
   punch_open "$p"
-  run codex_hardhat_bash "$p" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@nope.io"
+  run codex_hardhat_bash "$p" "git commit -m x" NIGHTSHIFT_EXPECTED_EMAIL="owner@example.invalid"
   is_deny "$output"
 }
 
