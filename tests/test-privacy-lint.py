@@ -39,6 +39,15 @@ class PrivacyLint(unittest.TestCase):
             self.assertIn(rule, result.stdout)
         self.assertFalse(any(secret in result.stdout + result.stderr for secret in (address, token)))
 
+    def test_address_in_filename_is_redacted(self):
+        name = "receipt-person@" + "sample-company.org"
+        (self.root / name).touch()
+        self.git("add", ".")
+        result = self.lint()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("path SHA-256 prefix", result.stdout)
+        self.assertFalse(name in result.stdout + result.stderr)
+
     def test_reserved_example_in_template(self):
         (self.root / ".env.example").write_text("USER=contributor@example.invalid\n")
         self.git("add", "-f", ".env.example")
