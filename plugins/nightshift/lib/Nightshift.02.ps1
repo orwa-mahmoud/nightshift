@@ -1854,13 +1854,31 @@ function Get-NSRetentionEligible {
     return @($rows)
 }
 
+# Get-NSArmedRun <state-dir> - the first run whose armed marker is present ('workspace' in a layout
+# without runs), empty when nothing is armed. Retention reads every run, not only the selected one:
+# the archive and the runtime log are shared by all of them. Mirrors ns_armed_run.
+function Get-NSArmedRun {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $rel = Get-NSLayoutRelativePathAt (Get-NSLayoutVersion $NightshiftDir) 'armed'
+    if ($rel.Length -eq 0) { return '' }
+    if ($rel.StartsWith('runs/*/', [StringComparison]::Ordinal)) {
+        foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
+            $marker = Join-NSPath $NightshiftDir (('runs/' + $run + '/' + $rel.Substring(7)).Replace('/', [IO.Path]::DirectorySeparatorChar))
+            if (Test-Path -LiteralPath $marker -PathType Leaf) { return $run }
+        }
+        return ''
+    }
+    if (Test-Path -LiteralPath (Join-NSPath $NightshiftDir ($rel.Replace('/', [IO.Path]::DirectorySeparatorChar))) -PathType Leaf) { return 'workspace' }
+    return ''
+}
+
 function Invoke-NSRetentionApply {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $ns = Join-Path $Workspace '.nightshift'
     if (-not (Test-Path -LiteralPath $ns -PathType Container)) {
         return 2
     }
-    if (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'armed') -PathType Leaf) {
+    if ((Get-NSArmedRun $ns).Length -gt 0) {
         return 1
     }
     foreach ($row in @(Get-NSRetentionEligible $Workspace)) {
