@@ -364,6 +364,27 @@ function Test-NSLeasePidLive {
     return (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -eq 'Alive'
 }
 
+# Test-NSWatchmanHooksSilent <ns> <host> <since-epoch> <open-before> - a box was ticked since <since>
+# but no hook of <host> recorded a run in the workspace since then: the host ran the worker without
+# the plugin's hooks. A run in the minute before <since> leaves the answer open. Mirrors
+# ns_watchman_hooks_silent.
+function Test-NSWatchmanHooksSilent {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
+          [long]$Since, [int]$OpenBefore)
+    if ($OpenBefore -lt 0) { return $false }
+    $now = Get-NSOpenBoxesInFile (Get-NSLayoutPath $NightshiftDir 'punch-list')
+    if ($null -eq $now -or [int]$now -ge $OpenBefore) { return $false }
+    $copies = Get-NSLayoutPath $NightshiftDir 'hook-copies'
+    $last = [long]0
+    if ((Test-Path -LiteralPath $copies -PathType Leaf) -and -not (Test-NSReparsePoint $copies)) {
+        foreach ($line in [IO.File]::ReadLines($copies)) {
+            $f = $line.Split("`t")
+            if ($f.Length -ge 2 -and $f[1] -ceq $HostName -and $f[0] -match '^[0-9]+$') { $last = [long]$f[0] }
+        }
+    }
+    return ($last -lt ($Since - 60))
+}
+
 function Test-NSWatchmanRevivalProved {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
