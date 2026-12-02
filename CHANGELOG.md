@@ -3,6 +3,15 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.48.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.47.1...v0.48.0) (2026-12-02)
+
+
+### Features
+
+* let the owner choose what History cleanup keeps and drops ([a3f18c9](https://github.com/orwa-mahmoud/nightshift/commit/a3f18c9539f61ffeb9b4128e38c7f7d479fd3eaa))
+* record each shift's working time and tokens in the history index ([4a1fd1c](https://github.com/orwa-mahmoud/nightshift/commit/4a1fd1c14464f5afa2c3a5c910a0b05cfdc0e102))
+* tell the owner when a template they copied has changed in the plugin ([4b29180](https://github.com/orwa-mahmoud/nightshift/commit/4b29180af305ec2ce1b98c6160c65abfe7d70e2e))
+
 ## [0.47.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.47.0...v0.47.1) (2026-12-02)
 
 
