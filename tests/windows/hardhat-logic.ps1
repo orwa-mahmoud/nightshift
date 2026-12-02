@@ -161,8 +161,8 @@ try {
 
     $wrongEmail = Get-NSCommandDenyReason -Command 'git commit -m x' -Scrubbed 'git commit -m MSG' `
         -CurrentDirectory $root -Workspace $root -ProtectedDirectories '' `
-        -ExpectedEmail 'owner@nope.io' -NeverCommitPatterns '' -ForbiddenCommands ''
-    Expect-True ($wrongEmail -match "committer identity \('dev@example.com'\) is not the expected 'owner@nope.io'") `
+        -ExpectedEmail 'owner@example.invalid' -NeverCommitPatterns '' -ForbiddenCommands ''
+    Expect-True ($wrongEmail -match "committer identity \('dev@example.com'\) is not the expected 'owner@example.invalid'") `
         "wrong expectedEmail: $wrongEmail"
     Expect-True ($wrongEmail -match 'Fix git config user.email') "wrong expectedEmail names git config: $wrongEmail"
 

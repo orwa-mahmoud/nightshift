@@ -110,6 +110,20 @@ changes run the Bats suite on Ubuntu and macOS, native Windows checks, and the r
 plugin validation. macOS uses Bash 3.2; Windows runs PowerShell 5.1 and 7. Remote SSH and
 devcontainer jobs exercise their respective fixtures. [CI workflow](.github/workflows/ci.yaml)
 
+### Privacy lint
+
+Stage your contribution and run `python3 tests/lint-privacy.py` with Gitleaks 8.30.1 on
+your PATH. CI runs the same check on the proposed tree for every pull request. It checks
+credential patterns, personal email addresses in text and filenames, private key and credential
+files, environment files and common opaque bundles such as ZIP archives, PDFs and databases.
+Use reserved addresses such as `tester@example.invalid` in examples. Environment templates
+may use `.env.example`, `.env.sample` or `.env.template`; their contents are checked.
+
+The report identifies the rule and location. Remove or replace the sensitive material before
+pushing. If a real credential has already been shared, revoke or rotate it and follow
+[the reporting guidance](SECURITY.md). The lint examines the staged snapshot. Historical
+commits, image pixels, and arbitrary binary payloads need separate review.
+
 ## Releasing
 
 Nothing is published by merging your pull request. Version numbers and the changelog are not

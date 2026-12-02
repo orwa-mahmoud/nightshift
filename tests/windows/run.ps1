@@ -741,7 +741,7 @@ try {
     Assert-True ($forbidden.Stdout -match 'parking-lot.md') 'a forbidden command names the parking lot'
 
     $wrongEmail = Invoke-Hardhat $workspace $sessionId 'Bash' @{ command = 'git commit -m x' } @{
-        NIGHTSHIFT_EXPECTED_EMAIL = 'owner@nope.io'
+        NIGHTSHIFT_EXPECTED_EMAIL = 'owner@example.invalid'
     }
     Assert-True ($wrongEmail.Stdout -match 'committer identity') 'wrong expectedEmail is denied'
     Assert-True ($wrongEmail.Stdout -match 'Fix git config user.email') 'wrong expectedEmail names git config'
