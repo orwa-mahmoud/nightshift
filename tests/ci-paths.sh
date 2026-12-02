@@ -21,7 +21,7 @@ while IFS= read -r path || [ -n "$path" ]; do
     CHANGELOG.md | .release-please-manifest.json | release-please-config.json | .claude-plugin/marketplace.json | .agents/plugins/marketplace.json | .cursor-plugin/marketplace.json)
       validate=true
       ;;
-    plugins/nightshift/.claude-plugin/plugin.json | plugins/nightshift/.codex-plugin/plugin.json | plugins/nightshift/.cursor-plugin/plugin.json)
+    plugins/nightshift/.*-plugin/plugin.json)
       validate=true
       ;;
     plugins/nightshift/skills/nightshift/references/templates/*)
