@@ -2338,6 +2338,16 @@ function Get-NSReceiptsShiftDate {
         $text = [IO.File]::ReadAllText($policy)
         if ($text -cmatch '"createdAt"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})') { return $Matches[1] }
     }
+    # A filed policy leaves the moment the shift armed, the UTC day the policy would have named.
+    $marks = Get-NSUsageMarksPath (Join-Path $Workspace '.nightshift')
+    if (Test-Path -LiteralPath $marks -PathType Leaf) {
+        foreach ($line in [IO.File]::ReadLines($marks)) {
+            $f = $line.Split("`t")
+            if ($f.Length -ge 2 -and $f[1] -ceq 'arm' -and $f[0] -match '^[0-9]+$') {
+                return [DateTimeOffset]::FromUnixTimeSeconds([long]$f[0]).UtcDateTime.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            }
+        }
+    }
     return [DateTime]::UtcNow.ToString('yyyy-MM-dd')
 }
 

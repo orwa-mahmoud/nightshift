@@ -1149,6 +1149,12 @@ ns_receipts_shift_date() {
     day="$(sed -n 's/.*"createdAt"[[:space:]]*:[[:space:]]*"\([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\).*/\1/p' "$policy" | head -n1)"
     [ -n "$day" ] && { printf '%s' "$day"; return 0; }
   fi
+  # A filed policy leaves the moment the shift armed, the UTC day the policy would have named.
+  day="$(awk -F '\t' '$2 == "arm" { print $1; exit }' "$(ns_usage_dir "$1/.nightshift")/marks.tsv" 2>/dev/null)"
+  case "$day" in
+    '' | *[!0-9]*) ;;
+    *) date -u -r "$day" +%Y-%m-%d 2>/dev/null || date -u -d "@$day" +%Y-%m-%d 2>/dev/null && return 0 ;;
+  esac
   date -u +%Y-%m-%d
 }
 
