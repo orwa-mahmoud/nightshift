@@ -17,10 +17,8 @@ set -u
 _here="${BASH_SOURCE[0]%/*}"; [ "$_here" != "${BASH_SOURCE[0]}" ] || _here=.
 # The python program sits beside lib.sh, resolved from this script's own path.
 PROGRAMS="$_here/../lib"
-# shellcheck source=plugins/nightshift/lib/layout.sh
-. "$_here/../lib/layout.sh"
-# shellcheck source=plugins/nightshift/lib/charsets.sh
-. "$_here/../lib/charsets.sh"
+# shellcheck source=plugins/nightshift/lib/lib.sh
+. "$_here/../lib/lib.sh"
 SCHEMA_PATH="$_here/../config/schemas/v1/finding.json"
 EMIT_JQ="$_here/evidence-emit.jq"
 
@@ -288,7 +286,58 @@ _mktmp() {
   }
 }
 
-_cleanup() { [ -z "${TMPD:-}" ] || rm -rf "$TMPD"; }
+_cleanup() {
+  [ -z "${TMPD:-}" ] || rm -rf "$TMPD"
+  [ "${LOCKED:-0}" -eq 0 ] || ns_pid_unlock "$LOCKDIR"
+}
+
+# _lock — hold the ledger against every other writer until this process exits. A read-modify-write
+# that two processes run at once would keep only one of them, after both had reported success.
+LOCKED=0
+_lock() {
+  # 50 tries of 0.2s: ten seconds, far longer than any one append holds it.
+  if ! ns_pid_lock "$LOCKDIR" 50; then
+    printf 'evidence: the ledger %s stayed locked by another writer for ten seconds\n' "$JSONL" >&2
+    exit 2
+  fi
+  LOCKED=1
+}
+
+# _require_site — the workspace, its layout and the ledger's storage are ones this plugin can use.
+_require_site() {
+  local kind version
+  if [ ! -d "$NS" ]; then
+    printf 'evidence: no .nightshift/ at %s\n' "$PROJECT_ARG" >&2
+    exit 1
+  fi
+  kind="$(ns_state_kind "$PROJECT")"
+  case "$kind" in
+    malformed | future)
+      printf 'evidence: %s\n' "$(ns_state_refuse_message "$kind")" >&2
+      exit 2
+      ;;
+  esac
+  if [ "$EVRUN_UNSET" -eq 1 ]; then
+    printf 'evidence: the ledger belongs to one run and none is named - set NIGHTSHIFT_RUN to one of: %s\n' \
+      "$(ns_layout_runs "$NS" | tr '\n' ' ')" >&2
+    exit 1
+  fi
+  if { [ -e "$JSONL" ] || [ -L "$JSONL" ]; } && { [ ! -f "$JSONL" ] || [ -L "$JSONL" ]; }; then
+    printf 'evidence: %s is not a regular file\n' "$JSONL" >&2
+    exit 2
+  fi
+  if [ "$CMD" != migrate ] && [ -f "$VERFILE" ]; then
+    version="$(cat "$VERFILE")"
+    _strip_ws "$version"
+    case "$STRIPPED" in
+      '' | 0 | 1) ;;
+      *)
+        printf 'evidence: unsupported evidence schema-version %s; this plugin reads version 1\n' "$STRIPPED" >&2
+        exit 2
+        ;;
+    esac
+  fi
+}
 
 # ---------------------------------------------------------------- digests
 
@@ -582,14 +631,17 @@ _load_rows() {
 
 # _write_ledger — every record, canonical, one per line, in place by rename.
 _write_ledger() {
-  local i=0
-  {
+  local i=0 tmp="$JSONL.tmp.$$"
+  if ! {
     while [ "$i" -lt "$NREC" ]; do
       printf '%s\n' "${REC[$i]}"
       i=$((i + 1))
     done
-  } >"$JSONL.tmp"
-  mv "$JSONL.tmp" "$JSONL"
+  } >"$tmp" || ! mv -f "$tmp" "$JSONL"; then
+    rm -f "$tmp"
+    printf 'evidence: cannot write the ledger %s\n' "$JSONL" >&2
+    exit 2
+  fi
 }
 
 # ---------------------------------------------------------------- validation
@@ -643,6 +695,21 @@ _validate() {
   fi
 }
 
+# _previous I -> HASPREV, PREV: whether an earlier record carries record I's id, and the ladder of
+# the latest such record. Append and validate both judge a promotion against it.
+_previous() {
+  local j=0
+  HASPREV=0
+  PREV=""
+  while [ "$j" -lt "$1" ]; do
+    if [ "${F_ID[$j]}" = "${F_ID[$1]}" ] && _py_truthy "${F_ID[$j]}"; then
+      HASPREV=1
+      PREV="${F_LADDER[$j]}"
+    fi
+    j=$((j + 1))
+  done
+}
+
 # _print_errors PREFIX — the collected failures, one line each, on stderr.
 _print_errors() {
   local rest line
@@ -657,21 +724,23 @@ _print_errors() {
 
 # ---------------------------------------------------------------- commands
 
-# _cmd_init QUIET — returns 1 when there is no workspace to hold a ledger.
+# _cmd_init QUIET — create the ledger, its raw folder and its version marker; exit 2 when it cannot.
 _cmd_init() {
-  if [ ! -d "$NS" ]; then
-    printf 'evidence: no .nightshift/ at %s\n' "$PROJECT_ARG" >&2
-    return 1
+  {
+    mkdir -p "$RAWDIR"
+    [ -f "$JSONL" ] || : >"$JSONL"
+    [ -f "$VERFILE" ] || printf '1\n' >"$VERFILE"
+  } 2>/dev/null
+  if [ ! -d "$RAWDIR" ] || [ ! -f "$JSONL" ] || [ ! -f "$VERFILE" ]; then
+    printf 'evidence: cannot create the ledger at %s\n' "$EVDIR" >&2
+    exit 2
   fi
-  mkdir -p "$RAWDIR" || return 1
-  [ -f "$JSONL" ] || : >"$JSONL"
-  [ -f "$VERFILE" ] || printf '1\n' >"$VERFILE"
   [ "$1" = 1 ] || printf '%s\n' "$JSONL"
   return 0
 }
 
 _cmd_validate() {
-  local rc=0 i=0 j prev hasprev label
+  local rc=0 i=0 label
   if [ ! -f "$JSONL" ]; then
     printf 'evidence: no ledger (valid empty workspace)\n'
     exit 0
@@ -682,17 +751,8 @@ _cmd_validate() {
   _load_facts "$TMPD/canon" 0
   _load_rows "$TMPD/canon" 0
   while [ "$i" -lt "$NREC" ]; do
-    hasprev=0
-    prev=""
-    j=0
-    while [ "$j" -lt "$i" ]; do
-      if [ "${F_ID[$j]}" = "${F_ID[$i]}" ] && _py_truthy "${F_ID[$j]}"; then
-        hasprev=1
-        prev="${F_LADDER[$j]}"
-      fi
-      j=$((j + 1))
-    done
-    _validate "$i" "$hasprev" "$prev"
+    _previous "$i"
+    _validate "$i" "$HASPREV" "$PREV"
     if [ -n "$ERRORS" ]; then
       rc=2
       label="?"
@@ -705,8 +765,8 @@ _cmd_validate() {
 }
 
 _cmd_append() {
-  local hbits stype src srccmd srccls srctool ops i prev hasprev idstr line
-  _cmd_init 1 || :
+  local hbits stype src srccmd srccls srctool ops idstr line
+  _cmd_init 1
   _load_schema
   printf '%s' "$RECORD" >"$TMPD/in"
   if ! _canon "$TMPD/in"; then
@@ -766,18 +826,8 @@ _cmd_append() {
   _load_rows "$TMPD/three" "$NREC"
   IFS= read -r line <"$TMPD/three"
   REC[NREC]="$line"
-  hasprev=0
-  prev=""
-  i=0
-  while [ "$i" -lt "$NREC" ]; do
-    if [ "${F_ID[$i]}" = "${F_ID[$NREC]}" ]; then
-      hasprev=1
-      prev="${F_LADDER[$i]}"
-      break
-    fi
-    i=$((i + 1))
-  done
-  _validate "$NREC" "$hasprev" "$prev"
+  _previous "$NREC"
+  _validate "$NREC" "$HASPREV" "$PREV"
   if [ -n "$ERRORS" ]; then
     _print_errors ""
     exit 2
@@ -796,9 +846,13 @@ _cmd_append() {
       exit 2
     fi
     printf '%s' "$RAW" >"$TMPD/raw"
-    cp "$TMPD/raw" "$RAWABS.tmp"
-    _ends_nl "$TMPD/raw" || printf '\n' >>"$RAWABS.tmp"
-    mv "$RAWABS.tmp" "$RAWABS"
+    _ends_nl "$TMPD/raw" || printf '\n' >>"$TMPD/raw"
+    if ! cp "$TMPD/raw" "$RAWABS.tmp.$$" || ! mv -f "$RAWABS.tmp.$$" "$RAWABS"; then
+      rm -f "$RAWABS.tmp.$$"
+      printf 'evidence: cannot write %s\n' "$RAWABS" >&2
+      exit 2
+    fi
+    # The digest is of the bytes saved, so the attachment on disk checks against it.
     _sha256_file "$TMPD/raw"
     ops="${RS}rawPath${FS}s${FS}$RAWPATH${RS}rawDigest${FS}s${FS}$DIGEST"
     _edit_rec "$TMPD/three" "$TMPD/four" "$ops"
@@ -849,8 +903,17 @@ _cmd_disposition() {
   exit 0
 }
 
+# _md_cell VALUE -> CELL: one table cell. A pipe is escaped and a line break becomes <br>, so a value
+# never splits its row.
+_md_cell() {
+  CELL="${1//|/\\|}"
+  CELL="${CELL//"$CR$NL"/<br>}"
+  CELL="${CELL//"$NL"/<br>}"
+  CELL="${CELL//"$CR"/<br>}"
+}
+
 _cmd_render() {
-  local md i=0
+  local md i=0 cell
   if [ -f "$JSONL" ]; then
     _read_ledger
     [ "$NREC" -eq 0 ] || _load_rows "$TMPD/canon" 0
@@ -863,14 +926,21 @@ _cmd_render() {
   md="$md| ID | Domain | Severity | Ladder | Status | Locator |$NL"
   md="$md| --- | --- | --- | --- | --- | --- |$NL"
   while [ "$i" -lt "$NREC" ]; do
-    md="$md| ${P_ID[$i]} | ${P_DOMAIN[$i]} | ${P_SEVERITY[$i]} | ${P_LADDER[$i]} |"
-    md="$md ${P_STATUS[$i]} | ${P_LOCATOR[$i]} |$NL"
+    md="$md|"
+    for cell in "${P_ID[$i]}" "${P_DOMAIN[$i]}" "${P_SEVERITY[$i]}" "${P_LADDER[$i]}" \
+      "${P_STATUS[$i]}" "${P_LOCATOR[$i]}"; do
+      _md_cell "$cell"
+      md="$md $CELL |"
+    done
+    md="$md$NL"
     i=$((i + 1))
   done
   [ "$NREC" -gt 0 ] || md="$md| — | — | — | — | — | empty |$NL"
-  mkdir -p "$EVDIR"
-  printf '%s' "$md" >"$MDFILE.tmp"
-  mv "$MDFILE.tmp" "$MDFILE"
+  if ! mkdir -p "$EVDIR" || ! printf '%s' "$md" >"$MDFILE.tmp.$$" || ! mv -f "$MDFILE.tmp.$$" "$MDFILE"; then
+    rm -f "$MDFILE.tmp.$$"
+    printf 'evidence: cannot write %s\n' "$MDFILE" >&2
+    exit 2
+  fi
   printf '%s' "$md"
   exit 0
 }
@@ -1006,6 +1076,10 @@ NS="$JOINED"
 declare EVDIR EVREL
 ns_layout_set EVDIR "$NS" evidence
 ns_layout_rel_set EVREL "$NS" evidence
+# The layout resolves a per-run key to runs/.unnamed/ when no single run is named; no ledger is kept
+# there.
+EVRUN_UNSET=0
+case "$EVREL" in runs/.unnamed/*) EVRUN_UNSET=1 ;; esac
 _join "$EVDIR" findings.jsonl
 JSONL="$JOINED"
 _join "$EVDIR" findings.md
@@ -1014,15 +1088,20 @@ _join "$EVDIR" raw
 RAWDIR="$JOINED"
 _join "$EVDIR" schema-version
 VERFILE="$JOINED"
+LOCKDIR="$JSONL.lock"
 
 _pick_json_tool
 TMPD=""
 trap _cleanup EXIT
 _mktmp
 
+_require_site
+case "$CMD" in
+  init | append | disposition | render | migrate) _lock ;;
+esac
 case "$CMD" in
   init)
-    _cmd_init 0 || exit 1
+    _cmd_init 0
     exit 0
     ;;
   validate) _cmd_validate ;;

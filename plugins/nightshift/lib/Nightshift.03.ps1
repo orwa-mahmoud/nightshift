@@ -523,7 +523,42 @@ function Get-NSEvidencePaths {
     $paths['md'] = Join-NSPath $evidence 'findings.md'
     $paths['raw'] = Join-NSPath $evidence 'raw'
     $paths['version'] = Join-NSPath $evidence 'schema-version'
+    $paths['rel'] = Get-NSLayoutRelativePath $ns 'evidence'
     return $paths
+}
+
+# Test-NSEvidenceSite - the workspace, its layout and the ledger's storage are ones this plugin can
+# use. Returns 0, or the exit code after writing the reason.
+function Test-NSEvidenceSite {
+    param([Parameter(Mandatory = $true)][string]$Project, [Parameter(Mandatory = $true)][string]$Command)
+    $paths = Get-NSEvidencePaths $Project
+    if (-not (Test-Path -LiteralPath $paths['ns'] -PathType Container)) {
+        Write-NSEvidenceError ('evidence: no .nightshift/ at ' + $Project)
+        return 1
+    }
+    $kind = Get-NSStateKind (Split-Path -Parent $paths['ns'])
+    if ($kind -eq 'future' -or $kind -eq 'malformed') {
+        Write-NSEvidenceError ('evidence: ' + (Get-NSStateRefuseMessage $kind))
+        return 2
+    }
+    # The layout resolves a per-run key to runs/.unnamed/ when no single run is named; no ledger is
+    # kept there.
+    if (([string]$paths['rel']).StartsWith('runs/.unnamed/', [StringComparison]::Ordinal)) {
+        Write-NSEvidenceError ('evidence: the ledger belongs to one run and none is named - set NIGHTSHIFT_RUN to one of: ' + ((Get-NSLayoutRuns $paths['ns']) -join ' '))
+        return 1
+    }
+    if ((Test-NSPathEntry $paths['jsonl']) -and ((Test-NSReparsePoint $paths['jsonl']) -or -not (Test-Path -LiteralPath $paths['jsonl'] -PathType Leaf))) {
+        Write-NSEvidenceError ('evidence: ' + $paths['jsonl'] + ' is not a regular file')
+        return 2
+    }
+    if ($Command -cne 'migrate' -and (Test-Path -LiteralPath $paths['version'] -PathType Leaf)) {
+        $version = ([IO.File]::ReadAllText($paths['version'], $script:NSUtf8NoBom)).Trim()
+        if (-not (($version.Length -eq 0) -or ($version -ceq '0') -or ($version -ceq '1'))) {
+            Write-NSEvidenceError ('evidence: unsupported evidence schema-version ' + $version + '; this plugin reads version 1')
+            return 2
+        }
+    }
+    return 0
 }
 
 function Write-NSEvidenceFile {
@@ -539,7 +574,7 @@ function Write-NSEvidenceFileAtomic {
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text
     )
-    $tmp = $Path + '.tmp'
+    $tmp = $Path + '.tmp.' + $PID
     Write-NSEvidenceFile -Path $tmp -Text $Text
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
         # [NullString]::Value, not $null: PowerShell would bind $null to "" and
@@ -653,12 +688,18 @@ function Invoke-NSEvidenceInit {
         Write-NSEvidenceError ('evidence: no .nightshift/ at ' + $Project)
         return 1
     }
-    $null = [IO.Directory]::CreateDirectory($paths['raw'])
-    if (-not (Test-Path -LiteralPath $paths['jsonl'] -PathType Leaf)) {
-        Write-NSEvidenceFile -Path $paths['jsonl'] -Text ''
+    try {
+        $null = [IO.Directory]::CreateDirectory($paths['raw'])
+        if (-not (Test-Path -LiteralPath $paths['jsonl'] -PathType Leaf)) {
+            Write-NSEvidenceFile -Path $paths['jsonl'] -Text ''
+        }
+        if (-not (Test-Path -LiteralPath $paths['version'] -PathType Leaf)) {
+            Write-NSEvidenceFile -Path $paths['version'] -Text "1`n"
+        }
     }
-    if (-not (Test-Path -LiteralPath $paths['version'] -PathType Leaf)) {
-        Write-NSEvidenceFile -Path $paths['version'] -Text "1`n"
+    catch {
+        Write-NSEvidenceError ('evidence: cannot create the ledger at ' + $paths['dir'] + ': ' + $_.Exception.Message)
+        return 2
     }
     if (-not $Quiet) { Write-NSEvidenceOut $paths['jsonl'] }
     return 0
@@ -699,7 +740,8 @@ function Invoke-NSEvidenceAppend {
         [AllowEmptyString()][string]$RawText = ''
     )
     $paths = Get-NSEvidencePaths $Project
-    $null = Invoke-NSEvidenceInit -Project $Project -Quiet
+    $initCode = Invoke-NSEvidenceInit -Project $Project -Quiet
+    if ($initCode -ne 0) { return $initCode }
     try {
         $record = ConvertFrom-NSJsonText $RecordJson
     }
@@ -732,11 +774,12 @@ function Invoke-NSEvidenceAppend {
     }
     $schema = Get-NSSchemaDocument 'finding.json'
     $records = Read-NSEvidenceRecords $paths['jsonl']
+    # The latest earlier record with this id, as validate judges a promotion.
     $previous = $null
     foreach ($existing in $records) {
-        if (Test-NSPyEqual (Get-NSMapValue $existing 'id') (Get-NSMapValue $record 'id')) {
+        $existingId = Get-NSMapValue $existing 'id'
+        if ((Test-NSPyTruthy $existingId) -and (Test-NSPyEqual $existingId (Get-NSMapValue $record 'id'))) {
             $previous = $existing
-            break
         }
     }
     $errors = Test-NSEvidenceRecord $record $schema $previous
@@ -754,7 +797,8 @@ function Invoke-NSEvidenceAppend {
         $onDisk = $RawText
         if (-not $RawText.EndsWith("`n")) { $onDisk = $RawText + "`n" }
         Write-NSEvidenceFile -Path ([string]$contained['abs']) -Text $onDisk
-        $record['rawDigest'] = Get-NSTextSha256 $RawText
+        # The digest is of the text saved, so the attachment on disk checks against it.
+        $record['rawDigest'] = Get-NSTextSha256 $onDisk
     }
     $records.Add($record)
     Write-NSEvidenceRecords -Path $paths['jsonl'] -Records $records
@@ -810,7 +854,9 @@ function Get-NSEvidenceMarkdown {
     foreach ($record in $Records) {
         $cells = New-Object Collections.Generic.List[string]
         foreach ($column in @('id', 'domain', 'severity', 'ladder', 'status', 'locator')) {
-            $cells.Add((ConvertTo-NSPyText (Get-NSMapValue $record $column)))
+            # A pipe is escaped and a line break becomes <br>, so a value never splits its row.
+            $cell = (ConvertTo-NSPyText (Get-NSMapValue $record $column)).Replace('|', '\|')
+            $cells.Add(($cell -replace "\r\n|\n|\r", '<br>'))
         }
         $lines.Add('| ' + ($cells -join ' | ') + ' |')
         $count++
@@ -889,8 +935,23 @@ function Invoke-NSEvidenceCommand {
         [AllowEmptyString()][string]$Disposition = '',
         [AllowEmptyString()][string]$Ladder = ''
     )
+    $mutex = $null
     try {
         if ([string]::IsNullOrEmpty($Project) -or [string]::IsNullOrEmpty($Command)) { return (Write-NSEvidenceUsage) }
+        $siteCode = Test-NSEvidenceSite -Project $Project -Command $Command
+        if ($siteCode -ne 0) { return $siteCode }
+        # A read-modify-write that two processes run at once would keep only one of them, after
+        # both had reported success, so every writer holds the ledger.
+        if (@('init', 'append', 'disposition', 'render', 'migrate') -ccontains $Command) {
+            $paths = Get-NSEvidencePaths $Project
+            # The mutex's scope lives with the run's runtime files, which a first write creates.
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent (Get-NSLayoutPath $paths['ns'] 'mutex-scope')))
+            $mutex = Enter-NSMutex -NightshiftDir $paths['ns'] -Name ('evidence|' + $paths['rel']) -TimeoutMilliseconds 10000
+            if ($null -eq $mutex) {
+                Write-NSEvidenceError ('evidence: the ledger ' + $paths['jsonl'] + ' stayed locked by another writer for ten seconds')
+                return 2
+            }
+        }
         switch ($Command) {
             'init' { return (Invoke-NSEvidenceInit -Project $Project) }
             'validate' { return (Invoke-NSEvidenceValidate -Project $Project) }
@@ -911,6 +972,9 @@ function Invoke-NSEvidenceCommand {
     catch [ApplicationException] {
         Write-NSEvidenceError $_.Exception.Message
         return 1
+    }
+    finally {
+        Exit-NSMutex $mutex
     }
 }
 
