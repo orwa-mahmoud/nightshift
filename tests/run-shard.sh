@@ -308,10 +308,7 @@ run_file() {
   dur=$((end - start))
   printf '%s\t%s\t%s\n' "$file" "$dur" "$rc" >>"$tmp/results"
   printf '  %s %ss\n' "$file" "$dur" | tee -a "$tmp/file-times" >&2
-  if [ "$record" != 0 ]; then
-    mkdir -p "$timing_dir/observed"
-    printf '%s\t%s\n' "$file" "$dur" >>"$timing_dir/observed/${platform}-shard-${shard}.tsv"
-  fi
+  printf '%s\t%s\n' "$file" "$dur" >>"$tmp/observed"
 }
 
 log_of() {
@@ -371,6 +368,12 @@ while IFS= read -r file; do
     status=$rc
   fi
 done <"$tmp/selected"
+# The shard's timings join the stored samples once every file has run: a sample written while the
+# files run would change the packing that a file running beside it reads.
+if [ "$record" != 0 ] && [ -s "$tmp/observed" ]; then
+  mkdir -p "$timing_dir/observed"
+  cat "$tmp/observed" >>"$timing_dir/observed/${platform}-shard-${shard}.tsv"
+fi
 job_end="$(date +%s)"
 wall=$((job_end - job_start))
 summary="shard $shard/$total: $count file(s), platform $platform, work ${work}s, wall ${wall}s"
