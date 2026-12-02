@@ -1,13 +1,16 @@
 name: ci
 
-# Every change reaches main through a pull request whose branch must be up to date with main
-# before it merges, so the merge commit carries the tree the pull request already tested.
+# Every change reaches main through a pull request. A branch need not be up to date with main to
+# merge, so main can hold merges never tested together. Each green run records the tree it tested
+# (tests/tested-tree.sh), and a Release Please pull request runs the full suite whenever main's tree
+# has no record, so every release ships a tested tree.
 on:
   pull_request:
 
 # Nothing here writes to the repository: the suite reads the tree and reports. Declaring it means
 # a job that starts wanting more fails rather than inheriting whatever the default happens to be.
 permissions:
+  actions: read
   contents: read
   pull-requests: read
 
@@ -60,6 +63,9 @@ jobs:
         id: class
         env:
           ALL_FILES: ${{ steps.listed.outputs.all_files }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           set -eu
           python3 - <<'PY' >"${RUNNER_TEMP}/changed-paths.txt"
@@ -70,7 +76,22 @@ jobs:
           files = json.loads(raw) if raw.startswith("[") else [line for line in raw.splitlines() if line]
           print("\n".join(files))
           PY
-          tests/ci-paths.sh <"${RUNNER_TEMP}/changed-paths.txt" >>"$GITHUB_OUTPUT"
+          tests/ci-paths.sh <"${RUNNER_TEMP}/changed-paths.txt" >"${RUNNER_TEMP}/classes.txt"
+          case "$HEAD_REF" in
+            release-please--*)
+              tested=0
+              tests/tested-tree.sh seen "$BASE_SHA" || tested=$?
+              case "$tested" in
+                0) echo "main at $BASE_SHA is a tested tree; the release runs its own checks only." ;;
+                1)
+                  echo "main at $BASE_SHA has no tested-tree record; the release runs the full suite."
+                  sed -i 's/^suite=false$/suite=true/' "${RUNNER_TEMP}/classes.txt"
+                  ;;
+                *) exit "$tested" ;;
+              esac
+              ;;
+          esac
+          cat "${RUNNER_TEMP}/classes.txt" >>"$GITHUB_OUTPUT"
           printf 'classified_at=%s\n' "$(date +%s)" >>"$GITHUB_OUTPUT"
 
   shellcheck:
@@ -363,3 +384,23 @@ jobs:
         run: |
           python3 tests/check-release-versions.py
           claude plugin validate . --strict
+
+  tested-tree:
+    needs: [changes, shellcheck, bats, bats-macos, windows-native, remote-ssh, devcontainer, validate]
+    if: always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Name the tested tree
+        id: tree
+        run: |
+          set -eu
+          name="$(tests/tested-tree.sh name HEAD)"
+          printf '%s\n' "$GITHUB_SHA" >"${RUNNER_TEMP}/tested-tree.txt"
+          printf 'name=%s\n' "$name" >>"$GITHUB_OUTPUT"
+      - name: Record the tested tree
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          retention-days: 30
