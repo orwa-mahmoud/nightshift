@@ -91,8 +91,19 @@ The commands below cover broader verification when the change needs it. Coverage
 | `claude plugin validate . --strict` | The manifests and the marketplace. |
 | `evals/run.sh` | The catalog contract schema, the case book, and the size budgets. |
 
-Shell must stay Python-free: the plugin ships no `.py` file, and `tests/armed-no-python-jq.bats`
-holds that line together with an armed shift that has neither `jq` nor `python3` installed.
+The plugin includes Python helpers. The armed lifecycle must work without Python or jq.
+`tests/armed-no-python-jq.bats` exercises an armed shift and checks the hook sources.
+
+For each affected surface, record the revision, environment, command and observed outcome in
+the PR. If a check needs another platform or account, name the outstanding check and link its
+CI job or verification issue. For a failed scanner, link the job and record the rule and file
+when available. The contributor investigates the finding and the reviewer verifies the resolution.
+
+For a new host, state which interface the evidence covers. A CLI claim needs a run through the
+CLI. An editor claim needs a shift started inside the editor, including the gate with work open,
+completion receipts and owner STOP. A recovery claim needs an interrupted worker returning to
+the same conversation and a check that owner STOP ends recovery. Include the host version and
+installation method so another contributor can repeat the run.
 
 CI selects jobs from the paths changed. Documentation uses the docs contract checks; runtime
 changes run the Bats suite on Ubuntu and macOS, native Windows checks, and the relevant lint and
