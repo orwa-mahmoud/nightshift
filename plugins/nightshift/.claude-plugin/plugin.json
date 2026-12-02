@@ -20,5 +20,6 @@
     "session-resume",
     "api-error-500",
     "product-evolution"
-  ]
+  ],
+  "hooks": "./hooks/claude/hooks.json"
 }

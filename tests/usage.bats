@@ -1194,12 +1194,14 @@ timeline_item() {
   timeline_item "$p" a '1. Add auth to the login page.' aa11 1795880000 1795882100 100 50 'cw=200 cr=19100 host=claude/claude-opus-5-5'
   timeline_item "$p" a '2. Add comments.' bb22 1795882100 1795885100 300 40 'host=claude/claude-opus-5-5'
   timeline_item "$p" a-helper-cc33 '3. Add search.' cc33 1795882100 1795884200 400 30 'host=codex/gpt-5.5'
-  NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
   idx="$p/.nightshift/runs/a/receipts/README.md"
   grep -qxF '```mermaid' "$idx"
-  grep -qxF '  Add auth to the login · Opus 5.5 · 19.4k in · 50 out :t1, 1795880000, 1795882100' "$idx" || { cat "$idx"; return 1; }
-  grep -qxF '  Add comments · Opus 5.5 · 300 in · 40 out :t2, 1795882100, 1795885100' "$idx"
-  grep -qxF '  Add search · gpt-5.5 · 400 in · 30 out :t3, 1795882100, 1795884200' "$idx"
+  # The chart plots local date and time, which every Mermaid renderer reads.
+  grep -qxF '  dateFormat YYYY-MM-DDTHH:mm:ss' "$idx"
+  grep -qxF '  Add auth to the login · Opus 5.5 · 19.4k in · 50 out :t1, 2026-11-28T15:33:20, 2026-11-28T16:08:20' "$idx" || { cat "$idx"; return 1; }
+  grep -qxF '  Add comments · Opus 5.5 · 300 in · 40 out :t2, 2026-11-28T16:08:20, 2026-11-28T16:58:20' "$idx"
+  grep -qxF '  Add search · gpt-5.5 · 400 in · 30 out :t3, 2026-11-28T16:08:20, 2026-11-28T16:43:20' "$idx"
   grep -qxF 'Took 1h 25m. One after another it would have taken 2h 0m.' "$idx"
   grep -qxF 'Side by side: Add comments and Add search.' "$idx"
   grep -qxF 'In includes cached context re-read on every turn.' "$idx"
@@ -1209,7 +1211,7 @@ timeline_item() {
   [ "$(grep -n '^```mermaid$' "$idx" | cut -d: -f1)" -lt "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" ]
   ps_ready
   mv "$idx" "$p/bash-index.md"
-  NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
     "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
   diff -u "$p/bash-index.md" "$idx"
 }

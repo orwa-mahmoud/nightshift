@@ -1035,14 +1035,90 @@ function Get-NSUsageMarkCount {
 # model (Get-NSUsageHostTotals), so the span a mark closes can name who spent it.
 function Write-NSUsageMark {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Label,
-          [ValidateSet('tick', 'switch', 'pause', 'resume')][string]$Kind = 'tick', [long]$At = (Get-NSUnixTime))
+          [ValidateSet('tick', 'switch', 'pause', 'resume')][string]$Kind = 'tick', [long]$At = (Get-NSUnixTime),
+          [AllowEmptyString()][string]$Total = '', [AllowEmptyString()][string]$HostTotals = '')
     $dir = Get-NSUsageDir $NightshiftDir
     $null = New-Item -ItemType Directory -Path $dir -Force
     $file = Get-NSUsageMarksPath $NightshiftDir
-    $total = Get-NSUsageTotal $NightshiftDir
-    $line = @($At, $Label, $total, $Kind, (Get-NSUsageHostTotals $NightshiftDir)) -join "`t"
+    # A given total and host totals stand for that moment instead of the running ones.
+    if ($Total.Length -eq 0) { $Total = Get-NSUsageTotal $NightshiftDir }
+    if ($HostTotals.Length -eq 0) { $HostTotals = Get-NSUsageHostTotals $NightshiftDir }
+    $line = @($At, $Label, $Total, $Kind, $HostTotals) -join "`t"
     [IO.File]::AppendAllText($file, $line + "`n", (New-Object Text.UTF8Encoding($false)))
     return $true
+}
+
+# Get-NSUsageLateTick <nightshift-dir> <item-label> <since-epoch> - when a session transcript shows
+# the item's box ticked well before now (its hooks did not run then, so nothing recorded the tick),
+# the moment and running totals for it: the time of the earliest line after <since> that edits the
+# box from open to ticked, in any session transcript, and the totals with everything that session
+# spent after that line taken back out. $null when no transcript shows the edit or the tick is
+# recent. Mirrors ns_usage_late_tick.
+function Get-NSUsageLateTick {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Label, [long]$Since = 0)
+    $state = Get-NSUsageStatePath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { return $null }
+    $title = $Label
+    $cut = $title.IndexOfAny([char[]]'"\')
+    if ($cut -ge 0) { $title = $title.Substring(0, $cut) }
+    if ($title.Length -gt 40) { $title = $title.Substring(0, 40) }
+    $ticked = '[x] **' + $title
+    $open = '[ ] **' + $title
+    $best = $null
+    foreach ($segment in (Get-NSUsageSegmentLines $state)) {
+        $p = $segment.Split("`t")
+        if ($p.Length -lt 7 -or $p[3] -notin @('rollout', 'transcript') -or [string]::IsNullOrEmpty($p[6])) { continue }
+        if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
+        $n = 0
+        # A reader closed in finally: leaving the loop early must not keep the transcript open.
+        $reader = New-Object IO.StreamReader($p[0])
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) {
+                $n++
+                if (-not ($line.Contains($ticked) -and $line.Contains($open))) { continue }
+                $m = [regex]::Match($line, '"timestamp":"([0-9-]+T[0-9:]+)(\.[0-9]+)?Z"')
+                if (-not $m.Success) { continue }
+                $at = [DateTimeOffset]::new([DateTime]::ParseExact($m.Groups[1].Value, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
+                if ($at -lt $Since) { continue }
+                if ($null -eq $best -or $at -lt $best.At) {
+                    $best = [pscustomobject]@{ At = $at; Line = $n; Path = $p[0]; Kind = $p[3]; Key = $p[1] + '/' + $(if ([string]::IsNullOrEmpty($p[2])) { '-' } else { $p[2] }); Cur = $p[6] }
+                }
+                break
+            }
+        }
+        finally {
+            $reader.Dispose()
+        }
+    }
+    if ($null -eq $best) { return $null }
+    # A tick recorded within two minutes of it happening needs no correction.
+    if ((Get-NSUnixTime) - $best.At -le 120) { return $null }
+    $copy = [IO.Path]::GetTempFileName()
+    try {
+        $kept = New-Object 'System.Collections.Generic.List[string]'
+        $reader = New-Object IO.StreamReader($best.Path)
+        try {
+            while ($kept.Count -lt $best.Line -and $null -ne ($line = $reader.ReadLine())) { $kept.Add($line) }
+        }
+        finally {
+            $reader.Dispose()
+        }
+        [IO.File]::WriteAllLines($copy, $kept.ToArray(), (New-Object Text.UTF8Encoding($false)))
+        $read = $(if ($best.Kind -ceq 'rollout') { Read-NSUsageCodex $copy } else { Read-NSUsageClaude $copy })
+    }
+    finally {
+        Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue
+    }
+    if ([string]::IsNullOrEmpty($read)) { return $null }
+    $spent = Get-NSUsageSubtract $best.Cur ($read.Split("`t")[0])
+    $hosts = @()
+    foreach ($part in ((Get-NSUsageHostTotals $NightshiftDir) -split ';')) {
+        if ($part.Length -eq 0) { continue }
+        $key = $part.Substring(0, $part.IndexOf(':'))
+        if ($key -ceq $best.Key) { $part = $key + ':' + (Get-NSUsageSubtract $part.Substring($part.IndexOf(':') + 1) $spent) }
+        $hosts += $part
+    }
+    return [pscustomobject]@{ At = $best.At; Total = (Get-NSUsageSubtract (Get-NSUsageTotal $NightshiftDir) $spent); HostTotals = ($hosts -join ';') }
 }
 
 # Get-NSUsageHostTotals <nightshift-dir> - the running total of each host and model, kept apart:
@@ -1715,7 +1791,22 @@ function Invoke-NSGateUsageTick {
           [Parameter(Mandatory = $true)][string]$Project, [Parameter(Mandatory = $true)][string]$Label)
     if (-not (Test-Path -LiteralPath $NightshiftDir -PathType Container)) { return $false }
     if (-not (Test-NSReceiptsEnabled $Project)) { return $false }
-    if (-not (Write-NSUsageMark $NightshiftDir $Label 'tick')) { return $false }
+    # A tick noticed late, because no hook ran when the box was ticked, takes its moment and running
+    # totals from the session transcript, so the item is charged for its own span.
+    $since = [long]0
+    $marks = Get-NSUsageMarksPath $NightshiftDir
+    if (Test-Path -LiteralPath $marks -PathType Leaf) {
+        foreach ($markLine in [IO.File]::ReadAllLines($marks)) {
+            $first = $markLine.Split("`t")[0]
+            if ($first -match '^[0-9]+$') { $since = [long]$first }
+        }
+    }
+    $late = Get-NSUsageLateTick $NightshiftDir $Label $since
+    if ($null -ne $late) {
+        Write-NSControlLog $NightshiftDir ('gate: "' + $Label + '" was ticked at ' + (Get-NSLocalTime ([string]$late.At) -Seconds) + ' and recorded late; its time and tokens come from the session transcript')
+        if (-not (Write-NSUsageMark $NightshiftDir $Label 'tick' $late.At $late.Total $late.HostTotals)) { return $false }
+    }
+    elseif (-not (Write-NSUsageMark $NightshiftDir $Label 'tick')) { return $false }
     $receipt = Get-NSReceiptPath $Project $Label
     # The tick closes the item's last session; the receipt's runtime section, Tokens and Time totals
     # included, is redrawn from every session it holds (Add-NSReceiptSession).

@@ -151,8 +151,8 @@ Write-Verdict 'ok' "run $run"
 # written, and a background start leaves the run as it is.
 $livePid = ''
 $held = Read-NSLease $ns
-if ($null -ne $held -and -not [string]::IsNullOrEmpty($held.Pid) -and (Test-NSRecordedProcess $held.Pid $held.Start) -eq 'Alive') {
-    $livePid = [string]$held.Pid
+if ($null -ne $held -and -not [string]::IsNullOrEmpty($held.ProcessId) -and (Test-NSRecordedProcess $held.ProcessId $held.Start) -eq 'Alive') {
+    $livePid = [string]$held.ProcessId
 }
 $runBranchFile = Get-NSLayoutPath $ns 'run-branch'
 if ($livePid.Length -gt 0 -and $wantBranch.Length -gt 0) {

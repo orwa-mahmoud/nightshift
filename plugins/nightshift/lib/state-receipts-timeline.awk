@@ -1,5 +1,6 @@
 # Draws the timeline that opens a receipts index from one line per worked item, fields separated by
-# the unit separator: label, first start, last end, models, tokens in, tokens out (already scaled).
+# the unit separator: label, first start, last end, models, tokens in, tokens out (already scaled),
+# and the start and end again as local date and time (YYYY-MM-DDTHH:MM:SS), which the chart plots.
 # Prints a Mermaid gantt chart with one bar per item, how long the items took against how long they
 # would have taken one after another, which items ran side by side, and what "in" counts. Prints
 # nothing when no item has a span.
@@ -29,6 +30,9 @@ $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ {
   s[k] = $2 + 0
   e[k] = $3 + 0
   if (e[k] <= s[k]) e[k] = s[k] + 60
+  si[k] = $7
+  ei[k] = $8
+  if ($3 + 0 <= $2 + 0) ei[k] = $7
   bar = title[k]
   if ($4 != "") bar = bar " · " $4
   if ($5 != "" && $5 != "0") bar = bar " · " $5 " in"
@@ -40,9 +44,10 @@ END {
   if (k == 0) exit
   print "```mermaid"
   print "gantt"
-  print "  dateFormat X"
+  print "  dateFormat YYYY-MM-DDTHH:mm:ss"
   print "  axisFormat %H:%M"
-  for (i = 1; i <= k; i++) printf "  %s :t%d, %d, %d\n", bars[i], i, s[i], e[i]
+  # A bar shorter than a minute is drawn a minute long, so it stays visible.
+  for (i = 1; i <= k; i++) printf "  %s :t%d, %s, %s\n", bars[i], i, si[i], (ei[i] == si[i] ? "1m" : ei[i])
   print "```"
   print ""
   # How long the items took: the time any of them was being worked. One after another: every span

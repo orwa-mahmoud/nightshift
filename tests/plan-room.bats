@@ -177,7 +177,7 @@ submit() {
   lib ns_plan_room_leave "$p/.nightshift" test
   run submit "$p" planner 'and now?'
   [ -z "$output" ]
-  jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("claude-prompt-submit.ps1")' "$PLUGIN/hooks/hooks.json" >/dev/null
+  jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("claude-prompt-submit.ps1")' "$PLUGIN/hooks/claude/hooks.json" >/dev/null
 }
 
 @test "Codex carries the reminder the same way, and its exit command still closes the room" {

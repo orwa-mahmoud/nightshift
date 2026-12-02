@@ -1149,6 +1149,12 @@ ns_receipts_shift_date() {
     day="$(sed -n 's/.*"createdAt"[[:space:]]*:[[:space:]]*"\([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\).*/\1/p' "$policy" | head -n1)"
     [ -n "$day" ] && { printf '%s' "$day"; return 0; }
   fi
+  # A filed policy leaves the moment the shift armed, the UTC day the policy would have named.
+  day="$(awk -F '\t' '$2 == "arm" { print $1; exit }' "$(ns_usage_dir "$1/.nightshift")/marks.tsv" 2>/dev/null)"
+  case "$day" in
+    '' | *[!0-9]*) ;;
+    *) date -u -r "$day" +%Y-%m-%d 2>/dev/null || date -u -d "@$day" +%Y-%m-%d 2>/dev/null && return 0 ;;
+  esac
   date -u +%Y-%m-%d
 }
 
@@ -1375,7 +1381,17 @@ EOF
       printf 'Shift file map: [shift-map.md](./shift-map.md)\n\n'
     fi
   fi
-  [ ! -s "${3:-}" ] || awk -f "$NS_STATE_LIB/state-receipts-timeline.awk" "$3"
+  if [ -s "${3:-}" ]; then
+    # Each span also carries its start and end as local date and time, the form the chart reads.
+    local span_line span_rest span_start span_end
+    while IFS= read -r span_line || [ -n "$span_line" ]; do
+      span_rest="${span_line#*$'\037'}"
+      span_start="${span_rest%%$'\037'*}"
+      span_rest="${span_rest#*$'\037'}"
+      span_end="${span_rest%%$'\037'*}"
+      printf '%s\037%s\037%s\n' "$span_line" "$(ns_local_iso "$span_start")" "$(ns_local_iso "$span_end")"
+    done <"$3" | awk -f "$NS_STATE_LIB/state-receipts-timeline.awk"
+  fi
   printf '| Item | State | Worker | **Usage** | **Time** | Receipt |\n'
   printf '| --- | --- | --- | --- | --- | --- |\n'
 }

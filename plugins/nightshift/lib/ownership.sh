@@ -1001,6 +1001,24 @@ ns_watchman_revival_proved() { # <ns> <sentinel> <interval_min> <open_before>
   ns_lease_pid_live "$ns"
 }
 
+# ns_watchman_hooks_silent <ns> <host> <since-epoch> <open-before> — status 0 when a box was ticked
+# since <since> but no hook of <host> recorded a run in the workspace since then: the host ran the
+# worker without the plugin's hooks. A hook records at most once a minute per session, so a run in
+# the minute before <since> leaves the answer open, never silent.
+ns_watchman_hooks_silent() {
+  local ns="$1" host="$2" since="$3" before="$4" now_open copies last
+  case "$before$since" in '' | *[!0-9]*) return 1 ;; esac
+  now_open="$(ns_open_boxes "$(ns_layout_path "$ns" punch-list)" 2>/dev/null)" || return 1
+  case "$now_open" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$now_open" -lt "$before" ] || return 1
+  ns_layout_set copies "$ns" hook-copies || return 1
+  last=0
+  if [ -f "$copies" ] && [ ! -L "$copies" ]; then
+    last="$(awk -F '\t' -v h="$host" '$2 == h { e = $1 } END { print e + 0 }' "$copies" 2>/dev/null)"
+  fi
+  [ "${last:-0}" -lt $((since - 60)) ]
+}
+
 # After a clock-out spawn: 0 = the shift ended, 1 = still armed (sentinel refreshed,
 # recovery nonce restored to interactive when the child is proven dead). Callers stand
 # down on 1 — production must not retry terminal clock-out. Extra args are ignored.

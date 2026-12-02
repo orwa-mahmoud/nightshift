@@ -61,7 +61,7 @@ flags() {
 }
 
 @test "runtime code, tests, templates and skill prose each select validate" {
-  for path in plugins/nightshift/hooks/hooks.json tests/status.bats \
+  for path in plugins/nightshift/hooks/claude/hooks.json tests/status.bats \
     plugins/nightshift/skills/nightshift/references/templates/receipt-item.md \
     plugins/nightshift/skills/nightshift/SKILL.md; do
     run flags "$path"
