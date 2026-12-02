@@ -12,6 +12,7 @@ on:
       - '.agents/**'
       - '.cursor-plugin/**'
       - '.github/workflows/hol-plugin-scanner.yml'
+      - '.github/scanner-findings.sh'
   pull_request:
     paths:
       - 'plugins/**'
@@ -19,6 +20,7 @@ on:
       - '.agents/**'
       - '.cursor-plugin/**'
       - '.github/workflows/hol-plugin-scanner.yml'
+      - '.github/scanner-findings.sh'
 
 permissions:
   contents: read
@@ -30,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: HOL Plugin Scanner
+        id: hol
         uses: hashgraph-online/ai-plugin-scanner-action@fe3a28696ed8316792c076c495482f602a59205d # v1.2.818
         with:
           plugin_dir: "."
@@ -37,4 +40,18 @@ jobs:
           min_score: 80
           fail_on_severity: high
           format: sarif
-          upload_sarif: true
+          output: hol-plugin-scanner.sarif
+      # The steps below run when the scan fails too, so a failed scan names its rules and files.
+      - name: List the scanner findings
+        if: ${{ !cancelled() && hashFiles('hol-plugin-scanner.sarif') != '' }}
+        run: |
+          .github/scanner-findings.sh annotations hol-plugin-scanner.sarif
+          .github/scanner-findings.sh summary hol-plugin-scanner.sarif >>"$GITHUB_STEP_SUMMARY"
+      # Code scanning accepts uploads from this repository's own branches; a fork's token cannot
+      # write security events, and the summary above already lists its findings.
+      - name: Upload the scanner findings to code scanning
+        if: ${{ !cancelled() && hashFiles('hol-plugin-scanner.sarif') != '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: hol-plugin-scanner.sarif
+          category: ai-plugin-scanner
