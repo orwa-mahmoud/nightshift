@@ -1800,10 +1800,11 @@ function Get-NSRetentionEligible {
     if ($archDays -le 0) {
         return @($rows)
     }
-    $archiveRoot = Get-NSLayoutPath $ns 'archive'
-    if (-not (Test-Path -LiteralPath $archiveRoot -PathType Container) -or (Test-NSReparsePoint $archiveRoot)) {
+    $archiveRoot = Get-NSArchiveRoot $Workspace
+    if ([string]::IsNullOrEmpty($archiveRoot) -or -not (Test-Path -LiteralPath $archiveRoot -PathType Container) -or (Test-NSReparsePoint $archiveRoot)) {
         return @($rows)
     }
+    $archiveRel = $archiveRoot.Substring($ns.Length + 1).Replace([IO.Path]::DirectorySeparatorChar, '/')
     foreach ($dir in @(Get-ChildItem -LiteralPath $archiveRoot -Directory -ErrorAction SilentlyContinue)) {
         if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) {
             continue
@@ -1814,7 +1815,7 @@ function Get-NSRetentionEligible {
             (Get-NSArchiveFolderOwner $dir.FullName) -ceq '') {
             continue
         }
-        $rel = (Get-NSLayoutRelativePath $ns 'archive') + '/' + $dir.Name
+        $rel = $archiveRel + '/' + $dir.Name
         $path = Resolve-NSUnderNightshift $Workspace $rel
         if ([string]::IsNullOrEmpty($path)) {
             continue

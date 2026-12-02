@@ -108,6 +108,23 @@ try {
     Age-Path (Join-Path $ns 'scheduled.log')
     Age-Path $oldArchive
 
+    $rulesPath = Join-Path $ns 'rules.json'
+    $defaultRules = [IO.File]::ReadAllText($rulesPath)
+    $customRules = $defaultRules | ConvertFrom-Json
+    $customRules.archive.root = 'team/history'
+    $customRules.retention.runtimeLogDays = 0
+    [IO.File]::WriteAllText($rulesPath, ($customRules | ConvertTo-Json -Depth 32))
+    $customArchive = Join-Path $ns 'team/history/2020-01-01'
+    $null = New-Item -ItemType Directory -Path $customArchive -Force
+    Age-Path $customArchive
+    $customPreview = Invoke-RetainHistory $applyRoot
+    Expect-True ($customPreview.ExitCode -eq 0 -and $customPreview.Stdout -match 'team/history/2020-01-01') 'preview lists the selected root'
+    Expect-True ($customPreview.Stdout -notmatch 'archive/2020-01-01') 'preview omits the previous root'
+    $customApply = Invoke-RetainHistory $applyRoot -Apply
+    Expect-True ($customApply.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $customArchive)) 'apply removes the expired custom archive'
+    Expect-True (Test-Path -LiteralPath $oldArchive) 'apply preserves the previous archive'
+    [IO.File]::WriteAllText($rulesPath, $defaultRules)
+
     $preview = Invoke-RetainHistory $applyRoot
     Expect-True ($preview.ExitCode -eq 0) "preview exits 0 (got $($preview.ExitCode) $($preview.Stderr))"
     Expect-True ($preview.Stdout -match 'scheduled.log') 'preview lists the old runtime log'

@@ -147,6 +147,41 @@ age_file() {
   [ -f "$p/.nightshift/rules.json" ]
 }
 
+@test "retention follows the selected archive root when the owner switches roots" {
+  p="$(new_project)"
+  ns="$p/.nightshift"
+  rm -f "$ns/.shift-armed"
+  set_retention "$p" 0 1
+  cp "$ns/rules.json" "$p/default-rules.json"
+  python3 -c '
+import json,sys
+with open(sys.argv[1]) as f: rules=json.load(f)
+rules["archive"]={"root":"team/history"}
+with open(sys.argv[1],"w") as f: json.dump(rules,f)
+' "$ns/rules.json"
+  for root in archive team/history; do
+    mkdir -p "$ns/$root/2020-01-01"
+    age_file "$ns/$root/2020-01-01"
+  done
+  mkdir -p "$ns/receipts"
+  printf 'live receipt\n' >"$ns/receipts/live.md"
+
+  run bash "$RETAIN" --project "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *team/history/2020-01-01* ]] || false
+  [[ "$output" != *archive/2020-01-01* ]] || false
+  run bash "$RETAIN" --project "$p" --apply
+  [ "$status" -eq 0 ]
+  [ ! -e "$ns/team/history/2020-01-01" ]
+  [ -d "$ns/archive/2020-01-01" ]
+  [ -f "$ns/receipts/live.md" ]
+
+  cp "$p/default-rules.json" "$ns/rules.json"
+  run bash "$RETAIN" --project "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *archive/2020-01-01* ]] || false
+}
+
 @test "armed workspaces preview but refuse deletion" {
   p="$(new_project)"
   : >"$p/.nightshift/.shift-armed"
