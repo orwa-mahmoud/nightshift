@@ -3,6 +3,18 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.47.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.47.0...v0.47.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* keep a live worker's branch and the owner's plan edits through Start ([05de2d6](https://github.com/orwa-mahmoud/nightshift/commit/05de2d6d5ca15ecad848d2fa11d25927bf01eadd))
+* keep the evidence ledger whole under concurrent writes, retries and bad storage ([32f5128](https://github.com/orwa-mahmoud/nightshift/commit/32f5128bb8184fe7ffa314f5f36ee672fc6c0113))
+* refuse history retention while any run is armed ([f2d5ff4](https://github.com/orwa-mahmoud/nightshift/commit/f2d5ff4c9767cf92c737b17ab97f34ad58408a05))
+* show an inbox message that arrives mid-read exactly once ([a24820e](https://github.com/orwa-mahmoud/nightshift/commit/a24820e416eacc932efca8a0175527d283a72505))
+* start the selected run from a generated schedule ([d9b4c27](https://github.com/orwa-mahmoud/nightshift/commit/d9b4c27e79c2a3c41d6ee0b048a2a4ee7f7f49e3))
+* verify the watchman behind a pid file before calling it live ([1ef01e7](https://github.com/orwa-mahmoud/nightshift/commit/1ef01e773b3981b5a09c76a4ad06cfeeadace29a))
+
 ## [0.47.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.46.0...v0.47.0) (2026-12-02)
 
 
