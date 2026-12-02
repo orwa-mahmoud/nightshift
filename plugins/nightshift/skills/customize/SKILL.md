@@ -53,7 +53,8 @@ line of meaning. Nothing is asked line by line.
   (run the gates once before arming).
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
 - **Receipts, handoff and archive** — the `receipts`, `handoff` and `archive` blocks, including
-  each `templatePath`: the owner's own receipt, morning-page and archive templates.
+  each `templatePath`: the owner's own receipt, morning-page and archive templates, and
+  `archive.historyTemplatePath`: the owner's keep and drop rules for History cleanup.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`.
 - **Catalogs** — for each of shifts, evidence entries, gate stacks and edge-case packs: the owner's
   entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
@@ -80,8 +81,9 @@ Write through the existing helpers, and nothing else:
   (`--user` for every project) starts one from the template in force; show the file, fill it with
   the owner, and check it with `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
   template is a file the owner keeps anywhere in the workspace; set its path in
-  `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath` or
-  `archive.templatePath`.
+  `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,
+  `archive.templatePath` or `archive.historyTemplatePath`. For the last, start the owner's file from
+  `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/keep-drop.md`.
 - **Any other setting** — keep a copy of `$NS/rules.json`, then edit it in the skill, changing
   only the keys the owner named and keeping every other value byte for byte.
 

@@ -11,6 +11,7 @@ e	global-packages	0
 e	daemons	0	
 e	external-services	0	
 g	archive.automatic	1	false
+g	archive.historyTemplatePath	0	null
 g	archive.layout	1	"date"
 g	archive.root	1	"archive"
 g	archive.templatePath	1	""

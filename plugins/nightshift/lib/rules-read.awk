@@ -412,7 +412,7 @@ function emit_preferences(    blocks, fields, count, j, k, parts, fcount) {
   fields["shift"] = "copyIn execution hours isolation itemBudget prepare toolingPolicy verificationProfile worktreeRoot"
   fields["recovery"] = "launchScope"
   fields["handoff"] = "detail enabled language sections templatePath view"
-  fields["archive"] = "automatic layout root templatePath"
+  fields["archive"] = "automatic historyTemplatePath layout root templatePath"
   fields["receipts"] = "duration enabled evidence.architecture evidence.check evidence.default evidence.fileMap evidence.review evidence.unavailable progressMinutes progressMode progressTokens templatePath usage"
   fields["catalogs"] = "edge-cases.paths edge-cases.template evidence.paths evidence.template gates.paths gates.template shifts.paths shifts.template"
   for (j = 1; j <= count; j++) {

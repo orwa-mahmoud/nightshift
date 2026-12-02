@@ -67,7 +67,8 @@
       "automatic": false,
       "root": "archive",
       "layout": "date",
-      "templatePath": ""
+      "templatePath": "",
+      "historyTemplatePath": ""
     },
     "retention": {
       "runtimeLogDays": 0,
