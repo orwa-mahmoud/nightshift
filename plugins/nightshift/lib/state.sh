@@ -3029,14 +3029,38 @@ ns_retention_eligible() {
   done
 }
 
+# ns_armed_run <state-dir> — prints the first run whose armed marker is present (`workspace` in a
+# layout without runs) and returns 0; 1 when nothing is armed. Retention reads every run, not only
+# the selected one: the archive and the runtime log are shared by all of them.
+ns_armed_run() {
+  local ns="$1" v rel r
+  ns_layout_version_set v "$ns"
+  ns_layout_rel_at rel "$v" armed || return 1
+  case "$rel" in
+    'runs/*/'*)
+      while IFS= read -r r; do
+        [ -n "$r" ] || continue
+        if [ -f "$ns/runs/$r/${rel#runs/\*/}" ]; then
+          printf '%s\n' "$r"
+          return 0
+        fi
+      done <<RUNS
+$(ns_layout_runs "$ns")
+RUNS
+      return 1
+      ;;
+  esac
+  [ -f "$ns/$rel" ] || return 1
+  printf 'workspace\n'
+}
+
 # ns_retention_apply <workspace> — delete currently eligible allowlisted targets.
 # Return: 0 deleted or nothing eligible · 1 armed · 2 refused/failed
 ns_retention_apply() {
-  local ws="$1" ns kind rel path armed
+  local ws="$1" ns kind rel path
   ns="$ws/.nightshift"
   [ -d "$ns" ] || return 2
-  ns_layout_set armed "$ns" armed
-  if [ -f "$armed" ]; then
+  if ns_armed_run "$ns" >/dev/null; then
     return 1
   fi
   while IFS="$(printf '\t')" read -r kind rel _ _; do

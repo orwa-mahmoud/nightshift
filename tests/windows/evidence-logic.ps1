@@ -498,12 +498,12 @@ try {
             $expectedRaw = "context line one`napi_key=abcd`ncontext line three`n"
             Expect-True ($rawText -eq $expectedRaw) `
                 "R2 raw file matches the supplied text exactly (got: $rawText)"
-            # rawDigest is sha256 of the supplied text BEFORE the
-            # guaranteed-trailing-newline fixup is applied to the file.
-            $expectedRawPreFixup = "context line one`napi_key=abcd`ncontext line three"
-            $expectedRawDigest = Get-NSSha256HexOfText $expectedRawPreFixup
+            # rawDigest is sha256 of the attachment as saved, trailing newline included, so the
+            # file on disk checks against it.
+            $expectedRawSaved = "context line one`napi_key=abcd`ncontext line three`n"
+            $expectedRawDigest = Get-NSSha256HexOfText $expectedRawSaved
             Expect-True ($r2Record.rawDigest -eq $expectedRawDigest) `
-                "R2 rawDigest matches sha256 of the supplied text before the trailing-newline fixup (expected $expectedRawDigest, got $($r2Record.rawDigest))"
+                "R2 rawDigest matches sha256 of the saved attachment (expected $expectedRawDigest, got $($r2Record.rawDigest))"
         }
     }
 

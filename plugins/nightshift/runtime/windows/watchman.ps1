@@ -460,7 +460,7 @@ try {
             $oldStart = $oldOwner.Start
             $handoffPid = [string]$env:NIGHTSHIFT_WATCH_HANDOFF_PID
             $handoff = [string]$env:NIGHTSHIFT_WATCH_HANDOFF -eq '1' -and $oldPid -eq $handoffPid
-            if ($oldPid -ne [string]$PID -and -not $handoff -and (Test-NSRecordedProcess $oldPid $oldStart) -eq 'Alive') {
+            if ($oldPid -ne [string]$PID -and -not $handoff -and (Test-NSWatchmanHolder $oldOwner)) {
                 throw "watchman: already watching (pid $oldPid)"
             }
         }

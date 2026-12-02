@@ -4,9 +4,13 @@
 #   evidence-archive.sh --project DIR [--shift-id ID]
 #
 # Appends the live findings ledger to the shift's folder, at the path the ledger has live
-# (`run/evidence/findings.jsonl`), when the ledger exists and is non-empty, then truncates the live
-# file so the next shift starts lean. A ledger already filed for the shift keeps every record and
+# (`run/evidence/findings.jsonl`), when the ledger exists and is non-empty, and leaves the live file
+# empty so the next shift starts lean. A ledger already filed for the shift keeps every record and
 # gains the new ones. Best effort: a missing ledger or unreadable shiftId exits 0 with no output.
+#
+# The ledger's writers are held off while it is filed, and the records move through
+# `findings.jsonl.archiving` beside it: an archive interrupted at any point and run again files
+# every record exactly once.
 #
 # Exit: 0 ok or nothing to do · 1 usage · 2 contract failure
 set -u
@@ -50,8 +54,10 @@ WORKSPACE="$(ns_workspace_root "$PROJECT" 2>/dev/null)" || WORKSPACE="$PROJECT"
 NS="$WORKSPACE/.nightshift"
 JSONL="$(ns_layout_path "$NS" evidence)/findings.jsonl"
 
-[ -f "$JSONL" ] && [ ! -L "$JSONL" ] || exit 0
-[ -s "$JSONL" ] || exit 0
+STAGE="$JSONL.archiving"
+LOCK="$JSONL.lock"
+plain() { [ -f "$1" ] && [ ! -L "$1" ]; }
+{ plain "$JSONL" && [ -s "$JSONL" ]; } || plain "$STAGE" || exit 0
 
 if [ -z "$SHIFT_ID" ]; then
   SHIFT_ID="$(ns_policy_shift_id "$WORKSPACE" 2>/dev/null)" || SHIFT_ID=""
@@ -67,7 +73,30 @@ ns_layout_rel_set rel "$NS" evidence
 dest="$dated/$rel/findings.jsonl"
 ns_archive_dest "$dest" || die "refuse to write through $dest" 2
 mkdir -p "${dest%/*}" || die "cannot create ${dest%/*}" 2
-cat "$JSONL" >>"$dest" || die "cannot append $JSONL to $dest" 2
-: >"$JSONL"
+
+ns_pid_lock "$LOCK" 50 || die "the ledger $JSONL stayed locked by another writer for ten seconds" 2
+trap 'ns_pid_unlock "$LOCK"' EXIT
+
+# file_stage — the staged records join the filed ledger once: a filed ledger that already ends with
+# them is the mark of an archive interrupted after it wrote them.
+file_stage() {
+  local size tmp="$dest.tmp.$$"
+  plain "$STAGE" || return 0
+  size="$(wc -c <"$STAGE" | tr -d '[:space:]')"
+  if ! { plain "$dest" && tail -c "$size" "$dest" | cmp -s - "$STAGE"; }; then
+    if ! { { [ ! -f "$dest" ] || cat "$dest"; } && cat "$STAGE"; } >"$tmp" || ! mv -f "$tmp" "$dest"; then
+      rm -f "$tmp"
+      die "cannot append $STAGE to $dest" 2
+    fi
+  fi
+  rm -f "$STAGE" || die "cannot remove $STAGE" 2
+}
+
+file_stage
+if plain "$JSONL" && [ -s "$JSONL" ]; then
+  mv -f "$JSONL" "$STAGE" || die "cannot stage $JSONL" 2
+  : >"$JSONL" || die "cannot empty $JSONL" 2
+  file_stage
+fi
 printf '%s\n' "$dest"
 exit 0

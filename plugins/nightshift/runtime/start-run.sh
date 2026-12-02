@@ -171,9 +171,28 @@ fi
 export NIGHTSHIFT_RUN="$RUN"
 ok "run $RUN"
 
+# A run already worked by a live process is not started twice, and the records that worker reads are
+# not rewritten under it: a branch other than the one it works on is refused before anything is
+# written, and a background start leaves the run as it is.
+LIVE_PID=""
+if ns_lease_valid "$NS" && [ -n "${NS_LEASE_PID:-}" ] &&
+  ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"; then
+  LIVE_PID="$NS_LEASE_PID"
+fi
+RUN_BRANCH_FILE="$(ns_layout_path "$NS" run-branch)"
+if [ -n "$LIVE_PID" ] && [ -n "$WANT_BRANCH" ]; then
+  RECORDED_BRANCH=""
+  if [ -f "$RUN_BRANCH_FILE" ]; then IFS= read -r RECORDED_BRANCH <"$RUN_BRANCH_FILE" || RECORDED_BRANCH=""; fi
+  [ "$RECORDED_BRANCH" = "$WANT_BRANCH" ] ||
+    refuse "branch run $RUN already works on ${RECORDED_BRANCH:-the current checkout branch} (worker pid $LIVE_PID)" "start it again without --branch, or stop that worker first"
+fi
+if [ "$BACKGROUND" -eq 1 ] && [ -n "$LIVE_PID" ]; then
+  ok "worker already running for $RUN (pid $LIVE_PID)"
+  exit 0
+fi
+
 # The branch this run works on, kept with the run's own runtime files; the worktree step reads it.
 if [ -n "$WANT_BRANCH" ]; then
-  RUN_BRANCH_FILE="$(ns_layout_path "$NS" run-branch)"
   if ! mkdir -p "${RUN_BRANCH_FILE%/*}" || ! printf '%s\n' "$WANT_BRANCH" >"$RUN_BRANCH_FILE"; then
     refuse "branch could not write $RUN_BRANCH_FILE" "check that .nightshift/ is writable, then run this again"
   fi
@@ -199,14 +218,16 @@ if [ -n "$SELECTED" ]; then
   ok "settings settings/$SELECTED.json over the team's rules.json, for this run"
 fi
 
-# A run already worked by a live process is not started twice, and nothing of it is redone.
-if [ "$BACKGROUND" -eq 1 ] && ns_lease_valid "$NS" && [ -n "${NS_LEASE_PID:-}" ] &&
-  ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"; then
-  ok "worker already running for $RUN (pid $NS_LEASE_PID)"
-  exit 0
-fi
-
 # ---------------------------------------------------------------- the punch list
+# The run works from one revision of a staged plan, read once here. An edit the owner saves while
+# Start runs is not taken out of staging with it.
+PLAN_SNAP=""
+if [ "$STAGED" -eq 1 ]; then
+  if ! PLAN_SNAP="$(mktemp "${TMPDIR:-/tmp}/ns-plan.XXXXXX")" || ! cp "$PLAN_FILE" "$PLAN_SNAP"; then
+    refuse "plan could not read $PLAN_FILE" "check that the plan is readable, then run this again"
+  fi
+  trap 'rm -f "$PLAN_SNAP"' EXIT
+fi
 PUNCH="$(ns_layout_path "$NS" punch-list)"
 if [ -e "$PUNCH" ] || [ -L "$PUNCH" ]; then
   [ -f "$PUNCH" ] && [ ! -L "$PUNCH" ] && [ "$(ns_receipt_slug "$(ns_shift_name "$PUNCH")")" = "$KEY" ] ||
@@ -218,7 +239,7 @@ else
   # in every clone and carries no runner's own folders into Git.
   TEMPLATE_WS="$WORKSPACE"
   [ "$SHARED_RECEIPTS" -eq 0 ] || TEMPLATE_WS=.
-  if ! ns_owner_template "$PLAN_FILE" "$TEMPLATE_WS" "$TEMPLATE_WS/.nightshift/runs/$RUN" >"$TMP" 2>/dev/null || ! mv -f "$TMP" "$PUNCH"; then
+  if ! ns_owner_template "${PLAN_SNAP:-$PLAN_FILE}" "$TEMPLATE_WS" "$TEMPLATE_WS/.nightshift/runs/$RUN" >"$TMP" 2>/dev/null || ! mv -f "$TMP" "$PUNCH"; then
     rm -f "$TMP"
     refuse "punch-list could not write $(ns_layout_name "$NS" punch-list)" "check that .nightshift/ is writable, then run this again"
   fi
@@ -252,6 +273,10 @@ unstage() {
   [ "$STAGED" -eq 1 ] || return 0
   if ns_site_shares "$WORKSPACE" plans; then
     ok "plan $PLAN stays in $(ns_layout_name "$NS" plans) as the team's record; the run works from its own copy"
+    return 0
+  fi
+  if ! cmp -s "$PLAN_SNAP" "$PLAN_FILE"; then
+    warn "plan $PLAN changed while Start ran: the run works from the revision it read, and the newer one stays in $(ns_layout_name "$NS" plans)"
     return 0
   fi
   rm -f "$PLAN_FILE" || refuse "plan could not take $PLAN_FILE out of staging" "remove it by hand; the run already holds it"

@@ -80,17 +80,13 @@ pidfile_pid() {
   sed -n 1p "$PIDFILE" 2>/dev/null | tr -d '[:space:]'
 }
 
-# One watchman per site. A live one is already doing this job, and a second would refuse anyway.
-held="$(pidfile_pid)" || held=""
-case "$held" in
-  '' | *[!0-9]*) ;;
-  *)
-    if kill -0 "$held" 2>/dev/null; then
-      printf 'watchman already watching (pid %s)\n' "$held"
-      exit 0
-    fi
-    ;;
-esac
+# One watchman per site. A live one is already doing this job, and a second would refuse anyway. The
+# pid file counts only when it names the watchman itself, not a pid the system gave to another
+# program since.
+if held="$(ns_watchman_holder "$PIDFILE")"; then
+  printf 'watchman already watching (pid %s)\n' "$held"
+  exit 0
+fi
 
 # A live watchman can outlive its pid file: Stop used to delete the file without
 # killing the process. The script and --project still name it, and a second one

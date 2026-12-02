@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # layout.sh — where each state file sits under .nightshift/. It needs nothing else, so the idle
-# and cold-stop hooks load it on its own to find the markers before the library loads, and so
-# does the evidence ledger; lib.sh loads it with the rest of the library.
+# and cold-stop hooks load it on its own to find the markers before the library loads; lib.sh loads
+# it with the rest of the library.
 
 # State layout. Every path under .nightshift/ comes from state-layout.tsv beside this file, read
 # once when this file loads: a key resolves to the path its workspace's layout gives it. Layout

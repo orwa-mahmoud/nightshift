@@ -25,6 +25,7 @@ body:
         - Claude Code
         - OpenAI Codex
         - Cursor
+        - Google Antigravity
         - Other or multiple hosts (identify below)
     validations:
       required: true

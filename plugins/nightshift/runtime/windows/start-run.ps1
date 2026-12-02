@@ -146,9 +146,33 @@ if ($run.Length -eq 0) {
 $env:NIGHTSHIFT_RUN = $run
 Write-Verdict 'ok' "run $run"
 
+# A run already worked by a live process is not started twice, and the records that worker reads are
+# not rewritten under it: a branch other than the one it works on is refused before anything is
+# written, and a background start leaves the run as it is.
+$livePid = ''
+$held = Read-NSLease $ns
+if ($null -ne $held -and -not [string]::IsNullOrEmpty($held.Pid) -and (Test-NSRecordedProcess $held.Pid $held.Start) -eq 'Alive') {
+    $livePid = [string]$held.Pid
+}
+$runBranchFile = Get-NSLayoutPath $ns 'run-branch'
+if ($livePid.Length -gt 0 -and $wantBranch.Length -gt 0) {
+    $recordedBranch = ''
+    if ([IO.File]::Exists($runBranchFile)) {
+        $branchLines = @([IO.File]::ReadAllLines($runBranchFile))
+        if ($branchLines.Count -gt 0) { $recordedBranch = $branchLines[0].TrimEnd("`r") }
+    }
+    if ($recordedBranch -cne $wantBranch) {
+        $shown = $(if ($recordedBranch.Length -gt 0) { $recordedBranch } else { 'the current checkout branch' })
+        Stop-Refused "branch run $run already works on $shown (worker pid $livePid)" 'start it again without -Branch, or stop that worker first'
+    }
+}
+if ($Background -and $livePid.Length -gt 0) {
+    Write-Verdict 'ok' "worker already running for $run (pid $livePid)"
+    exit 0
+}
+
 # The branch this run works on, kept with the run's own runtime files; the worktree step reads it.
 if ($wantBranch.Length -gt 0) {
-    $runBranchFile = Get-NSLayoutPath $ns 'run-branch'
     try {
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $runBranchFile) -Force
         [IO.File]::WriteAllText($runBranchFile, $wantBranch + "`n", $utf8)
@@ -182,13 +206,17 @@ if ($selected.Length -gt 0) {
     Write-Verdict 'ok' "settings settings/$selected.json over the team's rules.json, for this run"
 }
 
-# A run already worked by a live process is not started twice, and nothing of it is redone.
-if ($Background) {
-    $held = Read-NSLease $ns
-    if ($null -ne $held -and -not [string]::IsNullOrEmpty($held.Pid) -and (Test-NSRecordedProcess $held.Pid $held.Start) -eq 'Alive') {
-        Write-Verdict 'ok' "worker already running for $run (pid $($held.Pid))"
-        exit 0
+# The run works from one revision of a staged plan, read once here. An edit the owner saves while
+# Start runs is not taken out of staging with it.
+$planSnapshot = $null
+$planSource = $planFile
+if ($staged) {
+    try {
+        $planSnapshot = [IO.File]::ReadAllBytes($planFile)
+        $planSource = [IO.Path]::GetTempFileName()
+        [IO.File]::WriteAllBytes($planSource, $planSnapshot)
     }
+    catch { Stop-Refused "plan could not read $planFile" 'check that the plan is readable, then run this again' }
 }
 
 $punch = Get-NSLayoutPath $ns 'punch-list'
@@ -203,8 +231,8 @@ else {
     try {
         # A run the team shares names its paths from the workspace root, so its punch list reads the
         # same in every clone and carries no runner's own folders into Git.
-        $text = $(if ($sharedReceipts) { Get-NSOwnerTemplateText -Source $planFile -Workspace '.' -RunDir ('./.nightshift/runs/' + $run) -Relative }
-            else { Get-NSOwnerTemplateText -Source $planFile -Workspace $workspace -RunDir ([IO.Path]::Combine($ns, 'runs', $run)) })
+        $text = $(if ($sharedReceipts) { Get-NSOwnerTemplateText -Source $planSource -Workspace '.' -RunDir ('./.nightshift/runs/' + $run) -Relative }
+            else { Get-NSOwnerTemplateText -Source $planSource -Workspace $workspace -RunDir ([IO.Path]::Combine($ns, 'runs', $run)) })
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $punch) -Force
         [IO.File]::WriteAllText($tmp, $text, $utf8)
         Move-Item -LiteralPath $tmp -Destination $punch -Force
@@ -215,6 +243,7 @@ else {
     }
     Write-Verdict 'ok' ('punch-list the plan is written to ' + (Get-NSLayoutName $ns 'punch-list'))
 }
+if ($planSource -cne $planFile) { Remove-Item -LiteralPath $planSource -Force -ErrorAction SilentlyContinue }
 try { $null = Invoke-NSScaffold -Workspace $workspace -Keys (Get-NSScaffoldKeys @()) }
 catch { Stop-Refused ('scaffold ' + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again' }
 
@@ -240,6 +269,12 @@ function Remove-NSStagedPlan {
     if (-not $staged) { return }
     if (Test-NSSiteShares $workspace 'plans') {
         Write-Verdict 'ok' ("plan $Plan stays in " + (Get-NSLayoutName $ns 'plans') + " as the team's record; the run works from its own copy")
+        return
+    }
+    $current = [byte[]]@()
+    try { $current = [IO.File]::ReadAllBytes($planFile) } catch { $current = [byte[]]@() }
+    if ($null -ne $planSnapshot -and [Convert]::ToBase64String($current) -cne [Convert]::ToBase64String($planSnapshot)) {
+        Write-Verdict 'warn' ("plan $Plan changed while Start ran: the run works from the revision it read, and the newer one stays in " + (Get-NSLayoutName $ns 'plans'))
         return
     }
     try { Remove-Item -LiteralPath $planFile -Force }

@@ -134,10 +134,22 @@ if ($start -le (Get-Date)) {
     $start = $start.AddDays(1)
 }
 
+# In a workspace that keeps runs, the task starts the run selected now, named in its own command,
+# so a run added later does not change which one it starts.
+$runSelection = ''
+if (Test-NSLayoutPerRun $ns 'punch-list') {
+    $scheduledRun = Get-NSLayoutRun $ns
+    if ($scheduledRun.Length -gt 0) {
+        $runSelection = "`$env:NIGHTSHIFT_RUN = '" + (Escape-NSSingleQuoted $scheduledRun) + "'; "
+    }
+    elseif (-not $Preflight -and (Get-NSLayoutRuns $ns).Count -gt 0) {
+        throw ('schedule: several runs and none named - set NIGHTSHIFT_RUN to one of: ' + ((Get-NSLayoutRuns $ns) -join ' '))
+    }
+}
 $quotedWorkspace = Escape-NSSingleQuoted $workspace
 $quotedPrompt = Escape-NSSingleQuoted $Prompt
 $quotedLog = Escape-NSSingleQuoted $log
-$runScript = "& { Set-Location -LiteralPath '$quotedWorkspace'; $Agent '$quotedPrompt' *>> '$quotedLog' }"
+$runScript = "& { Set-Location -LiteralPath '$quotedWorkspace'; $runSelection$Agent '$quotedPrompt' *>> '$quotedLog' }"
 $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($runScript))
 # The task runs as the account that registers it. Off Windows the identity API does not exist, and
 # the environment's domain and user name stand in so the preflight and the printed task still render.

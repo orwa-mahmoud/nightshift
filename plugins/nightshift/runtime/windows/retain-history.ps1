@@ -38,14 +38,15 @@ if ($kind -eq 'absent') {
 $ns = Join-Path $workspace '.nightshift'
 $logDays = Get-NSRetentionDays $workspace 'runtimeLogDays'
 $archDays = Get-NSRetentionDays $workspace 'archiveDays'
-$armed = Test-Path -LiteralPath (Get-NSLayoutPath $ns 'armed') -PathType Leaf
+$armedRun = Get-NSArmedRun $ns
+$armed = $armedRun.Length -gt 0
 
 Write-Output 'Nightshift retention preview'
 Write-Output "Workspace:      $workspace"
 Write-Output "runtimeLogDays: $logDays"
 Write-Output "archiveDays:    $archDays"
 if ($armed) {
-    Write-Output 'Armed:          yes - deletion is refused until the shift is unarmed'
+    Write-Output "Armed:          yes ($armedRun) - deletion is refused until every run is unarmed"
 }
 else {
     Write-Output 'Armed:          no'
@@ -73,7 +74,8 @@ if (-not $Apply) {
 }
 
 if ($armed) {
-    [Console]::Error.WriteLine('retain-history: refuse to delete while the shift is armed')
+    if ($armedRun -ceq 'workspace') { [Console]::Error.WriteLine('retain-history: refuse to delete while the shift is armed') }
+    else { [Console]::Error.WriteLine("retain-history: refuse to delete while the shift is armed (run $armedRun)") }
     exit 2
 }
 
@@ -85,7 +87,7 @@ switch ($code) {
         exit 0
     }
     1 {
-        [Console]::Error.WriteLine('retain-history: refuse to delete while the shift is armed')
+        [Console]::Error.WriteLine('retain-history: refuse to delete while a run is armed')
         exit 2
     }
     default {

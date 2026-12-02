@@ -16,11 +16,13 @@ _ns_lock_claim() { # $1 = the lock dir
   (set -o noclobber; printf '%s' "$$" >"$1/pid") 2>/dev/null
 }
 
-ns_lock() { # $1 = the .nightshift dir; bounded ~2s wait
-  local dir holder _
-  ns_layout_set dir "$1" lock
+# ns_pid_lock <lock-dir> [tries] — claim the lock, breaking one whose holder is provably dead. Each
+# try waits 0.2s, so the default ten bound the wait to about two seconds. Status 1 when still held.
+ns_pid_lock() {
+  local dir="$1" tries="${2:-10}" holder n=0
   mkdir -p "${dir%/*}" 2>/dev/null || :
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  while [ "$n" -lt "$tries" ]; do
+    n=$((n + 1))
     _ns_lock_claim "$dir" && return 0
     holder="$(cat "$dir/pid" 2>/dev/null)"
     case "$holder" in
@@ -31,6 +33,13 @@ ns_lock() { # $1 = the .nightshift dir; bounded ~2s wait
   done
   return 1
 }
+ns_pid_unlock() { rm -rf "$1" 2>/dev/null; }
+
+ns_lock() { # $1 = the .nightshift dir; bounded ~2s wait
+  local dir
+  ns_layout_set dir "$1" lock
+  ns_pid_lock "$dir"
+}
 ns_unlock() { rm -rf "$(ns_layout_path "$1" lock)" 2>/dev/null; }
 
 # One active shift may keep one conversation identity across several host processes. The
@@ -40,19 +49,9 @@ ns_unlock() { rm -rf "$(ns_layout_path "$1" lock)" 2>/dev/null; }
 # The nonce is empty for the original interactive process. A watchman writes a new nonce and
 # generation before every spawn, so an older process carrying the same session id is fenced.
 ns_lease_lock() { # $1 = the .nightshift dir; bounded ~2s wait
-  local dir holder _
+  local dir
   ns_layout_set dir "$1" lease-lock
-  mkdir -p "${dir%/*}" 2>/dev/null || :
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    _ns_lock_claim "$dir" && return 0
-    holder="$(cat "$dir/pid" 2>/dev/null)"
-    case "$holder" in
-      '' | *[!0-9]*) ;;
-      *) kill -0 "$holder" 2>/dev/null || { rm -rf "$dir" 2>/dev/null; continue; } ;;
-    esac
-    sleep 0.2
-  done
-  return 1
+  ns_pid_lock "$dir"
 }
 ns_lease_unlock() { rm -rf "$(ns_layout_path "$1" lease-lock)" 2>/dev/null; }
 

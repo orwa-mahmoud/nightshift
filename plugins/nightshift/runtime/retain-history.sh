@@ -64,16 +64,14 @@ NS="$WORKSPACE/.nightshift"
 LOG_DAYS="$(ns_retention_days "$WORKSPACE" runtimeLogDays)"
 ARCH_DAYS="$(ns_retention_days "$WORKSPACE" archiveDays)"
 ARMED=0
-declare ARMED_FILE
-ns_layout_set ARMED_FILE "$NS" armed
-[ -f "$ARMED_FILE" ] && ARMED=1
+ARMED_RUN="$(ns_armed_run "$NS")" && ARMED=1
 
 printf 'Nightshift retention preview\n'
 printf 'Workspace:      %s\n' "$WORKSPACE"
 printf 'runtimeLogDays: %s\n' "$LOG_DAYS"
 printf 'archiveDays:    %s\n' "$ARCH_DAYS"
 if [ "$ARMED" -eq 1 ]; then
-  printf 'Armed:          yes — deletion is refused until the shift is unarmed\n'
+  printf 'Armed:          yes (%s) — deletion is refused until every run is unarmed\n' "$ARMED_RUN"
 else
   printf 'Armed:          no\n'
 fi
@@ -100,7 +98,11 @@ if [ "$APPLY" -eq 0 ]; then
 fi
 
 if [ "$ARMED" -eq 1 ]; then
-  printf 'retain-history: refuse to delete while the shift is armed\n' >&2
+  if [ "$ARMED_RUN" = workspace ]; then
+    printf 'retain-history: refuse to delete while the shift is armed\n' >&2
+  else
+    printf 'retain-history: refuse to delete while the shift is armed (run %s)\n' "$ARMED_RUN" >&2
+  fi
   exit 2
 fi
 
@@ -112,7 +114,7 @@ case "$rc" in
     exit 0
     ;;
   1)
-    printf 'retain-history: refuse to delete while the shift is armed\n' >&2
+    printf 'retain-history: refuse to delete while a run is armed\n' >&2
     exit 2
     ;;
   *)

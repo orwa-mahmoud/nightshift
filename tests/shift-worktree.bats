@@ -654,7 +654,7 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
   hd="$w/.nightshift/runs/$h/run"
-  for _ in $(seq 1 50); do grep -q '^exit=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
+  for _ in $(seq 1 50); do grep -q '^ended=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
   grep -qx 'host=claude' "$hd/worker-result"
   grep -qx 'exit=3' "$hd/worker-result"
   grep -q '^ended=' "$hd/worker-result"
@@ -764,7 +764,7 @@ SH
   run lib ns_helper_stop "$w/.nightshift" "$h" "test over"
   [ "$output" = stopped ]
   hd="$w/.nightshift/runs/$h/run"
-  for _ in $(seq 1 50); do grep -q '^exit=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
+  for _ in $(seq 1 50); do grep -q '^ended=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
   grep -qx 'exit=143' "$hd/worker-result"
   grep -qx 'signal=TERM' "$hd/worker-result"
 }
@@ -831,4 +831,37 @@ SH
   [ -n "$pid" ]
   for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
   ! kill -0 "$pid" 2>/dev/null || false
+}
+
+@test "a retry with another branch while the run's worker is live is refused and the worker's branch stays" {
+  w="$(runs_site "branch-retry")"
+  agent="$(fake_agent)"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  run env NIGHTSHIFT_WATCH_AGENT="$agent" bash -c '
+    cd "$1" && env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR="$1" \
+      bash "$2" --project "$1" --plan "Dark mode" --host claude --background --branch first-branch' _ "$w" "$START_RUN" 3>&-
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  run env NIGHTSHIFT_WATCH_AGENT="$agent" bash -c '
+    cd "$1" && env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR="$1" \
+      bash "$2" --project "$1" --plan "Dark mode" --host claude --background --branch other-branch' _ "$w" "$START_RUN" 3>&-
+  stop_run_processes "$w" dark-mode
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q '^refuse branch run dark-mode already works on first-branch (worker pid [0-9]*)'
+  [ "$(cat "$w/.nightshift/runs/dark-mode/run/branch")" = first-branch ]
+  [ "$(wc -l <"$FAKE_AGENT_CALLS" | tr -d ' ')" = 1 ]
+}
+
+@test "a staged plan the owner edits while Start runs stays staged, and the run keeps the revision it read" {
+  w="$(runs_site "plan-edit")"
+  plan="$w/.nightshift/staging/plans/dark-mode.md"
+  # The worktree's prepare step runs after the plan is read and before it leaves staging: the
+  # owner's save lands then.
+  jq --arg cmd "printf '%s\n' '- [ ] **2. Added by the owner.**' >>'$plan'" '.shift.prepare = $cmd' \
+    "$w/.nightshift/rules.json" >"$w/rules.tmp"
+  mv "$w/rules.tmp" "$w/.nightshift/rules.json"
+  run start_run "$w" "Dark mode"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q '^warn plan Dark mode changed while Start ran'
+  grep -q 'Added by the owner' "$plan"
+  ! grep -q 'Added by the owner' "$w/.nightshift/runs/dark-mode/punch-list.md" || false
 }

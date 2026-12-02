@@ -1222,9 +1222,12 @@ function Invoke-NSEvidenceArchive {
     )
     $paths = Get-NSEvidencePaths $Workspace
     $jsonl = $paths['jsonl']
-    if (-not (Test-NSPathEntry $jsonl) -or (Test-NSReparsePoint $jsonl)) { return 0 }
-    $info = Get-Item -LiteralPath $jsonl
-    if ($info.Length -le 0) { return 0 }
+    # The records move through findings.jsonl.archiving beside the ledger, so an archive interrupted at
+    # any point and run again files every record exactly once.
+    $stage = $jsonl + '.archiving'
+    $isPlain = { param($Path) (Test-Path -LiteralPath $Path -PathType Leaf) -and -not (Test-NSReparsePoint $Path) }
+    $liveHas = (& $isPlain $jsonl) -and (Get-Item -LiteralPath $jsonl).Length -gt 0
+    if (-not $liveHas -and -not (& $isPlain $stage)) { return 0 }
     if ([string]::IsNullOrEmpty($ShiftId)) {
         $state = Get-NSShiftPolicyState $Workspace
         if ($state['state'] -ceq 'valid') { $ShiftId = [string]$state['policy']['shiftId'] }
@@ -1238,8 +1241,41 @@ function Invoke-NSEvidenceArchive {
     $destination = Join-NSPath $directory (((Get-NSLayoutRelativePath $ns 'evidence') + '/findings.jsonl').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not (Test-NSArchiveDest $destination)) { return 2 }
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
-    [IO.File]::AppendAllText($destination, [IO.File]::ReadAllText($jsonl, $script:NSUtf8NoBom), $script:NSUtf8NoBom)
-    [IO.File]::WriteAllText($jsonl, '', $script:NSUtf8NoBom)
+    $mutex = Enter-NSMutex -NightshiftDir $ns -Name ('evidence|' + $paths['rel']) -TimeoutMilliseconds 10000
+    if ($null -eq $mutex) {
+        [Console]::Error.WriteLine('evidence-archive: the ledger ' + $jsonl + ' stayed locked by another writer for ten seconds')
+        return 2
+    }
+    try {
+        # The staged records join the filed ledger once: a filed ledger that already ends with them is
+        # the mark of an archive interrupted after it wrote them.
+        $fileStage = {
+            if (-not (& $isPlain $stage)) { return }
+            $staged = [IO.File]::ReadAllBytes($stage)
+            $filed = [byte[]]@()
+            if (& $isPlain $destination) { $filed = [IO.File]::ReadAllBytes($destination) }
+            $already = $filed.Length -ge $staged.Length
+            for ($i = 0; $already -and $i -lt $staged.Length; $i++) {
+                if ($filed[$filed.Length - $staged.Length + $i] -ne $staged[$i]) { $already = $false }
+            }
+            if (-not $already) {
+                $tmp = $destination + '.tmp.' + $PID
+                [IO.File]::WriteAllBytes($tmp, [byte[]]($filed + $staged))
+                if (Test-Path -LiteralPath $destination -PathType Leaf) { [IO.File]::Replace($tmp, $destination, [NullString]::Value) }
+                else { [IO.File]::Move($tmp, $destination) }
+            }
+            [IO.File]::Delete($stage)
+        }
+        & $fileStage
+        if ((& $isPlain $jsonl) -and (Get-Item -LiteralPath $jsonl).Length -gt 0) {
+            [IO.File]::Move($jsonl, $stage)
+            [IO.File]::WriteAllText($jsonl, '', $script:NSUtf8NoBom)
+            & $fileStage
+        }
+    }
+    finally {
+        Exit-NSMutex $mutex
+    }
     # The console, not the pipeline: the caller writes `exit (Invoke-NSEvidenceArchive ...)`, which
     # would consume this path as part of the expression's value and print nothing, and the archived
     # copy is the one thing the owner needs to be told about.
@@ -3166,6 +3202,26 @@ function Find-NSWatchmanForProject {
     return 0
 }
 
+# Test-NSWatchmanProcess <pid> [script] - whether a live process is a Nightshift watchman by its
+# name, path or command line: how a pid file that records no start time is checked.
+function Test-NSWatchmanProcess {
+    param([Parameter(Mandatory = $true)][int]$ProcessId, [AllowEmptyString()][string]$ScriptPath = '')
+    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($null -eq $proc) { return $false }
+    $blob = [string]$proc.ProcessName + ' ' + [string]$proc.Path + ' ' + (Get-NSProcessCommandLine $ProcessId)
+    $named = -not [string]::IsNullOrEmpty($ScriptPath) -and $blob.Contains($ScriptPath)
+    return ($blob -match 'watchman\.ps1|watchman\.sh|start-watchman') -or $named
+}
+
+# Test-NSWatchmanHolder <pid-file record> - whether the pid file names a live watchman: the process
+# alive now is the one recorded (same start time) or, with no start recorded, it runs a watchman.
+function Test-NSWatchmanHolder {
+    param($Record)
+    if ($null -eq $Record -or (Test-NSRecordedProcess $Record.Pid $Record.Start) -ne 'Alive') { return $false }
+    if (-not [string]::IsNullOrEmpty($Record.Start)) { return $true }
+    return (Test-NSWatchmanProcess ([int]$Record.Pid) $Record.Script)
+}
+
 function Stop-NSWatchman {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $pidFile = Get-NSLayoutPath $NightshiftDir 'watchman'
@@ -3192,19 +3248,8 @@ function Stop-NSWatchman {
     if ($state -ne 'Alive') {
         return 'unverified'
     }
-    if ([string]::IsNullOrEmpty($start)) {
-        $proc = Get-Process -Id ([int]$procId) -ErrorAction SilentlyContinue
-        $blob = ''
-        if ($null -ne $proc) {
-            $blob = [string]$proc.ProcessName + ' ' + [string]$proc.Path
-            if (-not [string]::IsNullOrEmpty($scriptPath)) {
-                $blob = $blob + ' ' + (Get-NSProcessCommandLine ([int]$procId))
-            }
-        }
-        $named = -not [string]::IsNullOrEmpty($scriptPath) -and $blob.Contains($scriptPath)
-        if ($blob -notmatch 'watchman\.ps1|watchman\.sh|start-watchman' -and -not $named) {
-            return 'unverified'
-        }
+    if ([string]::IsNullOrEmpty($start) -and -not (Test-NSWatchmanProcess ([int]$procId) $scriptPath)) {
+        return 'unverified'
     }
     try {
         Stop-Process -Id ([int]$procId) -Force -ErrorAction Stop

@@ -53,7 +53,9 @@ ns_message_unseen() {
     [ "$size" -eq "$off" ] || ns_message_mark_seen "$seen" "$size"
     return 0
   }
-  tail -c "+$((off + 1))" "$file" | NS_OWNER="$NS_MESSAGE_OWNER" NS_WORKER="$NS_MESSAGE_WORKER" awk -f "$_ns_messages_dir/messages-message-unseen.awk"
+  # Exactly the bytes up to the size sampled above: a message appended after that sample is shown
+  # by the next call, once, and not by this one as well.
+  tail -c "+$((off + 1))" "$file" | head -c "$((size - off))" | NS_OWNER="$NS_MESSAGE_OWNER" NS_WORKER="$NS_MESSAGE_WORKER" awk -f "$_ns_messages_dir/messages-message-unseen.awk"
   ns_message_mark_seen "$seen" "$size"
 }
 

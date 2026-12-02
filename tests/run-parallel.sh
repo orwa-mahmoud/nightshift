@@ -17,6 +17,11 @@ fi
 
 cd "$(dirname "$0")/.."
 
+command -v bats >/dev/null 2>&1 || {
+  echo "run-parallel: bats is not on PATH; install bats-core (brew install bats-core, or apt-get install bats)" >&2
+  exit 2
+}
+
 tmpdir="${TMPDIR:-/tmp}/nightshift-bats-parallel-$$"
 command mkdir -p "$tmpdir"
 trap 'rm -rf "$tmpdir"' EXIT

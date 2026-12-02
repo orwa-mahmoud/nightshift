@@ -62,10 +62,18 @@ calls() { grep -c called "$P/.nightshift/agent-calls" 2>/dev/null || echo 0; }
 }
 
 @test "refuses to double-arm while another watchman is alive" {
-  printf '%s\n' "$$" >"$P/.nightshift/.watchman"
+  # A live watchman, recorded without a start time, so its command line is what identifies it.
+  wm="$BATS_TEST_TMPDIR/watchman.sh"
+  printf '#!/bin/sh\nsleep 300\n' >"$wm"
+  chmod +x "$wm"
+  "$wm" &
+  wpid=$!
+  printf '%s\n' "$wpid" >"$P/.nightshift/.watchman"
   run watch --max-wakes 1
+  kill "$wpid"
+  wait "$wpid" 2>/dev/null || true
   [ "$status" -eq 1 ]
-  printf '%s' "$output" | grep -q 'already watching'
+  printf '%s' "$output" | grep -q "already watching (pid $wpid)"
 }
 
 @test "a stop-work order stands it down" {
