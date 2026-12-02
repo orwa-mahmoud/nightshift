@@ -8,9 +8,10 @@ body:
     attributes:
       label: Harness
       options:
-        - Claude Code (hooks)
-        - OpenAI Codex (hooks and skills)
-        - Other (say which below)
+        - Claude Code
+        - OpenAI Codex
+        - Cursor
+        - Other or multiple hosts (identify below)
     validations:
       required: true
   - type: input
@@ -18,6 +19,20 @@ body:
     attributes:
       label: Plugin version
       placeholder: e.g. 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: host-version
+    attributes:
+      label: Host, version and interface
+      description: Name the host and version, and whether you used its CLI or editor.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and shell version
+      placeholder: e.g. macOS with Bash 3.2 or Windows 11 with PowerShell 7.4
     validations:
       required: true
   - type: textarea
@@ -31,6 +46,6 @@ body:
     id: repro
     attributes:
       label: Minimal reproduction
-      description: Punch-list state + the steps that trigger it. Transcript snippets help a lot.
+      description: Punch-list state + the steps that trigger it. Use sanitized markers and outcomes. Omit prompts, credentials, personal addresses and full transcripts.
     validations:
       required: true

@@ -1,8 +1,8 @@
 # Maintainer verification matrix
 
 Where each shipped surface lives and which tests hold it. Run the rows a change touches; the full
-program is `tests/run-parallel.sh` or `bats -r tests/`, and CI runs the same partition as six
-parallel `tests/run-shard.sh` jobs.
+program is `tests/run-parallel.sh` or `bats -r tests/`, and the [CI workflow](../.github/workflows/ci.yaml) defines the Ubuntu and macOS
+shards and the native Windows PowerShell 5.1 and 7 jobs.
 
 ## Policy and shift lifecycle
 
@@ -64,7 +64,7 @@ Shared hook cores: `plugins/nightshift/hooks/shared/gate-core.sh`,
 | One process owns the shift | `plugins/nightshift/lib/process.sh` | `tests/process-lease.bats`, `tests/process-evidence.bats` |
 | Repository vs artifact mode | `plugins/nightshift/runtime/archive-receipts.sh` | `tests/work-mode.bats`, `tests/artifact-receipts.bats` |
 | An armed shift with neither `jq` nor `python3` | rules reader, hooks | `tests/armed-no-python-jq.bats` |
-| No Python ships in the plugin | `git ls-files 'plugins/nightshift/**/*.py'` | `tests/armed-no-python-jq.bats` |
+| Hook sources stay free of Python invocations | `plugins/nightshift/hooks/` | `tests/armed-no-python-jq.bats` |
 
 ## Quick smoke
 
