@@ -208,10 +208,17 @@ ns_gate_filing_message() {
 #
 # ns_gate_usage_tick <nightshift-dir> <project-dir> <item-label>
 ns_gate_usage_tick() {
-  local ns="$1" project="$2" label="$3" receipt
+  local ns="$1" project="$2" label="$3" receipt since late at="" total="" hosts=""
   [ -d "$ns" ] || return 0
   ns_receipts_enabled "$project" || return 0
-  ns_usage_mark "$ns" "$label" tick || return 0
+  # A tick noticed late, because no hook ran when the box was ticked, takes its moment and running
+  # totals from the session transcript, so the item is charged for its own span.
+  since="$(awk -F '\t' '{ e = $1 } END { print e + 0 }' "$(ns_usage_dir "$ns")/marks.tsv" 2>/dev/null)"
+  if late="$(ns_usage_late_tick "$ns" "$label" "${since:-0}")"; then
+    IFS=$'\t' read -r at total hosts <<<"$late"
+    ns_shift_log "$ns" "gate: \"$label\" was ticked at $(ns_local_time "$at" second) and recorded late; its time and tokens come from the session transcript"
+  fi
+  ns_usage_mark "$ns" "$label" tick "$at" "$total" "$hosts" || return 0
   receipt="$(ns_receipt_path "$project" "$label")"
   # A stopped item, closed at its hard budget, ends its span as stopped: never as ticked.
   if ns_item_rows "$(ns_layout_path "$ns" punch-list)" stopped | cut -f1 | grep -qxF -- "$label"; then

@@ -399,8 +399,9 @@ ns_usage_bound_source() {
     -f "$_ns_usage_dir/usage-bound-source.awk" "$file"
 }
 
-# ns_usage_mark <nightshift-dir> <label> [kind] [epoch] — the running total and the clock at
-# one moment, closing the span that ran since the mark before it and charging it to <label>.
+# ns_usage_mark <nightshift-dir> <label> [kind] [epoch] [total] [host-totals] — the running total
+# and the clock at one moment, closing the span that ran since the mark before it and charging it
+# to <label>. A given total and host totals stand for that moment instead of the running ones.
 #
 # Written when the shift arms, at every tick, when the item being worked changes, and when a shift
 # ends with an item open. Time is measured exactly like tokens: one cumulative counter, marks on it
@@ -414,11 +415,75 @@ ns_usage_mark() {
   dir="$(ns_usage_dir "$ns")"
   mkdir -p "$dir" 2>/dev/null || return 1
   file="$(_ns_usage_marks "$ns")"
-  total="$(ns_usage_total "$ns")" || total=""
-  hosts="$(ns_usage_host_totals "$ns")" || hosts=""
+  total="${5:-}"
+  hosts="${6:-}"
+  [ -n "$total" ] || total="$(ns_usage_total "$ns")" || total=""
+  [ -n "$hosts" ] || hosts="$(ns_usage_host_totals "$ns")" || hosts=""
   [ -n "$at" ] || at="$(date +%s)"
   printf '%s\t%s\t%s\t%s\t%s\n' "$at" "$label" "$total" "$kind" "$hosts" >>"$file" 2>/dev/null ||
     return 1
+}
+
+# _ns_usage_line_epoch <transcript-line> — the epoch of the line's own `timestamp`
+# (YYYY-MM-DDTHH:MM:SS, optional fraction, Z), as Codex rollouts and Claude transcripts write it.
+_ns_usage_line_epoch() {
+  local iso
+  iso="$(printf '%s' "$1" | sed -n 's/.*"timestamp":"\([0-9-]*T[0-9:]*\)[.0-9]*Z".*/\1/p' | head -n1)"
+  [ -n "$iso" ] || return 1
+  date -j -u -f '%Y-%m-%dT%H:%M:%S' "$iso" +%s 2>/dev/null || date -u -d "$iso" +%s 2>/dev/null
+}
+
+# ns_usage_late_tick <nightshift-dir> <item-label> <since-epoch> — when a session transcript shows
+# the item's box ticked well before now (its hooks did not run then, so nothing recorded the
+# tick), print `epoch<TAB>total<TAB>host-totals` for that moment: the time of the earliest line after
+# <since> that edits the box from open to ticked, in any session transcript, and the running totals
+# with everything that session spent after that line taken back out. A line that only quotes the
+# ticked box, as a read or a message does, is not the edit. Status 1 when no transcript shows the
+# edit or the tick is recent.
+ns_usage_late_tick() {
+  local ns="$1" label="$2" since="${3:-0}" state title ticked open path host model kind start cur num at
+  local best_at="" best_num="" best_path="" best_kind="" best_key="" best_cur="" cut reading spent total hosts out part
+  state="$(_ns_usage_state "$ns")"
+  [ -f "$state" ] || return 1
+  # The box as the punch list writes it: the number and the title's opening words. A title's
+  # quotes or backslashes are escaped in a transcript, so the needle stops before the first one.
+  title="${label%%[\"\\]*}"
+  title="${title:0:40}"
+  ticked="[x] **$title"
+  open="[ ] **$title"
+  while IFS=$'\t' read -r path host model kind _ start cur _; do
+    case "$kind" in rollout | transcript) ;; *) continue ;; esac
+    [ -n "$cur" ] && [ -f "$path" ] && [ ! -L "$path" ] || continue
+    while IFS= read -r num; do
+      at="$(_ns_usage_line_epoch "$(sed -n "${num}p" "$path")")" || continue
+      [ "$at" -ge "$since" ] || continue
+      if [ -z "$best_at" ] || [ "$at" -lt "$best_at" ]; then
+        best_at="$at" best_num="$num" best_path="$path" best_kind="$kind" best_key="$host/${model:--}" best_cur="$cur"
+      fi
+      break
+    done < <(grep -n -F -- "$ticked" "$path" 2>/dev/null | grep -F -- "$open" | cut -d: -f1)
+  done <"$state"
+  [ -n "$best_at" ] || return 1
+  # A tick recorded within two minutes of it happening needs no correction.
+  [ $(($(date +%s) - best_at)) -gt 120 ] || return 1
+  cut="$(mktemp "${TMPDIR:-/tmp}/ns-tick.XXXXXX")" || return 1
+  head -n "$best_num" "$best_path" >"$cut"
+  case "$best_kind" in
+    rollout) reading="$(ns_usage_read_codex "$cut" | cut -f1)" ;;
+    *) reading="$(ns_usage_read_claude "$cut" 0 | cut -f1)" ;;
+  esac
+  rm -f "$cut"
+  [ -n "$reading" ] || return 1
+  spent="$(ns_usage_sub "$best_cur" "$reading")"
+  total="$(ns_usage_sub "$(ns_usage_total "$ns")" "$spent")"
+  hosts="$(ns_usage_host_totals "$ns")" || hosts=""
+  out=""
+  while IFS= read -r part; do
+    [ -n "$part" ] || continue
+    if [ "${part%%:*}" = "$best_key" ]; then part="$best_key:$(ns_usage_sub "${part#*:}" "$spent")"; fi
+    out="${out:+$out;}$part"
+  done < <(printf '%s\n' "$hosts" | tr ';' '\n')
+  printf '%s\t%s\t%s\n' "$best_at" "$total" "$out"
 }
 
 # ns_usage_host_totals <nightshift-dir> — the running total of each host and model, the same sum
