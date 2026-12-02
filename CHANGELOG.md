@@ -3,6 +3,22 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.49.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.48.0...v0.49.0) (2026-12-02)
+
+
+### Features
+
+* give the Antigravity listing suggested prompts and a host-neutral description ([4cd86e7](https://github.com/orwa-mahmoud/nightshift/commit/4cd86e7d0f8ae981bba3877980656e35d7f44fe5))
+
+
+### Bug Fixes
+
+* keep the receipts index on the day the shift armed once its policy is filed ([4c92c91](https://github.com/orwa-mahmoud/nightshift/commit/4c92c91b774206bc2ffa7d7fa6c1d669e99d81e4))
+* plot the receipts timeline in local date and time ([a184b79](https://github.com/orwa-mahmoud/nightshift/commit/a184b7970944b7de5a7e1a36122a52b2ba47c953))
+* read the live worker's process from the lease on native Windows Start ([41536ff](https://github.com/orwa-mahmoud/nightshift/commit/41536ff042588924d7d0e359bf4ab0adce87f8f5))
+* record a tick noticed late at the moment the transcript shows it ([b359972](https://github.com/orwa-mahmoud/nightshift/commit/b359972f26ad03f967a9a35e6f9a3d506e191932))
+* tell the owner when a revived Codex worker ran without Nightshift's hooks ([25bbe8c](https://github.com/orwa-mahmoud/nightshift/commit/25bbe8c198ab86eb8fe44256e0c2dc375ed15085))
+
 ## [0.48.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.47.1...v0.48.0) (2026-12-02)
 
 
