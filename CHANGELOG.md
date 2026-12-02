@@ -3,6 +3,23 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.47.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.46.0...v0.47.0) (2026-12-02)
+
+
+### Features
+
+* register Antigravity in the shared Nightshift plugin ([f58f14e](https://github.com/orwa-mahmoud/nightshift/commit/f58f14e45641a415a74c8cde0564b268e64de9ac))
+* run full Nightshift shifts on Antigravity ([4d7f64a](https://github.com/orwa-mahmoud/nightshift/commit/4d7f64a16d37ef9698e95f08e99acac2a4b5469a))
+
+
+### Bug Fixes
+
+* apply archive retention to the selected root ([#330](https://github.com/orwa-mahmoud/nightshift/issues/330)) ([6b3d4ab](https://github.com/orwa-mahmoud/nightshift/commit/6b3d4ab2858bdad6f7003bc058f85676f1fdf82a))
+* hold every host to the same hook and watchman rules ([d92af11](https://github.com/orwa-mahmoud/nightshift/commit/d92af119e0cf0951033434234e605a96f4c0746c))
+* retain history under the selected archive root ([658d545](https://github.com/orwa-mahmoud/nightshift/commit/658d545d271cf7c93b6bc8fe6c6de1f2bbae310e))
+* run the Claude Code hook dispatchers under any POSIX sh ([2786fe8](https://github.com/orwa-mahmoud/nightshift/commit/2786fe8fc34090fe682c0f965054a8f0085de2e1))
+* wait for a usage reset before a finished shift's clock-out ([431ac31](https://github.com/orwa-mahmoud/nightshift/commit/431ac31334c865e5a9abc3da268892500ede6c2a))
+
 ## [0.46.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.45.0...v0.46.0) (2026-11-30)
 
 
