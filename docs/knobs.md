@@ -252,7 +252,9 @@ watchman records the limit, logs it once and stands by for you instead. A missin
 
 **Retention** lives in the same rules file under `retention`, and is not shift-scoped: it is
 read only by Nightshift Archive. Both `runtimeLogDays` and `archiveDays` default to `0`
-(keep forever). A positive integer is an opt-in age in days. Archive prints the exact
+(keep forever). A positive integer is an opt-in age in days. Archive retention uses the current
+`archive.root`. If you change it, folders under the previous root stay there until you select
+that root again and apply retention. Archive prints the exact
 eligible paths first; deletion needs an explicit yes and never runs from a hook, start,
 status, Doctor, or recovery.
 

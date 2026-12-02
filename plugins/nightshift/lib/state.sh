@@ -2988,7 +2988,6 @@ ns_retention_eligible() {
   log_days="$(ns_retention_days "$ws" runtimeLogDays)"
   arch_days="$(ns_retention_days "$ws" archiveDays)"
   ns_layout_rel_set log_rel "$ns" scheduled-log
-  ns_layout_rel_set archive "$ns" archive
 
   if [ "$log_days" -gt 0 ] && [ -e "$ns/$log_rel" ]; then
     path="$(ns_under_nightshift "$ws" "$log_rel")" && {
@@ -3000,11 +2999,14 @@ ns_retention_eligible() {
   fi
 
   [ "$arch_days" -gt 0 ] || return 0
-  [ -d "$ns/$archive" ] && [ ! -L "$ns/$archive" ] || return 0
+  archive="$(ns_archive_root "$ws")" || return 0
+  archive="${archive#"$ns/"}"
+  [ -d "$ns/$archive" ] || return 0
   for rel in "$ns/$archive"/*; do
     [ -e "$rel" ] || continue
     rel="${rel#"$ns/"}"
-    rel="${rel%/}"
+    # The retention list uses tabs between fields and newlines between records.
+    case "$rel" in *[[:cntrl:]]*) continue ;; esac
     # A dated folder, the same with a shift number or a name after the date, or any folder a shift
     # claimed, as the name layout files one.
     case "$rel" in
