@@ -160,12 +160,17 @@ run_command_files() {
   printf '%s' "$out" | grep -q "no MCP browsing"
 }
 
-@test "every library the hook dispatchers source with sh parses under a POSIX sh" {
+@test "every Claude hook dispatcher runs under a POSIX sh" {
   command -v dash >/dev/null 2>&1 || skip 'dash is not installed'
-  libs="$(grep -ho '\. "\$_ns_root/lib/[a-z-]*\.sh"' "$BATS_TEST_DIRNAME"/../plugins/nightshift/hooks/dispatch/* | sort -u |
-    sed 's|.*/lib/\(.*\)"|\1|')"
-  [ -n "$libs" ]
-  for lib in $libs; do
-    dash -n "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/$lib" || { echo "$lib does not parse under dash"; return 1; }
+  root="$BATS_TEST_DIRNAME/../plugins/nightshift"
+  p="$BATS_TEST_TMPDIR/cold"
+  mkdir -p "$p"
+  for d in "$root"/hooks/dispatch/claude-*.ps1; do
+    run env CLAUDE_PLUGIN_ROOT="$root" CLAUDE_PROJECT_DIR="$p" dash -c ". \"$d\"" </dev/null
+    [ "$status" -eq 0 ] || { echo "$d: $output"; return 1; }
+    if printf '%s' "$output" | grep -qiE 'bad substitution|not found|syntax error'; then
+      echo "$d: $output"
+      return 1
+    fi
   done
 }

@@ -20,8 +20,7 @@
       "required": [
         "AskUserQuestion",
         "request_user_input",
-        "AskQuestion",
-        "ask_question"
+        "AskQuestion"
       ],
       "properties": {
         "AskUserQuestion": {

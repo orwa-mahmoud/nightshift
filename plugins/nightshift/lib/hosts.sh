@@ -44,6 +44,8 @@ ns_host_field() {
   ns_host_known "$1" || return 1
   case "$2" in '' | *[!A-Z_]*) return 1 ;; esac
   while IFS= read -r line; do
+    # A checkout with Windows line endings leaves a carriage return on every line.
+    line="${line%$'\r'}"
     case "$line" in
       "NS_HOST_$2="*) value="${line#"NS_HOST_$2="}" ;;
       *) continue ;;

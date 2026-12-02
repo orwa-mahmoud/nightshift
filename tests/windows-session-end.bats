@@ -9,10 +9,10 @@ PS1="$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/windows/session-end.ps1"
 @test "owner session-end reasons are one list per host" {
   for word in clear resume logout prompt_input_exit; do
     grep -qF "$word" "$HOSTS/claude.sh"
-    grep -qF "$word" "$PS1"
   done
   grep -qF "NS_HOST_OWNER_END_REASONS='aborted user_close'" "$HOSTS/cursor.sh"
-  grep -qF "'aborted', 'user_close'" "$PS1"
+  # Windows reads the same lists from the descriptors.
+  grep -qF "Get-NSHostList \$hostData 'OWNER_END_REASONS'" "$PS1"
   grep -qF "NS_HOST_OWNER_END_REASONS='*'" "$HOSTS/codex.sh"
   grep -qF 'ns_lease_allows' "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/session-end.sh"
 }

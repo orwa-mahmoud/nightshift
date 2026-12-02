@@ -286,11 +286,23 @@ as the owner's decision; a question gets a short, direct reply. Then carry on wi
 
 ## Snag log discipline
 
-Before reporting findings in a review or walkthrough, read `$NS/inbox/snag-log.md` and
-`$NS/inbox/parking-lot.md` and dedupe against every entry, open and closed. The snag log's own header
-is the rule for its entries: the shape of a bullet, the dispositions, what a duplicate carries
-forward, and how a `Filed:` pointer is followed. Historical decisions are evidence, not fresh
-authorization — a current rule always prevails over an archived allowance.
+Before reporting findings in a review or walkthrough, read
+`$NS/inbox/snag-log.md` and `$NS/inbox/parking-lot.md` first. Dedupe against every entry, open
+and closed, so a later cycle never re-reports an earlier one. A finding already recorded is a
+duplicate: it links to the existing entry and carries that entry's disposition forward. A closed
+entry (`fixed`, `ignored`, `answered`, `rejected-because` or `accepted-tradeoff`) stays closed
+unless new evidence shows the behaviour changed, and then that evidence is linked to the entry; a
+matching open entry stays linked and open. A duplicate is not a new owner decision and needs no
+fresh disposition. Append dispositions after acting. Each entry is one `- ` bullet, `finding · evidence · disposition · date`, and Archive files
+an entry once it carries one of `fixed`, `ignored`, `answered`, `rejected-because` or
+`accepted-tradeoff`: write `fixed in <commit>`, or the disposition followed by its reason. An entry
+with no disposition is open and waits for the owner, and text that is not a bullet is never filed.
+A parking-lot entry is a bullet too; the owner answers it by appending ` · answered by <name>: <decision>`,
+and an answered entry is filed, never deleted.
+A `Filed:` pointer (label: id; target: relative path) is navigation, not an entry: follow that pointer and search the
+linked file by topic or identifier; do not open every archive. Historical decisions are evidence,
+not fresh authorization — a current rule always prevails over an archived allowance. A broken
+pointer is reported in the snag log; never guess, and keep history intact.
 
 ## Walkthroughs
 

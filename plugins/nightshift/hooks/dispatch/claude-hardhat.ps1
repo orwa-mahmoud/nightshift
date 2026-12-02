@@ -1,21 +1,6 @@
 #!/bin/sh
 echo --% >/dev/null;: ' | Out-Null
 <#'
-# Sourced by the host, so $0 is the shell. The plugin root is the variable the command already set.
-_ns_root="${CLAUDE_PLUGIN_ROOT:-}"
-if [ -z "$_ns_root" ]; then
-  case "$0" in
-    */*)
-      _ns_dir=${0%/*}
-      _ns_root="$(CDPATH= cd -P "$_ns_dir/../.." && pwd)"
-      ;;
-  esac
-fi
-if [ -n "$_ns_root" ]; then
-  # shellcheck source=plugins/nightshift/lib/ownership.sh
-  . "$_ns_root/lib/ownership.sh"
-  ns_copy_serves_host "$_ns_root" claude || exit 0
-fi
 case "${OS:-}:$(uname -s 2>/dev/null)" in
   Windows_NT:* | *:MINGW* | *:MSYS* | *:CYGWIN*)
     script="$CLAUDE_PLUGIN_ROOT/hooks/windows/hardhat.ps1"
