@@ -1025,6 +1025,7 @@ $script:NSElevationPreviousTable = Join-Path $PSScriptRoot 'shipped-elevation-pr
 # ns_policy_builtin in lib/policy.sh: both resolvers print one view.
 $script:NSPolicyGroupDefaults = New-Object Collections.Specialized.OrderedDictionary([StringComparer]::Ordinal)
 $script:NSPolicyGroupDefaults['archive.automatic'] = $false
+$script:NSPolicyGroupDefaults['archive.historyTemplatePath'] = ''
 $script:NSPolicyGroupDefaults['archive.layout'] = 'date'
 $script:NSPolicyGroupDefaults['archive.root'] = 'archive'
 $script:NSPolicyGroupDefaults['archive.templatePath'] = ''
@@ -1075,6 +1076,7 @@ $script:NSPolicyBuiltins['elevation'] = 'allow'
 
 $script:NSPolicySettingNames = @(
     'archive.automatic',
+    'archive.historyTemplatePath',
     'archive.layout',
     'archive.root',
     'archive.templatePath',

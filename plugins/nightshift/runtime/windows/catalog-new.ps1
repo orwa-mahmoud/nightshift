@@ -64,6 +64,10 @@ if (Test-Path -LiteralPath $target) {
     exit 2
 }
 $null = New-Item -ItemType Directory -Force -Path $dir
-Copy-Item -LiteralPath $template -Destination $target
+# A template copied from a plugin file opens with its template-status marker; the entry is the
+# owner's own content, so it starts without that line.
+$text = [IO.File]::ReadAllText($template)
+$text = [regex]::Replace($text, '\A<!-- nightshift-template: [^\r\n]* -->\r?\n', '')
+[IO.File]::WriteAllText($target, $text, (New-Object Text.UTF8Encoding($false)))
 [Console]::Out.WriteLine($target)
 exit 0

@@ -182,7 +182,7 @@ ns_policy_builtin() {
     shift.worktreeRoot) printf '".nightshift/worktrees"' ;;
     shift.toolingPolicy) printf '"auto-add"' ;;
     shift.verificationProfile) printf '"fast"' ;;
-    archive.templatePath | handoff.templatePath | receipts.templatePath) printf '""' ;;
+    archive.historyTemplatePath | archive.templatePath | handoff.templatePath | receipts.templatePath) printf '""' ;;
     *) return 1 ;;
   esac
 }

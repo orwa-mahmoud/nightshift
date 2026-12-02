@@ -177,7 +177,7 @@ no_json_bin() {
   [ "$output" = '{"enabled":true,"view":"owner","language":"auto","detail":"concise","sections":[],"templatePath":""}' ]
   run bash -c '. "$1"; ns_rules_get "$2" archive' _ "$LIB" "$TEMPLATE"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"automatic":false,"root":"archive","layout":"date","templatePath":""}' ]
+  [ "$output" = '{"automatic":false,"root":"archive","layout":"date","templatePath":"","historyTemplatePath":""}' ]
 }
 
 @test "one field of a settings block reads on its own" {

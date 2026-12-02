@@ -574,6 +574,7 @@ ns_rules_map_msg() {
 # The owner preference blocks the resolved view carries, in the byte order it prints them.
 # One list, so the fact stream and the setting names cannot drift apart.
 NS_RULES_GROUP_KEYS='archive.automatic
+archive.historyTemplatePath
 archive.layout
 archive.root
 archive.templatePath

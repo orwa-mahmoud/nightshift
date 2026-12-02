@@ -70,7 +70,7 @@ def PREF: {
   "shift":    ["copyIn", "execution", "hours", "isolation", "itemBudget", "prepare", "toolingPolicy", "verificationProfile", "worktreeRoot"],
   "recovery": ["launchScope"],
   "handoff":  ["detail", "enabled", "language", "sections", "templatePath", "view"],
-  "archive":  ["automatic", "layout", "root", "templatePath"],
+  "archive":  ["automatic", "historyTemplatePath", "layout", "root", "templatePath"],
   "receipts": ["duration", "enabled", "evidence.architecture", "evidence.check", "evidence.default",
                "evidence.fileMap", "evidence.review", "evidence.unavailable",
                "progressMinutes", "progressMode", "progressTokens", "templatePath", "usage"],

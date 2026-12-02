@@ -71,7 +71,8 @@
       "automatic": false,
       "root": "archive",
       "layout": "date",
-      "templatePath": ""
+      "templatePath": "",
+      "historyTemplatePath": ""
     }
   }
 }

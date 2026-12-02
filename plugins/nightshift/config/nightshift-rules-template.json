@@ -72,7 +72,8 @@
     "automatic": false,
     "root": "archive",
     "layout": "date",
-    "templatePath": ""
+    "templatePath": "",
+    "historyTemplatePath": ""
   },
   "runs": {
     "layout": "name"

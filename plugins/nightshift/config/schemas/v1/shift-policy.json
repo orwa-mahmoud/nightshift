@@ -361,6 +361,10 @@
         "templatePath": {
           "type": "string",
           "description": "Path to a Markdown template for the archive summary, relative to the workspace. Empty means the built-in summary."
+        },
+        "historyTemplatePath": {
+          "type": "string",
+          "description": "Path to a Markdown file saying what History cleanup keeps and drops, relative to the workspace. Empty means the plugin's own skills/nightshift/references/history/keep-drop.md."
         }
       }
     },

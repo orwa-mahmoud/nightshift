@@ -89,9 +89,12 @@ mkdir -p "$dir" || {
   printf 'catalog-new: cannot create %s\n' "$dir" >&2
   exit 2
 }
-cp "$template" "$target" || {
+# A template copied from a plugin file opens with its template-status marker; the entry is the
+# owner's own content, so it starts without that line.
+if ! awk 'NR == 1 && /^<!-- nightshift-template: .* -->\r?$/ { next } { print }' "$template" >"$target"; then
+  rm -f "$target"
   printf 'catalog-new: cannot write %s\n' "$target" >&2
   exit 2
-}
+fi
 printf '%s\n' "$target"
 exit 0

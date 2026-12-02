@@ -21,7 +21,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 | `/nightshift:stop` | Issues a stop-work order and stands down recovery. Open boxes and the deadline are kept. |
 | **After the shift** | |
 | `/nightshift:archive` | Files the shift into its own folder, `.nightshift/archive/<YYYY-MM-DD>/` by default, laid out like the live site. Open work and the contract stay live. |
-| `/nightshift:history-cleanup` | Condenses the filed records into a short summary in the history index and one detail file per subject under `.nightshift/archive/history/`, keeping every decision, rejected option and open question still in force, then deletes the condensed originals you approve. Say it in your own words: "older than two months" limits it to older shifts, and "apply directly" deletes without asking first. |
+| `/nightshift:history-cleanup` | Condenses the filed records into a short summary in the history index and one detail file per subject under `.nightshift/archive/history/`, keeping every decision, rejected option and open question still in force, then deletes the condensed originals you approve. Say it in your own words: "older than two months" limits it to older shifts, "also keep the token totals" changes what is kept for this run, and "apply directly" deletes without asking first. A standing choice of what to keep and drop goes in the file `archive.historyTemplatePath` names. |
 | `/nightshift:reset` | Drops the runtime markers and the deadline; keeps the punch list and history. |
 | `/nightshift:purge` | Deletes this project's `.nightshift/`. Does not uninstall the plugin. |
 
