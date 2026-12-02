@@ -95,3 +95,62 @@ flags() {
   grep -q 'doc-refs.bats' "$BATS_TEST_DIRNAME/run-skills-contract.sh"
   grep -q -- '--skip-shared' "$WF"
 }
+
+@test "every host manifest Release Please bumps is release metadata, not the suite" {
+  run flags "$(sed -n 's/.*"path": "\(plugins\/nightshift\/[^"]*plugin\.json\)".*/\1/p' \
+    "$BATS_TEST_DIRNAME/../release-please-config.json")"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'suite=false'
+  printf '%s\n' "$output" | grep -qx 'validate=true'
+}
+
+# A git repository with one commit, and gh answering the artifact lookup from $GH_ANSWER.
+tested_tree_site() {
+  git init -q "$BATS_TEST_TMPDIR/repo"
+  git -C "$BATS_TEST_TMPDIR/repo" -c user.name=t -c user.email=t@example.invalid \
+    commit -q --allow-empty -m one
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cat >"$BATS_TEST_TMPDIR/bin/gh" <<'GH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$BATS_TEST_TMPDIR/gh-calls"
+[ "$GH_ANSWER" = fail ] && exit 1
+printf '%s\n' "$GH_ANSWER"
+GH
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  TREE="$(git -C "$BATS_TEST_TMPDIR/repo" rev-parse 'HEAD^{tree}')"
+}
+
+seen_with() {
+  (cd "$BATS_TEST_TMPDIR/repo" && GH_ANSWER="$1" GITHUB_REPOSITORY=owner/nightshift \
+    PATH="$BATS_TEST_TMPDIR/bin:$PATH" bash "$BATS_TEST_DIRNAME/tested-tree.sh" seen HEAD)
+}
+
+@test "a tested-tree record is named after the commit's tree" {
+  tested_tree_site
+  run bash -c "cd '$BATS_TEST_TMPDIR/repo' && bash '$BATS_TEST_DIRNAME/tested-tree.sh' name HEAD"
+  [ "$status" -eq 0 ]
+  [ "$output" = "tested-tree-$TREE" ]
+}
+
+@test "a live record marks the tree tested and the lookup names it" {
+  tested_tree_site
+  run seen_with 1
+  [ "$status" -eq 0 ]
+  grep -qF "repos/owner/nightshift/actions/artifacts?name=tested-tree-$TREE" "$BATS_TEST_TMPDIR/gh-calls"
+}
+
+@test "no live record leaves the tree untested" {
+  tested_tree_site
+  run seen_with 0
+  [ "$status" -eq 1 ]
+}
+
+@test "a failed lookup or a missing commit is an error, not an untested tree" {
+  tested_tree_site
+  run seen_with fail
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"looking up tested-tree-$TREE in owner/nightshift failed"* ]] || false
+  run bash -c "cd '$BATS_TEST_TMPDIR/repo' && bash '$BATS_TEST_DIRNAME/tested-tree.sh' seen 0123456789abcdef0123456789abcdef01234567"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"is not in this checkout"* ]] || false
+}

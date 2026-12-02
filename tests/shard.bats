@@ -288,3 +288,46 @@ EOF2
   [ "$status" -eq 0 ]
   [ "$(cat "$tmp/seen")" = "$(printf '%s\n' tests/a.bats tests/b.bats tests/c.bats)" ]
 }
+
+@test "lanes run a shard's files at once, print each whole and keep the first failure" {
+  local tmp bin
+  tmp="$BATS_TEST_TMPDIR/lanes"
+  bin="$tmp/bin"
+  mkdir -p "$bin" "$tmp/timings"
+  cat >"$bin/bats" <<'EOF2'
+#!/bin/bash
+printf '%s\n' "$1" >>"$BATS_SEEN"
+printf 'begin %s\n' "$1"
+sleep 1
+printf 'end %s\n' "$1"
+[ "$1" = tests/b.bats ] && exit 3
+exit 0
+EOF2
+  chmod +x "$bin/bats"
+  printf '%s\n' tests/a.bats tests/b.bats tests/c.bats tests/d.bats >"$tmp/files.txt"
+  SECONDS=0
+  run env PATH="$bin:$PATH" \
+    BATS_SEEN="$tmp/seen" \
+    NIGHTSHIFT_SHARD_JOBS=4 \
+    NIGHTSHIFT_SHARD_PLATFORM=linux \
+    NIGHTSHIFT_SHARD_TIMINGS="$tmp/timings" \
+    NIGHTSHIFT_SHARD_FILES="$tmp/files.txt" \
+    NIGHTSHIFT_SHARD_RECORD=0 \
+    "$REPO_ROOT/tests/run-shard.sh" 1 1
+  [ "$status" -eq 3 ]
+  [ "$SECONDS" -lt 4 ]
+  [ "$(LC_ALL=C sort "$tmp/seen" | tr '\n' ' ')" = "tests/a.bats tests/b.bats tests/c.bats tests/d.bats " ]
+  for f in a b c d; do
+    printf '%s\n' "$output" | grep -A2 -x "=== tests/$f.bats" | tail -2 | tr '\n' ' ' \
+      | grep -qx "begin tests/$f.bats end tests/$f.bats " || { echo "tests/$f.bats output split"; return 1; }
+  done
+  printf '%s\n' "$output" | grep -q 'shard 1/1: 4 file(s), platform linux, work .*, 4 lane(s)$'
+}
+
+@test "a lane count that is not a positive whole number is refused" {
+  for jobs in 0 two -1; do
+    run env NIGHTSHIFT_SHARD_JOBS="$jobs" "$REPO_ROOT/tests/run-shard.sh" 1 1 --list
+    [ "$status" -eq 2 ] || { echo "$jobs accepted"; return 1; }
+    [[ "$output" == *"NIGHTSHIFT_SHARD_JOBS must be a positive whole number"* ]] || false
+  done
+}

@@ -6,6 +6,10 @@
 #   --list           — print assigned files and exit
 #   --balance-report — print the schedule replay for this file list and exit
 #
+# NIGHTSHIFT_SHARD_JOBS (default 1) runs that many Bats files at once: the shard's
+# files are packed onto that many lanes by the same costs, each lane runs its files
+# in turn, and every file's output is printed whole once all lanes finish.
+#
 # Files are enumerated in locale-independent path order and packed onto the
 # shard with the smallest historical cost. The cost of a file is the median of
 # its samples in tests/shard-timings/<platform>.tsv and <platform>-*.tsv.
@@ -27,6 +31,14 @@ case "${3:-}" in
   --balance-report) mode=report ;;
   *)
     usage
+    exit 2
+    ;;
+esac
+
+jobs="${NIGHTSHIFT_SHARD_JOBS:-1}"
+case "$jobs" in
+  "" | *[!0-9]* | 0)
+    echo "NIGHTSHIFT_SHARD_JOBS must be a positive whole number, got '$jobs'" >&2
     exit 2
     ;;
 esac
@@ -69,6 +81,11 @@ file_list_src=""
 if [ -n "${NIGHTSHIFT_SHARD_FILES:-}" ]; then
   file_list_src="$(abs_path "$NIGHTSHIFT_SHARD_FILES")"
 fi
+
+record="${NIGHTSHIFT_SHARD_RECORD:-1}"
+# The suite tests this runner too; its own settings must not reach the files it runs.
+unset NIGHTSHIFT_SHARD_JOBS NIGHTSHIFT_SHARD_FILES NIGHTSHIFT_SHARD_PLATFORM \
+  NIGHTSHIFT_SHARD_TIMINGS NIGHTSHIFT_SHARD_RECORD
 
 have_before=0
 before_work=0
@@ -269,35 +286,94 @@ if [ "$mode" = report ]; then
 fi
 
 count="$(wc -l <"$tmp/selected" | tr -d ' ')"
-work=0
-status=0
 job_start="$(date +%s)"
 : >"$tmp/file-times"
+: >"$tmp/results"
+
+# run_file <file> <log|->: run one Bats file, its output to the log or straight through.
 # Each bats run reads /dev/null, so a test that reads standard input cannot consume the file list.
-if [ "$count" -gt 0 ]; then
-  while IFS= read -r file; do
-    start="$(date +%s)"
-    rc=0
+run_file() {
+  local file="$1" log="$2" start end rc=0 dur
+  start="$(date +%s)"
+  if [ "$log" = - ]; then
     bats "$file" </dev/null || rc=$?
-    end="$(date +%s)"
-    dur=$((end - start))
-    work=$((work + dur))
-    if [ "$status" -eq 0 ] && [ "$rc" -ne 0 ]; then
-      status=$rc
-    fi
-    printf '  %s %ss\n' "$file" "$dur" | tee -a "$tmp/file-times" >&2
-    if [ "${NIGHTSHIFT_SHARD_RECORD:-1}" != 0 ]; then
-      mkdir -p "$timing_dir/observed"
-      printf '%s\t%s\n' "$file" "$dur" >>"$timing_dir/observed/${platform}-shard-${shard}.tsv"
-    fi
+  else
+    bats "$file" </dev/null >"$log" 2>&1 || rc=$?
+  fi
+  end="$(date +%s)"
+  dur=$((end - start))
+  printf '%s\t%s\t%s\n' "$file" "$dur" "$rc" >>"$tmp/results"
+  printf '  %s %ss\n' "$file" "$dur" | tee -a "$tmp/file-times" >&2
+  if [ "$record" != 0 ]; then
+    mkdir -p "$timing_dir/observed"
+    printf '%s\t%s\n' "$file" "$dur" >>"$timing_dir/observed/${platform}-shard-${shard}.tsv"
+  fi
+}
+
+log_of() {
+  printf '%s/logs/%s.log\n' "$tmp" "$(printf '%s' "$1" | tr '/' '_')"
+}
+
+if [ "$count" -gt 0 ] && [ "$jobs" -le 1 ]; then
+  while IFS= read -r file; do
+    run_file "$file" -
+  done <"$tmp/selected"
+elif [ "$count" -gt 0 ]; then
+  mkdir -p "$tmp/logs" "$tmp/lanes"
+  lanes=""
+  i=0
+  while [ "$i" -lt "$jobs" ]; do
+    lanes="$lanes 0"
+    : >"$tmp/lanes/$i"
+    i=$((i + 1))
+  done
+  lanes="${lanes# }"
+  awk -F '\t' 'NR == FNR { picked[$0] = 1; next } $1 in picked' "$tmp/selected" "$tmp/weights" \
+    | LC_ALL=C sort -t "$(printf '\t')" -k2,2nr -k1,1 >"$tmp/selected-weights"
+  while IFS="$(printf '\t')" read -r path weight; do
+    slot="$(lightest "$lanes")"
+    lanes="$(add_load "$lanes" "$slot" "$weight")"
+    printf '%s\n' "$path" >>"$tmp/lanes/$slot"
+  done <"$tmp/selected-weights"
+  for lane in "$tmp/lanes"/*; do
+    [ -s "$lane" ] || continue
+    (
+      while IFS= read -r file; do
+        run_file "$file" "$(log_of "$file")"
+      done <"$lane"
+    ) &
+  done
+  wait
+  while IFS= read -r file; do
+    printf '\n=== %s\n' "$file"
+    cat "$(log_of "$file")"
   done <"$tmp/selected"
 fi
+
+work=0
+status=0
+tab="$(printf '\t')"
+while IFS= read -r file; do
+  line="$(awk -F '\t' -v f="$file" '$1 == f { print $2 "\t" $3; exit }' "$tmp/results")"
+  if [ -z "$line" ]; then
+    echo "run-shard: $file reported no result" >&2
+    [ "$status" -ne 0 ] || status=1
+    continue
+  fi
+  dur="${line%%"$tab"*}"
+  rc="${line#*"$tab"}"
+  work=$((work + dur))
+  if [ "$status" -eq 0 ] && [ "$rc" -ne 0 ]; then
+    status=$rc
+  fi
+done <"$tmp/selected"
 job_end="$(date +%s)"
 wall=$((job_end - job_start))
 summary="shard $shard/$total: $count file(s), platform $platform, work ${work}s, wall ${wall}s"
 if [ "$have_before" -eq 1 ]; then
   summary="$summary, before_work ${before_work}s"
 fi
+summary="$summary, $jobs lane(s)"
 echo "$summary" >&2
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {

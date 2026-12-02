@@ -1,18 +1,26 @@
 name: ci
 
-# Every change reaches main through a pull request whose branch must be up to date with main
-# before it merges, so the merge commit carries the tree the pull request already tested.
+# Every change reaches main through a pull request. A branch need not be up to date with main to
+# merge, so main can hold merges never tested together. Each green run records the tree it tested
+# (tests/tested-tree.sh), and a Release Please pull request runs the full suite whenever main's tree
+# has no record, so every release ships a tested tree.
 on:
   pull_request:
 
 # Nothing here writes to the repository: the suite reads the tree and reports. Declaring it means
 # a job that starts wanting more fails rather than inheriting whatever the default happens to be.
+# A new commit on a pull request makes its earlier run moot, so that run stops and frees its runners.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
+  actions: read
   contents: read
   pull-requests: read
 
 # Path buckets decide which expensive steps run. Required job names (shellcheck, validate,
-# bats (1-6), bats-macos (1-5), windows-native (powershell, 1-4), windows-native (pwsh, 1-4)) always
+# bats (1-3), bats-macos (1-2), windows-native (powershell, 1-2), windows-native (pwsh, 1-2)) always
 # start so a docs-only or Release Please pull request is not left waiting on a check that
 # never reported. Workflow-level `paths` would skip the whole workflow and revive that
 # pending state. A job that only reports a skip runs on Linux, where a runner is available
@@ -60,6 +68,9 @@ jobs:
         id: class
         env:
           ALL_FILES: ${{ steps.listed.outputs.all_files }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           set -eu
           python3 - <<'PY' >"${RUNNER_TEMP}/changed-paths.txt"
@@ -70,7 +81,22 @@ jobs:
           files = json.loads(raw) if raw.startswith("[") else [line for line in raw.splitlines() if line]
           print("\n".join(files))
           PY
-          tests/ci-paths.sh <"${RUNNER_TEMP}/changed-paths.txt" >>"$GITHUB_OUTPUT"
+          tests/ci-paths.sh <"${RUNNER_TEMP}/changed-paths.txt" >"${RUNNER_TEMP}/classes.txt"
+          case "$HEAD_REF" in
+            release-please--*)
+              tested=0
+              tests/tested-tree.sh seen "$BASE_SHA" || tested=$?
+              case "$tested" in
+                0) echo "main at $BASE_SHA is a tested tree; the release runs its own checks only." ;;
+                1)
+                  echo "main at $BASE_SHA has no tested-tree record; the release runs the full suite."
+                  sed -i 's/^suite=false$/suite=true/' "${RUNNER_TEMP}/classes.txt"
+                  ;;
+                *) exit "$tested" ;;
+              esac
+              ;;
+          esac
+          cat "${RUNNER_TEMP}/classes.txt" >>"$GITHUB_OUTPUT"
           printf 'classified_at=%s\n' "$(date +%s)" >>"$GITHUB_OUTPUT"
 
   shellcheck:
@@ -107,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3]
     steps:
       - name: Require a successful change classification
         if: needs.changes.result != 'success'
@@ -124,7 +150,7 @@ jobs:
       - name: Install bats and shellcheck
         if: needs.changes.outputs.suite == 'true'
         run: sudo apt-get update && sudo apt-get install -y bats shellcheck
-      - name: Run bats shard ${{ matrix.shard }}/6
+      - name: Run bats shard ${{ matrix.shard }}/3
         if: needs.changes.outputs.suite == 'true'
         env:
           NIGHTSHIFT_CLASSIFIED_AT: ${{ needs.changes.outputs.classified_at }}
@@ -136,7 +162,9 @@ jobs:
             exit 0
           fi
           chmod +x tests/run-shard.sh
-          tests/run-shard.sh "$SHARD" 6
+          NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
+          export NIGHTSHIFT_SHARD_JOBS
+          tests/run-shard.sh "$SHARD" 3
       - name: Install bats
         if: needs.changes.outputs.suite != 'true' && (needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1
         run: sudo apt-get update && sudo apt-get install -y bats
@@ -166,7 +194,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2]
     steps:
       - name: Require a successful change classification
         if: needs.changes.result != 'success'
@@ -183,7 +211,7 @@ jobs:
       - name: Install bats
         if: needs.changes.outputs.suite == 'true'
         run: brew install bats-core
-      - name: Run bats shard ${{ matrix.shard }}/5 under macOS system bash
+      - name: Run bats shard ${{ matrix.shard }}/2 under macOS system bash
         if: needs.changes.outputs.suite == 'true'
         env:
           NIGHTSHIFT_CLASSIFIED_AT: ${{ needs.changes.outputs.classified_at }}
@@ -196,7 +224,9 @@ jobs:
           command -v bash
           bash --version
           chmod +x tests/run-shard.sh
-          tests/run-shard.sh "$SHARD" 5
+          NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
+          export NIGHTSHIFT_SHARD_JOBS
+          tests/run-shard.sh "$SHARD" 2
 
   windows-native:
     needs: changes
@@ -207,7 +237,7 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -224,7 +254,7 @@ jobs:
         run: echo 'No suite paths; Windows native suite not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.suite == 'true'
-      - name: Pick Windows shard ${{ matrix.shard }}/4
+      - name: Pick Windows shard ${{ matrix.shard }}/2
         if: needs.changes.outputs.suite == 'true'
         shell: bash
         env:
@@ -233,9 +263,9 @@ jobs:
           temp="$(cygpath -u "$RUNNER_TEMP")"
           pwsh -NoProfile -NonInteractive -File tests/windows/run.ps1 -ListUnits | tr -d '\r' >"$temp/windows-units"
           NIGHTSHIFT_SHARD_PLATFORM=windows NIGHTSHIFT_SHARD_FILES="$temp/windows-units" \
-            tests/run-shard.sh "$SHARD" 4 --list >"$temp/windows-shard"
+            tests/run-shard.sh "$SHARD" 2 --list >"$temp/windows-shard"
           cat "$temp/windows-shard"
-      - name: Run native Windows shard ${{ matrix.shard }}/4
+      - name: Run native Windows shard ${{ matrix.shard }}/2
         if: needs.changes.outputs.suite == 'true'
         env:
           NIGHTSHIFT_WINDOWS_UNITS: ${{ runner.temp }}/windows-shard
@@ -363,3 +393,23 @@ jobs:
         run: |
           python3 tests/check-release-versions.py
           claude plugin validate . --strict
+
+  tested-tree:
+    needs: [changes, shellcheck, bats, bats-macos, windows-native, remote-ssh, devcontainer, validate]
+    if: always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Name the tested tree
+        id: tree
+        run: |
+          set -eu
+          name="$(tests/tested-tree.sh name HEAD)"
+          printf '%s\n' "$GITHUB_SHA" >"${RUNNER_TEMP}/tested-tree.txt"
+          printf 'name=%s\n' "$name" >>"$GITHUB_OUTPUT"
+      - name: Record the tested tree
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          retention-days: 30
