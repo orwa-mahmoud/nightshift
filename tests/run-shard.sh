@@ -286,6 +286,10 @@ if [ "$mode" = report ]; then
 fi
 
 count="$(wc -l <"$tmp/selected" | tr -d ' ')"
+if [ "$count" -gt 0 ] && ! command -v bats >/dev/null 2>&1; then
+  echo "run-shard: bats is not on PATH; install bats-core (brew install bats-core, or apt-get install bats)" >&2
+  exit 2
+fi
 job_start="$(date +%s)"
 : >"$tmp/file-times"
 : >"$tmp/results"
