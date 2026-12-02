@@ -3202,6 +3202,26 @@ function Find-NSWatchmanForProject {
     return 0
 }
 
+# Test-NSWatchmanProcess <pid> [script] - whether a live process is a Nightshift watchman by its
+# name, path or command line: how a pid file that records no start time is checked.
+function Test-NSWatchmanProcess {
+    param([Parameter(Mandatory = $true)][int]$ProcessId, [AllowEmptyString()][string]$ScriptPath = '')
+    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($null -eq $proc) { return $false }
+    $blob = [string]$proc.ProcessName + ' ' + [string]$proc.Path + ' ' + (Get-NSProcessCommandLine $ProcessId)
+    $named = -not [string]::IsNullOrEmpty($ScriptPath) -and $blob.Contains($ScriptPath)
+    return ($blob -match 'watchman\.ps1|watchman\.sh|start-watchman') -or $named
+}
+
+# Test-NSWatchmanHolder <pid-file record> - whether the pid file names a live watchman: the process
+# alive now is the one recorded (same start time) or, with no start recorded, it runs a watchman.
+function Test-NSWatchmanHolder {
+    param($Record)
+    if ($null -eq $Record -or (Test-NSRecordedProcess $Record.Pid $Record.Start) -ne 'Alive') { return $false }
+    if (-not [string]::IsNullOrEmpty($Record.Start)) { return $true }
+    return (Test-NSWatchmanProcess ([int]$Record.Pid) $Record.Script)
+}
+
 function Stop-NSWatchman {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $pidFile = Get-NSLayoutPath $NightshiftDir 'watchman'
@@ -3228,19 +3248,8 @@ function Stop-NSWatchman {
     if ($state -ne 'Alive') {
         return 'unverified'
     }
-    if ([string]::IsNullOrEmpty($start)) {
-        $proc = Get-Process -Id ([int]$procId) -ErrorAction SilentlyContinue
-        $blob = ''
-        if ($null -ne $proc) {
-            $blob = [string]$proc.ProcessName + ' ' + [string]$proc.Path
-            if (-not [string]::IsNullOrEmpty($scriptPath)) {
-                $blob = $blob + ' ' + (Get-NSProcessCommandLine ([int]$procId))
-            }
-        }
-        $named = -not [string]::IsNullOrEmpty($scriptPath) -and $blob.Contains($scriptPath)
-        if ($blob -notmatch 'watchman\.ps1|watchman\.sh|start-watchman' -and -not $named) {
-            return 'unverified'
-        }
+    if ([string]::IsNullOrEmpty($start) -and -not (Test-NSWatchmanProcess ([int]$procId) $scriptPath)) {
+        return 'unverified'
     }
     try {
         Stop-Process -Id ([int]$procId) -Force -ErrorAction Stop

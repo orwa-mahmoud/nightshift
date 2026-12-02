@@ -38,8 +38,10 @@ $output = Get-NSLayoutPath $ns 'watchman-log'
 $utf8 = New-Object Text.UTF8Encoding($false)
 
 # One watchman per site. A live one is already doing this job, and a second would refuse anyway.
+# A pid file counts only when it names the watchman itself: a pid the system gave to another
+# program since is not recovery in progress.
 $held = Read-NSWatchmanPidFile $marker
-if ((Test-NSRecordedProcess $held.Pid $held.Start) -eq 'Alive') {
+if (Test-NSWatchmanHolder $held) {
     "watchman already watching (pid $($held.Pid))"
     exit 0
 }

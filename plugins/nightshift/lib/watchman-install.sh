@@ -285,14 +285,33 @@ EOF
   return 1
 }
 
+# ns_watchman_holder <pidfile> — prints the pid and returns 0 when the pid file names a live
+# watchman: the process alive now is the one recorded (same start time) or, with no start recorded,
+# its command line runs a watchman. Status 1 for no file, a dead or reused pid, or another program:
+# a pid the system gave to something else since is not a watchman at work.
+ns_watchman_holder() {
+  local fields pid start script
+  fields="$(ns_watchman_pidfile_read "$1" 2>/dev/null)" || return 1
+  pid="${fields%%$'\t'*}"
+  fields="${fields#*$'\t'}"
+  start="${fields%%$'\t'*}"
+  fields="${fields#*$'\t'}"
+  script="${fields%%$'\t'*}"
+  case "$pid" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$pid" -gt 1 ] || return 1
+  ns_recorded_process "$pid" "$start" || return 1
+  [ -n "$start" ] || ns_control_watchman_command_ok "$pid" "$script" || return 1
+  printf '%s\n' "$pid"
+}
+
 # Claim the pidfile. Status 1 when another live watchman already holds it.
 ns_watchman_claim() { # pidfile script
   local pidfile="$1" oldpid=""
   if [ -L "$pidfile" ]; then
     rm -f "$pidfile"
   elif [ -f "$pidfile" ]; then
-    oldpid="$(sed -n '1p' "$pidfile" 2>/dev/null | tr -d '[:space:]')"
-    if [ -n "$oldpid" ] && [ "$oldpid" != "$$" ] && kill -0 "$oldpid" 2>/dev/null; then
+    oldpid="$(ns_watchman_holder "$pidfile")" || oldpid=""
+    if [ -n "$oldpid" ] && [ "$oldpid" != "$$" ]; then
       printf 'watchman: already watching (pid %s)\n' "$oldpid" >&2
       return 1
     fi

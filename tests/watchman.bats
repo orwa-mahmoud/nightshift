@@ -62,10 +62,29 @@ recorded_read() {
 }
 
 @test "refuses to double-arm while another watchman is alive" {
-  printf '%s\n' "$$" >"$P/.nightshift/.watchman"
+  # A live watchman, recorded without a start time, so its command line is what identifies it.
+  wm="$BATS_TEST_TMPDIR/watchman.sh"
+  printf '#!/bin/sh\nsleep 300\n' >"$wm"
+  chmod +x "$wm"
+  "$wm" &
+  wpid=$!
+  printf '%s\n' "$wpid" >"$P/.nightshift/.watchman"
   run watch --max-wakes 1
+  kill "$wpid"
+  wait "$wpid" 2>/dev/null || true
   [ "$status" -eq 1 ]
-  printf '%s' "$output" | grep -q 'already watching'
+  printf '%s' "$output" | grep -q "already watching (pid $wpid)"
+}
+
+@test "a pid file naming another live program does not stop the watchman arming" {
+  sleep 300 &
+  stranger=$!
+  printf '%s\n' "$stranger" >"$P/.nightshift/.watchman"
+  run watch --agent "bash $BIN/tick.sh" --max-wakes 5
+  kill "$stranger"
+  wait "$stranger" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'already watching'* ]] || false
 }
 
 @test "a symlink watchman pidfile does not block a new watchman" {
