@@ -84,7 +84,7 @@ The commands below cover broader verification when the change needs it. Coverage
 | Command | What it checks |
 | --- | --- |
 | `tests/run-parallel.sh` | The full suite in parallel, 6 shards by default; takes about as long as the slowest shard. |
-| `tests/run-shard.sh 1 6` | One CI shard. `--list` prints its files without running Bats. |
+| `tests/run-shard.sh 1 3` | One CI shard. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
 | `bats -r tests/` | The full suite, serially: same coverage, slower. |
 | `tests/lint-shell.sh` | Shell lint, the same set CI checks. |
 | `tests/coverage.sh` | Line coverage through kcov, in Docker on non-Linux hosts. |
