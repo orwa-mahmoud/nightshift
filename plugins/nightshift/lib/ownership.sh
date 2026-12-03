@@ -405,10 +405,20 @@ ns_shift_unbound() { # <host> <mode:hardhat|gate> [binding-probe:0|1]
   [ -z "$bound" ] || return 0
   if ns_lease_load "$NS"; then
     if [ -n "$NS_LEASE_NONCE" ]; then
-      if [ "${NIGHTSHIFT_REVIVAL:-}" != "1" ] \
-        || ! ns_lease_nonce_matches "$NS" "$host" "$LEASE_NONCE" "$LEASE_GENERATION"; then
+      local recovering="BLOCKED: this shift is being recovered before its new conversation is bound. Reopen the recorded conversation and retry after recovery."
+      # A recovery worker is on its way and has not bound yet. Only what could be that worker is
+      # held: the conversation the lease resumes, an older revival child, and a payload that names
+      # no conversation. Every other conversation in the project is not the shift's and works.
+      if [ "${NIGHTSHIFT_REVIVAL:-}" != "1" ]; then
+        if [ "$mode" = hardhat ] && { [ -z "${SID:-}" ] || [ "$SID" = "$NS_LEASE_SID" ]; }; then
+          NS_SHIFT_FAIL="$recovering"
+          return 2
+        fi
+        return 1
+      fi
+      if ! ns_lease_nonce_matches "$NS" "$host" "$LEASE_NONCE" "$LEASE_GENERATION"; then
         if [ "$mode" = hardhat ]; then
-          NS_SHIFT_FAIL="BLOCKED: this shift is being recovered before its new conversation is bound. Reopen the recorded conversation and retry after recovery."
+          NS_SHIFT_FAIL="$recovering"
           return 2
         fi
         return 1

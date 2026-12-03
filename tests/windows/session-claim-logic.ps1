@@ -190,6 +190,21 @@ try {
     Expect-True ((Get-NSShiftHost $leasedOnly) -eq 'claude') 'a shift with no record and no lease reads as claude'
     [IO.File]::WriteAllText((Get-NSLayoutPath $leasedOnly 'lease'), "`ncodex`n1`ncodex.1.test`n`n`n")
     Expect-True ((Get-NSShiftHost $leasedOnly) -eq 'codex') 'a shift leased to codex with no session record belongs to codex'
+
+    # An unbound recovery holds only what could be its worker, never another conversation.
+    $recovering = Join-Path $root 'recovering/.nightshift'
+    $null = New-Item -ItemType Directory -Path $recovering -Force
+    [IO.File]::WriteAllText((Get-NSLayoutPath $recovering 'lease'), "resumed-session`nclaude`n1`nclaude.1.test`n`n`n")
+    $other = Resolve-NSShiftUnbound -NightshiftDir $recovering -HostName claude -Mode hardhat -SessionId 'other-session'
+    Expect-True ($other.Status -eq 'Pass') "another conversation works beside an unbound recovery (got $($other.Status))"
+    $resumed = Resolve-NSShiftUnbound -NightshiftDir $recovering -HostName claude -Mode hardhat -SessionId 'resumed-session'
+    Expect-True ($resumed.Status -eq 'Fail' -and $resumed.Message -match 'being recovered before') "the resumed conversation waits (got $($resumed.Status))"
+    $unnamed = Resolve-NSShiftUnbound -NightshiftDir $recovering -HostName claude -Mode hardhat -SessionId ''
+    Expect-True ($unnamed.Status -eq 'Fail') "a payload naming no conversation waits (got $($unnamed.Status))"
+    $stale = Resolve-NSShiftUnbound -NightshiftDir $recovering -HostName claude -Mode hardhat -SessionId 'other-session' -Revival $true -Nonce 'stale' -Generation '1'
+    Expect-True ($stale.Status -eq 'Fail') "an older revival child waits (got $($stale.Status))"
+    $worker = Resolve-NSShiftUnbound -NightshiftDir $recovering -HostName claude -Mode hardhat -SessionId 'worker-session' -Revival $true -Nonce 'claude.1.test' -Generation '1'
+    Expect-True ($worker.Status -eq 'Continue') "the worker the lease was minted for continues (got $($worker.Status))"
 }
 finally {
     Set-Location ([IO.Path]::GetTempPath())
