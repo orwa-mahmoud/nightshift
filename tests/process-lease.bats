@@ -433,7 +433,7 @@ STUB
   is_allow
 }
 
-@test "an unbound fresh recovery admits only the watchman child until it records a session" {
+@test "an unbound fresh recovery leaves other conversations free and binds only the watchman child" {
   p="$(new_project)"
   punch_open "$p"
   claim="$(take_lease "$p" "" claude)"
@@ -441,7 +441,7 @@ STUB
   nonce="${claim#* }"
 
   run claude_read "$p" helper-session
-  is_deny "$output"
+  is_allow
   [ ! -e "$p/.nightshift/.shift-session" ]
 
   run claude_read "$p" recovered-session \
@@ -453,7 +453,7 @@ STUB
   is_allow
 }
 
-@test "Codex also fences an unbound fresh-recovery window" {
+@test "Codex leaves other conversations free during an unbound fresh recovery" {
   p="$(new_project)"
   punch_open "$p"
   claim="$(take_lease "$p" "" codex)"
@@ -461,7 +461,7 @@ STUB
   nonce="${claim#* }"
 
   run codex_read "$p" helper-session
-  is_deny "$output"
+  is_allow
   [ ! -e "$p/.nightshift/.shift-session" ]
 
   run codex_read "$p" recovered-session \
