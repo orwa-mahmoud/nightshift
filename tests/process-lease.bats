@@ -1063,3 +1063,30 @@ cursor_shell() { # <project> <conversation-id> <command>
   run pwsh -NoProfile -NonInteractive -File "$logic"
   [ "$status" -eq 0 ]
 }
+
+@test "an unbound recovery holds only what could be its worker, never another conversation" {
+  p="$(new_project)"
+  punch_open "$p"
+  claim="$(take_lease "$p" resumed-session claude)"
+  generation="${claim%% *}"
+  nonce="${claim#* }"
+  [ ! -e "$p/.nightshift/.shift-session" ]
+
+  # Another conversation in the project is not the shift's.
+  run claude_read "$p" other-session
+  is_allow
+
+  # The conversation the lease resumes, a payload naming none, and an older revival child wait.
+  run claude_read "$p" resumed-session
+  is_deny "$output"
+  printf '%s' "$output" | grep -q "being recovered before its new conversation is bound"
+  run claude_read "$p" ""
+  is_deny "$output"
+  run claude_read "$p" other-session NIGHTSHIFT_REVIVAL=1 NIGHTSHIFT_LEASE_GENERATION="$generation" NIGHTSHIFT_LEASE_NONCE=stale
+  is_deny "$output"
+
+  # The worker the lease was minted for binds.
+  run claude_read "$p" worker-session \
+    NIGHTSHIFT_REVIVAL=1 NIGHTSHIFT_LEASE_GENERATION="$generation" NIGHTSHIFT_LEASE_NONCE="$nonce"
+  is_allow
+}

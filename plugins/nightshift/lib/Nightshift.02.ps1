@@ -28,9 +28,19 @@ function Resolve-NSShiftUnbound {
     }
     $lease = Read-NSLease $NightshiftDir
     if ($null -ne $lease -and -not [string]::IsNullOrEmpty($lease.Nonce)) {
-        if (-not $Revival -or -not (Test-NSLeaseNonce $NightshiftDir $HostName $Nonce $Generation)) {
+        $recovering = 'BLOCKED: this shift is being recovered before its new conversation is bound. Reopen the recorded conversation and retry after recovery.'
+        # A recovery worker is on its way and has not bound yet. Only what could be that worker is
+        # held: the conversation the lease resumes, an older revival child, and a payload that names
+        # no conversation. Every other conversation in the project is not the shift's and works.
+        if (-not $Revival) {
+            if ($Mode -eq 'hardhat' -and ([string]::IsNullOrEmpty($SessionId) -or $SessionId -ceq [string]$lease.SessionId)) {
+                return New-NSShiftDecision -Status Fail -Message $recovering
+            }
+            return New-NSShiftDecision -Status Pass
+        }
+        if (-not (Test-NSLeaseNonce $NightshiftDir $HostName $Nonce $Generation)) {
             if ($Mode -eq 'hardhat') {
-                return New-NSShiftDecision -Status Fail -Message 'BLOCKED: this shift is being recovered before its new conversation is bound. Reopen the recorded conversation and retry after recovery.'
+                return New-NSShiftDecision -Status Fail -Message $recovering
             }
             return New-NSShiftDecision -Status Pass
         }
