@@ -3,6 +3,13 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.49.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.49.0...v0.49.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* let other conversations work while a recovered shift waits to bind ([961798f](https://github.com/orwa-mahmoud/nightshift/commit/961798ff73b885680906aff867ab6bf0650a295b))
+
 ## [0.49.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.48.0...v0.49.0) (2026-12-02)
 
 
