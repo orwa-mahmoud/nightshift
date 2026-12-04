@@ -428,6 +428,48 @@ try {
     $emptyTimeline = Get-NSReceiptsTimeline @()
     Expect-True ($emptyTimeline.Count -eq 0) 'no spans, no timeline'
     Expect-True ((Format-NSModelName 'claude-opus-5-5') -ceq 'Opus 5.5' -and (Format-NSModelName 'gpt-5.5') -ceq 'gpt-5.5') 'model names read as a person reads them'
+
+    # An item ticked while no hook ran is the later Codex reading minus the earlier one, and the
+    # usage limit runs from the failed turn to the next turn. Hand reading: 10:15 is 2000/200,
+    # 10:00 is 1000/100, so the window (10:05, 10:20] spends 1000 input and 100 output.
+    $w = Join-Path $root 'rebuild'
+    $ns = New-Workspace $w "# Punch list`n`n## Items`n`n- [x] **1. First item.**`n- [x] **2. Second item.**`n"
+    $roll = Join-Path $w 'rollout.jsonl'
+    $epochOf = {
+        param($iso)
+        [DateTimeOffset]::new([DateTime]::ParseExact($iso, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
+    }
+    $countOf = {
+        param($iso, $inn, $out)
+        '{"timestamp":"' + $iso + '.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":' + $inn + ',"cached_input_tokens":0,"output_tokens":' + $out + ',"reasoning_output_tokens":0,"total_tokens":' + ($inn + $out) + '}}}}'
+    }
+    $lines = @(
+        '{"timestamp":"2026-11-30T10:00:00.000Z","type":"turn_context","payload":{"model":"gpt-5.5"}}'
+        (& $countOf '2026-11-30T10:00:00' 1000 100)
+        '{"timestamp":"2026-11-30T10:12:00.000Z","type":"event_msg","payload":{"type":"task_complete","reason":"usage_limit_exceeded"}}'
+        (& $countOf '2026-11-30T10:15:00' 2000 200)
+        '{"timestamp":"2026-11-30T10:18:00.000Z","type":"event_msg","payload":{"type":"task_started"}}'
+        '{"timestamp":"2026-11-30T10:20:00.000Z","type":"response_item","payload":{"type":"custom_tool_call","input":"-- [ ] **2. Second item.**\n+- [x] **2. Second item.**"}}'
+        (& $countOf '2026-11-30T10:40:00' 5000 500)
+    )
+    [IO.File]::WriteAllLines($roll, $lines, (New-Object Text.UTF8Encoding($false)))
+    $base = 'input=1000,cache_write=0,cache_read=0,output=100,reasoning=0'
+    $null = Write-NSUsageMark $ns 'arm' 'tick' (& $epochOf '2026-11-30T09:59:00') '' ''
+    # The arm row is not a tick of an item. Rewrite it as the shell writes an arm mark.
+    $arm = (& $epochOf '2026-11-30T09:59:00').ToString() + "`tarm`t`tarm`t"
+    [IO.File]::WriteAllText((Get-NSUsageMarksPath $ns), $arm + "`n", (New-Object Text.UTF8Encoding($false)))
+    Expect-True (Write-NSUsageRecord $ns 'codex' 'gpt-5.5' 'rollout' $roll 0 $base) 'the stale hook reading is recorded'
+    Expect-True (Write-NSUsageMark $ns '1. First item.' 'tick' (& $epochOf '2026-11-30T10:05:00') $base "codex/gpt-5.5:$base") 'item 1 keeps the hook mark'
+    $spent = Get-NSUsageTranscriptSpent $roll 'rollout' (& $epochOf '2026-11-30T10:05:00') (& $epochOf '2026-11-30T10:20:00')
+    Expect-True ($spent -ceq 'input=1000,cache_read=0,output=100,reasoning=0') "the window by hand is 1000 input and 100 output (got $spent)"
+    Expect-True (Invoke-NSUsageRebuildUnhooked $ns $w) 'the rebuild reads the transcript'
+    $last = @([IO.File]::ReadAllLines((Get-NSUsageMarksPath $ns)) | Where-Object { -not [string]::IsNullOrEmpty($_) })[-1]
+    $want = (& $epochOf '2026-11-30T10:20:00').ToString() + "`t2. Second item.`tinput=2000,cache_write=0,cache_read=0,output=200,reasoning=0`ttick`tcodex/gpt-5.5:input=2000,cache_write=0,cache_read=0,output=200,reasoning=0"
+    Expect-True ($last -ceq $want) "item 2 is the hand reading added to item 1 (got $last)"
+    $pause = @([IO.File]::ReadAllLines((Join-Path (Get-NSUsageDir $ns) 'pauses.tsv')))[0]
+    Expect-True ($pause -ceq ((& $epochOf '2026-11-30T10:12:00').ToString() + "`tusage limit")) "the pause starts at the failed turn (got $pause)"
+    $resume = [IO.File]::ReadAllText((Join-Path (Get-NSUsageDir $ns) 'resumes.tsv')).Trim()
+    Expect-True ($resume -ceq (& $epochOf '2026-11-30T10:18:00').ToString()) "work resumes at the next turn (got $resume)"
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

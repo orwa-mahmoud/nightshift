@@ -3726,6 +3726,9 @@ function Stop-NSShift {
         $mutex = Enter-NSMutex $ns '.lock.d'
         if ($null -ne $mutex) {
             try {
+                if (-not (Invoke-NSUsageRebuildUnhooked $ns $ctx.Workspace)) {
+                    Write-NSControlLog $ns 'usage: items worked without hooks could not be read back from the session transcript'
+                }
                 $counts = Get-NSBoxCounts $punch
                 if ((Get-NSUsageActive $ns) -and $counts.Readable -and
                     (Invoke-NSGateUsageSync $ns $ctx.Workspace $punch $counts.Ticked)) {

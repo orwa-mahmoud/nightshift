@@ -62,6 +62,20 @@ if ($helperParent.Length -gt 0) {
     Write-Output "archive-receipts: nothing to file for ${env:NIGHTSHIFT_RUN}: it is a helper of $helperParent, whose records hold its work and are filed with that shift"
     exit 0
 }
+# Items worked while no hook ran are read back from the host transcript before anything is filed,
+# so the filed receipt, index and morning page carry those figures.
+$usageMutex = Enter-NSMutex $ns '.lock.d'
+if ($null -ne $usageMutex) {
+    try {
+        if (-not (Invoke-NSUsageRebuildUnhooked $ns $workspace)) {
+            Write-NSArchiveReceiptsError 'archive-receipts: usage not rebuilt from the session transcript'
+        }
+    }
+    finally { Exit-NSMutex $usageMutex }
+}
+else {
+    Write-NSArchiveReceiptsError 'archive-receipts: usage not rebuilt: the accounting lock is busy'
+}
 if ([string]::IsNullOrWhiteSpace($Date)) {
     $Date = Get-Date -Format 'yyyy-MM-dd'
 }

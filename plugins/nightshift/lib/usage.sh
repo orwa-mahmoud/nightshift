@@ -442,7 +442,7 @@ _ns_usage_line_epoch() {
 # edit or the tick is recent.
 ns_usage_late_tick() {
   local ns="$1" label="$2" since="${3:-0}" state title ticked open path host model kind start cur num at
-  local best_at="" best_num="" best_path="" best_kind="" best_key="" best_cur="" cut reading spent total hosts out part
+  local best_at="" best_path="" best_kind="" best_key="" best_cur="" reading spent total hosts out part
   state="$(_ns_usage_state "$ns")"
   [ -f "$state" ] || return 1
   # The box as the punch list writes it: the number and the title's opening words. A title's
@@ -452,13 +452,13 @@ ns_usage_late_tick() {
   ticked="[x] **$title"
   open="[ ] **$title"
   while IFS=$'\t' read -r path host model kind _ start cur _; do
-    case "$kind" in rollout | transcript) ;; *) continue ;; esac
+    case "$kind" in rollout | transcript | transcript-incremental) ;; *) continue ;; esac
     [ -n "$cur" ] && [ -f "$path" ] && [ ! -L "$path" ] || continue
     while IFS= read -r num; do
       at="$(_ns_usage_line_epoch "$(sed -n "${num}p" "$path")")" || continue
       [ "$at" -ge "$since" ] || continue
       if [ -z "$best_at" ] || [ "$at" -lt "$best_at" ]; then
-        best_at="$at" best_num="$num" best_path="$path" best_kind="$kind" best_key="$host/${model:--}" best_cur="$cur"
+        best_at="$at" best_path="$path" best_kind="$kind" best_key="$host/${model:--}" best_cur="$cur"
       fi
       break
     done < <(grep -n -F -- "$ticked" "$path" 2>/dev/null | grep -F -- "$open" | cut -d: -f1)
@@ -466,14 +466,8 @@ ns_usage_late_tick() {
   [ -n "$best_at" ] || return 1
   # A tick recorded within two minutes of it happening needs no correction.
   [ $(($(date +%s) - best_at)) -gt 120 ] || return 1
-  cut="$(mktemp "${TMPDIR:-/tmp}/ns-tick.XXXXXX")" || return 1
-  head -n "$best_num" "$best_path" >"$cut"
-  case "$best_kind" in
-    rollout) reading="$(ns_usage_read_codex "$cut" | cut -f1)" ;;
-    *) reading="$(ns_usage_read_claude "$cut" 0 | cut -f1)" ;;
-  esac
-  rm -f "$cut"
-  [ -n "$reading" ] || return 1
+  # The reading at the tick is what the transcript had spent up through that moment.
+  reading="$(ns_usage_transcript_spent "$best_path" "$best_kind" 0 "$best_at")" || return 1
   spent="$(ns_usage_sub "$best_cur" "$reading")"
   total="$(ns_usage_sub "$(ns_usage_total "$ns")" "$spent")"
   hosts="$(ns_usage_host_totals "$ns")" || hosts=""
@@ -484,6 +478,427 @@ ns_usage_late_tick() {
     out="${out:+$out;}$part"
   done < <(printf '%s\n' "$hosts" | tr ';' '\n')
   printf '%s\t%s\t%s\n' "$best_at" "$total" "$out"
+}
+
+# _ns_usage_read_kind <source> — the reader a segment's source uses. Claude's incremental source
+# is the same transcript the whole-file reader sums.
+_ns_usage_read_kind() {
+  case "$1" in
+    rollout) printf 'rollout' ;;
+    transcript | transcript-incremental) printf 'transcript' ;;
+    *) return 1 ;;
+  esac
+}
+
+# _ns_usage_cut_line <path> <epoch> — the 1-based index of the last line that is not past <epoch>.
+# A line with no timestamp of its own stays with the lines before it, until a later line is past
+# the bound. 0 when every timestamped line is past <epoch>.
+_ns_usage_cut_line() {
+  local path="$1" bound="$2" n=0 line at last=0 past=0
+  case "$bound" in '' | *[!0-9]*) return 1 ;; esac
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    at="$(_ns_usage_line_epoch "$line" 2>/dev/null)" || at=""
+    if [ -z "$at" ]; then
+      [ "$past" -eq 0 ] && last=$n
+      continue
+    fi
+    if [ "$at" -le "$bound" ]; then
+      last=$n
+    else
+      past=1
+    fi
+  done <"$path"
+  printf '%s' "$last"
+}
+
+# _ns_usage_prefix_reading <path> <kind> <line> — the counter on the first <line> lines.
+_ns_usage_prefix_reading() {
+  local path="$1" kind="$2" line="$3" cut reading
+  case "$line" in '' | *[!0-9]* | 0) return 1 ;; esac
+  kind="$(_ns_usage_read_kind "$kind")" || return 1
+  cut="$(mktemp "${TMPDIR:-/tmp}/ns-cut.XXXXXX")" || return 1
+  if ! head -n "$line" "$path" >"$cut"; then
+    rm -f "$cut"
+    return 1
+  fi
+  case "$kind" in
+    rollout) reading="$(ns_usage_read_codex "$cut" | cut -f1)" ;;
+    *) reading="$(ns_usage_read_claude "$cut" 0 | cut -f1)" ;;
+  esac
+  rm -f "$cut"
+  [ -n "$reading" ] || return 1
+  printf '%s' "$reading"
+}
+
+# ns_usage_transcript_spent <path> <kind> <start-epoch> <end-epoch> — what the transcript records
+# as spent after <start> and up through <end>. The file is cut at each moment and the earlier
+# reading is taken off the later one, so a cumulative counter and a summed transcript answer the
+# same way. Nothing is filled in. A start of 0 is the beginning of the file. Status 1 when the
+# file cannot be read or the later moment has no counter.
+ns_usage_transcript_spent() {
+  local path="$1" kind="$2" start="${3:-0}" end="${4:-0}" start_line end_line later earlier
+  [ -f "$path" ] && [ ! -L "$path" ] || return 1
+  _ns_usage_read_kind "$kind" >/dev/null || return 1
+  case "$start" in '' | *[!0-9]*) return 1 ;; esac
+  case "$end" in '' | *[!0-9]*) return 1 ;; esac
+  end_line="$(_ns_usage_cut_line "$path" "$end")" || return 1
+  [ "$end_line" -gt 0 ] || return 1
+  later="$(_ns_usage_prefix_reading "$path" "$kind" "$end_line")" || return 1
+  start_line="$(_ns_usage_cut_line "$path" "$start")" || return 1
+  earlier=""
+  if [ "$start_line" -gt 0 ]; then
+    earlier="$(_ns_usage_prefix_reading "$path" "$kind" "$start_line")" || earlier=""
+  fi
+  printf '%s' "$(ns_usage_sub "$later" "$earlier")"
+}
+
+# _ns_usage_last_epoch <path> — the latest timestamp the file itself carries.
+_ns_usage_last_epoch() {
+  local path="$1" line at last=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    at="$(_ns_usage_line_epoch "$line" 2>/dev/null)" || continue
+    if [ -z "$last" ] || [ "$at" -gt "$last" ]; then last="$at"; fi
+  done <"$path"
+  [ -n "$last" ] || return 1
+  printf '%s' "$last"
+}
+
+# _ns_usage_earliest_tick <path> <label> <since-epoch> — the epoch of the earliest line after
+# <since> that edits this item's box from open to ticked. A line that only quotes the ticked box
+# is not the edit.
+_ns_usage_earliest_tick() {
+  local path="$1" label="$2" since="$3" title ticked open num at best=""
+  title="${label%%[\"\\]*}"
+  title="${title:0:40}"
+  ticked="[x] **$title"
+  open="[ ] **$title"
+  while IFS= read -r num; do
+    at="$(_ns_usage_line_epoch "$(sed -n "${num}p" "$path")" 2>/dev/null)" || continue
+    [ "$at" -gt "$since" ] || continue
+    if [ -z "$best" ] || [ "$at" -lt "$best" ]; then best="$at"; fi
+    break
+  done < <(grep -n -F -- "$ticked" "$path" 2>/dev/null | grep -F -- "$open" | cut -d: -f1)
+  [ -n "$best" ] || return 1
+  printf '%s' "$best"
+}
+
+# _ns_usage_hosts_add <host-totals> <key> <fields> — <fields> added to the one host and model.
+_ns_usage_hosts_add() {
+  local hosts="$1" key="$2" add="$3" part k rest out="" found=0
+  [ -n "$key" ] && [ -n "$add" ] || {
+    printf '%s' "$hosts"
+    return 0
+  }
+  while IFS= read -r part; do
+    [ -n "$part" ] || continue
+    k="${part%%:*}"
+    rest="${part#*:}"
+    if [ "$k" = "$key" ]; then
+      rest="$(ns_usage_add "$rest" "$add")"
+      found=1
+    fi
+    out="${out:+$out$'\n'}$k:$rest"
+  done < <(printf '%s\n' "$hosts" | tr ';' '\n')
+  [ "$found" -eq 1 ] || out="${out:+$out$'\n'}$key:$add"
+  printf '%s\n' "$out" | sed '/^$/d' | LC_ALL=C sort | awk '{ printf "%s%s", sep, $0; sep = ";" }'
+}
+
+# _ns_usage_limit_intervals <path> <kind> — one `failed<TAB>next` line per usage-limit pause in
+# the file. <next> is the epoch the following turn starts, empty when the file never shows it.
+# Codex fails on task_complete; Claude Code fails on its own limit note. The model's reply after
+# the note is not a new turn.
+_ns_usage_limit_intervals() {
+  local path="$1" kind="$2" line at failed="" next=""
+  kind="$(_ns_usage_read_kind "$kind")" || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    at="$(_ns_usage_line_epoch "$line" 2>/dev/null)" || at=""
+    case "$kind" in
+      rollout)
+        if [ -n "$failed" ] && printf '%s' "$line" | grep -q '"type":"task_started"'; then
+          [ -n "$at" ] && printf '%s\t%s\n' "$failed" "$at"
+          failed=""
+          continue
+        fi
+        if printf '%s' "$line" | grep -q 'usage_limit_exceeded'; then
+          if [ -z "$at" ]; then
+            at="$(printf '%s' "$line" | grep -oE '"completed_at":[0-9]+' | head -n1 | cut -d: -f2)"
+          fi
+          [ -n "$at" ] || continue
+          [ -n "$failed" ] && printf '%s\t\n' "$failed"
+          failed="$at"
+        fi
+        ;;
+      *)
+        if [ -n "$failed" ] && printf '%s' "$line" | grep -q '"type":"user"' &&
+          ! printf '%s' "$line" | grep -q '"isMeta":true' &&
+          ! printf '%s' "$line" | grep -q '"tool_use_id"' &&
+          ! printf '%s' "$line" | grep -q 'Usage limit reached'; then
+          [ -n "$at" ] && printf '%s\t%s\n' "$failed" "$at"
+          failed=""
+        fi
+        if printf '%s' "$line" | grep -q 'Usage limit reached' &&
+          printf '%s' "$line" | grep -q '"isMeta":true' && [ -n "$at" ]; then
+          [ -n "$failed" ] && printf '%s\t\n' "$failed"
+          failed="$at"
+        fi
+        ;;
+    esac
+  done <"$path"
+  [ -z "$failed" ] || printf '%s\t\n' "$failed"
+}
+
+# _ns_usage_note_limit_pause <nightshift-dir> <failed> <next> — the pause the transcript shows,
+# from the failed turn to the next turn that starts. An estimated usage-limit pause already
+# written inside that gap is the same pause and is replaced, not added.
+_ns_usage_note_limit_pause() {
+  local ns="$1" failed="$2" next="$3" dir file tmp line at reason kept=0
+  case "$failed" in '' | *[!0-9]*) return 1 ;; esac
+  case "$next" in '' | *[!0-9]*) next="" ;; esac
+  [ -z "$next" ] || [ "$next" -gt "$failed" ] || return 0
+  dir="$(ns_usage_dir "$ns")"
+  mkdir -p "$dir" 2>/dev/null || return 1
+  file="$dir/pauses.tsv"
+  [ ! -L "$file" ] || return 1
+  tmp="$file.$$"
+  : >"$tmp" || return 1
+  if [ -f "$file" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -n "$line" ] || continue
+      at="$(printf '%s' "$line" | cut -f1)"
+      reason="$(printf '%s' "$line" | cut -f2)"
+      if [ "$reason" = "usage limit" ] && [ "$at" != "$failed" ] && [ -n "$next" ] &&
+        [ "$at" -ge "$failed" ] 2>/dev/null && [ "$at" -lt "$next" ]; then
+        continue
+      fi
+      printf '%s\n' "$line" >>"$tmp" || {
+        rm -f "$tmp"
+        return 1
+      }
+      [ "$at" = "$failed" ] && [ "$reason" = "usage limit" ] && kept=1
+    done <"$file"
+  fi
+  if [ "$kept" -eq 0 ]; then
+    printf '%s\tusage limit\n' "$failed" >>"$tmp" || {
+      rm -f "$tmp"
+      return 1
+    }
+  fi
+  mv "$tmp" "$file" || {
+    rm -f "$tmp"
+    return 1
+  }
+  if [ -n "$next" ]; then
+    ns_usage_resume "$ns" "$next" || return 1
+  else
+    : >"$dir/pause-open" 2>/dev/null || return 1
+  fi
+}
+
+# _ns_usage_apply_limits <ns> <start> <end> — record every usage-limit pause the transcripts show
+# inside the span.
+_ns_usage_apply_limits() {
+  local ns="$1" start="$2" end="$3" state path kind failed next seen=" "
+  state="$(_ns_usage_state "$ns")"
+  [ -f "$state" ] || return 0
+  while IFS=$'\t' read -r path _ _ kind _ _ _ _; do
+    _ns_usage_read_kind "$kind" >/dev/null || continue
+    [ -f "$path" ] && [ ! -L "$path" ] || continue
+    case "$seen" in *" $path "*) continue ;; esac
+    seen="$seen$path "
+    while IFS=$'\t' read -r failed next; do
+      case "$failed" in '' | *[!0-9]*) continue ;; esac
+      [ "$failed" -gt "$start" ] && [ "$failed" -le "$end" ] || continue
+      _ns_usage_note_limit_pause "$ns" "$failed" "$next" || return 1
+    done < <(_ns_usage_limit_intervals "$path" "$kind")
+  done <"$state"
+}
+
+# _ns_usage_window <ns> <start> <end> — tokens spent in the span across every transcript, and the
+# host totals for that spend alone. `fields<TAB>hosts`. Status 1 when no transcript has a counter
+# at the end of the span.
+_ns_usage_window() {
+  local ns="$1" start="$2" end="$3" state path host model kind part spent="" hosts="" key any=0 seen=" "
+  state="$(_ns_usage_state "$ns")"
+  [ -f "$state" ] || return 1
+  while IFS=$'\t' read -r path host model kind _ _ _ _; do
+    _ns_usage_read_kind "$kind" >/dev/null || continue
+    [ -f "$path" ] && [ ! -L "$path" ] || continue
+    case "$seen" in *" $path "*) continue ;; esac
+    seen="$seen$path "
+    part="$(ns_usage_transcript_spent "$path" "$kind" "$start" "$end")" || continue
+    any=1
+    spent="$(ns_usage_add "$spent" "$part")"
+    key="$host/${model:--}"
+    hosts="$(_ns_usage_hosts_add "$hosts" "$key" "$part")"
+  done <"$state"
+  [ "$any" -eq 1 ] || return 1
+  printf '%s\t%s\n' "$spent" "$hosts"
+}
+
+# _ns_usage_merge_hosts <base> <added> — <added> is itself `host/model:fields` joined by `;`.
+_ns_usage_merge_hosts() {
+  local base="$1" extra="$2" part
+  [ -n "$extra" ] || {
+    printf '%s' "$base"
+    return 0
+  }
+  while IFS= read -r part; do
+    [ -n "$part" ] || continue
+    base="$(_ns_usage_hosts_add "$base" "${part%%:*}" "${part#*:}")"
+  done < <(printf '%s\n' "$extra" | tr ';' '\n')
+  printf '%s' "$base"
+}
+
+# _ns_usage_span_marked <marks> <start> <end> — status 0 when a hook wrote a mark inside the span.
+# The arm mark is the shift's start, not a mark on an item.
+_ns_usage_span_marked() {
+  awk -F '\t' -v start="$2" -v end="$3" '
+    $1 ~ /^[0-9]+$/ && $2 != "arm" && ($1 + 0) > start && ($1 + 0) <= end { found = 1 }
+    END { exit found ? 0 : 1 }
+  ' "$1"
+}
+
+# _ns_usage_redraw_morning <nightshift-dir> <project> — an existing morning page is rendered again
+# from the records. A shift that has no page yet is left for clock-out to write.
+_ns_usage_redraw_morning() {
+  local ns="$1" project="$2" dir page renderer err
+  dir="$(ns_receipts_dir "$project" 2>/dev/null)" || return 0
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  renderer="$_ns_usage_dir/../runtime/morning-receipt.sh"
+  [ -f "$renderer" ] || return 0
+  for page in "$dir"/morning-*.md; do
+    [ -f "$page" ] && [ ! -L "$page" ] || continue
+    if ! err="$(bash "$renderer" --project "$project" --out "$page" 2>&1)"; then
+      ns_shift_log "$ns" "usage: morning page not redrawn ($(printf '%s' "$err" | head -n1))"
+    fi
+  done
+}
+
+# _ns_usage_ensure_gate — the receipt redraw lives with the clock-out gate. Load it once when a
+# caller that does not already have it asks for a rebuild.
+_ns_usage_ensure_gate() {
+  command -v ns_gate_session_row >/dev/null 2>&1 && return 0
+  [ -z "${_NS_USAGE_GATE_LOADING:-}" ] || return 1
+  _NS_USAGE_GATE_LOADING=1
+  # shellcheck source=plugins/nightshift/hooks/shared/gate-core.sh
+  . "$_ns_usage_dir/../hooks/shared/gate-core.sh"
+  unset _NS_USAGE_GATE_LOADING
+  command -v ns_gate_session_row >/dev/null 2>&1
+}
+
+# ns_usage_rebuild_unhooked <nightshift-dir> <project> — read time and tokens from the host
+# transcript for every item worked after the last hook mark. A tick the transcript shows closes
+# that item; an item still open runs to the last line the transcript has. A usage-limit pause in
+# the span runs from the failed turn to the next turn that starts. The receipt, the index and an
+# existing morning page are redrawn the way a late tick redraws them. An item whose span already
+# holds a hook mark is left as it was recorded. Nothing is estimated: a span the transcript cannot
+# account for is skipped.
+ns_usage_rebuild_unhooked() {
+  local ns="$1" project="$2" marks list last last_at last_total last_hosts events label epoch
+  local start end kind window spent hosts total_at hosts_at active punch wrote=0 path at part
+  [ -d "$ns" ] && [ -d "$project" ] || return 0
+  ns_receipts_enabled "$project" || return 0
+  marks="$(_ns_usage_marks "$ns")"
+  [ -s "$marks" ] && [ ! -L "$marks" ] || return 0
+  [ -f "$(_ns_usage_state "$ns")" ] || return 0
+  _ns_usage_ensure_gate || true
+  ns_layout_set list "$ns" punch-list
+  [ -f "$list" ] && [ ! -L "$list" ] || return 0
+  last="$(tail -n1 "$marks")"
+  last_at="$(printf '%s' "$last" | cut -f1)"
+  last_total="$(printf '%s' "$last" | cut -f3)"
+  last_hosts="$(printf '%s' "$last" | cut -f5)"
+  case "$last_at" in '' | *[!0-9]*) return 0 ;; esac
+  events="$(mktemp "${TMPDIR:-/tmp}/ns-span.XXXXXX")" || return 1
+  while IFS=$'\t' read -r label _; do
+    [ -n "$label" ] || continue
+    epoch=""
+    while IFS=$'\t' read -r path _ _ kind _ _ _ _; do
+      _ns_usage_read_kind "$kind" >/dev/null || continue
+      [ -f "$path" ] && [ ! -L "$path" ] || continue
+      if at="$(_ns_usage_earliest_tick "$path" "$label" "$last_at")"; then
+        if [ -z "$epoch" ] || [ "$at" -lt "$epoch" ]; then epoch="$at"; fi
+      fi
+    done <"$(_ns_usage_state "$ns")"
+    [ -n "$epoch" ] || continue
+    printf '%s\t%s\n' "$epoch" "$label" >>"$events"
+  done < <(ns_item_rows "$list" all)
+  start="$last_at"
+  while IFS=$'\t' read -r end label; do
+    [ -n "$end" ] && [ -n "$label" ] || continue
+    [ "$end" -gt "$start" ] || continue
+    if _ns_usage_span_marked "$marks" "$start" "$end"; then
+      last="$(awk -F '\t' -v end="$end" '$1 ~ /^[0-9]+$/ && ($1 + 0) <= end { t = $3; h = $5 } END { printf "%s\t%s", t, h }' "$marks")"
+      last_total="$(printf '%s' "$last" | cut -f1)"
+      last_hosts="$(printf '%s' "$last" | cut -f2-)"
+      start="$end"
+      continue
+    fi
+    _ns_usage_apply_limits "$ns" "$start" "$end" || true
+    window="$(_ns_usage_window "$ns" "$start" "$end")" || {
+      start="$end"
+      continue
+    }
+    spent="$(printf '%s' "$window" | cut -f1)"
+    hosts="$(printf '%s' "$window" | cut -f2)"
+    [ -n "$spent" ] || {
+      start="$end"
+      continue
+    }
+    total_at="$(ns_usage_add "$last_total" "$spent")"
+    hosts_at="$(_ns_usage_merge_hosts "$last_hosts" "$hosts")"
+    if ! ns_usage_mark "$ns" "$label" tick "$end" "$total_at" "$hosts_at"; then
+      rm -f "$events"
+      return 1
+    fi
+    wrote=1
+    ns_shift_log "$ns" "usage: \"$label\" had no hook mark in its span; its time and tokens come from the session transcript"
+    if command -v ns_gate_session_row >/dev/null 2>&1; then
+      ns_gate_session_row "$ns" "$project" "$label" ticked || true
+    fi
+    if [ "$(ns_usage_active "$ns")" = "$label" ]; then ns_usage_set_active "$ns"; fi
+    last_total="$total_at"
+    last_hosts="$hosts_at"
+    last_at="$end"
+    start="$end"
+    marks="$(_ns_usage_marks "$ns")"
+  done < <(sort -n -k1,1 "$events")
+  rm -f "$events"
+  active="$(ns_usage_active "$ns")"
+  punch="$list"
+  if [ -n "$active" ] && ns_item_rows "$punch" open | cut -f1 | grep -qxF -- "$active"; then
+    end=""
+    while IFS=$'\t' read -r path _ _ kind _ _ _ _; do
+      _ns_usage_read_kind "$kind" >/dev/null || continue
+      [ -f "$path" ] && [ ! -L "$path" ] || continue
+      if at="$(_ns_usage_last_epoch "$path")" && { [ -z "$end" ] || [ "$at" -gt "$end" ]; }; then
+        end="$at"
+      fi
+    done <"$(_ns_usage_state "$ns")"
+    if [ -n "$end" ] && [ "$end" -gt "$start" ] && ! _ns_usage_span_marked "$marks" "$start" "$end"; then
+      _ns_usage_apply_limits "$ns" "$start" "$end" || true
+      if window="$(_ns_usage_window "$ns" "$start" "$end")"; then
+        spent="$(printf '%s' "$window" | cut -f1)"
+        hosts="$(printf '%s' "$window" | cut -f2)"
+        if [ -n "$spent" ]; then
+          total_at="$(ns_usage_add "$last_total" "$spent")"
+          hosts_at="$(_ns_usage_merge_hosts "$last_hosts" "$hosts")"
+          if ns_usage_mark "$ns" "$active" pause "$end" "$total_at" "$hosts_at"; then
+            wrote=1
+            ns_shift_log "$ns" "usage: \"$active\" had no hook mark in its span; its time and tokens come from the session transcript"
+            if command -v ns_gate_session_row >/dev/null 2>&1; then
+              ns_gate_session_row "$ns" "$project" "$active" paused || true
+            fi
+            ns_usage_set_active "$ns"
+          fi
+        fi
+      fi
+    fi
+  fi
+  [ "$wrote" -eq 1 ] || return 0
+  ns_receipts_write_index "$project" || true
+  _ns_usage_redraw_morning "$ns" "$project" || true
 }
 
 # ns_usage_host_totals <nightshift-dir> — the running total of each host and model, the same sum
@@ -844,16 +1259,21 @@ ns_usage_pause() {
   : >"$file" 2>/dev/null || return 1
 }
 
-# ns_usage_resume <nightshift-dir> — work is under way again. Append the current epoch to
-# resumes.tsv and remove the open-pause marker. A symlink is not written through.
+# ns_usage_resume <nightshift-dir> [<epoch>] — work is under way again. Append <epoch>, or the
+# current epoch when none is given, to resumes.tsv and remove the open-pause marker. The same
+# epoch a second time is one resume. A symlink is not written through.
 ns_usage_resume() {
-  local dir file at
+  local dir file at="${2:-}"
   dir="$(ns_usage_dir "$1")"
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
   file="$dir/resumes.tsv"
   [ ! -L "$file" ] || return 1
   [ ! -L "$dir/pause-open" ] || return 1
-  at="$(date +%s)"
+  case "$at" in '' | *[!0-9]*) at="$(date +%s)" ;; esac
+  if [ -f "$file" ] && grep -qxF -- "$at" "$file" 2>/dev/null; then
+    rm -f "$dir/pause-open" 2>/dev/null || return 1
+    return 0
+  fi
   printf '%s\n' "$at" >>"$file" 2>/dev/null || return 1
   rm -f "$dir/pause-open" 2>/dev/null || return 1
 }

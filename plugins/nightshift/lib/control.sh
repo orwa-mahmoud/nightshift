@@ -178,11 +178,17 @@ ns_control_stop() { # <host-path> [reason] [run]
   ns_layout_set punch "$NS_CONTROL_NS" punch-list
   if [ -s "$(_ns_usage_marks "$NS_CONTROL_NS")" ]; then
     if ns_lock "$NS_CONTROL_NS"; then
-      if [ -n "$(ns_usage_active "$NS_CONTROL_NS")" ] &&
-        ! { ns_control_load_usage_gate && ticked="$(ns_ticked_boxes "$punch")" &&
-          ns_gate_usage_sync "$NS_CONTROL_NS" "$NS_CONTROL_WORKSPACE" "$punch" "$ticked" &&
-          ns_gate_usage_flush "$NS_CONTROL_NS" "$NS_CONTROL_WORKSPACE" "$at"; }; then
+      if ! ns_control_load_usage_gate; then
         ns_control_log "$NS_CONTROL_NS" 'stopped by owner with item accounting still pending'
+      else
+        ns_usage_rebuild_unhooked "$NS_CONTROL_NS" "$NS_CONTROL_WORKSPACE" ||
+          ns_control_log "$NS_CONTROL_NS" 'usage: items worked without hooks could not be read back from the session transcript'
+        if [ -n "$(ns_usage_active "$NS_CONTROL_NS")" ] &&
+          ! { ticked="$(ns_ticked_boxes "$punch")" &&
+            ns_gate_usage_sync "$NS_CONTROL_NS" "$NS_CONTROL_WORKSPACE" "$punch" "$ticked" &&
+            ns_gate_usage_flush "$NS_CONTROL_NS" "$NS_CONTROL_WORKSPACE" "$at"; }; then
+          ns_control_log "$NS_CONTROL_NS" 'stopped by owner with item accounting still pending'
+        fi
       fi
       ns_unlock "$NS_CONTROL_NS"
     else
