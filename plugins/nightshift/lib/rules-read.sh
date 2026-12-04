@@ -176,11 +176,11 @@ _ns_rules_patterns_ok() {
 # this file is the shared rules file and the layout keeps a run/ folder for one resolved run.
 # Empty, status 1, otherwise. A layout with no run folder has nowhere to keep the copy.
 _ns_rules_copy_dir() {
-  local ns="${1%/*}" armed dir run
-  case "$1" in
-    */.nightshift/rules.json) ;;
-    *) return 1 ;;
-  esac
+  local ns="${1%/*}" shared="" armed dir run
+  # Only the shared rules file. The layout names it; spelling the path here would freeze a
+  # location the layout is allowed to move.
+  ns_layout_set shared "$ns" rules 2>/dev/null || return 1
+  [ "$1" = "$shared" ] || return 1
   if ns_layout_per_run "$ns" punch-list 2>/dev/null; then
     ns_layout_run_set run "$ns" || return 1
   fi
