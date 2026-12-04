@@ -737,9 +737,13 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
   wait "$child"
   rc=$?
   # A revival that finished cleanly leaves a lease that fences nobody: it goes back to the recorded
-  # conversation unless a later revival already took it. A failed attempt leaves it to the
-  # watchman's own restore and to the dead-holder reclaim.
-  [ "$rc" -ne 0 ] || ns_lease_hand_back "$ns" "$host" "$nonce" "$generation" || :
+  # conversation unless a later revival already took it. A Cursor CLI worker is the exception. Its
+  # recovery lease stays until the watchman sees whether the shift moved: a tick keeps the worker
+  # as the owner, and a run that moved nothing hands the lease back itself. A failed attempt on
+  # any other host leaves the lease to the watchman's own restore and to the dead-holder reclaim.
+  if [ "$(ns_host_field "$host" CLI_WORKER)" != 1 ]; then
+    [ "$rc" -ne 0 ] || ns_lease_hand_back "$ns" "$host" "$nonce" "$generation" || :
+  fi
   return "$rc"
 }
 
@@ -1623,13 +1627,33 @@ ns_cursor_store_kind() { # <transcript-path>
   esac
 }
 
+# The punch list moved under a Cursor worker: the shift ended, or a box is ticked. A quiet
+# origin tab's own earlier ticks are not this by themselves; the caller also requires the
+# recovery lease the revival took.
+ns_cursor_shift_moved() { # <ns>
+  local ended ticked punch
+  ns_layout_set ended "$1" ended
+  if [ -f "$ended" ] && [ ! -L "$ended" ]; then
+    return 0
+  fi
+  punch="$(ns_layout_path "$1" punch-list)"
+  ticked="$(ns_ticked_boxes "$punch" 2>/dev/null)" || return 1
+  case "$ticked" in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+  [ "$ticked" -gt 0 ]
+}
+
 # A recorded worker holds the shift only once a revival ran it: the lease carries a recovery
-# nonce and the process that revival fenced the site for. An id with no such run behind it names
-# a chat that never started, and the origin tab still owns the shift.
+# nonce and the process that revival fenced the site for, and that process is still alive or
+# the shift moved while the worker held it. An id with no such run behind it names a chat that
+# never started. A revival that exited without moving the shift leaves the origin tab the owner.
 ns_cursor_worker_ran() { # <ns>
   [ -n "$(ns_cursor_worker_id "$1")" ] || return 1
   ns_lease_valid "$1" || return 1
-  [ "$NS_LEASE_HOST" = cursor ] && [ -n "$NS_LEASE_NONCE" ] && [ -n "$NS_LEASE_PID" ]
+  [ "$NS_LEASE_HOST" = cursor ] && [ -n "$NS_LEASE_NONCE" ] && [ -n "$NS_LEASE_PID" ] || return 1
+  ns_lease_pid_live "$1" && return 0
+  ns_cursor_shift_moved "$1"
 }
 
 # Origin IDE tab while a different CLI worker holds the shift.

@@ -184,6 +184,15 @@ function Undo-NSWatchRevival {
     Remove-Item -LiteralPath (Get-NSLayoutPath $ns 'worker') -Force -ErrorAction SilentlyContinue
 }
 
+# A revival that returned without moving the shift does not own the chat. Forget a worker minted
+# for this attempt, as a failed lease transfer does, and give the lease back to the recorded chat.
+function Clear-NSCursorUnprovedRevival {
+    param([AllowEmptyString()][string]$SessionId)
+    Write-NSLogLine ('watchman: revival child returned without moving the shift ' + [char]0x2014 + ' not counting it as a resume')
+    Undo-NSWatchRevival $SessionId
+    $null = Restore-NSLeaseInteractive $ns
+}
+
 function Get-NSWatchRevival {
     param([int]$Attempt, [AllowEmptyString()][string]$SessionId, [string]$LaunchScope, [bool]$Fresh,
           [string]$Prompt, [string]$FreshPrompt)
@@ -243,7 +252,8 @@ function Invoke-NSWatchAfterRevival {
         $start = Get-NSProcessStart $process.Id
         $null = Attach-NSLeaseProcess $ns $HostName $lease.Nonce ([string]$lease.Generation) ([string]$process.Id) $start
         $process.WaitForExit()
-        if ($process.ExitCode -eq 0) { $null = Invoke-NSLeaseHandBack $ns $HostName $lease.Nonce ([string]$lease.Generation) }
+        # The recovery lease stays. Handing it back would make a worker that ticked a box look
+        # as if it had never run, and the origin tab would keep a shift that had already moved.
     }
 }
 

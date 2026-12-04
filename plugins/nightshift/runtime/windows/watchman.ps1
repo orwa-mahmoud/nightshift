@@ -356,9 +356,23 @@ function Start-NSAgent {
         $null = Attach-NSLeaseProcess $ns $HostName $lease.Nonce ([string]$lease.Generation) ([string]$process.Id) $start
         $process.WaitForExit()
         # A revival that finished cleanly leaves a lease that fences nobody: it goes back to the
-        # recorded conversation. A failed attempt leaves it to the restore and the dead-holder reclaim.
-        if ($process.ExitCode -eq 0) { $null = Invoke-NSLeaseHandBack $ns $HostName $lease.Nonce ([string]$lease.Generation) }
+        # recorded conversation. A Cursor CLI worker keeps that recovery lease until the host
+        # sees whether the shift moved. A failed attempt on any other host leaves the lease to
+        # the restore and the dead-holder reclaim.
+        $keepsRecoveryLease = $false
+        try {
+            $keepsRecoveryLease = [string](Get-NSHostDescriptor "$pluginRoot" $HostName)['CLI_WORKER'] -ceq '1'
+        }
+        catch {
+            $keepsRecoveryLease = $false
+        }
+        if ($process.ExitCode -eq 0 -and -not $keepsRecoveryLease) {
+            $null = Invoke-NSLeaseHandBack $ns $HostName $lease.Nonce ([string]$lease.Generation)
+        }
         if (-not (Test-NSWatchmanRevivalProved -NightshiftDir $ns -Sentinel '' -IntervalMinutes $IntervalMinutes -OpenBefore $openBefore)) {
+            if ($keepsRecoveryLease -and (Get-Command Clear-NSCursorUnprovedRevival -ErrorAction SilentlyContinue)) {
+                Clear-NSCursorUnprovedRevival $sessionId
+            }
             return $false
         }
         Invoke-NSWatchAfterRevival -CommandName $commandName -Arguments $commandArguments -FileName $fileName `

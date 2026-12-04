@@ -404,13 +404,36 @@ function Write-NSCursorWorkerId {
     catch { return $false }
 }
 
+# The punch list moved under a Cursor worker: the shift ended, or a box is ticked.
+# Mirrors ns_cursor_shift_moved.
+function Test-NSCursorShiftMoved {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+    if ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended)) {
+        return $true
+    }
+    $punch = Get-NSLayoutPath $NightshiftDir 'punch-list'
+    try {
+        return ([int](Get-NSBoxCounts $punch).Ticked -gt 0)
+    }
+    catch {
+        return $false
+    }
+}
+
 # A recorded Cursor worker holds the shift only once a revival ran it: the lease carries a recovery
-# nonce and the process that revival fenced the site for. Mirrors ns_cursor_worker_ran.
+# nonce and the process that revival fenced the site for, and that process is still alive or the
+# shift moved while the worker held it. Mirrors ns_cursor_worker_ran.
 function Test-NSCursorWorkerRan {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ([string]::IsNullOrEmpty((Get-NSCursorWorkerId $NightshiftDir))) { return $false }
     $lease = Read-NSLease $NightshiftDir
-    return ($null -ne $lease -and $lease.HostName -eq 'cursor' `
-        -and -not [string]::IsNullOrEmpty($lease.Nonce) -and -not [string]::IsNullOrEmpty([string]$lease.ProcessId))
+    if ($null -eq $lease -or $lease.HostName -ne 'cursor' `
+        -or [string]::IsNullOrEmpty($lease.Nonce) -or [string]::IsNullOrEmpty([string]$lease.ProcessId)) {
+        return $false
+    }
+    if (Test-NSLeasePidLive $NightshiftDir) { return $true }
+    return (Test-NSCursorShiftMoved $NightshiftDir)
 }
 
 function Test-NSLeasePidLive {

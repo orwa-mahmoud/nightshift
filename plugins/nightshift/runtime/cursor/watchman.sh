@@ -193,6 +193,11 @@ watch_spawn() { # <attempt> <total>
   fi
   if ! ns_watchman_revival_proved "$NS" "" "$INTERVAL_MIN" "$open_before"; then
     log_line "watchman: revival child returned without moving the shift — not counting it as a resume"
+    # The id and the recovery lease are not proof the worker took the shift. Forget a worker
+    # minted for this attempt, as a failed lease transfer does, and give the lease back to the
+    # recorded chat. A worker that already ran keeps its id; the lease no longer fences the chat.
+    forget_fresh_worker
+    ns_lease_restore_interactive "$NS" || true
     return 1
   fi
   while relaunch_due "$open_before"; do
