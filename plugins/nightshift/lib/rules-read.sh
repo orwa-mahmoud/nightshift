@@ -172,15 +172,17 @@ _ns_rules_patterns_ok() {
   return 0
 }
 
-# _ns_rules_copy_dir <rules.json> — the run directory that holds the last rules that read, when
+# _ns_rules_copy_dir <rules-file> — the run directory that holds the last rules that read, when
 # this file is the shared rules file and the layout keeps a run/ folder for one resolved run.
 # Empty, status 1, otherwise. A layout with no run folder has nowhere to keep the copy.
 _ns_rules_copy_dir() {
-  local ns="${1%/*}" armed dir run
-  case "$1" in
-    */.nightshift/rules.json) ;;
-    *) return 1 ;;
-  esac
+  local ns="${1%/*}" armed dir run ver rel
+  [ "$ns" != "$1" ] || return 1
+  case "$ns" in */.nightshift) ;; *) return 1 ;; esac
+  ns_layout_version_set ver "$ns" || return 1
+  ns_layout_rel_at rel "$ver" rules || return 1
+  case "$rel" in */*) return 1 ;; esac
+  [ "$1" = "$ns/$rel" ] || return 1
   if ns_layout_per_run "$ns" punch-list 2>/dev/null; then
     ns_layout_run_set run "$ns" || return 1
   fi
