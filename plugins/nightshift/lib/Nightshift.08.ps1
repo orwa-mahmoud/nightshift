@@ -1065,6 +1065,172 @@ function Get-NSMessageNotice {
         $script:NSMessageWorker + "<time>`" block with your answer to that file (skip a message you already answered there), then carry on with the item.")
 }
 
+# Get-NSAskOwnerSetting <workspace> <field> - one value of the askOwner block, $null when absent.
+function Get-NSAskOwnerSetting {
+    param([Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$Field)
+    $rules = Get-NSRulesObject $Workspace
+    if ($null -eq $rules) { return $null }
+    $block = $rules.PSObject.Properties['askOwner']
+    if ($null -eq $block -or $null -eq $block.Value) { return $null }
+    $property = $block.Value.PSObject.Properties[$Field]
+    if ($null -eq $property) { return $null }
+    return $property.Value
+}
+
+# Test-NSAskOwnerEnabled <workspace> - whether the shift asks the owner by phone. Mirrors
+# ns_ask_owner_enabled: NIGHTSHIFT_ASK_OWNER of exactly 1 or 0 wins; in the file only a JSON true.
+function Test-NSAskOwnerEnabled {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $override = [Environment]::GetEnvironmentVariable('NIGHTSHIFT_ASK_OWNER')
+    if ($override -ceq '1') { return $true }
+    if ($override -ceq '0') { return $false }
+    $value = Get-NSAskOwnerSetting $Workspace 'enabled'
+    return ($value -is [bool] -and $value)
+}
+
+# Get-NSAskOwnerWaitMinutes <workspace> - whole minutes to wait for a reply, always 1 or more.
+# Mirrors ns_ask_owner_wait: the env override, else the file's whole number above 0, else 10.
+function Get-NSAskOwnerWaitMinutes {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $minutes = 0
+    $override = [Environment]::GetEnvironmentVariable('NIGHTSHIFT_ASK_OWNER_WAIT')
+    if ($override -match '^[0-9]+$' -and [int]::TryParse($override, [ref]$minutes) -and $minutes -gt 0) {
+        return $minutes
+    }
+    $value = Get-NSAskOwnerSetting $Workspace 'waitMinutes'
+    if (($value -is [int] -or $value -is [long]) -and $value -gt 0 -and $value -le [int]::MaxValue) {
+        return [int]$value
+    }
+    return 10
+}
+
+# The marker a parking-lot entry carries while the shift waits for the owner's reply, after a middle-dot
+# separator. The one PowerShell copy; NS_ASK_OWNER_WAITING in lib/messages.sh is the Bash copy.
+$script:NSAskOwnerWaiting = 'waiting for owner'
+
+# Get-NSAskOwnerQuestions <parking-lot> - the key of each entry still waiting for the owner, below the
+# first --- rule, or anywhere in a file that has none: an entry with no disposition whose text, its
+# wrapped lines joined, holds a middle-dot separator followed by the marker. Mirrors op=waiting in
+# lib/inbox-entries.awk, which keeps a tab in the key, so both runtimes share one state file.
+function Get-NSAskOwnerQuestions {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $questions = New-Object Collections.Generic.List[string]
+    if ((Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return , $questions.ToArray() }
+    $lines = @([IO.File]::ReadAllLines($Path, $script:NSUtf8NoBom))
+    $rule = 0
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ((($lines[$i] -creplace '[\x00-\x1f\x7f]', ' ').TrimEnd(' ')) -cmatch '^--- *$') { $rule = $i + 1; break }
+    }
+    $dot = ' ' + [string][char]0x00B7 + ' '
+    $marked = $dot + $script:NSAskOwnerWaiting.ToLowerInvariant()
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
+        if ($block.Kind -cne 'entry' -or ($rule -gt 0 -and $block.Line -le $rule)) { continue }
+        $text = $block.Lines -join "`n"
+        if (Test-NSReviewHandled $text $script:NSReviewDispositions) { continue }
+        $joined = ($text -replace '[ \t]*\r?\n[ \t]*', ' ').ToLowerInvariant()
+        if ($joined.IndexOf($marked, [StringComparison]::Ordinal) -lt 0) { continue }
+        $first = $block.Lines[0]
+        if ($first.StartsWith('- ', [StringComparison]::Ordinal)) { $first = $first.Substring(2) }
+        $at = $first.IndexOf($dot, [StringComparison]::Ordinal)
+        if ($at -ge 0) { $first = $first.Substring(0, $at) }
+        $first = $first.TrimEnd("`r").Trim(' ')
+        if ($first.Length -gt 0) { $questions.Add($first) }
+    }
+    return , $questions.ToArray()
+}
+
+# Get-NSAskOwnerNotice <state-dir> <workspace> - the pulse's notice for each parking-lot entry that has
+# waited for the owner's reply for the whole wait, one line each, once per entry; empty when there is
+# nothing to say. Nothing on a site that is not armed, under a stop-work order, with askOwner off, or in
+# a helper run, which shares its parent's parking lot. Never throws: the pulse never fails a tool call.
+# Mirrors ns_ask_owner_notice.
+#
+# The ask-owner-seen file holds one line per waiting entry, `<first-seen epoch> TAB <waiting|told> TAB
+# <question>`, the question being the entry's key and last so a tab in it survives. The clock starts at
+# the pulse that first sees the marker; a line goes once the marker does, so a reworded question starts
+# a fresh wait.
+function Get-NSAskOwnerNotice {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Workspace)
+    try {
+        if (-not (Test-Path -LiteralPath (Get-NSLayoutPath $NightshiftDir 'armed') -PathType Leaf)) { return '' }
+        $stop = Get-NSLayoutPath $NightshiftDir 'stop'
+        if ((Test-Path -LiteralPath $stop) -or (Test-NSReparsePoint $stop)) { return '' }
+        $run = [string]$env:NIGHTSHIFT_RUN
+        if ($run.Length -gt 0 -and (Get-NSLayoutHelperField $NightshiftDir $run 'parent').Length -gt 0) { return '' }
+        if (-not (Test-NSAskOwnerEnabled -Workspace $Workspace)) { return '' }
+        $f = Get-NSLayoutPath $NightshiftDir 'ask-owner-seen'
+        $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+        $wait = Get-NSAskOwnerWaitMinutes -Workspace $Workspace
+        $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
+        if ($null -eq $mutex) { return '' }
+        $notice = ''
+        # The notice is computed first and returned after the lock is let go, so a failed release
+        # cannot lose a notice the state file already records as told.
+        try { $notice = [string](Get-NSAskOwnerTick $f $lot $wait) }
+        finally {
+            try { Exit-NSMutex $mutex } catch { }
+        }
+        return $notice
+    }
+    catch {
+        return ''
+    }
+}
+
+# Get-NSAskOwnerTick <seen-file> <parking-lot> <wait-minutes> - the work of Get-NSAskOwnerNotice, under
+# the site lock. Mirrors _ns_ask_owner_tick.
+function Get-NSAskOwnerTick {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Lot,
+          [Parameter(Mandatory = $true)][int]$Wait)
+    if (Test-NSReparsePoint $Path) { return '' }
+    # Cast, not @(): the function returns its array as one pipeline object, which @() would nest.
+    $questions = [string[]](Get-NSAskOwnerQuestions $Lot)
+    if ($null -eq $questions) { $questions = [string[]]@() }
+    if ($questions.Length -eq 0) {
+        if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
+        return ''
+    }
+    $directory = Split-Path -Parent $Path
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) { $null = New-Item -ItemType Directory -Path $directory -Force }
+    $now = [long](Get-NSUnixTime)
+    $unit = if ($Wait -eq 1) { 'minute' } else { 'minutes' }
+    $old = @()
+    if (Test-Path -LiteralPath $Path -PathType Leaf) { $old = @([IO.File]::ReadAllLines($Path, $script:NSUtf8NoBom)) }
+    $kept = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $rows = New-Object Collections.Generic.List[string]
+    $out = New-Object Collections.Generic.List[string]
+    foreach ($q in $questions) {
+        if ([string]::IsNullOrEmpty($q)) { continue }
+        # De-duplicated: the same question twice is one timer.
+        if (-not $kept.Add($q)) { continue }
+        $t = ''
+        $s = 'waiting'
+        foreach ($line in $old) {
+            $tab = $line.IndexOf([char]9)
+            if ($tab -lt 0) { continue }
+            $rest = $line.Substring($tab + 1)
+            $tab2 = $rest.IndexOf([char]9)
+            if ($tab2 -lt 0) { continue }
+            if ($rest.Substring($tab2 + 1) -cne $q) { continue }
+            $t = $line.Substring(0, $tab)
+            $s = $rest.Substring(0, $tab2)
+            break
+        }
+        $first = [long]0
+        if ($t -cnotmatch '^[0-9]+$' -or -not [long]::TryParse($t, [ref]$first)) { $t = [string]$now; $first = $now; $s = 'waiting' }
+        if ($s -cne 'told') { $s = 'waiting' }
+        if ($s -ceq 'waiting' -and ($now - $first) -ge ([long]$Wait * 60)) {
+            $out.Add("No reply from the owner on '$q' after $Wait $unit. Apply your default and close the entry with the no-reply note.")
+            $s = 'told'
+        }
+        $rows.Add($t + "`t" + $s + "`t" + $q)
+    }
+    # Written beside the file and moved into place, so a crash leaves the old file or the new one; the
+    # notice is given only once the new file is in place.
+    $null = Write-NSAtomicLines -Path $Path -Lines $rows.ToArray()
+    return ($out -join "`n")
+}
+
 # Get-NSWorkerSettleSeconds - how long start-run watches a new background worker before calling it
 # started. Mirrors ns_worker_settle_seconds.
 function Get-NSWorkerSettleSeconds { return 5 }

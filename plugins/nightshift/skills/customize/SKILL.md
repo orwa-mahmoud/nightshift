@@ -48,6 +48,7 @@ line of meaning. Nothing is asked line by line.
   `toolDeny`, and the five `elevation` categories (all allowed when shipped).
 - **Recovery and watching** — `recovery.launchScope`, `recovery.cursorFlags`, `watchMinutes`,
   `idleWindowMinutes`, `stallMax`, `notifyCommand`.
+- **Asking by phone** — `askOwner.enabled`, `askOwner.waitMinutes`.
 - **Shift defaults** — the `shift` block: verification profile, typical hours, execution, tooling
   policy, worktree isolation, prepare command, copy-in files, item budget, and `baselineGates`
   (run the gates once before arming).

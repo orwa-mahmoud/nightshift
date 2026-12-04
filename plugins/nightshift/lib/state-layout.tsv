@@ -192,6 +192,9 @@ pulse	2	run/.shift-pulse	file
 pulse	3	runs/*/run/.shift-pulse	file
 messages-seen	2	run/.messages-seen	file
 messages-seen	3	runs/*/run/.messages-seen	file
+ask-owner-seen	0	.ask-owner-seen	file
+ask-owner-seen	2	run/.ask-owner-seen	file
+ask-owner-seen	3	runs/*/run/.ask-owner-seen	file
 session-end	0	.session-end	file
 session-end	2	run/.session-end	file
 session-end	3	runs/*/run/.session-end	file

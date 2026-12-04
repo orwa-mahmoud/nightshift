@@ -711,6 +711,28 @@ try {
     Expect-True (-not $finishedRun.Stdout.Contains('ok policy the continued shift')) "a finished shift's policy stays filed: $($finishedRun.Stdout)"
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $finished '.nightshift/shift-policy.json'))) 'a finished shift gets no live policy back'
 
+    # Asking the owner by phone: silent when off, names the ping tool on Claude Code, and warns
+    # where no reply can come back.
+    $askSite = New-Site (Join-Path $root 'phone')
+    $pingLine = 'ok ask-owner on: wait 10 minutes for a reply; ping with PushNotification'
+    $pingLineFive = 'ok ask-owner on: wait 5 minutes for a reply; ping with PushNotification'
+    $noReplyLine = 'warn ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual'
+    $askOff = Invoke-Preflight $askSite @('-HostName', 'claude')
+    Expect-True (-not $askOff.Stdout.Contains('ask-owner')) "askOwner off prints nothing: $($askOff.Stdout)"
+    try {
+        $env:NIGHTSHIFT_ASK_OWNER = '1'
+        $askOn = Invoke-Preflight $askSite @('-HostName', 'claude')
+        Expect-True (@($askOn.Stdout -split "`r?`n") -ccontains $pingLine) "askOwner on names the ping tool: $($askOn.Stdout)"
+        $env:NIGHTSHIFT_ASK_OWNER_WAIT = '5'
+        $askCursor = Invoke-Preflight $askSite @('-HostName', 'cursor')
+        Expect-True (@($askCursor.Stdout -split "`r?`n") -ccontains $noReplyLine) "a host with no reply channel warns: $($askCursor.Stdout)"
+        $askFive = Invoke-Preflight $askSite @('-HostName', 'claude')
+        Expect-True (@($askFive.Stdout -split "`r?`n") -ccontains $pingLineFive) "the wait override is reported: $($askFive.Stdout)"
+    }
+    finally {
+        Remove-Item Env:NIGHTSHIFT_ASK_OWNER, Env:NIGHTSHIFT_ASK_OWNER_WAIT -ErrorAction SilentlyContinue
+    }
+
     if ($failures.Count -gt 0) {
         Write-Host "start-preflight logic failed ($($failures.Count)):"
         foreach ($failure in $failures) {

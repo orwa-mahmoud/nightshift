@@ -280,6 +280,11 @@ when no shift is on record. Only the
 mechanical journal auto-rotates — `snag-log.md` and `parking-lot.md`
 are the owner's review material, and Archive files those on the owner's order.
 
+When the preflight printed an `ask-owner` verdict, tell the owner what it means in one line.
+`ok ask-owner on`: significant owner decisions are sent to their phone, and the default is applied
+after the stated minutes without a reply. `warn ask-owner`: this host cannot carry a reply back, so
+decisions are parked as usual.
+
 ## 6. Arm the night watchman
 
 Each host has its own watchman; all of them read their cadence from the rules file, and each

@@ -1224,6 +1224,16 @@ else { foreach ($line in @($verdicts)) { Write-NSVerdictLine $line } }
 # A host whose question tool reaches no hook: the deny is the owner's answer though nothing enforces it.
 $unfencedQuestions = if ($HostName -cin (Get-NSHostNames)) { [string](Get-NSHostDescriptor "$pluginRoot" $HostName)['UNFENCED_QUESTIONS'] } else { '' }
 if ($unfencedQuestions.Length -gt 0) { Write-Warn "questions $unfencedQuestions" }
+# Asking the owner by phone needs a host tool whose reply comes back to the session.
+if ($null -ne $rules -and (Test-NSAskOwnerEnabled -Workspace $workspace)) {
+    $ownerPing = if ($HostName -cin (Get-NSHostNames)) { [string](Get-NSHostDescriptor "$pluginRoot" $HostName)['OWNER_PING'] } else { '' }
+    if ($ownerPing.Length -gt 0) {
+        Write-Ok ("ask-owner on: wait $(Get-NSAskOwnerWaitMinutes -Workspace $workspace) minutes for a reply; ping with $ownerPing")
+    }
+    else {
+        Write-Warn 'ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual'
+    }
+}
 
 # --------------------------------------------------------- gate baseline
 # Opt-in through baselineGates. Each `## Gates` command runs once in the work target before arming,

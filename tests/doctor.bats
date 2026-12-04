@@ -103,8 +103,17 @@ shared() {
   printf '%s' "$output" | grep -q 'ticked=1'
   printf '%s' "$output" | grep -q 'rules.json is a JSON object'
   printf '%s' "$output" | grep -q 'watchMinutes 10'
+  printf '%s' "$output" | grep -q 'askOwner off'
   printf '%s' "$output" | grep -q '\[blocked\] Doctor never repairs'
   printf '%s' "$output" | grep -q 'Actions (Doctor does not perform these)'
+}
+
+@test "Doctor reports askOwner on with its wait when the setting is on" {
+  p="$(new_project doctor-ask-owner)"
+  punch_open "$p"
+  NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -qF 'askOwner on (wait 10 min)'
 }
 
 @test "Doctor names a project hooks file that repeats the installed Cursor plugin" {

@@ -252,6 +252,258 @@ finally {
     Remove-Item -LiteralPath $messages -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# The askOwner setting: off and 10 minutes by default, the file turns it on, the session overrides win.
+$ask = Join-Path ([IO.Path]::GetTempPath()) ("ns-pulse-ask-" + [guid]::NewGuid().ToString('N'))
+$askNs = Join-Path $ask '.nightshift'
+$askRules = Join-Path $askNs 'rules.json'
+$askTemplate = Join-Path $repository 'plugins/nightshift/config/nightshift-rules-template.json'
+$env:NIGHTSHIFT_ASK_OWNER = $null
+$env:NIGHTSHIFT_ASK_OWNER_WAIT = $null
+try {
+    $null = New-Item -ItemType Directory -Path $askNs -Force
+    [IO.File]::WriteAllText((Join-Path $askNs '.shift-armed'), '', $utf8)
+    Copy-Item -LiteralPath $askTemplate -Destination $askRules
+    Expect-True (-not (Test-NSAskOwnerEnabled -Workspace $ask)) 'askOwner is off in the shipped template'
+    Expect-True ((Get-NSAskOwnerWaitMinutes -Workspace $ask) -eq 10) 'askOwner waits 10 minutes in the shipped template'
+
+    $rules = Get-Content -LiteralPath $askRules -Raw | ConvertFrom-Json
+    $rules.askOwner.enabled = $true
+    [IO.File]::WriteAllText($askRules, ($rules | ConvertTo-Json -Depth 20), $utf8)
+    Expect-True (Test-NSAskOwnerEnabled -Workspace $ask) 'the file turns askOwner on'
+    $env:NIGHTSHIFT_ASK_OWNER = '0'
+    Expect-True (-not (Test-NSAskOwnerEnabled -Workspace $ask)) 'NIGHTSHIFT_ASK_OWNER=0 beats a file that turns it on'
+
+    Copy-Item -LiteralPath $askTemplate -Destination $askRules -Force
+    $env:NIGHTSHIFT_ASK_OWNER = '1'
+    Expect-True (Test-NSAskOwnerEnabled -Workspace $ask) 'NIGHTSHIFT_ASK_OWNER=1 beats a file that says false'
+    $env:NIGHTSHIFT_ASK_OWNER = $null
+
+    $env:NIGHTSHIFT_ASK_OWNER_WAIT = '3'
+    Expect-True ((Get-NSAskOwnerWaitMinutes -Workspace $ask) -eq 3) 'NIGHTSHIFT_ASK_OWNER_WAIT=3 gives 3 minutes'
+    $env:NIGHTSHIFT_ASK_OWNER_WAIT = 'soon'
+    Expect-True ((Get-NSAskOwnerWaitMinutes -Workspace $ask) -eq 10) 'NIGHTSHIFT_ASK_OWNER_WAIT=soon falls back to 10'
+    $env:NIGHTSHIFT_ASK_OWNER_WAIT = $null
+
+    $rules = Get-Content -LiteralPath $askTemplate -Raw | ConvertFrom-Json
+    $rules.PSObject.Properties.Remove('askOwner')
+    [IO.File]::WriteAllText($askRules, ($rules | ConvertTo-Json -Depth 20), $utf8)
+    Expect-True (-not (Test-NSAskOwnerEnabled -Workspace $ask)) 'a rules file without askOwner is off'
+    Expect-True ((Get-NSAskOwnerWaitMinutes -Workspace $ask) -eq 10) 'a rules file without askOwner waits 10 minutes'
+}
+finally {
+    $env:NIGHTSHIFT_ASK_OWNER = $null
+    $env:NIGHTSHIFT_ASK_OWNER_WAIT = $null
+    Remove-Item -LiteralPath $ask -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# The deadline, in the pulse: a parking-lot entry waiting for the owner is timed from the pulse that
+# first sees it, and once the wait is over the pulse says so, once.
+$deadline = Join-Path ([IO.Path]::GetTempPath()) ("ns-pulse-deadline-" + [guid]::NewGuid().ToString('N'))
+$askQ = 'Use soft-delete for accounts?'
+$askDue = "No reply from the owner on '$askQ' after 10 minutes. Apply your default and close the entry with the no-reply note."
+$askNote = 'Sent you a notification in the app and waited 10 minutes; no reply, so I went with the default.'
+$savedRun = $env:NIGHTSHIFT_RUN
+$env:NIGHTSHIFT_RUN = $null
+$env:NIGHTSHIFT_ASK_OWNER = $null
+$env:NIGHTSHIFT_ASK_OWNER_WAIT = $null
+
+# New-AskSite <name> <on> - an armed site with the shipped rules, askOwner turned on or left off.
+function New-AskSite {
+    param([string]$Name, [bool]$On)
+    $site = Join-Path $deadline $Name
+    $siteNs = Join-Path $site '.nightshift'
+    $null = New-Item -ItemType Directory -Path $siteNs -Force
+    [IO.File]::WriteAllText((Join-Path $siteNs '.shift-armed'), '', $utf8)
+    $siteRules = Get-Content -LiteralPath $askTemplate -Raw | ConvertFrom-Json
+    $siteRules.askOwner.enabled = $On
+    [IO.File]::WriteAllText((Join-Path $siteNs 'rules.json'), ($siteRules | ConvertTo-Json -Depth 20), $utf8)
+    return $site
+}
+# Add-AskEntry <site> <question> - one waiting entry below the rule.
+function Add-AskEntry {
+    param([string]$Site, [string]$Question)
+    $lot = Get-NSLayoutPath (Join-Path $Site '.nightshift') 'parking-lot'
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $lot) -Force
+    if (-not (Test-Path -LiteralPath $lot -PathType Leaf)) { [IO.File]::WriteAllText($lot, "# Parking Lot`n`n---`n`n", $utf8) }
+    $line = '- ' + $Question + ' ' + [char]0x00B7 + ' default: soft-delete with 30-day purge ' + [char]0x00B7 + ' waiting for owner ' + [char]0x00B7 + " 2026-12-04`n"
+    [IO.File]::AppendAllText($lot, $line, $utf8)
+}
+# Get-AskNotice <site> - the pulse's ask-owner notice for the site.
+function Get-AskNotice {
+    param([string]$Site)
+    return [string](Get-NSAskOwnerNotice -NightshiftDir (Join-Path $Site '.nightshift') -Workspace $Site)
+}
+# Get-AskSeen <site> - the ask-owner-seen state path.
+function Get-AskSeen {
+    param([string]$Site)
+    return (Get-NSLayoutPath (Join-Path $Site '.nightshift') 'ask-owner-seen')
+}
+# Step-AskAge <site> <seconds> - move every first-seen time back, by rewriting the first field.
+function Step-AskAge {
+    param([string]$Site, [long]$Seconds)
+    $seen = Get-AskSeen $Site
+    $aged = foreach ($row in [IO.File]::ReadAllLines($seen, $utf8)) {
+        $tab = $row.IndexOf([char]9)
+        ([string]([long]$row.Substring(0, $tab) - $Seconds)) + $row.Substring($tab)
+    }
+    [IO.File]::WriteAllLines($seen, [string[]]@($aged), $utf8)
+}
+
+try {
+    $null = New-Item -ItemType Directory -Path $deadline -Force
+
+    # Off: a waiting entry is not timed and no state file is written.
+    $s = New-AskSite 'off' $false
+    Add-AskEntry $s $askQ
+    Expect-True ((Get-AskNotice $s) -ceq '') 'askOwner off: no notice'
+    Expect-True (-not (Test-Path -LiteralPath (Get-AskSeen $s))) 'askOwner off: no state file'
+
+    # On: the first pulse records the entry and says nothing.
+    $s = New-AskSite 'first' $true
+    Add-AskEntry $s $askQ
+    Expect-True ((Get-AskNotice $s) -ceq '') 'the first pulse says nothing'
+    $seenRows = @([IO.File]::ReadAllLines((Get-AskSeen $s), $utf8))
+    Expect-True ($seenRows.Length -eq 1 -and $seenRows[0] -cmatch ('^[0-9]+\twaiting\t' + [regex]::Escape($askQ) + '$')) `
+        "the first pulse records one waiting row: $($seenRows -join '|')"
+
+    # Aged past the wait: the notice names the question, once.
+    $s = New-AskSite 'due' $true
+    Add-AskEntry $s $askQ
+    $null = Get-AskNotice $s
+    Step-AskAge $s 600
+    $got = Get-AskNotice $s
+    Expect-True ($got -ceq $askDue) "after the wait the notice names the question: $got"
+    Expect-True ((Get-AskNotice $s) -ceq '') 'the notice is given once'
+
+    # The marker replaced by the no-reply note: the row goes, and the entry is still open.
+    $s = New-AskSite 'gone' $true
+    Add-AskEntry $s $askQ
+    $null = Get-AskNotice $s
+    $lot = Get-NSLayoutPath (Join-Path $s '.nightshift') 'parking-lot'
+    [IO.File]::WriteAllText($lot, ([IO.File]::ReadAllText($lot, $utf8).Replace('waiting for owner', $askNote)), $utf8)
+    Expect-True ((Get-AskNotice $s) -ceq '') 'a question without its marker gives no notice'
+    $seen = Get-AskSeen $s
+    Expect-True (-not (Test-Path -LiteralPath $seen) -or -not ([IO.File]::ReadAllText($seen, $utf8).Contains($askQ))) `
+        'a question without its marker is forgotten'
+    $entryText = (@([IO.File]::ReadAllLines($lot, $utf8)) | Where-Object { $_.StartsWith('- ') }) -join "`n"
+    Expect-True (-not (Test-NSReviewHandled $entryText)) 'the no-reply note leaves the entry open'
+
+    # An answered entry is forgotten even with the marker still on it.
+    $s = New-AskSite 'answered' $true
+    Add-AskEntry $s $askQ
+    $null = Get-AskNotice $s
+    $lot = Get-NSLayoutPath (Join-Path $s '.nightshift') 'parking-lot'
+    $answered = foreach ($row in [IO.File]::ReadAllLines($lot, $utf8)) {
+        if ($row.StartsWith('- ')) { $row + ' ' + [char]0x00B7 + ' answered by owner: hard-delete' } else { $row }
+    }
+    [IO.File]::WriteAllLines($lot, [string[]]@($answered), $utf8)
+    Step-AskAge $s 600
+    Expect-True ((Get-AskNotice $s) -ceq '') 'an answered entry gives no notice'
+    $seen = Get-AskSeen $s
+    Expect-True (-not (Test-Path -LiteralPath $seen) -or -not ([IO.File]::ReadAllText($seen, $utf8).Contains($askQ))) `
+        'an answered entry is forgotten'
+
+    # The marker on a wrapped line is timed.
+    $s = New-AskSite 'wrapped' $true
+    $lot = Get-NSLayoutPath (Join-Path $s '.nightshift') 'parking-lot'
+    [IO.File]::WriteAllText($lot, ("# Parking Lot`n`n---`n`n- Keep the owner's legacy ids?`n  " + [char]0x00B7 + ' waiting for owner ' + [char]0x00B7 + " 2026-12-04`n"), $utf8)
+    $null = Get-AskNotice $s
+    Step-AskAge $s 600
+    $got = Get-AskNotice $s
+    Expect-True ($got -ceq "No reply from the owner on 'Keep the owner's legacy ids?' after 10 minutes. Apply your default and close the entry with the no-reply note.") `
+        "the marker on a wrapped line is timed: $got"
+
+    # A CRLF parking lot is timed, and no carriage return reaches the notice.
+    $s = New-AskSite 'crlf' $true
+    $lot = Get-NSLayoutPath (Join-Path $s '.nightshift') 'parking-lot'
+    [IO.File]::WriteAllText($lot, ("# Parking Lot`r`n`r`n---`r`n`r`n- $askQ " + [char]0x00B7 + ' default: soft-delete ' + [char]0x00B7 + ' waiting for owner ' + [char]0x00B7 + " 2026-12-04`r`n"), $utf8)
+    $null = Get-AskNotice $s
+    Step-AskAge $s 600
+    $got = Get-AskNotice $s
+    Expect-True ($got -ceq $askDue) "a CRLF parking lot is timed: $got"
+    Expect-True (-not $got.Contains("`r")) 'no carriage return in the notice'
+
+    # A row with a non-numeric time: no notice, no throw, and a fresh waiting row.
+    $s = New-AskSite 'damaged' $true
+    Add-AskEntry $s $askQ
+    $seen = Get-AskSeen $s
+    [IO.File]::WriteAllText($seen, "soon`twaiting`t$askQ`nno tabs at all`n", $utf8)
+    $got = 'threw'
+    try { $got = Get-AskNotice $s } catch { $got = 'threw' }
+    Expect-True ($got -ceq '') "a damaged row gives no notice and does not throw: $got"
+    Expect-True ([IO.File]::ReadAllText($seen, $utf8) -cmatch ('^[0-9]+\twaiting\t' + [regex]::Escape($askQ) + '\n$')) `
+        'a damaged row is replaced by a fresh waiting row'
+
+    # A state path that is a reparse point: no notice, no throw, and it is never written through.
+    $s = New-AskSite 'linked' $true
+    Add-AskEntry $s $askQ
+    $seen = Get-AskSeen $s
+    $elsewhere = Join-Path $deadline 'elsewhere'
+    $linkMade = $true
+    try {
+        if ($env:OS -eq 'Windows_NT') {
+            $null = New-Item -ItemType Directory -Path $elsewhere -Force
+            $null = New-Item -ItemType Junction -Path $seen -Target $elsewhere -ErrorAction Stop
+        }
+        else {
+            [IO.File]::WriteAllText($elsewhere, "1`twaiting`t$askQ`n", $utf8)
+            $null = New-Item -ItemType SymbolicLink -Path $seen -Target $elsewhere -ErrorAction Stop
+        }
+    }
+    catch {
+        $linkMade = $false
+        Write-Host 'skip reparse-point ask-owner-seen (cannot create)'
+    }
+    if ($linkMade) {
+        $got = 'threw'
+        try { $got = Get-AskNotice $s } catch { $got = 'threw' }
+        Expect-True ($got -ceq '') "a linked state file gives no notice and does not throw: $got"
+        Expect-True (Test-NSReparsePoint $seen) 'a linked state file is left in place'
+        if (Test-Path -LiteralPath $elsewhere -PathType Leaf) {
+            Expect-True ([IO.File]::ReadAllText($elsewhere, $utf8) -ceq "1`twaiting`t$askQ`n") 'a linked state file is never written through'
+        }
+    }
+
+    # A stop-work order: no notice, and the state file is left alone.
+    $s = New-AskSite 'stop' $true
+    Add-AskEntry $s $askQ
+    $null = Get-AskNotice $s
+    Step-AskAge $s 600
+    $seen = Get-AskSeen $s
+    $before = [IO.File]::ReadAllText($seen, $utf8)
+    [IO.File]::WriteAllText((Get-NSLayoutPath (Join-Path $s '.nightshift') 'stop'), '', $utf8)
+    Expect-True ((Get-AskNotice $s) -ceq '') 'a stop-work order gives no notice'
+    Expect-True ([IO.File]::ReadAllText($seen, $utf8) -ceq $before) 'a stop-work order leaves the state file alone'
+
+    # The pulse carries the notice after the owner's messages and before the receipt lines.
+    $s = New-AskSite 'order' $true
+    $sNs = Join-Path $s '.nightshift'
+    [IO.File]::WriteAllText((Join-Path $sNs 'state-version'), "3`n", $utf8)
+    Remove-Item -LiteralPath (Join-Path $sNs '.shift-armed') -Force
+    $null = New-Item -ItemType Directory -Path (Join-Path $sNs 'runs/a/run') -Force
+    [IO.File]::WriteAllText((Join-Path $sNs 'runs/a/punch-list.md'), "## Items`n- [ ] **1. a first.**`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $sNs 'runs/a/run/.shift-armed'), '', $utf8)
+    $env:NIGHTSHIFT_RUN = 'a'
+    Add-AskEntry $s $askQ
+    $null = Get-AskNotice $s
+    Step-AskAge $s 600
+    Add-NSMessage -NightshiftDir $sNs -Author Owner -Text 'hello'
+    $all = @((Get-NSPulseNotices $sNs $s) -split "`n")
+    $m = -1; $a = -1; $r = -1
+    for ($i = 0; $i -lt $all.Length; $i++) {
+        if ($m -lt 0 -and $all[$i].Contains('The owner sent this shift a message')) { $m = $i }
+        if ($a -lt 0 -and $all[$i].Contains('No reply from the owner on')) { $a = $i }
+        if ($r -lt 0 -and $all[$i].Contains('receipts: item')) { $r = $i }
+    }
+    Expect-True ($m -ge 0 -and $a -gt $m -and $r -gt $a) "the pulse orders messages, the ask-owner notice, then receipts: $($all -join '|')"
+}
+finally {
+    $env:NIGHTSHIFT_RUN = $savedRun
+    $env:NIGHTSHIFT_ASK_OWNER = $null
+    $env:NIGHTSHIFT_ASK_OWNER_WAIT = $null
+    Remove-Item -LiteralPath $deadline -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($failures.Count -gt 0) {
     Write-Host "pulse-logic failed ($($failures.Count)):"
     foreach ($f in $failures) { Write-Host "  $f" }

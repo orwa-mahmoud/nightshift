@@ -1,0 +1,8 @@
+{
+  "toolDeny": {
+    "AskUserQuestion": "",
+    "request_user_input": "",
+    "AskQuestion": ""
+  },
+  "askOwner": {"enabled": false, "waitMinutes": 10, "channel": "sms"}
+}

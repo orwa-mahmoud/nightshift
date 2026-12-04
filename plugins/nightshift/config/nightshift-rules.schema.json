@@ -227,6 +227,22 @@
       "type": "string",
       "description": "Unrestricted owner-provided shell run at shift-end or unrecoverable outage. Empty is silent."
     },
+    "askOwner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. When on, a shift that parks a significant decision sends the question to the owner's phone, keeps working on other items, and applies its default if no reply arrives in time. A missing block is off.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When true, the shift asks the owner by phone about a significant decision it parks. Missing or not true is treated as false."
+        },
+        "waitMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Minutes the shift waits for the owner's reply before its default stands. Missing or invalid is treated as 10."
+        }
+      }
+    },
     "baselineGates": {
       "type": "boolean",
       "description": "When true, Start runs each `## Gates` command once in the work target before arming and records a red one in the shift log as red before the shift. The shift still arms. Default false: Start runs no gate. Missing is treated as false."

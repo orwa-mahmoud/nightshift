@@ -223,6 +223,8 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_RECEIPTS_AUTO_COMMIT` | session override for `receiptsAutoCommit`. Shipped **false**: even when Setup created a local receipts git under `.nightshift/`, clock-out and Archive do not commit it — the owner does. Set `true` only if you want the headless `nightshift@localhost` snapshot on every shift end / Archive |
 | `NIGHTSHIFT_STALL_MAX` | (rules file: `stallMax`) by default a stuck agent is held and red-flagged in the shift log, never clocked out; set `=N` to clock the shift out after N stuck attempts. |
 | `NIGHTSHIFT_NOTIFY_CMD` | (rules file: `notifyCommand`) shift-end ping; runs as unrestricted owner-provided shell with `$NIGHTSHIFT_SUMMARY` set. POSIX uses `sh -c` (e.g. `say "$NIGHTSHIFT_SUMMARY"`); native Windows runs it with `-Command` in a child PowerShell (e.g. `Write-Host $env:NIGHTSHIFT_SUMMARY`). It can access the network if your command does. The watchman rings it too — once per outage — when a dead session could not be revived: the one night event that needs you. A successful Claude revival never pages; after the headless subprocess exits, it lands as a notice in `parking-lot.md`, with the thread's resume command and deep links when a session id was recorded. Successful Codex revivals log to `shift-log.md` only. A command that exits non-zero is recorded in `shift-log.md` with its exit status; its output is never kept |
+| `NIGHTSHIFT_ASK_OWNER` | (rules file: `askOwner.enabled`) exactly `1` turns asking by phone on for the session, `0` turns it off; anything else defers to the file. Shipped **false** |
+| `NIGHTSHIFT_ASK_OWNER_WAIT` | (rules file: `askOwner.waitMinutes`) whole minutes above `0` a shift waits for a phone reply before its default stands. Shipped **10** |
 
 **Local profiles.** `ns apply-profile` (native Windows: `ns.ps1 apply-profile`)
 can preview or copy every version-1 or version-2 JSON file in
@@ -272,6 +274,18 @@ own files, and the planning conversation cannot change `rules.json`.
   "blockedCommands": "git (commit|push|tag)|npm publish"
 }
 ```
+
+### Ask the owner by phone
+
+```json
+"askOwner": { "enabled": false, "waitMinutes": 10 }
+```
+
+Off by default. When on, a decision that is the owner's to make is still parked in `parking-lot.md` with its default, now marked `waiting for owner`. The shift sends one phone ping, keeps working on other items, and applies a reply as the decision. After `waitMinutes` with no reply the default stands, and the entry reads `Sent you a notification in the app and waited <N> minutes; no reply, so I went with the default.` It stays open for the morning.
+
+Only the shift's own significant calls ping: a data model, public API or behaviour users rely on. Library picks, naming and internal structure never do, and a reply never authorises anything outside the punch list's boundary (publishing, merging, deploying, deleting production data, spending money, a licensing change). The question tools stay denied; the ping replaces them.
+
+This needs a host that reaches your phone and carries the reply back, which today means Claude Code with Remote Control connected. Elsewhere, and in a session the watchman revived, decisions are parked as usual. Start reports which case you are in; Doctor reports the setting. `notifyCommand` stays the shift-end ping and is not involved.
 
 ## Shift, handoff and archive
 

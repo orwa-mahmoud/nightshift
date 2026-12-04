@@ -342,14 +342,16 @@ ns_pulse_receipts_notice() {
 }
 
 # ns_pulse_notices <ns> <project> — every notice this pulse has for the agent: the owner's new
-# messages (ns_message_notice), the receipt lines, then a budget the item being worked has just spent
+# messages (ns_message_notice), each question the owner left unanswered for the whole wait
+# (ns_ask_owner_notice), the receipt lines, then a budget the item being worked has just spent
 # (ns_budget_check). Nothing when there is none.
 ns_pulse_notices() {
-  local receipts budget messages part out=""
+  local receipts budget messages ask part out=""
   receipts="$(ns_pulse_receipts_notice "$1" "$2")" || receipts=""
   budget="$(ns_budget_check "$1" "$2")" || budget=""
   messages="$(ns_message_notice "$1")" || messages=""
-  for part in "$messages" "$receipts" "$budget"; do
+  ask="$(ns_ask_owner_notice "$1" "$2")" || ask=""
+  for part in "$messages" "$ask" "$receipts" "$budget"; do
     [ -n "$part" ] || continue
     out="${out:+$out
 }$part"

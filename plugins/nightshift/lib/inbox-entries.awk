@@ -20,6 +20,11 @@
 #              anywhere in a file that has none. The key is the entry's first line without the
 #              leading `- `, cut at the first ` · `, with surrounding spaces trimmed. A disposition
 #              or an answer appended later does not change it.
+#   op=waiting prints the key of each entry still waiting for the owner, below the first `---`
+#              rule, or anywhere in a file that has none: an entry that carries none of
+#              -v dispositions and whose text, its wrapped lines joined as for a disposition,
+#              holds a ` · ` separator followed by -v marker (NS_ASK_OWNER_WAITING). A trailing
+#              carriage return is not part of the key.
 
 # A line break and the indentation after it read as one space, so a disposition that starts the next
 # wrapped line still follows its separator.
@@ -30,6 +35,12 @@ function handled(s,    t) {
   t = s
   gsub(/[ \t]*\r?\n[ \t]*/, " ", t)
   return tolower(t) ~ (" · (" dispositions ")")
+}
+
+function marked(s,    t) {
+  t = s
+  gsub(/[ \t]*\r?\n[ \t]*/, " ", t)
+  return index(tolower(t), " · " tolower(marker)) > 0
 }
 
 function entry_key(s,    first, cut) {
@@ -46,6 +57,16 @@ function entry_key(s,    first, cut) {
 function flush() {
   if (buf != "" && op == "keys") {
     key = entry_key(buf)
+    if (key != "") {
+      m++
+      openat[m] = start
+      opened[m] = key
+    }
+  }
+  if (buf != "" && op == "waiting" && !handled(buf) && marked(buf)) {
+    key = entry_key(buf)
+    sub(/\r$/, "", key)
+    sub(/ +$/, "", key)
     if (key != "") {
       m++
       openat[m] = start
@@ -146,7 +167,7 @@ END {
       if (!rule || openat[i] > rule) printf "%d\t%s\n", openat[i], opened[i]
     }
   }
-  if (op == "keys") {
+  if (op == "keys" || op == "waiting") {
     for (i = 1; i <= m; i++) {
       if (!rule || openat[i] > rule) print opened[i]
     }

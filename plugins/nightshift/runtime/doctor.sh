@@ -502,6 +502,7 @@ elif json_is_object "$RULES"; then
     '' | *[!0-9]*) warn "watchMinutes missing or not a whole number"; act confirm "restore watchMinutes from the shipped template (10, or 0 to disarm)" ;;
     *) fact "watchMinutes $wm" ;;
   esac
+  if ns_ask_owner_enabled "$WORKSPACE"; then fact "askOwner on (wait $(ns_ask_owner_wait "$WORKSPACE") min)"; else fact "askOwner off"; fi
   retry="$(rule "$WORKSPACE" watchRetrySeconds "${NIGHTSHIFT_WATCH_RETRY:-}")"
   resume="$(ns_expand_injected_paths "$WORKSPACE" "$(rule "$WORKSPACE" revivalPrompt "${NIGHTSHIFT_REVIVAL_PROMPT:-}")")"
   fresh="$(ns_expand_injected_paths "$WORKSPACE" "$(rule "$WORKSPACE" freshRevivalPrompt "${NIGHTSHIFT_FRESH_PROMPT:-}")")"

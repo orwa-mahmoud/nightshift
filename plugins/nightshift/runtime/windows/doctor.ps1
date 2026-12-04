@@ -502,6 +502,8 @@ else {
         else {
             Add-NSFact "watchMinutes $wm"
         }
+        if (Test-NSAskOwnerEnabled -Workspace $workspace) { Add-NSFact "askOwner on (wait $(Get-NSAskOwnerWaitMinutes -Workspace $workspace) min)" }
+        else { Add-NSFact 'askOwner off' }
         $retrySpacing = Get-NSRule $workspace 'watchRetrySeconds' ([string]$env:NIGHTSHIFT_WATCH_RETRY)
         $revivalPrompt = Expand-NSInjectedPaths $workspace (Get-NSRule $workspace 'revivalPrompt' ([string]$env:NIGHTSHIFT_REVIVAL_PROMPT))
         $freshPrompt = Expand-NSInjectedPaths $workspace (Get-NSRule $workspace 'freshRevivalPrompt' ([string]$env:NIGHTSHIFT_FRESH_PROMPT))

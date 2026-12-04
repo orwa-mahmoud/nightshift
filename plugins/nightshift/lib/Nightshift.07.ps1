@@ -3504,12 +3504,14 @@ function Get-NSPulseStopNotice {
 }
 
 # Get-NSPulseNotices <nightshift-dir> <workspace> - every notice this pulse has for the agent: the
-# owner's new messages, the receipt lines, then a budget the item being worked has just spent.
+# owner's new messages (Get-NSMessageNotice), each question the owner left unanswered for the whole
+# wait (Get-NSAskOwnerNotice), the receipt lines, then a budget the item being worked has just spent.
 # Mirrors ns_pulse_notices.
 function Get-NSPulseNotices {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Workspace)
     $parts = @(
         [string](Get-NSMessageNotice $NightshiftDir),
+        [string](Get-NSAskOwnerNotice $NightshiftDir $Workspace),
         [string](Get-NSPulseReceiptsNotice $NightshiftDir $Workspace),
         [string](Invoke-NSBudgetCheck $NightshiftDir $Workspace)
     )
