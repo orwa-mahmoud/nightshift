@@ -147,7 +147,34 @@ ns_layout_runs() {
         printf '%s\n' "$_nsu_name-$_nsu_role_item"
       done
     done
-  } | LC_ALL=C sort -u
+  } | _ns_layout_sort_u
+}
+
+# One of each line, in byte order. awk, so a hook whose PATH has no sort still answers and
+# does not write a shell error onto the host's JSON.
+_ns_layout_sort_u() {
+  LC_ALL=C awk '
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (!(line in seen)) {
+        seen[line] = 1
+        rows[++n] = line
+      }
+    }
+    END {
+      for (i = 2; i <= n; i++) {
+        key = rows[i]
+        j = i - 1
+        while (j >= 1 && rows[j] > key) {
+          rows[j + 1] = rows[j]
+          j--
+        }
+        rows[j + 1] = key
+      }
+      for (i = 1; i <= n; i++) print rows[i]
+    }
+  '
 }
 
 # ns_layout_adopt_helpers <state-dir> <parent> — move each helper of <parent> that still sits in
