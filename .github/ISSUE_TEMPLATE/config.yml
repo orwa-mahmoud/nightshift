@@ -6,6 +6,3 @@ contact_links:
   - name: 🧭 Choose a contribution
     url: https://github.com/orwa-mahmoud/nightshift/blob/main/docs/contribution-map.md
     about: Pick an area, current work, likely files, and focused checks.
-  - name: 🔒 Security — optional private report
-    url: https://github.com/orwa-mahmoud/nightshift/security/advisories/new
-    about: Only if secrets could leave this machine or other users could be affected. Local guard bugs are public issues.

@@ -13,10 +13,8 @@ body:
         (watchman stand-down, revival attempt, gate block) — strip paths that are not
         `.nightshift/` markers, command arguments, and file contents.
 
-        Local guard and gate reports are public issues. A
-        [private advisory](https://github.com/orwa-mahmoud/nightshift/security/advisories/new)
-        is optional — only if secrets could leave this machine or other users could be affected.
-        See [SECURITY.md](https://github.com/orwa-mahmoud/nightshift/blob/main/SECURITY.md).
+        Local guard and gate reports are public issues. See
+        [SECURITY.md](https://github.com/orwa-mahmoud/nightshift/blob/main/SECURITY.md).
   - type: dropdown
     id: harness
     attributes:

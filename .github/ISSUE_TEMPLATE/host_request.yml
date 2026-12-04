@@ -1,0 +1,59 @@
+name: Host request
+description: Ask for Nightshift on another coding agent, or offer to build it. The host's name is enough.
+title: "[host]: "
+labels: [enhancement, "area: hosts"]
+body:
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: The coding agent you want Nightshift to run in.
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Docs links
+      description: The host's documentation for plugins or extensions, hooks, and its command-line interface.
+    validations:
+      required: false
+  - type: checkboxes
+    id: offers
+    attributes:
+      label: What the host offers
+      description: Tick what you know it has. Leave the rest blank.
+      options:
+        - label: Plugins or extensions that load skills from a folder
+        - label: A hook before a tool runs that can deny it
+        - label: A hook after a tool runs
+        - label: A stop hook that can hold the stop
+        - label: A session-end hook
+        - label: A prompt-submit hook
+        - label: A headless CLI that starts a session from a prompt
+        - label: Resuming a session by its id
+        - label: Token usage in the transcript or the hook payload
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Operating systems
+      options:
+        - label: macOS
+        - label: Linux
+        - label: Windows
+  - type: dropdown
+    id: part
+    attributes:
+      label: Your part
+      options:
+        - I'll build it
+        - I can help test it
+        - I only need it
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Limits or plans of the host that you know about.
+    validations:
+      required: false

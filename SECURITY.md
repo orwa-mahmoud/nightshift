@@ -46,15 +46,11 @@ writes leaves known sensitive fields out, stays on the machine, and is never upl
 
 ## Reporting
 
-A public issue is the default. Nightshift is a local plugin: gate, hardhat,
+Report security issues in a public issue. Nightshift is a local plugin: gate, hardhat,
 knobs, receipts, and other local guard misses belong in the open, including a
 bound agent that can defeat its own contract. A commit-guard hole that lets the
-night stage a file it can already read is still a public hardening report.
-
-A private advisory is optional. Use it when a report could leak secrets off this
-machine, reach other users, or compromise something beyond this owner's agent
-or session. The form is here:
-[Report a vulnerability](https://github.com/orwa-mahmoud/nightshift/security/advisories/new).
+night stage a file it can already read is a public hardening report too. Leave
+secrets, prompts and repository content out of the issue.
 
 A failed or interrupted night that is not a new hardening report belongs on a
 [Failed shift](https://github.com/orwa-mahmoud/nightshift/issues/new?template=failed_shift.yml)
