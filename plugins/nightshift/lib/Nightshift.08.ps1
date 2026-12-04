@@ -872,8 +872,14 @@ function Add-NSWorkerUsageRecord {
         [AllowEmptyString()][string]$HostName = '',
         [AllowEmptyString()][string]$Log = ''
     )
-    $result = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    # A layout that predates the worker record has nothing to read. Asking for the path
+    # throws, and a clock-out on that layout would die before the shift could end.
+    $result = ''
+    if (Test-NSLayoutKey $NightshiftDir 'worker-result') {
+        $result = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    }
     if (([string]::IsNullOrEmpty($HostName) -or [string]::IsNullOrEmpty($Log)) -and
+        -not [string]::IsNullOrEmpty($result) -and
         (Test-Path -LiteralPath $result -PathType Leaf) -and -not (Test-NSReparsePoint $result)) {
         $fileHost = ''
         $fileLog = ''
@@ -888,7 +894,9 @@ function Add-NSWorkerUsageRecord {
         $session = Read-NSSession $NightshiftDir
         if ($null -ne $session) { $HostName = [string]$session.HostName }
     }
-    if ([string]::IsNullOrEmpty($Log)) { $Log = Get-NSLayoutPath $NightshiftDir 'worker-output' }
+    if ([string]::IsNullOrEmpty($Log) -and (Test-NSLayoutKey $NightshiftDir 'worker-output')) {
+        $Log = Get-NSLayoutPath $NightshiftDir 'worker-output'
+    }
     if ([string]::IsNullOrEmpty($HostName) -or [string]::IsNullOrEmpty($Log)) { return }
     if (-not (Test-Path -LiteralPath $Log -PathType Leaf) -or (Test-NSReparsePoint $Log)) { return }
     $null = Invoke-NSHostBehaviour $HostName 'Add-NSHostWorkerUsage' @($NightshiftDir, $Log)

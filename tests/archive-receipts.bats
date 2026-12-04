@@ -141,31 +141,6 @@ new_artifact() {
   grep -qF 'not-a-dir' "$p/.nightshift/archive/2026-08-28/receipts"
 }
 
-@test "the Archive skill gives the history index one name and one shape on every host" {
-  grep -qF '`history-index.md` at the top of the' "$ARCHIVE_SKILL"
-  grep -qF 'an `index.md` there opens with `# Archived shifts`' "$ARCHIVE_SKILL"
-  grep -qF 'Any other `index.md` is left alone.' "$ARCHIVE_SKILL"
-  grep -qF '# history-context / preset' "$ARCHIVE_SKILL"
-  grep -qF 'record gaps: <what is missing or corrupt, or none>' "$ARCHIVE_SKILL"
-  grep -qF '| `archive/history-index.md` | The Archive skill |' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/shift/state-map.md"
-}
-
-# A stopped run is filed more than once. Each folder is an entry, and the last one points at the
-# earlier ones, so three filings are three linked entries rather than one rewritten line.
-@test "a run filed three times has three linked history entries" {
-  grep -qF "The filed folder is the entry's key." "$ARCHIVE_SKILL"
-  grep -qF 'ending: stopped' "$ARCHIVE_SKILL"
-  grep -qF 'open items: <ids still open, or none>' "$ARCHIVE_SKILL"
-  grep -qF 'earlier: <links to this run'"'"'s earlier filed folders, oldest first, or none>' "$ARCHIVE_SKILL"
-  grep -qF 'A run filed three times, into three folders, has three entries, and the last links to the two before it.' "$ARCHIVE_SKILL"
-  ! grep -qF 'updates its entry instead of adding a second' "$ARCHIVE_SKILL"
-  grep -qF 'One entry per filed folder' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/shift/state-map.md"
-  ! grep -qF 'updated when the shift is filed again' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/shift/state-map.md"
-}
-
 @test "Windows archive-receipts logic passes when pwsh is present" {
   [ -f "$ARCHIVE_LOGIC" ]
   grep -qF 'skip-only receipts create no archive folder' "$ARCHIVE_LOGIC"

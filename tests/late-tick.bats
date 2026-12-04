@@ -144,7 +144,7 @@ site() {
   printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$(date +%s)" >>"$copies"
   run lib ns_watchman_hooks_notice "$NS" codex "$since" 600
   [ "$status" -eq 0 ]
-  ! grep -qF 'ran without Nightshift hooks' "$lot"
+  ! grep -qF 'ran without Nightshift hooks' "$lot" || false
   [ "$(grep -cF 'no Nightshift hook ran' "$log")" -eq 1 ]
   if [ -n "$PWSH_BIN" ]; then
     Q="$BATS_TEST_TMPDIR/notice-ps"
@@ -167,7 +167,7 @@ site() {
     [ "$(grep -cF 'ran without Nightshift hooks' "$qlot")" -eq 1 ]
     printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$(date +%s)" >>"$qcopies"
     run ps "Invoke-NSWatchmanHooksNotice -NightshiftDir '$QN' -HostName codex -Since $since -GrowthSeconds 600"
-    ! grep -qF 'ran without Nightshift hooks' "$qlot"
+    ! grep -qF 'ran without Nightshift hooks' "$qlot" || false
   fi
 }
 
@@ -196,11 +196,11 @@ site() {
   TZ=Asia/Dubai lib ns_receipts_write_index "$P"
   idx="$NS/receipts/README.md"
   grep -qF '# Receipts — 2026-12-04' "$idx"
-  ! grep -qF '# Receipts — 2026-12-03' "$idx"
+  ! grep -qF '# Receipts — 2026-12-03' "$idx" || false
   if [ -n "$PWSH_BIN" ]; then
     rm -f "$idx"
     TZ=Asia/Dubai ps "Write-NSReceiptsIndex '$P'"
     grep -qF '# Receipts — 2026-12-04' "$idx"
-    ! grep -qF '# Receipts — 2026-12-03' "$idx"
+    ! grep -qF '# Receipts — 2026-12-03' "$idx" || false
   fi
 }
