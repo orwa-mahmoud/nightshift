@@ -486,6 +486,74 @@ try {
     Expect-True ($broken -match 'so the guard it configures cannot run') `
         "an invalid elevation pattern uses the shared wording: $broken"
 
+    # A shift that already read its rules keeps that copy when the file breaks, and the
+    # previous deny stays in force. With no copy, the assertion above still fails closed.
+    $kept = Join-Path $root 'kept-rules'
+    $keptNs = Join-Path $kept '.nightshift'
+    $keptRun = Join-Path $keptNs 'runs/alpha/run'
+    $null = New-Item -ItemType Directory -Force -Path $keptRun, (Join-Path $keptNs 'runs/alpha/inbox')
+    [IO.File]::WriteAllText((Join-Path $keptNs 'state-version'), "3`n")
+    [IO.File]::WriteAllText((Join-Path $keptNs 'runs/alpha/punch-list.md'), "## Items`n- [ ] **1. first.**`n")
+    [IO.File]::WriteAllText((Join-Path $keptRun '.shift-armed'), '')
+    $keptRules = Get-Content -Raw -LiteralPath (Join-Path $repository 'plugins/nightshift/config/nightshift-rules-template.json') | ConvertFrom-Json
+    $keptRules.watchMinutes = 7
+    foreach ($categoryRule in $keptRules.elevation.PSObject.Properties) { $categoryRule.Value.policy = 'deny' }
+    $keptGood = $keptRules | ConvertTo-Json -Depth 12
+    [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), $keptGood)
+    $savedRun = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = 'alpha'
+    try {
+        $script:NSRulesCacheStamp = ''
+        $script:NSRulesCache = $null
+        $script:NSRulesCacheProblem = ''
+        $loaded = Get-NSRulesObject $kept
+        Expect-True ($null -ne $loaded -and [string]$loaded.watchMinutes -eq '7') 'the first read records the rules'
+        $copyPath = Join-Path $keptRun 'last-rules.json'
+        Expect-True ([IO.File]::Exists($copyPath)) 'the run folder keeps the rules that read'
+        $copyHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $copyPath).Hash
+        $null = Get-NSRulesObject $kept
+        Expect-True ((Get-FileHash -Algorithm SHA256 -LiteralPath $copyPath).Hash -eq $copyHash) `
+            'an unchanged rules file is not copied again'
+        $keptRules.elevation.daemons.pattern = '(unclosed'
+        [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), ($keptRules | ConvertTo-Json -Depth 12))
+        $script:NSRulesCacheStamp = ''
+        $during = Get-NSCommandDenyReason -Command 'git status' -Scrubbed 'git status' `
+            -CurrentDirectory $kept -Workspace $kept -ProtectedDirectories '' `
+            -ExpectedEmail '' -NeverCommitPatterns '' -ForbiddenCommands ''
+        Expect-True ([string]::IsNullOrEmpty($during)) "git status keeps running on the last rules: $during"
+        $sudoKept = Get-NSCommandDenyReason -Command 'sudo id' -Scrubbed 'sudo id' `
+            -CurrentDirectory $kept -Workspace $kept -ProtectedDirectories '' `
+            -ExpectedEmail '' -NeverCommitPatterns '' -ForbiddenCommands ''
+        Expect-True ($sudoKept -match "needs the 'sudo' elevation category") `
+            "the previous deny stays in force: $sudoKept"
+        $keptLog = Join-Path $keptRun 'shift-log.md'
+        $keptLot = Join-Path $keptNs 'runs/alpha/inbox/parking-lot.md'
+        Expect-True (([IO.File]::ReadAllText($keptLog) -split 'keeps the last rules that read correctly').Count -eq 2) `
+            'the break is logged once'
+        Expect-True (([IO.File]::ReadAllText($keptLot) -split 'rules.json broke').Count -eq 2) `
+            'the break is parked once'
+        $null = Get-NSRulesObject $kept
+        Expect-True (([IO.File]::ReadAllText($keptLog) -split 'keeps the last rules that read correctly').Count -eq 2) `
+            'a second read does not log the break again'
+        [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), ($keptGood -replace '"watchMinutes":  7', '"watchMinutes":  4' -replace '"watchMinutes": 7', '"watchMinutes": 4'))
+        $script:NSRulesCacheStamp = ''
+        $repaired = Get-NSRulesObject $kept
+        Expect-True ($null -ne $repaired -and [string]$repaired.watchMinutes -eq '4') `
+            "a repaired file is what the next read returns: $([string]$repaired.watchMinutes)"
+        Expect-True (-not [IO.File]::Exists((Join-Path $keptRun 'last-rules-noted'))) `
+            'a repaired file clears the break note'
+        [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), '{ "watchMinutes": ')
+        $script:NSRulesCacheStamp = ''
+        $unreadable = Get-NSRulesObject $kept
+        Expect-True ($null -ne $unreadable -and [string]$unreadable.watchMinutes -eq '4') `
+            "an unreadable file keeps the last rules: $([string]$unreadable.watchMinutes)"
+        Expect-True (([IO.File]::ReadAllText($keptLog) -split 'keeps the last rules that read correctly').Count -eq 3) `
+            'a new break is logged once'
+        Expect-True (([IO.File]::ReadAllText($keptLot) -split 'rules.json broke').Count -eq 3) `
+            'a new break is parked once'
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedRun }
+
 # --- lease reclaim, live-holder fence, disarm-total (Windows twin of the POSIX ownership fence) ---
 # NIGHTSHIFT_HARDHAT_LIB is cleared above; these cases spawn the real hook so its full
 # permission decision - not just the library functions - is what gets checked.

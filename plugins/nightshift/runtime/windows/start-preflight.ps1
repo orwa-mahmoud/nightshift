@@ -777,9 +777,12 @@ if (-not (Test-Path -LiteralPath $rulesPath -PathType Leaf)) {
 }
 else {
     $rules = Get-NSRulesObject $workspace
-    if ($null -eq $rules) {
-        Write-Refuse 'rules rules.json is not the accepted shape: unreadable or not a JSON object'
+    $liveProblem = Get-NSRulesLiveProblem
+    if ($null -eq $rules -or $liveProblem.Length -gt 0) {
+        if ($liveProblem.Length -eq 0) { $liveProblem = 'unreadable or not a JSON object' }
+        Write-Refuse ('rules rules.json is not the accepted shape: ' + $liveProblem)
         Write-Repair ('fix that named reason in ' + (Get-NSLayoutPath $ns 'rules') + ' or re-run Setup; never half-apply a broken file')
+        $rules = $null
     }
     else {
         $defaultBudget = ''

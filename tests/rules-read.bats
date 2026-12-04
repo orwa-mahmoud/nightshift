@@ -127,6 +127,77 @@ no_json_bin() {
   fi
 }
 
+# A shift that has already read its rules keeps that copy when the file breaks. Start still
+# names the live fault and does not arm on the copy.
+@test "a broken rules file during a shift keeps the last rules that read" {
+  p="$(new_guarded_project rules-last-good)"
+  rm -f "$p/.nightshift/.shift-armed"
+  printf '3\n' >"$p/.nightshift/state-version"
+  mkdir -p "$p/.nightshift/runs/alpha/run" "$p/.nightshift/runs/alpha/inbox"
+  printf '## Items\n- [ ] **1. first.**\n' >"$p/.nightshift/runs/alpha/punch-list.md"
+  : >"$p/.nightshift/runs/alpha/run/.shift-armed"
+  cp "$p/.nightshift/rules.json" "$p/.nightshift/rules-good.json"
+  copy="$p/.nightshift/runs/alpha/run/last-rules.json"
+  log="$p/.nightshift/runs/alpha/run/shift-log.md"
+  lot="$p/.nightshift/runs/alpha/inbox/parking-lot.md"
+
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 10 ]
+  [ -f "$copy" ]
+  stamp="$(cksum <"$copy")"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json"' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$(cksum <"$copy")" = "$stamp" ]
+
+  jq '.elevation.daemons.pattern = "(unclosed"' "$p/.nightshift/rules.json" >"$p/.nightshift/rules.new"
+  mv "$p/.nightshift/rules.new" "$p/.nightshift/rules.json"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_check "$2"' _ "$LIB" "$p"
+  [ "$status" -eq 1 ]
+  [ "$output" = "elevation.daemons.pattern is not a valid extended regular expression" ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 10 ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_get "$2/.nightshift/rules.json" elevation' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  if printf '%s' "$output" | grep -q '(unclosed'; then
+    echo "the broken pattern replaced the last good rules"
+    return 1
+  fi
+  [ "$(grep -cF 'keeps the last rules that read correctly' "$log")" -eq 1 ]
+  [ "$(grep -cF 'rules.json broke' "$lot")" -eq 1 ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json"' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$(grep -cF 'keeps the last rules that read correctly' "$log")" -eq 1 ]
+  [ "$(grep -cF 'rules.json broke' "$lot")" -eq 1 ]
+
+  run hardhat_bash "$p" "git status"
+  is_allow
+  run hardhat_bash "$p" "sudo id"
+  is_deny "$output"
+  printf '%s' "$output" | grep -qF "needs allowance: sudo"
+
+  jq '.watchMinutes = 4' "$p/.nightshift/rules-good.json" >"$p/.nightshift/rules.json"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 4 ]
+  [ ! -e "$p/.nightshift/runs/alpha/run/last-rules-noted" ]
+
+  printf '{ "watchMinutes": 10, }\n' >"$p/.nightshift/rules.json"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_check "$2"' _ "$LIB" "$p"
+  [ "$status" -eq 1 ]
+  [ "$output" = "trailing comma" ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 4 ]
+  [ "$(grep -cF 'keeps the last rules that read correctly' "$log")" -eq 2 ]
+  [ "$(grep -cF 'rules.json broke' "$lot")" -eq 2 ]
+}
+
 @test "Doctor and Status never ask to install jq or python3" {
   if grep -qF 'install jq or python3' "$DOCTOR"; then
     return 1

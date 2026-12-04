@@ -9,6 +9,8 @@ $script:NSDot = [string][char]0x00B7
 $script:NSUsageTokensFormat = "input {0} $script:NSDot cache_write {1} $script:NSDot cache_read {2} $script:NSDot output {3} $script:NSDot reasoning {4}"
 $script:NSRulesCacheStamp = ''
 $script:NSRulesCache = $null
+$script:NSRulesCacheProblem = ''
+$script:NSRulesLiveProblem = ''
 
 # Get-NSLocalTime <epoch> [-Seconds] - the moment as the person at this machine reads it: local
 # date and time with the machine's own UTC offset, `2026-10-08 07:12 (UTC+04:00)`; with -Seconds, to
@@ -1401,13 +1403,173 @@ function Get-NSMemberSettingsProblems {
     return , $out.ToArray()
 }
 
+# Get-NSRulesLiveProblem - the live file's fault from the last Get-NSRulesObject in this process,
+# or '' when that read was the file as it is. A shift that is using its last good copy still
+# reports the live fault here; Start refuses on it.
+function Get-NSRulesLiveProblem {
+    return [string]$script:NSRulesLiveProblem
+}
+
+# Get-NSRulesCopyDir <nightshift-dir> - the run directory that holds the last rules that read,
+# when the layout keeps a run/ folder for one resolved run. '' when it does not.
+function Get-NSRulesCopyDir {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ((Test-NSLayoutPerRun $NightshiftDir 'punch-list') -and (Get-NSLayoutRun $NightshiftDir).Length -eq 0) {
+        return ''
+    }
+    $armed = Get-NSLayoutPath $NightshiftDir 'armed'
+    $dir = Split-Path -Parent $armed
+    if ((Split-Path -Leaf $dir) -cne 'run') { return '' }
+    if (-not [IO.Directory]::Exists($dir) -or (Test-NSReparsePoint $dir)) { return '' }
+    return $dir
+}
+
+function Get-NSNightshiftRelative {
+    param([string]$NightshiftDir, [string]$Path)
+    $root = $NightshiftDir.TrimEnd('\', '/')
+    if ($Path.StartsWith($root + '\') -or $Path.StartsWith($root + '/')) {
+        return ($Path.Substring($root.Length).TrimStart('\', '/') -replace '\\', '/')
+    }
+    return [IO.Path]::GetFileName($Path)
+}
+
+# Get-NSRulesPatternProblem <rules> [prefix] - the first elevation pattern New-NSPolicyRegex
+# refuses, as `elevation.<category>.pattern is not a valid extended regular expression`,
+# prefixed with the layer's path when one is given. '' when every pattern is accepted.
+function Get-NSRulesPatternProblem {
+    param($Rules, [AllowEmptyString()][string]$Prefix = '')
+    if ($null -eq $Rules) { return '' }
+    $elevation = $Rules.PSObject.Properties['elevation']
+    if ($null -eq $elevation -or $null -eq $elevation.Value) { return '' }
+    if ($elevation.Value -is [string] -or $elevation.Value -is [ValueType] -or $elevation.Value -is [Array]) { return '' }
+    foreach ($category in $elevation.Value.PSObject.Properties) {
+        if ($null -eq $category.Value -or $category.Value -is [string] -or $category.Value -is [ValueType]) { continue }
+        $patternProperty = $category.Value.PSObject.Properties['pattern']
+        if ($null -eq $patternProperty -or $patternProperty.Value -isnot [string]) { continue }
+        $pattern = [string]$patternProperty.Value
+        if ($pattern.Length -eq 0) { continue }
+        try { $null = New-NSPolicyRegex $pattern }
+        catch {
+            $reason = "elevation.$($category.Name).pattern is not a valid extended regular expression"
+            if ($Prefix.Length -gt 0) { return "${Prefix}: $reason" }
+            return $reason
+        }
+    }
+    return ''
+}
+
+function Copy-NSRulesFileIfChanged {
+    param([string]$Source, [string]$Destination)
+    if (-not [IO.File]::Exists($Source) -or (Test-NSReparsePoint $Source)) { return }
+    if ([IO.File]::Exists($Destination) -and -not (Test-NSReparsePoint $Destination)) {
+        $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Source).Hash
+        $destHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Destination).Hash
+        if ($sourceHash -eq $destHash) { return }
+    }
+    elseif (Test-NSReparsePoint $Destination) { Remove-Item -LiteralPath $Destination -Force }
+    $temporary = $Destination + '.tmp'
+    [IO.File]::Copy($Source, $temporary, $true)
+    if ([IO.File]::Exists($Destination)) { [IO.File]::Delete($Destination) }
+    [IO.File]::Move($temporary, $Destination)
+}
+
+# Save-NSRulesLastGood - copy the files that just read into the run directory. A layer that is
+# no longer part of the read is dropped. A repaired file clears the note.
+function Save-NSRulesLastGood {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$SharedPath,
+        [AllowEmptyString()][string]$MemberPath,
+        [AllowEmptyString()][string]$RunPath
+    )
+    $dir = Get-NSRulesCopyDir $NightshiftDir
+    if ($dir.Length -eq 0) { return }
+    Copy-NSRulesFileIfChanged $SharedPath (Join-Path $dir 'last-rules.json')
+    $memberCopy = Join-Path $dir 'last-rules-member.json'
+    if ($MemberPath.Length -gt 0) { Copy-NSRulesFileIfChanged $MemberPath $memberCopy }
+    elseif ([IO.File]::Exists($memberCopy)) { [IO.File]::Delete($memberCopy) }
+    $runCopy = Join-Path $dir 'last-rules-run.json'
+    if ($RunPath.Length -gt 0) { Copy-NSRulesFileIfChanged $RunPath $runCopy }
+    elseif ([IO.File]::Exists($runCopy)) { [IO.File]::Delete($runCopy) }
+    $noted = Join-Path $dir 'last-rules-noted'
+    if ([IO.File]::Exists($noted)) { [IO.File]::Delete($noted) }
+}
+
+# Add-NSRulesBreakNote - the first failure of a broken stretch writes one shift-log line and one
+# parked note. The marker is what makes the next read quiet.
+function Add-NSRulesBreakNote {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$RunDir,
+        [AllowEmptyString()][string]$Reason
+    )
+    $noted = Join-Path $RunDir 'last-rules-noted'
+    if ([IO.File]::Exists($noted)) { return }
+    $stream = $null
+    try {
+        $stream = New-Object IO.FileStream($noted, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    }
+    catch { return }
+    finally { if ($null -ne $stream) { $stream.Dispose() } }
+    $flat = ([string]$Reason -replace '[\x00-\x1F]', ' ').Trim()
+    if ($flat.Length -eq 0) { $flat = 'unreadable' }
+    try {
+        Write-NSControlLog $NightshiftDir "rules.json could not be read ($flat); the shift keeps the last rules that read correctly"
+        Add-NSWatchmanNotice $NightshiftDir "rules.json broke ($flat). The shift keeps enforcing the last rules that read correctly until the file is fixed."
+    }
+    catch { Remove-Item -LiteralPath $noted -Force -ErrorAction SilentlyContinue }
+}
+
+# Read-NSRulesLastGood <nightshift-dir> <reason> - the last rules that read, while a shift is
+# armed and a copy is in the run directory. $null otherwise. The first use of a broken stretch
+# writes the note.
+function Read-NSRulesLastGood {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Reason
+    )
+    if (-not (Test-NSLayoutLive $NightshiftDir)) { return $null }
+    $dir = Get-NSRulesCopyDir $NightshiftDir
+    if ($dir.Length -eq 0) { return $null }
+    $shared = Join-Path $dir 'last-rules.json'
+    if (-not [IO.File]::Exists($shared) -or (Test-NSReparsePoint $shared)) { return $null }
+    try {
+        $parsed = Get-Content -LiteralPath $shared -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $member = Join-Path $dir 'last-rules-member.json'
+        if ([IO.File]::Exists($member) -and -not (Test-NSReparsePoint $member)) {
+            $memberParsed = Get-Content -LiteralPath $member -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $parsed = Merge-NSRulesObject $parsed $memberParsed
+        }
+        $runCopy = Join-Path $dir 'last-rules-run.json'
+        if ([IO.File]::Exists($runCopy) -and -not (Test-NSReparsePoint $runCopy)) {
+            $runParsed = Get-Content -LiteralPath $runCopy -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $parsed = Merge-NSRulesObject $parsed $runParsed
+        }
+    }
+    catch { return $null }
+    Add-NSRulesBreakNote $NightshiftDir $dir $Reason
+    return $parsed
+}
+
+function Clear-NSRulesCache {
+    $script:NSRulesCacheStamp = ''
+    $script:NSRulesCache = $null
+    $script:NSRulesCacheProblem = ''
+}
+
 function Get-NSRulesObject {
     param([Parameter(Mandatory = $true)][string]$Workspace)
+    $script:NSRulesLiveProblem = ''
     $nsDir = Join-Path $Workspace '.nightshift'
     $path = Get-NSLayoutPath $nsDir 'rules'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        $script:NSRulesCacheStamp = ''
-        $script:NSRulesCache = $null
+        $restored = Read-NSRulesLastGood $nsDir 'missing'
+        if ($null -ne $restored) {
+            $script:NSRulesLiveProblem = 'missing'
+            return $restored
+        }
+        $script:NSRulesLiveProblem = 'missing'
+        Clear-NSRulesCache
         return $null
     }
     # In a workspace that keeps runs, the run this caller works on may change some settings in its
@@ -1420,6 +1582,7 @@ function Get-NSRulesObject {
             if ([IO.File]::Exists($candidate) -and -not ([IO.File]::GetAttributes($candidate) -band [IO.FileAttributes]::ReparsePoint)) { $runPath = $candidate }
         }
     }
+    $stamp = ''
     try {
         $memberPath = Get-NSMemberSettingsPath $nsDir
         $item = Get-Item -LiteralPath $path -ErrorAction Stop
@@ -1433,26 +1596,71 @@ function Get-NSRulesObject {
             $stamp += '|{0}:{1}:{2}' -f $runItem.FullName, $runItem.Length, $runItem.LastWriteTimeUtc.Ticks
         }
         if ($script:NSRulesCacheStamp -eq $stamp) {
+            $script:NSRulesLiveProblem = [string]$script:NSRulesCacheProblem
             return $script:NSRulesCache
         }
-        $parsed = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-        # Narrowest first: the run's own file, then the member settings the run selected, then the
-        # team's.
+        $sharedParsed = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $memberParsed = $null
+        $memberPrefix = ''
         if ($memberPath.Length -gt 0) {
             $memberParsed = Get-Content -LiteralPath $memberPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-            $parsed = Merge-NSRulesObject $parsed $memberParsed
+            $memberPrefix = Get-NSNightshiftRelative $nsDir $memberPath
         }
+        $runParsed = $null
+        $runPrefix = ''
         if ($runPath.Length -gt 0) {
             $runParsed = Get-Content -LiteralPath $runPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-            $parsed = Merge-NSRulesObject $parsed $runParsed
+            $runPrefix = Get-NSNightshiftRelative $nsDir $runPath
         }
+        $problem = Get-NSRulesPatternProblem $sharedParsed ''
+        if ($problem.Length -eq 0 -and $null -ne $memberParsed) {
+            $problem = Get-NSRulesPatternProblem $memberParsed $memberPrefix
+        }
+        if ($problem.Length -eq 0 -and $null -ne $runParsed) {
+            $problem = Get-NSRulesPatternProblem $runParsed $runPrefix
+        }
+        # Narrowest first: the run's own file, then the member settings the run selected, then the
+        # team's.
+        $parsed = $sharedParsed
+        if ($null -ne $memberParsed) { $parsed = Merge-NSRulesObject $parsed $memberParsed }
+        if ($null -ne $runParsed) { $parsed = Merge-NSRulesObject $parsed $runParsed }
+        if ($problem.Length -eq 0) {
+            Save-NSRulesLastGood $nsDir $path $memberPath $runPath
+            $script:NSRulesCacheStamp = $stamp
+            $script:NSRulesCache = $parsed
+            $script:NSRulesCacheProblem = ''
+            return $parsed
+        }
+        $restored = Read-NSRulesLastGood $nsDir $problem
+        $script:NSRulesLiveProblem = $problem
+        $script:NSRulesCacheProblem = $problem
         $script:NSRulesCacheStamp = $stamp
+        if ($null -ne $restored) {
+            $script:NSRulesCache = $restored
+            return $restored
+        }
+        # No copy yet: hand back the live object so a broken pattern still denies, rather than
+        # the guards falling through to the shipped patterns.
         $script:NSRulesCache = $parsed
         return $parsed
     }
     catch {
-        $script:NSRulesCacheStamp = ''
-        $script:NSRulesCache = $null
+        $problem = ''
+        if ($null -ne $_.Exception -and -not [string]::IsNullOrEmpty($_.Exception.Message)) {
+            $problem = ($_.Exception.Message -split '\r?\n')[0].Trim()
+        }
+        if ($problem.Length -eq 0) { $problem = 'unreadable or not a JSON object' }
+        $restored = Read-NSRulesLastGood $nsDir $problem
+        $script:NSRulesLiveProblem = $problem
+        if ($null -ne $restored) {
+            if ($stamp.Length -gt 0) {
+                $script:NSRulesCacheStamp = $stamp
+                $script:NSRulesCache = $restored
+                $script:NSRulesCacheProblem = $problem
+            }
+            return $restored
+        }
+        Clear-NSRulesCache
         return $null
     }
 }
