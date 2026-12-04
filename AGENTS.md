@@ -23,7 +23,8 @@ testing, and quality standards apply regardless of which tools are used.
   working while a box is still open. Planning, judging when work is done, resolving conflicts and
   choosing what to share belong to the model, guided by clear instructions in the skills. Before
   adding a check, validator, state machine or setting, ask whether an instruction would do. Add the
-  mechanism only when the model cannot handle the case, and say why in the pull request.
+  mechanism only when the model cannot handle the case, and say why in the pull request. An error
+  names a fix the model can make, and never stops the model from fixing what it can.
 - **Instruct, don't police.** When the model needs steering, such as an open item when it tries to
   stop or a receipt that is due, a hook gives it a short instruction at that moment. Hooks do not
   verify its work or second-guess its judgement.
