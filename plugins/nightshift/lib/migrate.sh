@@ -73,7 +73,9 @@ RUNS
 $(_ns_migrate_rows punch-list)
 ROWS
   id="$(ns_ended_field "$ws" shiftId 2>/dev/null)"
-  ns_named_base "$(ns_runs_layout "$ws")" "$(date +%Y-%m-%d)" "${id:-unknown}" "$title"
+  # Naming the run reads runs.layout. That read must not copy the rules file into the run
+  # directory: the copy is not part of the plan, and a preview would no longer change nothing.
+  ns_named_base "$(NS_RULES_NO_COPY=1 ns_runs_layout "$ws")" "$(date +%Y-%m-%d)" "${id:-unknown}" "$title"
 }
 
 # Every key that names a file or directory, table order.
@@ -490,7 +492,8 @@ EOF
   _ns_migrate_schema "$ns"
 
   # Anything this layout has no name for stays where it is, and is named so nothing is a surprise.
-  archive_root="$(ns_archive "$ws" root)"
+  # The policy read would copy rules into the run directory. That copy is not part of the plan.
+  archive_root="$(NS_RULES_NO_COPY=1 ns_archive "$ws" root)"
   [ -n "$archive_root" ] || _ns_migrate_cur archive_root archive
   known="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' '$4 != "field" && $4 != "retired" && $4 != "stray" { print $3 }')"
   strays="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' '$4 == "stray" { print $3 }')"

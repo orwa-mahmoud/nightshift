@@ -18,7 +18,7 @@ COMMANDS="$BATS_TEST_DIRNAME/../docs/commands.md"
   grep -qF 'Removed: <date> <deleted path> → <where its facts now live>; … — or none' "$SKILL"
   grep -qF 'a `Removed:` line directly under it' "$SKILL"
   grep -qF 'No reference may remain that would send a reader to open the deleted path.' "$SKILL"
-  ! grep -qF 'no link may still point at one' "$SKILL"
+  ! grep -qF 'no link may still point at one' "$SKILL" || false
 }
 
 @test "cleanup searches for the path as plain text, not only as a link" {

@@ -37,7 +37,13 @@ site() {
 
 @test "isolation none, or no setting, leaves the shift in the work target" {
   w="$(site plain)"
-  run bash "$PREFLIGHT" --project "$w" --phase worktree
+  # The phase reports the host the environment names. This case is the one that names none.
+  run env -u NIGHTSHIFT_HOST \
+    -u CURSOR_AGENT -u CURSOR_PROJECT_DIR -u CURSOR_PLUGIN_ROOT -u CURSOR_VERSION -u CURSOR_TRACE_ID \
+    -u CODEX_PROJECT_DIR -u CODEX_HOME -u CODEX_SANDBOX -u CODEX_SANDBOX_MODE -u CODEX_THREAD_ID -u CODEX_SESSION_ID \
+    -u CLAUDE_PROJECT_DIR -u CLAUDECODE -u CLAUDE_PLUGIN_ROOT \
+    -u ANTIGRAVITY_AGENT -u ANTIGRAVITY_CONVERSATION_ID \
+    bash "$PREFLIGHT" --project "$w" --phase worktree
   [ "$status" -eq 0 ]
   [ "$output" = 'ok host unknown
 ok workspace '"$(cd -P "$w" && pwd)"'

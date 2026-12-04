@@ -79,6 +79,13 @@ run_and_file() {
   printf 'after\n' >"$ns/runs/$run/receipts/$BASE/after.png"
   printf '# 1. Export the table.\n\n![Before](./%s/before.png) ![After](./%s/after.png)\n' "$BASE" "$BASE" >"$ns/runs/$run/receipts/$BASE.md"
   sed -i.bak 's/^- \[ \] \*\*1\./- [x] **1./' "$ns/runs/$run/punch-list.md" && rm "$ns/runs/$run/punch-list.md.bak"
+  # Archive files the run and removes the live member-settings record, so the overlay is
+  # visible only while that record is still in the run.
+  case " $* " in
+    *" --settings "*)
+      [ "$(NIGHTSHIFT_RUN="$run" lib ns_rules_get_in "$w/.nightshift/rules.json" shift hours)" = 3 ] || return 1
+      ;;
+  esac
   id="$(NIGHTSHIFT_RUN="$run" lib ns_policy_shift_id "$w")"
   folder="$(NIGHTSHIFT_RUN="$run" lib ns_archive_dir "$w" "$(date +%Y-%m-%d)" "$id")"
   NIGHTSHIFT_RUN="$run" lib ns_ended_record "$ns" "$id" archive date "$plan" "${folder##*/}" claude
@@ -116,7 +123,6 @@ run_and_file() {
   filed="$(run_and_file "$b" "Export CSV" --settings bob)" || { echo "$filed"; return 1; }
   run_name="${filed% *}"
   folder="${filed#* }"
-  [ "$(NIGHTSHIFT_RUN="$run_name" lib ns_rules_get_in "$b/.nightshift/rules.json" shift hours)" = 3 ]
   save "$b" "file: export csv"
   # Alice reviews the outcome.
   pull "$a"

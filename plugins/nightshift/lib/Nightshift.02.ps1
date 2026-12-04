@@ -1409,11 +1409,17 @@ function Read-NSMigrationLines {
 function Get-NSMigrationArchiveName {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $name = ''
+    # The policy read copies rules into the run directory. That copy is not part of the plan, so a
+    # second migrate would change the tree. The value is the same either way.
+    $script:NSRulesNoCopy = $true
     try {
         $name = [string](Get-NSPolicyGroupSetting $Workspace 'archive.root')['value']
     }
     catch {
         $name = ''
+    }
+    finally {
+        $script:NSRulesNoCopy = $false
     }
     if ([string]::IsNullOrEmpty($name)) { $name = Get-NSMigrationCurrent 'archive' }
     return $name
