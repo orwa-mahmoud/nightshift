@@ -951,6 +951,18 @@ if [ "$RULES_RC" -eq 0 ] && ns_ask_owner_enabled "$WORKSPACE"; then
   OWNER_PING="$(ns_host_field "$HOST_NAME" OWNER_PING 2>/dev/null)" || OWNER_PING=""
   if [ -n "$OWNER_PING" ]; then
     ok "ask-owner on: wait $(ns_ask_owner_wait "$WORKSPACE") minutes for a reply; ping with $OWNER_PING"
+    # The host's phone settings, read where the host opened (its project settings), not the work target.
+    GAPS="$(ns_host_call "$HOST_NAME" host_owner_ping_gaps "$HOST_ROOT" 2>/dev/null)" || GAPS=""
+    if [ -n "$GAPS" ]; then
+      JOINED=""
+      while IFS= read -r GAP; do
+        [ -n "$GAP" ] || continue
+        JOINED="${JOINED:+$JOINED; }$GAP"
+      done <<EOF
+$GAPS
+EOF
+      warn "ask-owner-phone $JOINED - Customize offers the fix"
+    fi
   else
     warn "ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual"
   fi

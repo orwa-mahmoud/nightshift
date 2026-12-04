@@ -1196,6 +1196,7 @@ composed_policy() {
 
 @test "ask-owner: silent when off, names the ping tool on Claude Code, and warns where no reply can come back" {
   p="$(setup_site preflight-phone)"
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"; mkdir -p "$CLAUDE_CONFIG_DIR"
   run bash "$PREFLIGHT" --project "$p" --host claude
   if printf '%s\n' "$output" | grep -q 'ask-owner'; then printf '%s\n' "$output"; return 1; fi
   NIGHTSHIFT_ASK_OWNER=1 run bash "$PREFLIGHT" --project "$p" --host claude
@@ -1204,4 +1205,32 @@ composed_policy() {
   printf '%s\n' "$output" | grep -qxF 'warn ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual'
   NIGHTSHIFT_ASK_OWNER=1 NIGHTSHIFT_ASK_OWNER_WAIT=5 run bash "$PREFLIGHT" --project "$p" --host claude
   printf '%s\n' "$output" | grep -qxF 'ok ask-owner on: wait 5 minutes for a reply; ping with PushNotification'
+}
+
+@test "ask-owner-phone: one warn line names what is not in place, and nothing is said when all is set, off, or on another host" {
+  # The runtime names the project folder with symlinks resolved (macOS keeps temp under /var).
+  p="$(setup_site preflight-phone-setup)"; p="$(cd -P "$p" && pwd)"; c="$BATS_TEST_TMPDIR/cfg"; mkdir -p "$c" "$p/.claude"
+  u="$c/settings.json"
+  rc="Remote Control is not set to connect at startup in $u, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc"
+  push="agentPushNotifEnabled is not set in $p/.claude or $u, so pushes may be off"
+
+  CLAUDE_CONFIG_DIR="$c" NIGHTSHIFT_ASK_OWNER=1 run bash "$PREFLIGHT" --project "$p" --host claude
+  printf '%s\n' "$output" | grep -qxF "warn ask-owner-phone $rc; $push - Customize offers the fix"
+  printf '%s\n' "$output" | grep -qxF 'ok ask-owner on: wait 10 minutes for a reply; ping with PushNotification'
+  [ "$(printf '%s\n' "$output" | grep -c 'ask-owner-phone')" -eq 1 ]
+  if printf '%s\n' "$output" | grep -q '^refuse'; then printf '%s\n' "$output"; return 1; fi
+
+  printf '{"agentPushNotifEnabled": true}\n' >"$p/.claude/settings.local.json"
+  CLAUDE_CONFIG_DIR="$c" NIGHTSHIFT_ASK_OWNER=1 run bash "$PREFLIGHT" --project "$p" --host claude
+  printf '%s\n' "$output" | grep -qxF "warn ask-owner-phone $rc - Customize offers the fix"
+
+  printf '{"remoteControlAtStartup": true}\n' >"$u"
+  CLAUDE_CONFIG_DIR="$c" NIGHTSHIFT_ASK_OWNER=1 run bash "$PREFLIGHT" --project "$p" --host claude
+  if printf '%s\n' "$output" | grep -q 'ask-owner-phone'; then printf '%s\n' "$output"; return 1; fi
+
+  rm -f "$u" "$p/.claude/settings.local.json"
+  CLAUDE_CONFIG_DIR="$c" run bash "$PREFLIGHT" --project "$p" --host claude
+  if printf '%s\n' "$output" | grep -q 'ask-owner'; then printf '%s\n' "$output"; return 1; fi
+  CLAUDE_CONFIG_DIR="$c" NIGHTSHIFT_ASK_OWNER=1 run bash "$PREFLIGHT" --project "$p" --host cursor
+  if printf '%s\n' "$output" | grep -q 'ask-owner-phone'; then printf '%s\n' "$output"; return 1; fi
 }

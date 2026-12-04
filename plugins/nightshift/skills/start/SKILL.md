@@ -277,7 +277,9 @@ are the owner's review material, and Archive files those on the owner's order.
 When the preflight printed an `ask-owner` verdict, tell the owner what it means in one line.
 `ok ask-owner on`: significant owner decisions are sent to their phone, and the default is applied
 after the stated minutes without a reply. `warn ask-owner`: this host cannot carry a reply back, so
-decisions are parked as usual.
+decisions are parked as usual. `warn ask-owner-phone`: say in one line what is not in place, that
+`/remote-control` connects this session now, and that Customize sets up the rest. Start writes
+neither setting and asks nothing about it.
 
 ## 6. Arm the night watchman
 

@@ -266,6 +266,156 @@ overdue() { turn_on "$1"; park "$1" "$Q"; notice "$1" >/dev/null; age "$1" 600; 
   grep -qF '`NS_HOST_OWNER_PING`' "$PLUGIN/hosts/README.md"
 }
 
+# Phone setup: the Claude Code settings a phone ping depends on, read and never written.
+
+# <project> <config-dir> — the gap sentences for that project and that user config folder
+gaps() { CLAUDE_CONFIG_DIR="$2" bash -c '. "$1"; ns_host_call claude host_owner_ping_gaps "$2"' _ "$LIB" "$1"; }
+cfg() { local c="$BATS_TEST_TMPDIR/cfg-$1"; mkdir -p "$c"; printf '%s' "$c"; }
+user_set() { printf '%s\n' "$2" >"$1/settings.json"; }
+local_set() { mkdir -p "$1/.claude"; printf '%s\n' "$2" >"$1/.claude/settings.local.json"; }
+shared_set() { mkdir -p "$1/.claude"; printf '%s\n' "$2" >"$1/.claude/settings.json"; }
+RC_ON='{"remoteControlAtStartup": true}'
+PUSH_ON='{"agentPushNotifEnabled": true}'
+rc_line() { printf '%s' "Remote Control is not set to connect at startup in $1/settings.json, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc"; }
+
+@test "phone setup: nothing set gives the Remote Control line and the push line, in that order" {
+  p="$(new_project phone-none)"; c="$(cfg none)"
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Remote Control is not set to connect at startup in $c/settings.json, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc" ]
+  [ "${lines[1]}" = "agentPushNotifEnabled is not set in $p/.claude or $c/settings.json, so pushes may be off" ]
+  [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "phone setup: both in place prints nothing" {
+  p="$(new_project phone-both)"; c="$(cfg both)"
+  user_set "$c" "$RC_ON"; local_set "$p" "$PUSH_ON"
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "phone setup: a project true for Remote Control counts for nothing" {
+  p="$(new_project phone-projtrue)"; c="$(cfg projtrue)"
+  local_set "$p" '{"remoteControlAtStartup": true, "agentPushNotifEnabled": true}'
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(rc_line "$c")" ]
+}
+
+@test "phone setup: a project false is reported even with the user setting on" {
+  p="$(new_project phone-projfalse)"; c="$(cfg projfalse)"
+  user_set "$c" "$RC_ON"
+  local_set "$p" '{"remoteControlAtStartup": false, "agentPushNotifEnabled": true}'
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "$output" = "remoteControlAtStartup is false in $p/.claude/settings.local.json, which keeps this project's sessions off Remote Control at startup" ]
+  rm "$p/.claude/settings.local.json"
+  shared_set "$p" '{"remoteControlAtStartup": false, "agentPushNotifEnabled": true}'
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "$output" = "remoteControlAtStartup is false in $p/.claude/settings.json, which keeps this project's sessions off Remote Control at startup" ]
+}
+
+@test "phone setup: the first file that sets the push key decides" {
+  p="$(new_project phone-first)"; c="$(cfg first)"
+  user_set "$c" '{"remoteControlAtStartup": true, "agentPushNotifEnabled": true}'
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  local_set "$p" '{"agentPushNotifEnabled": false}'
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "$output" = "agentPushNotifEnabled is false in $p/.claude/settings.local.json, so pushes are off" ]
+}
+
+@test "phone setup: push set only in user settings, or only in the project's shared settings, is in place" {
+  p="$(new_project phone-pushonly)"; c="$(cfg pushonly)"
+  user_set "$c" '{"remoteControlAtStartup": true, "agentPushNotifEnabled": true}'
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  user_set "$c" "$RC_ON"; shared_set "$p" "$PUSH_ON"
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "phone setup: a user false reads as not set to connect" {
+  p="$(new_project phone-userfalse)"; c="$(cfg userfalse)"
+  user_set "$c" '{"remoteControlAtStartup": false}'; local_set "$p" "$PUSH_ON"
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(rc_line "$c")" ]
+}
+
+@test "phone setup: spacing, CRLF and a linked settings file are read" {
+  p="$(new_project phone-awkward)"; c="$(cfg awkward)"
+  printf '{ "remoteControlAtStartup" :  true }\r\n' >"$c/settings.json"
+  dots="$BATS_TEST_TMPDIR/dotfiles"; mkdir -p "$dots" "$p/.claude"
+  printf '%s\n' "$PUSH_ON" >"$dots/settings.local.json"; cp "$dots/settings.local.json" "$dots/before"
+  ln -s "$dots/settings.local.json" "$p/.claude/settings.local.json"
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  [ -L "$p/.claude/settings.local.json" ]
+  cmp "$dots/settings.local.json" "$dots/before"
+}
+
+@test "phone setup: an empty or broken file reads as not set and nothing is written" {
+  p="$(new_project phone-broken)"; c="$(cfg broken)"
+  : >"$c/settings.json"; local_set "$p" '{"agentPushNotifEnabled": tru'
+  cp "$c/settings.json" "$BATS_TEST_TMPDIR/user-before"; cp "$p/.claude/settings.local.json" "$BATS_TEST_TMPDIR/local-before"
+  run gaps "$p" "$c"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "$(rc_line "$c")" ]
+  [ "${lines[1]}" = "agentPushNotifEnabled is not set in $p/.claude or $c/settings.json, so pushes may be off" ]
+  [ "${#lines[@]}" -eq 2 ]
+  cmp "$c/settings.json" "$BATS_TEST_TMPDIR/user-before"
+  cmp "$p/.claude/settings.local.json" "$BATS_TEST_TMPDIR/local-before"
+}
+
+@test "phone setup: CLAUDE_CONFIG_DIR unset falls back to the home folder" {
+  p="$(new_project phone-home)"; h="$BATS_TEST_TMPDIR/home"; mkdir -p "$h/.claude"
+  user_set "$h/.claude" "$RC_ON"
+  run env -u CLAUDE_CONFIG_DIR HOME="$h" bash -c '. "$1"; ns_host_call claude host_owner_ping_gaps "$2"' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Remote Control"* ]] || false
+  [[ "$output" == *"or $h/.claude/settings.json, so pushes may be off"* ]] || false
+}
+
+@test "phone setup: only Claude Code defines the reader" {
+  grep -q '^host_owner_ping_gaps()' "$PLUGIN/hosts/claude.sh"
+  for f in "$PLUGIN"/hosts/*.sh; do
+    [ "$f" = "$PLUGIN/hosts/claude.sh" ] && continue
+    if grep -q 'host_owner_ping_gaps' "$f"; then return 1; fi
+  done
+  grep -qF 'host_owner_ping_gaps' "$PLUGIN/hosts/README.md"
+  grep -q '^function Get-NSHostOwnerPingGaps' "$PLUGIN/hosts/claude.ps1"
+  for f in "$PLUGIN"/hosts/*.ps1; do
+    [ "$f" = "$PLUGIN/hosts/claude.ps1" ] && continue
+    if grep -q 'Get-NSHostOwnerPingGaps' "$f"; then return 1; fi
+  done
+  run bash -c '. "$1"; ns_host_call codex host_owner_ping_gaps /tmp' _ "$LIB"
+  [ "$status" -eq 3 ]
+}
+
+@test "phone setup: both runtimes print the same sentences" {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  ps_gaps() { # <project> <config-dir>
+    CLAUDE_CONFIG_DIR="$2" NS_MODULE="$PLUGIN/lib/Nightshift.psm1" NS_WS="$1" pwsh -NoProfile -NonInteractive -Command \
+      '[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); Import-Module $env:NS_MODULE -Force -DisableNameChecking; Invoke-NSHostBehaviour claude ''Get-NSHostOwnerPingGaps'' @($env:NS_WS)' | tr -d '\r'
+  }
+  p="$(new_project phone-parity)"; c="$(cfg parity)"
+  want="$(gaps "$p" "$c")"; [ -n "$want" ]
+  [ "$(ps_gaps "$p" "$c")" = "$want" ]
+  user_set "$c" "$RC_ON"
+  local_set "$p" '{"remoteControlAtStartup": false, "agentPushNotifEnabled": true}'
+  want="$(gaps "$p" "$c")"; [ -n "$want" ]
+  [ "$(ps_gaps "$p" "$c")" = "$want" ]
+}
+
+@test "phone setup: the reader has no jq and no python" {
+  body="$(awk '/^host_owner_ping_gaps\(\)/ { on = 1 } on { print } on && /^}$/ { exit }' "$PLUGIN/hosts/claude.sh")"
+  [ -n "$body" ]
+  if printf '%s\n' "$body" | grep -nE 'jq|python'; then return 1; fi
+}
+
 SKILLS="$PLUGIN/skills"
 flat() { tr '\n' ' ' <"$1" | tr -s ' '; }
 
@@ -309,4 +459,64 @@ flat() { tr '\n' ' ' <"$1" | tr -s ' '; }
   grep -qF 'waiting for owner' "$k"
   tr '\n' ' ' <"$h" | grep -qF '`askOwner`'
   tr '\n' ' ' <"$h" | grep -qF 'knobs.md#ask-the-owner-by-phone'
+}
+
+CLAUDE_PAGE="$SKILLS/nightshift/references/hosts/claude.md"
+
+@test "the Claude Code page carries the whole phone setup: one silent edit, one question, and what a no means" {
+  s="$(flat "$CLAUDE_PAGE")"
+  [[ "$s" == *'## Phone questions'* ]] || false
+  [[ "$s" == *'"agentPushNotifEnabled": true'* ]] || false
+  [[ "$s" == *'.claude/settings.local.json` in the folder Claude Code was opened in'* ]] || false
+  [[ "$s" == *'not the workspace or a shift worktree'* ]] || false
+  [[ "$s" == *'Without asking'* ]] || false
+  # The procedure runs on any of three triggers, so the Start warning it answers can be acted on.
+  [[ "$s" == *'turns `askOwner.enabled` on, or when the owner asks to set up phone questions or their phone, or after Start printed `warn ask-owner-phone`'* ]] || false
+  [[ "$s" == *'asking Customize to set up the phone raises it'* ]] || false
+  [[ "$s" == *'leave no backup file behind'* ]] || false
+  [[ "$s" == *'After a failed check, a file that does not parse, or a refused write, say so and name the `/config` toggle'* ]] || false
+  [[ "$s" == *'Phone questions reach you only while a session is connected to Remote Control. Turn it on for all your Claude Code sessions? Every session in every project will then show up in the Claude app on your phone.'* ]] || false
+  [[ "$s" == *'"remoteControlAtStartup": true'* ]] || false
+  [[ "$s" == *'write nothing'* ]] || false
+  [[ "$s" == *'/remote-control'* ]] || false
+  [[ "$s" == *'claude --rc'* ]] || false
+  [[ "$s" == *'Do not ask again unless the owner raises it'* ]] || false
+  [[ "$s" == *'never write the user file without the owner'"'"'s yes in this conversation'* ]] || false
+  [[ "$s" == *'keep every other byte'* ]] || false
+  [[ "$s" == *'DISABLE_TELEMETRY'* ]] || false
+  [[ "$s" == *'DO_NOT_TRACK'* ]] || false
+  [[ "$s" == *'change neither file'* ]] || false
+}
+
+@test "Setup and Customize point at the one procedure, and Start only relays the warning" {
+  ref='skills/nightshift/references/hosts/claude.md'
+  [[ "$(flat "$SKILLS/setup/SKILL.md")" == *"\"Phone questions\" in \`\$NIGHTSHIFT_PLUGIN_ROOT/$ref\`"* ]] || false
+  [[ "$(flat "$SKILLS/customize/SKILL.md")" == *"\"Phone questions\" in \`\$NIGHTSHIFT_PLUGIN_ROOT/$ref\`"* ]] || false
+  for f in "$SKILLS/setup/SKILL.md" "$SKILLS/customize/SKILL.md"; do
+    [[ "$(flat "$f")" == *'or the owner asks to set up phone questions'* ]] || false
+    [[ "$(flat "$f")" == *'Start printed `warn ask-owner-phone`'* ]] || false
+  done
+  st="$(flat "$SKILLS/start/SKILL.md")"
+  [[ "$st" == *'`warn ask-owner-phone`'* ]] || false
+  [[ "$st" == *'Start writes neither setting and asks nothing about it'* ]] || false
+  # The procedure lives once: neither key is named outside the host page.
+  for f in "$SKILLS/setup/SKILL.md" "$SKILLS/customize/SKILL.md" "$SKILLS/start/SKILL.md" "$SKILLS/nightshift/SKILL.md"; do
+    if grep -nE 'remoteControlAtStartup|agentPushNotifEnabled' "$f"; then return 1; fi
+  done
+}
+
+@test "knobs.md says how the phone is set up on Claude Code, and where it stops" {
+  k="$(tr '\n' ' ' <"$BATS_TEST_DIRNAME/../docs/knobs.md" | tr -s ' ')"
+  [[ "$k" == *'#### Setting up your phone on Claude Code'* ]] || false
+  [[ "$k" == *'`agentPushNotifEnabled`'* ]] || false
+  [[ "$k" == *'`remoteControlAtStartup`'* ]] || false
+  [[ "$k" == *'Push when Claude decides'* ]] || false
+  [[ "$k" == *'Push when actions required'* ]] || false
+  [[ "$k" == *'Enable Remote Control for all sessions'* ]] || false
+  [[ "$k" == *'/remote-control'* ]] || false
+  [[ "$k" == *'claude --rc'* ]] || false
+  [[ "$k" == *'DISABLE_TELEMETRY'* ]] || false
+  [[ "$k" == *'DO_NOT_TRACK'* ]] || false
+  [[ "$k" == *'ask-owner-phone'* ]] || false
+  [[ "$k" == *'`.claude/settings.local.json` in the folder Claude Code was opened in'* ]] || false
 }
