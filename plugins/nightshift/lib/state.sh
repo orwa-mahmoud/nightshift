@@ -1169,7 +1169,8 @@ ns_usage_scale() {
 }
 
 # ns_receipts_shift_date <project-dir> — Date: on the punch list, else the policy's createdAt
-# in this machine's zone, else the local day the shift armed, else today.
+# in the local time zone of the host that runs the shift, else the local day the shift armed,
+# else today.
 ns_receipts_shift_date() {
   local punch policy day stamp epoch
   ns_layout_set punch "$1/.nightshift" punch-list
