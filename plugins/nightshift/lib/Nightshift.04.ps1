@@ -2282,7 +2282,7 @@ function Set-NSReceiptTurns {
         [AllowEmptyString()][string]$Model = ''
     )
     if (-not (Test-Path -LiteralPath $Receipt -PathType Leaf) -or (Test-NSReparsePoint $Receipt)) { return }
-    $data = @(Get-NSReceiptSessionData $Receipt)
+    $data = Get-NSReceiptSessionData $Receipt
     if ($data.Count -eq 0) { return }
     $changed = $false
     $new = New-Object Collections.Generic.List[string]
@@ -2394,6 +2394,8 @@ function Update-NSReceiptSessionView {
     finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
+# Date: on the punch list, else the policy's createdAt in the local time zone of the host that
+# runs the shift, else the local day the shift armed, else today. Mirrors ns_receipts_shift_date.
 function Get-NSReceiptsShiftDate {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $punch = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'punch-list'
@@ -2794,7 +2796,7 @@ function Add-NSIndexSessionNotes {
         [AllowEmptyString()][string]$Receipt
     )
     if ([string]::IsNullOrEmpty($Receipt)) { return }
-    foreach ($line in @(Get-NSReceiptSessionData $Receipt)) {
+    foreach ($line in (Get-NSReceiptSessionData $Receipt)) {
         if ([string]::IsNullOrEmpty($line)) { continue }
         $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
         if ($f.Count -lt 4) { continue }
@@ -2817,7 +2819,8 @@ function Add-NSIndexSessionNotes {
 function Get-NSIndexCoordinatedRows {
     param($Metas, $Sessions)
     $dash = [string][char]0x2014
-    $list = @($Sessions)
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($s in $Sessions) { if ($null -ne $s) { $list.Add($s) } }
     $coord = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([StringComparer]::Ordinal)
     for ($i = 0; $i -lt $list.Count; $i++) {
         $s = $list[$i]
@@ -2856,7 +2859,7 @@ function Get-NSIndexCoordinatedRows {
     }
     $rows = New-Object Collections.Generic.List[string]
     $applied = [long]0
-    foreach ($meta in @($Metas)) {
+    foreach ($meta in $Metas) {
         if ($null -eq $meta) { continue }
         $time = [string]$meta.Time
         if ($time -cne 'off') {
@@ -2905,7 +2908,7 @@ function Get-NSReceiptsIndexPage {
     }
     # The chart, then the table, then the one summary line. The blank line after the chart stays
     # with the chart; everything after it is the summary.
-    $timeline = @(Get-NSReceiptsTimeline $Spans)
+    $timeline = Get-NSReceiptsTimeline $Spans
     $chart = New-Object Collections.Generic.List[string]
     $summary = New-Object Collections.Generic.List[string]
     $fences = 0
@@ -2915,7 +2918,8 @@ function Get-NSReceiptsIndexPage {
         if ($summarising) { $summary.Add($line); continue }
         $chart.Add($line)
         if ($closed) { $summarising = $true; continue }
-        if ($line -ceq '```') {
+        # The opening fence is ```mermaid and the closing fence is ```. Both count.
+        if ($line.StartsWith('```')) {
             $fences++
             if ($fences -ge 2) { $closed = $true }
         }
