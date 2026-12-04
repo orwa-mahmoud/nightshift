@@ -132,6 +132,166 @@ plans_dir() { printf '%s/.nightshift/staging/plans' "$1"; }
   [ "$bash_list" = "$ps_list" ]
 }
 
+# paused_list <project> <run> — a version-3 run whose punch list has a contract, gates, one ticked
+# item, one stopped item and one open item. The run is not armed. Echoes nothing.
+paused_list() {
+  local p="$1" r="$2"
+  rm -f "$p/.nightshift/.shift-armed"
+  printf '3\n' >"$p/.nightshift/state-version"
+  mkdir -p "$p/.nightshift/runs/$r/run"
+  cat >"$p/.nightshift/runs/$r/punch-list.md" <<'EOF'
+# Punch List - Retry the export
+
+## Contract
+
+Work on the branch shift/retry.
+
+## Gates
+
+- `make test`
+
+## Items
+
+- [x] **1. Done.**
+  - Verify: shipped
+
+- [-] **2. Stopped.**
+  - Stopped: hard budget
+
+- [ ] **3. Still open.**
+  - Verify: the flag writes the plan
+  - Commit: `feat: x`
+
+## Notes
+
+Leave this.
+EOF
+}
+
+@test "a paused run's open items become a plan with its contract and gates" {
+  p="$(new_project plan-from-run)"
+  paused_list "$p" retry
+  list="$p/.nightshift/runs/retry/punch-list.md"
+  before="$(cksum <"$list")"
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry
+  [ "$status" -eq 0 ]
+  [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
+  [ "$(cksum <"$list")" = "$before" ]
+  f="$(plans_dir "$p")/retry-the-export.md"
+  cat >"$p/expected.md" <<'EOF'
+# Punch List - Retry the export
+
+## Contract
+
+Work on the branch shift/retry.
+
+## Gates
+
+- `make test`
+
+## Items
+
+- [ ] **3. Still open.**
+  - Verify: the flag writes the plan
+  - Commit: `feat: x`
+
+## Notes
+
+Leave this.
+EOF
+  diff -u "$p/expected.md" "$f"
+  # A second call keeps the plan, so a later yes does not rewrite it.
+  printf 'changed\n' >>"$f"
+  kept="$(cksum <"$f")"
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry
+  [ "$status" -eq 0 ]
+  [ "$output" = 'kept .nightshift/staging/plans/retry-the-export.md' ]
+  [ "$(cksum <"$f")" = "$kept" ]
+  [ "$(cksum <"$list")" = "$before" ]
+}
+
+@test "an armed run is refused and nothing is written" {
+  p="$(new_project plan-from-armed)"
+  paused_list "$p" retry
+  list="$p/.nightshift/runs/retry/punch-list.md"
+  before="$(cksum <"$list")"
+  : >"$p/.nightshift/runs/retry/run/.shift-armed"
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'retry is armed'* ]] || false
+  [ ! -e "$(plans_dir "$p")" ]
+  [ "$(cksum <"$list")" = "$before" ]
+  # Ended, the same marker is not a running shift: the plan is written.
+  printf 'shiftId=abc\n' >"$p/.nightshift/runs/retry/run/.ended"
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry
+  [ "$status" -eq 0 ]
+  [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
+  ! grep -q '^- \[[xX-]\]' "$(plans_dir "$p")/retry-the-export.md" || false
+}
+
+@test "a missing run, a layout without runs, and both flags are refused" {
+  p="$(new_project plan-from-missing)"
+  paused_list "$p" retry
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run missing
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'no run named missing'* ]] || false
+  [ ! -e "$(plans_dir "$p")" ]
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --name "Retry the export" --from-run retry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'pass --name or --from-run, not both'* ]] || false
+  q="$(site plan-from-flat)"
+  run bash "$RUNTIME/plan-new.sh" --project "$q" --from-run retry
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'keeps named runs'* ]] || false
+  [ ! -e "$(plans_dir "$q")" ]
+}
+
+@test "a helper run is not staged from its parent's punch list" {
+  p="$(new_project plan-from-helper)"
+  paused_list "$p" retry
+  mkdir -p "$p/.nightshift/runs/retry-helper-q3re/run"
+  printf 'parent=retry\nitem=q3re\n' >"$p/.nightshift/runs/retry-helper-q3re/run/helper"
+  run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry-helper-q3re
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'has no punch list'* ]] || false
+  [ ! -e "$(plans_dir "$p")" ]
+  ! grep -q 'Still open' "$p/.nightshift/staging/plans/"*.md 2>/dev/null || false
+}
+
+@test "native Windows stages the same open items from a paused run" {
+  command -v pwsh >/dev/null || skip 'pwsh is not installed'
+  p="$(new_project plan-from-parity)"
+  paused_list "$p" retry
+  bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry >/dev/null
+  cp "$(plans_dir "$p")/retry-the-export.md" "$p/bash-plan.md"
+  rm "$(plans_dir "$p")/retry-the-export.md"
+  run pwsh -NoProfile -File "$RUNTIME/windows/plan-new.ps1" -Project "$p" -FromRun retry
+  [ "$status" -eq 0 ]
+  [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
+  diff -u "$p/bash-plan.md" "$(plans_dir "$p")/retry-the-export.md"
+  : >"$p/.nightshift/runs/other/run/.shift-armed" 2>/dev/null || mkdir -p "$p/.nightshift/runs/other/run"
+  cp "$p/.nightshift/runs/retry/punch-list.md" "$p/.nightshift/runs/other/punch-list.md"
+  : >"$p/.nightshift/runs/other/run/.shift-armed"
+  run pwsh -NoProfile -File "$RUNTIME/windows/plan-new.ps1" -Project "$p" -FromRun other
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'other is armed'* ]] || false
+  [ ! -e "$(plans_dir "$p")/other.md" ]
+}
+
+@test "Archive and the plan room offer a paused run's open items once" {
+  archive="$PLUGIN/skills/archive/SKILL.md"
+  plan="$PLUGIN/skills/plan/SKILL.md"
+  flat() { tr '\n' ' ' <"$1" | tr -s ' '; }
+  for f in "$archive" "$plan"; do
+    flat "$f" | grep -qF 'offer this once'
+    flat "$f" | grep -qF 'An armed run is never offered'
+    flat "$f" | grep -qF 'plan-new --from-run'
+    flat "$f" | grep -qF 'file the rest as usual'
+    flat "$f" | grep -qF 'On a no, change nothing'
+  done
+  flat "$archive" | grep -qF 'does not offer and files as usual'
+}
+
 @test "the plan room opens on a site that keeps runs with no run chosen, on both runtimes" {
   w="$(runs_site plans-runs)"
   run env -u NIGHTSHIFT_RUN bash "$RUNTIME/plan-enter.sh" --project "$w"

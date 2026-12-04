@@ -104,6 +104,26 @@ Links between those records keep working as written. A link to a record that sta
 drafting table, a receipt of an open item still being worked — is repointed back to it in the filed
 page, which is the only copy. Do not hand-edit it.
 
+## Open items back to a plan
+
+When the owner is present, the run being filed is not armed, and its punch list still has open
+items, offer this once before anything is filed: send those open items back to staging as a plan,
+keeping their contract and gates. An armed run is never offered — the armed marker is present and
+the shift has not ended. Unattended filing, a `.pending-filing` from clock-out, does not offer and
+files as usual. Ask once in this sitting; do not ask a second time.
+
+On a yes, run:
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-run <run>
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" plan-new --from-run <run>`.
+
+The plan is named from the punch list's title and holds that run's contract, gates and open items.
+`plan-new` refuses an armed run and writes nothing. A plan that already has the key is kept. Then
+file the rest as usual. On a no, change nothing: do not run `plan-new` and do not file.
+
 ## What moves, what stays
 
 - **Punch list → filed by the runtime.** Once the shift has ended, `archive-receipts` files the
