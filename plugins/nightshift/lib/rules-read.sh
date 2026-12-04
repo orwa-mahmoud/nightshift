@@ -306,8 +306,12 @@ _ns_rules_keep_or_fail() {
 ns_rules_load() {
   local f stamp runf="" memf="" shared pattern_err="" live_rows
   # A Windows path has backslashes and no slash, so the folder taken from it
-  # would be the file itself. ns_msys_path is the form Git Bash opens.
-  f="$(ns_msys_path "$1")"
+  # would be the file itself. ns_msys_path is the form Git Bash opens, and it
+  # runs only for a path that contains a backslash.
+  case "$1" in
+    *\\*) f="$(ns_msys_path "$1")" ;;
+    *) f="$1" ;;
+  esac
   NS_RULES_ERR=""
   if [ "${NS_RULES_STRICT:-}" != 1 ] && [ "${NS_RULES_HELD-}" = "$f|${NIGHTSHIFT_RUN-}" ] &&
     [ "$NS_RULES_FILE" = "$f" ] && [ -n "$NS_RULES_ROWS" ]; then
