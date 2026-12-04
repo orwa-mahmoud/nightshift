@@ -1313,21 +1313,171 @@ ns_codex_turn_error_at() {
     grep -oE '"completed_at":[0-9]+' | cut -d: -f2
 }
 
+# _ns_int <value> <min> <max> — that integer, or status 1 when it is not one in range.
+_ns_int() {
+  local n
+  case "$1" in
+    [0-9] | [0-9][0-9] | [0-9][0-9][0-9] | [0-9][0-9][0-9][0-9]) ;;
+    *) return 1 ;;
+  esac
+  n=$((10#$1))
+  [ "$n" -ge "$2" ] && [ "$n" -le "$3" ] || return 1
+  printf '%s' "$n"
+}
+
+# _ns_codex_month_number <name> — 1–12 for an English month, or status 1.
+_ns_codex_month_number() {
+  case "$1" in
+    jan | january) printf 1 ;;
+    feb | february) printf 2 ;;
+    mar | march) printf 3 ;;
+    apr | april) printf 4 ;;
+    may) printf 5 ;;
+    jun | june) printf 6 ;;
+    jul | july) printf 7 ;;
+    aug | august) printf 8 ;;
+    sep | september) printf 9 ;;
+    oct | october) printf 10 ;;
+    nov | november) printf 11 ;;
+    dec | december) printf 12 ;;
+    *) return 1 ;;
+  esac
+}
+
+# _ns_codex_clock_hour <1-12> <am|pm> — the hour on a 24-hour clock, or status 1.
+_ns_codex_clock_hour() {
+  local h
+  h="$(_ns_int "$1" 1 12)" || return 1
+  case "$2" in
+    am) [ "$h" -eq 12 ] && h=0 ;;
+    pm) [ "$h" -eq 12 ] || h=$((h + 12)) ;;
+    *) return 1 ;;
+  esac
+  printf '%s' "$h"
+}
+
+# _ns_codex_local_epoch <year> <month> <day> <hour> <minute> — that local minute as an
+# epoch. Status 1 when it is not a real minute, so a date date(1) would roll over is
+# refused. The first date spelling is BSD, the second GNU.
+_ns_codex_local_epoch() {
+  local year month day hour minute stamp epoch back
+  year="$(_ns_int "$1" 1970 9999)" || return 1
+  month="$(_ns_int "$2" 1 12)" || return 1
+  day="$(_ns_int "$3" 1 31)" || return 1
+  hour="$(_ns_int "$4" 0 23)" || return 1
+  minute="$(_ns_int "$5" 0 59)" || return 1
+  stamp="$(printf '%04d-%02d-%02d %02d:%02d:00' "$year" "$month" "$day" "$hour" "$minute")"
+  epoch="$(LC_ALL=C date -j -f '%Y-%m-%d %H:%M:%S' "$stamp" +%s 2>/dev/null \
+    || LC_ALL=C date -d "$stamp" +%s 2>/dev/null)" || return 1
+  case "$epoch" in '' | *[!0-9]*) return 1 ;; esac
+  back="$(LC_ALL=C date -r "$epoch" '+%Y-%m-%d %H:%M:%S' 2>/dev/null \
+    || LC_ALL=C date -d "@$epoch" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" || return 1
+  [ "$back" = "$stamp" ] || return 1
+  printf '%s' "$epoch"
+}
+
+# _ns_codex_next_date <YYYY-MM-DD> — the next calendar day, so the clock survives a
+# daylight-saving change. BSD date, then GNU date.
+_ns_codex_next_date() {
+  local next
+  case "$1" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) return 1 ;;
+  esac
+  next="$(LC_ALL=C date -j -v+1d -f '%Y-%m-%d' "$1" '+%Y-%m-%d' 2>/dev/null \
+    || LC_ALL=C date -d "$1 + 1 day" '+%Y-%m-%d' 2>/dev/null)" || return 1
+  case "$next" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) printf '%s' "$next" ;;
+    *) return 1 ;;
+  esac
+}
+
+# ns_codex_limit_message_reset <message> <failed-epoch> — the reset Codex names only in
+# the error text. "try again at 3:43 PM" is the next such local minute after the failure.
+# "try again at Dec 4th, 2026 3:43 PM" is that moment. Prints the epoch, or nothing when
+# the text names neither. Mirrors Get-NSCodexLimitMessageReset.
+ns_codex_limit_message_reset() {
+  local text="$1" failed="${2:-}" lower parsed
+  local kind='' f2='' f3='' f4='' f5='' f6='' f7=''
+  local hour24 minute month_n ymd rest epoch next
+  local IFS=' '
+  lower="$(printf '%s' "$text" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  parsed="$(printf '%s\n' "$lower" | awk '
+    {
+      if (match($0, /try again at [a-z]+ [0-9]{1,2}(st|nd|rd|th), [0-9]{4} [0-9]{1,2}:[0-9]{2} [ap]m/)) {
+        s = substr($0, RSTART, RLENGTH)
+        split(s, a, /[ ,]+/)
+        sub(/(st|nd|rd|th)$/, "", a[5])
+        split(a[7], hm, ":")
+        printf "dated %s %s %s %s %s %s\n", a[4], a[5], a[6], hm[1], hm[2], a[8]
+        exit
+      }
+      if (match($0, /try again at [0-9]{1,2}:[0-9]{2} [ap]m/)) {
+        s = substr($0, RSTART, RLENGTH)
+        split(s, a, /[ :]+/)
+        printf "clock %s %s %s\n", a[4], a[5], a[6]
+        exit
+      }
+    }
+  ')"
+  [ -n "$parsed" ] || return 0
+  read -r kind f2 f3 f4 f5 f6 f7 <<<"$parsed" || return 0
+  case "$kind" in
+    dated)
+      hour24="$(_ns_codex_clock_hour "$f5" "$f7")" || return 0
+      minute="$(_ns_int "$f6" 0 59)" || return 0
+      month_n="$(_ns_codex_month_number "$f2")" || return 0
+      epoch="$(_ns_codex_local_epoch "$f4" "$month_n" "$f3" "$hour24" "$minute")" || return 0
+      printf '%s' "$epoch"
+      ;;
+    clock)
+      hour24="$(_ns_codex_clock_hour "$f2" "$f4")" || return 0
+      minute="$(_ns_int "$f3" 0 59)" || return 0
+      case "$failed" in '' | *[!0-9]*) return 0 ;; esac
+      ymd="$(LC_ALL=C date -r "$failed" '+%Y-%m-%d' 2>/dev/null \
+        || LC_ALL=C date -d "@$failed" '+%Y-%m-%d' 2>/dev/null)" || return 0
+      case "$ymd" in
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+        *) return 0 ;;
+      esac
+      rest="${ymd#*-}"
+      epoch="$(_ns_codex_local_epoch "${ymd%%-*}" "${rest%%-*}" "${rest#*-}" "$hour24" "$minute")" || return 0
+      if [ "$epoch" -le "$failed" ]; then
+        next="$(_ns_codex_next_date "$ymd")" || return 0
+        rest="${next#*-}"
+        epoch="$(_ns_codex_local_epoch "${next%%-*}" "${rest%%-*}" "${rest#*-}" "$hour24" "$minute")" || return 0
+      fi
+      [ "$epoch" -gt "$failed" ] || return 0
+      printf '%s' "$epoch"
+      ;;
+  esac
+}
+
 # ns_codex_limit_reset <rollout> — when the last failed turn's usage limit clears, or nothing
-# when its reset is unknown. Mirrors Get-NSCodexLimitReset.
+# when its reset is unknown. A resets_at on the error or an exhausted window wins; otherwise
+# a "try again at …" in the error message is read. Mirrors Get-NSCodexLimitReset.
 ns_codex_limit_reset() {
-  local rollout="$1" bin
+  local rollout="$1" bin raw failed
   [ -n "$rollout" ] && [ -f "$rollout" ] && [ ! -L "$rollout" ] || return 0
   bin="$(ns_rules_awk_bin)" || return 0
-  tail -c 1048576 "$rollout" 2>/dev/null |
+  raw="$(tail -c 1048576 "$rollout" 2>/dev/null |
     LC_ALL=C "$bin" -v mode=recordfields \
       -v records='"type"[[:space:]]*:[[:space:]]*"(task_started|task_complete|token_count)"' \
       -v key="type payload.type payload.turn_id payload.completed_at \
 payload.error.codex_error_info payload.error.resets_at payload.rate_limits.limit_id \
 payload.rate_limits.primary.used_percent payload.rate_limits.primary.resets_at \
-payload.rate_limits.secondary.used_percent payload.rate_limits.secondary.resets_at" \
+payload.rate_limits.secondary.used_percent payload.rate_limits.secondary.resets_at \
+payload.error.message" \
       -f "$_NS_RULES_AWK_FILE" |
-    LC_ALL=C "$bin" -F '\t' -f "${_NS_RULES_AWK_FILE%/*}/codex-limit.awk"
+    LC_ALL=C "$bin" -F '\t' -f "${_NS_RULES_AWK_FILE%/*}/codex-limit.awk")" || raw=""
+  case "$raw" in
+    '' | *[!0-9]*)
+      [ -n "$raw" ] || return 0
+      failed="$(ns_codex_turn_error_at "$rollout")"
+      ns_codex_limit_message_reset "$raw" "$failed"
+      ;;
+    *) printf '%s' "$raw" ;;
+  esac
 }
 
 # Cursor CLI worker — the resumable id in ~/.cursor/chats. The origin IDE conversation
