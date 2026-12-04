@@ -74,14 +74,15 @@ _ns_rules_ingest() {
 # shared rules file of a workspace that keeps runs, and the run this caller works on has one.
 # Empty otherwise.
 _ns_rules_run_file() {
-  local ns="${1%/*}" run f
+  local ns="${1%/*}" run f dir
   [ "$ns" != "$1" ] || return 0
   case "$ns" in */.nightshift) ;; *) return 0 ;; esac
   ns_layout_per_run "$ns" punch-list 2>/dev/null || return 0
   ns_layout_run_set run "$ns" || return 0
   ns_layout_rel_at f "$NS_LAYOUT_VERSION" rules || return 0
   [ "$1" = "$ns/$f" ] || return 0
-  f="$ns/runs/$run/$f"
+  dir="$(ns_layout_run_dir "$ns" "$run")" || return 0
+  f="$ns/$dir/$f"
   if [ -f "$f" ] && [ ! -L "$f" ]; then printf '%s' "$f"; fi
 }
 

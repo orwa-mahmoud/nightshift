@@ -743,7 +743,7 @@ NS_HH_CONTROL_KEYS='stop armed ended session worker work-target work-mode shift-
 # lookup instead of a fresh resolution of every run's paths.
 _NS_HH_CTRL_LOADED=''
 ns_hardhat_control_table_load() {
-  local run key path canon rel
+  local run key path canon rel dir
   [ -z "$_NS_HH_CTRL_LOADED" ] || return 0
   _NS_HH_CTRL_FILES="$NS_HARDHAT_NL"
   _NS_HH_CTRL_PREFIX="$NS_HARDHAT_NL"
@@ -765,8 +765,9 @@ ns_hardhat_control_table_load() {
       fi
     done
     if [ -n "$run" ]; then
-      ns_hardhat_canon_set canon "$NS/runs/$run" && _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
-      ns_hardhat_canon_set canon "$NS/runs/$run/run" && _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
+      dir="$(ns_layout_run_dir "$NS" "$run")" || dir="runs/$run"
+      ns_hardhat_canon_set canon "$NS/$dir" && _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
+      ns_hardhat_canon_set canon "$NS/$dir/run" && _NS_HH_CTRL_DIRS="$_NS_HH_CTRL_DIRS$canon$NS_HARDHAT_NL"
     fi
   done <<RUNS
 $(ns_hardhat_control_runs)

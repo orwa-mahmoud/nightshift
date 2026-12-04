@@ -157,7 +157,9 @@ $staged = (Test-Path -LiteralPath $planFile -PathType Leaf) -and -not (Test-NSRe
 $sharedReceipts = Test-NSSiteShares $workspace 'receipts'
 $run = ''
 foreach ($candidate in (Get-NSLayoutRuns $ns)) {
-    $list = [IO.Path]::Combine($ns, 'runs', $candidate, 'punch-list.md')
+    $candidateRel = Get-NSLayoutRunDir $ns $candidate
+    if ($candidateRel.Length -eq 0) { continue }
+    $list = Join-NSPath $ns (($candidateRel + '/punch-list.md').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not [IO.File]::Exists($list) -or (Test-NSReparsePoint $list)) { continue }
     if ($sharedReceipts -and -not (Test-NSRunIsLocal $ns $candidate)) { continue }
     if ((Get-NSReceiptSlug (Get-NSShiftName $list)) -ceq $key) { $run = $candidate; break }
@@ -258,8 +260,10 @@ else {
     try {
         # A run the team shares names its paths from the workspace root, so its punch list reads the
         # same in every clone and carries no runner's own folders into Git.
-        $text = $(if ($sharedReceipts) { Get-NSOwnerTemplateText -Source $planSource -Workspace '.' -RunDir ('./.nightshift/runs/' + $run) -Relative }
-            else { Get-NSOwnerTemplateText -Source $planSource -Workspace $workspace -RunDir ([IO.Path]::Combine($ns, 'runs', $run)) })
+        $runRel = Get-NSLayoutRunDir $ns $run
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $text = $(if ($sharedReceipts) { Get-NSOwnerTemplateText -Source $planSource -Workspace '.' -RunDir ('./.nightshift/' + $runRel) -Relative }
+            else { Get-NSOwnerTemplateText -Source $planSource -Workspace $workspace -RunDir (Join-NSPath $ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) })
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $punch) -Force
         [IO.File]::WriteAllText($tmp, $text, $utf8)
         Move-Item -LiteralPath $tmp -Destination $punch -Force
@@ -277,7 +281,9 @@ catch { Stop-Refused ('scaffold ' + $_.Exception.Message) 'check that .nightshif
 # Runs share the owner's checkout only through git: each one that writes code works in a worktree of
 # its own. The run's own rules file says so, where the owner can read and change it.
 if ((Get-NSWorkMode $workspace) -ne 'artifact') {
-    $runRules = [IO.Path]::Combine($ns, 'runs', $run, (Get-NSLayoutRelativePathAt (Get-NSLayoutVersion $ns) 'rules'))
+    $rulesRel = Get-NSLayoutRunDir $ns $run
+    if ($rulesRel.Length -eq 0) { $rulesRel = 'runs/' + $run }
+    $runRules = Join-NSPath (Join-NSPath $ns ($rulesRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) (Get-NSLayoutRelativePathAt (Get-NSLayoutVersion $ns) 'rules')
     if (-not (Test-Path -LiteralPath $runRules)) {
         try { [IO.File]::WriteAllText($runRules, "{`n  `"shift`": {`n    `"isolation`": `"worktree`"`n  }`n}`n", $utf8) }
         catch { Stop-Refused "rules could not write $runRules" 'check that .nightshift/ is writable, then run this again' }

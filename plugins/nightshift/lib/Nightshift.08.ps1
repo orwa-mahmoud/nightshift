@@ -781,8 +781,12 @@ function Get-NSHelperStatus {
             if ((Test-Path -LiteralPath $output -PathType Leaf) -and (Get-Item -LiteralPath $output).Length -gt 0) {
                 $state += ', log ' + (Get-NSLayoutName $NightshiftDir 'worker-output')
             }
-            $open = @(Get-NSItemRows (Get-NSLayoutPath $NightshiftDir 'punch-list') 'open' | Where-Object { $_.Id -ceq $item })
-            if ($item.Length -gt 0 -and $open.Count -gt 0) { $state += ', item still open' }
+            # Piping the row list throws under strict mode when no item is open.
+            $stillOpen = $false
+            foreach ($row in (Get-NSItemRows (Get-NSLayoutPath $NightshiftDir 'punch-list') 'open')) {
+                if ($row.Id -ceq $item) { $stillOpen = $true }
+            }
+            if ($item.Length -gt 0 -and $stillOpen) { $state += ', item still open' }
         }
         $branch = Get-NSShiftWorktreeField (Split-Path -Parent $NightshiftDir) 'branch'
     }

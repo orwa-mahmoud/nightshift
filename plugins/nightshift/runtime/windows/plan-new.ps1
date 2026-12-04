@@ -80,7 +80,9 @@ if ($fromRunSet) {
         [Console]::Error.WriteLine('plan-new: ' + $env:NIGHTSHIFT_RUN + ' has no punch list')
         exit 2
     }
-    $listRel = 'runs/' + $env:NIGHTSHIFT_RUN + '/' + $pattern.Substring(7)
+    $runRel = Get-NSLayoutRunDir $ns $env:NIGHTSHIFT_RUN
+    if ($runRel.Length -eq 0) { $runRel = 'runs/' + $env:NIGHTSHIFT_RUN }
+    $listRel = $runRel + '/' + $pattern.Substring(7)
     $list = Join-NSPath $ns ($listRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
     $text = ''
     if (-not (Test-NSReparsePoint $list) -and (Test-Path -LiteralPath $list -PathType Leaf)) {

@@ -1835,3 +1835,81 @@ two_finished_runs() {
     [ ! -e "$arc/runs/held" ]
   done
 }
+
+# A helper folder left beside its shift is moved inside that shift before the shift is filed, so
+# the archive holds one folder. A helper already inside the shift stays put, and another shift's
+# helper is left alone. Status, stop and receipts already find either place.
+@test "filing a shift moves a helper folder from beside it into the shift, on both hosts" {
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-helpers-$shell")"
+    n="$p/.nightshift"
+    mkdir -p "$n/runs/a-helper-ab12/run" "$n/runs/a/helpers/review-cd34/run" "$n/runs/b-helper-zz99/run" "$n/runs/a/receipts"
+    printf 'parent=a\nitem=ab12\n' >"$n/runs/a-helper-ab12/run/helper"
+    printf 'legacy helper log\n' >"$n/runs/a-helper-ab12/run/worker-output.log"
+    printf 'parent=a\nitem=cd34\nrole=review\n' >"$n/runs/a/helpers/review-cd34/run/helper"
+    printf 'nested reviewer log\n' >"$n/runs/a/helpers/review-cd34/run/worker-output.log"
+    printf 'parent=b\nitem=zz99\n' >"$n/runs/b-helper-zz99/run/helper"
+    printf 'other shift\n' >"$n/runs/b-helper-zz99/run/worker-output.log"
+    if [ "$shell" = posix ]; then
+      run bash -c '
+        . "$1"
+        ns="$2"
+        legacy="$(NIGHTSHIFT_RUN=a-helper-ab12 ns_layout_path "$ns" worker-output)"
+        nested="$(NIGHTSHIFT_RUN=a-review-cd34 ns_layout_path "$ns" worker-output)"
+        receipts="$(NIGHTSHIFT_RUN=a-review-cd34 ns_layout_path "$ns" receipts)"
+        [ "$legacy" = "$ns/runs/a-helper-ab12/run/worker-output.log" ]
+        [ "$nested" = "$ns/runs/a/helpers/review-cd34/run/worker-output.log" ]
+        [ "$receipts" = "$ns/runs/a/receipts" ]
+        ns_helper_stop "$ns" a-review-cd34 "test over" >/dev/null
+        [ -f "$ns/runs/a/helpers/review-cd34/STOP" ]
+      ' _ "$LIB" "$n"
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/status.sh" --project "$p" --run a
+      [ "$status" -eq 0 ]
+      printf '%s\n' "$output" | grep -qF 'a-helper-ab12' || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-review-cd34' || { printf '%s\n' "$output"; return 1; }
+      printf '# Punch List — a\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' >"$n/runs/a/punch-list.md"
+      rm -f "$n/runs/a/run/.shift-armed"
+      : >"$n/runs/a/run/.ended"
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run a
+    else
+      run env NS_MODULE="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1" NS_NS="$n" \
+        pwsh -NoProfile -NonInteractive -Command '
+        Import-Module $env:NS_MODULE -Force -DisableNameChecking
+        $ns = $env:NS_NS
+        $env:NIGHTSHIFT_RUN = "a-helper-ab12"
+        $legacy = Get-NSLayoutRelativePath $ns "worker-output"
+        $env:NIGHTSHIFT_RUN = "a-review-cd34"
+        $nested = Get-NSLayoutRelativePath $ns "worker-output"
+        $receipts = Get-NSLayoutRelativePath $ns "receipts"
+        if ($legacy -cne "runs/a-helper-ab12/run/worker-output.log") { throw "legacy path $legacy" }
+        if ($nested -cne "runs/a/helpers/review-cd34/run/worker-output.log") { throw "nested path $nested" }
+        if ($receipts -cne "runs/a/receipts") { throw "receipts path $receipts" }
+        $null = Stop-NSHelper $ns "a-review-cd34" "test over"
+        if (-not (Test-Path -LiteralPath (Join-Path $ns "runs/a/helpers/review-cd34/STOP"))) { throw "stop missed the nested helper" }
+      '
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/status.ps1" -Project "$p" -Run a
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-helper-ab12' || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-review-cd34' || { printf '%s\n' "$output"; return 1; }
+      printf '# Punch List — a\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' >"$n/runs/a/punch-list.md"
+      rm -f "$n/runs/a/run/.shift-armed"
+      : >"$n/runs/a/run/.ended"
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/status.ps1" -Project "$p" -Run a
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-helper-ab12' || { printf '%s\n' "$output"; return 1; }
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run a
+    fi
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    [ ! -e "$n/runs/a" ]
+    [ ! -e "$n/runs/a-helper-ab12" ]
+    [ -f "$n/archive/2026-11-27/runs/a/helpers/helper-ab12/run/worker-output.log" ]
+    grep -qF 'legacy helper log' "$n/archive/2026-11-27/runs/a/helpers/helper-ab12/run/worker-output.log"
+    [ -f "$n/archive/2026-11-27/runs/a/helpers/review-cd34/run/worker-output.log" ]
+    grep -qF 'nested reviewer log' "$n/archive/2026-11-27/runs/a/helpers/review-cd34/run/worker-output.log"
+    [ -f "$n/runs/b-helper-zz99/run/worker-output.log" ]
+    grep -qF 'other shift' "$n/runs/b-helper-zz99/run/worker-output.log"
+  done
+}

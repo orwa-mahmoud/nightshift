@@ -553,7 +553,8 @@ finish_run=0
 run_dir=""
 RUN_FOLDER_BLOCKED=0
 if [ "$ROTATE" -eq 1 ] && ns_layout_per_run "$NS" punch-list && [ -n "${NIGHTSHIFT_RUN:-}" ]; then
-  run_dir="$NS/runs/$NIGHTSHIFT_RUN"
+  run_rel="$(ns_layout_run_dir "$NS" "$NIGHTSHIFT_RUN")" || run_rel="runs/$NIGHTSHIFT_RUN"
+  run_dir="$NS/$run_rel"
   if [ -d "$run_dir" ] && [ ! -L "$run_dir" ]; then
     _punch=""
     ns_layout_set _punch "$NS" punch-list || _punch=""
@@ -608,6 +609,12 @@ fi
 # files are dropped. The snag log and the parking lot then give up every remaining entry, and the
 # empty folder is removed. Nothing here runs for a run that still has an open item.
 if [ "$finish_run" -eq 1 ]; then
+  # A helper started before its folder moved inside the shift still sits beside it. Bring it in
+  # first, so the copy below files the shift and its helpers as one folder.
+  if ! ns_layout_adopt_helpers "$NS" "$NIGHTSHIFT_RUN"; then
+    printf 'archive-receipts: could not move helpers into %s\n' "$NIGHTSHIFT_RUN" >&2
+    exit 2
+  fi
   file_finished_run_files "$run_dir"
   for key in snag-log parking-lot; do
     ns_archive_file_review_source "$WORKSPACE" "$key" "$group" "$label" all || {
