@@ -1935,7 +1935,7 @@ function Get-NSRulesTextProblem {
             if ($Key -ceq 'toolDeny') { Parse-StringMap; return }
             if ($Key -ceq 'elevation') { Parse-Elevation; return }
             if ($Key -ceq 'retention') { Parse-Retention; return }
-            if ($Key -ceq 'shift' -or $Key -ceq 'handoff' -or $Key -ceq 'archive' -or $Key -ceq 'recovery' -or $Key -ceq 'receipts' -or $Key -ceq 'planRoom' -or $Key -ceq 'catalogs' -or $Key -ceq 'gates' -or $Key -ceq 'edgeCases' -or $Key -ceq 'runs') {
+            if ($Key -ceq 'shift' -or $Key -ceq 'handoff' -or $Key -ceq 'archive' -or $Key -ceq 'recovery' -or $Key -ceq 'receipts' -or $Key -ceq 'planRoom' -or $Key -ceq 'catalogs' -or $Key -ceq 'gates' -or $Key -ceq 'edgeCases' -or $Key -ceq 'runs' -or $Key -ceq 'askOwner') {
                 Parse-Settings $Key ''
                 return
             }
