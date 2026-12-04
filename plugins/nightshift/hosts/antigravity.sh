@@ -72,5 +72,5 @@ host_check_permissions() {
 host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
   NS_WORKER_SESSION=""
   [ "$2" = host-default ] || return 1
-  NS_WORKER_ARGV=(agy --add-dir "$3" -p "$4")
+  NS_WORKER_ARGV=(agy --add-dir "$3" "-p=$4")
 }

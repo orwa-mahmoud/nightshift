@@ -4,7 +4,7 @@
 #
 # Revival resumes the shift's own conversation —
 #
-#   agy --conversation <conversation-id> -p "<revival order>"
+#   agy --conversation <conversation-id> -p="<revival order>"
 #
 # — and the fallback is a fresh headless run, whose handover is the punch list on disk. Recovery uses
 # the host's own configured permissions and never adds a bypass flag.
@@ -83,11 +83,11 @@ spawn_rung() { # <rung>
   elif [ "$1" -eq 1 ] && [ -n "$(sid)" ]; then
     log_line "watchman: reviving under launch scope $scope"
     ns_watchman_run_child "$NS" antigravity "$(sid)" "$WORK_TARGET" NIGHTSHIFT_PROJECT_DIR "$PROJECT" \
-      agy --conversation "$(sid)" --add-dir "$PROJECT" -p "$PROMPT_RESUME"
+      agy --conversation "$(sid)" --add-dir "$PROJECT" "-p=$PROMPT_RESUME"
   else
     log_line "watchman: reviving under launch scope $scope"
     ns_watchman_run_child "$NS" antigravity "$(sid)" "$WORK_TARGET" NIGHTSHIFT_PROJECT_DIR "$PROJECT" \
-      agy --add-dir "$PROJECT" -p "$PROMPT_FRESH"
+      agy --add-dir "$PROJECT" "-p=$PROMPT_FRESH"
   fi
   rc=$?
   if [ "$rc" -eq 3 ]; then
