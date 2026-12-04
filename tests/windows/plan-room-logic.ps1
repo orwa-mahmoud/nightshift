@@ -413,7 +413,14 @@ Leave this.
     Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $listed) 'a kept plan leaves the run list as it is'
     [IO.File]::WriteAllText((Join-Path $fns 'runs/retry/run/.shift-armed'), '', $utf8)
     Remove-Item -LiteralPath (Join-Path $fns 'staging/plans/retry-the-export.md') -Force
-    $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
+    # Windows PowerShell turns a native command's stderr into an error record,
+    # which Stop would make terminating.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
+    }
+    finally { $ErrorActionPreference = $previous }
     $errText = if (Test-Path -LiteralPath $errFile) { [IO.File]::ReadAllText($errFile) } else { '' }
     Expect-True ($LASTEXITCODE -eq 2 -and $errText.Contains('retry is armed')) "an armed run is refused: $errText"
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $fns 'staging/plans/retry-the-export.md'))) 'a refusal writes no plan'
