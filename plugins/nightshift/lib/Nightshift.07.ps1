@@ -4091,26 +4091,7 @@ function Invoke-NSShiftEnd {
     catch {
         $endedId = 'unknown'
     }
-    # Best effort, never blocks the release. A render failure is logged and the clock-out continues.
-    if (Test-NSHandoffEnabled $Workspace) {
-        try {
-            $kept = Get-NSMorningReceiptPath $Workspace
-            if (Test-Path -LiteralPath $kept) {
-                Write-NSShiftEndLog $ns "morning receipt kept: $kept already exists for this shift"
-            }
-            else {
-                Invoke-NSShiftEndQuiet { $null = Write-NSMorningReceiptFile $Workspace }
-            }
-        }
-        catch {
-            $failed = $_.Exception.Message
-            if ([string]::IsNullOrEmpty($failed)) { $failed = 'morning receipt failed' }
-            Write-NSShiftEndLog $ns ("morning receipt render failed: " + (($failed -split "`r?`n")[0]))
-        }
-    }
-    else {
-        Write-NSShiftEndLog $ns 'morning receipt disabled by the owner (handoff.enabled) - every record stands'
-    }
+    # The morning page reads endedAt from this record, so the record is written before the page.
     $endedName = Get-NSShiftName (Get-NSLayoutPath $ns 'punch-list')
     $endedFolder = ''
     try {
@@ -4132,6 +4113,26 @@ function Invoke-NSShiftEnd {
         if (Test-NSReparsePoint $pending) { Remove-Item -LiteralPath $pending -Force -ErrorAction SilentlyContinue }
         [IO.File]::WriteAllText($pending, ('date=' + (Get-Date -Format 'yyyy-MM-dd') + "`nshiftId=$endedId`n"), $script:NSUtf8NoBom)
         Write-NSShiftEndLog $ns 'archive.automatic is on - filing is due for this shift'
+    }
+    # Best effort, never blocks the release. A render failure is logged and the clock-out continues.
+    if (Test-NSHandoffEnabled $Workspace) {
+        try {
+            $kept = Get-NSMorningReceiptPath $Workspace
+            if (Test-Path -LiteralPath $kept) {
+                Write-NSShiftEndLog $ns "morning receipt kept: $kept already exists for this shift"
+            }
+            else {
+                Invoke-NSShiftEndQuiet { $null = Write-NSMorningReceiptFile $Workspace }
+            }
+        }
+        catch {
+            $failed = $_.Exception.Message
+            if ([string]::IsNullOrEmpty($failed)) { $failed = 'morning receipt failed' }
+            Write-NSShiftEndLog $ns ("morning receipt render failed: " + (($failed -split "`r?`n")[0]))
+        }
+    }
+    else {
+        Write-NSShiftEndLog $ns 'morning receipt disabled by the owner (handoff.enabled) - every record stands'
     }
     $policyPath = Get-NSLayoutPath $ns 'shift-policy'
     if ((Test-Path -LiteralPath $policyPath -PathType Leaf) -and -not (Test-NSReparsePoint $policyPath)) {

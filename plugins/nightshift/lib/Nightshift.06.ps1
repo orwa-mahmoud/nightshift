@@ -869,11 +869,25 @@ function Get-NSReceiptLocalStamp {
     return (Get-NSLocalTime $Epoch -Seconds)
 }
 
-# Get-NSReceiptEndedEpoch <nightshift-dir> - when the clock-out gate wrote .ended, or ''.
+# Get-NSReceiptEndedEpoch <nightshift-dir> - the endedAt field on .ended, or the marker's
+# modification time when an older marker has no such field, or ''.
 function Get-NSReceiptEndedEpoch {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $path = Get-NSLayoutPath $NightshiftDir 'ended'
     if ((Test-NSReparsePoint $path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return '' }
+    $recorded = ''
+    try {
+        foreach ($line in [IO.File]::ReadAllLines($path)) {
+            if ($line.StartsWith('endedAt=', [StringComparison]::Ordinal)) {
+                $recorded = $line.Substring(8)
+                break
+            }
+        }
+    }
+    catch {
+        $recorded = ''
+    }
+    if ($recorded -cmatch '^[0-9]+$') { return $recorded }
     $utc = New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc)
     return [string][long][math]::Floor(([IO.File]::GetLastWriteTimeUtc($path) - $utc).TotalSeconds)
 }
@@ -1325,8 +1339,9 @@ function Get-NSReceiptContext {
     $context['createdAt'] = $createdAt
 
     # The start is the arming mark, or the policy's createdAt for a shift that kept no usage marks,
-    # and commits are counted from that same moment; the end is when the clock-out gate wrote
-    # .ended. Display times are local with the zone written out.
+    # and commits are counted from that same moment. The end is the endedAt field on .ended, or the
+    # marker's modification time when an older marker has no such field. Display times are local
+    # with the zone written out.
     $marks = Get-NSReceiptMarks $ns
     $context['marks'] = $marks
     $started = $createdAt

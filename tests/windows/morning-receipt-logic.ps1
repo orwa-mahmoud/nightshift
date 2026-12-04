@@ -698,6 +698,7 @@ try {
     Expect-True $snagRun.StdoutText.Contains('line 6: - Help text is stale') 'the hold names the entry by line'
     Expect-True (-not $snagRun.StdoutText.Contains('Parser drops a comma')) 'a dispositioned entry is not named'
     Expect-True (@([IO.File]::ReadAllLines((Get-NSLayoutPath $snagNs 'ended')) | Where-Object { $_ -ceq 'host=claude' }).Count -eq 1) 'the ending marker records the host'
+    Expect-True (@([IO.File]::ReadAllLines((Get-NSLayoutPath $snagNs 'ended')) | Where-Object { $_ -cmatch '^endedAt=[0-9]+$' }).Count -eq 1) 'the ending marker records when the shift ended'
     $snagAgain = Invoke-Script -Path $gate -Arguments @('-HostName', 'claude') -InputText $snagInput `
         -Environment @{ CLAUDE_PROJECT_DIR = $snagProject }
     Expect-True (-not $snagAgain.StdoutText.Contains('"decision":"block"')) 'the next stop is released'
@@ -1148,6 +1149,32 @@ try {
         "an unreadable receipt names the failed check ($($unreadableRun.StdoutText))"
     Expect-True (-not $unreadableRun.StdoutText.Contains('evidence: missing shot.png')) `
         'an unreadable receipt is not reported as a missing file'
+
+    # The end is the endedAt field. A later write does not move it, and a marker from before the
+    # field still ends at its modification time.
+    $endedProject = Join-Path $root 'ended-at'
+    $endedNs = New-ReceiptProject -Path $endedProject -WithPolicy $false -Items "- [x] Tidy the changelog`n"
+    $beforeWrite = Get-NSUnixTime
+    Write-NSEndedRecord -StateDir $endedNs -ShiftId $shiftId -ArchiveRoot 'archive' -ArchiveLayout 'date'
+    $afterWrite = Get-NSUnixTime
+    $recorded = [string](Get-NSEndedField $endedProject 'endedAt')
+    Expect-True ($recorded -cmatch '^[0-9]+$' -and [long]$recorded -ge $beforeWrite -and [long]$recorded -le $afterWrite) `
+        "the ending marker records when the shift ended (got '$recorded')"
+    $endedPath = Join-Path $endedNs '.ended'
+    [IO.File]::AppendAllText($endedPath, "snagsAsked=1`n", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($endedPath, (New-Object DateTime 2026, 9, 21, 15, 10, 5, ([DateTimeKind]::Utc)))
+    $endedRun = Invoke-Script -Path $receiptHelper -Arguments @('-Project', $endedProject, '-View', 'owner')
+    Expect-Equal 0 $endedRun.ExitCode "a recorded end still renders ($($endedRun.StderrText))"
+    Expect-True ($endedRun.StdoutText.Contains('- Ended: ' + (Get-NSLocalTime $recorded -Seconds))) `
+        'a later write to the marker does not move the end'
+    Expect-True (-not $endedRun.StdoutText.Contains('- Ended: ' + (Get-NSLocalTime '1790003405' -Seconds))) `
+        'the marker modification time is not the end when endedAt is set'
+    [IO.File]::WriteAllText($endedPath, "shiftId=$shiftId`n", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($endedPath, (New-Object DateTime 2026, 9, 21, 15, 10, 5, ([DateTimeKind]::Utc)))
+    $oldRun = Invoke-Script -Path $receiptHelper -Arguments @('-Project', $endedProject, '-View', 'owner')
+    Expect-Equal 0 $oldRun.ExitCode "an older marker still renders ($($oldRun.StderrText))"
+    Expect-True ($oldRun.StdoutText.Contains('- Ended: ' + (Get-NSLocalTime '1790003405' -Seconds))) `
+        'a marker without endedAt still ends at its modification time'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

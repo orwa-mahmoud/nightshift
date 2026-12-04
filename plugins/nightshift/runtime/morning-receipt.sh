@@ -639,8 +639,8 @@ EOF
 
 # _shift_times -> STARTED, SHIFT_SINCE, ENDED, ENDED_EPOCH, SHIFT_DAY. The start is the arming
 # mark, or the policy's createdAt for a shift that kept no usage marks, and commits are counted
-# from that same moment; the end is when the clock-out gate wrote .ended. Display times are local with the
-# zone written out.
+# from that same moment. The end is the endedAt field on .ended, or the marker's modification
+# time when an older marker has no such field. Display times are local with the zone written out.
 STARTED=""
 SHIFT_SINCE=""
 ENDED=""
@@ -662,7 +662,10 @@ _shift_times() {
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*) SHIFT_DAY="${STARTED:0:10}" ;;
   esac
   if [ -f "$ENDED_MARKER" ] && [ ! -L "$ENDED_MARKER" ]; then
-    at="$(ns_mtime "$ENDED_MARKER")" || at=""
+    at="$(ns_ended_field "$WORKSPACE" endedAt 2>/dev/null)" || at=""
+    case "$at" in
+      '' | *[!0-9]*) at="$(ns_mtime "$ENDED_MARKER")" || at="" ;;
+    esac
     case "$at" in
       '' | *[!0-9]*) ;;
       *) _local_stamp "$at" && ENDED_EPOCH="$at" && ENDED="$LOCAL_STAMP" ;;

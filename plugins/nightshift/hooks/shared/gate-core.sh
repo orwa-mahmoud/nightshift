@@ -821,12 +821,13 @@ ns_shift_end() {
   ns_lease_release_retry "$ns" \
     || ns_shift_log "$ns" "process lease release deferred: lease mutex remained busy"
   shift_id="$(ns_policy_shift_id "$project" 2>/dev/null)" || shift_id=""
+  # The morning page reads endedAt from this record, so the record is written before the page.
+  ns_gate_record_ending "$ns" "$project" "${shift_id:-unknown}"
   if ns_handoff_enabled "$project"; then
     render_morning_receipt "$shift_id"
   else
     ns_shift_log "$ns" "morning receipt disabled by the owner (handoff.enabled) - every record stands"
   fi
-  ns_gate_record_ending "$ns" "$project" "${shift_id:-unknown}"
   archive_shift_policy
   archive_findings_ledger "${shift_id:-unknown}"
   receipts_commit "$summary"

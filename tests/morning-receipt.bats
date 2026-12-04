@@ -327,6 +327,32 @@ _verdict_commit() { # <project> <epoch> <file> <lines> <subject>
   GIT_COMMITTER_DATE="@$2 +0000" GIT_AUTHOR_DATE="@$2 +0000" git -C "$1" commit -qm "$5"
 }
 
+@test "the morning page ends at the recorded end of the shift" {
+  p="$(new_project receipt-ended-at)"
+  printf '# Punch list\n\n## Items\n\n- [x] Tidy the changelog\n' >"$p/.nightshift/punch-list.md"
+  bash -c '. "$1"; shift; "$@"' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" \
+    ns_ended_record "$p/.nightshift" 9f2c40ab77e51d63 archive date
+  at="$(bash -c '. "$1"; shift; "$@"' _ "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" \
+    ns_ended_field "$p" endedAt)"
+  case "$at" in
+    '' | *[!0-9]*) printf 'endedAt=%s\n' "$at"; return 1 ;;
+  esac
+  printf 'snagsAsked=1\n' >>"$p/.nightshift/.ended"
+  TZ=UTC touch -t 202609211510.05 "$p/.nightshift/.ended"
+  run env TZ=America/Sao_Paulo bash "$RECEIPT" --project "$p" --view owner
+  [ "$status" -eq 0 ]
+  want="$(env TZ=America/Sao_Paulo bash -c '. "$1"; ns_local_time "$2" second' _ \
+    "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh" "$at")"
+  [[ "$output" == *"- Ended: $want"* ]] || { printf 'wanted %s\n%s\n' "$want" "$output"; return 1; }
+  [[ "$output" != *'- Ended: 2026-09-21 12:10:05 (UTC-03:00)'* ]] || false
+
+  printf 'shiftId=9f2c40ab77e51d63\n' >"$p/.nightshift/.ended"
+  TZ=UTC touch -t 202609211510.05 "$p/.nightshift/.ended"
+  run env TZ=America/Sao_Paulo bash "$RECEIPT" --project "$p" --view owner
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'- Ended: 2026-09-21 12:10:05 (UTC-03:00)'* ]] || { printf '%s\n' "$output"; return 1; }
+}
+
 @test "the verdict names both ends of the shift in local time with its offset" {
   p="$(verdict_project verdict-times)"
   run env TZ=America/Sao_Paulo bash "$RECEIPT" --project "$p" --view owner
