@@ -527,6 +527,10 @@ gone() {
   p="$(two_runs stop-shift-reason)"
   wpid=0
   cleanup_shift_worker() {
+    # Armed after stop returns. The trap also runs when run returns, and killing then
+    # would remove the worker before the assertion. EXIT is too late: bats replaces it.
+    [ "${cleanup_armed:-}" = 1 ] || return 0
+    cleanup_armed=0
     if [ "$wpid" != 0 ]; then
       kill -KILL "$wpid" 2>/dev/null || true
       wait "$wpid" 2>/dev/null || true
@@ -537,6 +541,7 @@ gone() {
   wpid=$!
   worker_lease "$p" a "$wpid"
   run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run a --reason "pausing for review"
+  cleanup_armed=1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   kill -0 "$wpid"
   grep -q 'pausing for review' "$p/.nightshift/runs/a/run/shift-log.md"
