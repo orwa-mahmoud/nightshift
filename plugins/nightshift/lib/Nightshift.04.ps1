@@ -2282,8 +2282,9 @@ function Set-NSReceiptTurns {
         [AllowEmptyString()][string]$Model = ''
     )
     if (-not (Test-Path -LiteralPath $Receipt -PathType Leaf) -or (Test-NSReparsePoint $Receipt)) { return }
-    $data = @(Get-NSReceiptSessionData $Receipt)
-    if ($data.Count -eq 0) { return }
+    # Assign the returned array. @() does not unwrap it, so every session would arrive as one value.
+    $data = Get-NSReceiptSessionData $Receipt
+    if ($null -eq $data -or $data.Count -eq 0) { return }
     $changed = $false
     $new = New-Object Collections.Generic.List[string]
     foreach ($line in $data) {
@@ -2794,8 +2795,10 @@ function Add-NSIndexSessionNotes {
         [AllowEmptyString()][string]$Receipt
     )
     if ([string]::IsNullOrEmpty($Receipt)) { return }
-    foreach ($line in @(Get-NSReceiptSessionData $Receipt)) {
-        if ([string]::IsNullOrEmpty($line)) { continue }
+    # The returned array is already one value. @() leaves it wrapped, and a session line is then
+    # the whole array, which cannot be read as text.
+    foreach ($line in (Get-NSReceiptSessionData $Receipt)) {
+        if ($line -isnot [string] -or [string]::IsNullOrEmpty($line)) { continue }
         $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
         if ($f.Count -lt 4) { continue }
         $start = [long]0; $end = [long]0; $work = [long]0
@@ -2809,6 +2812,20 @@ function Add-NSIndexSessionNotes {
     }
 }
 
+# Get-NSIndexItems <value> - the objects in <value>, as one array. List[object] cannot be wrapped
+# in @(): that operator throws "Argument types do not match".
+function Get-NSIndexItems {
+    param($Value)
+    $out = New-Object System.Collections.Generic.List[object]
+    if ($null -eq $Value) { return , $out.ToArray() }
+    if ($Value -is [string] -or -not ($Value -is [System.Collections.IEnumerable])) {
+        $out.Add($Value)
+        return , $out.ToArray()
+    }
+    foreach ($item in $Value) { $out.Add($item) }
+    return , $out.ToArray()
+}
+
 # Get-NSIndexCoordinatedRows <metas> <sessions> - the table rows. Each meta is one item: Label,
 # State, Worker, Usage, Work, Pause, Link, and Time (`off` when duration is off). Time the
 # coordinator spent while a helper worked another item leaves this item and becomes one Coordination
@@ -2817,7 +2834,7 @@ function Add-NSIndexSessionNotes {
 function Get-NSIndexCoordinatedRows {
     param($Metas, $Sessions)
     $dash = [string][char]0x2014
-    $list = @($Sessions)
+    $list = Get-NSIndexItems $Sessions
     $coord = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([StringComparer]::Ordinal)
     for ($i = 0; $i -lt $list.Count; $i++) {
         $s = $list[$i]
@@ -2856,7 +2873,7 @@ function Get-NSIndexCoordinatedRows {
     }
     $rows = New-Object Collections.Generic.List[string]
     $applied = [long]0
-    foreach ($meta in @($Metas)) {
+    foreach ($meta in (Get-NSIndexItems $Metas)) {
         if ($null -eq $meta) { continue }
         $time = [string]$meta.Time
         if ($time -cne 'off') {
@@ -2904,8 +2921,10 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('')
     }
     # The chart, then the table, then the one summary line. The blank line after the chart stays
-    # with the chart; everything after it is the summary.
-    $timeline = @(Get-NSReceiptsTimeline $Spans)
+    # with the chart; everything after it is the summary. Assign the returned array: @() does not
+    # unwrap it, and an empty timeline would become one blank line the shell page does not write.
+    $timeline = Get-NSReceiptsTimeline $Spans
+    if ($null -eq $timeline) { $timeline = @() }
     $chart = New-Object Collections.Generic.List[string]
     $summary = New-Object Collections.Generic.List[string]
     $fences = 0
@@ -2915,7 +2934,8 @@ function Get-NSReceiptsIndexPage {
         if ($summarising) { $summary.Add($line); continue }
         $chart.Add($line)
         if ($closed) { $summarising = $true; continue }
-        if ($line -ceq '```') {
+        # The opening fence is ```mermaid, so a line of backticks alone is only the close.
+        if ($line.StartsWith('```')) {
             $fences++
             if ($fences -ge 2) { $closed = $true }
         }
