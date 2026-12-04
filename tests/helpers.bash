@@ -273,9 +273,22 @@ lease_record() {
   chmod 600 "$f"
 }
 
-# cursor_worker_ran <project> <worker> — a CLI worker a revival actually ran: the worker record
-# and the recovery lease that revival took for its process.
+# cursor_worker_ran <project> <worker> — a CLI worker a revival is running: the worker record
+# and the recovery lease that revival took for this process, which is still alive.
 cursor_worker_ran() {
+  local start
+  printf '%s\n' "$2" >"$1/.nightshift/.shift-worker"
+  start="$(ps -o lstart= -p $$ 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  lease_record "$1" origin-ide cursor 2 cursor.2.1.1.1 "$$" "$start"
+}
+
+# cursor_worker_moved <project> <worker> — a CLI worker that ticked a box and exited. The
+# recovery lease names a dead process. One open box is kept so the shift is not done.
+cursor_worker_moved() {
+  local punch="$1/.nightshift/punch-list.md"
+  if ! grep -qE '^- \[[xX]\]' "$punch" 2>/dev/null; then
+    printf -- '- [x] **0. moved.**\n' >>"$punch"
+  fi
   printf '%s\n' "$2" >"$1/.nightshift/.shift-worker"
   lease_record "$1" origin-ide cursor 2 cursor.2.1.1.1 "$(reaped_pid)" ""
 }

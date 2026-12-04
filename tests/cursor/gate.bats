@@ -89,6 +89,41 @@ cursor_gate() {
   is_cursor_block
 }
 
+@test "cursor gate holds the origin when a revival exited without moving the shift" {
+  p="$(new_project)"
+  punch_open "$p"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. left.**\n' >"$p/.nightshift/punch-list.md"
+  printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
+  printf 'idle-worker\n' >"$p/.nightshift/.shift-worker"
+  lease_record "$p" origin-ide cursor 2 cursor.2.1.1.1 "$(reaped_pid)" ""
+  jq -nc --arg p "$p" \
+    '{conversation_id:"origin-ide",session_id:"origin-ide",cwd:$p,hook_event_name:"stop",status:"completed",loop_count:0}' \
+    >"$BATS_TEST_TMPDIR/idle-stop.json"
+  run env -u NIGHTSHIFT_REVIVAL -u NIGHTSHIFT_LEASE_NONCE -u NIGHTSHIFT_LEASE_GENERATION \
+    -u NIGHTSHIFT_WORKER_MARK -u NIGHTSHIFT_RUN \
+    CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor clock-out-gate <"$BATS_TEST_TMPDIR/idle-stop.json"
+  is_cursor_block
+  [ ! -e "$p/.nightshift/.ended" ]
+  [ -f "$p/.nightshift/.shift-armed" ]
+}
+
+@test "cursor gate releases the origin after a revival that ticked an item" {
+  p="$(new_project)"
+  punch_open "$p"
+  printf '## Items\n- [x] **1. moved.**\n- [ ] **2. left.**\n' >"$p/.nightshift/punch-list.md"
+  printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
+  cursor_worker_moved "$p" moved-cli-worker
+  jq -nc --arg p "$p" \
+    '{conversation_id:"origin-ide",session_id:"origin-ide",cwd:$p,hook_event_name:"stop",status:"completed",loop_count:0}' \
+    >"$BATS_TEST_TMPDIR/moved-stop.json"
+  run env -u NIGHTSHIFT_REVIVAL -u NIGHTSHIFT_LEASE_NONCE -u NIGHTSHIFT_LEASE_GENERATION \
+    -u NIGHTSHIFT_WORKER_MARK -u NIGHTSHIFT_RUN \
+    CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor clock-out-gate <"$BATS_TEST_TMPDIR/moved-stop.json"
+  is_cursor_release
+  [ ! -e "$p/.nightshift/.ended" ]
+  [ -f "$p/.nightshift/.shift-armed" ]
+}
+
 @test "STOP still clocks out from the origin tab while a worker is live" {
   p="$(new_project)"
   punch_open "$p"
