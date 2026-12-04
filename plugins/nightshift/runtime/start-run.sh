@@ -2,7 +2,7 @@
 # start-run.sh — start a named plan as a run of its own.
 #
 #   start-run.sh --project DIR --plan NAME --host claude|codex|cursor [--background] [--settings NAME]
-#                [--branch NAME]
+#                [--branch NAME] [-- CLI-arg...]
 #
 # --branch names the branch the run works on: the checkout's current one, an existing work branch,
 # or a new one made from the remote's default branch. Without it the run gets a branch of its own.
@@ -30,6 +30,10 @@
 # started the way the watchman starts a fresh one, and starts the run's watchman; the conversation
 # that asked stays free. A run whose lease names a live worker is never started twice.
 #
+# Anything after -- is passed to that background worker's CLI as written, just before its prompt.
+# With nothing after --, the command is unchanged. A worker that exits at once is reported with the
+# CLI's own message and the command to retry with.
+#
 # Prints one verdict per line, as the Start preflight does: `ok run <name>` names the run, then
 # `ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.
 # Exit: 0 placed (and started, with --background) · 1 refused · 2 usage
@@ -46,6 +50,7 @@ BACKGROUND=0
 HOST_NAME=""
 SETTINGS=""
 BRANCH_ARG=""
+EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --project)
@@ -76,6 +81,11 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { printf 'start-run: --branch needs a value\n' >&2; exit 2; }
       BRANCH_ARG="$2"
       shift 2
+      ;;
+    --)
+      shift
+      if [ $# -gt 0 ]; then EXTRA=("$@"); fi
+      break
       ;;
     -h | --help)
       awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
@@ -304,6 +314,21 @@ if [ "$BACKGROUND" -eq 0 ]; then
 fi
 
 # ---------------------------------------------------------------- the background worker
+# The command the coordinator runs again, with room after -- for the option the CLI asked for.
+retry_run() {
+  local cmd arg
+  cmd="ns start-run --plan $(printf '%q' "$PLAN") --host $(printf '%q' "$HOST_NAME")"
+  [ "$BACKGROUND" -eq 1 ] && cmd="$cmd --background"
+  [ -n "$SETTINGS" ] && cmd="$cmd --settings $(printf '%q' "$SETTINGS")"
+  [ -n "$BRANCH_ARG" ] && cmd="$cmd --branch $(printf '%q' "$BRANCH_ARG")"
+  cmd="$cmd --"
+  if [ "${#EXTRA[@]}" -gt 0 ]; then
+    for arg in "${EXTRA[@]}"; do
+      cmd="$cmd $(printf '%q' "$arg")"
+    done
+  fi
+  printf '%s' "$cmd"
+}
 PROJECT_ENV="$(ns_host_project_env "$HOST_NAME")"
 PROMPT="$(ns_expand_injected_paths "$WORKSPACE" "$(rule "$WORKSPACE" freshRevivalPrompt "${NIGHTSHIFT_FRESH_PROMPT:-}")")"
 [ -n "$PROMPT" ] || refuse "rules freshRevivalPrompt is missing from $(ns_layout_name "$NS" rules)" "run Setup again, then run this again"
@@ -316,12 +341,12 @@ WORK="$(ns_work_target "$WORKSPACE")" || refuse "worktree the run's work target 
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
 OUT="$(ns_layout_path "$NS" worker-output)"
-if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT")"; then
+if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT" "${EXTRA[@]+"${EXTRA[@]}"}")"; then
   rm -f "$ARMED"
   refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in, then run this again"
 fi
 # A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
-# never worked the run: say so with its own last words instead of reporting it started.
+# never worked the run: say so with the CLI's whole message and the command to retry with.
 SETTLE="${NIGHTSHIFT_WORKER_SETTLE_SECONDS:-$(ns_worker_settle_seconds)}"
 WAITED=0
 while [ "$WAITED" -lt "$SETTLE" ] && kill -0 "$PID" 2>/dev/null; do
@@ -330,9 +355,9 @@ while [ "$WAITED" -lt "$SETTLE" ] && kill -0 "$PID" 2>/dev/null; do
 done
 if ! kill -0 "$PID" 2>/dev/null; then
   rm -f "$ARMED"
-  LAST="$(grep -v '^[[:space:]]*$' "$OUT" 2>/dev/null | tail -n 4 | tr -s ' \n' ' ' | sed 's/ $//')"
-  refuse "worker the $HOST_NAME CLI exited at once: ${LAST:-it printed nothing}" \
-    "run $PROGRAM once in $WORK and settle what it asks, then run this again"
+  MSG="$(ns_worker_cli_text "$OUT")"
+  refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
+    "read the message and the CLI's --help, add the option after --, and retry: $(retry_run)"
 fi
 printf '%s · shift started in the background (run %s, pid %s)\n' "$(ns_local_now second)" "$RUN" "$PID" >>"$(ns_layout_path "$NS" shift-log)"
 ok "worker started for $RUN (pid $PID)"

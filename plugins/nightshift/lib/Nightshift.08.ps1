@@ -840,10 +840,31 @@ function Stop-NSRunHelpers {
     return , $lines.ToArray()
 }
 
+# Get-NSWorkerCliText <log> - the CLI's own output, every non-empty line on one line, or
+# "it printed nothing" when the log is missing or empty. Mirrors ns_worker_cli_text.
+function Get-NSWorkerCliText {
+    param([AllowEmptyString()][string]$Path)
+    if ([string]::IsNullOrEmpty($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Test-NSReparsePoint $Path)) {
+        return 'it printed nothing'
+    }
+    $lines = @([IO.File]::ReadAllLines($Path) | Where-Object { $_.Trim().Length -gt 0 })
+    if ($lines.Count -eq 0) { return 'it printed nothing' }
+    return (($lines -join ' ') -replace '\s+', ' ').Trim()
+}
+
+# Format-NSRetryArgument - one word of the command a refusal tells the coordinator to run again.
+function Format-NSRetryArgument {
+    param([AllowEmptyString()][string]$Value)
+    if ($Value -cmatch '^[A-Za-z0-9_./:=+@,-]+$') { return $Value }
+    return "'" + $Value.Replace("'", "'\''") + "'"
+}
+
 # Start-NSBackgroundWorker - start a headless worker on a run nobody works yet, the way a revival
 # starts one: the lease is taken for it first and its process attached, so the worker's hooks bind it
 # to the run and anything that asks finds it alive. Hidden and not waited on, so it outlives the
-# conversation that started it. Its output goes to the run's worker-output log, and the run's
+# conversation that started it. ExtraArguments are the caller's own, placed just before the prompt,
+# so no host file changes; with none, the command is the one the host wrote. Its output goes to the
+# run's worker-output log, and the run's
 # worker-result record says which host worked it and its session when there is one, and gets its
 # exit code and when it ended. Returns the pid, or 0 when the lease cannot be taken or the process
 # does not start. Mirrors ns_start_background_worker.
@@ -855,8 +876,16 @@ function Start-NSBackgroundWorker {
         [Parameter(Mandatory = $true)][string]$Workspace,
         [Parameter(Mandatory = $true)][string]$CommandName,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
-        [AllowEmptyString()][string]$Session = ''
+        [AllowEmptyString()][string]$Session = '',
+        [AllowEmptyCollection()][string[]]$ExtraArguments = @()
     )
+    # Just before the prompt. Nothing here when the caller passed nothing, so the command is unchanged.
+    if ($ExtraArguments.Count -gt 0 -and $CommandArguments.Count -gt 0) {
+        $heldPrompt = $CommandArguments[$CommandArguments.Count - 1]
+        $CommandArguments.RemoveAt($CommandArguments.Count - 1)
+        foreach ($extraArgument in $ExtraArguments) { $CommandArguments.Add([string]$extraArgument) }
+        $CommandArguments.Add($heldPrompt)
+    }
     # The host names the worker's working folder as its project, so a run working in its own
     # worktree needs the link there that leads its hooks back to the workspace, as a revival has.
     if (-not (Confirm-NSWorkTargetLink $Workspace)) { return 0 }

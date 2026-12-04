@@ -362,11 +362,61 @@ STUB
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qx 'refuse worker the claude CLI exited at once: Workspace Trust Required Pass --trust if you trust this directory' ||
     { echo "$output"; return 1; }
-  printf '%s\n' "$output" | grep -q '^repair run .*untrusted-agent once in .* and settle what it asks, then run this again$'
+  printf '%s\n' "$output" | grep -q 'read the message and the CLI'"'"'s --help, add the option after --, and retry: ns start-run ' ||
+    { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q -- '--background --' || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -qx 'warn permissions in the background nobody can answer a prompt: the first one stops the worker at once'
   ! printf '%s\n' "$output" | grep -q '^ok worker started' || false
   [ ! -e "$w/.nightshift/runs/dark-mode/run/.shift-armed" ]
   [ ! -e "$w/.nightshift/runs/dark-mode/run/.watchman" ]
+}
+
+@test "a background CLI that refuses without an option starts once it is passed, and a launch with none adds nothing" {
+  w="$(runs_site "worker option")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/claude" <<'STUB'
+#!/usr/bin/env bash
+{
+  printf -- '---\n'
+  printf '%s\n' "$@"
+} >>"$FAKE_AGENT_CALLS"
+trusted=0
+for arg in "$@"; do [ "$arg" = "--trust" ] && trusted=1; done
+if [ "$trusted" -eq 0 ]; then
+  printf 'Workspace Trust Required\nPass --trust if you trust this directory\n' >&2
+  exit 1
+fi
+sleep 30
+STUB
+  chmod +x "$bin/claude"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  unset NIGHTSHIFT_WATCH_AGENT
+  export PATH="$bin:$PATH"
+  export NIGHTSHIFT_WORKER_SETTLE_SECONDS=1
+  run start_run "$w" "Dark mode" --background
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 1 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "-p") exit 1
+      for (i = 1; i <= c; i++) if (line[i] == "--trust") exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  run start_run "$w" "Dark mode" --background -- --trust
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 2 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "--trust") exit 1
+      if (line[c] == "") exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  stop_run_processes "$w" dark-mode
 }
 
 # stop_shift <workspace> — end the shift as clock-out does after a stop-work order: the policy is
@@ -701,7 +751,7 @@ SH
   stop_run_processes "$w" "$h"
 }
 
-@test "a helper that cannot start reports the host's error and closes its run" {
+@test "a helper that cannot start reports the host's error and is cleared for a retry" {
   w="$(helper_parent "helper refused")"
   bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
@@ -712,11 +762,92 @@ SH
   run start_helper "$w" --item ab12
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -Fq 'Workspace Trust Required'
-  h="$w/.nightshift/runs/export-csv-helper-ab12/run"
-  [ -f "$h/.ended" ]
-  [ ! -e "$h/.shift-armed" ]
-  grep -qx 'exit=1' "$h/worker-result"
+  printf '%s\n' "$output" | grep -F 'retry: ns start-helper --item ab12 --host claude --' ||
+    { echo "$output"; return 1; }
+  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  pwt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  branch="$(git -C "$pwt" symbolic-ref --short HEAD)-helper-ab12"
+  if git -C "$w/repo" show-ref --verify --quiet "refs/heads/$branch"; then
+    echo "empty branch remains: $branch"
+    return 1
+  fi
+  [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 2 ]
   [ -f "$w/.nightshift/runs/export-csv/run/.shift-armed" ]
+}
+
+@test "a helper CLI that refuses without an option starts once it is passed, and a launch with none adds nothing" {
+  w="$(helper_parent "helper option")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/claude" <<'STUB'
+#!/usr/bin/env bash
+{
+  printf -- '---\n'
+  printf '%s\n' "$@"
+} >>"$FAKE_AGENT_CALLS"
+trusted=0
+for arg in "$@"; do [ "$arg" = "--trust" ] && trusted=1; done
+if [ "$trusted" -eq 0 ]; then
+  printf 'Workspace Trust Required\nPass --trust if you trust this directory\n' >&2
+  exit 1
+fi
+sleep 30
+STUB
+  chmod +x "$bin/claude"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  unset NIGHTSHIFT_WATCH_AGENT
+  export PATH="$bin:$PATH"
+  export NIGHTSHIFT_WORKER_SETTLE_SECONDS=1
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 1 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "-p") exit 1
+      for (i = 1; i <= c; i++) if (line[i] == "--trust") exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  run start_helper "$w" --item ab12 -- --trust
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 2 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "--trust") exit 1
+      if (index(line[c], "Nightshift helper:") != 1) exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  stop_run_processes "$w" export-csv-helper-ab12
+}
+
+@test "a helper that commits before it exits at once keeps its branch" {
+  w="$(helper_parent "helper committed")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/committing-agent" <<'SH'
+#!/usr/bin/env bash
+printf 'own\n' >own.txt
+git add own.txt
+git -c user.name=t -c user.email=t@example.com commit -q -m 'feat: own'
+printf 'committed then exited\n'
+exit 1
+SH
+  chmod +x "$bin/committing-agent"
+  export NIGHTSHIFT_WATCH_AGENT="$bin/committing-agent"
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  pwt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  branch="$(git -C "$pwt" symbolic-ref --short HEAD)-helper-ab12"
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/$branch"
+  [ "$(git -C "$w/repo" rev-parse "$branch")" != "$(git -C "$pwt" rev-parse HEAD)" ]
+  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 2 ]
+  printf '%s\n' "$output" | grep -F "its branch $branch has a commit of its own and was kept" ||
+    { echo "$output"; return 1; }
 }
 
 @test "a reviewer starts read-only on the parent's commit and makes no commit" {
