@@ -37,13 +37,21 @@ function Get-PosixReason {
     if (-not $haveBash) { return $null }
     $env:NS_LIB = $lib
     $env:NS_FILE = $File
+    # A file, not bash -c. Windows PowerShell 5.1 strips quotes inside a native
+    # argument, so printf would run unquoted and the reason would lose its spaces.
+    $script = Join-Path ([IO.Path]::GetTempPath()) ('ns-rules-posix-' + [guid]::NewGuid().ToString('N') + '.sh')
+    $text = '. "$NS_LIB"; ns_rules_load "$NS_FILE" && exit 0; printf "%s" "$NS_RULES_ERR"; exit 1' + "`n"
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $out = & bash -c '. "$NS_LIB"; ns_rules_load "$NS_FILE" && exit 0; printf "%s" "$NS_RULES_ERR"; exit 1'
+        [IO.File]::WriteAllText($script, $text, $utf8)
+        $out = & bash $script
         $code = $LASTEXITCODE
     }
-    finally { $ErrorActionPreference = $previous }
+    finally {
+        $ErrorActionPreference = $previous
+        Remove-Item -LiteralPath $script -Force -ErrorAction SilentlyContinue
+    }
     if ($code -eq 0) { return '' }
     if ($null -eq $out) { return '' }
     return ((@($out) | ForEach-Object { [string]$_ }) -join "`n").TrimEnd()
