@@ -12,7 +12,7 @@ For every subject:
 - every verification that a later change could break;
 - every question no record answers, and every disagreement no record settles.
 
-Archive's one entry per shift in the history index stays as it is, its dates, `duration:` and
+Archive's entries in the history index stay as they are, their dates, `duration:` and
 `usage:` lines included.
 
 ## Drop
