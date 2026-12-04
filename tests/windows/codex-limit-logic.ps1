@@ -19,6 +19,58 @@ foreach ($name in $expectedResets.Keys) {
     Assert-Equal 2000000000 (Get-NSCodexTurnErrorAt $rollout) "failure time for $name"
 }
 
+function Get-LocalEpoch([string]$Civil) {
+    $parsed = [DateTime]::ParseExact($Civil, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+    return ([DateTimeOffset]::new($parsed)).ToUnixTimeSeconds()
+}
+
+function Write-LimitRollout([string]$Jsonl) {
+    $path = Join-Path ([IO.Path]::GetTempPath()) ('ns-codex-msg-' + [guid]::NewGuid().ToString('N') + '.jsonl')
+    [IO.File]::WriteAllText($path, ($Jsonl.Trim() + "`n"))
+    $script:LimitRollouts.Add($path)
+    return $path
+}
+
+function ConvertTo-LimitJsonString([string]$Text) {
+    return '"' + ($Text.Replace('\', '\\').Replace('"', '\"')) + '"'
+}
+
+$script:LimitRollouts = New-Object 'System.Collections.Generic.List[string]'
+try {
+    foreach ($case in @(
+            @{ Name = 'same-day clock'; Failed = '2033-05-18 03:33:20'; Message = "You've hit your usage limit. Try again at 3:43 PM."; Expect = '2033-05-18 15:43:00' },
+            @{ Name = 'across midnight'; Failed = '2033-05-18 23:50:00'; Message = 'Try again at 12:05 AM.'; Expect = '2033-05-19 00:05:00' },
+            @{ Name = 'clock already passed'; Failed = '2033-05-18 23:50:00'; Message = 'Try again at 3:43 PM.'; Expect = '2033-05-19 15:43:00' },
+            @{ Name = 'exact minute is not after the failure'; Failed = '2033-05-18 15:43:00'; Message = 'Try again at 3:43 PM.'; Expect = '2033-05-19 15:43:00' },
+            @{ Name = 'dated phrase'; Failed = '2033-05-18 03:33:20'; Message = 'Try again at Dec 4th, 2026 3:43 PM.'; Expect = '2026-12-04 15:43:00' },
+            @{ Name = 'full month name'; Failed = '2033-05-18 03:33:20'; Message = 'Try again at December 4th, 2026 3:43 PM.'; Expect = '2026-12-04 15:43:00' },
+            @{ Name = 'ordinal and midnight'; Failed = '2033-05-18 03:33:20'; Message = 'Try again at Jan 1st, 2033 12:05 AM.'; Expect = '2033-01-01 00:05:00' }
+        )) {
+        $failed = Get-LocalEpoch $case.Failed
+        $expect = Get-LocalEpoch $case.Expect
+        $line = '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":' + $failed + ',"error":{"message":' + (ConvertTo-LimitJsonString $case.Message) + ',"codex_error_info":"usage_limit_exceeded"}}}'
+        Assert-Equal $expect (Get-NSCodexLimitReset (Write-LimitRollout $line)) $case.Name
+    }
+
+    $explicit = '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at Dec 4th, 2026 3:43 PM.","codex_error_info":"usage_limit_exceeded","resets_at":2000000600}}}'
+    Assert-Equal 2000000600 (Get-NSCodexLimitReset (Write-LimitRollout $explicit)) 'resets_at wins over the message'
+
+    $window = @(
+        '{"type":"event_msg","payload":{"type":"task_started","turn_id":"synthetic"}}',
+        '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":100.0,"resets_at":2000001921}}}}',
+        '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}'
+    ) -join "`n"
+    Assert-Equal 2000001921 (Get-NSCodexLimitReset (Write-LimitRollout $window)) 'exhausted window wins over the message'
+
+    $bare = '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Synthetic reset message 2000540730","codex_error_info":"usage_limit_exceeded"}}}'
+    Assert-Equal 0 (Get-NSCodexLimitReset (Write-LimitRollout $bare)) 'a bare number in the message is not a reset'
+}
+finally {
+    foreach ($path in $script:LimitRollouts) {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
 # Replace the clock and OS process launch. Run the full watchman, including the default
 # Codex command construction, lease takeover and bounded retry loop.
 function Get-TestUnixTime { return $global:CodexLimitTest.Clock }

@@ -1639,8 +1639,108 @@ function Get-NSCodexTurnErrorAt {
     return [long]0
 }
 
+function Get-NSCodexMonthNumber {
+    param([string]$Name)
+    switch ($Name.ToLowerInvariant()) {
+        'jan' { return 1 }
+        'january' { return 1 }
+        'feb' { return 2 }
+        'february' { return 2 }
+        'mar' { return 3 }
+        'march' { return 3 }
+        'apr' { return 4 }
+        'april' { return 4 }
+        'may' { return 5 }
+        'jun' { return 6 }
+        'june' { return 6 }
+        'jul' { return 7 }
+        'july' { return 7 }
+        'aug' { return 8 }
+        'august' { return 8 }
+        'sep' { return 9 }
+        'september' { return 9 }
+        'oct' { return 10 }
+        'october' { return 10 }
+        'nov' { return 11 }
+        'november' { return 11 }
+        'dec' { return 12 }
+        'december' { return 12 }
+        default { return 0 }
+    }
+}
+
+# 1-12 with am/pm, as 0-23. -1 when it is not a clock hour.
+function ConvertTo-NSCodexHour24 {
+    param($HourText, [string]$AmPm)
+    $hour = 0
+    if (-not [int]::TryParse([string]$HourText, [ref]$hour) -or $hour -lt 1 -or $hour -gt 12) { return -1 }
+    switch ($AmPm.ToLowerInvariant()) {
+        'am' { if ($hour -eq 12) { return 0 }; return $hour }
+        'pm' { if ($hour -eq 12) { return 12 }; return ($hour + 12) }
+        default { return -1 }
+    }
+}
+
+# That local minute as a unix epoch, or 0 when it is not a real minute. A date the
+# clock would roll over, and a gap where local time skips, are 0.
+function ConvertTo-NSCodexLocalEpoch {
+    param([int]$Year, [int]$Month, [int]$Day, [int]$Hour, [int]$Minute)
+    if ($Year -lt 1970 -or $Month -lt 1 -or $Month -gt 12 -or $Day -lt 1 -or $Day -gt 31 -or $Hour -lt 0 -or $Hour -gt 23 -or $Minute -lt 0 -or $Minute -gt 59) {
+        return [long]0
+    }
+    try {
+        $local = New-Object DateTime $Year, $Month, $Day, $Hour, $Minute, 0, ([DateTimeKind]::Unspecified)
+        $epoch = ([DateTimeOffset]::new($local)).ToUnixTimeSeconds()
+        if ($epoch -le 0) { return [long]0 }
+        $back = [DateTimeOffset]::FromUnixTimeSeconds($epoch).ToLocalTime()
+        if ($back.Year -ne $Year -or $back.Month -ne $Month -or $back.Day -ne $Day -or $back.Hour -ne $Hour -or $back.Minute -ne $Minute -or $back.Second -ne 0) {
+            return [long]0
+        }
+        return [long]$epoch
+    }
+    catch { return [long]0 }
+}
+
+# The next calendar day at that clock, strictly after the failure. 0 when the failure
+# has no epoch or the minute does not exist.
+function Get-NSCodexNextClockEpoch {
+    param($HourText, $MinuteText, [string]$AmPm, [long]$FailedAt)
+    if ($FailedAt -le 0) { return [long]0 }
+    $hour = ConvertTo-NSCodexHour24 $HourText $AmPm
+    $minute = 0
+    if ($hour -lt 0 -or -not [int]::TryParse([string]$MinuteText, [ref]$minute)) { return [long]0 }
+    $failedLocal = [DateTimeOffset]::FromUnixTimeSeconds($FailedAt).ToLocalTime()
+    $epoch = ConvertTo-NSCodexLocalEpoch $failedLocal.Year $failedLocal.Month $failedLocal.Day $hour $minute
+    if ($epoch -le $FailedAt) {
+        $next = $failedLocal.Date.AddDays(1)
+        $epoch = ConvertTo-NSCodexLocalEpoch $next.Year $next.Month $next.Day $hour $minute
+    }
+    if ($epoch -le $FailedAt) { return [long]0 }
+    return [long]$epoch
+}
+
+# Get-NSCodexLimitMessageReset <message> <failed-epoch> - the reset Codex names only in the
+# error text. "try again at 3:43 PM" is the next such local minute after the failure.
+# "try again at Dec 4th, 2026 3:43 PM" is that moment. 0 when the text names neither.
+# Mirrors ns_codex_limit_message_reset.
+function Get-NSCodexLimitMessageReset {
+    param([AllowEmptyString()][string]$Message, [long]$FailedAt)
+    if ([string]::IsNullOrEmpty($Message)) { return [long]0 }
+    $dated = [regex]::Match($Message, '(?i)try again at ([A-Za-z]+) ([0-9]{1,2})(?:st|nd|rd|th), ([0-9]{4}) ([0-9]{1,2}):([0-9]{2}) ([AP]M)')
+    if ($dated.Success) {
+        $month = Get-NSCodexMonthNumber $dated.Groups[1].Value
+        $hour = ConvertTo-NSCodexHour24 $dated.Groups[4].Value $dated.Groups[6].Value
+        if ($month -eq 0 -or $hour -lt 0) { return [long]0 }
+        return (ConvertTo-NSCodexLocalEpoch ([int]$dated.Groups[3].Value) $month ([int]$dated.Groups[2].Value) $hour ([int]$dated.Groups[5].Value))
+    }
+    $clock = [regex]::Match($Message, '(?i)try again at ([0-9]{1,2}):([0-9]{2}) ([AP]M)')
+    if (-not $clock.Success) { return [long]0 }
+    return (Get-NSCodexNextClockEpoch $clock.Groups[1].Value $clock.Groups[2].Value $clock.Groups[3].Value $FailedAt)
+}
+
 # Get-NSCodexLimitReset <rollout> - when the last failed turn's usage limit clears, or 0
-# when its reset is unknown. Mirrors ns_codex_limit_reset.
+# when its reset is unknown. A resets_at on the error or an exhausted window wins; otherwise
+# a "try again at …" in the error message is read. Mirrors ns_codex_limit_reset.
 function Get-NSCodexLimitReset {
     param([AllowEmptyString()][string]$Rollout)
     $lines = (Get-NSCodexTail $Rollout) -split "`n"
@@ -1688,13 +1788,22 @@ function Get-NSCodexLimitReset {
                     continue
                 }
                 $failedAt = Get-NSJsonProperty $payload 'completed_at'
-                if (-not $sameTurn -or -not (Test-NSCodexResetEpoch $failedAt)) { continue }
-                foreach ($reset in $resets.Values) {
-                    if (-not (Test-NSCodexResetEpoch $reset)) {
-                        $result = [long]0
-                        break
+                if ($sameTurn -and (Test-NSCodexResetEpoch $failedAt)) {
+                    foreach ($reset in $resets.Values) {
+                        if (-not (Test-NSCodexResetEpoch $reset)) {
+                            $result = [long]0
+                            break
+                        }
+                        if ($reset -ge $failedAt) { $result = [Math]::Max($result, [long]$reset) }
                     }
-                    if ($reset -ge $failedAt) { $result = [Math]::Max($result, [long]$reset) }
+                }
+                if ($result -eq 0) {
+                    $message = Get-NSJsonProperty $errorInfo 'message'
+                    $failedEpoch = if (Test-NSCodexResetEpoch $failedAt) { [long]$failedAt } else { [long]0 }
+                    if ($message -is [string] -and -not [string]::IsNullOrEmpty($message)) {
+                        $fromMessage = Get-NSCodexLimitMessageReset $message $failedEpoch
+                        if ($fromMessage -gt 0) { $result = $fromMessage }
+                    }
                 }
             }
         }
