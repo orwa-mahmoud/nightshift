@@ -73,7 +73,9 @@ RUNS
 $(_ns_migrate_rows punch-list)
 ROWS
   id="$(ns_ended_field "$ws" shiftId 2>/dev/null)"
-  ns_named_base "$(ns_runs_layout "$ws")" "$(date +%Y-%m-%d)" "${id:-unknown}" "$title"
+  # Naming the run reads runs.layout. That read must not copy the rules file into the run
+  # directory: the copy is not part of the plan, and a preview would no longer change nothing.
+  ns_named_base "$(NS_RULES_NO_COPY=1 ns_runs_layout "$ws")" "$(date +%Y-%m-%d)" "${id:-unknown}" "$title"
 }
 
 # Every key that names a file or directory, table order.
