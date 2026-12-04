@@ -1107,12 +1107,17 @@ function Get-NSUsageLateTick {
     return [pscustomobject]@{ At = $best.At; Total = (Get-NSUsageSubtract (Get-NSUsageTotal $NightshiftDir) $spent); HostTotals = ($hosts -join ';') }
 }
 
+# Compiled once. The POSIX reader walks the file in one awk pass; this keeps the same stamp
+# pattern from being parsed again on every line.
+$script:NSUsageLineEpochRegex = [regex]::new('"timestamp":"([0-9-]+T[0-9:]+)(\.[0-9]+)?Z"')
+$script:NSUsageCompletedAtRegex = [regex]::new('"completed_at":([0-9]+)')
+
 # Get-NSUsageLineEpoch <line> - the epoch of the line's own timestamp, or $null. The clock numbers
 # are UTC, the way the POSIX reader treats them.
 function Get-NSUsageLineEpoch {
     param([AllowEmptyString()][string]$Line)
     if ([string]::IsNullOrEmpty($Line)) { return $null }
-    $m = [regex]::Match($Line, '"timestamp":"([0-9-]+T[0-9:]+)(\.[0-9]+)?Z"')
+    $m = $script:NSUsageLineEpochRegex.Match($Line)
     if (-not $m.Success) { return $null }
     return [DateTimeOffset]::new([DateTime]::ParseExact($m.Groups[1].Value, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
 }
@@ -1279,7 +1284,7 @@ function Get-NSUsageLimitIntervals {
             }
             if ($line.Contains('usage_limit_exceeded')) {
                 if ($null -eq $at) {
-                    $cm = [regex]::Match($line, '"completed_at":([0-9]+)')
+                    $cm = $script:NSUsageCompletedAtRegex.Match($line)
                     if ($cm.Success) { $at = [long]$cm.Groups[1].Value }
                 }
                 if ($null -eq $at) { continue }
