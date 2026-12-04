@@ -152,6 +152,8 @@ host_worker_usage() { # <ns> <log>
   model="${parsed%%$'\t'*}"
   fields="${parsed#*$'\t'}"
   model="${model%%$'\n'*}"
+  # Cursor names a model the way its picker does, "Grok 4.7 256K Extra High". A recorded name is one word.
+  model="${model// /-}"
   fields="${fields%%$'\n'*}"
   case "$model" in
     '' | *[!A-Za-z0-9._:+-]*) model="" ;;

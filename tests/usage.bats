@@ -446,19 +446,19 @@ EOF
 @test "a Cursor worker that stops before a result keeps its model and leaves tokens unavailable" {
   p="$(cursor_project usage-cursor-worker-stopped 1)"
   printf 'w1\n' >"$p/.nightshift/.shift-worker"
-  printf '%s\n' '{"type":"system","subtype":"init","model":"composer-2"}' >"$p/worker.log"
+  printf '%s\n' '{"type":"system","subtype":"init","model":"Grok 4.7 256K Extra High"}' >"$p/worker.log"
   lib ns_usage_mark_arm "$p/.nightshift"
   lib ns_usage_set_active "$p/.nightshift" P01
   cursor_worker_read "$p/.nightshift" "$p/worker.log"
   tick_to "$p" 1
   r="$p/.nightshift/receipts/P01.md"
   grep -qF '**Tokens:** unavailable' "$r"
-  grep -qF 'cursor · composer-2' "$r"
+  grep -qF 'cursor · Grok-4.7-256K-Extra-High' "$r"
   grep -qF '<!-- tokens - - - - - -->' "$r"
   run grep -qE '\| (input|output|reasoning) \| 0 \|' "$r"
   [ "$status" -ne 0 ]
   grep -qF '| P01 | ticked | main worker | **unavailable** |' "$p/.nightshift/receipts/README.md"
-  grep -qF 'composer-2' "$p/.nightshift/receipts/README.md"
+  grep -qF 'Grok-4.7-256K-Extra-High' "$p/.nightshift/receipts/README.md"
 }
 
 @test "a Cursor worker that exits at once still reads as text" {
