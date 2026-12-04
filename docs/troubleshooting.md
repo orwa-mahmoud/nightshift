@@ -205,11 +205,14 @@ A leftover `STOP`, `.ended`, `.session-end`, `.shift-pulse`, `.shift-session`, o
 will surprise tonight. Start clears stale run-control markers before it arms. Do not delete them by
 hand while a session is still working the list.
 
-A leftover Shift contract is different: Archive and Start leave it in place. After a finished
-campaign, `punch-list.md` can have zero open boxes and still name last night's branch, release,
-and issue-close list. The next Hunt cut inherits that text. Status and Doctor report it; review
-the contract and Gates before composing a new campaign. Do not delete the punch list to "clear"
-it. Re-run Setup while Items are empty to be offered a restore of the shipped contract.
+A leftover Shift contract is what is still live before Archive. While an item is open or stopped,
+Archive and Start leave the contract in place. When the shift has ended and nothing is open or
+stopped, Archive files that contract with the items and removes the live list; a run folder moves
+with it. Until that filing, `punch-list.md` can have zero open boxes and still name last night's
+branch, release, and issue-close list, and the next Hunt cut inherits that text. Status and Doctor
+report a contract that is still live; review it before composing a new campaign. Do not delete the
+punch list by hand to clear it. Re-run Setup while Items are empty to be offered a restore of the
+shipped contract.
 
 **Repair (you want to stop the shift).** From the workspace, run `ns stop-shift` (native Windows:
 `ns.ps1 stop-shift`). Add `--run <name>` when several runs are present. This records the stop

@@ -20,7 +20,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 | `/nightshift:doctor` | Diagnoses the workspace: facts, warnings and next actions. Never repairs. Can export a local support bundle, never uploaded. |
 | `/nightshift:stop` | Issues a stop-work order and stands down recovery. Open boxes and the deadline are kept. |
 | **After the shift** | |
-| `/nightshift:archive` | Files the shift into its own folder, `.nightshift/archive/<YYYY-MM-DD>/` by default, laid out like the live site. Open work and the contract stay live. |
+| `/nightshift:archive` | Files the shift into its own folder, `.nightshift/archive/<YYYY-MM-DD>/` by default, laid out like the live site. Open work keeps the contract live. A finished run's contract is filed with its items and the run folder moves. |
 | `/nightshift:history-cleanup` | Condenses the filed records into a short summary in the history index and one detail file per subject under `.nightshift/archive/history/`, keeping every decision, rejected option and open question still in force, then deletes the condensed originals you approve. Say it in your own words: "older than two months" limits it to older shifts, "also keep the token totals" changes what is kept for this run, and "apply directly" deletes without asking first. A standing choice of what to keep and drop goes in the file `archive.historyTemplatePath` names. |
 | `/nightshift:reset` | Drops the runtime markers and the deadline; keeps the punch list and history. |
 | `/nightshift:purge` | Deletes this project's `.nightshift/`. Does not uninstall the plugin. |
@@ -63,7 +63,7 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns check-items` | Names drafted items with a missing `Verify:` or `Commit:`, an `Evidence:` that names nothing, or a `Budget:` that does not parse. Refuses nothing. |
 | `ns link-workspace --host-root <path> --workspace <path>` | Points a task folder at the workspace that already holds `.nightshift/`. |
 | `ns export-support` | Writes a local support bundle, with known sensitive fields left out. Never uploaded. |
-| `ns archive-receipts [--run <name>]` | Files a finished shift's receipts into its archive folder. With several runs, files the run you name. |
+| `ns archive-receipts [--run <name>]` | Files one finished shift into its archive folder. With several runs, files the run you name and no other. A run with nothing open or stopped leaves nothing in `runs/`. |
 | `ns send-message --run <name> --text "<text>"` | Sends a running shift a question or an answer. Its worker sees it at its next tool call and replies in the run's messages file, which the command prints. Without `--text`, reads the message from stdin. |
 | `ns check-report --report <file> --manifest <file>` | Checks a cited research report against its source manifest. |
 

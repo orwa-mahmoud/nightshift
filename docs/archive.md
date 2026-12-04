@@ -2,7 +2,7 @@
 
 Archive keeps completed shifts readable while leaving the next shift's work close at hand.
 Run `/nightshift:archive` after you review a shift. It files the records; it does not complete
-tasks or reset the work contract.
+tasks. A finished shift's contract is filed with its items. An open item's contract stays.
 
 ## What happens to the records
 
@@ -34,12 +34,16 @@ while it is open.
 
 | Record | Filed | Stays live |
 | --- | --- | --- |
-| Punch list | The contract, the gates, and the ticked items | The contract, the gates, and the open items |
+| Punch list | The contract, the gates, and the ticked items. When the shift has ended and nothing is open or stopped, the live list is removed with them | While an item is open or stopped: the contract, the gates, and those items |
 | Receipts | The receipts of ticked items, the morning page, and an index of the folder | The receipts of open items |
-| Snag log and parking lot | Findings with a disposition and answered decisions | Open findings and unanswered decisions, plus a `Filed:` link to the copy |
+| Snag log and parking lot | Findings with a disposition and answered decisions. A finished run files the remaining entries too | Open findings and unanswered decisions, plus a `Filed:` link to the copy, while an item is still open or stopped |
 | Shift log, usage readings, policy | Moved into `run/` | A fresh shift log |
 | Work orders | Orders ticked in place | Pending orders |
 | Product research and opportunity map | Research and terminal outcomes with their evidence | Candidate, building, and parked opportunities |
+
+When a run has ended and nothing is open or stopped, what is left in `runs/<run>/` moves to the
+same paths under that shift's archive folder, and the empty folder is removed. Lease and lock
+files are dropped, not filed. A stopped item keeps the folder. Filing one run does not move another.
 
 An item ticked, a finding handled, or a decision answered after the shift was filed joins that
 shift's folder the next time Archive runs, and leaves the live files then. Each receipt keeps every
@@ -62,9 +66,11 @@ moving records so the current review remains intact.
 
 ## Start the next shift with the right contract
 
-Review the remaining open items, unresolved decisions, and any opportunity still being built.
-The contract and gates above the punch-list items still bind the next shift: archiving does not
-silently replace them. Use [Start](commands.md#command-reference) to continue queued work or
+Review any remaining open items, unresolved decisions, and any opportunity still being built.
+While an item is open or stopped, the contract and gates above the items still bind the next
+shift. When the shift finished with nothing open, Archive has filed that contract with the items
+and, for a run, moved the run folder; the next cut starts from a list you compose. Use
+[Start](commands.md#command-reference) to continue queued work or
 [Hunt and Quality](shift-modes.md#shift-modes) to compose the next shift. Prior evidence can inform that work;
 an archived action is not permission to repeat it.
 

@@ -7,7 +7,7 @@ metadata:
 ---
 
 Archive the finished paperwork for the host-opened project. This files records — it never does
-shift work, never ticks a box, never touches the contract.
+shift work and never ticks a box. The runtime files the contract; do not edit it by hand.
 
 The four state files and what each holds are in
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Archive each by its own lifecycle; never reclassify one as another.
@@ -25,7 +25,11 @@ directory persists between calls. Each `$NS/...` path below is where the current
 Read `$NS/state-version` first. Legacy (missing), `1`, `2` and the current `3` may be archived.
 In a workspace that holds several runs, Archive files one run: pass `--run <name>` (native Windows:
 `-Run`) for the run the owner means. With several runs and none named, or a name that is not a run,
-it files nothing and lists the runs.
+it files nothing and lists the runs. One command never files a second run. When the owner is
+present, after the named run is filed, offer each other ended run that has no open item and no
+stopped item once, by its name, and run the command again only for each yes. A decline leaves that
+run where it is. A `.pending-filing` from clock-out files the run it names and does not offer or
+move any other. Nothing moves without that yes.
 A newer or malformed marker fails closed — file nothing, rewrite nothing, and never migrate.
 `state-version` itself stays live; it is not an archive record.
 
@@ -129,16 +133,14 @@ file the rest as usual. On a no, change nothing: do not run `plan-new` and do no
 ## What moves, what stays
 
 - **Punch list → filed by the runtime.** Once the shift has ended, `archive-receipts` files the
- contract and the ticked items, then takes the ticked items out of `$NS/punch-list.md`.
+ contract and the ticked items, then takes the ticked items out of the live punch list.
  Open items, the contract and the gates stay live; an item ticked later joins the same filed list
- on the next Archive. Do not move items by hand. When the owner is present
- and no open box is left, ask whether to keep the contract for the next shift or change it. In
- unattended filing (a `.pending-filing` from clock-out) do not ask: append one reminder under
- `## Notes` (create the heading below `## Items` if it is missing):
- leftover Shift contract and Gates still bind the next Hunt or Start cut; review them before
- composing a new campaign; Archive does not reset them. Skip the note when open work remains, when the same sentence is already
- present, or if adding it would require an open checkbox. Never write `- [ ]` here and never edit
- above `## Items`.
+ on the next Archive. A stopped item (`- [-]`) counts as open work and keeps the run folder. Do not
+ move items by hand. When the shift has ended and no item is open or stopped, the contract is filed
+ with the items and does not stay live. What is left in `runs/<run>/` moves to the same paths under
+ the shift's archive folder, and the empty folder is removed. Lease and lock files are dropped, not
+ filed. A layout with no run folder still drops the live contract when nothing is open, and does
+ not move `.nightshift/` itself.
 - **Receipts — the ticked ones filed and retired.** For each ticked item, pass `--retire <receipt-name>`;
  receipts of open items stay live and are not filed.
  `archive-receipts` rebuilds `receipts/README.md` on both sides of the move so each index lists
@@ -154,11 +156,14 @@ file the rest as usual. On a no, change nothing: do not run `plan-new` and do no
  and appends one `Filed:` pointer to the filed copy (label: the folder's name, or the shift id in the `shift`
  layout; target: relative path to the filed file). A file with no entry files nothing. Do not
  hand-copy entries. Entries still awaiting the owner stay live: an open question is not history
- yet. Text written as a paragraph instead of a bullet is never filed; Doctor names it by file and
+ yet. When the shift has ended and no item is open or stopped, the remaining entries are filed too
+ and the live file goes. Text written as a paragraph instead of a bullet is never filed; Doctor names it by file and
  line.
 - **Parking lot — the answered entries filed, only the unanswered stay.** Same helper, same pointer rule on
  `$NS/inbox/parking-lot.md`. The owner answers an entry by appending ` · answered by <name>: <decision>`; an
- answered entry is filed, never deleted. Parking-lot questions unanswered stay. Read live entries
+ answered entry is filed, never deleted. Parking-lot questions unanswered stay. When the shift
+ has ended and no item is open or stopped, the remaining entries are filed too and the live file
+ goes. Read live entries
  first; when checking whether a finding or decision was already handled, follow the pointer and
  search the linked file by topic or identifier. Historical decisions are evidence, not fresh
  authorization. A broken pointer is reported in the snag log; never guess, and keep history intact.

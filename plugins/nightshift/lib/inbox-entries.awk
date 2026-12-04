@@ -24,6 +24,9 @@
 # A line break and the indentation after it read as one space, so a disposition that starts the next
 # wrapped line still follows its separator.
 function handled(s,    t) {
+  # `*` files every entry. A finished run keeps nothing live, so an entry with no
+  # disposition goes with the ones that have one.
+  if (dispositions == "*") return s ~ /[^[:space:]]/
   t = s
   gsub(/[ \t]*\r?\n[ \t]*/, " ", t)
   return tolower(t) ~ (" · (" dispositions ")")
