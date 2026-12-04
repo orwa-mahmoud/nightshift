@@ -410,8 +410,9 @@ try {
     $resumeLines = @([IO.File]::ReadAllLines((Join-Path $usage 'resumes.tsv')) | Where-Object { -not [string]::IsNullOrEmpty($_) })
     Expect-True ($resumeLines.Count -eq 1) "removing STOP lets the next pulse record one resume (got $($resumeLines.Count))"
 
-    # The index timeline: one bar per worked item, overlapping items side by side, and the time they
-    # took against one after another; with nothing side by side the two are equal.
+    # The index timeline: one bar per worked item, and the time they took against one after another.
+    # When more than one ran at once, the summary names the most. With nothing overlapping the two
+    # times are equal and the most is left unsaid.
     $spans = @(
         [pscustomobject]@{ Label = '1. Add auth to the login page.'; Start = [long]1795880000; End = [long]1795882100; Models = 'Opus 5.5'; In = '19.4k'; Out = '50' },
         [pscustomobject]@{ Label = '2. Add comments.'; Start = [long]1795882100; End = [long]1795885100; Models = 'Opus 5.5'; In = '300'; Out = '40' },
@@ -420,8 +421,8 @@ try {
     $local = { param($e) [DateTimeOffset]::FromUnixTimeSeconds($e).ToLocalTime().ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }
     Expect-True ($timeline -ccontains '  dateFormat YYYY-MM-DDTHH:mm:ss') "the chart plots local date and time: $($timeline -join ' | ')"
     Expect-True ($timeline -ccontains "  Add auth to the login $([char]0x00B7) Opus 5.5 $([char]0x00B7) 19.4k in $([char]0x00B7) 50 out :t1, $(& $local 1795880000), $(& $local 1795882100)") "the first bar: $($timeline -join ' | ')"
-    Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m.') "the time line: $($timeline -join ' | ')"
-    Expect-True ($timeline -ccontains 'Side by side: Add comments and Add search.') 'the side-by-side line'
+    Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m. At most 2 at once.') "the time line: $($timeline -join ' | ')"
+    Expect-True (@($timeline | Where-Object { $_.StartsWith('Side by side') }).Count -eq 0) 'no side-by-side list'
     $serial = Get-NSReceiptsTimeline @($spans[0])
     Expect-True ($serial -ccontains 'Took 35m 0s. One after another it would have taken 35m 0s.') "one item took as long as one after another: $($serial -join ' | ')"
     Expect-True (@($serial | Where-Object { $_.StartsWith('Side by side') }).Count -eq 0) 'nothing side by side'

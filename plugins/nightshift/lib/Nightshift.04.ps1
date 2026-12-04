@@ -1956,6 +1956,21 @@ function Get-NSReceiptUsageSection {
     $budgetEvents = New-Object Collections.Generic.List[string]
     $n = 0
     $scale = { param([long]$v) Get-NSUsageScale ([string]$v) }
+    # A helper or reviewer run is named from its coordinator. A tick the coordinator recorded as
+    # zero, once one of those runs worked the item, reported no figure.
+    $hasOther = $false
+    $ownerGuess = ''
+    foreach ($line in $Data) {
+        $runName = Get-NSSessionExtra $line 'run'
+        if ($runName.Contains('-helper-')) {
+            $hasOther = $true
+            $ownerGuess = $runName.Substring(0, $runName.IndexOf('-helper-'))
+        }
+        elseif ($runName.Contains('-review-')) {
+            $hasOther = $true
+            $ownerGuess = $runName.Substring(0, $runName.IndexOf('-review-'))
+        }
+    }
     foreach ($line in $Data) {
         if ($line.Trim().Length -eq 0) { continue }
         $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
@@ -1963,6 +1978,18 @@ function Get-NSReceiptUsageSection {
         $n++
         $sid = $f[0]; $start = $f[1]; $end = $f[2]; $work = $f[3]; $ended = $f[6]
         $vals = @($f[4], $f[5], (Get-NSSessionExtra $line 'cw'), (Get-NSSessionExtra $line 'cr'), (Get-NSSessionExtra $line 'rea'))
+        $runName = Get-NSSessionExtra $line 'run'
+        # A coordinator session that only closed the item, and wrote nothing but zeros, has no
+        # figures. Adding those zeros would make the item look measured.
+        $blankZero = $hasOther -and $ended -ceq 'ticked' -and ($runName.Length -eq 0 -or $runName -ceq $ownerGuess)
+        if ($blankZero) {
+            foreach ($raw in $vals) {
+                if ($raw -cmatch '^[0-9]+$' -and $raw -cne '0') { $blankZero = $false }
+            }
+        }
+        if ($blankZero) {
+            for ($zi = 0; $zi -lt 5; $zi++) { if ($vals[$zi] -ceq '0') { $vals[$zi] = '-' } }
+        }
         $paused = Get-NSSessionExtra $line 'paused'
         $why = ConvertFrom-NSReceiptEncoded (Get-NSSessionExtra $line 'why')
         $hostKey = Get-NSSessionExtra $line 'host'
@@ -2601,13 +2628,17 @@ function Format-NSModelName {
 }
 
 # Get-NSReceiptSpanFacts <receipt> <owner-run> - what an item's sessions say about when and by whom
-# it was worked: Start and End (epoch seconds, 0 when none), Models and Workers. Mirrors
-# ns_receipt_span_facts.
+# it was worked: Start and End (epoch seconds, 0 when none), Models and Workers. The model is the
+# one that did the work. A coordinator session that only merged or ticked the item, when a helper
+# or reviewer also worked it, adds no model. A helper or reviewer whose model was not recorded is
+# named by its host. Mirrors ns_receipt_span_facts.
 function Get-NSReceiptSpanFacts {
     param([Parameter(Mandatory = $true)][string]$Receipt, [AllowEmptyString()][string]$Owner = '')
     $facts = [pscustomobject]@{ Start = [long]0; End = [long]0; Models = ''; Workers = '' }
     $models = New-Object Collections.Generic.List[string]
     $workers = New-Object Collections.Generic.List[string]
+    $sessions = New-Object Collections.Generic.List[object]
+    $other = $false
     foreach ($row in (Get-NSReceiptSessionData $Receipt)) {
         $f = @($row -split '\s+' | Where-Object { $_.Length -gt 0 })
         if ($f.Count -lt 3) { continue }
@@ -2615,21 +2646,38 @@ function Get-NSReceiptSpanFacts {
         if (-not [long]::TryParse($f[1], [ref]$start) -or -not [long]::TryParse($f[2], [ref]$end)) { continue }
         if ($facts.Start -eq 0 -or $start -lt $facts.Start) { $facts.Start = $start }
         if ($end -gt $facts.End) { $facts.End = $end }
-        $hostField = Get-NSSessionExtra $row 'host'
         $run = Get-NSSessionExtra $row 'run'
-        $parts = @($hostField -split '\+' | Where-Object { $_.Length -gt 0 })
-        foreach ($part in $parts) {
-            $pair = @($part -split '/', 2)
-            if ($pair.Count -lt 2 -or @('', '-', 'unknown') -ccontains $pair[1]) { continue }
-            $name = Format-NSModelName $pair[1]
-            if (-not $models.Contains($name)) { $models.Add($name) }
+        $ended = $(if ($f.Count -gt 6) { $f[6] } else { '' })
+        if ($run.Length -gt 0 -and $run -cne $Owner) { $other = $true }
+        $sessions.Add([pscustomobject]@{
+            Run = $run; Ended = $ended; Host = (Get-NSSessionExtra $row 'host')
+        })
+    }
+    foreach ($session in $sessions) {
+        $book = $other -and $session.Ended -ceq 'ticked' -and ($session.Run.Length -eq 0 -or $session.Run -ceq $Owner)
+        $helper = $session.Run.Length -gt 0 -and $session.Run -cne $Owner
+        $parts = @($session.Host -split '\+' | Where-Object { $_.Length -gt 0 })
+        if (-not $book) {
+            foreach ($part in $parts) {
+                $pair = @($part -split '/', 2)
+                $hostBit = $(if ($pair.Count -gt 0) { $pair[0] } else { '' })
+                $modelBit = $(if ($pair.Count -gt 1) { $pair[1] } else { '' })
+                if (@('-', 'unknown') -ccontains $hostBit) { $hostBit = '' }
+                if ($modelBit.Length -gt 0 -and @('-', 'unknown') -cnotcontains $modelBit) {
+                    $name = Format-NSModelName $modelBit
+                    if (-not $models.Contains($name)) { $models.Add($name) }
+                }
+                elseif ($helper -and $hostBit.Length -gt 0 -and -not $models.Contains($hostBit)) {
+                    $models.Add($hostBit)
+                }
+            }
         }
         $hostName = ''
         if ($parts.Count -gt 0) { $hostName = @($parts[0] -split '/', 2)[0] }
         if (@('-', 'unknown') -ccontains $hostName) { $hostName = '' }
         $suffix = $(if ($hostName.Length -gt 0) { ' ' + [string][char]0x00B7 + ' ' + $hostName } else { '' })
-        $worker = $(if ($run.Length -eq 0 -or $run -ceq $Owner) { 'main worker' }
-            elseif ($run -clike '*-review-*') { 'reviewer' + $suffix } else { 'helper' + $suffix })
+        $worker = $(if ($session.Run.Length -eq 0 -or $session.Run -ceq $Owner) { 'main worker' }
+            elseif ($session.Run -clike '*-review-*') { 'reviewer' + $suffix } else { 'helper' + $suffix })
         if (-not $workers.Contains($worker)) { $workers.Add($worker) }
     }
     $facts.Models = $models -join ' + '
@@ -2649,9 +2697,9 @@ function New-NSReceiptSpan {
 }
 
 # Get-NSReceiptsTimeline <spans> - the lines that open an index page: a Mermaid gantt chart with one
-# bar per worked item, how long the items took against how long they would have taken one after
-# another, which ran side by side, and what "in" counts. Nothing when no item has a span. Mirrors
-# state-receipts-timeline.awk.
+# bar per worked item, then how long the items took against how long they would have taken one after
+# another and, when more than one ran at once, the most that did. The index puts the table between
+# the chart and that summary. Nothing when no item has a span. Mirrors state-receipts-timeline.awk.
 function Get-NSReceiptsTimeline {
     param([AllowEmptyCollection()][object[]]$Spans = @())
     $lines = New-Object Collections.Generic.List[string]
@@ -2696,17 +2744,114 @@ function Get-NSReceiptsTimeline {
         else { $took += $ce - $cs; $cs = $starts[$v]; $ce = $ends[$v] }
     }
     $took += $ce - $cs
-    $lines.Add(('Took {0}. One after another it would have taken {1}.' -f (Get-NSUsageDuration ([string]$took)), (Get-NSUsageDuration ([string]$total))))
-    $side = New-Object Collections.Generic.List[string]
+    # The most at once is how many spans cover one item's start. An item that ends as the next
+    # begins does not count.
+    $peak = 1
     for ($i = 0; $i -lt $starts.Count; $i++) {
-        for ($j = $i + 1; $j -lt $starts.Count; $j++) {
-            if ($starts[$i] -lt $ends[$j] -and $starts[$j] -lt $ends[$i]) { $side.Add($titles[$i] + ' and ' + $titles[$j]) }
+        $c = 0
+        for ($j = 0; $j -lt $starts.Count; $j++) {
+            if ($starts[$j] -le $starts[$i] -and $ends[$j] -gt $starts[$i]) { $c++ }
         }
+        if ($c -gt $peak) { $peak = $c }
     }
-    if ($side.Count -gt 0) { $lines.Add('Side by side: ' + ($side -join '; ') + '.') }
+    $tookLine = ('Took {0}. One after another it would have taken {1}.' -f (Get-NSUsageDuration ([string]$took)), (Get-NSUsageDuration ([string]$total)))
+    if ($peak -gt 1) { $tookLine += (' At most {0} at once.' -f $peak) }
+    $lines.Add($tookLine)
     $lines.Add('In includes cached context re-read on every turn.')
-    $lines.Add('')
     return , $lines.ToArray()
+}
+
+# Add-NSIndexSessionNotes <notes> <label> <owner> <receipt> - one interval per session, for the
+# coordination total. A run other than the owner is a helper or a reviewer. Mirrors
+# _ns_index_note_sessions.
+function Add-NSIndexSessionNotes {
+    param(
+        [Parameter(Mandatory = $true)]$Notes,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Label,
+        [AllowEmptyString()][string]$Owner,
+        [AllowEmptyString()][string]$Receipt
+    )
+    if ([string]::IsNullOrEmpty($Receipt)) { return }
+    foreach ($line in @(Get-NSReceiptSessionData $Receipt)) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
+        if ($f.Count -lt 4) { continue }
+        $start = [long]0; $end = [long]0; $work = [long]0
+        if (-not [long]::TryParse($f[1], [ref]$start) -or -not [long]::TryParse($f[2], [ref]$end)) { continue }
+        if (-not [long]::TryParse($f[3], [ref]$work)) { $work = [long]0 }
+        $run = Get-NSSessionExtra $line 'run'
+        $role = $(if ($run.Length -eq 0 -or $run -ceq $Owner) { 'owner' } else { 'other' })
+        $Notes.Add([pscustomobject]@{
+                Label = $Label; Start = $start; End = $end; Work = $work; Role = $role
+            })
+    }
+}
+
+# Get-NSIndexCoordinatedRows <metas> <sessions> - the table rows. Each meta is one item: Label,
+# State, Worker, Usage, Work, Pause, Link, and Time (`off` when duration is off). Time the
+# coordinator spent while a helper worked another item leaves this item and becomes one Coordination
+# row under the items. The totals row stays the caller's raw sum, so it still equals the item rows
+# plus Coordination. Mirrors ns_receipts_index_rows.
+function Get-NSIndexCoordinatedRows {
+    param($Metas, $Sessions)
+    $dash = [string][char]0x2014
+    $list = @($Sessions)
+    $coord = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([StringComparer]::Ordinal)
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $s = $list[$i]
+        if ($null -eq $s -or [string]$s.Role -cne 'owner') { continue }
+        if ([long]$s.Work -le 0 -or [long]$s.End -le [long]$s.Start) { continue }
+        $as = New-Object 'System.Collections.Generic.List[long]'
+        $ae = New-Object 'System.Collections.Generic.List[long]'
+        for ($j = 0; $j -lt $list.Count; $j++) {
+            $o = $list[$j]
+            if ($null -eq $o -or [string]$o.Role -cne 'other' -or [string]$o.Label -ceq [string]$s.Label) { continue }
+            $a = [long]$o.Start; $b = [long]$o.End
+            if ($a -lt [long]$s.Start) { $a = [long]$s.Start }
+            if ($b -gt [long]$s.End) { $b = [long]$s.End }
+            if ($b -le $a) { continue }
+            $as.Add($a); $ae.Add($b)
+        }
+        $m = $as.Count
+        if ($m -eq 0) { continue }
+        for ($t = 1; $t -lt $m; $t++) {
+            $a = $as[$t]; $b = $ae[$t]; $k = $t - 1
+            while ($k -ge 0 -and $as[$k] -gt $a) {
+                $as[$k + 1] = $as[$k]; $ae[$k + 1] = $ae[$k]; $k--
+            }
+            $as[$k + 1] = $a; $ae[$k + 1] = $b
+        }
+        $cs = $as[0]; $ce = $ae[0]; $overlap = [long]0
+        for ($t = 1; $t -lt $m; $t++) {
+            if ($as[$t] -le $ce) { if ($ae[$t] -gt $ce) { $ce = $ae[$t] } }
+            else { $overlap += $ce - $cs; $cs = $as[$t]; $ce = $ae[$t] }
+        }
+        $overlap += $ce - $cs
+        if ($overlap -gt [long]$s.Work) { $overlap = [long]$s.Work }
+        if ($overlap -le 0) { continue }
+        $name = [string]$s.Label
+        if ($coord.ContainsKey($name)) { $coord[$name] += $overlap } else { $coord[$name] = $overlap }
+    }
+    $rows = New-Object Collections.Generic.List[string]
+    $applied = [long]0
+    foreach ($meta in @($Metas)) {
+        if ($null -eq $meta) { continue }
+        $time = [string]$meta.Time
+        if ($time -cne 'off') {
+            $c = [long]0
+            if ($coord.ContainsKey([string]$meta.Label)) { $c = $coord[[string]$meta.Label] }
+            $work = [long]$meta.Work
+            if ($c -gt $work) { $c = $work }
+            $applied += $c
+            $time = Get-NSReceiptsTimeCell ($work - $c) ([long]$meta.Pause)
+        }
+        $rows.Add(('| {0} | {1} | {2} | **{3}** | **{4}** | {5} |' -f
+                $meta.Label, $meta.State, $meta.Worker, $meta.Usage, $time, $meta.Link))
+    }
+    if ($applied -gt 0) {
+        $rows.Add(('| Coordination |  |  | **{0}** | **{1}** |  |' -f $dash, (Get-NSReceiptsTimeCell $applied 0)))
+    }
+    return , $rows.ToArray()
 }
 
 function Get-NSReceiptsIndexPage {
@@ -2736,11 +2881,32 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('Shift file map: [shift-map.md](./shift-map.md)')
         $lines.Add('')
     }
-    foreach ($line in (Get-NSReceiptsTimeline $Spans)) { $lines.Add($line) }
+    # The chart, then the table, then the one summary line. The blank line after the chart stays
+    # with the chart; everything after it is the summary.
+    $timeline = @(Get-NSReceiptsTimeline $Spans)
+    $chart = New-Object Collections.Generic.List[string]
+    $summary = New-Object Collections.Generic.List[string]
+    $fences = 0
+    $closed = $false
+    $summarising = $false
+    foreach ($line in $timeline) {
+        if ($summarising) { $summary.Add($line); continue }
+        $chart.Add($line)
+        if ($closed) { $summarising = $true; continue }
+        if ($line -ceq '```') {
+            $fences++
+            if ($fences -ge 2) { $closed = $true }
+        }
+    }
+    foreach ($line in $chart) { $lines.Add($line) }
     $lines.Add('| Item | State | Worker | **Usage** | **Time** | Receipt |')
     $lines.Add('| --- | --- | --- | --- | --- | --- |')
     foreach ($row in $Rows) { $lines.Add($row) }
     $lines.Add(('| **Totals** |  |  | **{0}** | **{1}** |  |' -f $tokCell, $timeCell))
+    if ($summary.Count -gt 0) {
+        $lines.Add('')
+        foreach ($line in $summary) { $lines.Add($line) }
+    }
     return (($lines -join "`n") + "`n")
 }
 
@@ -2845,7 +3011,8 @@ function Write-NSArchiveReceiptsIndex {
         $order = [string[]]@($index2 | ForEach-Object { $names[$_] })
         $headings = [string[]]@($index2 | ForEach-Object { $labels[$_] })
     }
-    $rows = New-Object Collections.Generic.List[string]
+    $metas = New-Object Collections.Generic.List[object]
+    $sessions = New-Object Collections.Generic.List[object]
     $spans = New-Object Collections.Generic.List[object]
     $owner = Get-NSReceiptsOwnerRun $Directory
     $twork = [long]0; $tpause = [long]0
@@ -2865,13 +3032,17 @@ function Write-NSArchiveReceiptsIndex {
         $span = New-NSReceiptSpan $label $facts $cells
         if ($null -ne $span) { $spans.Add($span) }
         $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
-        $rows.Add(('| {0} | {1} | {2} | **{3}** | **{4}** | {5} |' -f
-            $label, $state, $worker, $cells['Tokens'], $cells['Time'], (Get-NSReceiptCell $Directory $name)))
+        Add-NSIndexSessionNotes $sessions $label $owner $path
+        $metas.Add([pscustomobject]@{
+                Label = $label; State = $state; Worker = $worker; Usage = [string]$cells['Tokens']
+                Work = [long]$cells['Work']; Pause = [long]$cells['Pause']
+                Link = (Get-NSReceiptCell $Directory $name); Time = [string]$cells['Time']
+            })
     }
-    if ($rows.Count -eq 0) { return }
+    if ($metas.Count -eq 0) { return }
     $utf8 = New-Object Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($index,
-        (Get-NSReceiptsIndexPage -Date $Date -Rows $rows.ToArray() `
+        (Get-NSReceiptsIndexPage -Date $Date -Rows (Get-NSIndexCoordinatedRows $metas $sessions) `
             -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
             -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
             -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory) `

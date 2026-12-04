@@ -20,7 +20,8 @@ function Write-NSReceiptsIndex {
         $null = Rename-NSReceipts $Workspace
     }
     $punch = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'punch-list'
-    $rows = New-Object Collections.Generic.List[string]
+    $metas = New-Object Collections.Generic.List[object]
+    $sessions = New-Object Collections.Generic.List[object]
     $twork = [long]0; $tpause = [long]0
     $offUsage = $false; $offTime = $false
     $usageTotal = New-NSIndexUsageTotal
@@ -44,11 +45,15 @@ function Write-NSReceiptsIndex {
             $span = New-NSReceiptSpan $label $facts $cells
             if ($null -ne $span) { $spans.Add($span) }
             $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
-            $rows.Add(('| {0} | {1} | {2} | **{3}** | **{4}** | {5} |' -f
-                $label, $state, $worker, $cells['Tokens'], $cells['Time'], (Get-NSReceiptCell $dir ($base + '.md'))))
+            Add-NSIndexSessionNotes $sessions $label $owner $path
+            $metas.Add([pscustomobject]@{
+                    Label = $label; State = $state; Worker = $worker; Usage = [string]$cells['Tokens']
+                    Work = [long]$cells['Work']; Pause = [long]$cells['Pause']
+                    Link = (Get-NSReceiptCell $dir ($base + '.md')); Time = [string]$cells['Time']
+                })
         }
     }
-    if ($Remaining -and $rows.Count -eq 0) {
+    if ($Remaining -and $metas.Count -eq 0) {
         Remove-Item -LiteralPath $index -Force -ErrorAction SilentlyContinue
         return
     }
@@ -58,7 +63,7 @@ function Write-NSReceiptsIndex {
     $aside = "$index.$PID"
     try {
         [IO.File]::WriteAllText($aside,
-            (Get-NSReceiptsIndexPage -Date (Get-NSReceiptsShiftDate $Workspace) -Rows $rows.ToArray() `
+            (Get-NSReceiptsIndexPage -Date (Get-NSReceiptsShiftDate $Workspace) -Rows (Get-NSIndexCoordinatedRows $metas $sessions) `
                 -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
                 -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
                 -Morning (Get-NSReceiptsMorningNames $dir) -ShiftMap:(Test-NSShiftMapPage $dir) `

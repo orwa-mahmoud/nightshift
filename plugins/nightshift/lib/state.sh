@@ -768,6 +768,19 @@ ns_receipt_legacy_sessions() {
 ns_receipt_usage_section() {
   local data="$1" line sid start end work in out ended rest n=0 word dim v key
   local cw cr rea paused why host commits note prev_host="" prev_end="" prev_commits="" prev_note=""
+  local has_other=0 owner_guess="" run blank_zero=0
+  # A helper or reviewer run is named from its coordinator. A tick the coordinator recorded as
+  # zero, once one of those runs worked the item, reported no figure.
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    run="$(ns_session_extra "$line" run)"
+    case "$run" in
+      *-helper-*) has_other=1; owner_guess="${run%%-helper-*}" ;;
+      *-review-*) has_other=1; owner_guess="${run%%-review-*}" ;;
+    esac
+  done <<EOF
+$data
+EOF
   local twork=0 tpause=0 twall=0 first="" last="" last_why="" hosts_seen="" handoffs="" rows="" rows_plain=""
   local row_lead row_end
   local budget="" budget_events="" t tkey tfields titems with shared_list="" own shared_union d
@@ -785,6 +798,7 @@ ns_receipt_usage_section() {
     paused="$(ns_session_extra "$line" paused)"
     why="$(ns_receipt_decode "$(ns_session_extra "$line" why)")"
     host="$(ns_session_extra "$line" host)"
+    run="$(ns_session_extra "$line" run)"
     commits="$(ns_session_extra "$line" commits)"
     note="$(ns_receipt_decode "$(ns_session_extra "$line" note)")"
     v="$(ns_session_extra "$line" limit)"
@@ -800,6 +814,25 @@ ns_receipt_usage_section() {
     local cells=""
     own=""
     shared_union=""
+    # A coordinator session that only closed the item, and wrote nothing but zeros, has no
+    # figures. Adding those zeros would make the item look measured.
+    blank_zero=0
+    if [ "$has_other" -eq 1 ] && [ "$ended" = ticked ] && { [ -z "$run" ] || [ "$run" = "$owner_guess" ]; }; then
+      blank_zero=1
+      for v in "$in" "$out" "$cw" "$cr" "$rea"; do
+        case "$v" in
+          '' | -* | *[!0-9]* | 0) ;;
+          *) blank_zero=0 ;;
+        esac
+      done
+    fi
+    if [ "$blank_zero" -eq 1 ]; then
+      [ "$in" = 0 ] && in=-
+      [ "$out" = 0 ] && out=-
+      [ "$cw" = 0 ] && cw=-
+      [ "$cr" = 0 ] && cr=-
+      [ "$rea" = 0 ] && rea=-
+    fi
     while IFS= read -r t; do
       [ -n "$t" ] || continue
       case "$t" in
@@ -1375,8 +1408,7 @@ ns_receipts_morning_names() {
   done | LC_ALL=C sort
 }
 
-# ns_receipts_index_head <date> [dir] — the title, a link to each shift summary in <dir>, and the
-# column headers of an index page.
+# ns_receipts_index_head <date> [dir] — the title, and a link to each shift summary in <dir>.
 ns_receipts_index_head() {
   local name
   printf '# Receipts — %s\n\n' "$1"
@@ -1391,19 +1423,94 @@ EOF
       printf 'Shift file map: [shift-map.md](./shift-map.md)\n\n'
     fi
   fi
-  if [ -s "${3:-}" ]; then
-    # Each span also carries its start and end as local date and time, the form the chart reads.
-    local span_line span_rest span_start span_end
-    while IFS= read -r span_line || [ -n "$span_line" ]; do
-      span_rest="${span_line#*$'\037'}"
-      span_start="${span_rest%%$'\037'*}"
-      span_rest="${span_rest#*$'\037'}"
-      span_end="${span_rest%%$'\037'*}"
-      printf '%s\037%s\037%s\n' "$span_line" "$(ns_local_iso "$span_start")" "$(ns_local_iso "$span_end")"
-    done <"$3" | awk -f "$NS_STATE_LIB/state-receipts-timeline.awk"
+}
+
+# ns_receipts_timeline_text <spans> — the chart, a unit separator, then the one summary line.
+# Empty when no item has a span. The separator is not part of the page.
+ns_receipts_timeline_text() {
+  local span_line span_rest span_start span_end
+  [ -s "${1:-}" ] || return 0
+  while IFS= read -r span_line || [ -n "$span_line" ]; do
+    span_rest="${span_line#*$'\037'}"
+    span_start="${span_rest%%$'\037'*}"
+    span_rest="${span_rest#*$'\037'}"
+    span_end="${span_rest%%$'\037'*}"
+    printf '%s\037%s\037%s\n' "$span_line" "$(ns_local_iso "$span_start")" "$(ns_local_iso "$span_end")"
+  done <"$1" | awk -f "$NS_STATE_LIB/state-receipts-timeline.awk"
+}
+
+# _ns_index_note_sessions <label> <owner> <receipt> <dest> — one interval per session, for the
+# coordination total. A run other than the owner is a helper or a reviewer.
+_ns_index_note_sessions() {
+  local label="$1" owner="$2" receipt="$3" dest="$4" line sid start end work run role
+  [ -n "$receipt" ] || return 0
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    read -r sid start end work _ _ _ <<<"$line"
+    case "$start" in '' | *[!0-9]*) continue ;; esac
+    case "$end" in '' | *[!0-9]*) continue ;; esac
+    case "$work" in '' | *[!0-9]*) work=0 ;; esac
+    run="$(ns_session_extra "$line" run)"
+    if [ -z "$run" ] || [ "$run" = "$owner" ]; then role=owner; else role=other; fi
+    printf '%s\037%s\037%s\037%s\037%s\n' "$label" "$start" "$end" "$work" "$role" >>"$dest"
+  done < <(ns_receipt_session_data "$receipt" 2>/dev/null || true)
+}
+
+# ns_receipts_index_rows <meta> <sessions> — the table rows. <meta> is one item per line, fields
+# separated by the unit separator: label, state, worker, usage, work seconds, pause seconds, link,
+# and the time cell (`off` when duration is off). Time the coordinator spent while a helper worked
+# another item leaves this item and becomes one Coordination row under the items.
+ns_receipts_index_rows() {
+  local meta="$1" sessions="$2" coord label state worker usage work pause link time c total=0
+  coord="$(mktemp "${TMPDIR:-/tmp}/ns-index-coord.XXXXXX")" || return 1
+  if ! awk -f "$NS_STATE_LIB/state-receipt-coordination.awk" "$sessions" >"$coord"; then
+    rm -f "$coord"
+    return 1
   fi
+  while IFS=$'\037' read -r label state worker usage work pause link time || [ -n "$label" ]; do
+    [ -n "$label" ] || continue
+    if [ "$time" != off ]; then
+      c="$(awk -F "$(_ns_index_fs)" -v "l=$label" '$1 == l { print $2; exit }' "$coord")"
+      case "$c" in '' | *[!0-9]*) c=0 ;; esac
+      case "$work" in '' | *[!0-9]*) work=0 ;; esac
+      case "$pause" in '' | *[!0-9]*) pause=0 ;; esac
+      if [ "$c" -gt "$work" ]; then c="$work"; fi
+      total=$((total + c))
+      time="$(ns_receipts_time_cell "$((work - c))" "$pause")"
+    fi
+    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
+      "$label" "$state" "$worker" "$usage" "$time" "$link"
+  done <"$meta"
+  if [ "$total" -gt 0 ]; then
+    printf '| Coordination |  |  | **—** | **%s** |  |\n' "$(ns_receipts_time_cell "$total" 0)"
+  fi
+  rm -f "$coord"
+}
+
+# The unit separator, as a one-character field separator awk can be given without a shell escape.
+_ns_index_fs() { printf '\037'; }
+
+# ns_receipts_index_page <date> <dir> <spans> <meta> <sessions> <usage-total> <time-total> — the
+# index page. The chart, then the table, then the one summary line.
+ns_receipts_index_page() {
+  local rendered chart summary
+  ns_receipts_index_head "$1" "$2"
+  rendered="$(ns_receipts_timeline_text "$3")" || rendered=""
+  chart="$rendered"
+  summary=""
+  case "$rendered" in
+    *$'\034'*)
+      chart="${rendered%%$'\034'*}"
+      summary="${rendered#*$'\034'}"
+      summary="${summary#$'\n'}"
+      ;;
+  esac
+  if [ -n "$chart" ]; then printf '%s' "$chart"; fi
   printf '| Item | State | Worker | **Usage** | **Time** | Receipt |\n'
   printf '| --- | --- | --- | --- | --- | --- |\n'
+  ns_receipts_index_rows "$4" "$5" || return 1
+  ns_receipts_index_totals "$6" "$7"
+  if [ -n "$summary" ]; then printf '\n%s\n' "$summary"; fi
 }
 
 # ns_receipts_owner_run <receipts-dir> — the run whose receipts a folder holds, live under
@@ -1562,7 +1669,7 @@ _ns_archive_receipt_headings() {
 # newline-separated <open-names> belongs to an item still open and is listed as open. Links stay
 # siblings, because the receipts it lists are in that directory too.
 ns_receipts_write_archive_index() {
-  local dir="$1" date_s="$2" open="${3:-}" index rows spans f base label cells state facts owner
+  local dir="$1" date_s="$2" open="${3:-}" index rows spans sessions f base label cells state facts owner
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
   { [ -d "$dir" ] && [ ! -L "$dir" ]; } || return 0
@@ -1570,7 +1677,9 @@ ns_receipts_write_archive_index() {
   [ -L "$index" ] && return 0
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-archive-index.XXXXXX")" || return 0
   spans="$(mktemp "${TMPDIR:-/tmp}/ns-archive-spans.XXXXXX")" || { rm -f "$rows"; return 0; }
+  sessions="$(mktemp "${TMPDIR:-/tmp}/ns-archive-sessions.XXXXXX")" || { rm -f "$rows" "$spans"; return 0; }
   : >"$rows"
+  : >"$sessions"
   owner="$(ns_receipts_owner_run "$dir")"
   while IFS=$'\t' read -r label f; do
     [ -n "$f" ] || continue
@@ -1591,23 +1700,21 @@ EOF
     esac
     facts="$(ns_receipt_span_facts "$f" "$owner")"
     ns_receipts_span_line "$label" "$facts" "$in" "$cw" "$cr" "$out" >>"$spans"
-    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
-      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$time" "$(ns_receipt_cell "$dir" "$base")" >>"$rows"
+    _ns_index_note_sessions "$label" "$owner" "$f" "$sessions"
+    printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
+      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$work" "$pause" \
+      "$(ns_receipt_cell "$dir" "$base")" "$time" >>"$rows"
   done <<FIND
 $(_ns_archive_receipt_headings "$dir" | ns_receipts_heading_order)
 FIND
   if [ ! -s "$rows" ]; then
-    rm -f "$rows" "$spans"
+    rm -f "$rows" "$spans" "$sessions"
     return 0
   fi
-  {
-    ns_receipts_index_head "$date_s" "$dir" "$spans"
-    cat "$rows"
-    ns_receipts_index_totals \
-      "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
-      "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
-  } >"$index" 2>/dev/null || :
-  rm -f "$rows" "$spans"
+  ns_receipts_index_page "$date_s" "$dir" "$spans" "$rows" "$sessions" \
+    "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
+    "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" >"$index" 2>/dev/null || :
+  rm -f "$rows" "$spans" "$sessions"
 }
 
 # ns_receipts_write_index <project-dir> [remaining] — rewrite receipts/README.md from the list,
@@ -1618,7 +1725,7 @@ ns_receipts_write_index() {
   local dir index date_s state base cells
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
-  local label id items rows spans armed facts owner read_failed=0
+  local label id items rows spans sessions armed facts owner read_failed=0
   ns_layout_set punch "$project/.nightshift" punch-list
   dir="$(ns_receipts_dir "$project")"
   [ -n "$dir" ] || return 0
@@ -1638,6 +1745,8 @@ ns_receipts_write_index() {
   items="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-index.XXXXXX")" || return 0
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-rows.XXXXXX")" || { rm -f "$items"; return 0; }
   spans="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-spans.XXXXXX")" || { rm -f "$items" "$rows"; return 0; }
+  sessions="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-sessions.XXXXXX")" || { rm -f "$items" "$rows" "$spans"; return 0; }
+  : >"$sessions"
   owner="$(ns_receipts_owner_run "$dir")"
   : >"$items"
   if [ -f "$punch" ]; then
@@ -1665,26 +1774,25 @@ EOF
     [ "$time" != off ] || offt=1
     facts="$(ns_receipt_span_facts "$dir/${base}.md" "$owner")"
     ns_receipts_span_line "$label" "$facts" "$in" "$cw" "$cr" "$out" >>"$spans"
-    printf '| %s | %s | %s | **%s** | **%s** | %s |\n' \
-      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$time" "$(ns_receipt_cell "$dir" "${base}.md")" >>"$rows"
+    _ns_index_note_sessions "$label" "$owner" "$dir/${base}.md" "$sessions"
+    printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
+      "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$work" "$pause" \
+      "$(ns_receipt_cell "$dir" "${base}.md")" "$time" >>"$rows"
   done <"$items"
-  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans"; return 1; fi
+  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans" "$sessions"; return 1; fi
   if [ "$mode" = remaining ] && [ ! -s "$rows" ]; then
-    rm -f "$index" "$items" "$rows" "$spans"
+    rm -f "$index" "$items" "$rows" "$spans" "$sessions"
     return 0
   fi
   # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
   # reader never sees half of it.
-  if ! {
-    ns_receipts_index_head "$date_s" "$dir" "$spans"
-    cat "$rows"
-    ns_receipts_index_totals \
-      "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
-      "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")"
-  } >"$index.$$" 2>/dev/null || ! mv -f "$index.$$" "$index" 2>/dev/null; then
+  if ! ns_receipts_index_page "$date_s" "$dir" "$spans" "$rows" "$sessions" \
+    "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
+    "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" >"$index.$$" 2>/dev/null \
+    || ! mv -f "$index.$$" "$index" 2>/dev/null; then
     rm -f "$index.$$"
   fi
-  rm -f "$items" "$rows" "$spans"
+  rm -f "$items" "$rows" "$spans" "$sessions"
 }
 
 # ns_archive <project-dir> <field> — one field of the archive block, or empty.
