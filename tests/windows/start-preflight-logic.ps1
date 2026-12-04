@@ -351,6 +351,15 @@ try {
     Expect-True ($badRulesRun.ExitCode -eq 1) 'broken rules refuse'
     Expect-True ($badRulesRun.Stdout.Contains('refuse rules rules.json is not the accepted shape:')) 'broken rules are named'
 
+    $badPattern = New-Site (Join-Path $root 'bad-pattern')
+    $patternRules = Get-Content -Raw -LiteralPath (Join-Path $badPattern '.nightshift/rules.json') | ConvertFrom-Json
+    $patternRules.elevation.daemons.pattern = '(unclosed'
+    [IO.File]::WriteAllText((Join-Path $badPattern '.nightshift/rules.json'), ($patternRules | ConvertTo-Json -Depth 12))
+    $badPatternRun = Invoke-Preflight $badPattern
+    Expect-True ($badPatternRun.ExitCode -eq 1) 'an invalid elevation pattern refuses at Start'
+    Expect-True ($badPatternRun.Stdout.Contains('elevation.daemons.pattern is not a valid extended regular expression')) `
+        "Start names the pattern: $($badPatternRun.Stdout)"
+
     $emptyPrompt = New-Site (Join-Path $root 'empty-prompt')
     $emptyRules = Get-Content -Raw -LiteralPath (Join-Path $emptyPrompt '.nightshift/rules.json') | ConvertFrom-Json
     $emptyRules.revivalPrompt = ''

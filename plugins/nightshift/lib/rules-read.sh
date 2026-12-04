@@ -143,27 +143,176 @@ _ns_rules_stamp() {
   fi
 }
 
-# ns_rules_load <file> — parse rules.json into NS_RULES_ROWS. In a workspace that keeps runs, the
-# shared file is read with the run's own rules file laid over it (see _ns_rules_overlay). Status 1
-# names the reason in NS_RULES_ERR.
-ns_rules_load() {
-  local f="$1" stamp runf="" memf="" shared
-  NS_RULES_ERR=""
-  if [ ! -f "$f" ]; then
-    NS_RULES_ERR="missing"
-    NS_RULES_FILE=""
-    NS_RULES_STAMP=""
-    NS_RULES_ROWS=""
-    return 1
+# _ns_rules_patterns_ok — status 0 when every elevation pattern in the current rows is one
+# grep -E accepts. Status 1 sets NS_RULES_ERR to the key and the reason. An empty pattern is
+# absent, not broken.
+_ns_rules_patterns_ok() {
+  local rest="$NS_RULES_ROWS" line p1 p2 p3 typ val pat
+  while [ -n "$rest" ]; do
+    line="${rest%%"$_NS_RULES_NL"*}"
+    case "$rest" in *"$_NS_RULES_NL"*) rest="${rest#*"$_NS_RULES_NL"}" ;; *) rest="" ;; esac
+    [ -n "$line" ] || continue
+    p1="${line%%"$_NS_RULES_TAB"*}"
+    line="${line#*"$_NS_RULES_TAB"}"
+    p2="${line%%"$_NS_RULES_TAB"*}"
+    line="${line#*"$_NS_RULES_TAB"}"
+    p3="${line%%"$_NS_RULES_TAB"*}"
+    line="${line#*"$_NS_RULES_TAB"}"
+    typ="${line%%"$_NS_RULES_TAB"*}"
+    val="${line#*"$_NS_RULES_TAB"}"
+    [ "$p1" = elevation ] && [ "$p3" = pattern ] && [ "$typ" = s ] || continue
+    pat="$(ns_json_text "$val")"
+    [ -n "$pat" ] || continue
+    valid_ere "$pat" || {
+      NS_RULES_ERR="elevation.${p2}.pattern is not a valid extended regular expression"
+      return 1
+    }
+  done
+  return 0
+}
+
+# _ns_rules_copy_dir <rules.json> — the run directory that holds the last rules that read, when
+# this file is the shared rules file and the layout keeps a run/ folder for one resolved run.
+# Empty, status 1, otherwise. A layout with no run folder has nowhere to keep the copy.
+_ns_rules_copy_dir() {
+  local ns="${1%/*}" armed dir run
+  case "$1" in
+    */.nightshift/rules.json) ;;
+    *) return 1 ;;
+  esac
+  if ns_layout_per_run "$ns" punch-list 2>/dev/null; then
+    ns_layout_run_set run "$ns" || return 1
   fi
-  if [ "${NS_RULES_HELD-}" = "$f|${NIGHTSHIFT_RUN-}" ] && [ "$NS_RULES_FILE" = "$f" ] && [ -n "$NS_RULES_ROWS" ]; then
+  ns_layout_set armed "$ns" armed 2>/dev/null || return 1
+  dir="${armed%/*}"
+  [ "${dir##*/}" = run ] || return 1
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
+  printf '%s' "$dir"
+}
+
+# _ns_rules_copy_if_changed <src> <dest> — replace <dest> only when its bytes differ.
+_ns_rules_copy_if_changed() {
+  local src="$1" dest="$2" ss ds
+  [ -f "$src" ] && [ ! -L "$src" ] || return 1
+  if [ -L "$dest" ]; then
+    rm -f "$dest"
+  elif [ -f "$dest" ]; then
+    ss="$(_ns_rules_stamp "$src")"
+    ds="$(_ns_rules_stamp "$dest")"
+    if [ -n "$ss" ] && [ "$ss" = "$ds" ]; then
+      return 0
+    fi
+  fi
+  cp "$src" "$dest.tmp.$$" && mv -f "$dest.tmp.$$" "$dest"
+}
+
+# _ns_rules_remember <shared> <member> <run> — keep the files that just read, in the run directory.
+# A layer that is no longer part of the read is dropped, so the copy cannot outlive it. A repaired
+# file clears the note that said the previous copy was in force.
+_ns_rules_remember() {
+  local dir mem="$2" runf="$3"
+  # bash 3.2 reports a failed substitution as a successful assignment.
+  dir="$(_ns_rules_copy_dir "$1")" || dir=""
+  [ -n "$dir" ] || return 0
+  _ns_rules_copy_if_changed "$1" "$dir/last-rules.json" || return 0
+  if [ -n "$mem" ]; then
+    _ns_rules_copy_if_changed "$mem" "$dir/last-rules-member.json" || return 0
+  else
+    rm -f "$dir/last-rules-member.json"
+  fi
+  if [ -n "$runf" ]; then
+    _ns_rules_copy_if_changed "$runf" "$dir/last-rules-run.json" || return 0
+  else
+    rm -f "$dir/last-rules-run.json"
+  fi
+  rm -f "$dir/last-rules-noted"
+}
+
+# _ns_rules_note_once <nightshift-dir> <run-dir> <reason> — the first failure of a broken stretch
+# writes one shift-log line and one parked note. The marker is what makes the second command quiet.
+_ns_rules_note_once() {
+  local ns="$1" dir="$2" reason="$3" noted="$2/last-rules-noted"
+  if ! (set -C; : >"$noted") 2>/dev/null; then
     return 0
+  fi
+  if ! command -v ns_shift_log >/dev/null 2>&1 || ! command -v ns_watchman_park >/dev/null 2>&1; then
+    rm -f "$noted"
+    return 0
+  fi
+  reason="$(printf '%s' "$reason" | tr -d '\000-\037')"
+  [ -n "$reason" ] || reason="unreadable"
+  ns_shift_log "$ns" "rules.json could not be read ($reason); the shift keeps the last rules that read correctly"
+  ns_watchman_park "$ns" "rules.json broke ($reason). The shift keeps enforcing the last rules that read correctly until the file is fixed."
+}
+
+# _ns_rules_use_last <rules.json> <reason> — load the run's last good copy while a shift is armed.
+# Status 1 when there is no shift, no run directory, or no copy. Does not consult NS_RULES_STRICT.
+_ns_rules_use_last() {
+  local live="$1" reason="$2" ns dir shared
+  ns="${live%/*}"
+  # bash 3.2 reports a failed substitution as a successful assignment.
+  dir="$(_ns_rules_copy_dir "$live")" || dir=""
+  [ -n "$dir" ] || return 1
+  ns_layout_live "$ns" || return 1
+  [ -f "$dir/last-rules.json" ] && [ ! -L "$dir/last-rules.json" ] || return 1
+  NS_RULES_ERR=""
+  NS_RULES_ROWS=""
+  _ns_rules_ingest rules "$dir/last-rules.json" || return 1
+  if [ -f "$dir/last-rules-member.json" ] && [ ! -L "$dir/last-rules-member.json" ]; then
+    shared="$NS_RULES_ROWS"
+    NS_RULES_ROWS=""
+    _ns_rules_ingest rules "$dir/last-rules-member.json" || return 1
+    NS_RULES_ROWS="$(_ns_rules_overlay "$NS_RULES_ROWS" "$shared")"
+  fi
+  if [ -f "$dir/last-rules-run.json" ] && [ ! -L "$dir/last-rules-run.json" ]; then
+    shared="$NS_RULES_ROWS"
+    NS_RULES_ROWS=""
+    _ns_rules_ingest rules "$dir/last-rules-run.json" || return 1
+    NS_RULES_ROWS="$(_ns_rules_overlay "$NS_RULES_ROWS" "$shared")"
+  fi
+  NS_RULES_FILE="$live"
+  NS_RULES_STAMP=""
+  NS_RULES_ERR=""
+  _ns_rules_note_once "$ns" "$dir" "$reason"
+  return 0
+}
+
+# _ns_rules_keep_or_fail <rules.json> <reason> — status 0 when the armed shift is now reading its
+# last good copy. Status 1, with NS_RULES_ERR set, when this read must fail. A strict read, the
+# one Start makes, never takes the copy.
+_ns_rules_keep_or_fail() {
+  local err="$2"
+  if [ "${NS_RULES_STRICT:-}" != 1 ] && _ns_rules_use_last "$1" "$err"; then
+    return 0
+  fi
+  NS_RULES_ERR="$err"
+  NS_RULES_FILE=""
+  NS_RULES_STAMP=""
+  NS_RULES_ROWS=""
+  return 1
+}
+
+# ns_rules_load <file> — parse rules.json into NS_RULES_ROWS. In a workspace that keeps runs, the
+# shared file is read with the run's own rules file laid over it (see _ns_rules_overlay). A read
+# that parses and whose elevation patterns grep -E accepts is copied into the run directory, and
+# only when a file changed. While a shift is armed, a read that fails uses that copy, and the
+# first failure writes one log line and one parked note. With no copy, a broken pattern still
+# loads, so the guard refuses the command instead of lapsing. Status 1 names the reason in
+# NS_RULES_ERR. NS_RULES_STRICT=1 (Start) never uses the copy.
+ns_rules_load() {
+  local f="$1" stamp runf="" memf="" shared pattern_err="" live_rows
+  NS_RULES_ERR=""
+  if [ "${NS_RULES_STRICT:-}" != 1 ] && [ "${NS_RULES_HELD-}" = "$f|${NIGHTSHIFT_RUN-}" ] &&
+    [ "$NS_RULES_FILE" = "$f" ] && [ -n "$NS_RULES_ROWS" ]; then
+    return 0
+  fi
+  if [ ! -f "$f" ]; then
+    _ns_rules_keep_or_fail "$f" "missing" && return 0
+    return 1
   fi
   runf="$(_ns_rules_run_file "$f")"
   if ! _ns_rules_member_file memf "$f"; then
-    NS_RULES_FILE=""
-    NS_RULES_STAMP=""
-    NS_RULES_ROWS=""
+    _ns_rules_keep_or_fail "$f" "$NS_RULES_ERR" && return 0
     return 1
   fi
   stamp="$(_ns_rules_stamp "$f")"
@@ -180,22 +329,24 @@ ns_rules_load() {
   NS_RULES_STAMP=""
   NS_RULES_ROWS=""
   _ns_rules_ingest rules "$f" || {
-    NS_RULES_FILE=""
-    NS_RULES_STAMP=""
-    NS_RULES_ROWS=""
+    _ns_rules_keep_or_fail "$f" "$NS_RULES_ERR" && return 0
     return 1
   }
+  if ! _ns_rules_patterns_ok; then
+    pattern_err="$NS_RULES_ERR"
+  fi
   # Narrowest first: the run's own file, then the member settings the run selected, then the team's.
   if [ -n "$memf" ]; then
     shared="$NS_RULES_ROWS"
     NS_RULES_ROWS=""
     _ns_rules_ingest rules "$memf" || {
       NS_RULES_ERR="${memf##*/.nightshift/}: $NS_RULES_ERR"
-      NS_RULES_FILE=""
-      NS_RULES_STAMP=""
-      NS_RULES_ROWS=""
+      _ns_rules_keep_or_fail "$f" "$NS_RULES_ERR" && return 0
       return 1
     }
+    if [ -z "$pattern_err" ] && ! _ns_rules_patterns_ok; then
+      pattern_err="${memf##*/.nightshift/}: $NS_RULES_ERR"
+    fi
     NS_RULES_ROWS="$(_ns_rules_overlay "$NS_RULES_ROWS" "$shared")"
   fi
   if [ -n "$runf" ]; then
@@ -203,15 +354,36 @@ ns_rules_load() {
     NS_RULES_ROWS=""
     _ns_rules_ingest rules "$runf" || {
       NS_RULES_ERR="${runf##*/.nightshift/}: $NS_RULES_ERR"
+      _ns_rules_keep_or_fail "$f" "$NS_RULES_ERR" && return 0
+      return 1
+    }
+    if [ -z "$pattern_err" ] && ! _ns_rules_patterns_ok; then
+      pattern_err="${runf##*/.nightshift/}: $NS_RULES_ERR"
+    fi
+    NS_RULES_ROWS="$(_ns_rules_overlay "$NS_RULES_ROWS" "$shared")"
+  fi
+  if [ -n "$pattern_err" ]; then
+    if [ "${NS_RULES_STRICT:-}" = 1 ]; then
+      NS_RULES_ERR="$pattern_err"
       NS_RULES_FILE=""
       NS_RULES_STAMP=""
       NS_RULES_ROWS=""
       return 1
-    }
-    NS_RULES_ROWS="$(_ns_rules_overlay "$NS_RULES_ROWS" "$shared")"
+    fi
+    live_rows="$NS_RULES_ROWS"
+    if _ns_rules_use_last "$f" "$pattern_err"; then
+      return 0
+    fi
+    NS_RULES_ROWS="$live_rows"
+    NS_RULES_ERR=""
+    NS_RULES_FILE="$f"
+    NS_RULES_STAMP=""
+    return 0
   fi
+  _ns_rules_remember "$f" "$memf" "$runf"
   NS_RULES_FILE="$f"
   NS_RULES_STAMP="$stamp"
+  NS_RULES_ERR=""
   return 0
 }
 
@@ -228,8 +400,10 @@ ns_rules_hold() {
   NS_RULES_HELD="$f|${NIGHTSHIFT_RUN-}"
 }
 
-# ns_rules_check <workspace> — status 0 the file is the accepted shape.
-# Status 1 prints one named reason. Status 3 the file is absent.
+# ns_rules_check <workspace> — status 0 the file is the accepted shape, patterns included.
+# Status 1 prints one named reason: the reader's, or the elevation key grep -E refused.
+# Status 3 the file is absent. This is the read Start makes, so a copy from an earlier
+# good load is never substituted here.
 ns_rules_check() {
   local f row budget
   ns_layout_set f "$1/.nightshift" rules
@@ -237,17 +411,20 @@ ns_rules_check() {
     printf 'missing\n'
     return 3
   fi
-  if ns_rules_load "$f"; then
-    row="$(_ns_rules_row shift itemBudget '')"
-    budget="$(ns_json_text "${row#*"$_NS_RULES_TAB"}")"
-    if [ -n "$budget" ] && ! ns_budget_parse "$budget" >/dev/null; then
-      printf 'shift.itemBudget is not a valid budget\n'
-      return 1
-    fi
-    return 0
+  NS_RULES_STRICT=1
+  if ! ns_rules_load "$f"; then
+    NS_RULES_STRICT=
+    printf '%s\n' "$NS_RULES_ERR"
+    return 1
   fi
-  printf '%s\n' "$NS_RULES_ERR"
-  return 1
+  NS_RULES_STRICT=
+  row="$(_ns_rules_row shift itemBudget '')"
+  budget="$(ns_json_text "${row#*"$_NS_RULES_TAB"}")"
+  if [ -n "$budget" ] && ! ns_budget_parse "$budget" >/dev/null; then
+    printf 'shift.itemBudget is not a valid budget\n'
+    return 1
+  fi
+  return 0
 }
 
 # _ns_rules_row <p1> <p2> <p3> — type<TAB>json-value of that path, or status 1. One match over the
