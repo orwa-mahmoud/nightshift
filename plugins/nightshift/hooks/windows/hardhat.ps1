@@ -48,6 +48,7 @@ function Get-PropertyValue {
 
 function Remove-NSCommitMessage {
     param([AllowEmptyString()][string]$Command)
+    if ($Command.IndexOf('-m') -lt 0) { return $Command }
 
     $quotedPattern = @'
 (?is)(?<!\S)(?<option>-m|--message)(?<separator>=|\s*)(?<value>'[^']*'|"(?:\\.|[^"])*")
@@ -170,10 +171,11 @@ function Get-NSNamedPaths {
 
 function Commit-NSWriteWord {
     param($State)
-    if ([string]::IsNullOrEmpty($State.Tok)) { return }
-    if ($State.Redir -eq 1) { [void]$State.Parts.Add($State.Tok) }
-    elseif ($State.Redir -ne 2) { [void]$State.Words.Add($State.Tok) }
-    $State.Tok = ''
+    $text = $State.Tok.ToString()
+    if ($text.Length -eq 0) { return }
+    if ($State.Redir -eq 1) { [void]$State.Parts.Add($text) }
+    elseif ($State.Redir -ne 2) { [void]$State.Words.Add($text) }
+    $State.Tok.Length = 0
     $State.Redir = 0
 }
 
@@ -292,16 +294,26 @@ function Add-NSCommandTargets {
 # One path per line this command writes, deletes, moves or replaces. Quoted text is one
 # word. Heredoc bodies are dropped the way Remove-NSDataHeredocs already drops them.
 # A bare path from a file tool is itself the target.
+# True when the command can name a write target, so the scanner has to walk it.
+function Test-NSCommandNeedsWriteScan {
+    param([AllowEmptyString()][string]$Command)
+    if ($Command.StartsWith('*** Add File: ') -or $Command.StartsWith('*** Update File: ') -or $Command.StartsWith('*** Delete File: ') -or $Command.StartsWith('*** Move to: ')) { return $true }
+    foreach ($mark in @('>', '<', '$(', '`', "'", '"', '|', ';', '&', '(', ')', '{', '}')) {
+        if ($Command.Contains($mark)) { return $true }
+    }
+    return [regex]::IsMatch($Command, '(^|[^A-Za-z0-9_])(rmdir|unlink|truncate|Remove-Item|Move-Item|Rename-Item|Copy-Item|Set-Content|Add-Content|Out-File|New-Item|Clear-Content|python3|powershell|touch|erase|bash|dash|eval|node|ruby|perl|php|pwsh|tee|sed|ash|zsh|ksh|del|rm|mv|cp|ln|sh)(\s|$)')
+}
+
 function Get-NSWriteTargets {
     param([AllowEmptyString()][string]$Command, [int]$Depth = 0)
+    if ([string]::IsNullOrEmpty($Command)) { return }
     $state = @{
-        Tok = ''
+        Tok = (New-Object Text.StringBuilder)
         Quote = ''
         Redir = 0
         Words = (New-Object Collections.Generic.List[string])
         Parts = (New-Object Collections.Generic.List[string])
     }
-    if ([string]::IsNullOrEmpty($Command)) { return }
     if ($Depth -ge 4) {
         foreach ($path in @(Get-NSNamedPaths $Command)) {
             if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$state.Parts.Add($path) }
@@ -313,6 +325,11 @@ function Get-NSWriteTargets {
         $cut = $Command.IndexOf(': ')
         if ($cut -ge 0) { [void]$state.Parts.Add($Command.Substring($cut + 2)) }
         foreach ($part in $state.Parts) { $part }
+        return
+    }
+    if (-not (Test-NSCommandNeedsWriteScan $Command)) {
+        if ($Command -match '\s') { return }
+        $Command
         return
     }
     $reduced = [string](Remove-NSDataHeredocs $Command)
@@ -329,7 +346,7 @@ function Get-NSWriteTargets {
             if ($state.Quote -eq '"' -and $c -eq '\') {
                 $i++
                 if ($i -ge $n) { break }
-                $state.Tok += [string]$reduced[$i]
+                [void]$state.Tok.Append([string]$reduced[$i])
                 $i++
                 continue
             }
@@ -354,13 +371,21 @@ function Get-NSWriteTargets {
                 $i = [Math]::Min($close + 1, $n)
                 continue
             }
-            $state.Tok += $c
+            [void]$state.Tok.Append($c)
             $i++
             continue
         }
         if ($c -eq "'" -or $c -eq '"') { $state.Quote = $c; $i++; continue }
-        if ($c -eq ' ' -or $c -eq "`t" -or $c -eq "`n" -or $c -eq "`r") { Commit-NSWriteWord $state; $i++; continue }
-        if ($c -eq '#' -and [string]::IsNullOrEmpty($state.Tok)) {
+        if ($c -eq '\' -and ($i + 1) -lt $n -and $reduced[$i + 1] -eq "`n") { $i += 2; continue }
+        if ($c -eq "`n" -or $c -eq "`r") {
+            Commit-NSWriteWord $state
+            Add-NSCommandTargets $state $Depth
+            $i++
+            if ($c -eq "`r" -and $i -lt $n -and $reduced[$i] -eq "`n") { $i++ }
+            continue
+        }
+        if ($c -eq ' ' -or $c -eq "`t") { Commit-NSWriteWord $state; $i++; continue }
+        if ($c -eq '#' -and $state.Tok.Length -eq 0) {
             while ($i -lt $n -and $reduced[$i] -ne "`n") { $i++ }
             continue
         }
@@ -388,7 +413,7 @@ function Get-NSWriteTargets {
             continue
         }
         if ($c -eq '>') {
-            if (Test-NSFdWord $state.Tok) { $state.Tok = '' } else { Commit-NSWriteWord $state }
+            if (Test-NSFdWord $state.Tok.ToString()) { $state.Tok.Length = 0 } else { Commit-NSWriteWord $state }
             $i++
             if ($i -lt $n -and $reduced[$i] -eq '>') { $i++ }
             if ($i -lt $n -and $reduced[$i] -eq '|') { $i++ }
@@ -396,7 +421,7 @@ function Get-NSWriteTargets {
             continue
         }
         if ($c -eq '<') {
-            if (Test-NSFdWord $state.Tok) { $state.Tok = '' } else { Commit-NSWriteWord $state }
+            if (Test-NSFdWord $state.Tok.ToString()) { $state.Tok.Length = 0 } else { Commit-NSWriteWord $state }
             $i++
             if ($i -lt $n -and $reduced[$i] -eq '<') {
                 $i++
@@ -427,7 +452,7 @@ function Get-NSWriteTargets {
             continue
         }
         if ($c -eq '{' -or $c -eq '}') { Commit-NSWriteWord $state; $i++; continue }
-        $state.Tok += $c
+        [void]$state.Tok.Append($c)
         $i++
     }
     Commit-NSWriteWord $state
@@ -588,7 +613,7 @@ function Test-NSRealParkingLot {
 
 function Get-NSLiteralAppendTarget {
     param([AllowEmptyString()][string]$Command)
-    if ([string]::IsNullOrEmpty($Command)) {
+    if ([string]::IsNullOrEmpty($Command) -or $Command.IndexOf('>>') -lt 0) {
         return $null
     }
     $s = $Command
@@ -777,14 +802,23 @@ function Test-NSLeaseMetadataOnly {
     param([AllowEmptyString()][string]$Command)
     $bare = $Command.Replace('||', '')
     if ($bare -match '[|`]|\$\(|<') { return $false }
+    # A cd into the state directory applies to the next segment. Split on && loses it, and a
+    # glob there (.shift-*) would otherwise look like a name that mentions nothing.
+    $inNs = $false
     foreach ($seg in ($Command -split '&&|;|\|\|')) {
         $trim = $seg.Trim()
         if ([string]::IsNullOrEmpty($trim)) { continue }
-        if (-not (Test-NSLeaseMentioned $trim)) { continue }
-        $program = ($trim -split '\s+', 2)[0]
-        if ($program.Contains('/') -or $program.Contains('\')) { $program = Split-Path -Leaf $program }
-        if ($program -notin @('ls', 'stat', 'test', '[', 'Get-ChildItem', 'Get-Item', 'Test-Path')) {
-            return $false
+        $probe = $trim
+        if ($inNs) { $probe = '.nightshift/' + $trim }
+        if (Test-NSLeaseMentioned $probe) {
+            $program = ($trim -split '\s+', 2)[0]
+            if ($program.Contains('/') -or $program.Contains('\')) { $program = Split-Path -Leaf $program }
+            if ($program -notin @('ls', 'stat', 'test', '[', 'Get-ChildItem', 'Get-Item', 'Test-Path')) {
+                return $false
+            }
+        }
+        if ($trim -match '^(cd|pushd|Set-Location)(\s|$)' -and (Test-NSNightshiftDirContext $trim)) {
+            $inNs = $true
         }
     }
     return $true
@@ -1418,22 +1452,22 @@ function Remove-NSDataHeredocs {
 function Get-NSMaskDataLine {
     param([AllowEmptyString()][string]$Line)
     $tokens = New-Object Collections.Generic.List[string]
-    $tok = ''
+    $tok = New-Object Text.StringBuilder
     $quote = ''
     foreach ($c in $Line.ToCharArray()) {
         if (-not [string]::IsNullOrEmpty($quote)) {
-            if ($c -ceq $quote) { $quote = '' } else { $tok += $c }
+            if ($c -ceq $quote) { $quote = '' } else { [void]$tok.Append($c) }
             continue
         }
         if ($c -ceq "'" -or $c -ceq '"') { $quote = [string]$c; continue }
         if ($c -ceq ' ' -or $c -ceq "`t") {
-            if ($tok.Length -gt 0) { $tokens.Add($tok); $tok = '' }
+            if ($tok.Length -gt 0) { $tokens.Add($tok.ToString()); $tok.Length = 0 }
             continue
         }
-        $tok += $c
+        [void]$tok.Append($c)
     }
     if (-not [string]::IsNullOrEmpty($quote)) { return $Line }
-    if ($tok.Length -gt 0) { $tokens.Add($tok) }
+    if ($tok.Length -gt 0) { $tokens.Add($tok.ToString()) }
     $out = New-Object Collections.Generic.List[string]
     $data = $false
     $redir = $false

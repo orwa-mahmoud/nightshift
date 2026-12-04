@@ -280,37 +280,18 @@ function parse_signed(    start) {
 }
 
 # A fact line holds exactly one fact, so a control character never travels in one.
-function scrub(s,    j, c, o) {
-  o = ""
-  for (j = 1; j <= length(s); j++) {
-    c = substr(s, j, 1)
-    if (c < " " || c == "\177") {
-      o = o " "
-    } else {
-      o = o c
-    }
-  }
-  return o
+function scrub(s) {
+  gsub(/[\001-\037\177]/, " ", s)
+  return s
 }
 
 # Whitespace runs collapse and the ends are trimmed, so one approved command compares equal
 # however the document happened to wrap it.
-function norm(s,    o, c, j, sp) {
-  o = ""
-  sp = 0
-  for (j = 1; j <= length(s); j++) {
-    c = substr(s, j, 1)
-    if (c == " " || c == "\t" || c == "\n" || c == "\r" || c == "\013" || c == "\014") {
-      sp = 1
-      continue
-    }
-    if (sp && o != "") {
-      o = o " "
-    }
-    sp = 0
-    o = o c
-  }
-  return o
+function norm(s) {
+  gsub(/[ \t\n\r\013\014]+/, " ", s)
+  sub(/^ /, "", s)
+  sub(/ $/, "", s)
+  return s
 }
 
 function ptype(path) {

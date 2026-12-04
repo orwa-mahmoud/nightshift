@@ -5,6 +5,7 @@
 _ns_hardhat_core_dir="${BASH_SOURCE[0]%/*}"
 [ "$_ns_hardhat_core_dir" != "${BASH_SOURCE[0]}" ] || _ns_hardhat_core_dir=.
 _ns_hardhat_core_lib="$_ns_hardhat_core_dir/../../lib"
+_ns_hardhat_scan_awk="$_ns_hardhat_core_dir/hardhat-scan.awk"
 
 # Armed site rules apply until clock-out writes ENDED. STOP is a stop-work order, not
 # the ending — open boxes stay as the record and do not stand the hardhat down. Reset
@@ -254,6 +255,67 @@ _ns_hardhat_fd_word() {
   return 0
 }
 
+# Feed <text> to the linear scan. Status 2 when every marker byte occurs in the text, so the
+# caller keeps the character scan. The scan prints a status line and then its result.
+_ns_hardhat_scan_feed() {
+  local text="$1" mode="$2" sep
+  sep=$(printf '\034')
+  case "$text" in *"$sep"*) sep=$(printf '\035') ;; esac
+  case "$text" in *"$sep"*) sep=$(printf '\036') ;; esac
+  case "$text" in *"$sep"*) sep=$(printf '\037') ;; esac
+  case "$text" in *"$sep"*) return 2 ;; esac
+  printf '%s%s' "$text" "$sep" | LC_ALL=C awk -v mode="$mode" -v RS="$sep" -f "$_ns_hardhat_scan_awk"
+}
+
+_ns_hardhat_apply_write_events() {
+  local depth="$1" tag
+  _ns_hh_words=()
+  while IFS= read -r -d '' tag; do
+    case "$tag" in
+      X)
+        _ns_hardhat_emit_command_targets "$depth" ${_ns_hh_words[@]+"${_ns_hh_words[@]}"}
+        _ns_hh_words=()
+        ;;
+      W | R | S | B)
+        IFS= read -r -d '' _ns_hh_span || return 1
+        case "$tag" in
+          W) _ns_hh_words+=("$_ns_hh_span") ;;
+          R) printf '%s\n' "$_ns_hh_span" ;;
+          S | B) _ns_hardhat_write_targets "$_ns_hh_span" $((depth + 1)) ;;
+        esac
+        ;;
+      *) return 1 ;;
+    esac
+  done
+}
+
+# Status 0 when the linear scan produced the write targets. Status 1 when it did not run.
+_ns_hardhat_scan_writes() {
+  local text="$1" depth="$2" status
+  {
+    IFS= read -r -d '' status || status=ERR
+    if [ "$status" != OK ]; then
+      return 1
+    fi
+    _ns_hardhat_apply_write_events "$depth"
+  } < <(_ns_hardhat_scan_feed "$text" writes)
+}
+
+# True when the command can name a write target, so the scanner has to walk it. A plain
+# command of ordinary words cannot: the only target it could have is itself, and only when
+# it is a single word that is not a writing verb.
+# shellcheck disable=SC2016 # the two characters are a marker, not a substitution
+_ns_hardhat_command_needs_write_scan() {
+  case "$1" in
+    '*** Add File: '* | '*** Update File: '* | '*** Delete File: '* | '*** Move to: '*) return 0 ;;
+    *'>'* | *'<'* | *'$('* | *'`'* | *"'"* | *'"'* | *'|'* | *';'* | *'&'* | *'('* | *')'* | *'{'* | *'}'*)
+      return 0
+      ;;
+  esac
+  printf '%s' "$1" | LC_ALL=C grep -qE \
+    '(^|[^[:alnum:]_])(rmdir|unlink|truncate|Remove-Item|Move-Item|Rename-Item|Copy-Item|Set-Content|Add-Content|Out-File|New-Item|Clear-Content|python3|powershell|touch|erase|bash|dash|eval|node|ruby|perl|php|pwsh|tee|sed|ash|zsh|ksh|del|rm|mv|cp|ln|sh)([[:space:]]|$)'
+}
+
 # _ns_hardhat_write_targets <command> <depth> — print write targets. Heredoc bodies are already
 # data. A substitution and a shell -c script are commands of their own. Depth stops a loop.
 _ns_hardhat_write_targets() {
@@ -281,6 +343,13 @@ _ns_hardhat_write_targets() {
   _ns_hh_redir=0
   _ns_hh_quote=""
   n=${#reduced}
+  if _ns_hardhat_scan_writes "$reduced" "$depth"; then
+    _ns_hh_words=("${saved_words[@]+"${saved_words[@]}"}")
+    _ns_hh_tok="$saved_tok"
+    _ns_hh_redir="$saved_redir"
+    _ns_hh_quote="$saved_quote"
+    return 0
+  fi
   while [ "$i" -lt "$n" ]; do
     c="${reduced:$i:1}"
     if [ -n "${_ns_hh_quote:-}" ]; then
@@ -323,8 +392,27 @@ _ns_hardhat_write_targets() {
         i=$((i + 1))
         continue
         ;;
-      ' ' | $'\t' | $'\n' | $'\r')
+      ' ' | $'\t')
         _ns_hardhat_commit_word
+        i=$((i + 1))
+        continue
+        ;;
+      $'\n' | $'\r')
+        _ns_hardhat_commit_word
+        _ns_hardhat_emit_command_targets "$depth" ${_ns_hh_words[@]+"${_ns_hh_words[@]}"}
+        _ns_hh_words=()
+        i=$((i + 1))
+        if [ "$c" = $'\r' ] && [ "${reduced:$i:1}" = $'\n' ]; then
+          i=$((i + 1))
+        fi
+        continue
+        ;;
+      \\)
+        if [ "${reduced:$((i + 1)):1}" = $'\n' ]; then
+          i=$((i + 2))
+          continue
+        fi
+        _ns_hh_tok="${_ns_hh_tok}${c}"
         i=$((i + 1))
         continue
         ;;
@@ -508,7 +596,15 @@ ns_hardhat_command_write_targets() {
   _ns_hh_redir=0
   _ns_hh_quote=""
   _ns_hh_scan_at=0
-  _ns_hardhat_write_targets "$1" 0
+  if _ns_hardhat_command_needs_write_scan "$1"; then
+    _ns_hardhat_write_targets "$1" 0
+    return 0
+  fi
+  case "$1" in
+    *[[:space:]]*) return 0 ;;
+  esac
+  [ -n "$1" ] || return 0
+  printf '%s\n' "$1"
 }
 
 # True when this write target is the rules file. A variable counts by the file name.
@@ -611,22 +707,31 @@ ns_hardhat_lease_mentioned() {
 # True when every segment that names the lease only lists or tests it. A pipe, a substitution,
 # or an input redirection can carry the contents out, so those stay refused.
 ns_hardhat_lease_metadata_only() {
-  local cmd="$1" bare seg program
+  local cmd="$1" bare seg program in_ns=0 probe
   bare="$(printf '%s' "$cmd" | sed 's/||//g')"
   # shellcheck disable=SC2016 # a literal command substitution, not a bash expansion
   case "$bare" in
     *'|'* | *'`'* | *'$('* | *'<'*) return 1 ;;
   esac
+  # A cd into the state directory applies to the next segment. Split on && loses it, and a
+  # glob there (.shift-*) would otherwise look like a name that mentions nothing.
+  in_ns=0
   while IFS= read -r seg || [ -n "$seg" ]; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     seg="${seg%"${seg##*[![:space:]]}"}"
     [ -n "$seg" ] || continue
-    ns_hardhat_lease_mentioned "$seg" || continue
-    program="${seg%%[[:space:]]*}"
-    program="${program##*/}"
-    case "$program" in
-      ls | stat | test | '[' | Get-ChildItem | Get-Item | Test-Path) ;;
-      *) return 1 ;;
+    probe="$seg"
+    [ "$in_ns" -eq 1 ] && probe=".nightshift/$seg"
+    if ns_hardhat_lease_mentioned "$probe"; then
+      program="${seg%%[[:space:]]*}"
+      program="${program##*/}"
+      case "$program" in
+        ls | stat | test | '[' | Get-ChildItem | Get-Item | Test-Path) ;;
+        *) return 1 ;;
+      esac
+    fi
+    case "$seg" in
+      cd\ * | pushd\ *) ns_hardhat_nightshift_dir_context "$seg" && in_ns=1 ;;
     esac
   done <<EOF
 $(printf '%s' "$cmd" | sed -E 's/&&|;/\n/g; s/\|\|/\n/g')
@@ -1046,6 +1151,22 @@ ns_hardhat_is_real_parking_lot() {
 # No general shell parser: substitutions, lists, pipes, extra redirects, and
 # globs keep today's refusal.
 ns_hardhat_literal_append_target() {
+  local status
+  case "$1" in
+    *'>>'*) ;;
+    *) return 1 ;;
+  esac
+  {
+    IFS= read -r status || status=ERR
+    if [ "$status" = OK ]; then
+      LC_ALL=C cat
+      return 0
+    fi
+  } < <(_ns_hardhat_scan_feed "$1" append)
+  _ns_hardhat_literal_append_target_chars "$1"
+}
+
+_ns_hardhat_literal_append_target_chars() {
   local s="$1"
   local i=0 n q="" c next
   local appends=0 extra_redir=0 extras=0
@@ -1456,6 +1577,22 @@ ns_hardhat_scrub() {
 }
 
 ns_hardhat_scrub_options() {
+  local status
+  case "$1" in
+    *-m*) ;;
+    *) printf '%s' "$1"; return 0 ;;
+  esac
+  {
+    IFS= read -r status || status=ERR
+    if [ "$status" = OK ]; then
+      LC_ALL=C cat
+      return 0
+    fi
+  } < <(_ns_hardhat_scan_feed "$1" scrub)
+  _ns_hardhat_scrub_options_chars "$1"
+}
+
+_ns_hardhat_scrub_options_chars() {
   local input="$1" output="" length i=0 j k option_length quote char previous next dynamic closed start
   length="${#input}"
   while [ "$i" -lt "$length" ]; do
@@ -1976,6 +2113,22 @@ ns_hardhat_command_reason() {
 
 # Split a simple command into tokens. Rejects unmatched quotes. No eval.
 ns_hardhat_split_tokens() { # <cmd> → fills __ns_hh_tok
+  local tok rc=1 status
+  __ns_hh_tok=()
+  status="$(mktemp "${TMPDIR:-/tmp}/ns-hh.XXXXXX")" || {
+    _ns_hardhat_split_tokens_chars "$1"
+    return $?
+  }
+  while IFS= read -r -d '' tok; do
+    __ns_hh_tok+=("$tok")
+  done < <(_ns_hardhat_scan_feed "$1" split; echo $? >"$status")
+  rc="$(cat "$status" 2>/dev/null || echo 1)"
+  rm -f "$status"
+  [ "$rc" -eq 0 ] && return 0
+  _ns_hardhat_split_tokens_chars "$1"
+}
+
+_ns_hardhat_split_tokens_chars() { # <cmd> → fills __ns_hh_tok
   local s="$1" tok="" quote="" c
   __ns_hh_tok=()
   while [ -n "$s" ]; do
