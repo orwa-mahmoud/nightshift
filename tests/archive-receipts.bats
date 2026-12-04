@@ -1719,3 +1719,104 @@ two_finished_runs() {
     [ "$(cd "$p/.nightshift/runs/b" && find . -type f -exec cksum {} + | sort)" = "$b_before" ]
   done
 }
+
+# A finished run is one that has ended and whose list has no open item and no stopped item.
+# Archiving it files the contract with the items, moves the rest of runs/<run>/, and removes the
+# folder. Lease and lock files are dropped. Another finished run stays until it is named.
+@test "a finished run's folder moves into the archive and its links still resolve, on both hosts" {
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-folder-$shell")"
+    n="$p/.nightshift"
+    mkdir -p "$n/staging" "$n/runs/a/receipts" "$n/runs/a/inbox" "$n/runs/a/run/.lock.d" \
+      "$n/runs/older/receipts" "$n/runs/older/run" "$n/runs/held/run"
+    printf '# Drafting table\n\nStill live.\n' >"$n/staging/drafting-table.md"
+    printf '# Punch List — a\n\n## Contract\n\nKeep the seam.\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' \
+      >"$n/runs/a/punch-list.md"
+    printf '# 1. a first.\n\nThe snag is [here](../inbox/snag-log.md), the notes are [here](../notes.md), and the table is [here](../../../staging/drafting-table.md).\n' \
+      >"$n/runs/a/receipts/01-a-first-a001.md"
+    printf '# Notes\n\nThe receipt is [here](receipts/01-a-first-a001.md).\n' >"$n/runs/a/notes.md"
+    printf '# Snag log\n\n- a seam · tests/archive-receipts.bats · fixed · 2026-11-27\n- the notes are still [here](../notes.md)\n' \
+      >"$n/runs/a/inbox/snag-log.md"
+    printf '# Parking lot\n\n- whether to keep the name\n' >"$n/runs/a/inbox/parking-lot.md"
+    printf '# Shift Log\n\nclocked the seam\n' >"$n/runs/a/run/shift-log.md"
+    printf 'STOP\n' >"$n/runs/a/STOP"
+    printf 'host=claude\n' >"$n/runs/a/run/worker-result"
+    printf 'lease-secret-yg0d\n' >"$n/runs/a/run/.shift-lease"
+    printf 'lock-secret-yg0d\n' >"$n/runs/a/run/.lock.d/lock"
+    rm -f "$n/runs/a/run/.shift-armed"
+    : >"$n/runs/a/run/.ended"
+
+    rm -f "$n/runs/b/run/.shift-armed"
+    : >"$n/runs/b/run/.ended"
+
+    printf '# Punch List — older\n\n## Items\n- [x] **1. older note.**\n' >"$n/runs/older/punch-list.md"
+    printf 'older note\n' >"$n/runs/older/notes.md"
+    rm -f "$n/runs/older/run/.shift-armed"
+    : >"$n/runs/older/run/.ended"
+
+    printf '# Punch List — held\n\n## Items\n- [-] **1. held.** <!-- id: h001 -->\n' >"$n/runs/held/punch-list.md"
+    printf 'held stays\n' >"$n/runs/held/notes.md"
+    rm -f "$n/runs/held/run/.shift-armed"
+    : >"$n/runs/held/run/.ended"
+
+    b_before="$(cd "$n/runs/b" && find . -type f -exec cksum {} + | sort)"
+    older_before="$(cd "$n/runs/older" && find . -type f -exec cksum {} + | sort)"
+    held_before="$(cd "$n/runs/held" && find . -type f -exec cksum {} + | sort)"
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run a
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run a
+    fi
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    arc="$n/archive/2026-11-27"
+    [ ! -e "$n/runs/a" ]
+    [ -f "$arc/runs/a/punch-list.md" ]
+    grep -qF 'Keep the seam' "$arc/runs/a/punch-list.md"
+    grep -qF 'a first' "$arc/runs/a/punch-list.md"
+    grep -qF 'clocked the seam' "$arc/runs/a/run/shift-log.md"
+    grep -qF 'STOP' "$arc/runs/a/STOP"
+    grep -qF 'host=claude' "$arc/runs/a/run/worker-result"
+    if grep -R -F 'lease-secret-yg0d' "$arc" >/dev/null; then echo "the lease was archived"; return 1; fi
+    if grep -R -F 'lock-secret-yg0d' "$arc" >/dev/null; then echo "the lock was archived"; return 1; fi
+    receipt="$arc/runs/a/receipts/01-a-first-a001.md"
+    grep -qF '(../inbox/snag-log.md)' "$receipt"
+    grep -qF '(../notes.md)' "$receipt"
+    grep -qF '(../../../../../staging/drafting-table.md)' "$receipt"
+    ( cd "${receipt%/*}" && [ -f ../inbox/snag-log.md ] && [ -f ../notes.md ] && [ -f ../../../../../staging/drafting-table.md ] ) \
+      || { echo "a filed link does not resolve"; return 1; }
+    grep -qF '(../notes.md)' "$arc/runs/a/inbox/snag-log.md"
+    grep -qF 'fixed' "$arc/runs/a/inbox/snag-log.md"
+    grep -qF 'whether to keep the name' "$arc/runs/a/inbox/parking-lot.md"
+    ( cd "$arc/runs/a/inbox" && [ -f ../notes.md ] ) || { echo "the open snag no longer reaches the notes"; return 1; }
+    grep -qF '(receipts/01-a-first-a001.md)' "$arc/runs/a/notes.md"
+    ( cd "$arc/runs/a" && [ -f receipts/01-a-first-a001.md ] ) || { echo "the notes no longer reach the receipt"; return 1; }
+    [ "$(cd "$n/runs/b" && find . -type f -exec cksum {} + | sort)" = "$b_before" ]
+    [ "$(cd "$n/runs/older" && find . -type f -exec cksum {} + | sort)" = "$older_before" ]
+    [ "$(cd "$n/runs/held" && find . -type f -exec cksum {} + | sort)" = "$held_before" ]
+    if find "$arc" -path '*/runs/older/*' -o -path '*/runs/held/*' -o -path '*/runs/b/*' | grep -q .; then
+      echo "another run was filed with a"; return 1
+    fi
+
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run older
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run older
+    fi
+    [ "$status" -eq 0 ]
+    [ ! -e "$n/runs/older" ]
+    [ -f "$arc/runs/older/notes.md" ]
+    [ "$(cd "$n/runs/b" && find . -type f -exec cksum {} + | sort)" = "$b_before" ]
+    [ "$(cd "$n/runs/held" && find . -type f -exec cksum {} + | sort)" = "$held_before" ]
+
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run held
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run held
+    fi
+    [ "$status" -eq 0 ]
+    [ -f "$n/runs/held/notes.md" ]
+    grep -qF '[-]' "$n/runs/held/punch-list.md"
+    [ ! -e "$arc/runs/held" ]
+  done
+}

@@ -9,13 +9,16 @@
 #
 # Only what is closed is filed, and each record lives in one place: the punch list's ticked items
 # with its contract, the receipts of ticked items with their evidence folders, and the parking
-# lot's and snag log's entries that carry a disposition. The live side keeps what is still open:
-# the contract and the open items, their receipts, and the entries with no disposition, plus one
-# Filed: pointer to the filed copy. A record leaves live storage only once its filed copy reads back. Once the shift has ended, its shift log moves and starts again,
-# its usage readings and a policy of that shift still live move too, and a usage-<id>/ folder the
-# Start preflight retired moves into the folder of the shift it belongs to. While a shift is armed,
-# or before it has ended, nothing leaves live storage. A leftover shift report leaves only when
-# named.
+# lot's and snag log's entries that carry a disposition. While an item is still open, the live side
+# keeps the contract, the open items, their receipts, and the entries with no disposition, plus one
+# Filed: pointer to the filed copy. When the shift has ended and nothing is open or stopped, the
+# contract is filed with the items and what is left in runs/<run>/ moves into the archive at the
+# same paths; lease and lock files are dropped, and the empty run folder is removed. A record
+# leaves live storage only once its filed copy reads back. Once the shift has ended, its shift log
+# moves and starts again, its usage readings and a policy of that shift still live move too, and a
+# usage-<id>/ folder the Start preflight retired moves into the folder of the shift it belongs to.
+# While a shift is armed, or before it has ended, nothing leaves live storage. A leftover shift
+# report leaves only when named.
 #
 # Two different records under one name never overwrite each other: the filed one stands and the
 # live one is kept. Skips hidden files and does not follow symlinks. Missing or empty receipts is
@@ -367,6 +370,88 @@ FIND
   fi
 }
 
+# live_stub <file> — status 0 when the file holds no entry: a restarted shift log, or an inbox
+# file whose entries were filed and left a heading and a Filed: pointer.
+live_stub() {
+  awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*$/ { next }
+    /^#/ { next }
+    /^---[[:space:]]*$/ { next }
+    /^Filed: / { next }
+    { bad = 1; exit }
+    END { exit (bad ? 1 : 0) }
+  ' "$1"
+}
+
+# ordinary_run_files <run-dir> — the run's ordinary files, one per line. Hidden files, lock
+# directories and *.tmp.* staging are not records; the clear step drops them.
+ordinary_run_files() {
+  find "$1" \( -name '.*' -o -name '*.tmp.*' \) -prune -o -type f -print
+}
+
+# file_finished_run_files <run-dir> — copy what is left in a finished run into the archive, through
+# file_one, at the path it has live. The snag log and the parking lot stay for the pass that files
+# every remaining entry. A receipts index is a view, so the live one is removed and the archive
+# writes its own. A heading-only file whose archived copy is already there is removed.
+file_finished_run_files() {
+  local run_dir="$1" f rel dest_dir snag_live="" park_live=""
+  ns_layout_set snag_live "$NS" snag-log || snag_live=""
+  ns_layout_set park_live "$NS" parking-lot || park_live=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    if [ "$f" = "$snag_live" ] || [ "$f" = "$park_live" ]; then
+      continue
+    fi
+    rel="${f#"$NS"/}"
+    case "$rel" in
+      */receipts/README.md) rm -f "$f"; continue ;;
+    esac
+    if [ -e "$group/$rel" ] && live_stub "$f"; then
+      rm -f "$f"
+      continue
+    fi
+    case "$rel" in
+      */*) dest_dir="$group/${rel%/*}" ;;
+      *) dest_dir="$group" ;;
+    esac
+    file_one "$f" "$dest_dir" own
+    if [ -e "$f" ]; then
+      RUN_FOLDER_BLOCKED=1
+    fi
+  done <<FIND
+$(ordinary_run_files "$run_dir")
+FIND
+}
+
+# clear_finished_run <run-dir> — drop a heading-only leftover, then lease, lock and every other
+# hidden file, and remove the empty folder. A real file that could not be filed keeps the folder.
+clear_finished_run() {
+  local run_dir="$1" f
+  [ "${RUN_FOLDER_BLOCKED:-0}" -eq 0 ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if live_stub "$f"; then
+      rm -f "$f"
+      continue
+    fi
+    kept="$kept${f#"$NS"/} (left in the run folder)
+"
+    return 0
+  done <<FIND
+$(ordinary_run_files "$run_dir")
+FIND
+  find "$run_dir" -depth \( -name '.*' -o -name '*.tmp.*' -o -type l \) -exec rm -rf {} + 2>/dev/null || true
+  find "$run_dir" -depth -type d -exec rmdir {} \; 2>/dev/null || true
+  if [ -d "$run_dir" ]; then
+    kept="$kept${run_dir#"$NS"/} (could not be removed from live storage)
+"
+  else
+    printf 'archive-receipts: filed the run folder %s\n' "${run_dir#"$NS"/}"
+  fi
+}
+
 if [ -d "$src" ]; then
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -452,9 +537,32 @@ ns_archive_check_review_pointers "$WORKSPACE" || {
   exit 2
 }
 
-# The punch list, once the shift has ended: its contract and ticked items are filed, and the
-# contract and the open items stay live. While it is armed the list is its contract and nothing here
-# touches it.
+# A finished run has ended, and its list has no open item and no stopped item. An absent list
+# has no open work. The decision is taken before the punch list is filed, because a finished
+# list is removed.
+finish_run=0
+run_dir=""
+RUN_FOLDER_BLOCKED=0
+if [ "$ROTATE" -eq 1 ] && ns_layout_per_run "$NS" punch-list && [ -n "${NIGHTSHIFT_RUN:-}" ]; then
+  run_dir="$NS/runs/$NIGHTSHIFT_RUN"
+  if [ -d "$run_dir" ] && [ ! -L "$run_dir" ]; then
+    _punch=""
+    ns_layout_set _punch "$NS" punch-list || _punch=""
+    if [ ! -e "$_punch" ]; then
+      finish_run=1
+    else
+      _open="$(ns_open_boxes "$_punch" 2>/dev/null)" || _open=1
+      _stopped="$(ns_stopped_boxes "$_punch" 2>/dev/null)" || _stopped=1
+      if [ "$_open" -eq 0 ] && [ "$_stopped" -eq 0 ]; then
+        finish_run=1
+      fi
+    fi
+  fi
+fi
+
+# The punch list, once the shift has ended: its contract and ticked items are filed. Open items
+# keep the contract live. A finished list is filed whole and removed. While it is armed the list
+# is its contract and nothing here touches it.
 if [ "$ROTATE" -eq 1 ]; then
   punch_filed="$(ns_archive_punch_list "$WORKSPACE" "$group" "$shift_id" "$DATE")"
   case "$?" in
@@ -464,6 +572,41 @@ if [ "$ROTATE" -eq 1 ]; then
          "$group/$PUNCH_REL" >&2 ;;
     *) printf 'archive-receipts: could not file the punch list into %s\n' "$group" >&2 ;;
   esac
+fi
+if [ "$finish_run" -eq 1 ] && [ -n "${_punch:-}" ] && [ -e "$_punch" ]; then
+  finish_run=0
+fi
+
+# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
+# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
+# This runs before a finished run's folder is removed, so the record is still there to read.
+if [ "$ROTATE" -eq 1 ] && WT_PATH="$(ns_shift_worktree_current "$WORKSPACE")"; then
+  WT_BRANCH="$(ns_shift_worktree_field "$WORKSPACE" branch)"
+  WT_CHECKOUT="$(ns_shift_worktree_field "$WORKSPACE" checkout)"
+  if git -C "$WT_CHECKOUT" merge-base --is-ancestor "$WT_BRANCH" HEAD 2>/dev/null; then
+    if git -C "$WT_CHECKOUT" worktree remove "$WT_PATH" >/dev/null 2>&1; then
+      rm -f "$(ns_layout_path "$NS" shift-worktree)"
+      printf 'archive-receipts: removed the shift worktree %s; branch %s is merged and kept\n' "$WT_PATH" "$WT_BRANCH"
+    else
+      printf 'archive-receipts: kept the shift worktree %s: it holds changes or files that are not committed\n' "$WT_PATH" >&2
+    fi
+  else
+    printf 'archive-receipts: kept the shift worktree %s: branch %s is not merged into %s\n' "$WT_PATH" "$WT_BRANCH" "$WT_CHECKOUT" >&2
+  fi
+fi
+
+# What is left in a finished run moves to the same place under the archive folder. Lease and lock
+# files are dropped. The snag log and the parking lot then give up every remaining entry, and the
+# empty folder is removed. Nothing here runs for a run that still has an open item.
+if [ "$finish_run" -eq 1 ]; then
+  file_finished_run_files "$run_dir"
+  for key in snag-log parking-lot; do
+    ns_archive_file_review_source "$WORKSPACE" "$key" "$group" "$label" all || {
+      printf 'archive-receipts: could not file snag, parking or plan records\n' >&2
+      exit 2
+    }
+  done
+  clear_finished_run "$run_dir"
 fi
 
 # The archive gets the index of what landed in it, written before the link pass so a receipt that
@@ -539,21 +682,4 @@ if [ "$copied" -ne 0 ] || [ "$removed" -ne 0 ] || [ -n "$filed_lines" ]; then
   [ "$removed" -eq 0 ] || printf 'archive-receipts: retired %s closed record(s) from live storage\n' "$removed"
 fi
 printf '%s' "$filed_lines"
-
-# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
-# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
-if [ "$ROTATE" -eq 1 ] && WT_PATH="$(ns_shift_worktree_current "$WORKSPACE")"; then
-  WT_BRANCH="$(ns_shift_worktree_field "$WORKSPACE" branch)"
-  WT_CHECKOUT="$(ns_shift_worktree_field "$WORKSPACE" checkout)"
-  if git -C "$WT_CHECKOUT" merge-base --is-ancestor "$WT_BRANCH" HEAD 2>/dev/null; then
-    if git -C "$WT_CHECKOUT" worktree remove "$WT_PATH" >/dev/null 2>&1; then
-      rm -f "$(ns_layout_path "$NS" shift-worktree)"
-      printf 'archive-receipts: removed the shift worktree %s; branch %s is merged and kept\n' "$WT_PATH" "$WT_BRANCH"
-    else
-      printf 'archive-receipts: kept the shift worktree %s: it holds changes or files that are not committed\n' "$WT_PATH" >&2
-    fi
-  else
-    printf 'archive-receipts: kept the shift worktree %s: branch %s is not merged into %s\n' "$WT_PATH" "$WT_BRANCH" "$WT_CHECKOUT" >&2
-  fi
-fi
 exit 0

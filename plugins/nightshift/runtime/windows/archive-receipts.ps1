@@ -7,7 +7,9 @@ param(
 
 # archive-receipts.ps1 - file a shift into its archive folder, laid out the way it was live. The
 # native twin of runtime/archive-receipts.sh, with the same records, the same paths and the same
-# rules: only what is closed is filed, once, and the live side keeps only what is still open.
+# rules: only what is closed is filed, once. While an item is open the live side keeps it. When the
+# shift has ended and nothing is open or stopped, the contract is filed with the items and what is
+# left in runs/<run>/ moves into the archive; lease and lock files are dropped.
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
@@ -288,6 +290,121 @@ function Copy-NSArchiveEvidence {
     else { $script:removed++ }
 }
 
+# Test-NSArchiveLiveStub <path> - true when the file holds no entry: a restarted shift log, or an
+# inbox file whose entries were filed and left a heading and a Filed: pointer.
+function Test-NSArchiveLiveStub {
+    param([string]$Path)
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $text = $line.TrimEnd([char]"`r")
+        if ($text -match '^\s*$') { continue }
+        if ($text.StartsWith('#')) { continue }
+        if ($text -match '^---\s*$') { continue }
+        if ($text.StartsWith('Filed: ')) { continue }
+        return $false
+    }
+    return $true
+}
+
+# Get-NSOrdinaryRunFiles <run-dir> - the run's ordinary files. Hidden files, lock directories and
+# *.tmp.* staging are not records; the clear step drops them.
+function Get-NSOrdinaryRunFiles {
+    param([string]$RunDir)
+    $root = (Get-Item -LiteralPath $RunDir -Force).FullName.TrimEnd([char]'\', [char]'/')
+    $found = New-Object Collections.Generic.List[string]
+    foreach ($file in @(Get-ChildItem -LiteralPath $RunDir -Recurse -Force -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $rel = $file.FullName.Substring($root.Length).TrimStart([char]'\', [char]'/').Replace('\', '/')
+        if ($rel -match '(^|/)\.' -or $rel -like '*.tmp.*') { continue }
+        $found.Add($file.FullName)
+    }
+    if ($found.Count -eq 0) { return }
+    # One path per pipeline object. A returned array binds as one string and the sweep then
+    # looks for a file whose name is every path joined.
+    foreach ($path in (Sort-NSOrdinal $found.ToArray())) {
+        Write-Output $path
+    }
+}
+
+# Copy-NSFinishedRunFiles <run-dir> - copy what is left in a finished run into the archive, through
+# Copy-NSArchiveRecord, at the path it has live. The snag log and the parking lot stay for the pass
+# that files every remaining entry. A receipts index is a view: the live one is removed and the
+# archive writes its own. A heading-only file whose archived copy is already there is removed.
+function Copy-NSFinishedRunFiles {
+    param([string]$RunDir)
+    $nsFull = (Get-Item -LiteralPath $ns -Force).FullName.TrimEnd([char]'\', [char]'/')
+    $snagLive = ''
+    $parkLive = ''
+    foreach ($pair in @(@('snag-log', 'snag'), @('parking-lot', 'park'))) {
+        $path = Get-NSLayoutPath $ns $pair[0]
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            if ($pair[0] -ceq 'snag-log') { $snagLive = (Get-Item -LiteralPath $path -Force).FullName }
+            else { $parkLive = (Get-Item -LiteralPath $path -Force).FullName }
+        }
+    }
+    foreach ($full in @(Get-NSOrdinaryRunFiles $RunDir)) {
+        if ($full -ceq $snagLive -or $full -ceq $parkLive) { continue }
+        $rel = $full.Substring($nsFull.Length).TrimStart([char]'\', [char]'/').Replace('\', '/')
+        if ($rel.EndsWith('/receipts/README.md', [StringComparison]::Ordinal)) {
+            Remove-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+            continue
+        }
+        $archived = Join-NSArchiveRel $group $rel
+        if ((Test-Path -LiteralPath $archived) -and (Test-NSArchiveLiveStub $full)) {
+            Remove-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+            continue
+        }
+        $destDir = $group
+        $slash = $rel.LastIndexOf('/')
+        if ($slash -gt 0) { $destDir = Join-NSArchiveRel $group $rel.Substring(0, $slash) }
+        $null = Copy-NSArchiveRecord $full $destDir 'own'
+        if (Test-Path -LiteralPath $full) { $script:runFolderBlocked = $true }
+    }
+}
+
+# Remove-NSFinishedRun <run-dir> - drop a heading-only leftover, then lease, lock and every other
+# hidden file, and remove the empty folder. A real file that could not be filed keeps the folder.
+function Remove-NSFinishedRun {
+    param([string]$RunDir)
+    if ($script:runFolderBlocked) { return }
+    $nsFull = (Get-Item -LiteralPath $ns -Force).FullName.TrimEnd([char]'\', [char]'/')
+    foreach ($full in @(Get-NSOrdinaryRunFiles $RunDir)) {
+        if (Test-NSArchiveLiveStub $full) {
+            Remove-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+            continue
+        }
+        $kept.Add($full.Substring($nsFull.Length).TrimStart([char]'\', [char]'/').Replace('\', '/') + ' (left in the run folder)')
+        return
+    }
+    $hidden = @(Get-ChildItem -LiteralPath $RunDir -Recurse -Force -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.Name.StartsWith('.', [StringComparison]::Ordinal) -or $_.Name -like '*.tmp.*' -or
+            ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        } |
+        Sort-Object { $_.FullName.Length } -Descending)
+    foreach ($entry in $hidden) {
+        if (Test-Path -LiteralPath $entry.FullName) {
+            Remove-Item -LiteralPath $entry.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $dirs = @(Get-ChildItem -LiteralPath $RunDir -Recurse -Force -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { $_.FullName.Length } -Descending)
+    foreach ($dir in $dirs) {
+        if ((Test-Path -LiteralPath $dir.FullName) -and -not (Get-ChildItem -LiteralPath $dir.FullName -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+            Remove-Item -LiteralPath $dir.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $relRun = $RunDir.Substring($nsFull.Length).TrimStart([char]'\', [char]'/').Replace('\', '/')
+    if ((Test-Path -LiteralPath $RunDir) -and -not (Get-ChildItem -LiteralPath $RunDir -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        Remove-Item -LiteralPath $RunDir -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $RunDir) {
+        $kept.Add($relRun + ' (could not be removed from live storage)')
+    }
+    else {
+        Write-Output ("archive-receipts: filed the run folder " + $relRun)
+    }
+}
+
 # The receipts of items nobody finished. They stay live and are not filed, exactly as the box stays
 # in the punch list, so the next shift extends the same file; they are filed once their item is
 # ticked.
@@ -395,8 +512,29 @@ catch {
     exit 2
 }
 
-# The punch list, once the shift has ended: filed whole, then only the contract and the open items
-# live. While it is armed the list is its contract and nothing here touches it.
+# A finished run has ended, and its list has no open item and no stopped item. An absent list has
+# no open work. The decision is taken before the punch list is filed, because a finished list is removed.
+$finishRun = $false
+$runDir = ''
+$punchLive = ''
+$script:runFolderBlocked = $false
+if ($rotate -and (Test-NSLayoutPerRun $ns 'punch-list') -and -not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) {
+    $runDir = Join-Path $ns ('runs/' + $env:NIGHTSHIFT_RUN)
+    if ((Test-Path -LiteralPath $runDir -PathType Container) -and -not (Test-NSReparsePoint $runDir)) {
+        $punchLive = Get-NSLayoutPath $ns 'punch-list'
+        if (-not (Test-Path -LiteralPath $punchLive -PathType Leaf)) {
+            $finishRun = $true
+        }
+        else {
+            $box = Get-NSBoxCounts $punchLive
+            if ($box.Readable -and $box.Open -eq 0 -and $box.Stopped -eq 0) { $finishRun = $true }
+        }
+    }
+}
+
+# The punch list, once the shift has ended: its contract and ticked items are filed. Open items
+# keep the contract live. A finished list is filed whole and removed. While it is armed the list
+# is its contract and nothing here touches it.
 if ($rotate) {
     $punch = Save-NSArchivePunchList -Workspace $workspace -Folder $group -ShiftId $shiftId -Date $Date
     if ($punch.Status -eq 0) {
@@ -408,6 +546,47 @@ if ($rotate) {
     else {
         Write-NSArchiveReceiptsError ('archive-receipts: could not file the punch list into ' + $group + ': ' + $punch.Reason)
     }
+}
+if ($finishRun -and $punchLive -ne '' -and (Test-Path -LiteralPath $punchLive -PathType Leaf)) {
+    $finishRun = $false
+}
+
+# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
+# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
+# This runs before a finished run's folder is removed, so the record is still there to read.
+$worktreePath = if ($rotate) { Get-NSShiftWorktreeCurrent $workspace } else { '' }
+if ($worktreePath.Length -gt 0) {
+    $worktreeBranch = Get-NSShiftWorktreeField $workspace 'branch'
+    $worktreeCheckout = Get-NSShiftWorktreeField $workspace 'checkout'
+    if ((Invoke-NSGitCommand $worktreeCheckout @('merge-base', '--is-ancestor', $worktreeBranch, 'HEAD')).ExitCode -eq 0) {
+        if ((Invoke-NSGitCommand $worktreeCheckout @('worktree', 'remove', $worktreePath)).ExitCode -eq 0) {
+            Remove-Item -LiteralPath (Get-NSLayoutPath $ns 'shift-worktree') -Force -ErrorAction SilentlyContinue
+            Write-Output "archive-receipts: removed the shift worktree $worktreePath; branch $worktreeBranch is merged and kept"
+        }
+        else {
+            Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: it holds changes or files that are not committed"
+        }
+    }
+    else {
+        Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: branch $worktreeBranch is not merged into $worktreeCheckout"
+    }
+}
+
+# What is left in a finished run moves to the same place under the archive folder. Lease and lock
+# files are dropped. The snag log and the parking lot then give up every remaining entry, and the
+# empty folder is removed. Nothing here runs for a run that still has an open item.
+if ($finishRun) {
+    Copy-NSFinishedRunFiles $runDir
+    foreach ($key in @('snag-log', 'parking-lot')) {
+        try {
+            $null = Save-NSArchiveReviewSource $workspace $key $group $label -AllEntries
+        }
+        catch {
+            Write-NSArchiveReceiptsError 'archive-receipts: could not file snag, parking or plan records'
+            exit 2
+        }
+    }
+    Remove-NSFinishedRun $runDir
 }
 
 # The archive gets the index of what landed in it, written before the link pass so a receipt that
@@ -464,24 +643,4 @@ if ($script:copied -ne 0 -or $script:removed -ne 0 -or $filedLines.Count -gt 0) 
     }
 }
 foreach ($line in $filedLines) { Write-Output $line }
-
-# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
-# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
-$worktreePath = if ($rotate) { Get-NSShiftWorktreeCurrent $workspace } else { '' }
-if ($worktreePath.Length -gt 0) {
-    $worktreeBranch = Get-NSShiftWorktreeField $workspace 'branch'
-    $worktreeCheckout = Get-NSShiftWorktreeField $workspace 'checkout'
-    if ((Invoke-NSGitCommand $worktreeCheckout @('merge-base', '--is-ancestor', $worktreeBranch, 'HEAD')).ExitCode -eq 0) {
-        if ((Invoke-NSGitCommand $worktreeCheckout @('worktree', 'remove', $worktreePath)).ExitCode -eq 0) {
-            Remove-Item -LiteralPath (Get-NSLayoutPath $ns 'shift-worktree') -Force -ErrorAction SilentlyContinue
-            Write-Output "archive-receipts: removed the shift worktree $worktreePath; branch $worktreeBranch is merged and kept"
-        }
-        else {
-            Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: it holds changes or files that are not committed"
-        }
-    }
-    else {
-        Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: branch $worktreeBranch is not merged into $worktreeCheckout"
-    }
-}
 exit 0

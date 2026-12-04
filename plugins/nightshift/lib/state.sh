@@ -2095,17 +2095,23 @@ _ns_archive_insert_items() {
 # ns_archive_punch_list <project-dir> <folder> <shift-id> <date> — file the ended shift's ticked
 # items into its folder, at the path the list has live, then take them out of the live list.
 #
-# The filed list is the contract and the ticked items; open items stay live, and only there. A
-# later filing of the same shift adds the items ticked since. Prints the filed path, or nothing
-# when no item is ticked. Status 3 when a list with a different contract is already filed there;
-# the live list is then left as it is.
+# The filed list is the contract and the ticked items. Open items, and a stopped item, stay live
+# with the contract, and only there. When nothing is open or stopped, the contract is filed with
+# the items and the live list is removed. A later filing of the same shift adds the items ticked
+# since. Prints the filed path, or nothing when an open list has no ticked item. Status 3 when a
+# list with a different contract is already filed there; the live list is then left as it is.
 ns_archive_punch_list() {
-  local live live_rel dir="$2" ns="$1/.nightshift" dest tmp ticked view chunk missing
+  local live live_rel dir="$2" ns="$1/.nightshift" dest tmp ticked open stopped view chunk missing
   ns_layout_set live "$ns" punch-list
   ns_layout_rel_set live_rel "$ns" punch-list
   [ -f "$live" ] && [ ! -L "$live" ] || return 0
-  ticked="$(ns_punch_items "$live" | grep -c '^- \[[xX]\]')"
-  [ "$ticked" -gt 0 ] || return 0
+  ticked="$(ns_punch_items "$live" | grep -c '^- \[[xX]\]')" || ticked=0
+  open="$(ns_open_boxes "$live")" || return 2
+  stopped="$(ns_stopped_boxes "$live")" || return 2
+  # An open list with nothing ticked stays live, unfiled. A finished list still files its contract.
+  if [ "$ticked" -eq 0 ] && { [ "$open" -gt 0 ] || [ "$stopped" -gt 0 ]; }; then
+    return 0
+  fi
   dest="$dir/$live_rel"
   ns_archive_dest "$dest" || return 2
   mkdir -p "${dest%/*}" 2>/dev/null || return 2
@@ -2155,6 +2161,12 @@ ns_archive_punch_list() {
     return 2
   fi
   rm -f "$view" "$chunk" "$missing"
+  # Nothing open and nothing stopped: the contract was filed with the items and does not stay live.
+  if [ "$open" -eq 0 ] && [ "$stopped" -eq 0 ]; then
+    rm -f "$live" || return 2
+    printf '%s' "$dest"
+    return 0
+  fi
   tmp="$live.tmp.$$"
   awk -f "$NS_STATE_LIB/state-archive-punch-list.awk" "$live" >"$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
   mv "$tmp" "$live" || { rm -f "$tmp"; return 2; }
@@ -2266,16 +2278,21 @@ ns_archive_pointer_line() {
   printf 'Filed: [%s](%s)' "$1" "$2"
 }
 
-# ns_archive_file_review_source <project> <parking-lot|snag-log|plan-record> <folder> <label> — file
-# the handled entries of the live review file into the shift's folder, at the path it has live, then
-# take them out of the live file and leave one pointer to the filed copy, written relative to the
-# live file. A plan-record entry is handled once it is captured or dropped.
-# Entries still open stay live, and only there: they wait for the owner. A file with no handled
-# entry files nothing. A later filing of the same shift adds the entries handled since.
+# ns_archive_file_review_source <project> <parking-lot|snag-log|plan-record> <folder> <label> [all] —
+# file the handled entries of the live review file into the shift's folder, at the path it has live,
+# then take them out of the live file and leave one pointer to the filed copy, written relative to
+# the live file. A plan-record entry is handled once it is captured or dropped.
+# Entries still open stay live, and only there: they wait for the owner. `all` files every entry
+# and removes the live file; a finished run keeps neither an open snag nor an unanswered decision.
+# A file with no handled entry files nothing. A later filing of the same shift adds the entries
+# handled since.
 ns_archive_file_review_source() {
-  local project="$1" key="$2" group="$3" label="$4"
+  local project="$1" key="$2" group="$3" label="$4" whole="${5:-}"
   local ns live rel dest tmp filed chunk view missing ptr prel dispositions="$NS_REVIEW_DISPOSITIONS"
   [ "$key" != plan-record ] || dispositions="$NS_PLAN_RECORD_CLOSED"
+  if [ "$whole" = all ] && [ "$key" != plan-record ]; then
+    dispositions='*'
+  fi
   ns="$project/.nightshift"
   ns_layout_set live "$ns" "$key" || return 2
   ns_layout_rel_set rel "$ns" "$key" || return 2
@@ -2335,6 +2352,11 @@ ns_archive_file_review_source() {
     return 2
   fi
   rm -f "$filed" "$chunk" "$view" "$missing"
+  # A finished run files every entry and keeps no live copy, pointer included.
+  if [ "$whole" = all ] && [ "$key" != plan-record ]; then
+    rm -f "$tmp" "$live" || { rm -f "$tmp"; return 2; }
+    return 0
+  fi
   prel="$(ns_relative_path "${live%/*}" "$dest")"
   case "$prel" in
     '' | /*)

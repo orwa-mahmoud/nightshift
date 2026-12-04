@@ -610,10 +610,12 @@ function Test-NSSameFileBytes {
 
 # Save-NSArchivePunchList <workspace> <folder> <shift-id> <date> - file the ended shift's ticked
 # items into its folder, at the path the list has live, then take them out of the live list. The
-# filed list is the contract and the ticked items; open items stay live, and only there. A later
-# filing of the same shift adds the items ticked since. Returns Status 0 (Path '' when no item is
-# ticked), 2 when it could not write (Reason says why), or 3 when a list with a different contract
-# is already filed there; the live list is then left as it is. Mirrors ns_archive_punch_list.
+# filed list is the contract and the ticked items. Open items, and a stopped item, stay live with
+# the contract, and only there. When nothing is open or stopped, the contract is filed with the
+# items and the live list is removed. A later filing of the same shift adds the items ticked since.
+# Returns Status 0 (Path '' when an open list has no ticked item), 2 when it could not write
+# (Reason says why), or 3 when a list with a different contract is already filed there; the live
+# list is then left as it is. Mirrors ns_archive_punch_list.
 function Save-NSArchivePunchList {
     param(
         [Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$Folder,
@@ -623,9 +625,12 @@ function Save-NSArchivePunchList {
     $live = Get-NSLayoutPath $ns 'punch-list'
     $none = [pscustomobject]@{ Status = 0; Path = ''; Reason = '' }
     if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Test-NSReparsePoint $live)) { return $none }
+    $counts = Get-NSBoxCounts $live
+    if (-not $counts.Readable) { return [pscustomobject]@{ Status = 2; Path = ''; Reason = 'the punch list could not be read' } }
     $section = @(Get-NSPunchItemsSection $live)
     $ticked = @($section | Where-Object { $_ -cmatch '^- \[[xX]\]' }).Count
-    if ($ticked -eq 0) { return $none }
+    # An open list with nothing ticked stays live, unfiled. A finished list still files its contract.
+    if ($ticked -eq 0 -and ($counts.Open -gt 0 -or $counts.Stopped -gt 0)) { return $none }
     $dest = Join-NSPath $Folder ((Get-NSLayoutRelativePath $ns 'punch-list').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not (Test-NSArchiveDest $dest)) { return [pscustomobject]@{ Status = 2; Path = ''; Reason = 'a link or a directory is in the way' } }
     try {
@@ -650,6 +655,11 @@ function Save-NSArchivePunchList {
         # Nothing leaves the live list until every ticked item reads back from the filed one.
         if ((Get-NSArchiveMissingBlocks ([IO.File]::ReadAllText($dest)) $chunk) -ne '') {
             return [pscustomobject]@{ Status = 2; Path = ''; Reason = 'the filed list does not hold every ticked item' }
+        }
+        # Nothing open and nothing stopped: the contract was filed with the items and does not stay live.
+        if ($counts.Open -eq 0 -and $counts.Stopped -eq 0) {
+            Remove-Item -LiteralPath $live -Force
+            return [pscustomobject]@{ Status = 0; Path = $dest; Reason = '' }
         }
         if ($ticked -gt 0) {
             $text = [IO.File]::ReadAllText($live)
@@ -768,6 +778,8 @@ $script:NSPlanRecordClosed = 'captured|dropped'
 function Test-NSReviewHandled {
     param([AllowEmptyString()][string]$Text, [string]$Dispositions = $script:NSReviewDispositions)
     if ([string]::IsNullOrEmpty($Text)) { return $false }
+    # `*` files every entry. A finished run keeps nothing live.
+    if ($Dispositions -ceq '*') { return -not [string]::IsNullOrWhiteSpace($Text) }
     # A line break and the indentation after it read as one space, so a disposition that starts the
     # next wrapped line still follows its separator.
     $joined = $Text -replace '[ \t]*\r?\n[ \t]*', ' '
@@ -899,18 +911,20 @@ function Get-NSArchivePointerLine {
     return ('Filed: [' + $Label + '](' + $RelPath + ')')
 }
 
-# Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> - file the handled
-# entries of the live review file into the shift's folder, at the path it has live, then take them
-# out of the live file and leave one pointer to the filed copy, written relative to the live file.
-# Entries still open stay live, and only there: they wait for the owner. A file with no handled
-# entry files nothing. A later filing of the same shift adds the entries handled since. Returns 0;
-# throws when filing fails. Mirrors ns_archive_file_review_source.
+# Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> [-AllEntries] -
+# file the handled entries of the live review file into the shift's folder, at the path it has live,
+# then take them out of the live file and leave one pointer to the filed copy, written relative to
+# the live file. Entries still open stay live, and only there: they wait for the owner. -AllEntries
+# files every entry and removes the live file; a finished run keeps neither an open snag nor an
+# unanswered decision. A file with no handled entry files nothing. A later filing of the same shift
+# adds the entries handled since. Returns 0; throws when filing fails. Mirrors ns_archive_file_review_source.
 function Save-NSArchiveReviewSource {
     param(
         [Parameter(Mandatory = $true)][string]$Workspace,
         [Parameter(Mandatory = $true)][string]$Key,
         [Parameter(Mandatory = $true)][string]$Folder,
-        [Parameter(Mandatory = $true)][string]$Label
+        [Parameter(Mandatory = $true)][string]$Label,
+        [switch]$AllEntries
     )
     $ns = Join-Path $Workspace '.nightshift'
     $live = Get-NSLayoutPath $ns $Key
@@ -922,7 +936,7 @@ function Save-NSArchiveReviewSource {
         throw 'archive dest is outside .nightshift/'
     }
     if (-not (Test-NSArchiveDest $dest)) { throw 'refuse to write through a symlink archive path' }
-    $dispositions = if ($Key -ceq 'plan-record') { $script:NSPlanRecordClosed } else { $script:NSReviewDispositions }
+    $dispositions = if ($Key -ceq 'plan-record') { $script:NSPlanRecordClosed } elseif ($AllEntries) { '*' } else { $script:NSReviewDispositions }
     $keep = New-Object Collections.Generic.List[string]
     $filed = New-Object Collections.Generic.List[string]
     foreach ($block in (Get-NSInboxBlocks $lines)) {
@@ -956,6 +970,11 @@ function Save-NSArchiveReviewSource {
     # Nothing leaves the live file until every handled entry reads back from the filed one.
     if ((Get-NSArchiveMissingBlocks ([IO.File]::ReadAllText($dest)) $chunk) -ne '') {
         throw 'the filed copy does not hold every handled entry'
+    }
+    # A finished run files every entry and keeps no live copy, pointer included.
+    if ($AllEntries -and $Key -cne 'plan-record') {
+        Remove-Item -LiteralPath $live -Force
+        return 0
     }
     # The pointer is written relative to the file that carries it.
     $rel = ConvertTo-NSRelativeLink (Split-Path -Parent $live) $dest
