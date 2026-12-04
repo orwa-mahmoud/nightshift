@@ -2081,7 +2081,9 @@ _ns_archive_missing_blocks() {
 }
 
 # _ns_archive_items <mode> <list> — the punch list, read by item. `closed` prints the list less its
-# open items; `ticked` prints only the ticked items, each with the lines under it.
+# open items; `ticked` prints only the ticked items, each with the lines under it; `open` prints the
+# list less its ticked and stopped items, so a paused run can be staged again with its contract,
+# gates and open items.
 _ns_archive_items() {
   awk -v mode="$1" -f "$NS_STATE_LIB/state-archive-items.awk" "$2"
 }

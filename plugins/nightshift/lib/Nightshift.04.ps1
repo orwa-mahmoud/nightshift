@@ -487,31 +487,32 @@ function Get-NSArchiveMissingBlocks {
     return $out.ToString()
 }
 
-# Get-NSArchivePunchItems <closed|ticked> <text> - the punch list read by item: `closed` is the list
-# less its open items, `ticked` only the ticked items, each with the lines under it. Mirrors
-# _ns_archive_items.
+# Get-NSArchivePunchItems <closed|ticked|open> <text> - the punch list read by item. `closed` is the
+# list less its open items, `ticked` only the ticked items, each with the lines under it, and `open`
+# the list less its ticked and stopped items. Mirrors _ns_archive_items.
 function Get-NSArchivePunchItems {
     param([Parameter(Mandatory = $true)][string]$Mode, [AllowEmptyString()][string]$Text)
-    $closed = ($Mode -ceq 'closed')
+    $head = ($Mode -ceq 'closed' -or $Mode -ceq 'open')
     $out = New-Object Text.StringBuilder
     $items = $false; $done = $false; $take = $false; $blanks = ''
     foreach ($raw in (Split-NSArchiveRecords $Text)) {
         $line = $raw.TrimEnd([char]"`r")
         $record = $raw + "`n"
         if (-not $items) {
-            if ($closed) { $null = $out.Append($record) }
+            if ($head) { $null = $out.Append($record) }
             if ($line -cmatch '^## Items\s*$') { $items = $true }
             continue
         }
-        if ($done) { if ($closed) { $null = $out.Append($record) }; continue }
+        if ($done) { if ($head) { $null = $out.Append($record) }; continue }
         if ($line -cmatch '^## ') {
-            if ($closed) { $null = $out.Append($blanks).Append($record) }
+            if ($head) { $null = $out.Append($blanks).Append($record) }
             $blanks = ''; $done = $true; continue
         }
         if ($line -ceq '') { $blanks = $blanks + $record; continue }
         if ($line -cmatch '^- \[[ xX-]\]') {
-            $take = ($line -cmatch '^- \[[xX]\]')
-            if ($take) { if ($closed) { $null = $out.Append($blanks) }; $null = $out.Append($record) }
+            if ($Mode -ceq 'open') { $take = ($line -cmatch '^- \[ \]') }
+            else { $take = ($line -cmatch '^- \[[xX]\]') }
+            if ($take) { if ($head) { $null = $out.Append($blanks) }; $null = $out.Append($record) }
             $blanks = ''; continue
         }
         if ($line -cmatch '^\s') {
@@ -519,10 +520,10 @@ function Get-NSArchivePunchItems {
             $blanks = ''; continue
         }
         $take = $false
-        if ($closed) { $null = $out.Append($blanks).Append($record) }
+        if ($head) { $null = $out.Append($blanks).Append($record) }
         $blanks = ''
     }
-    if ($closed) { $null = $out.Append($blanks) }
+    if ($head) { $null = $out.Append($blanks) }
     return $out.ToString()
 }
 
