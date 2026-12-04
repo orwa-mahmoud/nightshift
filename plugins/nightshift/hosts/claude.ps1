@@ -114,6 +114,57 @@ function Get-NSHostPermissionsVerdicts {
     }
 }
 
+# 'true' or 'false' when the settings file sets the key to that word; '' when it is missing,
+# unreadable, broken or silent on the key. A text match, not ConvertFrom-Json, so a broken file
+# reads as it does in claude.sh.
+function Get-NSHostClaudeSetting {
+    param([string]$File, [string]$Key)
+    try {
+        if (-not (Test-Path -LiteralPath $File -PathType Leaf)) { return '' }
+        $text = [IO.File]::ReadAllText($File)
+        if ($text -cmatch ('"' + [regex]::Escape($Key) + '"[^\S\n]*:[^\S\n]*(true|false)')) { return $Matches[1] }
+    }
+    catch { }
+    return ''
+}
+
+# What the owner's Claude Code settings files do not show for askOwner, one sentence per line.
+# Managed settings, the account's saved value and a session connected by hand are out of sight, so
+# each sentence says what a file says. Reads only. Mirrors host_owner_ping_gaps.
+function Get-NSHostOwnerPingGaps {
+    param([string]$Project)
+    try {
+        $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
+        $userSettings = "$configDir/settings.json"
+        $projectFiles = @("$Project/.claude/settings.local.json", "$Project/.claude/settings.json")
+        $gaps = @()
+        if ((Get-NSHostClaudeSetting $userSettings 'remoteControlAtStartup') -cne 'true') {
+            $gaps += "Remote Control is not set to connect at startup in $userSettings, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc"
+        }
+        else {
+            foreach ($file in $projectFiles) {
+                if ((Get-NSHostClaudeSetting $file 'remoteControlAtStartup') -ceq 'false') {
+                    $gaps += "remoteControlAtStartup is false in $file, which keeps this project's sessions off Remote Control at startup"
+                    break
+                }
+            }
+        }
+        $push = ''
+        foreach ($file in ($projectFiles + @($userSettings))) {
+            $push = Get-NSHostClaudeSetting $file 'agentPushNotifEnabled'
+            if ($push.Length -gt 0) {
+                if ($push -ceq 'false') { $gaps += "agentPushNotifEnabled is false in $file, so pushes are off" }
+                break
+            }
+        }
+        if ($push.Length -eq 0) {
+            $gaps += "agentPushNotifEnabled is not set in $Project/.claude or $userSettings, so pushes may be off"
+        }
+        return [string[]]$gaps
+    }
+    catch { return [string[]]@() }
+}
+
 # The schedule preflight's check of the grant a headless scheduled run reads.
 function Get-NSHostScheduleCheck {
     param([string]$Workspace, [string]$HostPath, [string]$Agent)

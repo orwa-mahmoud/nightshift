@@ -111,9 +111,40 @@ shared() {
 @test "Doctor reports askOwner on with its wait when the setting is on" {
   p="$(new_project doctor-ask-owner)"
   punch_open "$p"
-  NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
+  CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg" NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
   [ "$status" -eq 0 ]
   printf '%s' "$output" | grep -qF 'askOwner on (wait 10 min)'
+}
+
+@test "Doctor reports the phone setup as facts when askOwner is on, and nothing about it when off" {
+  # The runtime names the project folder with symlinks resolved (macOS keeps temp under /var).
+  p="$(new_project doctor-phone-setup)"; punch_open "$p"; p="$(cd -P "$p" && pwd)"
+  c="$BATS_TEST_TMPDIR/cfg"; mkdir -p "$c" "$p/.claude"
+  CLAUDE_CONFIG_DIR="$c" run doctor "$p"
+  if printf '%s\n' "$output" | grep -q 'askOwner phone'; then return 1; fi
+  CLAUDE_CONFIG_DIR="$c" NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
+  printf '%s' "$output" | grep -qF "askOwner phone (Claude Code): Remote Control is not set to connect at startup in $c/settings.json"
+  printf '%s' "$output" | grep -qF "askOwner phone (Claude Code): agentPushNotifEnabled is not set in $p/.claude or $c/settings.json, so pushes may be off"
+  printf '{"remoteControlAtStartup": true}\n' >"$c/settings.json"
+  printf '{"agentPushNotifEnabled": true}\n' >"$p/.claude/settings.local.json"
+  CLAUDE_CONFIG_DIR="$c" NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -qF 'askOwner phone (Claude Code): Remote Control at startup and push notifications are set'
+  [ "$(printf '%s\n' "$output" | grep -c 'askOwner phone')" -eq 1 ]
+}
+
+@test "Doctor reports the phone setup only for the recorded host when a shift recorded one" {
+  p="$(new_project doctor-phone-host)"; punch_open "$p"; p="$(cd -P "$p" && pwd)"
+  c="$BATS_TEST_TMPDIR/cfg"; mkdir -p "$c" "$p/.claude"
+  for h in codex cursor; do
+    printf 'sid\n\n\n\n%s\n' "$h" >"$p/.nightshift/.shift-session"
+    CLAUDE_CONFIG_DIR="$c" HOME="$BATS_TEST_TMPDIR" NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
+    printf '%s' "$output" | grep -qF 'askOwner on (wait 10 min)'
+    if printf '%s\n' "$output" | grep -q 'askOwner phone'; then return 1; fi
+  done
+  printf 'sid\n\n\n\nclaude\n' >"$p/.nightshift/.shift-session"
+  CLAUDE_CONFIG_DIR="$c" HOME="$BATS_TEST_TMPDIR" NIGHTSHIFT_ASK_OWNER=1 run doctor "$p"
+  printf '%s' "$output" | grep -qF "askOwner phone (Claude Code): Remote Control is not set to connect at startup in $c/settings.json"
 }
 
 @test "Doctor names a project hooks file that repeats the installed Cursor plugin" {

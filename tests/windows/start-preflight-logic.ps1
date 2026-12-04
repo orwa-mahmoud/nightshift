@@ -658,6 +658,10 @@ try {
     $askOff = Invoke-Preflight $askSite @('-HostName', 'claude')
     Expect-True (-not $askOff.Stdout.Contains('ask-owner')) "askOwner off prints nothing: $($askOff.Stdout)"
     try {
+        # The Claude Code phone settings are read from an empty config folder, never the real one.
+        $phoneConfig = Join-Path $root 'phone-config'
+        $null = New-Item -ItemType Directory -Path $phoneConfig, (Join-Path $askSite '.claude') -Force
+        $env:CLAUDE_CONFIG_DIR = $phoneConfig
         $env:NIGHTSHIFT_ASK_OWNER = '1'
         $askOn = Invoke-Preflight $askSite @('-HostName', 'claude')
         Expect-True (@($askOn.Stdout -split "`r?`n") -ccontains $pingLine) "askOwner on names the ping tool: $($askOn.Stdout)"
@@ -666,9 +670,23 @@ try {
         Expect-True (@($askCursor.Stdout -split "`r?`n") -ccontains $noReplyLine) "a host with no reply channel warns: $($askCursor.Stdout)"
         $askFive = Invoke-Preflight $askSite @('-HostName', 'claude')
         Expect-True (@($askFive.Stdout -split "`r?`n") -ccontains $pingLineFive) "the wait override is reported: $($askFive.Stdout)"
+        Remove-Item Env:NIGHTSHIFT_ASK_OWNER_WAIT -ErrorAction SilentlyContinue
+        # The phone setup: one warn line naming what the Claude Code settings lack, and nothing once
+        # both are set or on another host.
+        $phoneGaps = Invoke-Preflight $askSite @('-HostName', 'claude')
+        $phoneLines = @(@($phoneGaps.Stdout -split "`r?`n") | Where-Object { $_.Contains('ask-owner-phone') })
+        Expect-True ($phoneLines.Count -eq 1 -and
+            $phoneLines[0].StartsWith('warn ask-owner-phone Remote Control is not set to connect at startup in ') -and
+            $phoneLines[0].EndsWith(' - Customize offers the fix')) "one warn line names the missing phone settings: $($phoneGaps.Stdout)"
+        $phoneCursor = Invoke-Preflight $askSite @('-HostName', 'cursor')
+        Expect-True (-not $phoneCursor.Stdout.Contains('ask-owner-phone')) "another host says nothing about the phone setup: $($phoneCursor.Stdout)"
+        [IO.File]::WriteAllText((Join-Path $phoneConfig 'settings.json'), "{`"remoteControlAtStartup`": true}`n")
+        [IO.File]::WriteAllText((Join-Path $askSite '.claude/settings.local.json'), "{`"agentPushNotifEnabled`": true}`n")
+        $phoneSet = Invoke-Preflight $askSite @('-HostName', 'claude')
+        Expect-True (-not $phoneSet.Stdout.Contains('ask-owner-phone')) "nothing is said once both settings are in place: $($phoneSet.Stdout)"
     }
     finally {
-        Remove-Item Env:NIGHTSHIFT_ASK_OWNER, Env:NIGHTSHIFT_ASK_OWNER_WAIT -ErrorAction SilentlyContinue
+        Remove-Item Env:NIGHTSHIFT_ASK_OWNER, Env:NIGHTSHIFT_ASK_OWNER_WAIT, Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue
     }
 
     if ($failures.Count -gt 0) {

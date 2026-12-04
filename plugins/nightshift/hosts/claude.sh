@@ -135,6 +135,43 @@ host_check_permissions() {
   fi
 }
 
+# true or false when the settings file sets the key to that word; nothing when it is missing,
+# unreadable, broken or silent on the key.
+_host_claude_setting() { # <file> <key>
+  local m
+  [ -f "$1" ] && [ -r "$1" ] || return 0
+  m="$(grep -oE "\"$2\"[[:space:]]*:[[:space:]]*(true|false)" "$1" 2>/dev/null | head -n 1)"
+  case "$m" in
+  *true) printf true ;;
+  *false) printf false ;;
+  esac
+}
+
+# What the owner's Claude Code settings files do not show for askOwner, one sentence per line.
+# Managed settings, the account's saved value and a session connected by hand are out of sight, so
+# each sentence says what a file says. Reads only.
+host_owner_ping_gaps() { # <project>
+  local u="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" p="$1" f v
+  if [ "$(_host_claude_setting "$u" remoteControlAtStartup)" != true ]; then
+    printf '%s\n' "Remote Control is not set to connect at startup in $u, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc"
+  else
+    for f in "$p/.claude/settings.local.json" "$p/.claude/settings.json"; do
+      if [ "$(_host_claude_setting "$f" remoteControlAtStartup)" = false ]; then
+        printf '%s\n' "remoteControlAtStartup is false in $f, which keeps this project's sessions off Remote Control at startup"
+        break
+      fi
+    done
+  fi
+  for f in "$p/.claude/settings.local.json" "$p/.claude/settings.json" "$u"; do
+    v="$(_host_claude_setting "$f" agentPushNotifEnabled)"
+    [ -n "$v" ] || continue
+    [ "$v" = false ] && printf '%s\n' "agentPushNotifEnabled is false in $f, so pushes are off"
+    return 0
+  done
+  printf '%s\n' "agentPushNotifEnabled is not set in $p/.claude or $u, so pushes may be off"
+  return 0
+}
+
 # The schedule preflight's check of the grant a headless scheduled run reads.
 host_schedule_check() { # <project> <home> <agent>
   local f

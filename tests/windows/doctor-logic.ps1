@@ -388,12 +388,39 @@ try {
     # Doctor reports the askOwner setting as one fact, with its wait when on.
     Expect-True ($none.Stdout.Contains('askOwner off')) "askOwner is reported off by default: $($none.Stdout)"
     try {
+        # The Claude Code phone settings are read from an empty config folder, never the real one.
+        $phoneConfig = Join-Path $unwatched 'claude-config'
+        $null = New-Item -ItemType Directory -Path $phoneConfig, (Join-Path $unwatched '.claude') -Force
+        $env:CLAUDE_CONFIG_DIR = $phoneConfig
+        $phoneOff = Invoke-Doctor $unwatched
+        Expect-True (-not $phoneOff.Stdout.Contains('askOwner phone')) "askOwner off says nothing about the phone setup: $($phoneOff.Stdout)"
         $env:NIGHTSHIFT_ASK_OWNER = '1'
         $askOn = Invoke-Doctor $unwatched
         Expect-True ($askOn.Stdout.Contains('askOwner on (wait 10 min)')) "askOwner on reports its wait: $($askOn.Stdout)"
+        Expect-True ($askOn.Stdout.Contains('askOwner phone (Claude Code): Remote Control is not set to connect at startup in ')) `
+            "askOwner on names the missing Remote Control setting as a fact: $($askOn.Stdout)"
+        [IO.File]::WriteAllText((Join-Path $phoneConfig 'settings.json'), "{`"remoteControlAtStartup`": true}`n")
+        [IO.File]::WriteAllText((Join-Path $unwatched '.claude/settings.local.json'), "{`"agentPushNotifEnabled`": true}`n")
+        $phoneSet = Invoke-Doctor $unwatched
+        Expect-True ($phoneSet.Stdout.Contains('askOwner phone (Claude Code): Remote Control at startup and push notifications are set')) `
+            "with both settings in place the fact says so: $($phoneSet.Stdout)"
+        # A shift that recorded another host gets no Claude Code phone facts; a recorded Claude Code
+        # shift still does.
+        $phoneSession = Join-Path $unwatchedNs '.shift-session'
+        foreach ($otherHost in @('codex', 'cursor')) {
+            [IO.File]::WriteAllText($phoneSession, "sid`n`n`n`n$otherHost`n")
+            $phoneOther = Invoke-Doctor $unwatched
+            Expect-True ($phoneOther.Stdout.Contains('askOwner on (wait 10 min)') -and -not $phoneOther.Stdout.Contains('askOwner phone')) `
+                "a shift recorded on $otherHost says nothing about the Claude Code phone setup: $($phoneOther.Stdout)"
+        }
+        [IO.File]::WriteAllText($phoneSession, "sid`n`n`n`nclaude`n")
+        $phoneClaude = Invoke-Doctor $unwatched
+        Expect-True ($phoneClaude.Stdout.Contains('askOwner phone (Claude Code): Remote Control at startup and push notifications are set')) `
+            "a shift recorded on Claude Code still gets the phone fact: $($phoneClaude.Stdout)"
+        Remove-Item -LiteralPath $phoneSession -Force
     }
     finally {
-        Remove-Item Env:NIGHTSHIFT_ASK_OWNER -ErrorAction SilentlyContinue
+        Remove-Item Env:NIGHTSHIFT_ASK_OWNER, Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue
     }
     [IO.File]::WriteAllText((Join-Path $unwatchedNs '.watchman'), "99999`n")
     $stale = Invoke-Doctor $unwatched

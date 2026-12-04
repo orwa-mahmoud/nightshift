@@ -199,6 +199,12 @@ dependencies without changing it (`pnpm-lock.yaml` → `pnpm install --frozen-lo
 `package-lock.json` → `npm ci`, `yarn.lock` → `yarn install --immutable`, `uv.lock` → `uv sync`,
 `poetry.lock` → `poetry install`, `Gemfile.lock` → `bundle install`, `Cargo.lock` → nothing).
 
+**Phone questions on Claude Code.** When the host is Claude Code and this turn turns
+`askOwner.enabled` on, or the owner asks to set up phone questions, or Start printed
+`warn ask-owner-phone`, follow "Phone questions" in `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/hosts/claude.md`
+once the rules file is written. Its one question is the only follow-up to the defaults, and no other
+host gets one.
+
 Present the receipts repo neutrally: never describe the repo as recommended; the default is no.
 
 **Artifact mode** shows only the lines valid there: receipts repo, typical hours, execution,

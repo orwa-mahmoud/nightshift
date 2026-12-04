@@ -67,6 +67,7 @@ it, and otherwise does nothing.
 | `host_check_permissions` / `Get-NSHostPermissionsVerdicts` | Start | What a headless worker or revival of this host will be allowed to do. |
 | `host_check_identity <sid>` / `Get-NSHostIdentityVerdicts` | Start | Whether the recorded conversation can be resumed as it is. |
 | `host_doctor_identity <sid>` / `Get-NSHostDoctorIdentity` | Doctor | The same, as Doctor's facts and actions. |
+| `host_owner_ping_gaps <project>` / `Get-NSHostOwnerPingGaps` | Start's preflight, Doctor | What the host's own settings do not show for `askOwner`, one sentence per line. Reads only. |
 | `host_schedule_check <project> <home> <agent>` / `Get-NSHostScheduleCheck` | schedule preflight | What a headless scheduled run of this host needs, checked. |
 
 On Windows, the Start and Doctor checks return their lines (`ok …`, `warn …`, `refuse …`,
