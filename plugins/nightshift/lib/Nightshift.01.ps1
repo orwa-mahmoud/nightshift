@@ -2384,7 +2384,7 @@ function Get-NSCodexLimitMessageReset {
 
 # Get-NSCodexLimitReset <rollout> - when the last failed turn's usage limit clears, or 0
 # when its reset is unknown. A resets_at on the error or an exhausted window wins; otherwise
-# a "try again at …" in the error message is read. Mirrors ns_codex_limit_reset.
+# a "try again at ..." in the error message is read. Mirrors ns_codex_limit_reset.
 function Get-NSCodexLimitReset {
     param([AllowEmptyString()][string]$Rollout)
     $lines = (Get-NSCodexTail $Rollout) -split "`n"

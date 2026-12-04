@@ -1096,7 +1096,7 @@ function Test-NSControlWriteHit {
 }
 
 # Words in a note are not writes. Only a redirection target, or a path given to a writing
-# command, is judged — and a bare path from a file tool is already that target.
+# command, is judged, and a bare path from a file tool is already that target.
 function Test-NSControlTarget {
     param([AllowEmptyString()][string]$Target)
     $normalized = $Target.Replace('\', '/')
