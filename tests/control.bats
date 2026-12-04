@@ -523,6 +523,34 @@ gone() {
   return 1
 }
 
+@test "stopping a shift records the reason and leaves its own worker running" {
+  p="$(two_runs stop-shift-reason)"
+  wpid=0
+  cleanup_shift_worker() {
+    if [ "$wpid" != 0 ]; then
+      kill -KILL "$wpid" 2>/dev/null || true
+      wait "$wpid" 2>/dev/null || true
+    fi
+  }
+  trap cleanup_shift_worker RETURN
+  sleep 300 3>&- &
+  wpid=$!
+  worker_lease "$p" a "$wpid"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run a --reason "pausing for review"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  kill -0 "$wpid"
+  grep -q 'pausing for review' "$p/.nightshift/runs/a/run/shift-log.md"
+  if grep -q 'stopped by owner' "$p/.nightshift/runs/a/run/shift-log.md"; then
+    echo "the shift log dropped the reason"
+    return 1
+  fi
+  [ -f "$p/.nightshift/runs/a/run/.shift-armed" ]
+  [ ! -e "$p/.nightshift/runs/a/run/.ended" ]
+  [ -f "$p/.nightshift/runs/a/STOP" ]
+  [ -f "$p/.nightshift/runs/b/run/.shift-armed" ]
+  [ ! -e "$p/.nightshift/runs/b/STOP" ]
+}
+
 @test "Stop on a shift stops its helpers, keeps their work on disk, and leaves another run working" {
   p="$(two_runs stop-helpers)"
   sleep 300 3>&- &
@@ -545,6 +573,40 @@ gone() {
   # The unrelated run keeps its worker and its shift.
   [ ! -e "$p/.nightshift/runs/b/STOP" ]
   [ -f "$p/.nightshift/runs/b/run/.shift-armed" ]
+}
+
+@test "stopping a helper ends a worker that never exits and keeps the reason" {
+  p="$(two_runs stop-helper-worker)"
+  hpid=0
+  cleanup_stubborn() {
+    if [ "$hpid" != 0 ]; then
+      kill -KILL "$hpid" 2>/dev/null || true
+      wait "$hpid" 2>/dev/null || true
+    fi
+  }
+  trap cleanup_stubborn RETURN
+  # Ignores the stop signal and does not exit on its own. The recorded pid is this shell.
+  bash -c 'trap "" TERM INT HUP; while :; do :; done' 3>&- &
+  hpid=$!
+  h="$(helper_run "$p" a ab12 "$hpid")"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run "$h" --reason "helper finished"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  case "$(ps -o stat= -p "$hpid" 2>/dev/null | tr -d '[:space:]')" in
+    '' | Z*) ;;
+    *) echo "helper worker $hpid is still running"; return 1 ;;
+  esac
+  grep -q 'helper finished' "$p/.nightshift/runs/a/run/shift-log.md"
+  if grep -q 'stopped by owner' "$p/.nightshift/runs/a/run/shift-log.md"; then
+    echo "the shift log dropped the reason"
+    return 1
+  fi
+  [ "$(cat "$p/helper-worktree/work.wip")" = "half done" ]
+  grep -q 'helper finished' "$p/.nightshift/runs/$h/STOP"
+  [ -f "$p/.nightshift/runs/$h/run/.ended" ]
+  [ ! -e "$p/.nightshift/runs/$h/run/.shift-armed" ]
+  [ ! -e "$p/.nightshift/runs/a/STOP" ]
+  [ -f "$p/.nightshift/runs/a/run/.shift-armed" ]
+  [ ! -e "$p/.nightshift/runs/a/run/.ended" ]
 }
 
 @test "a helper whose worker is already gone is closed when its shift stops" {
