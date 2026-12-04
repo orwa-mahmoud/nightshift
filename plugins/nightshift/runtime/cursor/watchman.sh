@@ -97,11 +97,11 @@ forget_fresh_worker() {
   rm -f "$(ns_layout_path "$NS" worker)"
 }
 
-# The worker launch carries the model, force and trust options the owner's tab used; an option that
-# could not be read is left to the CLI default, and a model the CLI no longer lists is asked for
-# anyway rather than swapped for another.
+# The worker launch carries the model, force and trust options the owner's tab used. An option that
+# could not be read is left to the CLI default. A model the CLI no longer lists is left off, so the
+# host default is used, and one note says so. Another model is never named in its place.
 launch_worker() { # <prompt>
-  local prompt="$1" fields model force trust model_known force_known trust_known
+  local prompt="$1" fields model force trust model_known force_known trust_known omit_model=0
   if [ "$AGENT_IS_DEFAULT" -eq 0 ]; then
     # shellcheck disable=SC2086 # owner-provided command line; splitting is intentional
     ns_watchman_run_child "$NS" cursor "$WORKER" "$WORK_TARGET" CURSOR_PROJECT_DIR "$PROJECT" $AGENT "$prompt"
@@ -124,13 +124,19 @@ launch_worker() { # <prompt>
       log_line "watchman: launch options that could not be read use the CLI default"
     fi
   fi
-  if [ "$model_known" = 1 ] && [ -n "$model" ] && [ "${NS_CURSOR_MODEL_SAID:-}" != 1 ] && ns_cursor_model_missing "$model"; then
-    NS_CURSOR_MODEL_SAID=1
-    log_line "watchman: recorded model ${model} is not in the Cursor model list — not substituting another"
-    ns_watchman_park "$NS" "the Cursor model ${model} is not available; the revival still asks for it and does not switch models"
+  if [ "${NS_CURSOR_MODEL_GONE:-}" = 1 ]; then
+    omit_model=1
+  elif [ "$model_known" = 1 ] && [ -n "$model" ] && ns_cursor_model_missing "$model"; then
+    omit_model=1
+    NS_CURSOR_MODEL_GONE=1
+    if [ "${NS_CURSOR_MODEL_SAID:-}" != 1 ]; then
+      NS_CURSOR_MODEL_SAID=1
+      log_line "watchman: recorded model ${model} is not in the Cursor model list — using the CLI default"
+      ns_watchman_park "$NS" "the Cursor model ${model} is not available; the revival uses the host default and does not name another model"
+    fi
   fi
   set -- agent --resume="$WORKER" -p --workspace "$PROJECT"
-  [ "$model_known" = 1 ] && [ -n "$model" ] && set -- "$@" --model "$model"
+  [ "$omit_model" -eq 0 ] && [ "$model_known" = 1 ] && [ -n "$model" ] && set -- "$@" --model "$model"
   [ "$force_known" = 1 ] && [ "$force" = 1 ] && set -- "$@" --force
   [ "$trust_known" = 1 ] && [ "$trust" = 1 ] && set -- "$@" --trust
   set -- "$@" "$prompt"

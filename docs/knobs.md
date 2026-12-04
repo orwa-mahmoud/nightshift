@@ -456,8 +456,8 @@ flags; an empty list leaves the process's own. The hook payload's `model_id` is 
 not the variant named by `--model`, so it is not recorded. A field that cannot be read is left
 empty, and revival then uses the CLI's own default and says so. A flag added to the list after
 that first hook is not passed. When `agent --list-models` returns a catalog that does not include
-the recorded model, the revival still asks for that model and says so; it does not pick a
-different one.
+the recorded model, the revival leaves `--model` off, uses the host default, and parks one note.
+It does not name a different model.
 
 `archive` decides where finished shift state is filed. Filing copies evidence; Archive separately
 retires live records that finished work no longer needs. `retention` controls pruning old generated

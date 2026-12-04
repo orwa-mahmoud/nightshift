@@ -75,6 +75,7 @@ function Get-NSHostWorkerCommand {
 # watchman clocks a finished shift out directly, since a headless worker runs no stop hook.
 $script:NSWatchStopClocksOut = $true
 $script:NSCursorModelSaid = $false
+$script:NSCursorModelGone = $false
 $script:NSCursorLaunchSaid = $false
 
 function Test-NSMintFailed {
@@ -197,12 +198,28 @@ function Get-NSWatchRevival {
             Write-NSLogLine $launchNote
         }
     }
-    if ($launch.ModelKnown -and -not [string]::IsNullOrEmpty($launch.Model) -and -not $script:NSCursorModelSaid -and (Test-NSCursorModelMissing $launch.Model)) {
-        $script:NSCursorModelSaid = $true
-        Write-NSLogLine ('watchman: recorded model ' + $launch.Model + ' is not in the Cursor model list - not substituting another')
-        Add-NSWatchmanNotice $ns ('the Cursor model ' + $launch.Model + ' is not available; the revival still asks for it and does not switch models')
+    $omitModel = [bool]$script:NSCursorModelGone
+    if (-not $omitModel -and $launch.ModelKnown -and -not [string]::IsNullOrEmpty($launch.Model) -and (Test-NSCursorModelMissing $launch.Model)) {
+        $omitModel = $true
+        $script:NSCursorModelGone = $true
+        if (-not $script:NSCursorModelSaid) {
+            $script:NSCursorModelSaid = $true
+            Write-NSLogLine ('watchman: recorded model ' + $launch.Model + ' is not in the Cursor model list - using the CLI default')
+            Add-NSWatchmanNotice $ns ('the Cursor model ' + $launch.Model + ' is not available; the revival uses the host default and does not name another model')
+        }
     }
-    foreach ($extra in (Get-NSCursorLaunchArguments $ns)) { $arguments.Add([string]$extra) }
+    $skipModelValue = $false
+    foreach ($extra in (Get-NSCursorLaunchArguments $ns)) {
+        if ($omitModel -and $extra -ceq '--model') {
+            $skipModelValue = $true
+            continue
+        }
+        if ($skipModelValue) {
+            $skipModelValue = $false
+            continue
+        }
+        $arguments.Add([string]$extra)
+    }
     $arguments.Add($Prompt)
     return [pscustomobject]@{ Name = 'agent'; Arguments = $arguments.ToArray() }
 }

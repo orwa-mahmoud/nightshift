@@ -319,10 +319,11 @@ Every attempt re-runs the host's liveness ladder first, so an owner action or re
 cancels the remaining retries. An exhausted wake waits for the next one rather than declaring the
 night over.
 
-Codex same-conversation revival requires a resumable identity in `.shift-session`; ChatGPT thread
-handles, rollout paths, and other known non-resumable identities stand down rather than opening an
-unrelated conversation. A missing first identity may use the documented fresh fallback. In every
-case, the punch list remains the authoritative handoff.
+Codex same-conversation revival uses `codex exec resume` only for a resumable identity in
+`.shift-session`. A missing identity, and a recorded one that cannot be resumed (a ChatGPT thread
+handle, a rollout path, or any other non-resumable shape), starts a fresh session. The punch list
+is the handover, and the shift log says the session is new. A conversation that is still live is
+not joined by that fresh session.
 
 ### Reopening a revived thread
 
