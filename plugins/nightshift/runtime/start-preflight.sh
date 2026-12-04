@@ -286,6 +286,39 @@ if [ "$PHASE" = worktree ]; then
     IFS= read -r CHOSEN <"$BRANCH_RECORD" || CHOSEN=""
   fi
   NEW_BRANCH=1
+  REUSE=0
+  # next_free_path <path> — that path, or the first path-N nothing already occupies.
+  next_free_path() {
+    local base="$1" candidate="$1" n=2
+    while [ -e "$candidate" ] || [ -L "$candidate" ]; do
+      candidate="${base}-${n}"
+      n=$((n + 1))
+      [ "$n" -le 1000 ] || return 1
+    done
+    printf '%s' "$candidate"
+  }
+  # next_free_branch <name> — that branch, or the first name-N the checkout does not have.
+  next_free_branch() {
+    local base="$1" candidate="$1" n=2
+    while git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$candidate"; do
+      candidate="${base}-${n}"
+      n=$((n + 1))
+      [ "$n" -le 1000 ] || return 1
+    done
+    printf '%s' "$candidate"
+  }
+  # worktree_on_branch <path> <branch> — a real directory whose checkout is that branch.
+  # A prepare that failed leaves one; the next run of this phase prepares it again.
+  worktree_on_branch() {
+    [ -d "$1" ] && [ ! -L "$1" ] || return 1
+    git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+    [ "$(git -C "$1" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$2" ]
+  }
+  # note_taken <detail> — the name was taken. Say so, and record it except on a dry run.
+  note_taken() {
+    warn "worktree $1"
+    [ "$DRY_RUN" -eq 1 ] || ns_shift_log "$NS" "worktree: $1"
+  }
   # A helper run works one item of its parent on a branch of its own, made from the commit the
   # parent's worktree stands on now, so it starts from everything the parent has committed.
   HELPER_ITEM=""
@@ -325,38 +358,86 @@ if [ "$PHASE" = worktree ]; then
       BASE="$(git -C "$CHECKOUT" rev-parse --verify --quiet "refs/remotes/origin/HEAD^{commit}" 2>/dev/null)" ||
         BASE="$(git -C "$CHECKOUT" rev-parse HEAD 2>/dev/null)" || BASE=""
     fi
-    if [ -e "$WT" ]; then
-      refuse "worktree $WT already exists"
-      repair "remove that folder, then run Start again"
-      exit 1
+    if [ -e "$WT" ] || [ -L "$WT" ]; then
+      if worktree_on_branch "$WT" "$BRANCH"; then
+        # This phase already made it. Prepare it again; do not take another name.
+        REUSE=1
+        NEW_BRANCH=0
+      else
+        OLD_WT="$WT"
+        WT="$(next_free_path "$WT")" || {
+          refuse "worktree $OLD_WT already exists"
+          repair "free a name beside that folder without removing it, then run Start again"
+          exit 1
+        }
+        note_taken "$OLD_WT already exists - using $WT on $BRANCH and leaving the old work in place"
+      fi
     fi
   else
     NAME="$(ns_shift_name "$PUNCH" 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//' | cut -c1-40)"
     BRANCH="shift/$(date +%Y-%m-%d)-${NAME:-${SHIFT_ID:0:8}}"
-    if git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH" || [ -e "$WT" ]; then
-      refuse "worktree $BRANCH or $WT already exists"
-      repair "that branch may hold another shift's work: name this shift differently on the punch list's title line, then run Start again"
-      exit 1
-    fi
     BASE="$(git -C "$CHECKOUT" rev-parse HEAD 2>/dev/null)" || BASE=""
+    # A name another shift already uses stays. The next free suffix is this shift's.
+    # A worktree this phase already made, on the branch it would use, is prepared again.
+    if worktree_on_branch "$WT" "$BRANCH"; then
+      REUSE=1
+      NEW_BRANCH=0
+      MERGED="$(git -C "$CHECKOUT" merge-base HEAD "$BRANCH" 2>/dev/null)" || MERGED=""
+      [ -n "$MERGED" ] && BASE="$MERGED"
+    elif git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH" || [ -e "$WT" ] || [ -L "$WT" ]; then
+      OLD_BRANCH="$BRANCH"
+      OLD_WT="$WT"
+      BRANCH_TAKEN=0
+      PATH_TAKEN=0
+      if git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+        BRANCH_TAKEN=1
+        BRANCH="$(next_free_branch "$OLD_BRANCH")" || {
+          refuse "worktree $OLD_BRANCH or $OLD_WT already exists"
+          repair "that branch may hold another shift's work: name this shift differently on the punch list's title line, then run Start again"
+          exit 1
+        }
+      fi
+      if [ -e "$OLD_WT" ] || [ -L "$OLD_WT" ]; then
+        PATH_TAKEN=1
+        WT="$(next_free_path "$OLD_WT")" || {
+          refuse "worktree $OLD_BRANCH or $OLD_WT already exists"
+          repair "that branch may hold another shift's work: name this shift differently on the punch list's title line, then run Start again"
+          exit 1
+        }
+      fi
+      if [ "$BRANCH_TAKEN" -eq 1 ] && [ "$PATH_TAKEN" -eq 1 ]; then
+        note_taken "$OLD_BRANCH or $OLD_WT already exists - using $WT on $BRANCH and leaving the old work in place"
+      elif [ "$BRANCH_TAKEN" -eq 1 ]; then
+        note_taken "$OLD_BRANCH already exists - using $WT on $BRANCH and leaving the old work in place"
+      else
+        note_taken "$OLD_WT already exists - using $WT on $BRANCH and leaving the old work in place"
+      fi
+    fi
   fi
   if [ "$DRY_RUN" -eq 1 ]; then
-    ok "worktree dry-run - would add $WT on $BRANCH"
+    if [ "$REUSE" -eq 1 ]; then
+      ok "worktree dry-run - would reuse $WT on $BRANCH"
+    else
+      ok "worktree dry-run - would add $WT on $BRANCH"
+    fi
     exit 0
   fi
-  if [ "$NEW_BRANCH" -eq 1 ]; then
-    ADD_ARGS=(worktree add -q -b "$BRANCH" "$WT" "$BASE")
-  else
-    ADD_ARGS=(worktree add -q "$WT" "$BRANCH")
+  if [ "$REUSE" -eq 0 ]; then
+    if [ "$NEW_BRANCH" -eq 1 ]; then
+      ADD_ARGS=(worktree add -q -b "$BRANCH" "$WT" "$BASE")
+    else
+      ADD_ARGS=(worktree add -q "$WT" "$BRANCH")
+    fi
+    if ! ADDED="$(mkdir -p "$ROOT" && git -C "$CHECKOUT" "${ADD_ARGS[@]}" 2>&1)"; then
+      refuse "worktree git could not add $WT on $BRANCH from $CHECKOUT: $(printf '%s' "$ADDED" | tail -n 1)"
+      repair "check that $CHECKOUT has a commit and that git worktree add works there, then run Start again"
+      exit 1
+    fi
   fi
-  if ! ADDED="$(mkdir -p "$ROOT" && git -C "$CHECKOUT" "${ADD_ARGS[@]}" 2>&1)"; then
-    refuse "worktree git could not add $WT on $BRANCH from $CHECKOUT: $(printf '%s' "$ADDED" | tail -n 1)"
-    repair "check that $CHECKOUT has a commit and that git worktree add works there, then run Start again"
-    exit 1
-  fi
-  # undo_worktree — take back the worktree this phase made, and the branch when it made that too;
-  # neither holds work yet.
+  # undo_worktree — take back a worktree this phase just made, and the branch when it made that
+  # too. A reused worktree already holds whatever the last prepare wrote, so it stays.
   undo_worktree() {
+    [ "$REUSE" -eq 0 ] || return 0
     git -C "$CHECKOUT" worktree remove --force "$WT" >/dev/null 2>&1
     [ "$NEW_BRANCH" -eq 0 ] || git -C "$CHECKOUT" branch -D "$BRANCH" >/dev/null 2>&1
   }
@@ -384,9 +465,9 @@ if [ "$PHASE" = worktree ]; then
     PREPARE_OUT="$( (cd "$WT" && sh -c "$PREPARE") 2>&1)"
     PREPARE_RC=$?
     if [ "$PREPARE_RC" -ne 0 ]; then
-      undo_worktree
+      # The worktree and its branch stay. The next run of this phase prepares them again.
       refuse "worktree prepare exited $PREPARE_RC in $WT: $(printf '%s' "$PREPARE_OUT" | tail -n 3 | tr '\n' ' ')"
-      repair "fix shift.prepare or what it needs, then run Start again; nothing was armed"
+      repair "read the output above, fix the failure in $WT, then run the worktree phase again; nothing was armed"
       exit 1
     fi
   fi
@@ -752,8 +833,26 @@ RULES_REASON="$(ns_rules_check "$WORKSPACE")" || RULES_RC=$?
 case "$RULES_RC" in
   0) ok "rules readable" ;;
   3)
-    refuse "rules rules.json is missing"
-    repair "run Setup and accept the shipped rules template" ;;
+    # A missing file is the shipped template. A broken file is still a refusal: nothing is
+    # half-applied over bytes that did not read.
+    TEMPLATE="$_here/../config/nightshift-rules-template.json"
+    if [ -L "$RULES" ] || [ -e "$RULES" ]; then
+      refuse "rules rules.json is missing"
+      repair "run Setup and accept the shipped rules template"
+    elif [ "$DRY_RUN" -eq 1 ]; then
+      warn "rules rules.json is missing - would write it from the shipped template"
+    elif [ -f "$TEMPLATE" ] && [ ! -L "$TEMPLATE" ] && mkdir -p "$(dirname "$RULES")" && cp "$TEMPLATE" "$RULES" &&
+      RULES_REASON="$(ns_rules_check "$WORKSPACE")"; then
+      RULES_RC=0
+      warn "rules rules.json is missing - wrote it from the shipped template"
+      ns_shift_log "$NS" "rules: rules.json was missing - wrote it from the shipped template"
+      ok "rules readable"
+    else
+      rm -f "$RULES"
+      refuse "rules rules.json is missing"
+      repair "run Setup and accept the shipped rules template"
+    fi
+    ;;
   *)
     refuse "rules rules.json is not the accepted shape: ${RULES_REASON:-unreadable}"
     repair "fix that named reason in $RULES or re-run Setup; never half-apply a broken file" ;;
@@ -839,23 +938,68 @@ else
 fi
 
 # ---------------------------------------------------------- tonight's policy
+# aside_policy — move the live snapshot beside itself under a dated name. Prints the new path.
+# A symlink stays where it is: moving it is a person's call. Status 1 when nothing moved.
+aside_policy() {
+  local stamp base dest n=2
+  [ -f "$POLICY" ] && [ ! -L "$POLICY" ] || return 1
+  stamp="$(date +%Y-%m-%dT%H%M%S)"
+  base="${POLICY%/*}/shift-policy.${stamp}"
+  dest="${base}.json"
+  while [ -e "$dest" ] || [ -L "$dest" ]; do
+    dest="${base}-${n}.json"
+    n=$((n + 1))
+    [ "$n" -le 1000 ] || return 1
+  done
+  mv "$POLICY" "$dest" || return 1
+  printf '%s' "$dest"
+}
 # The snapshot reads the same on every host: jq or python3 where one is installed, and the
 # bounded reader where neither is. Only a host without awk either has nothing left to read it.
+# A malformed snapshot, and one whose shift the archive has already filed, are set aside. The
+# bytes stay under a dated name. The shift arms from rules.json, and the next snapshot draws
+# a fresh id. A symlink is not moved.
+POLICY_SHELVED=0
 if ns_policy_json_tool >/dev/null 2>&1 || ns_rules_awk_bin >/dev/null 2>&1; then
   POLICY_OUT="$(ns_policy_read_shift "$WORKSPACE")"
   case "$?" in
     2)
-      refuse "policy shift-policy.json is malformed: $POLICY_OUT"
-      repair "repair the named field in $POLICY, or delete the file so the next Start writes safe defaults" ;;
+      if [ "$DRY_RUN" -eq 1 ]; then
+        warn "policy shift-policy.json is malformed: $POLICY_OUT - would set aside and arm from rules.json"
+        POLICY_SHELVED=1
+        ok "policy none - arming from rules.json"
+      elif ASIDE="$(aside_policy)"; then
+        warn "policy shift-policy.json is malformed: $POLICY_OUT - set aside as $ASIDE; arming from rules.json"
+        ns_shift_log "$NS" "policy: shift-policy.json is malformed ($POLICY_OUT) - set aside as $ASIDE; arming from rules.json"
+        POLICY_SHELVED=1
+        ok "policy none - arming from rules.json"
+      else
+        refuse "policy shift-policy.json is malformed: $POLICY_OUT"
+        repair "repair the named field in $POLICY, or delete the file so the next Start writes safe defaults"
+      fi
+      ;;
     *)
       if [ -f "$POLICY" ]; then
-        ok "policy resolved"
         # A snapshot is one night's approval. One the archive has already filed would run that
         # approval again, one-shift allowances included; Start's own snapshot draws a fresh id.
         REPLAY_FILE="$(ns_policy_replayed "$WORKSPACE")" || REPLAY_FILE=""
         if [ -n "$REPLAY_FILE" ]; then
-          refuse "replay shift-policy.json is shift $(ns_policy_shift_id "$WORKSPACE"), which has already run and is filed as $REPLAY_FILE"
-          repair "remove $POLICY so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality"
+          REPLAY_ID="$(ns_policy_shift_id "$WORKSPACE")"
+          if [ "$DRY_RUN" -eq 1 ]; then
+            warn "replay shift-policy.json is shift $REPLAY_ID, which has already run and is filed as $REPLAY_FILE - would set aside and arm from rules.json"
+            POLICY_SHELVED=1
+            ok "policy none - arming from rules.json"
+          elif ASIDE="$(aside_policy)"; then
+            warn "replay shift-policy.json is shift $REPLAY_ID, which has already run and is filed as $REPLAY_FILE - set aside as $ASIDE; the next snapshot draws a fresh id"
+            ns_shift_log "$NS" "replay: shift-policy.json is shift $REPLAY_ID, which has already run and is filed as $REPLAY_FILE - set aside as $ASIDE; the next snapshot draws a fresh id"
+            POLICY_SHELVED=1
+            ok "policy none - arming from rules.json"
+          else
+            refuse "replay shift-policy.json is shift $REPLAY_ID, which has already run and is filed as $REPLAY_FILE"
+            repair "remove $POLICY so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality"
+          fi
+        else
+          ok "policy resolved"
         fi
       else
         ok "policy none - arming from rules.json"
@@ -923,7 +1067,10 @@ if [ -f "$DEADLINE" ] && [ ! -L "$DEADLINE" ]; then
   DEADLINE_FILE="$(tr -d '[:space:]' <"$DEADLINE" 2>/dev/null || true)"
   case "$DEADLINE_FILE" in '' | *[!0-9]*) DEADLINE_FILE="" ;; esac
 fi
-POLICY_DEADLINE="$(ns_policy_deadline_epoch "$WORKSPACE" 2>/dev/null)" || POLICY_DEADLINE=""
+POLICY_DEADLINE=""
+if [ "${POLICY_SHELVED:-0}" -eq 0 ]; then
+  POLICY_DEADLINE="$(ns_policy_deadline_epoch "$WORKSPACE" 2>/dev/null)" || POLICY_DEADLINE=""
+fi
 case "$POLICY_DEADLINE" in *[!0-9]*) POLICY_DEADLINE="" ;; esac
 
 if [ -n "$POLICY_DEADLINE" ]; then

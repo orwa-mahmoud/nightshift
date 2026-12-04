@@ -190,8 +190,10 @@ a shift with `shift.isolation` set to `worktree` its own worktree:
 
 `ok worktree <path> branch <branch>` names where this shift works: do every item there, with
 commands run inside that path and files edited under it, never in the owner's checkout. `ok worktree
-none`, `host` or `not-applicable` means the shift works in the work target as usual. A `refuse` arms
-nothing: relay its lines and stop. Then create the marker:
+none`, `host` or `not-applicable` means the shift works in the work target as usual. A `refuse` whose
+detail says `prepare exited` left the worktree and its branch in place: read that output, fix the
+failure in the worktree, and run this phase again. Any other `refuse` arms nothing: relay its lines
+and stop. Then create the marker:
 
 ```bash
 touch "$("$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" path armed)"

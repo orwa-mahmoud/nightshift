@@ -284,6 +284,45 @@ if ($Phase -eq 'worktree') {
         }
     }
     $newBranch = $true
+    $script:ReuseWorktree = $false
+    # Get-NextFreePath <base> - that path, or the first base-N nothing already occupies.
+    function Get-NextFreePath {
+        param([string]$Base)
+        $candidate = $Base
+        for ($n = 2; $n -le 1000; $n++) {
+            if (-not (Test-Path -LiteralPath $candidate) -and -not (Test-NSReparsePoint $candidate)) { return $candidate }
+            $candidate = "$Base-$n"
+        }
+        if (-not (Test-Path -LiteralPath $candidate) -and -not (Test-NSReparsePoint $candidate)) { return $candidate }
+        return ''
+    }
+    # Get-NextFreeBranch <base> - that branch, or the first base-N the checkout does not have.
+    function Get-NextFreeBranch {
+        param([string]$Base)
+        $candidate = $Base
+        for ($n = 2; $n -le 1000; $n++) {
+            $exists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$candidate")).ExitCode -eq 0
+            if (-not $exists) { return $candidate }
+            $candidate = "$Base-$n"
+        }
+        $exists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$candidate")).ExitCode -eq 0
+        if (-not $exists) { return $candidate }
+        return ''
+    }
+    # Test-WorktreeOnBranch <path> <branch> - a real directory whose checkout is that branch.
+    # A prepare that failed leaves one; the next run of this phase prepares it again.
+    function Test-WorktreeOnBranch {
+        param([string]$Path, [string]$BranchName)
+        if ((Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return $false }
+        $head = Invoke-NSGit $Path @('symbolic-ref', '--quiet', '--short', 'HEAD')
+        return ($head -ceq $BranchName)
+    }
+    # Write-WorktreeTaken <detail> - the name was taken. Say so, and record it except on a dry run.
+    function Write-WorktreeTaken {
+        param([string]$Detail)
+        Write-Warn "worktree $Detail"
+        if (-not $DryRun) { Write-NSControlLog -NightshiftDir $ns -Line "worktree: $Detail" }
+    }
     # A helper run works one item of its parent on a branch of its own, made from the commit the
     # parent's worktree stands on now. Mirrors start-preflight.sh.
     $helperItem = ''
@@ -338,10 +377,22 @@ if ($Phase -eq 'worktree') {
             if ($found.ExitCode -eq 0) { $base = ([string]$found.Text).Trim() }
             else { $base = Invoke-NSGit $checkout @('rev-parse', 'HEAD') }
         }
-        if (Test-Path -LiteralPath $worktree) {
-            Write-Refuse "worktree $worktree already exists"
-            Write-Repair 'remove that folder, then run Start again'
-            exit 1
+        if ((Test-Path -LiteralPath $worktree) -or (Test-NSReparsePoint $worktree)) {
+            if (Test-WorktreeOnBranch $worktree $branch) {
+                # This phase already made it. Prepare it again; do not take another name.
+                $script:ReuseWorktree = $true
+                $newBranch = $false
+            }
+            else {
+                $oldWorktree = $worktree
+                $worktree = Get-NextFreePath $worktree
+                if ([string]::IsNullOrEmpty($worktree)) {
+                    Write-Refuse "worktree $oldWorktree already exists"
+                    Write-Repair 'free a name beside that folder without removing it, then run Start again'
+                    exit 1
+                }
+                Write-WorktreeTaken "$oldWorktree already exists - using $worktree on $branch and leaving the old work in place"
+            }
         }
     }
     else {
@@ -350,30 +401,69 @@ if ($Phase -eq 'worktree') {
         if ($name.Length -gt 40) { $name = $name.Substring(0, 40) }
         if ($name.Length -eq 0) { $name = $shiftId.Substring(0, [Math]::Min(8, $shiftId.Length)) }
         $branch = 'shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-' + $name
-        $branchExists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")).ExitCode -eq 0
-        if ($branchExists -or (Test-Path -LiteralPath $worktree)) {
-            Write-Refuse "worktree $branch or $worktree already exists"
-            Write-Repair "that branch may hold another shift's work: name this shift differently on the punch list's title line, then run Start again"
-            exit 1
-        }
         $base = Invoke-NSGit $checkout @('rev-parse', 'HEAD')
+        # A name another shift already uses stays. The next free suffix is this shift's.
+        # A worktree this phase already made, on the branch it would use, is prepared again.
+        if (Test-WorktreeOnBranch $worktree $branch) {
+            $script:ReuseWorktree = $true
+            $newBranch = $false
+            $merged = Invoke-NSGit $checkout @('merge-base', 'HEAD', $branch)
+            if (-not [string]::IsNullOrEmpty($merged)) { $base = $merged }
+        }
+        else {
+            $branchExists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")).ExitCode -eq 0
+            $pathExists = (Test-Path -LiteralPath $worktree) -or (Test-NSReparsePoint $worktree)
+            if ($branchExists -or $pathExists) {
+                $oldBranch = $branch
+                $oldWorktree = $worktree
+                if ($branchExists) {
+                    $branch = Get-NextFreeBranch $oldBranch
+                    if ([string]::IsNullOrEmpty($branch)) {
+                        Write-Refuse "worktree $oldBranch or $oldWorktree already exists"
+                        Write-Repair "that branch may hold another shift's work: name this shift differently on the punch list's title line, then run Start again"
+                        exit 1
+                    }
+                }
+                if ($pathExists) {
+                    $worktree = Get-NextFreePath $oldWorktree
+                    if ([string]::IsNullOrEmpty($worktree)) {
+                        Write-Refuse "worktree $oldBranch or $oldWorktree already exists"
+                        Write-Repair "that branch may hold another shift's work: name this shift differently on the punch list's title line, then run Start again"
+                        exit 1
+                    }
+                }
+                if ($branchExists -and $pathExists) {
+                    Write-WorktreeTaken "$oldBranch or $oldWorktree already exists - using $worktree on $branch and leaving the old work in place"
+                }
+                elseif ($branchExists) {
+                    Write-WorktreeTaken "$oldBranch already exists - using $worktree on $branch and leaving the old work in place"
+                }
+                else {
+                    Write-WorktreeTaken "$oldWorktree already exists - using $worktree on $branch and leaving the old work in place"
+                }
+            }
+        }
     }
     if ($DryRun) {
-        Write-Ok "worktree dry-run - would add $worktree on $branch"
+        if ($script:ReuseWorktree) { Write-Ok "worktree dry-run - would reuse $worktree on $branch" }
+        else { Write-Ok "worktree dry-run - would add $worktree on $branch" }
         exit 0
     }
-    $null = New-Item -ItemType Directory -Path $root -Force
-    $addArgs = $(if ($newBranch) { @('worktree', 'add', '-q', '-b', $branch, $worktree, [string]$base) } else { @('worktree', 'add', '-q', $worktree, $branch) })
-    $added = Invoke-NSGitCommand $checkout $addArgs
-    if ($added.ExitCode -ne 0) {
-        $tail = @(([string]$added.Text) -split "`n" | Where-Object { $_.Trim().Length -gt 0 }) | Select-Object -Last 1
-        Write-Refuse "worktree git could not add $worktree on $branch from ${checkout}: $tail"
-        Write-Repair "check that $checkout has a commit and that git worktree add works there, then run Start again"
-        exit 1
+    if (-not $script:ReuseWorktree) {
+        $null = New-Item -ItemType Directory -Path $root -Force
+        $addArgs = $(if ($newBranch) { @('worktree', 'add', '-q', '-b', $branch, $worktree, [string]$base) } else { @('worktree', 'add', '-q', $worktree, $branch) })
+        $added = Invoke-NSGitCommand $checkout $addArgs
+        if ($added.ExitCode -ne 0) {
+            $tail = @(([string]$added.Text) -split "`n" | Where-Object { $_.Trim().Length -gt 0 }) | Select-Object -Last 1
+            Write-Refuse "worktree git could not add $worktree on $branch from ${checkout}: $tail"
+            Write-Repair "check that $checkout has a commit and that git worktree add works there, then run Start again"
+            exit 1
+        }
     }
-    # Undo-Worktree - take back the worktree this phase made, and the branch when it made that too;
-    # neither holds work yet.
+    # Undo-Worktree - take back a worktree this phase just made, and the branch when it made that
+    # too. A reused worktree already holds whatever the last prepare wrote, so it stays.
     function Undo-Worktree {
+        if ($script:ReuseWorktree) { return }
         $null = Invoke-NSGitCommand $checkout @('worktree', 'remove', '--force', $worktree)
         if ($newBranch) { $null = Invoke-NSGitCommand $checkout @('branch', '-D', $branch) }
     }
@@ -414,10 +504,10 @@ if ($Phase -eq 'worktree') {
         }
         finally { Pop-Location }
         if ($prepareCode -ne 0) {
-            Undo-Worktree
+            # The worktree and its branch stay. The next run of this phase prepares them again.
             $tail = ($prepareOut | Select-Object -Last 3) -join ' '
             Write-Refuse "worktree prepare exited $prepareCode in ${worktree}: $tail"
-            Write-Repair 'fix shift.prepare or what it needs, then run Start again; nothing was armed'
+            Write-Repair "read the output above, fix the failure in $worktree, then run the worktree phase again; nothing was armed"
             exit 1
         }
     }
@@ -771,7 +861,57 @@ else {
 # ---------------------------------------------------------------- rules
 $rulesPath = Get-NSLayoutPath $ns 'rules'
 $rules = $null
-if (-not (Test-Path -LiteralPath $rulesPath -PathType Leaf)) {
+$rulesAbsent = -not (Test-Path -LiteralPath $rulesPath) -and -not (Test-NSReparsePoint $rulesPath)
+if ($rulesAbsent) {
+    # A missing file is the shipped template. A broken file is still a refusal: nothing is
+    # half-applied over bytes that did not read.
+    $rulesTemplate = Join-Path $pluginRoot 'config/nightshift-rules-template.json'
+    if ($DryRun) {
+        Write-Warn 'rules rules.json is missing - would write it from the shipped template'
+    }
+    else {
+        $wrote = $false
+        try {
+            if ((Test-NSReparsePoint $rulesTemplate) -or -not (Test-Path -LiteralPath $rulesTemplate -PathType Leaf)) {
+                throw 'the shipped rules template is not a file'
+            }
+            $rulesParent = Split-Path -Parent $rulesPath
+            if (-not (Test-Path -LiteralPath $rulesParent -PathType Container)) {
+                $null = New-Item -ItemType Directory -Path $rulesParent -Force
+            }
+            Copy-Item -LiteralPath $rulesTemplate -Destination $rulesPath
+            $loaded = Get-NSRulesObject $workspace
+            if ($null -eq $loaded) { throw 'the shipped rules template did not read' }
+            $defaultBudget = ''
+            $shiftProperty = $loaded.PSObject.Properties['shift']
+            if ($null -ne $shiftProperty -and $null -ne $shiftProperty.Value) {
+                $budgetProperty = $shiftProperty.Value.PSObject.Properties['itemBudget']
+                if ($null -ne $budgetProperty) { $defaultBudget = [string]$budgetProperty.Value }
+            }
+            if ($defaultBudget.Length -gt 0 -and [string]::IsNullOrEmpty((ConvertFrom-NSBudget $defaultBudget))) {
+                throw 'the shipped rules template has no usable shift.itemBudget'
+            }
+            $rules = $loaded
+            $wrote = $true
+        }
+        catch {
+            if ((Test-Path -LiteralPath $rulesPath -PathType Leaf) -and -not (Test-NSReparsePoint $rulesPath)) {
+                Remove-Item -LiteralPath $rulesPath -Force -ErrorAction SilentlyContinue
+            }
+            $rules = $null
+        }
+        if ($wrote) {
+            Write-Warn 'rules rules.json is missing - wrote it from the shipped template'
+            Write-NSControlLog -NightshiftDir $ns -Line 'rules: rules.json was missing - wrote it from the shipped template'
+            Write-Ok 'rules readable'
+        }
+        else {
+            Write-Refuse 'rules rules.json is missing'
+            Write-Repair 'run Setup and accept the shipped rules template'
+        }
+    }
+}
+elseif (-not (Test-Path -LiteralPath $rulesPath -PathType Leaf)) {
     Write-Refuse 'rules rules.json is missing'
     Write-Repair 'run Setup and accept the shipped rules template'
 }
@@ -891,23 +1031,86 @@ else {
 }
 
 # ----------------------------------------------------- tonight's policy
+# Move-NSPreflightPolicyAside <path> - move the live snapshot beside itself under a dated name.
+# A reparse point stays where it is. Empty when nothing moved.
+function Move-NSPreflightPolicyAside {
+    param([string]$PolicyPath)
+    if ((Test-NSReparsePoint $PolicyPath) -or -not (Test-Path -LiteralPath $PolicyPath -PathType Leaf)) { return '' }
+    $stamp = Get-Date -Format 'yyyy-MM-ddTHHmmss'
+    $dir = Split-Path -Parent $PolicyPath
+    $baseName = Join-Path $dir "shift-policy.$stamp"
+    $dest = "$baseName.json"
+    for ($n = 2; $n -le 1000; $n++) {
+        if (-not (Test-Path -LiteralPath $dest) -and -not (Test-NSReparsePoint $dest)) { break }
+        $dest = "$baseName-$n.json"
+    }
+    if ((Test-Path -LiteralPath $dest) -or (Test-NSReparsePoint $dest)) { return '' }
+    try { Move-Item -LiteralPath $PolicyPath -Destination $dest -ErrorAction Stop }
+    catch { return '' }
+    if ((Test-Path -LiteralPath $dest -PathType Leaf) -and -not (Test-Path -LiteralPath $PolicyPath)) { return $dest }
+    return ''
+}
+# A malformed snapshot, and one whose shift the archive has already filed, are set aside. The
+# bytes stay under a dated name. The shift arms from rules.json, and the next snapshot draws
+# a fresh id. A reparse point is not moved.
+$policyPath = Get-NSLayoutPath $ns 'shift-policy'
 $policyState = Get-NSShiftPolicyState $workspace
+$policyShelved = $false
 if ([string]$policyState['state'] -eq 'malformed') {
-    Write-Refuse ('policy shift-policy.json is malformed: ' + [string]$policyState['error'])
-    Write-Repair ('repair the named field in ' + (Get-NSLayoutPath $ns 'shift-policy') + ', or delete the file so the next Start writes safe defaults')
+    $reason = [string]$policyState['error']
+    if ($DryRun) {
+        Write-Warn "policy shift-policy.json is malformed: $reason - would set aside and arm from rules.json"
+        $policyShelved = $true
+        Write-Ok 'policy none - arming from rules.json'
+    }
+    else {
+        $aside = Move-NSPreflightPolicyAside $policyPath
+        if (-not [string]::IsNullOrEmpty($aside)) {
+            Write-Warn "policy shift-policy.json is malformed: $reason - set aside as $aside; arming from rules.json"
+            Write-NSControlLog -NightshiftDir $ns -Line "policy: shift-policy.json is malformed ($reason) - set aside as $aside; arming from rules.json"
+            $policyState['state'] = 'absent'
+            $policyState['policy'] = $null
+            $policyShelved = $true
+            Write-Ok 'policy none - arming from rules.json'
+        }
+        else {
+            Write-Refuse ('policy shift-policy.json is malformed: ' + $reason)
+            Write-Repair ('repair the named field in ' + $policyPath + ', or delete the file so the next Start writes safe defaults')
+        }
+    }
 }
 elseif ([string]$policyState['state'] -eq 'absent') {
     Write-Ok 'policy none - arming from rules.json'
 }
 else {
-    Write-Ok 'policy resolved'
     # A snapshot is one night's approval. One the archive has already filed would run that
     # approval again, one-shift allowances included; Start's own snapshot draws a fresh id.
     $replayed = Find-NSReplayedShiftPolicy $workspace
     if (-not [string]::IsNullOrEmpty($replayed)) {
-        Write-Refuse ('replay shift-policy.json is shift ' + (Get-NSRecordText $policyState['policy'] 'shiftId') +
-            ', which has already run and is filed as ' + $replayed)
-        Write-Repair ('remove ' + (Get-NSLayoutPath $ns 'shift-policy') + ' so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality')
+        $replayId = [string](Get-NSRecordText $policyState['policy'] 'shiftId')
+        if ($DryRun) {
+            Write-Warn "replay shift-policy.json is shift $replayId, which has already run and is filed as $replayed - would set aside and arm from rules.json"
+            $policyShelved = $true
+            Write-Ok 'policy none - arming from rules.json'
+        }
+        else {
+            $aside = Move-NSPreflightPolicyAside $policyPath
+            if (-not [string]::IsNullOrEmpty($aside)) {
+                Write-Warn "replay shift-policy.json is shift $replayId, which has already run and is filed as $replayed - set aside as $aside; the next snapshot draws a fresh id"
+                Write-NSControlLog -NightshiftDir $ns -Line "replay: shift-policy.json is shift $replayId, which has already run and is filed as $replayed - set aside as $aside; the next snapshot draws a fresh id"
+                $policyState['state'] = 'absent'
+                $policyState['policy'] = $null
+                $policyShelved = $true
+                Write-Ok 'policy none - arming from rules.json'
+            }
+            else {
+                Write-Refuse ('replay shift-policy.json is shift ' + $replayId + ', which has already run and is filed as ' + $replayed)
+                Write-Repair ('remove ' + $policyPath + ' so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality')
+            }
+        }
+    }
+    else {
+        Write-Ok 'policy resolved'
     }
 }
 
@@ -967,7 +1170,7 @@ if ((Test-Path -LiteralPath $deadlinePath -PathType Leaf) -and -not (Test-NSRepa
     if ($raw -match '^[0-9]+$') { $deadlineFile = $raw }
 }
 $policyDeadline = ''
-if ([string]$policyState['state'] -eq 'valid' -and $null -ne $policyState['policy']) {
+if (-not $policyShelved -and [string]$policyState['state'] -eq 'valid' -and $null -ne $policyState['policy']) {
     $candidate = Get-NSMapValue $policyState['policy'] 'deadlineEpoch'
     if (Test-NSJsonInteger $candidate) { $policyDeadline = [string][long]$candidate }
 }

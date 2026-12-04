@@ -75,15 +75,26 @@ ok worktree none - the shift works in the work target itself' ] || { echo "$outp
   [[ "${lines[2]}" == "ok worktree $wt branch $branch - this shift's worktree, kept" ]] || { echo "$output"; return 1; }
 }
 
-@test "a prepare that fails refuses, arms nothing and leaves no worktree or branch behind" {
-  w="$(site failing '.shift.isolation = "worktree" | .shift.prepare = "echo missing tool >&2; exit 3"')"
+@test "a prepare that fails leaves the worktree so the same phase can finish it" {
+  w="$(site failing '.shift.isolation = "worktree" | .shift.prepare = "test -f repaired"')"
   run bash "$PREFLIGHT" --project "$w" --phase worktree
   [ "$status" -eq 1 ]
-  [[ "$output" == *'refuse worktree prepare exited 3 in '*'missing tool'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *'refuse worktree prepare exited 1 in '* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *'repair read the output above, fix the failure in '*'then run the worktree phase again; nothing was armed'* ]] || { echo "$output"; return 1; }
   [ ! -e "$w/.nightshift/run/shift-worktree" ]
-  [ -z "$(git -C "$w/repo" branch --list 'shift/*')" ]
-  [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" -eq 1 ]
+  id="$(lib ns_policy_shift_id "$w")"
+  wt="$(cd -P "$w" && pwd)/.nightshift/worktrees/$id"
+  branch="shift/$(date +%Y-%m-%d)-worktree-trial"
+  [ -d "$wt" ]
+  [ "$(git -C "$wt" rev-parse --abbrev-ref HEAD)" = "$branch" ]
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/$branch"
   [ ! -e "$w/.nightshift/.shift-armed" ] && [ ! -e "$w/.nightshift/run/.shift-armed" ]
+  printf 'ok\n' >"$wt/repaired"
+  run bash "$PREFLIGHT" --project "$w" --phase worktree
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"ok worktree $wt branch $branch from "* ]] || { echo "$output"; return 1; }
+  [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" -eq 2 ]
+  [ ! -e "${wt}-2" ]
 }
 
 @test "a session already in a linked worktree of the work target gets no second one" {
@@ -235,20 +246,34 @@ stop_run_processes() {
   [ "$(jq -r .shift.isolation "$w/.nightshift/rules.json")" = none ]
 }
 
-@test "a failed worktree step leaves the plan staged and the owner's checkout unchanged" {
-  w="$(runs_site "failed worktree")"
+@test "a taken branch name gets the next free suffix and the old branch stays" {
+  w="$(runs_site "taken branch")"
   git -C "$w/repo" branch "shift/$(date +%Y-%m-%d)-export-csv"
   before="$(owner_state "$w/repo")"
+  run start_run "$w" "Export CSV"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'already exists - using '
+  printf '%s\n' "$output" | grep -q 'leaving the old work in place'
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/shift/$(date +%Y-%m-%d)-export-csv"
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/shift/$(date +%Y-%m-%d)-export-csv-2"
+  [ ! -e "$w/.nightshift/staging/plans/export-csv.md" ]
+  [ "$(owner_state "$w/repo")" = "$before" ]
+  grep -q 'leaving the old work in place' "$w/.nightshift/runs/export-csv/run/shift-log.md"
+}
+
+@test "a blocked worktree folder leaves the plan staged, and clearing it finishes the same run" {
+  w="$(runs_site "blocked worktree")"
+  before="$(owner_state "$w/repo")"
+  : >"$w/.nightshift/worktrees"
   run start_run "$w" "Export CSV"
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q '^refuse worktree '
   [ -f "$w/.nightshift/staging/plans/export-csv.md" ]
   [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" = 1 ]
   [ "$(owner_state "$w/repo")" = "$before" ]
-  # Run again once the cause is gone: the same run is finished, not a second one made.
-  git -C "$w/repo" branch -D "shift/$(date +%Y-%m-%d)-export-csv" >/dev/null
+  rm -f "$w/.nightshift/worktrees"
   run start_run "$w" "Export CSV"
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(ls "$w/.nightshift/runs")" = export-csv ]
   [ ! -e "$w/.nightshift/staging/plans/export-csv.md" ]
 }
