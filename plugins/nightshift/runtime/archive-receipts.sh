@@ -110,6 +110,15 @@ if HELPER_PARENT="$(ns_layout_helper_field "$NS" "${NIGHTSHIFT_RUN-}" parent)"; 
   printf 'archive-receipts: nothing to file for %s: it is a helper of %s, whose records hold its work and are filed with that shift\n' "$NIGHTSHIFT_RUN" "$HELPER_PARENT"
   exit 0
 fi
+# Items worked while no hook ran are read back from the host transcript before anything is filed,
+# so the filed receipt, index and morning page carry those figures.
+if ns_lock "$NS"; then
+  ns_usage_rebuild_unhooked "$NS" "$WORKSPACE" ||
+    printf 'archive-receipts: usage not rebuilt from the session transcript\n' >&2
+  ns_unlock "$NS"
+else
+  printf 'archive-receipts: usage not rebuilt: the accounting lock is busy\n' >&2
+fi
 declare ARMED_FILE ENDED_FILE USAGE_DIR USAGE_PREFIX POLICY_FILE RECEIPTS_REL USAGE_REL POLICY_REL JOURNAL_REL PUNCH_REL
 urel=""
 krel=""
