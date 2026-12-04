@@ -108,7 +108,8 @@ try {
     Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell 'Get-ChildItem')).Contains('planRoom.blockedCommands is not a valid pattern')) 'a pattern that does not compile denies'
     Set-Lists ([pscustomobject]@{ blockedTools = @(); blockedCommands = 'git (commit|push|tag)' })
     $rulesMessage = (Get-NSPlanRoomRulesMessage $ns).Replace('.nightshift/rules.json', $rulesShown)
-    Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell "Set-Content .nightshift/rules.json '{}'")).Replace('\', '/') -ceq $rulesMessage) 'a command reaching the rules file is denied'
+    Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell "Set-Content .nightshift/rules.json '{}'")).Replace('\', '/') -ceq $rulesMessage) 'writing the rules file is denied'
+    Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell 'Get-Content .nightshift/rules.json')) -ceq '') 'reading the rules file is not denied'
     Expect-True ((Invoke-Hardhat $w 'planner' (New-Edit 'Read' $rulesPath)) -ceq '') 'reading the rules file with Read runs'
     Expect-True ((Invoke-Hardhat $w 'builder' (New-Edit 'Edit' (Join-Path $w 'src/app.js'))) -ceq '') 'another conversation is not fenced'
 

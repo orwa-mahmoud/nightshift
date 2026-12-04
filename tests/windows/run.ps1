@@ -701,7 +701,9 @@ try {
         'broad state-directory deletion is denied'
 
     $rulesRead = Invoke-Hardhat $workspace $sessionId 'Read' @{ path = (Join-Path $workspace '.nightshift/rules.json') }
-    Assert-True ($rulesRead.Stdout -match 'rules file is the owner') 'rules reads are denied during a shift'
+    Assert-True ([string]::IsNullOrWhiteSpace($rulesRead.Stdout)) 'reading the rules file is allowed during a shift'
+    $rulesWrite = Invoke-Hardhat $workspace $sessionId 'Bash' @{ command = "echo '{}' > .nightshift/rules.json" }
+    Assert-True ($rulesWrite.Stdout -match 'rules file is the owner') 'writing the rules file is denied during a shift'
     $armedDelete = Invoke-Hardhat $workspace $sessionId 'Bash' @{ command = "Remove-Item -Force $runRel\run\.shift-armed" }
     Assert-True ($armedDelete.Stdout -match 'control files') 'bound worker cannot delete .shift-armed'
     $cdArmed = Invoke-Hardhat $workspace $sessionId 'Bash' @{ command = 'cd .nightshift && unlink .shift-armed' }

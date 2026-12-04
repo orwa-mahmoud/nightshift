@@ -897,6 +897,44 @@ STUB
   is_deny "$out"
 }
 
+@test "the guard judges a write, not a word that names shift state" {
+  p="$(new_guarded_project guard-words)"
+  punch_open "$p"
+  : >"$p/.nightshift/shift-log.md"
+  : >"$p/.nightshift/.shift-lease"
+
+  allow_cmd() {
+    run hardhat_bash "$p" "$1"
+    is_allow || { echo "denied: $1 -> $output"; return 1; }
+  }
+  deny_cmd() {
+    run hardhat_bash "$p" "$1"
+    is_deny "$output" || { echo "allowed: $1 -> $output"; return 1; }
+  }
+
+  allow_cmd "test -f .nightshift/STOP" || return 1
+  allow_cmd "cat .nightshift/deadline" || return 1
+  allow_cmd "grep -n deadline .nightshift/shift-log.md" || return 1
+  allow_cmd "echo 'no deadline' >> .nightshift/shift-log.md" || return 1
+  allow_cmd "cat .nightshift/rules.json" || return 1
+  allow_cmd "bash -c 'cat .nightshift/deadline'" || return 1
+  allow_cmd "ls .nightshift/.shift-lease" || return 1
+  allow_cmd "stat .nightshift/.shift-lease" || return 1
+  allow_cmd "test -f .nightshift/.shift-lease" || return 1
+  allow_cmd "python -c \"print('deadline')\"" || return 1
+
+  deny_cmd "rm -f .nightshift/STOP" || return 1
+  deny_cmd 'rm -f "$NS/.shift-armed"' || return 1
+  deny_cmd "bash -c 'rm -f .nightshift/.shift-armed'" || return 1
+  deny_cmd "echo x > .nightshift/deadline" || return 1
+  deny_cmd "cat .nightshift/.shift-lease" || return 1
+  deny_cmd "python -c \"open('.nightshift/STOP')\"" || return 1
+
+  out="$(jq -nc --arg fp "$p/.nightshift/rules.json" '{tool_name:"Read",tool_input:{file_path:$fp}}' |
+    env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat)"
+  [ -z "$out" ]
+}
+
 @test "slash tricks and absolute twins cannot forge armed-shift control files" {
   p="$(new_guarded_project)"
   punch_open "$p"
@@ -1636,12 +1674,21 @@ ROWS
   printf '%s' "$output" | grep -q "rules file is the owner"
 }
 
-@test "an executable substitution in a parking-lot append is refused" {
+@test "a command substitution that only reads may name the rules file" {
   p="$(new_guarded_project lot-subst)"
   punch_open "$p"
   : >"$p/.nightshift/parking-lot.md"
   run hardhat_bash "$p" 'echo $(cat .nightshift/rules.json) >> .nightshift/parking-lot.md'
+  is_allow
+}
+
+@test "a write inside a command substitution is still refused" {
+  p="$(new_guarded_project lot-subst-write)"
+  punch_open "$p"
+  : >"$p/.nightshift/parking-lot.md"
+  run hardhat_bash "$p" 'echo $(echo {} > .nightshift/rules.json) >> .nightshift/parking-lot.md'
   is_deny "$output"
+  printf '%s' "$output" | grep -q "rules file is the owner"
 }
 
 @test "a parking-lot append plus a protected write is refused" {

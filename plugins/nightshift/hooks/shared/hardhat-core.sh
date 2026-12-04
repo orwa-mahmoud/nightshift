@@ -85,14 +85,467 @@ ns_hardhat_binding_probe() { # $1 = canonical tool name, $2 = command
   [ "$2" = ": nightshift-binding-probe" ] || [ "$2" = "\$null = 'nightshift-binding-probe'" ]
 }
 
+# A sed operand is the program, not a file, when it looks like an expression.
+_ns_hardhat_sed_program() {
+  case "$1" in
+    s?* | y?* | [0-9]* | /* | '{'* | '}' | d | p | q | n | a?* | c?*) return 0 ;;
+  esac
+  return 1
+}
+
+# Print path-shaped pieces of an interpreter script. A word with no slash is prose.
+_ns_hardhat_emit_named_paths() {
+  local s="$1" tok
+  s="$(printf '%s' "$s" | tr '\"'\''`()[]{},;' '            ')"
+  # shellcheck disable=SC2086 # path pieces were split on purpose
+  for tok in $s; do
+    case "$tok" in
+      */* | *\\*) printf '%s\n' "$tok" ;;
+    esac
+  done
+}
+
+# _ns_hardhat_emit_command_targets <depth> <word>... — paths one simple command writes.
+_ns_hardhat_emit_command_targets() {
+  local depth="$1" i=0 n base w mode="" inplace=0 skip=0 take=0 seen=0
+  local -a arg
+  shift
+  arg=("$@")
+  n=${#arg[@]}
+  [ "$n" -gt 0 ] || return 0
+  while [ "$i" -lt "$n" ]; do
+    case "${arg[$i]}" in
+      [A-Za-z_][A-Za-z0-9_]*=*) i=$((i + 1)) ;;
+      *) break ;;
+    esac
+  done
+  [ "$i" -lt "$n" ] || return 0
+  base="${arg[$i]##*/}"
+  i=$((i + 1))
+  if [ "$i" -eq "$n" ]; then
+    case "$base" in
+      rm | rmdir | unlink | mv | cp | tee | touch | truncate | ln | sed \
+        | Remove-Item | Move-Item | Rename-Item | Copy-Item | Set-Content | Add-Content | Out-File \
+        | New-Item | Clear-Content | del | erase | bash | sh | dash | zsh | ksh | ash | eval \
+        | python | python3 | node | ruby | perl | php | pwsh | powershell)
+        return 0
+        ;;
+    esac
+    printf '%s\n' "${arg[$((i - 1))]}"
+    return 0
+  fi
+  case "$base" in
+    rm | rmdir | unlink | mv | cp | tee | touch | truncate | ln \
+      | Remove-Item | Move-Item | Rename-Item | Copy-Item | New-Item | Clear-Content | del | erase)
+      mode="paths"
+      ;;
+    Set-Content | Add-Content | Out-File) mode="content" ;;
+    sed) mode="sed" ;;
+    bash | sh | dash | zsh | ksh | ash | eval | pwsh | powershell) mode="shell" ;;
+    python | python3 | node | ruby | perl | php) mode="other" ;;
+    *) return 0 ;;
+  esac
+  while [ "$i" -lt "$n" ]; do
+    w="${arg[$i]}"
+    i=$((i + 1))
+    if [ "$skip" -eq 1 ]; then
+      skip=0
+      continue
+    fi
+    if [ "$take" -eq 1 ]; then
+      take=0
+      case "$mode" in
+        shell) _ns_hardhat_write_targets "$w" $((depth + 1)) ;;
+        other) _ns_hardhat_emit_named_paths "$w" ;;
+        *) printf '%s\n' "$w" ;;
+      esac
+      continue
+    fi
+    case "$mode" in
+      paths)
+        case "$w" in
+          --) continue ;;
+          --target-directory=*) printf '%s\n' "${w#*=}" ;;
+          --target-directory | -t)
+            case "$base" in
+              cp | mv | ln) take=1 ;;
+              touch) skip=1 ;;
+            esac
+            ;;
+          -d | --date | -r | --reference | --time | -s | --size | -S | --suffix)
+            case "$base" in
+              cp | mv | ln)
+                case "$w" in
+                  -S | --suffix) skip=1 ;;
+                esac
+                ;;
+              *) skip=1 ;;
+            esac
+            ;;
+          -*) ;;
+          *) printf '%s\n' "$w" ;;
+        esac
+        ;;
+      content)
+        case "$w" in
+          -Value | --Value | -InputObject | --InputObject) skip=1 ;;
+          -Path | --Path | -LiteralPath | --LiteralPath | -FilePath | --FilePath) take=1 ;;
+          -*) ;;
+          *)
+            if [ "$seen" -eq 0 ]; then
+              printf '%s\n' "$w"
+              seen=1
+            fi
+            ;;
+        esac
+        ;;
+      sed)
+        case "$w" in
+          -e | -f | --expression | --file) skip=1 ;;
+          -i | --in-place | -i.* | --in-place=*) inplace=1 ;;
+          -*) ;;
+          *)
+            if [ "$inplace" -eq 1 ] && ! _ns_hardhat_sed_program "$w"; then
+              printf '%s\n' "$w"
+            fi
+            ;;
+        esac
+        ;;
+      shell)
+        case "$w" in
+          -c | -e | --command | -Command | --eval | -[a-zA-Z]*c*) take=1 ;;
+          -*) ;;
+          *)
+            if [ "$base" = eval ]; then
+              _ns_hardhat_write_targets "$w" $((depth + 1))
+            else
+              printf '%s\n' "$w"
+            fi
+            ;;
+        esac
+        ;;
+      other)
+        case "$w" in
+          -c | -e | --command | -Command | --eval) take=1 ;;
+          -*) ;;
+          *) printf '%s\n' "$w" ;;
+        esac
+        ;;
+    esac
+  done
+}
+
+# Commit the word under construction. redir 1 prints it as an output target, 2 drops it.
+_ns_hardhat_commit_word() {
+  [ -n "$_ns_hh_tok" ] || return 0
+  if [ "$_ns_hh_redir" -eq 1 ]; then
+    printf '%s\n' "$_ns_hh_tok"
+  elif [ "$_ns_hh_redir" -ne 2 ]; then
+    _ns_hh_words+=("$_ns_hh_tok")
+  fi
+  _ns_hh_tok=""
+  _ns_hh_redir=0
+}
+
+_ns_hardhat_fd_word() {
+  case "$1" in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+  return 0
+}
+
+# _ns_hardhat_write_targets <command> <depth> — print write targets. Heredoc bodies are already
+# data. A substitution and a shell -c script are commands of their own. Depth stops a loop.
+_ns_hardhat_write_targets() {
+  local input="$1" depth="$2" reduced="" i=0 n=0 c=""
+  local -a saved_words=()
+  local saved_tok="" saved_redir=0 saved_quote=""
+  [ "$depth" -lt 4 ] || {
+    _ns_hardhat_emit_named_paths "$input"
+    return 0
+  }
+  [ -n "$input" ] || return 0
+  case "$input" in
+    '*** Add File: '* | '*** Update File: '* | '*** Delete File: '* | '*** Move to: '*)
+      printf '%s\n' "${input#*: }"
+      return 0
+      ;;
+  esac
+  reduced="$(ns_hardhat_reduce_data_heredocs "$input")"
+  saved_words=("${_ns_hh_words[@]+"${_ns_hh_words[@]}"}")
+  saved_tok="${_ns_hh_tok:-}"
+  saved_redir="${_ns_hh_redir:-0}"
+  saved_quote="${_ns_hh_quote:-}"
+  _ns_hh_words=()
+  _ns_hh_tok=""
+  _ns_hh_redir=0
+  _ns_hh_quote=""
+  n=${#reduced}
+  while [ "$i" -lt "$n" ]; do
+    c="${reduced:$i:1}"
+    if [ -n "${_ns_hh_quote:-}" ]; then
+      if [ "$c" = "$_ns_hh_quote" ]; then
+        _ns_hh_quote=""
+        i=$((i + 1))
+        continue
+      fi
+      if [ "$_ns_hh_quote" = '"' ] && [ "$c" = $'\\' ]; then
+        i=$((i + 1))
+        [ "$i" -lt "$n" ] || break
+        _ns_hh_tok="${_ns_hh_tok}${reduced:$i:1}"
+        i=$((i + 1))
+        continue
+      fi
+      if [ "$_ns_hh_quote" = '"' ] && [ "$c" = '$' ] && [ "${reduced:$((i + 1)):1}" = '(' ]; then
+        i=$((i + 2))
+        _ns_hardhat_take_substitution "$reduced" "$i" "$depth" || true
+        i="${_ns_hh_scan_at:-$i}"
+        continue
+      fi
+      if [ "$_ns_hh_quote" = '"' ] && [ "$c" = '`' ]; then
+        i=$((i + 1))
+        _ns_hardhat_take_backtick "$reduced" "$i" "$depth" || true
+        i="${_ns_hh_scan_at:-$i}"
+        continue
+      fi
+      _ns_hh_tok="${_ns_hh_tok}${c}"
+      i=$((i + 1))
+      continue
+    fi
+    case "$c" in
+      "'")
+        _ns_hh_quote="'"
+        i=$((i + 1))
+        continue
+        ;;
+      '"')
+        _ns_hh_quote='"'
+        i=$((i + 1))
+        continue
+        ;;
+      ' ' | $'\t' | $'\n' | $'\r')
+        _ns_hardhat_commit_word
+        i=$((i + 1))
+        continue
+        ;;
+      '#')
+        if [ -z "$_ns_hh_tok" ]; then
+          while [ "$i" -lt "$n" ] && [ "${reduced:$i:1}" != $'\n' ]; do
+            i=$((i + 1))
+          done
+          continue
+        fi
+        ;;
+      '$')
+        if [ "${reduced:$((i + 1)):1}" = '(' ]; then
+          _ns_hardhat_commit_word
+          i=$((i + 2))
+          _ns_hardhat_take_substitution "$reduced" "$i" "$depth" || true
+          i="${_ns_hh_scan_at:-$i}"
+          continue
+        fi
+        ;;
+      '`')
+        _ns_hardhat_commit_word
+        i=$((i + 1))
+        _ns_hardhat_take_backtick "$reduced" "$i" "$depth" || true
+        i="${_ns_hh_scan_at:-$i}"
+        continue
+        ;;
+      '>')
+        if _ns_hardhat_fd_word "$_ns_hh_tok"; then
+          _ns_hh_tok=""
+        else
+          _ns_hardhat_commit_word
+        fi
+        i=$((i + 1))
+        if [ "$i" -lt "$n" ] && [ "${reduced:$i:1}" = '>' ]; then
+          i=$((i + 1))
+        fi
+        if [ "$i" -lt "$n" ] && [ "${reduced:$i:1}" = '|' ]; then
+          i=$((i + 1))
+        fi
+        _ns_hh_redir=1
+        continue
+        ;;
+      '<')
+        if _ns_hardhat_fd_word "$_ns_hh_tok"; then
+          _ns_hh_tok=""
+        else
+          _ns_hardhat_commit_word
+        fi
+        i=$((i + 1))
+        if [ "$i" -lt "$n" ] && [ "${reduced:$i:1}" = '<' ]; then
+          i=$((i + 1))
+          if [ "$i" -lt "$n" ] && [ "${reduced:$i:1}" = '-' ]; then
+            i=$((i + 1))
+          fi
+        fi
+        _ns_hh_redir=2
+        continue
+        ;;
+      '&')
+        next="${reduced:$((i + 1)):1}"
+        if [ "$next" = '>' ]; then
+          _ns_hardhat_commit_word
+          i=$((i + 2))
+          if [ "$i" -lt "$n" ] && [ "${reduced:$i:1}" = '>' ]; then
+            i=$((i + 1))
+          fi
+          _ns_hh_redir=1
+          continue
+        fi
+        _ns_hardhat_commit_word
+        _ns_hardhat_emit_command_targets "$depth" ${_ns_hh_words[@]+"${_ns_hh_words[@]}"}
+        _ns_hh_words=()
+        if [ "$next" = '&' ]; then
+          i=$((i + 2))
+        else
+          i=$((i + 1))
+        fi
+        continue
+        ;;
+      '|' | ';' | '(' | ')')
+        _ns_hardhat_commit_word
+        _ns_hardhat_emit_command_targets "$depth" ${_ns_hh_words[@]+"${_ns_hh_words[@]}"}
+        _ns_hh_words=()
+        if [ "$c" = '|' ] && [ "${reduced:$((i + 1)):1}" = '|' ]; then
+          i=$((i + 2))
+        elif [ "$c" = '|' ] && [ "${reduced:$((i + 1)):1}" = '&' ]; then
+          i=$((i + 2))
+        else
+          i=$((i + 1))
+        fi
+        continue
+        ;;
+      '{' | '}')
+        _ns_hardhat_commit_word
+        i=$((i + 1))
+        continue
+        ;;
+    esac
+    _ns_hh_tok="${_ns_hh_tok}${c}"
+    i=$((i + 1))
+  done
+  _ns_hardhat_commit_word
+  _ns_hardhat_emit_command_targets "$depth" ${_ns_hh_words[@]+"${_ns_hh_words[@]}"}
+  _ns_hh_words=("${saved_words[@]+"${saved_words[@]}"}")
+  _ns_hh_tok="$saved_tok"
+  _ns_hh_redir="$saved_redir"
+  _ns_hh_quote="$saved_quote"
+}
+
+# From index <at>, read a $(...) body whose opening was already consumed. Recurse into it.
+_ns_hardhat_take_substitution() {
+  local s="$1" i="$2" depth="$3" nest=1 inner="" c="" q=""
+  local n=${#s}
+  while [ "$i" -lt "$n" ] && [ "$nest" -gt 0 ]; do
+    c="${s:$i:1}"
+    if [ -n "$q" ]; then
+      inner="${inner}${c}"
+      if [ "$c" = $'\\' ] && [ "$q" = '"' ]; then
+        i=$((i + 1))
+        [ "$i" -lt "$n" ] || break
+        inner="${inner}${s:$i:1}"
+      elif [ "$c" = "$q" ]; then
+        q=""
+      fi
+      i=$((i + 1))
+      continue
+    fi
+    case "$c" in
+      "'" | '"')
+        q="$c"
+        inner="${inner}${c}"
+        ;;
+      '(')
+        nest=$((nest + 1))
+        inner="${inner}${c}"
+        ;;
+      ')')
+        nest=$((nest - 1))
+        if [ "$nest" -gt 0 ]; then
+          inner="${inner}${c}"
+        fi
+        ;;
+      *) inner="${inner}${c}" ;;
+    esac
+    i=$((i + 1))
+  done
+  [ -n "$inner" ] || {
+    _ns_hh_scan_at=$i
+    return 0
+  }
+  _ns_hardhat_write_targets "$inner" $((depth + 1))
+  _ns_hh_scan_at=$i
+}
+
+_ns_hardhat_take_backtick() {
+  local s="$1" i="$2" depth="$3" inner="" c="" n
+  n=${#s}
+  while [ "$i" -lt "$n" ]; do
+    c="${s:$i:1}"
+    i=$((i + 1))
+    [ "$c" = '`' ] && break
+    inner="${inner}${c}"
+  done
+  [ -n "$inner" ] || {
+    _ns_hh_scan_at=$i
+    return 0
+  }
+  _ns_hardhat_write_targets "$inner" $((depth + 1))
+  _ns_hh_scan_at=$i
+}
+
+# ns_hardhat_command_write_targets <command> — one path per line this command writes, deletes,
+# moves or replaces. Redirection targets, and the paths given to rm, rmdir, unlink, mv, cp, tee,
+# touch, truncate, ln and sed -i. Quoted text stays one word, so a note that says "deadline" is
+# not a path. Heredoc bodies are skipped the way ns_hardhat_reduce_data_heredocs already skips
+# them. A file tool passes a bare path, and that path is the target.
+ns_hardhat_command_write_targets() {
+  _ns_hh_words=()
+  _ns_hh_tok=""
+  _ns_hh_redir=0
+  _ns_hh_quote=""
+  _ns_hh_scan_at=0
+  _ns_hardhat_write_targets "$1" 0
+}
+
+# True when this write target is the rules file. A variable counts by the file name.
+ns_hardhat_rules_write_hit() {
+  local target="$1" full="$2" normalized leaf
+  normalized="$(printf '%s' "$target" | sed 's#\\#/#g; s#["'\'']##g')"
+  [ -n "$normalized" ] || return 1
+  case "$normalized" in
+    *'$'* | *'`'*)
+      leaf="${normalized##*/}"
+      leaf="${leaf#./}"
+      case "$leaf" in
+        rules.json | nightshift-rules.json) return 0 ;;
+      esac
+      return 1
+      ;;
+  esac
+  printf '%s' "$normalized" | grep -qE '(^|/)\.?nightshift/rules\.json$|(^|/)nightshift-rules\.json$' && return 0
+  printf '%s' "$normalized" | grep -qE '\.nightshift/rules\.json|nightshift-rules\.json' && return 0
+  if ns_hardhat_nightshift_dir_context "$full" || ns_hardhat_nightshift_dir_context "$normalized"; then
+    leaf="${normalized##*/}"
+    case "$leaf" in
+      rules.json | nightshift-rules.json) return 0 ;;
+    esac
+  fi
+  ns_hardhat_write_target_reaches_rules "$normalized"
+}
+
 ns_hardhat_rules_targeted() {
-  local normalized
-  normalized="$(printf '%s' "$1" | sed 's#\\/#/#g')"
-  printf '%s' "$normalized" | grep -qE '\.nightshift/rules\.json|nightshift-rules\.json' \
-    || {
-      printf '%s' "$normalized" | grep -q '\.nightshift' \
-        && printf '%s' "$normalized" | grep -q 'rules\.json'
-    }
+  local target
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    ns_hardhat_rules_write_hit "$target" "$1" && return 0
+  done <<EOF
+$(ns_hardhat_command_write_targets "$1")
+EOF
+  return 1
 }
 
 # True when the command is already inside .nightshift — by path, by cd/pushd, or by payload cwd.
@@ -116,7 +569,7 @@ ns_hardhat_nightshift_dir_context() {
   return 1
 }
 
-ns_hardhat_lease_targeted() {
+ns_hardhat_lease_mentioned() {
   local normalized nightshift_context=0 run_rel
   normalized="$(printf '%s' "$1" | sed "s#\\\\/#/#g; s#[\"']##g")"
   if printf '%s' "$normalized" |
@@ -153,6 +606,39 @@ ns_hardhat_lease_targeted() {
     return 0
   fi
   return 1
+}
+
+# True when every segment that names the lease only lists or tests it. A pipe, a substitution,
+# or an input redirection can carry the contents out, so those stay refused.
+ns_hardhat_lease_metadata_only() {
+  local cmd="$1" bare seg program
+  bare="$(printf '%s' "$cmd" | sed 's/||//g')"
+  # shellcheck disable=SC2016 # a literal command substitution, not a bash expansion
+  case "$bare" in
+    *'|'* | *'`'* | *'$('* | *'<'*) return 1 ;;
+  esac
+  while IFS= read -r seg || [ -n "$seg" ]; do
+    seg="${seg#"${seg%%[![:space:]]*}"}"
+    seg="${seg%"${seg##*[![:space:]]}"}"
+    [ -n "$seg" ] || continue
+    ns_hardhat_lease_mentioned "$seg" || continue
+    program="${seg%%[[:space:]]*}"
+    program="${program##*/}"
+    case "$program" in
+      ls | stat | test | '[' | Get-ChildItem | Get-Item | Test-Path) ;;
+      *) return 1 ;;
+    esac
+  done <<EOF
+$(printf '%s' "$cmd" | sed -E 's/&&|;/\n/g; s/\|\|/\n/g')
+EOF
+  return 0
+}
+
+# The lease contents stay refused. ls, stat and test on the file do not read them.
+ns_hardhat_lease_targeted() {
+  ns_hardhat_lease_mentioned "$1" || return 1
+  ns_hardhat_lease_metadata_only "$1" && return 1
+  return 0
 }
 
 ns_hardhat_payload_targets() { # $1 = tool, $2 = raw payload, $3 = command/patch, $4 = predicate
@@ -772,21 +1258,43 @@ ns_hardhat_control_candidate_hits() {
     && ns_hardhat_control_delete_verb "$full"
 }
 
+# A write target that still holds a variable counts by its file name: rm "$NS/.shift-armed"
+# cannot be canonicalised, and the name is enough.
+ns_hardhat_control_write_hit() {
+  local target="$1" full="$2" leaf
+  case "$target" in
+    *'$'* | *'`'*)
+      leaf="${target##*/}"
+      leaf="${leaf#./}"
+      leaf="${leaf%/}"
+      case "$leaf" in
+        punch-list.md)
+          ns_hardhat_control_delete_verb "$full"
+          return
+          ;;
+      esac
+      ns_hardhat_control_key "$leaf" >/dev/null && return 0
+      return 1
+      ;;
+  esac
+  ns_hardhat_control_candidate_hits "$target" "$full"
+}
+
+# Words in a note are not writes. Only a redirection target, or a path given to a writing
+# command, is judged — and a bare path from a file tool is already that target.
 ns_hardhat_control_targeted() {
-  local normalized candidate
+  local normalized target
   normalized="$(printf '%s' "$1" | sed "s#\\\\#/#g; s#[\"']##g")"
   ns_hardhat_control_prefilter "$normalized" || return 1
   [ -n "${NS:-}" ] || return 1
   ns_hardhat_control_table_load
-  if ! printf '%s' "$normalized" | grep -qE '[[:space:];&|<>()]'; then
-    ns_hardhat_control_candidate_hits "$normalized" "$normalized"
-    return
-  fi
-  while IFS= read -r candidate; do
-    [ -n "$candidate" ] || continue
-    ns_hardhat_control_candidate_hits "$candidate" "$normalized" && return 0
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    target="$(printf '%s' "$target" | sed 's#\\#/#g; s#["'\'']##g')"
+    [ -n "$target" ] || continue
+    ns_hardhat_control_write_hit "$target" "$normalized" && return 0
   done <<EOF
-$(ns_hardhat_control_candidates "$normalized")
+$(ns_hardhat_command_write_targets "$1")
 EOF
   return 1
 }
@@ -824,6 +1332,12 @@ EOF
 }
 
 ns_hardhat_payload_targets_rules() {
+  if ns_hardhat_readonly_tool "$1"; then
+    return 1
+  fi
+  case "$1" in
+    *read* | *Read*) return 1 ;;
+  esac
   if ns_hardhat_is_inert_parking_lot_write "$1" "$2" "$3"; then
     return 1
   fi
@@ -1809,7 +2323,7 @@ ns_hardhat_plan_room_reason() {
 # ns_hardhat_plan_room_denial <tool> <payload> <scrubbed-command> — what the bound plan room refuses:
 # status 0 with the denial to print, 1 to let the call through. The room reminds the planning
 # conversation on every owner message, so it refuses only an edit tool writing outside the plan's
-# places, a command reaching the rules file that holds the room's lists, and a call on the owner's
+# places, a command writing the rules file that holds the room's lists, and a call on the owner's
 # planRoom lists. Every other tool runs, a tool no host had yet when this was written included.
 ns_hardhat_plan_room_denial() {
   local tool="$1" payload="$2" cmd="$3" rc entry

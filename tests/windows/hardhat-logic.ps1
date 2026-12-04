@@ -95,6 +95,32 @@ try {
     Expect-True (Test-NSLeaseTarget 'Remove-Item -Force .nightshift\.shift-*') `
         'indirect lease glob is a lease target'
 
+    # A word that names shift state is not a write. The path a command writes, deletes or moves is.
+    Expect-True (-not (Test-NSControlTarget 'test -f .nightshift/STOP')) 'checking for STOP is not a write'
+    Expect-True (-not (Test-NSControlTarget 'cat .nightshift/deadline')) 'reading the deadline is not a write'
+    Expect-True (-not (Test-NSControlTarget 'grep -n deadline .nightshift/shift-log.md')) 'searching for deadline is not a write'
+    Expect-True (-not (Test-NSControlTarget "echo 'no deadline' >> .nightshift/shift-log.md")) 'a note that says deadline is not a write'
+    Expect-True (-not (Test-NSControlTarget "bash -c 'cat .nightshift/deadline'")) 'a shell script that only reads is not a write'
+    Expect-True (-not (Test-NSControlTarget 'python -c "print(''deadline'')"')) 'prose in an interpreter script is not a path'
+    Expect-True (Test-NSControlTarget 'rm -f .nightshift/STOP') 'removing STOP is a write'
+    Expect-True (Test-NSControlTarget 'rm -f "$NS/.shift-armed"') 'a variable leaf .shift-armed is a write'
+    Expect-True (Test-NSControlTarget "bash -c 'rm -f .nightshift/.shift-armed'") 'a shell script that removes the marker is a write'
+    Expect-True (Test-NSControlTarget 'python -c "open(''.nightshift/STOP'')"') 'an interpreter script that names STOP by path is a write'
+    Expect-True (Test-NSControlTarget "echo x > .nightshift/deadline") 'overwriting the deadline is a write'
+    Expect-True (-not (Test-NSRulesTarget 'cat .nightshift/rules.json')) 'reading the rules file is not a write'
+    Expect-True (-not (Test-NSRulesTarget 'jq . .nightshift/rules.json')) 'jq of the rules file is not a write'
+    Expect-True (-not (Test-NSRulesTarget 'Get-Content .nightshift/rules.json')) 'Get-Content of the rules file is not a write'
+    Expect-True (Test-NSRulesTarget "sed -i '' 's/x/y/' .nightshift/rules.json") 'sed -i of the rules file is a write'
+    Expect-True (Test-NSRulesTarget "Set-Content .nightshift/rules.json '{}'") 'Set-Content of the rules file is a write'
+    Expect-True (-not (Test-NSRulesTarget 'echo $(cat .nightshift/rules.json) >> .nightshift/parking-lot.md')) 'a substitution that only reads may name the rules file'
+    Expect-True (Test-NSRulesTarget 'echo $(echo {} > .nightshift/rules.json) >> .nightshift/parking-lot.md') 'a write inside a substitution is still a write'
+    Expect-True (-not (Test-NSLeaseTarget 'ls .nightshift/.shift-lease')) 'ls of the lease does not read it'
+    Expect-True (-not (Test-NSLeaseTarget 'stat .nightshift/.shift-lease')) 'stat of the lease does not read it'
+    Expect-True (-not (Test-NSLeaseTarget 'test -f .nightshift/.shift-lease')) 'test of the lease does not read it'
+    Expect-True (-not (Test-NSLeaseTarget 'Get-ChildItem .nightshift/.shift-lease')) 'Get-ChildItem of the lease does not read it'
+    Expect-True (Test-NSLeaseTarget 'cat .nightshift/.shift-lease') 'cat of the lease reads it'
+    Expect-True (Test-NSLeaseTarget 'Get-Content .nightshift/.shift-lease') 'Get-Content of the lease reads it'
+
     $null = New-Item -ItemType Directory -Path (Join-Path $root 'ai_docs') -Force
     [IO.File]::WriteAllText((Join-Path $root 'ai_docs/secret.txt'), "secret`n")
     $addAll = Get-NSCommandDenyReason -Command 'git add -A' -Scrubbed 'git add -A' `

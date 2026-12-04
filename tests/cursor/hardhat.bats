@@ -341,12 +341,21 @@ CMDS
   is_cursor_deny
 }
 
-@test "an executable substitution in a parking-lot append is refused" {
+@test "a command substitution that only reads may name the rules file" {
   p="$(new_guarded_project)"
   punch_open "$p"
   : >"$p/.nightshift/parking-lot.md"
   bind_session "$p" cursor-tab cursor
   run cursor_sid_shell "$p" cursor-tab 'echo $(cat .nightshift/rules.json) >> .nightshift/parking-lot.md'
+  is_allow
+}
+
+@test "a write inside a command substitution is still refused" {
+  p="$(new_guarded_project)"
+  punch_open "$p"
+  : >"$p/.nightshift/parking-lot.md"
+  bind_session "$p" cursor-tab cursor
+  run cursor_sid_shell "$p" cursor-tab 'echo $(echo {} > .nightshift/rules.json) >> .nightshift/parking-lot.md'
   is_cursor_deny
 }
 
