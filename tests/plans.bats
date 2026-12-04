@@ -176,11 +176,11 @@ EOF
   run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry
   [ "$status" -eq 0 ]
   [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
-  ! grep -q 'Still open' "$list"
+  ! grep -q 'Still open' "$list" || false
   grep -q '1. Done' "$list"
   grep -q '2. Stopped' "$list"
   grep -q 'Verify: shipped' "$list"
-  ! grep -q 'the flag writes the plan' "$list"
+  ! grep -q 'the flag writes the plan' "$list" || false
   after="$(cksum <"$list")"
   [ "$after" != "$before" ]
   f="$(plans_dir "$p")/retry-the-export.md"
@@ -233,7 +233,7 @@ EOF
   [ "$status" -eq 0 ]
   [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
   ! grep -q '^- \[[xX-]\]' "$(plans_dir "$p")/retry-the-export.md" || false
-  ! grep -q 'Still open' "$list"
+  ! grep -q 'Still open' "$list" || false
   grep -q '1. Done' "$list"
   grep -q '2. Stopped' "$list"
 }
