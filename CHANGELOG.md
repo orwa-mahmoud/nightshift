@@ -3,6 +3,47 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.51.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.50.0...v0.51.0) (2026-12-04)
+
+
+### Features
+
+* file a finished run's whole folder into the archive ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* send a paused run's open items back to staging ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* set up phone questions on Claude Code with one question ([b5e12d2](https://github.com/orwa-mahmoud/nightshift/commit/b5e12d2ea6c6aa8faa793cf495cfcd74c76f53e5))
+* set up phone questions on Claude Code with one question ([#353](https://github.com/orwa-mahmoud/nightshift/issues/353)) ([a9691a6](https://github.com/orwa-mahmoud/nightshift/commit/a9691a6b7cbd9c5e6c5109dd655da0049ad0dba2))
+
+
+### Bug Fixes
+
+* bring old records up to date after a layout migration ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* end a helper's process when its run is stopped ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* end the morning page's span at the recorded end of the shift ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* file the evidence folders a receipt links to ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* head the receipts index with the local day the shift armed ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* index every filed stretch of a run ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* keep a Cursor chat on shift when its revival did nothing ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* keep a shift's helpers inside its own run folder ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* keep reminders off an item nobody has started ([c83f62c](https://github.com/orwa-mahmoud/nightshift/commit/c83f62c329816e89b698bbee6b75dc0bf1a661f6))
+* keep the receipts index short and name who did the work ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* keep working on the last good rules when the rules file breaks ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* leave an unreadable lease unread ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* let the coordinator fix and retry a worker that will not start ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* let the model read shift state and write notes that mention it ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* read a guarded command in one pass ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* read the usage-limit reset Codex reports ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* rebuild a damaged shift lease when no other worker is alive ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* rebuild the usage and resumes of items worked without hooks ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* record the model and tokens of Cursor workers ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* record what history cleanup removed ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* refuse malformed settings files on native Windows as on POSIX ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* repair what Start can before refusing a shift ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* resolve the rules reader from a backslash path ([37b8641](https://github.com/orwa-mahmoud/nightshift/commit/37b8641d9f441ac349e90ec569558c45bbec7bee))
+* resume the only run with open work and list only runs with open work ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* show when a running helper has finished its work ([89713fa](https://github.com/orwa-mahmoud/nightshift/commit/89713fa9955ce80a4eb777996be1fc9afd4c178f))
+* start a fresh worker when a shift's conversation cannot be resumed ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+* warn the owner as soon as a worker runs without the plugin's hooks ([8d6329a](https://github.com/orwa-mahmoud/nightshift/commit/8d6329a2b142c890ef9a7dae1fc14cda889dbab2))
+
 ## [0.50.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.49.1...v0.50.0) (2026-12-04)
 
 
