@@ -307,7 +307,14 @@ try {
     $stubborn = $null
     $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
     if ($null -ne $bashCmd) {
-        $stubborn = Start-Process -FilePath $bashCmd.Source -ArgumentList @('-c', 'trap "" TERM INT HUP; while :; do :; done') -PassThru
+        # Start-Process splits an argument on spaces, so bash -c would run only the first word
+        # and exit. ArgumentList keeps the loop as one script.
+        $start = New-Object System.Diagnostics.ProcessStartInfo
+        $start.FileName = $bashCmd.Source
+        $start.UseShellExecute = $false
+        $start.ArgumentList.Add('-c')
+        $start.ArgumentList.Add('trap "" TERM INT HUP; while :; do :; done')
+        $stubborn = [Diagnostics.Process]::Start($start)
     }
     else {
         $stubborn = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru
