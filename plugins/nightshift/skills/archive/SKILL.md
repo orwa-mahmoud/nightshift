@@ -128,7 +128,7 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" plan-new --f
 
 The plan is named from the punch list's title and holds that run's contract, gates and open items.
 `plan-new` refuses an armed run and writes nothing. A plan that already has the key is kept. Then
-file the rest as usual. On a no, change nothing: do not run `plan-new` and do not file.
+file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
 
 ## What moves, what stays
 

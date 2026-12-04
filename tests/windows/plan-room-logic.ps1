@@ -404,14 +404,20 @@ Leave this.
     $staged = [IO.File]::ReadAllText((Join-Path $fns 'staging/plans/retry-the-export.md'))
     Expect-True ($staged.Contains("- [ ] **3. Still open.**`n") -and $staged.Contains('Work on the branch shift/retry.') -and $staged.Contains('- `make test`') -and $staged.Contains('Leave this.')) 'the plan keeps the contract, the gates and the open item'
     Expect-True (-not $staged.Contains('shipped') -and -not $staged.Contains('hard budget') -and -not $staged.Contains('- [x]') -and -not $staged.Contains('- [-]')) 'ticked and stopped items stay out of the plan'
-    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $before) 'staging the plan leaves the run''s punch list unchanged'
+    $listed = [IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md'))
+    Expect-True ($listed.Contains('- [x] **1. Done.**') -and $listed.Contains('- [-] **2. Stopped.**') -and $listed.Contains('Verify: shipped') -and -not $listed.Contains('Still open') -and -not $listed.Contains('the flag writes the plan')) 'open items leave the run list once the plan is written; ticked and stopped items stay'
+    $keptPlan = [IO.File]::ReadAllText((Join-Path $fns 'staging/plans/retry-the-export.md'))
+    $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
+    Expect-True ($LASTEXITCODE -eq 0 -and $out[-1] -ceq 'kept .nightshift/staging/plans/retry-the-export.md') 'a second call keeps the plan'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'staging/plans/retry-the-export.md')) -ceq $keptPlan) 'a kept plan is not rewritten'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $listed) 'a kept plan leaves the run list as it is'
     [IO.File]::WriteAllText((Join-Path $fns 'runs/retry/run/.shift-armed'), '', $utf8)
     Remove-Item -LiteralPath (Join-Path $fns 'staging/plans/retry-the-export.md') -Force
     $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
     $errText = if (Test-Path -LiteralPath $errFile) { [IO.File]::ReadAllText($errFile) } else { '' }
     Expect-True ($LASTEXITCODE -eq 2 -and $errText.Contains('retry is armed')) "an armed run is refused: $errText"
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $fns 'staging/plans/retry-the-export.md'))) 'a refusal writes no plan'
-    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $before) 'a refusal leaves the punch list unchanged'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $listed) 'a refusal leaves the punch list unchanged'
 
 }
 finally {

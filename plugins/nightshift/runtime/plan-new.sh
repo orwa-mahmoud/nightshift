@@ -12,11 +12,13 @@
 # contract and gates into this file, and Start cuts it into the punch list whole.
 #
 # With `--from-run`, the file holds that run's contract, gates and open items, named from the punch
-# list's title (or the run's name when the title has none). Ticked and stopped items are left out,
-# by the same item splitter Archive uses. An armed run — the armed marker is present and the shift
-# has not ended — is refused, and nothing is written. Pass one of `--name` or `--from-run`.
+# list's title (or the run's name when the title has none). Ticked and stopped items are left out
+# of the plan, by the same item splitter Archive uses. Once the plan file is written, those open
+# items come out of the run's list, so the run files whole; ticked and stopped items stay. An
+# armed run — the armed marker is present and the shift has not ended — is refused, and nothing
+# is written. Pass one of `--name` or `--from-run`.
 #
-# A plan that already has the key is kept exactly as it is.
+# A plan that already has the key is kept exactly as it is, and the run's list is left as it is.
 #
 # Prints `wrote <path>` or `kept <path>`, relative to the workspace.
 # Exit: 0 done · 1 usage/resolve · 2 refused
@@ -94,7 +96,8 @@ if [ -n "${FROM_RUN//[[:space:]]/}" ]; then
     printf 'plan-new: %s is armed\n' "$NIGHTSHIFT_RUN" >&2
     exit 2
   fi
-  # The named run's own list, not a helper's parent. The splitter reads it; it is not rewritten.
+  # The named run's own list, not a helper's parent. Once the plan file is written, its open
+  # items come out of this list. A plan that is kept leaves the list as it is.
   ver=""
   rel=""
   ns_layout_version_set ver "$NS"
@@ -154,5 +157,15 @@ if [ "$written" != yes ]; then
   rm -f "$TMP"
   printf 'plan-new: could not write %s\n' "$REL" >&2
   exit 1
+fi
+# The plan exists. Take its open items out of the run's list. If that fails, remove the plan
+# just written so a retry is not a kept plan that leaves the items in both places.
+if [ -n "$LIST" ]; then
+  rest="$DIR/.$KEY.list.tmp.$$"
+  if ! _ns_archive_items rest "$LIST" >"$rest" || ! mv -f "$rest" "$LIST"; then
+    rm -f "$FILE" "$rest"
+    printf 'plan-new: could not update %s\n' "$(ns_layout_name "$NS" punch-list)" >&2
+    exit 1
+  fi
 fi
 printf 'wrote %s\n' "$REL"

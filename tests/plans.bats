@@ -176,7 +176,13 @@ EOF
   run bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry
   [ "$status" -eq 0 ]
   [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
-  [ "$(cksum <"$list")" = "$before" ]
+  ! grep -q 'Still open' "$list"
+  grep -q '1. Done' "$list"
+  grep -q '2. Stopped' "$list"
+  grep -q 'Verify: shipped' "$list"
+  ! grep -q 'the flag writes the plan' "$list"
+  after="$(cksum <"$list")"
+  [ "$after" != "$before" ]
   f="$(plans_dir "$p")/retry-the-export.md"
   cat >"$p/expected.md" <<'EOF'
 # Punch List - Retry the export
@@ -207,7 +213,7 @@ EOF
   [ "$status" -eq 0 ]
   [ "$output" = 'kept .nightshift/staging/plans/retry-the-export.md' ]
   [ "$(cksum <"$f")" = "$kept" ]
-  [ "$(cksum <"$list")" = "$before" ]
+  [ "$(cksum <"$list")" = "$after" ]
 }
 
 @test "an armed run is refused and nothing is written" {
@@ -227,6 +233,9 @@ EOF
   [ "$status" -eq 0 ]
   [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
   ! grep -q '^- \[[xX-]\]' "$(plans_dir "$p")/retry-the-export.md" || false
+  ! grep -q 'Still open' "$list"
+  grep -q '1. Done' "$list"
+  grep -q '2. Stopped' "$list"
 }
 
 @test "a missing run, a layout without runs, and both flags are refused" {
@@ -262,13 +271,18 @@ EOF
   command -v pwsh >/dev/null || skip 'pwsh is not installed'
   p="$(new_project plan-from-parity)"
   paused_list "$p" retry
+  list="$p/.nightshift/runs/retry/punch-list.md"
+  cp "$list" "$p/list-before.md"
   bash "$RUNTIME/plan-new.sh" --project "$p" --from-run retry >/dev/null
   cp "$(plans_dir "$p")/retry-the-export.md" "$p/bash-plan.md"
+  cp "$list" "$p/bash-list.md"
   rm "$(plans_dir "$p")/retry-the-export.md"
+  cp "$p/list-before.md" "$list"
   run pwsh -NoProfile -File "$RUNTIME/windows/plan-new.ps1" -Project "$p" -FromRun retry
   [ "$status" -eq 0 ]
   [ "$output" = 'wrote .nightshift/staging/plans/retry-the-export.md' ]
   diff -u "$p/bash-plan.md" "$(plans_dir "$p")/retry-the-export.md"
+  diff -u "$p/bash-list.md" "$list"
   : >"$p/.nightshift/runs/other/run/.shift-armed" 2>/dev/null || mkdir -p "$p/.nightshift/runs/other/run"
   cp "$p/.nightshift/runs/retry/punch-list.md" "$p/.nightshift/runs/other/punch-list.md"
   : >"$p/.nightshift/runs/other/run/.shift-armed"
@@ -287,9 +301,11 @@ EOF
     flat "$f" | grep -qF 'An armed run is never offered'
     flat "$f" | grep -qF 'plan-new --from-run'
     flat "$f" | grep -qF 'file the rest as usual'
-    flat "$f" | grep -qF 'On a no, change nothing'
+    flat "$f" | grep -qF 'On a no, do not run'
+    flat "$f" | grep -qF 'Filing goes on as usual'
   done
   flat "$archive" | grep -qF 'does not offer and files as usual'
+  flat "$plan" | grep -qF 'the review continues'
 }
 
 @test "the plan room opens on a site that keeps runs with no run chosen, on both runtimes" {
