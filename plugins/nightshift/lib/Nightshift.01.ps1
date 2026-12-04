@@ -11,6 +11,7 @@ $script:NSRulesCacheStamp = ''
 $script:NSRulesCache = $null
 $script:NSRulesCacheProblem = ''
 $script:NSRulesLiveProblem = ''
+$script:NSRulesNoCopy = $false
 
 # Get-NSLocalTime <epoch> [-Seconds] - the moment as the person at this machine reads it: local
 # date and time with the machine's own UTC offset, `2026-10-08 07:12 (UTC+04:00)`; with -Seconds, to
@@ -1553,6 +1554,9 @@ function Save-NSRulesLastGood {
         [AllowEmptyString()][string]$MemberPath,
         [AllowEmptyString()][string]$RunPath
     )
+    # A caller that is only consulting a setting, such as a migration plan, sets this so the
+    # consultation does not itself write a file.
+    if ($script:NSRulesNoCopy) { return }
     $dir = Get-NSRulesCopyDir $NightshiftDir
     if ($dir.Length -eq 0) { return }
     Copy-NSRulesFileIfChanged $SharedPath (Join-Path $dir 'last-rules.json')

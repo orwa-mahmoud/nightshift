@@ -490,7 +490,8 @@ EOF
   _ns_migrate_schema "$ns"
 
   # Anything this layout has no name for stays where it is, and is named so nothing is a surprise.
-  archive_root="$(ns_archive "$ws" root)"
+  # The policy read would copy rules into the run directory. That copy is not part of the plan.
+  archive_root="$(NS_RULES_NO_COPY=1 ns_archive "$ws" root)"
   [ -n "$archive_root" ] || _ns_migrate_cur archive_root archive
   known="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' '$4 != "field" && $4 != "retired" && $4 != "stray" { print $3 }')"
   strays="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' '$4 == "stray" { print $3 }')"

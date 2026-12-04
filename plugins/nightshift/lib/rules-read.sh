@@ -211,6 +211,9 @@ _ns_rules_copy_if_changed() {
 # A layer that is no longer part of the read is dropped, so the copy cannot outlive it. A repaired
 # file clears the note that said the previous copy was in force.
 _ns_rules_remember() {
+  # A caller that is only consulting a setting, such as a migration plan, sets this so the
+  # consultation does not itself write a file.
+  [ "${NS_RULES_NO_COPY:-}" = 1 ] && return 0
   local dir mem="$2" runf="$3"
   # bash 3.2 reports a failed substitution as a successful assignment.
   dir="$(_ns_rules_copy_dir "$1")" || dir=""
