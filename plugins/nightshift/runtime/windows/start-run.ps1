@@ -97,15 +97,7 @@ if ([string]::IsNullOrWhiteSpace($Plan)) { [Console]::Error.WriteLine('start-run
 if (@('claude', 'codex', 'cursor') -notcontains $HostName) {
     [Console]::Error.WriteLine('start-run: -HostName must be claude, codex or cursor'); exit 2
 }
-$cliArgs = New-Object Collections.Generic.List[string]
-$afterDash = $false
-foreach ($token in @($CliRest)) {
-    if (-not $afterDash) {
-        if ($token -ceq '--') { $afterDash = $true; continue }
-        [Console]::Error.WriteLine("start-run: unknown argument: $token"); exit 2
-    }
-    if ($null -ne $token) { $cliArgs.Add([string]$token) }
-}
+$cliArgs = Get-NSCliArguments $CliRest
 function Get-RunRetryCommand {
     $parts = New-Object Collections.Generic.List[string]
     $parts.Add('ns'); $parts.Add('start-run'); $parts.Add('--plan'); $parts.Add((Format-NSRetryArgument $Plan))

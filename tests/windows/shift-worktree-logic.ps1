@@ -20,6 +20,17 @@ function Expect-True {
     }
 }
 
+# PowerShell drops a bare -- on a call, and a -File call cannot carry one: either way the CLI gets its
+# options, and a -- that does arrive is not one of them.
+$probe = Join-Path ([IO.Path]::GetTempPath()) ('ns-cli-args-' + [Guid]::NewGuid().ToString('N') + '.ps1')
+[IO.File]::WriteAllText($probe, 'param([string]$Item, [Parameter(ValueFromRemainingArguments = $true)][string[]]$CliRest = @())' + "`n" + '(Get-NSCliArguments $CliRest) -join "|"' + "`n", $utf8)
+try {
+    Expect-True ((& $probe -Item a -- --trust --model x) -ceq '--trust|--model|x') 'options after -- reach the CLI'
+    Expect-True ((& $probe -Item a '--' --trust) -ceq '--trust') 'a -- that arrives is the separator'
+    Expect-True ([string]::IsNullOrEmpty([string](& $probe -Item a))) 'nothing is added when nothing is given'
+}
+finally { Remove-Item -LiteralPath $probe -Force }
+
 function Invoke-Git { param([string]$Directory, [string[]]$Arguments) $null = Invoke-NSGitCommand $Directory $Arguments }
 
 # Invoke-Archive <script> <site> - Archive's output, stdout and stderr together. Windows PowerShell
@@ -107,7 +118,7 @@ function Invoke-StartRun {
     try {
         $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $plugin 'runtime/windows/start-run.ps1'), '-Project', $Path, '-Plan', $Plan, '-HostName', 'claude')
         if ($Background) { $arguments += '-Background' }
-        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $arguments += @('--') + $CliArgs }
+        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $arguments += $CliArgs }
         $out = @(& $hostExe @arguments 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
@@ -123,7 +134,7 @@ function Invoke-StartHelper {
     try {
         $extra = @()
         if ($Review) { $extra += '-Review' }
-        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $extra += @('--') + $CliArgs }
+        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $extra += $CliArgs }
         $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName @extra 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }

@@ -68,15 +68,7 @@ if ($Item -cnotmatch '^[a-z0-9]+$') {
 if (@('claude', 'codex', 'cursor') -notcontains $HostName) {
     [Console]::Error.WriteLine('start-helper: -HostName must be claude, codex or cursor'); exit 2
 }
-$cliArgs = New-Object Collections.Generic.List[string]
-$afterDash = $false
-foreach ($token in @($CliRest)) {
-    if (-not $afterDash) {
-        if ($token -ceq '--') { $afterDash = $true; continue }
-        [Console]::Error.WriteLine("start-helper: unknown argument: $token"); exit 2
-    }
-    if ($null -ne $token) { $cliArgs.Add([string]$token) }
-}
+$cliArgs = Get-NSCliArguments $CliRest
 
 try { $workspace = Resolve-NSWorkspaceRoot $Project }
 catch { Stop-Refused "workspace no workspace at $Project" 'run Setup in the project first' }

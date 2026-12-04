@@ -863,6 +863,21 @@ function Get-NSWorkerCliText {
     return (($lines -join ' ') -replace '\s+', ' ').Trim()
 }
 
+# Get-NSCliArguments <rest> - the host CLI's own arguments: everything the script's parameters did not
+# take. PowerShell drops a bare -- before a script sees it, so a -- that does arrive is only the
+# separator. An option Nightshift does not have reaches the CLI, which names it in its own words.
+function Get-NSCliArguments {
+    param([AllowNull()][AllowEmptyCollection()][string[]]$Rest)
+    $out = New-Object Collections.Generic.List[string]
+    $start = 0
+    $all = @($Rest)
+    if ($all.Count -gt 0 -and $all[0] -ceq '--') { $start = 1 }
+    for ($i = $start; $i -lt $all.Count; $i++) {
+        if ($null -ne $all[$i]) { $out.Add([string]$all[$i]) }
+    }
+    return , $out
+}
+
 # Add-NSWorkerUsageRecord <ns> [host] [log] - when the host knows how, record a finished CLI
 # worker's model and tokens from its log. Silent when the host has no such reading.
 # Mirrors ns_worker_usage_record.
