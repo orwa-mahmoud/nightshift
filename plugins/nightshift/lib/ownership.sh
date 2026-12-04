@@ -913,11 +913,24 @@ ns_new_uuid() {
   printf '%s' "$u" | tr '[:upper:]' '[:lower:]'
 }
 
-# ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt>
+# ns_worker_cli_text <log> — the CLI's own output, every non-empty line on one line, or
+# "it printed nothing" when the log is missing or empty.
+ns_worker_cli_text() {
+  local msg=""
+  if [ -n "${1:-}" ] && [ -f "$1" ] && [ ! -L "$1" ]; then
+    msg="$(grep -v '^[[:space:]]*$' "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+  fi
+  [ -n "$msg" ] || msg="it printed nothing"
+  printf '%s' "$msg"
+}
+
+# ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt> [arg...]
 # — start a headless worker on a run nobody works yet, the way a revival starts one: the command each
 # host's watchman uses for a fresh revival at the same launch scope (or the owner's watchAgent), with
 # the lease taken for it first and its pid attached, so the worker's hooks bind it to the run and
-# anything that asks finds it alive. Cursor gets a CLI chat minted first, recorded where its watchman
+# anything that asks finds it alive. Arguments after the prompt are the caller's own, placed just
+# before the prompt, so no host file changes; with none, the command is the one the host wrote.
+# Cursor gets a CLI chat minted first, recorded where its watchman
 # resumes it. A run working in its own worktree gets the link there that leads the worker's hooks
 # back to the workspace, and the workspace that holds the run folder is added as a working folder of
 # the session on each host whose CLI has the option (Cursor's --workspace already is the workspace).
@@ -929,6 +942,9 @@ ns_new_uuid() {
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
   local agent lease generation nonce pid start mark result worker_script session=""
+  local -a extra=()
+  shift 8
+  if [ $# -gt 0 ]; then extra=("$@"); fi
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
@@ -940,6 +956,16 @@ ns_start_background_worker() {
     ns_host_call "$host" host_worker_command "$ns" "$scope" "$project" "$prompt" || return 4
     set -- "${NS_WORKER_ARGV[@]}"
     session="${NS_WORKER_SESSION:-}"
+  fi
+  # Just before the prompt. Nothing here when the caller passed nothing, so the command is unchanged.
+  if [ "${#extra[@]}" -gt 0 ]; then
+    if [ $# -eq 0 ]; then
+      set -- "${extra[@]}" "$prompt"
+    elif [ $# -eq 1 ]; then
+      set -- "${extra[@]}" "${@:$#:1}"
+    else
+      set -- "${@:1:$(($# - 1))}" "${extra[@]}" "${@:$#:1}"
+    fi
   fi
   # The host names the worker's working folder as its project, so a run working in its own
   # worktree needs the link there that leads its hooks back to the workspace, as a revival has.

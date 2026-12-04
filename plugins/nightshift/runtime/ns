@@ -174,7 +174,9 @@ esac
 PASS_PROJECT=no
 if grep -q -- '--project' "$TARGET" 2>/dev/null; then
   PASS_PROJECT=yes
+  # Flags after -- belong to the host CLI, not to this verb.
   for arg in "$@"; do
+    [ "$arg" = "--" ] && break
     [ "$arg" = "--project" ] && PASS_PROJECT=no && break
   done
 fi

@@ -101,12 +101,13 @@ function Get-OwnerState {
 
 # Invoke-StartRun <workspace> <plan> [-Background] - start-run.ps1's verdicts and exit code.
 function Invoke-StartRun {
-    param([string]$Path, [string]$Plan, [switch]$Background)
+    param([string]$Path, [string]$Plan, [switch]$Background, [string[]]$CliArgs)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = $null
     try {
         $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $plugin 'runtime/windows/start-run.ps1'), '-Project', $Path, '-Plan', $Plan, '-HostName', 'claude')
         if ($Background) { $arguments += '-Background' }
+        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $arguments += @('--') + $CliArgs }
         $out = @(& $hostExe @arguments 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
@@ -116,12 +117,13 @@ function Invoke-StartRun {
 # Invoke-StartHelper <workspace> <item> - start-helper.ps1's verdicts and exit code, from the run
 # export-csv.
 function Invoke-StartHelper {
-    param([string]$Path, [string]$Item, [string]$HostName = 'claude', [switch]$Review)
+    param([string]$Path, [string]$Item, [string]$HostName = 'claude', [switch]$Review, [string[]]$CliArgs)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = 'export-csv'
     try {
         $extra = @()
-        if ($Review) { $extra = @('-Review') }
+        if ($Review) { $extra += '-Review' }
+        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $extra += @('--') + $CliArgs }
         $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName @extra 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
@@ -336,6 +338,7 @@ try {
         try { $exited = Invoke-StartRun $quick 'Dark mode' -Background }
         finally { $env:NIGHTSHIFT_WATCH_AGENT = $null; $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = $null }
         Expect-True ($exited.ExitCode -eq 1 -and $exited.Text.Contains('refuse worker the claude CLI exited at once') -and -not $exited.Text.Contains('ok worker started')) "quick exit: $($exited.Text)"
+        Expect-True ($exited.Text.Contains('retry: ns start-run') -and $exited.Text.Contains('--background --')) "quick exit names the retry: $($exited.Text)"
         Expect-True (-not (Test-Path -LiteralPath (Join-Path $quick '.nightshift/runs/dark-mode/run/.shift-armed'))) 'quick exit: nothing is armed'
     }
 
@@ -510,10 +513,49 @@ try {
         try { $refusedHelper = Invoke-StartHelper $quickHelper 'ab12' }
         finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
         $quickRuns = Join-Path $quickHelper '.nightshift/runs'
-        $quickWorker = Join-Path $quickRuns 'export-csv-helper-ab12/run'
         Expect-True ($refusedHelper.ExitCode -eq 1 -and $refusedHelper.Text.Contains('refuse worker')) "a worker that cannot start is refused: $($refusedHelper.Text)"
-        Expect-True ((Test-Path -LiteralPath (Join-Path $quickWorker '.ended')) -and -not (Test-Path -LiteralPath (Join-Path $quickWorker '.shift-armed'))) 'the refused helper is closed'
+        Expect-True ($refusedHelper.Text.Contains('retry: ns start-helper --item ab12 --host claude --')) "the refusal says how to retry: $($refusedHelper.Text)"
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv-helper-ab12'))) 'a worker that exits at once is cleared'
+        $quickRepo = Join-Path $quickHelper 'repo'
+        $quickParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $quickHelper }
+        $quickBranch = (& git -C $quickParent symbolic-ref --short HEAD) + '-helper-ab12'
+        & git -C $quickRepo show-ref --verify --quiet "refs/heads/$quickBranch" | Out-Null
+        Expect-True ($LASTEXITCODE -ne 0) "the empty helper branch is removed: $quickBranch"
+        $quickTrees = @(& git -C $quickRepo worktree list --porcelain | Where-Object { $_ -like 'worktree *' })
+        Expect-True ($quickTrees.Count -eq 2) "the helper worktree is removed: $($quickTrees -join ' | ')"
         Expect-True (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv/run/.shift-armed')) 'the parent stays armed'
+
+        # A CLI that exits without an option is passed that option on the retry, and a launch with
+        # none does not add it. A commit made before the exit keeps the branch.
+        $trustLog = Join-Path $root 'trust-calls.txt'
+        $trustCmd = Join-Path $stubDir 'trust-agent.cmd'
+        [IO.File]::WriteAllText($trustCmd, "@echo off`r`n>>`"$trustLog`" echo ---`r`n>>`"$trustLog`" echo %*`r`necho %* | findstr /C:`"--trust`" >nul`r`nif errorlevel 1 exit /b 1`r`npowershell.exe -NoProfile -NonInteractive -Command `"Start-Sleep -Seconds 30`"`r`n", $utf8)
+        $optionHelper = New-HelperParent (Join-Path $root 'helper option')
+        $env:NIGHTSHIFT_WATCH_AGENT = 'trust-agent.cmd'
+        $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = '2'
+        try { $optionRefused = Invoke-StartHelper $optionHelper 'ab12' }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null; $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = $null }
+        Expect-True ($optionRefused.ExitCode -eq 1) "option refused: $($optionRefused.Text)"
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $optionHelper '.nightshift/runs/export-csv-helper-ab12'))) 'the refused option launch is cleared'
+        Expect-True ((Test-Path -LiteralPath $trustLog) -and -not ([IO.File]::ReadAllText($trustLog).Contains('--trust'))) "nothing is added when nothing is given: $([IO.File]::ReadAllText($trustLog))"
+        $env:NIGHTSHIFT_WATCH_AGENT = 'trust-agent.cmd'
+        $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = '2'
+        try { $optionStarted = Invoke-StartHelper $optionHelper 'ab12' -CliArgs @('--trust') }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null; $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = $null }
+        Expect-True ($optionStarted.ExitCode -eq 0 -and [IO.File]::ReadAllText($trustLog).Contains('--trust')) "the option is passed and the retry starts: $($optionStarted.Text)"
+        $null = Stop-NSHelper (Join-Path $optionHelper '.nightshift') 'export-csv-helper-ab12' 'test over'
+
+        $commitCmd = Join-Path $stubDir 'commit-exit.cmd'
+        [IO.File]::WriteAllText($commitCmd, "@echo off`r`necho own> own.txt`r`ngit add own.txt`r`ngit -c user.name=t -c user.email=t@example.com commit -q -m `"feat: own`"`r`nexit /b 1`r`n", $utf8)
+        $committed = New-HelperParent (Join-Path $root 'helper committed')
+        $env:NIGHTSHIFT_WATCH_AGENT = 'commit-exit.cmd'
+        try { $committedRefused = Invoke-StartHelper $committed 'ab12' }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        $committedParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $committed }
+        $committedBranch = (& git -C $committedParent symbolic-ref --short HEAD) + '-helper-ab12'
+        & git -C (Join-Path $committed 'repo') show-ref --verify --quiet "refs/heads/$committedBranch" | Out-Null
+        Expect-True ($LASTEXITCODE -eq 0 -and $committedRefused.Text.Contains('has a commit of its own and was kept')) "a commit keeps the branch: $($committedRefused.Text)"
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $committed '.nightshift/runs/export-csv-helper-ab12'))) 'the committed helper run is still cleared'
     }
 
     $retry = New-HelperParent (Join-Path $root 'helper missing executable')
