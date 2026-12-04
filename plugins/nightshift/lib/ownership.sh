@@ -137,7 +137,7 @@ ns_lease_load() { # $1 = the .nightshift dir; one descriptor gives one coherent 
   NS_LEASE_NONCE=""
   NS_LEASE_PID=""
   NS_LEASE_START=""
-  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ] || return 1
   {
     IFS= read -r NS_LEASE_SID &&
       IFS= read -r NS_LEASE_HOST &&
