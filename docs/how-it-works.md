@@ -167,6 +167,11 @@ its entry there: Start says so, and the agent parks instead of opening it. The
 for an interactive, ask-and-wait shift. When a workspace's rules file lacks one of these entries,
 Setup offers to add it.
 
+With `askOwner` on, a significant owner decision is still parked with its default, and the shift
+also pings the owner's phone and keeps working. A reply in the host's app becomes the decision;
+after `waitMinutes` without one the default stands and the entry says the shift tried. See
+[Ask the owner by phone](knobs.md#ask-the-owner-by-phone).
+
 Run directly authorizes reasonable, reversible implementation defaults without a second approval
 pause. Significant decisions, rejected paths, and rollback instructions stay in `parking-lot.md`
 for morning review; publishing, destructive changes, and owner policy remain out of scope unless

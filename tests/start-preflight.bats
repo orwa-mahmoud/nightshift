@@ -1193,3 +1193,15 @@ composed_policy() {
   [ -e "$p/.nightshift/.ended" ]
   grep -rqF 'punch list changed: removed "2. second."' "$p/.nightshift" --include=shift-log.md
 }
+
+@test "ask-owner: silent when off, names the ping tool on Claude Code, and warns where no reply can come back" {
+  p="$(setup_site preflight-phone)"
+  run bash "$PREFLIGHT" --project "$p" --host claude
+  if printf '%s\n' "$output" | grep -q 'ask-owner'; then printf '%s\n' "$output"; return 1; fi
+  NIGHTSHIFT_ASK_OWNER=1 run bash "$PREFLIGHT" --project "$p" --host claude
+  printf '%s\n' "$output" | grep -qxF 'ok ask-owner on: wait 10 minutes for a reply; ping with PushNotification'
+  NIGHTSHIFT_ASK_OWNER=1 NIGHTSHIFT_ASK_OWNER_WAIT=5 run bash "$PREFLIGHT" --project "$p" --host cursor
+  printf '%s\n' "$output" | grep -qxF 'warn ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual'
+  NIGHTSHIFT_ASK_OWNER=1 NIGHTSHIFT_ASK_OWNER_WAIT=5 run bash "$PREFLIGHT" --project "$p" --host claude
+  printf '%s\n' "$output" | grep -qxF 'ok ask-owner on: wait 5 minutes for a reply; ping with PushNotification'
+}

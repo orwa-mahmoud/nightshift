@@ -946,6 +946,15 @@ ns_host_call "$HOST_NAME" host_check_permissions
 # A host whose question tool reaches no hook: the deny is the owner's answer though nothing enforces it.
 UNFENCED_QUESTIONS="$(ns_host_field "$HOST_NAME" UNFENCED_QUESTIONS 2>/dev/null)" || UNFENCED_QUESTIONS=""
 [ -z "$UNFENCED_QUESTIONS" ] || warn "questions $UNFENCED_QUESTIONS"
+# Asking the owner by phone needs a host tool whose reply comes back to the session.
+if [ "$RULES_RC" -eq 0 ] && ns_ask_owner_enabled "$WORKSPACE"; then
+  OWNER_PING="$(ns_host_field "$HOST_NAME" OWNER_PING 2>/dev/null)" || OWNER_PING=""
+  if [ -n "$OWNER_PING" ]; then
+    ok "ask-owner on: wait $(ns_ask_owner_wait "$WORKSPACE") minutes for a reply; ping with $OWNER_PING"
+  else
+    warn "ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual"
+  fi
+fi
 
 # ------------------------------------------------------------ gate baseline
 # Opt-in through baselineGates. Each `## Gates` command runs once in the work target before arming,

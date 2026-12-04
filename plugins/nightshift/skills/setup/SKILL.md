@@ -190,6 +190,7 @@ that turn; do not ask a second round.
 | Execution | `run-direct` | a composed shift starts at once; `review-first` shows it for approval first |
 | Tooling policy | `auto-add` | `auto-add` adds standard development tools the project selects; `review-missing` or `existing-tools` hold back |
 | Recovery | `host-default` | a stalled or finished worker is revived and clocked out under the host's own permissions; `inherit-recorded-scope` restores a recorded Codex sandbox only |
+| Phone questions | off | when on (`askOwner.enabled`), a shift pings the owner's phone for a significant owner decision, keeps working, and applies its default after `askOwner.waitMinutes` (10) with no reply; it needs a host that reaches the phone and carries the reply back, which today is Claude Code with Remote Control connected |
 | Elevation | all allowed | `sudo`, containers, global packages, daemons, external logins; name any to deny |
 | Evidence | check `off`, review `off` | whether a missing evidence file blocks a tick, what happens when it cannot be produced, and whether the agent reviews its own evidence |
 

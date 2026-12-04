@@ -278,6 +278,36 @@ decision policy in
 code, API, design, localization, or cleanup judgments into blockers merely because alternatives
 exist.
 
+**Asking by phone.** When Start's preflight said `ask-owner on`, a decision that is genuinely the
+owner's gets one phone ping before its default stands. The question tool stays closed: the ping
+replaces it. Only your own significant calls ping, the ones costly to undo if guessed wrong, as the
+direct-mode decision policy lists them; routine choices are recorded as today. A helper never
+pings; it parks. If you do not know what the preflight said (a revived session), it is off.
+
+1. Write the entry in `$NS/inbox/parking-lot.md` with the default you would choose, and mark it
+   ` · waiting for owner`.
+2. Send one ping with the tool the verdict named: one line under 200 characters, the decision and
+   the default first, e.g. `nightshift: soft-delete or hard-delete accounts? default soft-delete
+   in <N> min. reply here`, where <N> is the wait in minutes the verdict gave. One ping
+   per decision, and none for a decision you can make yourself.
+3. If the tool reports the ping was not sent, do not wait: replace the marker with
+   ` · no reply channel: could not reach your phone, went with the default` and apply the default.
+4. Otherwise keep working on another open item. With no other item workable, work the blocked item
+   on its default and rework it if the answer differs; never idle.
+5. A reply, as a prompt or as a message in `inbox/messages.md`, is the owner's decision: replace
+   the marker with ` · answered by owner: <decision>` and rework what the default touched. When a
+   reply could answer more than one waiting question, say so in your reply, name them, and keep the
+   defaults until the owner says which. A reply chooses among options inside the shift's boundary;
+   it never authorises publishing, merging, deploying, deleting production data, spending money or
+   a licensing change.
+6. When the pulse says there was no reply, apply the default and replace the marker with
+   ` · Sent you a notification in the app and waited <N> minutes; no reply, so I went with the
+   default.` The entry carries no disposition, so it stays open for the owner, and an answer that
+   comes later is applied like any answer to a parked decision.
+
+Before clocking out, close every entry still marked `waiting for owner` with the no-reply note,
+however little time has passed.
+
 **Messages from the owner.** The owner can send a running shift a question or an answer; the pulse
 shows it at your next tool call, with the file it came from. Answer each message once, by appending
 a `## Worker · <time>` block with your reply to that file, after checking the file for an answer you
@@ -335,7 +365,8 @@ You may stop only when every box is `- [x]`, or the owner issues a stop-work ord
 artifact mode, plus one handover line in `$NS/run/shift-log.md`, then
 stop. History is append-only on shift — no `reset --hard`, `amend`, or force operations, and no
 `rebase` except to catch up with the base branch when the contract says so; the night's receipts
-must survive to morning.
+must survive to morning. No parking-lot entry may still say `waiting for owner` when you stop;
+close each as "Asking by phone" says.
 
 If `archive.automatic=true` in the resolved policy, the shift is filed before the session ends,
 and the order is the gate's, not yours to arrange:

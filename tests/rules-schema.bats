@@ -16,7 +16,7 @@ validate() {
   jq -e '.additionalProperties == false' "$SCHEMA" >/dev/null
   for k in toolDeny forbiddenCommands neverCommitPatterns expectedEmail protectedDirs elevation \
     stallMax stallWarnEvery longUnitWarnMinutes watchMinutes watchRetrySeconds watchAgent receiptsAutoCommit \
-    notifyCommand baselineGates revivalPrompt freshRevivalPrompt clockOutMessage shift handoff archive retention; do
+    notifyCommand askOwner baselineGates revivalPrompt freshRevivalPrompt clockOutMessage shift handoff archive retention; do
     jq -e --arg k "$k" '.properties | has($k)' "$SCHEMA" >/dev/null \
       || { echo "schema missing $k"; return 1; }
   done
@@ -38,7 +38,8 @@ validate() {
 
 @test "unknown properties, wrong types, and invalid values are rejected" {
   for f in unknown-property stallMax-string watchMinutes-negative \
-    toolDeny-not-object toolDeny-value-number watchRetrySeconds-bad; do
+    toolDeny-not-object toolDeny-value-number watchRetrySeconds-bad \
+    askOwner-unknown-field askOwner-waitMinutes-zero askOwner-enabled-string; do
     run validate "$FIXTURES/$f.json"
     [ "$status" -ne 0 ] || { echo "fixture should fail: $f"; return 1; }
   done

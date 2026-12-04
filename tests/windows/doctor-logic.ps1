@@ -385,6 +385,16 @@ try {
     $none = Invoke-Doctor $unwatched
     Expect-True ($none.Stdout.Contains('shift is armed with open boxes and no watchman') -and $none.Stdout.Contains('watchman.log')) `
         "an armed shift with no watchman is flagged, pointing at the watchman output: $($none.Stdout)"
+    # Doctor reports the askOwner setting as one fact, with its wait when on.
+    Expect-True ($none.Stdout.Contains('askOwner off')) "askOwner is reported off by default: $($none.Stdout)"
+    try {
+        $env:NIGHTSHIFT_ASK_OWNER = '1'
+        $askOn = Invoke-Doctor $unwatched
+        Expect-True ($askOn.Stdout.Contains('askOwner on (wait 10 min)')) "askOwner on reports its wait: $($askOn.Stdout)"
+    }
+    finally {
+        Remove-Item Env:NIGHTSHIFT_ASK_OWNER -ErrorAction SilentlyContinue
+    }
     [IO.File]::WriteAllText((Join-Path $unwatchedNs '.watchman'), "99999`n")
     $stale = Invoke-Doctor $unwatched
     Expect-True ($stale.Stdout.Contains('watchman pid 99999 is stale') -and $stale.Stdout.Contains('shift is armed with open boxes and no watchman')) `
