@@ -304,7 +304,10 @@ _ns_rules_keep_or_fail() {
 # loads, so the guard refuses the command instead of lapsing. Status 1 names the reason in
 # NS_RULES_ERR. NS_RULES_STRICT=1 (Start) never uses the copy.
 ns_rules_load() {
-  local f="$1" stamp runf="" memf="" shared pattern_err="" live_rows
+  local f stamp runf="" memf="" shared pattern_err="" live_rows
+  # A Windows path has backslashes and no slash, so the folder taken from it
+  # would be the file itself. ns_msys_path is the form Git Bash opens.
+  f="$(ns_msys_path "$1")"
   NS_RULES_ERR=""
   if [ "${NS_RULES_STRICT:-}" != 1 ] && [ "${NS_RULES_HELD-}" = "$f|${NIGHTSHIFT_RUN-}" ] &&
     [ "$NS_RULES_FILE" = "$f" ] && [ -n "$NS_RULES_ROWS" ]; then
@@ -401,7 +404,7 @@ ns_rules_hold() {
   ns_layout_set f "$1" rules 2>/dev/null || return 0
   [ -f "$f" ] || return 0
   ns_rules_load "$f" 2>/dev/null || return 0
-  NS_RULES_HELD="$f|${NIGHTSHIFT_RUN-}"
+  NS_RULES_HELD="$NS_RULES_FILE|${NIGHTSHIFT_RUN-}"
 }
 
 # ns_rules_check <workspace> — status 0 the file is the accepted shape, patterns included.
