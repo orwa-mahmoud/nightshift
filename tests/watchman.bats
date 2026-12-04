@@ -2136,12 +2136,27 @@ worker_alive() { kill -0 "$IDLE_WORKER" 2>/dev/null; }
     [ "$(calls)" -eq 1 ] || { echo "$host calls=$(calls)"; cat "$P/.nightshift/shift-log.md"; stop_idle_worker; return 1; }
     grep -q 'worker alive but idle' "$P/.nightshift/shift-log.md" \
       || { echo "$host did not log the idle evidence"; cat "$P/.nightshift/shift-log.md"; stop_idle_worker; return 1; }
-    # The revival took the lease from the idle worker and handed it back to the recorded
-    # conversation when it finished: no nonce, and never the stopped worker's pid.
+    # The stopped idle worker must not still hold the lease. A Cursor CLI worker that
+    # ticked a box keeps its recovery lease, so the origin tab does not reclaim a shift
+    # the worker already moved. Every other host hands the lease back: no nonce.
     lease_pid="$(sed -n 5p "$P/.nightshift/.shift-lease" 2>/dev/null | tr -d '[:space:]')"
     lease_nonce="$(sed -n 4p "$P/.nightshift/.shift-lease" 2>/dev/null | tr -d '[:space:]')"
-    [ "$lease_pid" != "$IDLE_WORKER" ] && [ -z "$lease_nonce" ] \
-      || { echo "$host lease was not transferred (pid '$lease_pid' nonce '$lease_nonce')"; stop_idle_worker; return 1; }
+    if [ "$lease_pid" = "$IDLE_WORKER" ]; then
+      echo "$host lease is still the idle worker (pid '$lease_pid' nonce '$lease_nonce')"
+      stop_idle_worker
+      return 1
+    fi
+    if [ "$host" = cursor ]; then
+      if [ -z "$lease_nonce" ]; then
+        echo "$host dropped the recovery lease a proved revival keeps (pid '$lease_pid')"
+        stop_idle_worker
+        return 1
+      fi
+    elif [ -n "$lease_nonce" ]; then
+      echo "$host lease was not handed back (pid '$lease_pid' nonce '$lease_nonce')"
+      stop_idle_worker
+      return 1
+    fi
     if [ "$IDLE_CHILD" != 0 ] && kill -0 "$IDLE_CHILD" 2>/dev/null; then
       echo "$host left the idle child running"
       stop_idle_worker

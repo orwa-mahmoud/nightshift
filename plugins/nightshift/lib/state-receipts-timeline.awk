@@ -1,9 +1,10 @@
 # Draws the timeline that opens a receipts index from one line per worked item, fields separated by
 # the unit separator: label, first start, last end, models, tokens in, tokens out (already scaled),
 # and the start and end again as local date and time (YYYY-MM-DDTHH:MM:SS), which the chart plots.
-# Prints a Mermaid gantt chart with one bar per item, how long the items took against how long they
-# would have taken one after another, which items ran side by side, and what "in" counts. Prints
-# nothing when no item has a span.
+# Prints a Mermaid gantt chart with one bar per item, then a unit-separator line, then one summary:
+# how long the items took against how long they would have taken one after another, and, when more
+# than one ran at once, the most that did. The index prints the table between the chart and that
+# summary. Prints nothing when no item has a span.
 
 function dur(s) {
   if (s < 60) return s "s"
@@ -51,7 +52,8 @@ END {
   print "```"
   print ""
   # How long the items took: the time any of them was being worked. One after another: every span
-  # added up.
+  # added up. The most at once is how many spans cover one item's start; an item that ends as the
+  # next begins does not count.
   for (i = 1; i <= k; i++) { order[i] = i; total += e[i] - s[i] }
   for (i = 2; i <= k; i++) {
     v = order[i]
@@ -65,12 +67,16 @@ END {
     else { took += ce - cs; cs = s[v]; ce = e[v] }
   }
   took += ce - cs
-  printf "Took %s. One after another it would have taken %s.\n", dur(took), dur(total)
-  side = ""
-  for (i = 1; i <= k; i++)
-    for (j = i + 1; j <= k; j++)
-      if (s[i] < e[j] && s[j] < e[i]) side = side (side == "" ? "" : "; ") title[i] " and " title[j]
-  if (side != "") printf "Side by side: %s.\n", side
+  peak = 1
+  for (i = 1; i <= k; i++) {
+    c = 0
+    for (j = 1; j <= k; j++) if (s[j] <= s[i] && e[j] > s[i]) c++
+    if (c > peak) peak = c
+  }
+  # The unit separator is not part of the page. The index puts the table between the two parts.
+  printf "\034\n"
+  printf "Took %s. One after another it would have taken %s.", dur(took), dur(total)
+  if (peak > 1) printf " At most %d at once.", peak
+  printf "\n"
   print "In includes cached context re-read on every turn."
-  print ""
 }

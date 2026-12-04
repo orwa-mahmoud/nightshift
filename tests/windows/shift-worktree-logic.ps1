@@ -20,6 +20,17 @@ function Expect-True {
     }
 }
 
+# PowerShell drops a bare -- on a call, and a -File call cannot carry one: either way the CLI gets its
+# options, and a -- that does arrive is not one of them.
+$probe = Join-Path ([IO.Path]::GetTempPath()) ('ns-cli-args-' + [Guid]::NewGuid().ToString('N') + '.ps1')
+[IO.File]::WriteAllText($probe, 'param([string]$Item, [Parameter(ValueFromRemainingArguments = $true)][string[]]$CliRest = @())' + "`n" + '(Get-NSCliArguments $CliRest) -join "|"' + "`n", $utf8)
+try {
+    Expect-True ((& $probe -Item a -- --trust --model x) -ceq '--trust|--model|x') 'options after -- reach the CLI'
+    Expect-True ((& $probe -Item a '--' --trust) -ceq '--trust') 'a -- that arrives is the separator'
+    Expect-True ([string]::IsNullOrEmpty([string](& $probe -Item a))) 'nothing is added when nothing is given'
+}
+finally { Remove-Item -LiteralPath $probe -Force }
+
 function Invoke-Git { param([string]$Directory, [string[]]$Arguments) $null = Invoke-NSGitCommand $Directory $Arguments }
 
 # Invoke-Archive <script> <site> - Archive's output, stdout and stderr together. Windows PowerShell
@@ -101,12 +112,13 @@ function Get-OwnerState {
 
 # Invoke-StartRun <workspace> <plan> [-Background] - start-run.ps1's verdicts and exit code.
 function Invoke-StartRun {
-    param([string]$Path, [string]$Plan, [switch]$Background)
+    param([string]$Path, [string]$Plan, [switch]$Background, [string[]]$CliArgs)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = $null
     try {
         $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $plugin 'runtime/windows/start-run.ps1'), '-Project', $Path, '-Plan', $Plan, '-HostName', 'claude')
         if ($Background) { $arguments += '-Background' }
+        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $arguments += $CliArgs }
         $out = @(& $hostExe @arguments 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
@@ -116,12 +128,13 @@ function Invoke-StartRun {
 # Invoke-StartHelper <workspace> <item> - start-helper.ps1's verdicts and exit code, from the run
 # export-csv.
 function Invoke-StartHelper {
-    param([string]$Path, [string]$Item, [string]$HostName = 'claude', [switch]$Review)
+    param([string]$Path, [string]$Item, [string]$HostName = 'claude', [switch]$Review, [string[]]$CliArgs)
     $saved = $env:NIGHTSHIFT_RUN
     $env:NIGHTSHIFT_RUN = 'export-csv'
     try {
         $extra = @()
-        if ($Review) { $extra = @('-Review') }
+        if ($Review) { $extra += '-Review' }
+        if ($null -ne $CliArgs -and $CliArgs.Count -gt 0) { $extra += $CliArgs }
         $out = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $Path -Item $Item -HostName $HostName @extra 2>&1 | ForEach-Object { [string]$_ })
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
@@ -232,12 +245,24 @@ try {
     Expect-True (-not (Test-Path -LiteralPath $worktree)) 'the merged worktree folder is gone'
     Expect-True (@(& git -C $repo branch --list $branch).Count -eq 1) 'the branch is never deleted'
 
-    # A prepare that fails refuses and leaves nothing behind.
-    $failing = New-Site (Join-Path $root 'failing') @{ isolation = 'worktree'; prepare = "Write-Error 'missing tool'; exit 3" }
+    # A prepare that fails leaves the worktree. The same phase finishes it once the failure is fixed.
+    $failing = New-Site (Join-Path $root 'failing') @{ isolation = 'worktree'; prepare = 'if (-not (Test-Path -LiteralPath repaired)) { exit 1 }' }
     $run = Invoke-Worktree $failing
-    Expect-True ($run.ExitCode -eq 1 -and $run.Text.Contains('refuse worktree prepare exited 3 in ')) "failing prepare: $($run.Text)"
-    Expect-True (@(& git -C (Join-Path $failing 'repo') branch --list 'shift/*').Count -eq 0) 'the failed branch is removed'
-    Expect-True ((Get-NSShiftWorktreeField $failing 'path').Length -eq 0) 'no record is written'
+    Expect-True ($run.ExitCode -eq 1 -and $run.Text.Contains('refuse worktree prepare exited 1 in ')) "failing prepare: $($run.Text)"
+    Expect-True ($run.Text.Contains('fix the failure in ') -and $run.Text.Contains('then run the worktree phase again; nothing was armed')) `
+        "the repair keeps the worktree: $($run.Text)"
+    Expect-True ((Get-NSShiftWorktreeField $failing 'path').Length -eq 0) 'no record is written until prepare succeeds'
+    $failingRepo = Join-Path $failing 'repo'
+    $failingId = ([IO.File]::ReadAllText((Get-NSLayoutPath (Join-Path $failing '.nightshift') 'shift-policy')) | ConvertFrom-Json).shiftId
+    $failingTree = Join-Path $failing ".nightshift/worktrees/$failingId"
+    $failingBranch = 'shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-worktree-trial'
+    Expect-True ((Test-Path -LiteralPath $failingTree -PathType Container) -and (@(& git -C $failingRepo branch --list $failingBranch).Count -eq 1)) `
+        'the worktree and its branch stay'
+    [IO.File]::WriteAllText((Join-Path $failingTree 'repaired'), "ok`n")
+    $run = Invoke-Worktree $failing
+    Expect-True ($run.ExitCode -eq 0 -and $run.Text.Contains("ok worktree $failingTree branch $failingBranch from ")) `
+        "the same worktree is prepared again: $($run.Text)"
+    Expect-True (@(& git -C $failingRepo worktree list).Count -eq 2) 'the retry does not add a second worktree'
 
     # A session already in a linked worktree gets no second one.
     $hosted = New-Site (Join-Path $root 'hosted') @{ isolation = 'worktree' }
@@ -272,16 +297,37 @@ try {
     $runRules = [IO.File]::ReadAllText((Join-Path $runs '.nightshift/runs/export-csv/rules.json')) | ConvertFrom-Json
     Expect-True ($runRules.shift.isolation -ceq 'worktree') 'the run rules give the run its worktree'
 
-    # A failed worktree step leaves the plan staged and the checkout as it was.
+    # A taken branch name gets the next free suffix. The old branch stays, and the plan leaves staging.
+    $taken = New-RunsSite (Join-Path $root 'taken branch')
+    $takenRepo = Join-Path $taken 'repo'
+    $takenBranch = 'shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-export-csv'
+    Invoke-Git $takenRepo @('branch', $takenBranch)
+    $before = Get-OwnerState $takenRepo
+    $takenRun = Invoke-StartRun $taken 'Export CSV'
+    Expect-True ($takenRun.ExitCode -eq 0 -and $takenRun.Text.Contains('leaving the old work in place')) "taken branch: $($takenRun.Text)"
+    Expect-True (@(& git -C $takenRepo branch --list $takenBranch).Count -eq 1) 'the old branch stays'
+    Expect-True (@(& git -C $takenRepo branch --list ($takenBranch + '-2')).Count -eq 1) 'the shift takes the next free suffix'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $taken '.nightshift/staging/plans/export-csv.md'))) 'the plan leaves staging'
+    Expect-True ((Get-OwnerState $takenRepo) -ceq $before) "the owner's checkout is unchanged"
+    Expect-True ([IO.File]::ReadAllText((Join-Path $taken '.nightshift/runs/export-csv/run/shift-log.md')).Contains('leaving the old work in place')) `
+        'the shift log records the suffix'
+
+    # A worktree root that is a file leaves the plan staged. Clearing it finishes the same run.
     $blocked = New-RunsSite (Join-Path $root 'blocked run')
     $blockedRepo = Join-Path $blocked 'repo'
-    Invoke-Git $blockedRepo @('branch', ('shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-export-csv'))
     $before = Get-OwnerState $blockedRepo
+    [IO.File]::WriteAllText((Join-Path $blocked '.nightshift/worktrees'), '')
     $refused = Invoke-StartRun $blocked 'Export CSV'
-    Expect-True ($refused.ExitCode -eq 1 -and $refused.Text -cmatch '(?m)^refuse worktree ') "failed worktree: $($refused.Text)"
+    Expect-True ($refused.ExitCode -eq 1 -and $refused.Text -cmatch '(?m)^refuse worktree ') "blocked worktree folder: $($refused.Text)"
     Expect-True (Test-Path -LiteralPath (Join-Path $blocked '.nightshift/staging/plans/export-csv.md')) 'the plan stays staged'
     Expect-True (@(& git -C $blockedRepo worktree list).Count -eq 1) 'no worktree is left'
     Expect-True ((Get-OwnerState $blockedRepo) -ceq $before) "the owner's checkout is unchanged after the refusal"
+    Remove-Item -LiteralPath (Join-Path $blocked '.nightshift/worktrees') -Force
+    $cleared = Invoke-StartRun $blocked 'Export CSV'
+    Expect-True ($cleared.ExitCode -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $blocked '.nightshift/staging/plans/export-csv.md'))) `
+        "clearing the block finishes the same run: $($cleared.Text)"
+    Expect-True (((@(Get-ChildItem -LiteralPath (Join-Path $blocked '.nightshift/runs') -Directory).Name) -join ',') -ceq 'export-csv') `
+        'the retry does not open a second run'
 
     # A worktree run's permissions verdict names the settings its worker reads: the checkout's committed
     # settings before the worktree exists, the worktree's own once it does, never the workspace's.
@@ -336,6 +382,7 @@ try {
         try { $exited = Invoke-StartRun $quick 'Dark mode' -Background }
         finally { $env:NIGHTSHIFT_WATCH_AGENT = $null; $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = $null }
         Expect-True ($exited.ExitCode -eq 1 -and $exited.Text.Contains('refuse worker the claude CLI exited at once') -and -not $exited.Text.Contains('ok worker started')) "quick exit: $($exited.Text)"
+        Expect-True ($exited.Text.Contains('retry: ns start-run') -and $exited.Text.Contains('--background --')) "quick exit names the retry: $($exited.Text)"
         Expect-True (-not (Test-Path -LiteralPath (Join-Path $quick '.nightshift/runs/dark-mode/run/.shift-armed'))) 'quick exit: nothing is armed'
     }
 
@@ -419,6 +466,8 @@ try {
     else {
         Expect-True ($started.ExitCode -eq 0) "helper launch: $($started.Text)"
     }
+    $helperHome = Join-Path $hns 'runs/export-csv/helpers/helper-ab12'
+    Expect-True ((Test-Path -LiteralPath $helperHome -PathType Container) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h"))) 'the helper lives inside its shift and nowhere else'
     Expect-True ((Get-NSLayoutHelperField $hns $h 'parent') -ceq 'export-csv' -and (Get-NSLayoutHelperField $hns $h 'item') -ceq 'ab12') 'the helper record names its parent and item'
     $parentTree = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $hp }
     $helperTree = Get-RunValue $h { Resolve-NSWorkTarget $hp }
@@ -428,7 +477,7 @@ try {
     foreach ($key in @('punch-list', 'deadline', 'shift-policy')) {
         Expect-True ((Get-RunValue $h { Get-NSLayoutPath $hns $key }) -ceq (Get-RunValue 'export-csv' { Get-NSLayoutPath $hns $key })) "the helper reads the parent's $key"
     }
-    Expect-True (-not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/punch-list.md")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/shift-policy.json"))) 'nothing of the parent is copied into the helper'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $helperHome 'punch-list.md')) -and -not (Test-Path -LiteralPath (Join-Path $helperHome 'run/shift-policy.json'))) 'nothing of the parent is copied into the helper'
     # Its receipt, evidence, snags, parked decisions and shift-log lines are the parent's files; its
     # worker's output stays in its own folder.
     foreach ($key in @('receipts', 'receipts-index', 'evidence', 'snag-log', 'parking-lot', 'shift-log')) {
@@ -450,7 +499,7 @@ try {
     [IO.File]::SetLastWriteTimeUtc($twoReceipt, [DateTime]::UtcNow.AddHours(-1))
     [IO.File]::WriteAllText($oneReceipt, "# one`n", $utf8)
     Expect-True ((Get-RunValue $h { Get-NSActiveItem $hp }) -ceq $one) 'the helper works the item its record names'
-    $helperLease = Join-Path $hns "runs/$h/run/.shift-lease"
+    $helperLease = Join-Path $helperHome 'run/.shift-lease'
     $savedLease = $(if (Test-Path -LiteralPath $helperLease) { [IO.File]::ReadAllText($helperLease) } else { $null })
     [IO.File]::WriteAllText($helperLease, "`nclaude`n1`nnonce1`n$PID`n`n", $utf8)
     Expect-True ((Get-RunValue 'export-csv' { Get-NSActiveItem $hp }) -ceq $two) "the coordinator keeps its own item while the helper's worker runs"
@@ -486,10 +535,10 @@ try {
     $claudeWorker = Get-NSBackgroundWorkerCommand -Workspace $hp -HostName claude -Scope 'host-default' -Prompt 'p'
     Expect-True ($claudeWorker.Session -match '^[0-9a-f-]{36}$' -and ($claudeWorker.Arguments -join ' ').Contains("--session-id $($claudeWorker.Session)")) 'a Claude worker gets a session named in advance'
     # The helper's first stop closes only its own run.
-    [IO.File]::WriteAllText((Join-Path $hns "runs/$h/run/.shift-armed"), '', $utf8)
+    [IO.File]::WriteAllText((Join-Path $helperHome 'run/.shift-armed'), '', $utf8)
     $closed = Get-RunValue $h { Invoke-NSShiftEnd -Workspace $hp -Summary 'helper stopped' }
     Expect-True ($closed) 'the helper clocks out'
-    Expect-True ((Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.ended")) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h/run/.shift-armed"))) 'the helper run is ended'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $helperHome 'run/.ended')) -and -not (Test-Path -LiteralPath (Join-Path $helperHome 'run/.shift-armed'))) 'the helper run is ended'
     Expect-True ((Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.shift-armed')) -and -not (Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.ended'))) "the parent's shift goes on"
     Expect-True ([IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json')) -ceq $parentPolicy) "the parent's policy is untouched"
 
@@ -510,10 +559,49 @@ try {
         try { $refusedHelper = Invoke-StartHelper $quickHelper 'ab12' }
         finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
         $quickRuns = Join-Path $quickHelper '.nightshift/runs'
-        $quickWorker = Join-Path $quickRuns 'export-csv-helper-ab12/run'
         Expect-True ($refusedHelper.ExitCode -eq 1 -and $refusedHelper.Text.Contains('refuse worker')) "a worker that cannot start is refused: $($refusedHelper.Text)"
-        Expect-True ((Test-Path -LiteralPath (Join-Path $quickWorker '.ended')) -and -not (Test-Path -LiteralPath (Join-Path $quickWorker '.shift-armed'))) 'the refused helper is closed'
+        Expect-True ($refusedHelper.Text.Contains('retry: ns start-helper --item ab12 --host claude --')) "the refusal says how to retry: $($refusedHelper.Text)"
+        Expect-True ((-not (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv-helper-ab12'))) -and (-not (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv/helpers/helper-ab12')))) 'a worker that exits at once is cleared'
+        $quickRepo = Join-Path $quickHelper 'repo'
+        $quickParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $quickHelper }
+        $quickBranch = (& git -C $quickParent symbolic-ref --short HEAD) + '-helper-ab12'
+        & git -C $quickRepo show-ref --verify --quiet "refs/heads/$quickBranch" | Out-Null
+        Expect-True ($LASTEXITCODE -ne 0) "the empty helper branch is removed: $quickBranch"
+        $quickTrees = @(& git -C $quickRepo worktree list --porcelain | Where-Object { $_ -like 'worktree *' })
+        Expect-True ($quickTrees.Count -eq 2) "the helper worktree is removed: $($quickTrees -join ' | ')"
         Expect-True (Test-Path -LiteralPath (Join-Path $quickRuns 'export-csv/run/.shift-armed')) 'the parent stays armed'
+
+        # A CLI that exits without an option is passed that option on the retry, and a launch with
+        # none does not add it. A commit made before the exit keeps the branch.
+        $trustLog = Join-Path $root 'trust-calls.txt'
+        $trustCmd = Join-Path $stubDir 'trust-agent.cmd'
+        [IO.File]::WriteAllText($trustCmd, "@echo off`r`n>>`"$trustLog`" echo ---`r`n>>`"$trustLog`" echo %*`r`necho %* | findstr /C:`"--trust`" >nul`r`nif errorlevel 1 exit /b 1`r`npowershell.exe -NoProfile -NonInteractive -Command `"Start-Sleep -Seconds 30`"`r`n", $utf8)
+        $optionHelper = New-HelperParent (Join-Path $root 'helper option')
+        $env:NIGHTSHIFT_WATCH_AGENT = 'trust-agent.cmd'
+        $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = '2'
+        try { $optionRefused = Invoke-StartHelper $optionHelper 'ab12' }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null; $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = $null }
+        Expect-True ($optionRefused.ExitCode -eq 1) "option refused: $($optionRefused.Text)"
+        Expect-True ((-not (Test-Path -LiteralPath (Join-Path $optionHelper '.nightshift/runs/export-csv-helper-ab12'))) -and (-not (Test-Path -LiteralPath (Join-Path $optionHelper '.nightshift/runs/export-csv/helpers/helper-ab12')))) 'the refused option launch is cleared'
+        Expect-True ((Test-Path -LiteralPath $trustLog) -and -not ([IO.File]::ReadAllText($trustLog).Contains('--trust'))) "nothing is added when nothing is given: $([IO.File]::ReadAllText($trustLog))"
+        $env:NIGHTSHIFT_WATCH_AGENT = 'trust-agent.cmd'
+        $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = '2'
+        try { $optionStarted = Invoke-StartHelper $optionHelper 'ab12' -CliArgs @('--trust') }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null; $env:NIGHTSHIFT_WORKER_SETTLE_SECONDS = $null }
+        Expect-True ($optionStarted.ExitCode -eq 0 -and [IO.File]::ReadAllText($trustLog).Contains('--trust')) "the option is passed and the retry starts: $($optionStarted.Text)"
+        $null = Stop-NSHelper (Join-Path $optionHelper '.nightshift') 'export-csv-helper-ab12' 'test over'
+
+        $commitCmd = Join-Path $stubDir 'commit-exit.cmd'
+        [IO.File]::WriteAllText($commitCmd, "@echo off`r`necho own> own.txt`r`ngit add own.txt`r`ngit -c user.name=t -c user.email=t@example.com commit -q -m `"feat: own`"`r`nexit /b 1`r`n", $utf8)
+        $committed = New-HelperParent (Join-Path $root 'helper committed')
+        $env:NIGHTSHIFT_WATCH_AGENT = 'commit-exit.cmd'
+        try { $committedRefused = Invoke-StartHelper $committed 'ab12' }
+        finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        $committedParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $committed }
+        $committedBranch = (& git -C $committedParent symbolic-ref --short HEAD) + '-helper-ab12'
+        & git -C (Join-Path $committed 'repo') show-ref --verify --quiet "refs/heads/$committedBranch" | Out-Null
+        Expect-True ($LASTEXITCODE -eq 0 -and $committedRefused.Text.Contains('has a commit of its own and was kept')) "a commit keeps the branch: $($committedRefused.Text)"
+        Expect-True ((-not (Test-Path -LiteralPath (Join-Path $committed '.nightshift/runs/export-csv-helper-ab12'))) -and (-not (Test-Path -LiteralPath (Join-Path $committed '.nightshift/runs/export-csv/helpers/helper-ab12')))) 'the committed helper run is still cleared'
     }
 
     $retry = New-HelperParent (Join-Path $root 'helper missing executable')
@@ -525,11 +613,11 @@ try {
     Expect-True ($null -ne $claim) 'the test holds the helper claim mutex'
     try { $busy = Invoke-StartHelper $retry 'ab12' } finally { Exit-NSMutex $claim }
     Expect-True ($busy.ExitCode -eq 1 -and $busy.Text.Contains('could not claim its run folder')) "competing claim: $($busy.Text)"
-    Expect-True (-not (Test-Path -LiteralPath $retryRun)) 'a competing claim leaves the run untouched'
+    Expect-True ((-not (Test-Path -LiteralPath $retryRun)) -and (-not (Test-Path -LiteralPath (Join-Path $retryNs 'runs/export-csv/helpers/helper-ab12')))) 'a competing claim leaves the run untouched'
     $env:NIGHTSHIFT_WATCH_AGENT = 'nightshift-test-missing-executable'
     try { $missing = Invoke-StartHelper $retry 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
     Expect-True ($missing.ExitCode -eq 1 -and $missing.Text.Contains('is not installed or not on PATH')) "missing executable: $($missing.Text)"
-    Expect-True (-not (Test-Path -LiteralPath $retryRun)) 'a missing executable leaves no helper record'
+    Expect-True ((-not (Test-Path -LiteralPath $retryRun)) -and (-not (Test-Path -LiteralPath (Join-Path $retryNs 'runs/export-csv/helpers/helper-ab12')))) 'a missing executable leaves no helper record'
     Expect-True (@(& git -C $retryRepo worktree list --porcelain | Where-Object { $_ -like 'worktree *' }).Count -eq $before) 'a missing executable leaves no worktree'
     $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
     try { $retryResult = Invoke-StartHelper $retry 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
@@ -543,6 +631,8 @@ try {
     try { $reviewStarted = Invoke-StartHelper $rv 'ab12' -Review } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
     $reviewer = 'export-csv-review-ab12'
     Expect-True ($reviewStarted.Text.Contains("ok helper $reviewer")) "reviewer start: $($reviewStarted.Text)"
+    $reviewHome = Join-Path $rvns 'runs/export-csv/helpers/review-ab12'
+    Expect-True ((Test-Path -LiteralPath $reviewHome -PathType Container) -and -not (Test-Path -LiteralPath (Join-Path $rvns "runs/$reviewer"))) 'the reviewer lives inside its shift and nowhere else'
     Expect-True ((Get-NSLayoutHelperField $rvns $reviewer 'role') -ceq 'review' -and (Get-NSLayoutHelperField $rvns $reviewer 'item') -ceq 'ab12') 'the reviewer record names its role and item'
     $rvParent = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $rv }
     $rvTree = Get-RunValue $reviewer { Resolve-NSWorkTarget $rv }
@@ -555,7 +645,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $hs '.nightshift/runs/export-csv/STOP'), "stopped by owner`n", $utf8)
     $refused = Invoke-StartHelper $hs 'ab12'
     Expect-True ($refused.ExitCode -eq 1 -and $refused.Text.Contains('refuse stop ')) "stopped parent: $($refused.Text)"
-    Expect-True (-not (Test-Path -LiteralPath (Join-Path $hs '.nightshift/runs/export-csv-helper-ab12'))) 'a stopped parent leaves no helper run'
+    Expect-True ((-not (Test-Path -LiteralPath (Join-Path $hs '.nightshift/runs/export-csv-helper-ab12'))) -and (-not (Test-Path -LiteralPath (Join-Path $hs '.nightshift/runs/export-csv/helpers/helper-ab12')))) 'a stopped parent leaves no helper run'
 
     # A stop-work order written while a helper launches leaves no helper running: the helper's
     # worktree preparation writes it. The launch needs powershell.exe, so this runs on Windows.
@@ -570,7 +660,7 @@ try {
         $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
         try { $raced = Invoke-StartHelper $hr 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
         Expect-True ($raced.ExitCode -eq 1 -and $raced.Text.Contains('was starting, so it was stopped')) "raced helper: $($raced.Text)"
-        Expect-True (Test-Path -LiteralPath (Join-Path $hrNs 'runs/export-csv-helper-ab12/STOP')) 'the raced helper has its own stop-work order'
+        Expect-True (Test-Path -LiteralPath (Join-Path $hrNs 'runs/export-csv/helpers/helper-ab12/STOP')) 'the raced helper has its own stop-work order'
         $lease = Get-RunValue 'export-csv-helper-ab12' { Read-NSLease $hrNs }
         Start-Sleep -Seconds 1
         Expect-True ($null -ne $lease -and $null -eq (Get-Process -Id ([int]$lease.ProcessId) -ErrorAction SilentlyContinue)) 'the raced helper worker is gone'

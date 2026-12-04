@@ -98,10 +98,19 @@ try {
     Expect-True ((Test-Path -LiteralPath $workerPulse) -and ([IO.File]::ReadAllText($workerPulse) -match ' origin-ide')) `
         'the origin tab keeps the pulse while the recorded worker never ran'
     Remove-Item -LiteralPath $workerPulse -Force
-    [IO.File]::WriteAllText((Join-Path $workerNs '.shift-lease'), "origin-ide`ncursor`n2`ncursor.2.1.1.1`n4242`n`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $workerNs '.shift-lease'), "origin-ide`ncursor`n2`ncursor.2.1.1.1`n$PID`n`n", $utf8)
+    $null = $originPayload | & $hostExecutable -NoProfile -NonInteractive -File $pulseScript -HostName cursor
+    Expect-True (-not (Test-Path -LiteralPath $workerPulse)) 'the origin tab stops pulsing once a live revival holds the worker'
+    $dead = Start-Process -FilePath $hostExecutable -ArgumentList '-NoProfile','-NonInteractive','-Command','exit 0' -PassThru -Wait
+    [IO.File]::WriteAllText((Join-Path $workerNs '.shift-lease'), "origin-ide`ncursor`n3`ncursor.3.1.1.1`n$($dead.Id)`n`n", $utf8)
+    $null = $originPayload | & $hostExecutable -NoProfile -NonInteractive -File $pulseScript -HostName cursor
+    Expect-True ((Test-Path -LiteralPath $workerPulse) -and ([IO.File]::ReadAllText($workerPulse) -match ' origin-ide')) `
+        'the origin tab keeps the pulse when the revival exited without moving the shift'
+    Remove-Item -LiteralPath $workerPulse -Force
+    [IO.File]::WriteAllText((Join-Path $workerNs 'punch-list.md'), "## Items`n- [x] **1. first.**`n- [ ] **2. second.**`n", $utf8)
     $null = $originPayload | & $hostExecutable -NoProfile -NonInteractive -File $pulseScript -HostName cursor
     Remove-Item Env:CURSOR_PROJECT_DIR
-    Expect-True (-not (Test-Path -LiteralPath $workerPulse)) 'the origin tab stops pulsing once a revival ran the worker'
+    Expect-True (-not (Test-Path -LiteralPath $workerPulse)) 'the origin tab stops pulsing once a revival ticked an item and exited'
 
     $tickWs = Join-Path $root 'tick'
     $tickNs = Join-Path $tickWs '.nightshift'

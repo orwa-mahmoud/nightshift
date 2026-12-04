@@ -27,9 +27,20 @@
 # NS_GIT_PROSP_DIR, GIT_INDEX_FILE, NS_SHIFT_*).
 
 # Resolve modules next to this file, independent of the caller's cwd.
-# Pure-bash path: no dirname (hostile PATH).
-_ns_lib_dir="${BASH_SOURCE[0]%/*}"
-[ "$_ns_lib_dir" != "${BASH_SOURCE[0]}" ] || _ns_lib_dir=.
+# Pure-bash path: no dirname (hostile PATH). A Windows path has backslashes and
+# no slash, so %/* would keep the whole name and every sibling would be sought
+# in the current directory. paths.sh is not loaded yet; this is the drive-letter
+# conversion ns_msys_path does, which Git Bash can open.
+_ns_lib_dir="${BASH_SOURCE[0]//\\//}"
+_ns_lib_dir="${_ns_lib_dir%/*}"
+[ "$_ns_lib_dir" != "${BASH_SOURCE[0]//\\//}" ] || _ns_lib_dir=.
+case "$_ns_lib_dir" in
+  [A-Za-z]:/*)
+    _ns_lib_drive=$(printf '%s' "${_ns_lib_dir%"${_ns_lib_dir#?}"}" | tr '[:upper:]' '[:lower:]')
+    _ns_lib_dir="/${_ns_lib_drive}${_ns_lib_dir#?:}"
+    unset _ns_lib_drive
+    ;;
+esac
 # shellcheck source=plugins/nightshift/lib/charsets.sh
 . "$_ns_lib_dir/charsets.sh"
 # shellcheck source=plugins/nightshift/lib/common.sh

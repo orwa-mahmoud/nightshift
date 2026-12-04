@@ -187,12 +187,10 @@ if ns_hardhat_tool_deny_broken; then
   deny "$(ns_hardhat_tool_rules_message "$PROJECT_DIR")"
 fi
 
-# The active agent never inspects or changes the owner's rules through any observable tool.
-# Inspect target-bearing arguments and patch headers, not unrelated prose in a payload: the
-# scrubbed command keeps every redirection target and drops the body of a quoted here-document,
-# which is the file being written rather than a command naming it.
+# The active agent may read the owner's rules, and may not change them. A refusal is a write:
+# redirection targets and the paths a writing command is given, not a word in a note.
 if ns_hardhat_payload_targets_rules "$TOOL" "$INPUT" "$SCRUBBED"; then
-  deny "BLOCKED: the rules file is the owner's — the night neither reads nor rewrites its own rules. Park the need in $(ns_hardhat_state_name parking-lot) and keep working."
+  deny "BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in $(ns_hardhat_state_name parking-lot) and keep working."
 fi
 if ns_hardhat_payload_targets_control "$TOOL" "$INPUT" "$SCRUBBED"; then
   deny "BLOCKED: shift control files are owner-owned while the night is armed. Do not delete or forge .shift-armed, .ended, STOP, .shift-session, work-target, work-mode, shift-policy.json, shift-defaults.json, or deadline, and do not delete the punch list. Park the need in $(ns_hardhat_state_name parking-lot) and keep working."

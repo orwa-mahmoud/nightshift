@@ -8,11 +8,13 @@
 # 3 is the one this plugin writes; a workspace on an earlier layout keeps the paths it has, so an
 # upgraded plugin goes on guarding it, a shift armed before the upgrade included.
 #
-# Layout 3 keeps each shift in its own folder, `runs/<run>/`. A per-run key resolves inside the run
-# the caller names in NIGHTSHIFT_RUN; with none named, inside the only run the workspace has. With
-# several runs and none named it resolves inside `runs/.unnamed/`, a folder no run is ever given (a
-# run name never starts with a dot): nothing guesses between two runs, a caller reads no punch
-# list, no armed marker and no session there, and so stands off every shift.
+# Layout 3 keeps each shift in its own folder, `runs/<run>/`. A helper of that shift lives in
+# `runs/<run>/helpers/<role>-<item>/`; a helper folder already at `runs/<name>/` is still that run.
+# A per-run key resolves inside the run the caller names in NIGHTSHIFT_RUN; with none named, inside
+# the only run the workspace has. With several runs and none named it resolves inside
+# `runs/.unnamed/`, a folder no run is ever given (a run name never starts with a dot): nothing
+# guesses between two runs, a caller reads no punch list, no armed marker and no session there, and
+# so stands off every shift.
 NS_LAYOUT_VERSION=3
 
 _ns_layout_load() { # <table>
@@ -60,22 +62,23 @@ ns_run_name_ok() {
 }
 
 # ns_layout_run_set <var> <state-dir> — the run a per-run key resolves in: NIGHTSHIFT_RUN when it
-# names one, else the only run folder under runs/. Status 1 when the name is not a run folder name,
-# when there is no run, and when there are several and none is named. <var> must not begin with
-# _nsr.
+# names one, else the only run. Status 1 when the name is not a run folder name, when there is no
+# run, and when there are several and none is named. A helper inside its shift counts as a run.
+# <var> must not begin with _nsr.
 ns_layout_run_set() {
-  local _nsr_d _nsr_found="" _nsr_n=0
+  local _nsr_found="" _nsr_n=0 _nsr_line
   if [ -n "${NIGHTSHIFT_RUN-}" ]; then
     ns_run_name_ok "$NIGHTSHIFT_RUN" || return 1
     printf -v "$1" '%s' "$NIGHTSHIFT_RUN"
     return 0
   fi
-  for _nsr_d in "$2"/runs/*/; do
-    [ -d "$_nsr_d" ] && [ ! -L "${_nsr_d%/}" ] || continue
-    _nsr_d="${_nsr_d%/}"
-    _nsr_found="${_nsr_d##*/}"
+  while IFS= read -r _nsr_line; do
+    [ -n "$_nsr_line" ] || continue
+    _nsr_found="$_nsr_line"
     _nsr_n=$((_nsr_n + 1))
-  done
+  done <<RUNS
+$(ns_layout_runs "$2")
+RUNS
   [ "$_nsr_n" -eq 1 ] || return 1
   printf -v "$1" '%s' "$_nsr_found"
 }
@@ -90,14 +93,114 @@ ns_layout_per_run() {
   return 1
 }
 
-# ns_layout_runs <state-dir> — every run folder name under runs/, one per line, sorted.
+# ns_layout_run_dir <state-dir> <name> — the folder of the run <name>, relative to the state
+# directory. A shift is `runs/<name>`. A helper is `runs/<parent>/helpers/<role>-<item>` when that
+# folder exists; a helper folder already at `runs/<name>` still resolves there. Status 1 when
+# <name> is not a run folder name or no such folder exists.
+ns_layout_run_dir() {
+  local _nsd_root="$1" _nsd_name="$2" _nsd_top _nsd_item _nsd_rest _nsd_role _nsd_parent _nsd_nested
+  ns_run_name_ok "$_nsd_name" || return 1
+  _nsd_top="runs/$_nsd_name"
+  if [ -d "$_nsd_root/$_nsd_top" ] && [ ! -L "$_nsd_root/$_nsd_top" ]; then
+    printf '%s' "$_nsd_top"
+    return 0
+  fi
+  _nsd_item="${_nsd_name##*-}"
+  case "$_nsd_item" in '' | *[!a-z0-9]*) return 1 ;; esac
+  _nsd_rest="${_nsd_name%-"$_nsd_item"}"
+  _nsd_rest="${_nsd_rest%-}"
+  _nsd_role="${_nsd_rest##*-}"
+  case "$_nsd_role" in helper | review) ;; *) return 1 ;; esac
+  _nsd_parent="${_nsd_rest%-"$_nsd_role"}"
+  _nsd_parent="${_nsd_parent%-}"
+  ns_run_name_ok "$_nsd_parent" || return 1
+  _nsd_nested="runs/$_nsd_parent/helpers/$_nsd_role-$_nsd_item"
+  if [ -d "$_nsd_root/$_nsd_nested" ] && [ ! -L "$_nsd_root/$_nsd_nested" ]; then
+    printf '%s' "$_nsd_nested"
+    return 0
+  fi
+  return 1
+}
+
+# ns_layout_runs <state-dir> — every run name, one per line, in byte order: each folder under
+# runs/, and each helper kept inside a shift at runs/<run>/helpers/<role>-<item>/, named
+# <run>-<role>-<item>. A name that is both places is listed once.
 ns_layout_runs() {
-  local d
-  for d in "$1"/runs/*/; do
-    [ -d "$d" ] && [ ! -L "${d%/}" ] || continue
-    d="${d%/}"
-    ns_run_name_ok "${d##*/}" && printf '%s\n' "${d##*/}"
-  done
+  local _nsu_d _nsu_name _nsu_h _nsu_role_item _nsu_item
+  {
+    for _nsu_d in "$1"/runs/*/; do
+      [ -d "$_nsu_d" ] && [ ! -L "${_nsu_d%/}" ] || continue
+      _nsu_d="${_nsu_d%/}"
+      _nsu_name="${_nsu_d##*/}"
+      ns_run_name_ok "$_nsu_name" || continue
+      printf '%s\n' "$_nsu_name"
+      for _nsu_h in "$_nsu_d"/helpers/*/; do
+        [ -d "$_nsu_h" ] && [ ! -L "${_nsu_h%/}" ] || continue
+        _nsu_h="${_nsu_h%/}"
+        _nsu_role_item="${_nsu_h##*/}"
+        case "$_nsu_role_item" in
+          helper-* | review-*) ;;
+          *) continue ;;
+        esac
+        _nsu_item="${_nsu_role_item#*-}"
+        case "$_nsu_item" in '' | *[!a-z0-9]*) continue ;; esac
+        printf '%s\n' "$_nsu_name-$_nsu_role_item"
+      done
+    done
+  } | _ns_layout_sort_u
+}
+
+# One of each line, in byte order. awk, so a hook whose PATH has no sort still answers and
+# does not write a shell error onto the host's JSON.
+_ns_layout_sort_u() {
+  LC_ALL=C awk '
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (!(line in seen)) {
+        seen[line] = 1
+        rows[++n] = line
+      }
+    }
+    END {
+      for (i = 2; i <= n; i++) {
+        key = rows[i]
+        j = i - 1
+        while (j >= 1 && rows[j] > key) {
+          rows[j + 1] = rows[j]
+          j--
+        }
+        rows[j + 1] = key
+      }
+      for (i = 1; i <= n; i++) print rows[i]
+    }
+  '
+}
+
+# ns_layout_adopt_helpers <state-dir> <parent> — move each helper of <parent> that still sits in
+# runs/ into runs/<parent>/helpers/<role>-<item>, so filing the shift files that folder with it.
+# A helper already inside the shift is left where it is. Status 1 when a move fails.
+ns_layout_adopt_helpers() {
+  local _nsa_ns="$1" _nsa_parent="$2" _nsa_h _nsa_rel _nsa_role _nsa_item _nsa_dest
+  [ -n "$_nsa_parent" ] || return 0
+  while IFS= read -r _nsa_h; do
+    [ -n "$_nsa_h" ] || continue
+    [ "$(ns_layout_helper_field "$_nsa_ns" "$_nsa_h" parent 2>/dev/null)" = "$_nsa_parent" ] || continue
+    _nsa_rel="$(ns_layout_run_dir "$_nsa_ns" "$_nsa_h")" || continue
+    case "$_nsa_rel" in "runs/$_nsa_parent/helpers/"*) continue ;; esac
+    [ "$_nsa_rel" = "runs/$_nsa_h" ] || continue
+    _nsa_role="$(ns_layout_helper_field "$_nsa_ns" "$_nsa_h" role 2>/dev/null)" || _nsa_role=""
+    case "$_nsa_role" in review) ;; *) _nsa_role=helper ;; esac
+    _nsa_item="$(ns_layout_helper_field "$_nsa_ns" "$_nsa_h" item 2>/dev/null)" || continue
+    case "$_nsa_item" in '' | *[!a-z0-9]*) continue ;; esac
+    [ "$_nsa_h" = "$_nsa_parent-$_nsa_role-$_nsa_item" ] || continue
+    _nsa_dest="$_nsa_ns/runs/$_nsa_parent/helpers/$_nsa_role-$_nsa_item"
+    if [ -e "$_nsa_dest" ] || [ -L "$_nsa_dest" ]; then continue; fi
+    mkdir -p "${_nsa_dest%/*}" || return 1
+    mv "$_nsa_ns/$_nsa_rel" "$_nsa_dest" || return 1
+  done <<HELPERS
+$(ns_layout_runs "$_nsa_ns")
+HELPERS
 }
 
 # ns_run_choose <state-dir> [name] — the run a command acts on, exported as NIGHTSHIFT_RUN: <name>
@@ -114,7 +217,7 @@ ns_run_choose() {
   runs="$(ns_layout_runs "$ns" | tr '\n' ' ')"
   runs="${runs% }"
   if [ -n "$name" ]; then
-    if ns_run_name_ok "$name" && [ -d "$ns/runs/$name" ] && [ ! -L "$ns/runs/$name" ]; then
+    if ns_run_name_ok "$name" && ns_layout_run_dir "$ns" "$name" >/dev/null; then
       NIGHTSHIFT_RUN="$name"
       export NIGHTSHIFT_RUN
       return 0
@@ -194,9 +297,10 @@ RUNS
 # `parent`, the run that started it, and `item`, the punch-list item it works. Status 1 when the run
 # is no helper or the record has no such line.
 ns_layout_helper_field() {
-  local _nslh_f _nslh_line
+  local _nslh_f _nslh_line _nslh_dir
   ns_layout_rel_at _nslh_f "$NS_LAYOUT_VERSION" helper || return 1
-  _nslh_f="$1/runs/$2/${_nslh_f#runs/\*/}"
+  _nslh_dir="$(ns_layout_run_dir "$1" "$2")" || return 1
+  _nslh_f="$1/$_nslh_dir/${_nslh_f#runs/\*/}"
   [ -f "$_nslh_f" ] && [ ! -L "$_nslh_f" ] || return 1
   while IFS= read -r _nslh_line || [ -n "$_nslh_line" ]; do
     _nslh_line="${_nslh_line%$'\r'}"
@@ -221,7 +325,7 @@ ns_layout_helper_parent_set() {
 # resolves in a helper run's parent; <instance> fills the remaining `*` of a family such as usage-*. Status 1 for a key this layout does not have. <var> must not begin
 # with _nsl or __nsl.
 ns_layout_rel_set() {
-  local __nsl_v __nsl_name __nsl_rel __nsl_run
+  local __nsl_v __nsl_name __nsl_rel __nsl_run __nsl_dir
   ns_layout_version_set __nsl_v "$2"
   __nsl_name="_NS_L${__nsl_v}_${3//-/_}"
   __nsl_rel="${!__nsl_name-}"
@@ -230,7 +334,11 @@ ns_layout_rel_set() {
     'runs/*/'*)
       ns_layout_run_set __nsl_run "$2" || __nsl_run=.unnamed
       case "$NS_LAYOUT_PARENT_KEYS" in *" $3 "*) ns_layout_helper_parent_set __nsl_run "$2" "$__nsl_run" ;; esac
-      __nsl_rel="runs/$__nsl_run/${__nsl_rel#runs/\*/}"
+      if [ "$__nsl_run" != .unnamed ] && __nsl_dir="$(ns_layout_run_dir "$2" "$__nsl_run")"; then
+        __nsl_rel="$__nsl_dir/${__nsl_rel#runs/\*/}"
+      else
+        __nsl_rel="runs/$__nsl_run/${__nsl_rel#runs/\*/}"
+      fi
       ;;
   esac
   case "$__nsl_rel" in *'*'*) __nsl_rel="${__nsl_rel/\*/$4}" ;; esac

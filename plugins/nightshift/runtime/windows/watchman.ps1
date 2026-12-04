@@ -184,6 +184,38 @@ function Test-NSApiFailureEvidence {
 $script:TranscriptStamp = ''
 $script:WedgeSeen = [long]-1
 $script:MintHeld = $false
+# The transcript sample for the hooks-silent note. Bytes below 0 means no sample yet.
+$script:HooksGrowthPath = ''
+$script:HooksGrowthBytes = [long]-1
+$script:HooksGrowthSince = [long]0
+
+# One sample of the session transcript, then the shared notice. A missing file is not growth.
+function Update-NSWatchHooksGrowth {
+    $path = [string](Get-NSTranscript)
+    $bytes = [long]-1
+    if (-not [string]::IsNullOrEmpty($path) -and (Test-Path -LiteralPath $path -PathType Leaf) -and -not (Test-NSReparsePoint $path)) {
+        try { $bytes = [long](Get-Item -LiteralPath $path -ErrorAction Stop).Length } catch { $bytes = [long]-1 }
+    }
+    $now = Get-NSUnixTime
+    if ($bytes -lt 0) {
+        $script:HooksGrowthPath = ''
+        $script:HooksGrowthBytes = [long]-1
+        $script:HooksGrowthSince = [long]0
+        Invoke-NSWatchmanHooksNotice -NightshiftDir $ns -HostName $HostName -Since 0 -GrowthSeconds 0
+        return
+    }
+    if ($path -ne $script:HooksGrowthPath) {
+        $script:HooksGrowthPath = $path
+        $script:HooksGrowthBytes = [long]-1
+        $script:HooksGrowthSince = [long]0
+    }
+    $span = Get-NSWatchmanGrowthSpan -BaseBytes $script:HooksGrowthBytes -BaseEpoch $script:HooksGrowthSince -Bytes $bytes -Now $now
+    $script:HooksGrowthBytes = [long]$span.Bytes
+    $script:HooksGrowthSince = [long]$span.Since
+    $since = [long]$span.Since
+    if ($since -lt 0) { $since = [long]0 }
+    Invoke-NSWatchmanHooksNotice -NightshiftDir $ns -HostName $HostName -Since $since -GrowthSeconds ([long]$span.Span)
+}
 function Set-NSTranscriptBaseline {
     $transcript = Get-NSTranscript
     if ([string]::IsNullOrEmpty($transcript)) {
@@ -310,7 +342,10 @@ function Start-NSAgent {
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
         $env:NIGHTSHIFT_WORKER_MARK = Get-NSWorkerProgressMark $ns $workspace
-        $argumentLine = Get-NSAgentArgumentLine $commandName $commandArguments
+        $workerLog = ''
+        $descriptor = Get-NSHostDescriptor "$pluginRoot" $HostName
+        if ([string]$descriptor['CLI_WORKER'] -eq '1') { $workerLog = Get-NSLayoutPath $ns 'worker-output' }
+        $argumentLine = Get-NSAgentArgumentLine $commandName $commandArguments -OutputPath $workerLog
         try {
             $process = Start-Process -FilePath $fileName -ArgumentList $argumentLine `
                 -WorkingDirectory $workTarget -WindowStyle Hidden -PassThru -ErrorAction Stop
@@ -323,10 +358,25 @@ function Start-NSAgent {
         $start = Get-NSProcessStart $process.Id
         $null = Attach-NSLeaseProcess $ns $HostName $lease.Nonce ([string]$lease.Generation) ([string]$process.Id) $start
         $process.WaitForExit()
+        if ($workerLog.Length -gt 0) { $null = Invoke-NSHostBehaviour $HostName 'Add-NSHostWorkerUsage' @($ns, $workerLog) }
         # A revival that finished cleanly leaves a lease that fences nobody: it goes back to the
-        # recorded conversation. A failed attempt leaves it to the restore and the dead-holder reclaim.
-        if ($process.ExitCode -eq 0) { $null = Invoke-NSLeaseHandBack $ns $HostName $lease.Nonce ([string]$lease.Generation) }
+        # recorded conversation. A Cursor CLI worker keeps that recovery lease until the host
+        # sees whether the shift moved. A failed attempt on any other host leaves the lease to
+        # the restore and the dead-holder reclaim.
+        $keepsRecoveryLease = $false
+        try {
+            $keepsRecoveryLease = [string](Get-NSHostDescriptor "$pluginRoot" $HostName)['CLI_WORKER'] -ceq '1'
+        }
+        catch {
+            $keepsRecoveryLease = $false
+        }
+        if ($process.ExitCode -eq 0 -and -not $keepsRecoveryLease) {
+            $null = Invoke-NSLeaseHandBack $ns $HostName $lease.Nonce ([string]$lease.Generation)
+        }
         if (-not (Test-NSWatchmanRevivalProved -NightshiftDir $ns -Sentinel '' -IntervalMinutes $IntervalMinutes -OpenBefore $openBefore)) {
+            if ($keepsRecoveryLease -and (Get-Command Clear-NSCursorUnprovedRevival -ErrorAction SilentlyContinue)) {
+                Clear-NSCursorUnprovedRevival $sessionId
+            }
             return $false
         }
         Invoke-NSWatchAfterRevival -CommandName $commandName -Arguments $commandArguments -FileName $fileName `
@@ -584,6 +634,7 @@ try {
         if ($install.Action -eq 'pending') {
             Write-NSReason $ns 'install-pending' $install.Reason
             Write-NSLogLine ($install.Message + ' - checking once more on the next wake')
+            Update-NSWatchHooksGrowth
             if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
             continue
         }
@@ -606,6 +657,7 @@ try {
                 Write-NSLogLine 'watchman: unattended revival and clock-out stay refused until recovery.launchScope changes'
             }
             if ($hold -cne 'clear') {
+                Update-NSWatchHooksGrowth
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
@@ -629,6 +681,7 @@ try {
                 Write-NSLogLine 'watchman: the session stopped on a usage limit that has not reset - the clock-out waits for the reset'
             }
             $previousStandby = 'usage-limit'
+            Update-NSWatchHooksGrowth
             [IO.File]::WriteAllText($tick, '', $utf8)
             if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
             continue
@@ -640,6 +693,7 @@ try {
                 exit 0
             }
             if ($clock -eq 'wait') {
+                Update-NSWatchHooksGrowth
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
@@ -716,6 +770,7 @@ try {
         else {
             $previousStandby = ''
             if (Test-NSWatchHold) {
+                Update-NSWatchHooksGrowth
                 Set-NSTranscriptBaseline
                 [IO.File]::WriteAllText($tick, '', $utf8)
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) {
@@ -736,6 +791,7 @@ try {
 
             if (Test-NSIdleRevivalBlocked $ns) {
                 Write-NSReason $ns 'idle-stuck' 'two recoveries failed'
+                Update-NSWatchHooksGrowth
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
@@ -843,6 +899,7 @@ try {
             }
         }
 
+        Update-NSWatchHooksGrowth
         Set-NSTranscriptBaseline
         [IO.File]::WriteAllText($tick, '', $utf8)
         if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) {

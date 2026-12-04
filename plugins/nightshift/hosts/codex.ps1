@@ -145,17 +145,17 @@ function Get-NSWatchVerdict {
     return 'dead'
 }
 
-# The recorded thread is resumed on the first rung only when its identity is resumable; every other
-# rung is a fresh exec from the fresh prompt.
-# When the last revival started, for the check that its hooks ran (Invoke-NSWatchAfterRevival).
-$script:NSCodexRevivalSince = [long]0
-
+# The recorded thread is resumed on the first rung only when its identity is resumable. Every other
+# rung, and a recorded identity that cannot be resumed, is a fresh exec from the fresh prompt.
 function Get-NSWatchRevival {
     param([int]$Attempt, [AllowEmptyString()][string]$SessionId, [string]$LaunchScope, [bool]$Fresh,
           [string]$Prompt, [string]$FreshPrompt)
-    $resume = $Attempt -eq 1 -and (Get-NSCodexIdentityKind $SessionId) -eq 'resumable'
+    $kind = Get-NSCodexIdentityKind $SessionId
+    $resume = $Attempt -eq 1 -and $kind -eq 'resumable'
+    if (-not $resume -and $kind -notin @('resumable', 'missing')) {
+        Write-NSLogLine "watchman: recorded Codex identity is $kind - starting a fresh session; the punch list is the handover"
+    }
     $codexPrompt = if ($resume) { $Prompt } else { $FreshPrompt }
-    $script:NSCodexRevivalSince = Get-NSUnixTime
     return [pscustomobject]@{
         Name = 'codex'
         Arguments = (Get-NSHostRevivalArguments -SessionId $SessionId -Resume $resume -Fresh (-not $resume) `
@@ -163,25 +163,17 @@ function Get-NSWatchRevival {
     }
 }
 
-# Codex runs a plugin's hooks only once the owner has trusted them in /hooks, and a headless revival
-# cannot ask: a revival that ticked boxes while no Nightshift hook ran is said once in the log and
-# once in the parking lot. The ticks it made are recorded at their transcript time when the hooks
-# next run.
-function Invoke-NSWatchAfterRevival {
-    param([string]$CommandName, $Arguments, [string]$FileName, [string]$SessionId, [int]$OpenBefore)
-    if (-not (Test-NSWatchmanHooksSilent -NightshiftDir $ns -HostName 'codex' -Since $script:NSCodexRevivalSince -OpenBefore $OpenBefore)) { return }
-    Write-NSLogLine "watchman: the revived worker ticked boxes while no Nightshift hook ran - Codex skips plugin hooks it has not trusted"
-    $lot = Get-NSLayoutPath $ns 'parking-lot'
-    if ((Test-Path -LiteralPath $lot -PathType Leaf) -and ([IO.File]::ReadAllText($lot)).Contains("ran without Nightshift's hooks")) { return }
-    Add-NSWatchmanNotice -NightshiftDir $ns -Message "The revived Codex worker ran without Nightshift's hooks, so the gate, the guards and live receipts were off for that stretch. Open Codex, run /hooks and trust Nightshift's hooks; Codex asks again after every Nightshift update."
-}
-
-# A recorded identity that is neither resumable nor missing can never be revived as that thread.
+# A recorded identity that cannot be resumed is not a stand-down. The fresh exec above runs.
 function Test-NSWatchStandsDown {
     param([AllowEmptyString()][string]$SessionId)
+    return $false
+}
+
+# The loop records revived whenever a session id is present. An id that was not resumed is a new session.
+function Get-NSWatchRevivedNotice {
+    param([string]$How, [string]$Stamp, [AllowEmptyString()][string]$SessionId)
     $kind = Get-NSCodexIdentityKind $SessionId
-    if ($kind -in @('resumable', 'missing')) { return $false }
-    Write-NSReason $ns 'non-resumable-session' $kind
-    Write-NSLogLine "watchman: recorded Codex identity is $kind - standing down"
-    return $true
+    if ($kind -in @('resumable', 'missing')) { return '' }
+    Write-NSReason $ns 'fresh-fallback'
+    return "- [notice] $Stamp - the shift session $How and the watchman started a fresh session; the punch list is the handover."
 }

@@ -1902,7 +1902,8 @@ function Get-NSRecoveryLaunchScope {
 # The ending marker carries what filing still needs after the live policy has moved. Clock-out
 # archives the policy, and a later Archive would then have no shift id to name a directory after
 # and no frozen archive settings to file into. One line per field, key=value; an empty marker
-# stays a valid ending.
+# stays a valid ending. endedAt is the epoch of this write, the moment the shift ended. The
+# morning page reads it instead of the file's modification time, which a later write would move.
 function Write-NSEndedRecord {
     param(
         [Parameter(Mandatory = $true)][string]$StateDir,
@@ -1916,7 +1917,8 @@ function Write-NSEndedRecord {
     if (-not (Test-Path -LiteralPath $StateDir -PathType Container)) { return }
     $path = Get-NSLayoutPath $StateDir 'ended'
     if (Test-NSReparsePoint $path) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
-    $text = "shiftId=$ShiftId`narchiveRoot=$ArchiveRoot`narchiveLayout=$ArchiveLayout`nshiftName=$ShiftName`narchiveFolder=$ArchiveFolder`nhost=$HostName`n"
+    $endedAt = [string](Get-NSUnixTime)
+    $text = "shiftId=$ShiftId`narchiveRoot=$ArchiveRoot`narchiveLayout=$ArchiveLayout`nshiftName=$ShiftName`narchiveFolder=$ArchiveFolder`nhost=$HostName`nendedAt=$endedAt`n"
     [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))
 }
 

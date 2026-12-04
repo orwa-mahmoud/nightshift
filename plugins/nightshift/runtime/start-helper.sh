@@ -2,23 +2,32 @@
 # start-helper.sh — hand one item of a running shift to a helper worker.
 #
 #   start-helper.sh --project DIR --item ID --host claude|codex|cursor [--run PARENT] [--review]
+#                    [-- CLI-arg...]
 #
 # The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
-# out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
-# its item. It keeps no copy of the parent's contract, deadline or policy, and its receipt, snags,
-# parked decisions and shift-log lines go into the parent's records: those keys resolve in the
-# parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
-# output log. It works in a worktree of its own, on a branch made
-# from the commit the parent's worktree stands on now, and a headless worker of the host works it.
+# out. The helper is a run of its own, named <parent>-helper-<id>, living in
+# runs/<parent>/helpers/helper-<id>/. Its record names its parent and its item. It keeps no copy of
+# the parent's contract, deadline or policy, and its receipt, snags, parked decisions and shift-log
+# lines go into the parent's records: those keys resolve in the parent's folder (state-layout.tsv
+# marks them). Its own folder keeps its record and its worker's output log. It works in a worktree
+# of its own, on a branch made from the commit the parent's worktree stands on now, and a headless
+# worker of the host works it. A helper folder already at runs/<parent>-helper-<id>/ is left there
+# and still found.
 #
-# With --review the run is the item's reviewer instead, runs/<parent>-review-<id>/, with role=review in
-# its record: it reads the item, its diff, its receipt and its evidence in a worktree of its own, changes
-# nothing, and appends what it finds to the parent's snag log.
+# With --review the run is the item's reviewer instead, runs/<parent>/helpers/review-<id>/, named
+# <parent>-review-<id>, with role=review in its record: it reads the item, its diff, its receipt and
+# its evidence in a worktree of its own, changes nothing, and appends what it finds to the parent's
+# snag log.
 #
 # The record is written before the host starts, so a stop-work order written while the helper is
 # being launched still finds it: Stop on the parent stops every helper its record names, and this
 # launcher stops the helper itself when an order has appeared by the time the worker is running.
 # A parent with a stop-work order starts no helper.
+#
+# Anything after -- is passed to the host CLI as written, just before its prompt. With nothing
+# after --, the command is unchanged. A worker that exits at once is cleared: its worktree goes,
+# and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
+# own message and the command to retry with.
 #
 # Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
 # followed by its `repair`.
@@ -35,6 +44,7 @@ ITEM=""
 HOST_NAME=""
 PARENT_ARG=""
 ROLE=helper
+EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --project | --item | --host | --run)
@@ -48,6 +58,11 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     --review) ROLE=review; shift ;;
+    --)
+      shift
+      if [ $# -gt 0 ]; then EXTRA=("$@"); fi
+      break
+      ;;
     -h | --help)
       awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
       exit 2
@@ -85,7 +100,15 @@ ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$IT
 # ---------------------------------------------------------------- the helper's run
 HELPER="$PARENT-$ROLE-$ITEM"
 ns_run_name_ok "$HELPER" || refuse "helper $HELPER is not a run folder name"
-DIR="$NS/runs/$HELPER"
+PARENT_REL="$(ns_layout_run_dir "$NS" "$PARENT")" ||
+  refuse "run $PARENT has no folder" "start the shift first; a helper works an item of a running shift"
+DIR="$NS/$PARENT_REL/helpers/$ROLE-$ITEM"
+LEGACY="$NS/runs/$HELPER"
+if [ -e "$DIR" ] || [ -L "$DIR" ] || [ -e "$LEGACY" ] || [ -L "$LEGACY" ]; then
+  refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
+fi
+mkdir -p "${DIR%/*}" ||
+  refuse "helper could not make ${DIR%/*}" "check that .nightshift/ is writable, then run this again"
 if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
   if [ -e "$DIR" ] || [ -L "$DIR" ]; then
     refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
@@ -94,8 +117,55 @@ if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
 fi
 export NIGHTSHIFT_RUN="$HELPER"
 RECORD="$(ns_layout_path "$NS" helper)"
-# undo — take back the run folder, before the helper has done anything in it.
-undo() { rm -rf "$DIR"; }
+# undo — take back the run folder. Once the helper has a worktree, take that back too, and its
+# branch when that branch has no commit of its own, so a retry is not blocked by an empty branch.
+# UNDO_KEPT_BRANCH names a branch that was left because it has a commit, or because it is the
+# checkout's current branch.
+UNDO_KEPT_BRANCH=""
+undo() {
+  local record="" wt="" branch="" base="" checkout="" tip="" current=""
+  UNDO_KEPT_BRANCH=""
+  record="$(ns_layout_path "$NS" shift-worktree 2>/dev/null || true)"
+  if [ -n "$record" ] && [ -f "$record" ] && [ ! -L "$record" ]; then
+    wt="$(ns_shift_worktree_field "$WORKSPACE" path 2>/dev/null || true)"
+    branch="$(ns_shift_worktree_field "$WORKSPACE" branch 2>/dev/null || true)"
+    base="$(ns_shift_worktree_field "$WORKSPACE" base 2>/dev/null || true)"
+    checkout="$(ns_shift_worktree_field "$WORKSPACE" checkout 2>/dev/null || true)"
+  fi
+  if [ -n "$wt" ] && [ "$wt" != "$WORKSPACE" ] && [ "$wt" != "$checkout" ] && [ -e "$wt" ]; then
+    if [ -n "$checkout" ] && [ -d "$checkout" ]; then
+      git -C "$checkout" worktree remove --force "$wt" >/dev/null 2>&1 || true
+      if [ -e "$wt" ]; then rm -rf "$wt"; fi
+      git -C "$checkout" worktree prune >/dev/null 2>&1 || true
+    else
+      rm -rf "$wt"
+    fi
+  fi
+  if [ -n "$checkout" ] && [ -d "$checkout" ] && [ -n "$branch" ] && [ -n "$base" ]; then
+    tip="$(git -C "$checkout" rev-parse --verify --quiet "refs/heads/$branch" 2>/dev/null || true)"
+    current="$(git -C "$checkout" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+    if [ -n "$tip" ] && [ "$tip" = "$base" ] && [ "$branch" != "$current" ]; then
+      git -C "$checkout" branch -D "$branch" >/dev/null 2>&1 || true
+    elif [ -n "$tip" ]; then
+      UNDO_KEPT_BRANCH="$branch"
+    fi
+  fi
+  rm -rf "$DIR"
+  rmdir "${DIR%/*}" 2>/dev/null || true
+}
+# The command the coordinator runs again, with room after -- for the option the CLI asked for.
+retry_command() {
+  local cmd arg
+  cmd="ns start-helper --item $(printf '%q' "$ITEM") --host $(printf '%q' "$HOST_NAME")"
+  [ "$ROLE" = helper ] || cmd="$cmd --review"
+  cmd="$cmd --"
+  if [ "${#EXTRA[@]}" -gt 0 ]; then
+    for arg in "${EXTRA[@]}"; do
+      cmd="$cmd $(printf '%q' "$arg")"
+    done
+  fi
+  printf '%s' "$cmd"
+}
 if ! mkdir -p "${RECORD%/*}" || ! { printf 'parent=%s\nitem=%s\n' "$PARENT" "$ITEM"; [ "$ROLE" = helper ] || printf 'role=%s\n' "$ROLE"; } >"$RECORD.$$" || ! mv -f "$RECORD.$$" "$RECORD"; then
   rm -f "$RECORD.$$"
   undo
@@ -141,7 +211,7 @@ PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. W
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
 OUT="$(ns_layout_path "$NS" worker-output)"
-if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT")"; then
+if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT" "${EXTRA[@]+"${EXTRA[@]}"}")"; then
   rm -f "$ARMED"
   refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in; the helper's worktree $WORK is left as it is"
 fi
@@ -152,7 +222,7 @@ if [ -e "$PARENT_STOP" ] || [ -e "$(ns_layout_path "$NS" stop)" ]; then
   refuse "stop a stop-work order arrived while $HELPER was starting, so it was stopped" "start the shift again before handing items out"
 fi
 # A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
-# never worked the item: its run is closed and the coordinator hears its own last words.
+# never worked the item. Clear it so a retry starts at once, and show the CLI's whole message.
 SETTLE="${NIGHTSHIFT_WORKER_SETTLE_SECONDS:-$(ns_worker_settle_seconds)}"
 WAITED=0
 while [ "$WAITED" -lt "$SETTLE" ] && kill -0 "$PID" 2>/dev/null; do
@@ -160,11 +230,15 @@ while [ "$WAITED" -lt "$SETTLE" ] && kill -0 "$PID" 2>/dev/null; do
   WAITED=$((WAITED + 1))
 done
 if ! kill -0 "$PID" 2>/dev/null; then
-  ns_helper_close "$NS" "$HELPER" || :
-  LAST="$(grep -v '^[[:space:]]*$' "$OUT" 2>/dev/null | tail -n 4 | tr -s ' \n' ' ' | sed 's/ $//')"
-  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER exited at once: ${LAST:-it printed nothing}"
-  refuse "worker the $HOST_NAME CLI exited at once: ${LAST:-it printed nothing}" \
-    "work item $ITEM yourself, or settle what $PROGRAM asks in $WORK, remove the helper's run folder and worktree, and hand it out again"
+  MSG="$(ns_worker_cli_text "$OUT")"
+  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER exited at once: $MSG"
+  undo
+  if [ -n "$UNDO_KEPT_BRANCH" ]; then
+    refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
+      "its branch $UNDO_KEPT_BRANCH has a commit of its own and was kept; the worktree was removed"
+  fi
+  refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
+    "read the message and the CLI's --help, add the option after --, and retry: $(retry_command)"
 fi
 NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER started on item $ITEM (pid $PID, worktree $WORK)"
 ok "worker started for $HELPER (pid $PID) in $WORK"

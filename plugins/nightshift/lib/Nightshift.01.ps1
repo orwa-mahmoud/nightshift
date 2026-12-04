@@ -9,6 +9,9 @@ $script:NSDot = [string][char]0x00B7
 $script:NSUsageTokensFormat = "input {0} $script:NSDot cache_write {1} $script:NSDot cache_read {2} $script:NSDot output {3} $script:NSDot reasoning {4}"
 $script:NSRulesCacheStamp = ''
 $script:NSRulesCache = $null
+$script:NSRulesCacheProblem = ''
+$script:NSRulesLiveProblem = ''
+$script:NSRulesNoCopy = $false
 
 # Get-NSLocalTime <epoch> [-Seconds] - the moment as the person at this machine reads it: local
 # date and time with the machine's own UTC offset, `2026-10-08 07:12 (UTC+04:00)`; with -Seconds, to
@@ -131,21 +134,84 @@ function Test-NSRunName {
     return ($Name.IndexOfAny([char[]]@('/', '\', "`n")) -lt 0)
 }
 
-# Get-NSLayoutRuns <state-dir> - every run folder name under runs/, ordinal order. Mirrors
-# ns_layout_runs.
+# Get-NSLayoutRuns <state-dir> - every run name, ordinal order: each folder under runs/, and each
+# helper kept inside a shift at runs/<run>/helpers/<role>-<item>/, named <run>-<role>-<item>. A
+# name that is both places is listed once. Mirrors ns_layout_runs.
 function Get-NSLayoutRuns {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $out = New-Object Collections.Generic.List[string]
+    $seen = @{}
     $root = [IO.Path]::Combine($NightshiftDir, 'runs')
     if (-not [IO.Directory]::Exists($root)) { return , $out.ToArray() }
     foreach ($dir in [IO.Directory]::GetDirectories($root)) {
         if (([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) { continue }
         $name = [IO.Path]::GetFileName($dir)
-        if (Test-NSRunName $name) { $out.Add($name) }
+        if (-not (Test-NSRunName $name)) { continue }
+        if (-not $seen.ContainsKey($name)) { $seen[$name] = $true; $out.Add($name) }
+        $helpers = [IO.Path]::Combine($dir, 'helpers')
+        if (-not [IO.Directory]::Exists($helpers)) { continue }
+        foreach ($helperDir in [IO.Directory]::GetDirectories($helpers)) {
+            if (([IO.File]::GetAttributes($helperDir) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $roleItem = [IO.Path]::GetFileName($helperDir)
+            if ($roleItem -cnotmatch '^(helper|review)-([a-z0-9]+)$') { continue }
+            $composed = $name + '-' + $roleItem
+            if (-not (Test-NSRunName $composed) -or $seen.ContainsKey($composed)) { continue }
+            $seen[$composed] = $true
+            $out.Add($composed)
+        }
     }
     $sorted = $out.ToArray()
     [Array]::Sort($sorted, [StringComparer]::Ordinal)
     return , $sorted
+}
+
+# Get-NSLayoutRunDir <state-dir> <name> - the folder of the run <name>, relative to the state
+# directory, with / separators. A shift is runs/<name>. A helper is
+# runs/<parent>/helpers/<role>-<item> when that folder exists; a helper folder already at
+# runs/<name> still resolves there. Empty when <name> is not a run folder name or no such folder
+# exists. Mirrors ns_layout_run_dir.
+function Get-NSLayoutRunDir {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Name
+    )
+    if (-not (Test-NSRunName $Name)) { return '' }
+    $top = [IO.Path]::Combine($NightshiftDir, 'runs', $Name)
+    if ([IO.Directory]::Exists($top) -and -not (Test-NSReparsePoint $top)) { return ('runs/' + $Name) }
+    if ($Name -cnotmatch '^(.*)-(helper|review)-([a-z0-9]+)$') { return '' }
+    $parent = $Matches[1]
+    if (-not (Test-NSRunName $parent)) { return '' }
+    $nestedRel = 'runs/' + $parent + '/helpers/' + $Matches[2] + '-' + $Matches[3]
+    $nested = Join-NSPath $NightshiftDir ($nestedRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    if ([IO.Directory]::Exists($nested) -and -not (Test-NSReparsePoint $nested)) { return $nestedRel }
+    return ''
+}
+
+# Move-NSLayoutHelperFolders <state-dir> <parent> - move each helper of <parent> that still sits in
+# runs/ into runs/<parent>/helpers/<role>-<item>, so filing the shift files that folder with it. A
+# helper already inside the shift is left where it is. Mirrors ns_layout_adopt_helpers.
+function Move-NSLayoutHelperFolders {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Parent
+    )
+    if ($Parent.Length -eq 0) { return }
+    foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
+        if ((Get-NSLayoutHelperField $NightshiftDir $run 'parent') -cne $Parent) { continue }
+        $rel = Get-NSLayoutRunDir $NightshiftDir $run
+        if ($rel -cne ('runs/' + $run)) { continue }
+        $role = Get-NSLayoutHelperField $NightshiftDir $run 'role'
+        if ($role -cne 'review') { $role = 'helper' }
+        $item = Get-NSLayoutHelperField $NightshiftDir $run 'item'
+        if ($item -cnotmatch '^[a-z0-9]+$') { continue }
+        if ($run -cne ($Parent + '-' + $role + '-' + $item)) { continue }
+        $destRel = 'runs/' + $Parent + '/helpers/' + $role + '-' + $item
+        $dest = Join-NSPath $NightshiftDir ($destRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        if (Test-Path -LiteralPath $dest) { continue }
+        $source = Join-NSPath $NightshiftDir ($rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force -ErrorAction Stop
+        Move-Item -LiteralPath $source -Destination $dest -ErrorAction Stop
+    }
 }
 
 # Get-NSLayoutRun <state-dir> - the run a per-run key resolves in: NIGHTSHIFT_RUN when it names one,
@@ -179,8 +245,7 @@ function Select-NSRunChoice {
     $runs = Get-NSLayoutRuns $NightshiftDir
     $listed = if ($runs.Count -gt 0) { $runs -join ' ' } else { 'none' }
     if ($Name.Length -gt 0) {
-        $dir = [IO.Path]::Combine($NightshiftDir, 'runs', $Name)
-        if ((Test-NSRunName $Name) -and [IO.Directory]::Exists($dir) -and -not (Test-NSReparsePoint $dir)) {
+        if ((Test-NSRunName $Name) -and (Get-NSLayoutRunDir $NightshiftDir $Name).Length -gt 0) {
             $env:NIGHTSHIFT_RUN = $Name
             return $result
         }
@@ -232,7 +297,9 @@ function Select-NSSessionRun {
     $found = ''
     $unbound = New-Object Collections.Generic.List[string]
     foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
-        $runDir = [IO.Path]::Combine($NightshiftDir, 'runs', $run)
+        $runRel = Get-NSLayoutRunDir $NightshiftDir $run
+        if ($runRel.Length -eq 0) { continue }
+        $runDir = Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
         $session = [IO.Path]::Combine($runDir, ((Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'session').Substring(7)))
         $armed = [IO.Path]::Combine($runDir, ((Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'armed').Substring(7)))
         if ($SessionId.Length -gt 0 -and [IO.File]::Exists($session) -and
@@ -273,8 +340,10 @@ function Get-NSLayoutHelperField {
         [Parameter(Mandatory = $true)][string]$Run,
         [Parameter(Mandatory = $true)][string]$Field
     )
+    $runRel = Get-NSLayoutRunDir $NightshiftDir $Run
+    if ($runRel.Length -eq 0) { return '' }
     $rel = (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'helper').Substring(7)
-    $file = [IO.Path]::Combine($NightshiftDir, 'runs', $Run, $rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    $file = Join-NSPath (Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) ($rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not [IO.File]::Exists($file) -or ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)) { return '' }
     foreach ($line in [IO.File]::ReadAllLines($file)) {
         $line = $line.TrimEnd("`r")
@@ -304,7 +373,10 @@ function Get-NSLayoutRelativePath {
             $parent = Get-NSLayoutHelperField $NightshiftDir $run 'parent'
             if (Test-NSRunName $parent) { $run = $parent }
         }
-        $rel = 'runs/' + $run + '/' + $rel.Substring(7)
+        $runRel = ''
+        if ($run -cne '.unnamed') { $runRel = Get-NSLayoutRunDir $NightshiftDir $run }
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $rel = $runRel + '/' + $rel.Substring(7)
     }
     $star = $rel.IndexOf('*')
     if ($star -ge 0) { $rel = $rel.Substring(0, $star) + $Instance + $rel.Substring($star + 1) }
@@ -1367,7 +1439,9 @@ function Get-NSMemberSettingsPath {
     if (-not (Test-NSLayoutPerRun $NightshiftDir 'punch-list')) { return '' }
     $run = Get-NSLayoutRun $NightshiftDir
     if ($run.Length -eq 0) { return '' }
-    $record = [IO.Path]::Combine($NightshiftDir, 'runs', $run, ((Get-NSLayoutRelativePathAt 3 'member-settings') -replace '^runs/\*/', ''))
+    $runRel = Get-NSLayoutRunDir $NightshiftDir $run
+    if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+    $record = Join-NSPath (Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) (((Get-NSLayoutRelativePathAt 3 'member-settings') -replace '^runs/\*/', '').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not [IO.File]::Exists($record) -or (Test-NSReparsePoint $record)) { return '' }
     $lines = @([IO.File]::ReadAllLines($record))
     $name = $(if ($lines.Count -gt 0) { $lines[0].TrimEnd("`r") } else { '' })
@@ -1395,19 +1469,536 @@ function Get-NSMemberSettingsProblems {
         $out.Add("settings/$Name.json is not there")
         return , $out.ToArray()
     }
-    try { $member = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -ErrorAction Stop }
+    try { $memberProblem = Get-NSRulesTextProblem $file }
     catch { $out.Add("settings/$Name.json: " + $_.Exception.Message); return , $out.ToArray() }
-    if (-not ($member -is [pscustomobject])) { $out.Add("settings/$Name.json: not a JSON object") }
+    if ($memberProblem.Length -gt 0) { $out.Add("settings/$Name.json: $memberProblem") }
     return , $out.ToArray()
+}
+
+# Get-NSRulesLiveProblem - the live file's fault from the last Get-NSRulesObject in this process,
+# or '' when that read was the file as it is. A shift that is using its last good copy still
+# reports the live fault here; Start refuses on it.
+function Get-NSRulesLiveProblem {
+    return [string]$script:NSRulesLiveProblem
+}
+
+# Get-NSRulesCopyDir <nightshift-dir> - the run directory that holds the last rules that read,
+# when the layout keeps a run/ folder for one resolved run. '' when it does not.
+function Get-NSRulesCopyDir {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ((Test-NSLayoutPerRun $NightshiftDir 'punch-list') -and (Get-NSLayoutRun $NightshiftDir).Length -eq 0) {
+        return ''
+    }
+    $armed = Get-NSLayoutPath $NightshiftDir 'armed'
+    $dir = Split-Path -Parent $armed
+    if ((Split-Path -Leaf $dir) -cne 'run') { return '' }
+    if (-not [IO.Directory]::Exists($dir) -or (Test-NSReparsePoint $dir)) { return '' }
+    return $dir
+}
+
+function Get-NSNightshiftRelative {
+    param([string]$NightshiftDir, [string]$Path)
+    $root = $NightshiftDir.TrimEnd('\', '/')
+    if ($Path.StartsWith($root + '\') -or $Path.StartsWith($root + '/')) {
+        return ($Path.Substring($root.Length).TrimStart('\', '/') -replace '\\', '/')
+    }
+    return [IO.Path]::GetFileName($Path)
+}
+
+# Get-NSRulesPatternProblem <rules> [prefix] - the first elevation pattern New-NSPolicyRegex
+# refuses, as `elevation.<category>.pattern is not a valid extended regular expression`,
+# prefixed with the layer's path when one is given. '' when every pattern is accepted.
+function Get-NSRulesPatternProblem {
+    param($Rules, [AllowEmptyString()][string]$Prefix = '')
+    if ($null -eq $Rules) { return '' }
+    $elevation = $Rules.PSObject.Properties['elevation']
+    if ($null -eq $elevation -or $null -eq $elevation.Value) { return '' }
+    if ($elevation.Value -is [string] -or $elevation.Value -is [ValueType] -or $elevation.Value -is [Array]) { return '' }
+    foreach ($category in $elevation.Value.PSObject.Properties) {
+        if ($null -eq $category.Value -or $category.Value -is [string] -or $category.Value -is [ValueType]) { continue }
+        $patternProperty = $category.Value.PSObject.Properties['pattern']
+        if ($null -eq $patternProperty -or $patternProperty.Value -isnot [string]) { continue }
+        $pattern = [string]$patternProperty.Value
+        if ($pattern.Length -eq 0) { continue }
+        try { $null = New-NSPolicyRegex $pattern }
+        catch {
+            $reason = "elevation.$($category.Name).pattern is not a valid extended regular expression"
+            if ($Prefix.Length -gt 0) { return "${Prefix}: $reason" }
+            return $reason
+        }
+    }
+    return ''
+}
+
+function Copy-NSRulesFileIfChanged {
+    param([string]$Source, [string]$Destination)
+    if (-not [IO.File]::Exists($Source) -or (Test-NSReparsePoint $Source)) { return }
+    if ([IO.File]::Exists($Destination) -and -not (Test-NSReparsePoint $Destination)) {
+        $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Source).Hash
+        $destHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Destination).Hash
+        if ($sourceHash -eq $destHash) { return }
+    }
+    elseif (Test-NSReparsePoint $Destination) { Remove-Item -LiteralPath $Destination -Force }
+    $temporary = $Destination + '.tmp'
+    [IO.File]::Copy($Source, $temporary, $true)
+    if ([IO.File]::Exists($Destination)) { [IO.File]::Delete($Destination) }
+    [IO.File]::Move($temporary, $Destination)
+}
+
+# Save-NSRulesLastGood - copy the files that just read into the run directory. A layer that is
+# no longer part of the read is dropped. A repaired file clears the note.
+function Save-NSRulesLastGood {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$SharedPath,
+        [AllowEmptyString()][string]$MemberPath,
+        [AllowEmptyString()][string]$RunPath
+    )
+    # A caller that is only consulting a setting, such as a migration plan, sets this so the
+    # consultation does not itself write a file.
+    if ($script:NSRulesNoCopy) { return }
+    $dir = Get-NSRulesCopyDir $NightshiftDir
+    if ($dir.Length -eq 0) { return }
+    Copy-NSRulesFileIfChanged $SharedPath (Join-Path $dir 'last-rules.json')
+    $memberCopy = Join-Path $dir 'last-rules-member.json'
+    if ($MemberPath.Length -gt 0) { Copy-NSRulesFileIfChanged $MemberPath $memberCopy }
+    elseif ([IO.File]::Exists($memberCopy)) { [IO.File]::Delete($memberCopy) }
+    $runCopy = Join-Path $dir 'last-rules-run.json'
+    if ($RunPath.Length -gt 0) { Copy-NSRulesFileIfChanged $RunPath $runCopy }
+    elseif ([IO.File]::Exists($runCopy)) { [IO.File]::Delete($runCopy) }
+    $noted = Join-Path $dir 'last-rules-noted'
+    if ([IO.File]::Exists($noted)) { [IO.File]::Delete($noted) }
+}
+
+# Add-NSRulesBreakNote - the first failure of a broken stretch writes one shift-log line and one
+# parked note. The marker is what makes the next read quiet.
+function Add-NSRulesBreakNote {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$RunDir,
+        [AllowEmptyString()][string]$Reason
+    )
+    $noted = Join-Path $RunDir 'last-rules-noted'
+    if ([IO.File]::Exists($noted)) { return }
+    $stream = $null
+    try {
+        $stream = New-Object IO.FileStream($noted, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    }
+    catch { return }
+    finally { if ($null -ne $stream) { $stream.Dispose() } }
+    $flat = ([string]$Reason -replace '[\x00-\x1F]', ' ').Trim()
+    if ($flat.Length -eq 0) { $flat = 'unreadable' }
+    try {
+        Write-NSControlLog $NightshiftDir "rules.json could not be read ($flat); the shift keeps the last rules that read correctly"
+        Add-NSWatchmanNotice $NightshiftDir "rules.json broke ($flat). The shift keeps enforcing the last rules that read correctly until the file is fixed."
+    }
+    catch { Remove-Item -LiteralPath $noted -Force -ErrorAction SilentlyContinue }
+}
+
+# Read-NSRulesLastGood <nightshift-dir> <reason> - the last rules that read, while a shift is
+# armed and a copy is in the run directory. $null otherwise. The first use of a broken stretch
+# writes the note.
+function Read-NSRulesLastGood {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Reason
+    )
+    if (-not (Test-NSLayoutLive $NightshiftDir)) { return $null }
+    $dir = Get-NSRulesCopyDir $NightshiftDir
+    if ($dir.Length -eq 0) { return $null }
+    $shared = Join-Path $dir 'last-rules.json'
+    if (-not [IO.File]::Exists($shared) -or (Test-NSReparsePoint $shared)) { return $null }
+    try {
+        $parsed = Get-Content -LiteralPath $shared -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $member = Join-Path $dir 'last-rules-member.json'
+        if ([IO.File]::Exists($member) -and -not (Test-NSReparsePoint $member)) {
+            $memberParsed = Get-Content -LiteralPath $member -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $parsed = Merge-NSRulesObject $parsed $memberParsed
+        }
+        $runCopy = Join-Path $dir 'last-rules-run.json'
+        if ([IO.File]::Exists($runCopy) -and -not (Test-NSReparsePoint $runCopy)) {
+            $runParsed = Get-Content -LiteralPath $runCopy -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $parsed = Merge-NSRulesObject $parsed $runParsed
+        }
+    }
+    catch { return $null }
+    Add-NSRulesBreakNote $NightshiftDir $dir $Reason
+    return $parsed
+}
+
+function Clear-NSRulesCache {
+    $script:NSRulesCacheStamp = ''
+    $script:NSRulesCache = $null
+    $script:NSRulesCacheProblem = ''
+}
+
+# Get-NSRulesTextProblem <path> - the first reason lib/rules-read.awk gives for this file, or ''
+# when the text is the accepted shape. Windows PowerShell 5.1 has no awk, so the same checks run
+# here: a comment, a trailing comma, an invalid string, a list that is not strings, or nesting the
+# schema does not describe. The helpers stay inside this function; the module exports one reader.
+function Get-NSRulesTextProblem {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $text = [IO.File]::ReadAllText($Path)
+    if ($null -eq $text) { $text = '' }
+    $state = @{
+        Src = $text
+        N = $text.Length
+        I = 0
+        Reason = ''
+        Decoded = ''
+    }
+
+    function Fail {
+        param([string]$Reason)
+        $state.Reason = $Reason
+        throw (New-Object InvalidOperationException $Reason)
+    }
+    function Peek {
+        if ($state.I -ge $state.N) { return '' }
+        return $state.Src.Substring($state.I, 1)
+    }
+    function Test-Digit {
+        param([string]$C)
+        if ($C.Length -ne 1) { return $false }
+        $n = [int][char]$C
+        return ($n -ge 48 -and $n -le 57)
+    }
+    function Slice {
+        param([int]$Count)
+        if ($Count -lt 1 -or ($state.I + $Count) -gt $state.N) { return '' }
+        return $state.Src.Substring($state.I, $Count)
+    }
+    function Skip-Ws {
+        while ($state.I -lt $state.N) {
+            $c = $state.Src.Substring($state.I, 1)
+            if ($c -ceq ' ' -or $c -ceq "`t" -or $c -ceq "`n" -or $c -ceq "`r") {
+                $state.I += 1
+                continue
+            }
+            break
+        }
+        if ($state.I -ge $state.N) { return }
+        $c = $state.Src.Substring($state.I, 1)
+        if ($c -ceq '#') { Fail 'comment' }
+        if ($c -ceq '/') {
+            $n2 = ''
+            if (($state.I + 1) -lt $state.N) { $n2 = $state.Src.Substring($state.I + 1, 1) }
+            if ($n2 -ceq '/' -or $n2 -ceq '*') { Fail 'comment' }
+        }
+    }
+    function Parse-String {
+        if ((Peek) -cne '"') { Fail 'invalid string' }
+        $state.I += 1
+        $out = New-Object Text.StringBuilder
+        while ($state.I -lt $state.N) {
+            $c = $state.Src.Substring($state.I, 1)
+            if ($c -ceq '"') {
+                $state.I += 1
+                $state.Decoded = $out.ToString()
+                return
+            }
+            if (([int][char]$c) -lt 32) { Fail 'invalid string' }
+            if ($c -ceq '\') {
+                $state.I += 1
+                if ($state.I -ge $state.N) { Fail 'invalid string' }
+                $e = $state.Src.Substring($state.I, 1)
+                if ($e -ceq 'u') {
+                    # i sits on u; the four hex digits follow, then the scan moves past them.
+                    $hexAt = $state.I + 1
+                    if (($hexAt + 4) -gt $state.N) { Fail 'invalid string' }
+                    $hex = $state.Src.Substring($hexAt, 4)
+                    $code = 0
+                    foreach ($h in $hex.ToCharArray()) {
+                        $d = [int]$h
+                        if ($d -ge 48 -and $d -le 57) { $d = $d - 48 }
+                        elseif ($d -ge 97 -and $d -le 102) { $d = $d - 87 }
+                        elseif ($d -ge 65 -and $d -le 70) { $d = $d - 55 }
+                        else { Fail 'invalid string' }
+                        $code = ($code * 16) + $d
+                    }
+                    $null = $out.Append([char]$code)
+                    $state.I += 5
+                    continue
+                }
+                if ($e -ceq '"' -or $e -ceq '\' -or $e -ceq '/') { $null = $out.Append($e) }
+                elseif ($e -ceq 'b') { $null = $out.Append([char]8) }
+                elseif ($e -ceq 'f') { $null = $out.Append([char]12) }
+                elseif ($e -ceq 'n') { $null = $out.Append([char]10) }
+                elseif ($e -ceq 'r') { $null = $out.Append([char]13) }
+                elseif ($e -ceq 't') { $null = $out.Append([char]9) }
+                else { Fail 'invalid string' }
+                $state.I += 1
+                continue
+            }
+            $null = $out.Append($c)
+            $state.I += 1
+        }
+        Fail 'invalid string'
+    }
+    function Test-FlatKey {
+        param([string]$Key)
+        if ($Key.IndexOf([char]9) -ge 0 -or $Key.IndexOf([char]10) -ge 0) { Fail 'unexpected nesting' }
+    }
+    function Parse-Number {
+        $c = Peek
+        if (-not (Test-Digit $c)) { Fail 'unknown type' }
+        if ($c -ceq '0') {
+            $state.I += 1
+            if (Test-Digit (Peek)) { Fail 'unknown type' }
+        }
+        else {
+            while (Test-Digit (Peek)) { $state.I += 1 }
+        }
+        $c = Peek
+        if ($c -ceq '.' -or $c -ceq 'e' -or $c -ceq 'E') { Fail 'unknown type' }
+    }
+    function Parse-Bool {
+        $c = Peek
+        if ($c -ceq 't') {
+            if ((Slice 4) -cne 'true') { Fail 'unknown type' }
+            $state.I += 4
+            return
+        }
+        if ($c -ceq 'f') {
+            if ((Slice 5) -cne 'false') { Fail 'unknown type' }
+            $state.I += 5
+            return
+        }
+        Fail 'unknown type'
+    }
+    function Parse-Null {
+        if ((Slice 4) -cne 'null') { Fail 'unknown type' }
+        $state.I += 4
+    }
+    # After a value: a comma continues, the closer ends the collection, anything else is truncated.
+    function Step-Separator {
+        param([string]$Closer)
+        $c = Peek
+        if ($c -ceq ',') {
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -ceq $Closer) { Fail 'trailing comma' }
+            return 'more'
+        }
+        if ($c -ceq $Closer) {
+            $state.I += 1
+            return 'done'
+        }
+        Fail 'truncated JSON'
+    }
+    function Parse-StringArray {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq ']') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq ']') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'unknown type' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator ']') -ceq 'done') { return }
+        }
+    }
+    function Parse-StringMap {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Elevation {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+            Parse-StringMap
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Retention {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if (-not (Test-Digit (Peek))) { Fail 'unexpected nesting' }
+            Parse-Number
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Settings {
+        param([string]$Block, [string]$Prefix)
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '"') { Parse-String }
+            elseif ($c -ceq 't' -or $c -ceq 'f') { Parse-Bool }
+            elseif (Test-Digit $c) { Parse-Number }
+            elseif ($c -ceq 'n') { Parse-Null }
+            elseif ($c -ceq '[') { Parse-StringArray }
+            elseif ($c -ceq '{' -and $Prefix.Length -eq 0 -and (($Block -ceq 'receipts' -and $key -ceq 'evidence') -or ($Block -ceq 'catalogs'))) {
+                Parse-Settings $Block ($key + '.')
+            }
+            else { Fail 'unexpected nesting' }
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Top {
+        param([string]$Key)
+        $c = Peek
+        if ($c -ceq '"') { Parse-String; return }
+        if ($c -ceq 't' -or $c -ceq 'f') { Parse-Bool; return }
+        if (Test-Digit $c) { Parse-Number; return }
+        if ($c -ceq '[') { Parse-StringArray; return }
+        if ($c -ceq '{') {
+            if ($Key -ceq 'toolDeny') { Parse-StringMap; return }
+            if ($Key -ceq 'elevation') { Parse-Elevation; return }
+            if ($Key -ceq 'retention') { Parse-Retention; return }
+            if ($Key -ceq 'shift' -or $Key -ceq 'handoff' -or $Key -ceq 'archive' -or $Key -ceq 'recovery' -or $Key -ceq 'receipts' -or $Key -ceq 'planRoom' -or $Key -ceq 'catalogs' -or $Key -ceq 'gates' -or $Key -ceq 'edgeCases' -or $Key -ceq 'runs' -or $Key -ceq 'askOwner') {
+                Parse-Settings $Key ''
+                return
+            }
+            Fail 'unexpected nesting'
+        }
+        Fail 'unknown type'
+    }
+    function Parse-RulesObject {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            Parse-Top $key
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+
+    try {
+        Skip-Ws
+        if ($state.I -ge $state.N) { Fail 'empty document' }
+        if ((Peek) -cne '{') { Fail 'not a JSON object' }
+        Parse-RulesObject
+        Skip-Ws
+        if ($state.I -lt $state.N) { Fail 'unexpected nesting' }
+        return ''
+    }
+    catch {
+        if ($state.Reason.Length -gt 0) { return $state.Reason }
+        throw
+    }
 }
 
 function Get-NSRulesObject {
     param([Parameter(Mandatory = $true)][string]$Workspace)
+    $script:NSRulesLiveProblem = ''
     $nsDir = Join-Path $Workspace '.nightshift'
     $path = Get-NSLayoutPath $nsDir 'rules'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        $script:NSRulesCacheStamp = ''
-        $script:NSRulesCache = $null
+        $restored = Read-NSRulesLastGood $nsDir 'missing'
+        if ($null -ne $restored) {
+            $script:NSRulesLiveProblem = 'missing'
+            return $restored
+        }
+        $script:NSRulesLiveProblem = 'missing'
+        Clear-NSRulesCache
         return $null
     }
     # In a workspace that keeps runs, the run this caller works on may change some settings in its
@@ -1416,10 +2007,13 @@ function Get-NSRulesObject {
     if (Test-NSLayoutPerRun $nsDir 'punch-list') {
         $run = Get-NSLayoutRun $nsDir
         if ($run.Length -gt 0) {
-            $candidate = [IO.Path]::Combine($nsDir, 'runs', $run, (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'rules'))
+            $runRel = Get-NSLayoutRunDir $nsDir $run
+            if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+            $candidate = Join-NSPath (Join-NSPath $nsDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'rules')
             if ([IO.File]::Exists($candidate) -and -not ([IO.File]::GetAttributes($candidate) -band [IO.FileAttributes]::ReparsePoint)) { $runPath = $candidate }
         }
     }
+    $stamp = ''
     try {
         $memberPath = Get-NSMemberSettingsPath $nsDir
         $item = Get-Item -LiteralPath $path -ErrorAction Stop
@@ -1433,26 +2027,80 @@ function Get-NSRulesObject {
             $stamp += '|{0}:{1}:{2}' -f $runItem.FullName, $runItem.Length, $runItem.LastWriteTimeUtc.Ticks
         }
         if ($script:NSRulesCacheStamp -eq $stamp) {
+            $script:NSRulesLiveProblem = [string]$script:NSRulesCacheProblem
             return $script:NSRulesCache
         }
-        $parsed = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        # ConvertFrom-Json accepts any object. The text check is the one lib/rules-read.awk makes,
+        # so a comment, a trailing comma, a bad string, a list that is not strings, or a value
+        # nested where the schema does not allow one is refused here for the same reason.
+        $sharedProblem = Get-NSRulesTextProblem $path
+        if ($sharedProblem.Length -gt 0) { throw $sharedProblem }
+        $sharedParsed = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $memberParsed = $null
+        $memberPrefix = ''
+        if ($memberPath.Length -gt 0) {
+            $memberProblem = Get-NSRulesTextProblem $memberPath
+            if ($memberProblem.Length -gt 0) { throw ((Get-NSNightshiftRelative $nsDir $memberPath) + ': ' + $memberProblem) }
+            $memberParsed = Get-Content -LiteralPath $memberPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $memberPrefix = Get-NSNightshiftRelative $nsDir $memberPath
+        }
+        $runParsed = $null
+        $runPrefix = ''
+        if ($runPath.Length -gt 0) {
+            $runProblem = Get-NSRulesTextProblem $runPath
+            if ($runProblem.Length -gt 0) { throw ((Get-NSNightshiftRelative $nsDir $runPath) + ': ' + $runProblem) }
+            $runParsed = Get-Content -LiteralPath $runPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $runPrefix = Get-NSNightshiftRelative $nsDir $runPath
+        }
+        $problem = Get-NSRulesPatternProblem $sharedParsed ''
+        if ($problem.Length -eq 0 -and $null -ne $memberParsed) {
+            $problem = Get-NSRulesPatternProblem $memberParsed $memberPrefix
+        }
+        if ($problem.Length -eq 0 -and $null -ne $runParsed) {
+            $problem = Get-NSRulesPatternProblem $runParsed $runPrefix
+        }
         # Narrowest first: the run's own file, then the member settings the run selected, then the
         # team's.
-        if ($memberPath.Length -gt 0) {
-            $memberParsed = Get-Content -LiteralPath $memberPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-            $parsed = Merge-NSRulesObject $parsed $memberParsed
+        $parsed = $sharedParsed
+        if ($null -ne $memberParsed) { $parsed = Merge-NSRulesObject $parsed $memberParsed }
+        if ($null -ne $runParsed) { $parsed = Merge-NSRulesObject $parsed $runParsed }
+        if ($problem.Length -eq 0) {
+            Save-NSRulesLastGood $nsDir $path $memberPath $runPath
+            $script:NSRulesCacheStamp = $stamp
+            $script:NSRulesCache = $parsed
+            $script:NSRulesCacheProblem = ''
+            return $parsed
         }
-        if ($runPath.Length -gt 0) {
-            $runParsed = Get-Content -LiteralPath $runPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-            $parsed = Merge-NSRulesObject $parsed $runParsed
-        }
+        $restored = Read-NSRulesLastGood $nsDir $problem
+        $script:NSRulesLiveProblem = $problem
+        $script:NSRulesCacheProblem = $problem
         $script:NSRulesCacheStamp = $stamp
+        if ($null -ne $restored) {
+            $script:NSRulesCache = $restored
+            return $restored
+        }
+        # No copy yet: hand back the live object so a broken pattern still denies, rather than
+        # the guards falling through to the shipped patterns.
         $script:NSRulesCache = $parsed
         return $parsed
     }
     catch {
-        $script:NSRulesCacheStamp = ''
-        $script:NSRulesCache = $null
+        $problem = ''
+        if ($null -ne $_.Exception -and -not [string]::IsNullOrEmpty($_.Exception.Message)) {
+            $problem = ($_.Exception.Message -split '\r?\n')[0].Trim()
+        }
+        if ($problem.Length -eq 0) { $problem = 'unreadable or not a JSON object' }
+        $restored = Read-NSRulesLastGood $nsDir $problem
+        $script:NSRulesLiveProblem = $problem
+        if ($null -ne $restored) {
+            if ($stamp.Length -gt 0) {
+                $script:NSRulesCacheStamp = $stamp
+                $script:NSRulesCache = $restored
+                $script:NSRulesCacheProblem = $problem
+            }
+            return $restored
+        }
+        Clear-NSRulesCache
         return $null
     }
 }
@@ -1639,8 +2287,108 @@ function Get-NSCodexTurnErrorAt {
     return [long]0
 }
 
+function Get-NSCodexMonthNumber {
+    param([string]$Name)
+    switch ($Name.ToLowerInvariant()) {
+        'jan' { return 1 }
+        'january' { return 1 }
+        'feb' { return 2 }
+        'february' { return 2 }
+        'mar' { return 3 }
+        'march' { return 3 }
+        'apr' { return 4 }
+        'april' { return 4 }
+        'may' { return 5 }
+        'jun' { return 6 }
+        'june' { return 6 }
+        'jul' { return 7 }
+        'july' { return 7 }
+        'aug' { return 8 }
+        'august' { return 8 }
+        'sep' { return 9 }
+        'september' { return 9 }
+        'oct' { return 10 }
+        'october' { return 10 }
+        'nov' { return 11 }
+        'november' { return 11 }
+        'dec' { return 12 }
+        'december' { return 12 }
+        default { return 0 }
+    }
+}
+
+# 1-12 with am/pm, as 0-23. -1 when it is not a clock hour.
+function ConvertTo-NSCodexHour24 {
+    param($HourText, [string]$AmPm)
+    $hour = 0
+    if (-not [int]::TryParse([string]$HourText, [ref]$hour) -or $hour -lt 1 -or $hour -gt 12) { return -1 }
+    switch ($AmPm.ToLowerInvariant()) {
+        'am' { if ($hour -eq 12) { return 0 }; return $hour }
+        'pm' { if ($hour -eq 12) { return 12 }; return ($hour + 12) }
+        default { return -1 }
+    }
+}
+
+# That local minute as a unix epoch, or 0 when it is not a real minute. A date the
+# clock would roll over, and a gap where local time skips, are 0.
+function ConvertTo-NSCodexLocalEpoch {
+    param([int]$Year, [int]$Month, [int]$Day, [int]$Hour, [int]$Minute)
+    if ($Year -lt 1970 -or $Month -lt 1 -or $Month -gt 12 -or $Day -lt 1 -or $Day -gt 31 -or $Hour -lt 0 -or $Hour -gt 23 -or $Minute -lt 0 -or $Minute -gt 59) {
+        return [long]0
+    }
+    try {
+        $local = New-Object DateTime $Year, $Month, $Day, $Hour, $Minute, 0, ([DateTimeKind]::Unspecified)
+        $epoch = ([DateTimeOffset]::new($local)).ToUnixTimeSeconds()
+        if ($epoch -le 0) { return [long]0 }
+        $back = [DateTimeOffset]::FromUnixTimeSeconds($epoch).ToLocalTime()
+        if ($back.Year -ne $Year -or $back.Month -ne $Month -or $back.Day -ne $Day -or $back.Hour -ne $Hour -or $back.Minute -ne $Minute -or $back.Second -ne 0) {
+            return [long]0
+        }
+        return [long]$epoch
+    }
+    catch { return [long]0 }
+}
+
+# The next calendar day at that clock, strictly after the failure. 0 when the failure
+# has no epoch or the minute does not exist.
+function Get-NSCodexNextClockEpoch {
+    param($HourText, $MinuteText, [string]$AmPm, [long]$FailedAt)
+    if ($FailedAt -le 0) { return [long]0 }
+    $hour = ConvertTo-NSCodexHour24 $HourText $AmPm
+    $minute = 0
+    if ($hour -lt 0 -or -not [int]::TryParse([string]$MinuteText, [ref]$minute)) { return [long]0 }
+    $failedLocal = [DateTimeOffset]::FromUnixTimeSeconds($FailedAt).ToLocalTime()
+    $epoch = ConvertTo-NSCodexLocalEpoch $failedLocal.Year $failedLocal.Month $failedLocal.Day $hour $minute
+    if ($epoch -le $FailedAt) {
+        $next = $failedLocal.Date.AddDays(1)
+        $epoch = ConvertTo-NSCodexLocalEpoch $next.Year $next.Month $next.Day $hour $minute
+    }
+    if ($epoch -le $FailedAt) { return [long]0 }
+    return [long]$epoch
+}
+
+# Get-NSCodexLimitMessageReset <message> <failed-epoch> - the reset Codex names only in the
+# error text. "try again at 3:43 PM" is the next such local minute after the failure.
+# "try again at Dec 4th, 2026 3:43 PM" is that moment. 0 when the text names neither.
+# Mirrors ns_codex_limit_message_reset.
+function Get-NSCodexLimitMessageReset {
+    param([AllowEmptyString()][string]$Message, [long]$FailedAt)
+    if ([string]::IsNullOrEmpty($Message)) { return [long]0 }
+    $dated = [regex]::Match($Message, '(?i)try again at ([A-Za-z]+) ([0-9][0-9]?)(?:st|nd|rd|th), ([0-9][0-9][0-9][0-9]) ([0-9][0-9]?):([0-9][0-9]) ([AP]M)')
+    if ($dated.Success) {
+        $month = Get-NSCodexMonthNumber $dated.Groups[1].Value
+        $hour = ConvertTo-NSCodexHour24 $dated.Groups[4].Value $dated.Groups[6].Value
+        if ($month -eq 0 -or $hour -lt 0) { return [long]0 }
+        return (ConvertTo-NSCodexLocalEpoch ([int]$dated.Groups[3].Value) $month ([int]$dated.Groups[2].Value) $hour ([int]$dated.Groups[5].Value))
+    }
+    $clock = [regex]::Match($Message, '(?i)try again at ([0-9][0-9]?):([0-9][0-9]) ([AP]M)')
+    if (-not $clock.Success) { return [long]0 }
+    return (Get-NSCodexNextClockEpoch $clock.Groups[1].Value $clock.Groups[2].Value $clock.Groups[3].Value $FailedAt)
+}
+
 # Get-NSCodexLimitReset <rollout> - when the last failed turn's usage limit clears, or 0
-# when its reset is unknown. Mirrors ns_codex_limit_reset.
+# when its reset is unknown. A resets_at on the error or an exhausted window wins; otherwise
+# a "try again at ..." in the error message is read. Mirrors ns_codex_limit_reset.
 function Get-NSCodexLimitReset {
     param([AllowEmptyString()][string]$Rollout)
     $lines = (Get-NSCodexTail $Rollout) -split "`n"
@@ -1688,13 +2436,22 @@ function Get-NSCodexLimitReset {
                     continue
                 }
                 $failedAt = Get-NSJsonProperty $payload 'completed_at'
-                if (-not $sameTurn -or -not (Test-NSCodexResetEpoch $failedAt)) { continue }
-                foreach ($reset in $resets.Values) {
-                    if (-not (Test-NSCodexResetEpoch $reset)) {
-                        $result = [long]0
-                        break
+                if ($sameTurn -and (Test-NSCodexResetEpoch $failedAt)) {
+                    foreach ($reset in $resets.Values) {
+                        if (-not (Test-NSCodexResetEpoch $reset)) {
+                            $result = [long]0
+                            break
+                        }
+                        if ($reset -ge $failedAt) { $result = [Math]::Max($result, [long]$reset) }
                     }
-                    if ($reset -ge $failedAt) { $result = [Math]::Max($result, [long]$reset) }
+                }
+                if ($result -eq 0) {
+                    $message = Get-NSJsonProperty $errorInfo 'message'
+                    $failedEpoch = if (Test-NSCodexResetEpoch $failedAt) { [long]$failedAt } else { [long]0 }
+                    if ($message -is [string] -and -not [string]::IsNullOrEmpty($message)) {
+                        $fromMessage = Get-NSCodexLimitMessageReset $message $failedEpoch
+                        if ($fromMessage -gt 0) { $result = $fromMessage }
+                    }
                 }
             }
         }
@@ -2967,6 +3724,82 @@ function Reset-NSStaleLease {
     }
 }
 
+# $true when this recorded pid is not another live worker: nobody was recorded, it is the caller,
+# or the process is provably dead. A live other pid, or one the host cannot classify, is $false.
+function Test-NSLeasePidClear {
+    param(
+        [AllowEmptyString()][string]$RecordedPid,
+        [AllowEmptyString()][string]$RecordedStart,
+        [AllowEmptyString()][string]$CallerPid
+    )
+    $RecordedPid = $RecordedPid.Trim()
+    if ([string]::IsNullOrEmpty($RecordedPid)) { return $true }
+    if (-not [string]::IsNullOrEmpty($CallerPid) -and $RecordedPid -eq $CallerPid.Trim()) { return $true }
+    return ((Test-NSRecordedProcess $RecordedPid $RecordedStart) -eq 'Dead')
+}
+
+# Rebuild a lease the shift can no longer use. Proves, from the pids recorded in the lease,
+# the session and the watchman, that no other worker is alive. A live pid that is not this
+# caller, a pid the host cannot classify, or a record that cannot be read leaves the lease
+# untouched. Otherwise the existing stale reset and the initial claim write a new lease, and
+# one shift-log line records it. Mirrors ns_lease_recover.
+function Recover-NSLease {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$SessionId,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
+        [AllowEmptyString()][string]$ProcessId = '',
+        [AllowEmptyString()][string]$Start = ''
+    )
+    if ([string]::IsNullOrEmpty($SessionId)) { return $false }
+
+    $leasePath = Get-NSLayoutPath $NightshiftDir 'lease'
+    if (Test-NSPathEntry $leasePath) {
+        if (-not (Test-NSReparsePoint $leasePath)) {
+            try { $null = [IO.File]::ReadAllBytes($leasePath) }
+            catch { return $false }
+            $lease = Read-NSLease $NightshiftDir
+            if ($null -ne $lease -and -not (Test-NSLeasePidClear $lease.ProcessId $lease.Start $ProcessId)) {
+                return $false
+            }
+        }
+    }
+
+    $sessionPath = Get-NSLayoutPath $NightshiftDir 'session'
+    if (Test-NSPathEntry $sessionPath) {
+        if (Test-NSReparsePoint $sessionPath) { return $false }
+        $sessionLines = @()
+        try { $sessionLines = @([IO.File]::ReadAllLines($sessionPath)) }
+        catch { return $false }
+        $sessionPid = if ($sessionLines.Count -ge 3) { [string]$sessionLines[2] } else { '' }
+        $sessionStart = if ($sessionLines.Count -ge 4) { [string]$sessionLines[3] } else { '' }
+        if (-not (Test-NSLeasePidClear $sessionPid $sessionStart $ProcessId)) { return $false }
+    }
+
+    $watchmanPath = Get-NSLayoutPath $NightshiftDir 'watchman'
+    if (Test-NSPathEntry $watchmanPath) {
+        if (Test-NSReparsePoint $watchmanPath) { return $false }
+        $watch = $null
+        try { $watch = Read-NSWatchmanPidFile $watchmanPath }
+        catch { return $false }
+        if (-not (Test-NSLeasePidClear $watch.Pid $watch.Start $ProcessId)) { return $false }
+    }
+
+    # A readable lease can still be marked read-only. Clearing that mark is what lets the stale
+    # reset unlink it on Windows; an unreadable file never reaches here.
+    if ((Test-NSPathEntry $leasePath) -and -not (Test-NSReparsePoint $leasePath)) {
+        try {
+            $item = Get-Item -LiteralPath $leasePath -Force -ErrorAction Stop
+            if ($item.IsReadOnly) { $item.IsReadOnly = $false }
+        }
+        catch { }
+    }
+    if (-not (Reset-NSStaleLease $NightshiftDir)) { return $false }
+    if (-not (Claim-NSInitialLease $NightshiftDir $SessionId $HostName $ProcessId $Start)) { return $false }
+    Write-NSControlLog -NightshiftDir $NightshiftDir -Line 'lease rebuilt; no other worker was alive'
+    return $true
+}
+
 function Remove-NSPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     if (Test-NSReparsePoint $Path) {
@@ -3333,6 +4166,9 @@ function Stop-NSShift {
         $mutex = Enter-NSMutex $ns '.lock.d'
         if ($null -ne $mutex) {
             try {
+                if (-not (Invoke-NSUsageRebuildUnhooked $ns $ctx.Workspace)) {
+                    Write-NSControlLog $ns 'usage: items worked without hooks could not be read back from the session transcript'
+                }
                 $counts = Get-NSBoxCounts $punch
                 if ((Get-NSUsageActive $ns) -and $counts.Readable -and
                     (Invoke-NSGateUsageSync $ns $ctx.Workspace $punch $counts.Ticked)) {
@@ -3347,7 +4183,8 @@ function Stop-NSShift {
     Remove-NSPath (Get-NSLayoutPath $ns 'session')
     $watch = Stop-NSWatchman $ns
     $null = Write-NSReason $ns 'owner-stop'
-    Write-NSControlLog $ns 'stopped by owner'
+    # The reason given to this stop. "stopped by owner" only when none was given.
+    Write-NSControlLog $ns $Reason
     $helpers = @(Stop-NSRunHelpers $ns ([string]$env:NIGHTSHIFT_RUN) 'stopped with its shift')
     $open = 0
     if (Test-Path -LiteralPath $punch -PathType Leaf) {

@@ -60,6 +60,28 @@ function Resolve-NSShiftUnbound {
     return New-NSShiftDecision -Status Pass
 }
 
+# $null when the lease was rebuilt and the caller should continue. Otherwise the refusal stands:
+# hardhat fails closed, and the clock-out gate lets the turn end. Mirrors ns_shift_recover_or_refuse.
+function Resolve-NSLeaseRecovery {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$SessionId,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
+        [AllowEmptyString()][string]$ProcessId = '',
+        [AllowEmptyString()][string]$ProcessStart = '',
+        [Parameter(Mandatory = $true)][ValidateSet('hardhat', 'gate')][string]$Mode,
+        [Parameter(Mandatory = $true)][string]$HardhatMessage,
+        $Session = $null
+    )
+    if (Recover-NSLease -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName -ProcessId $ProcessId -Start $ProcessStart) {
+        return $null
+    }
+    if ($Mode -eq 'hardhat') {
+        return (New-NSShiftDecision -Status Fail -Message $HardhatMessage -Session $Session)
+    }
+    return (New-NSShiftDecision -Status Pass -Session $Session)
+}
+
 function Resolve-NSShiftRebind {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -89,21 +111,34 @@ function Resolve-NSShiftRebind {
     $lease = Read-NSLease $NightshiftDir
     if ($null -ne $lease -and [string]::IsNullOrEmpty($lease.SessionId) `
         -and -not (Bind-NSLeaseSession $NightshiftDir $SessionId $HostName $Nonce $Generation)) {
-        if ($Mode -eq 'hardhat') {
-            return New-NSShiftDecision -Status Fail -Message 'BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again.'
-        }
-        return New-NSShiftDecision -Status Pass
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode `
+            -HardhatMessage 'BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again.'
+        if ($null -ne $rebuilt) { return $rebuilt }
     }
     if ($null -eq $session -or $session.SessionId -ne $SessionId -or $session.ProcessId -ne $ProcessId) {
         $oldTranscript = if ([string]::IsNullOrEmpty($Transcript) -and $null -ne $session) { $session.Transcript } else { $Transcript }
         if (-not (Write-NSSession $NightshiftDir $SessionId $oldTranscript $ProcessId $ProcessStart $HostName)) {
+            $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName `
+                -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode `
+                -HardhatMessage 'BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again.'
+            if ($null -ne $rebuilt) { return $rebuilt }
+        }
+    }
+    $lease = Read-NSLease $NightshiftDir
+    if ($null -eq $lease -and -not [string]::IsNullOrEmpty($ProcessId)) {
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode `
+            -HardhatMessage 'BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again.'
+        if ($null -ne $rebuilt) { return $rebuilt }
+        $lease = Read-NSLease $NightshiftDir
+        if ($null -eq $lease) {
             if ($Mode -eq 'hardhat') {
-                return New-NSShiftDecision -Status Fail -Message 'BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again.'
+                return New-NSShiftDecision -Status Fail -Message 'BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again.'
             }
             return New-NSShiftDecision -Status Pass
         }
     }
-    $lease = Read-NSLease $NightshiftDir
     if ($null -ne $lease -and -not [string]::IsNullOrEmpty($ProcessId) -and $lease.ProcessId -ne $ProcessId `
         -and -not (Attach-NSLeaseProcess $NightshiftDir $HostName $Nonce $Generation $ProcessId $ProcessStart)) {
         if ($Mode -eq 'hardhat') {
@@ -142,10 +177,10 @@ function Resolve-NSShiftAuthorize {
     $leasePath = Get-NSLayoutPath $NightshiftDir 'lease'
     if (-not (Test-NSPathEntry $leasePath) `
         -and -not (Claim-NSInitialLease $NightshiftDir $Session.SessionId $HostName $ProcessId $ProcessStart)) {
-        if ($Mode -eq 'hardhat') {
-            return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again.'
-        }
-        return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the shift process lease is unreadable. Issue STOP from another session, then run Start again.'
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+            -HardhatMessage 'BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again.'
+        if ($null -ne $rebuilt) { return $rebuilt }
     }
     elseif ($HostName -cin (Get-NSHostNames) -and
         ($adopt = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['ADOPTS_LEASE_FROM']).Length -gt 0) {
@@ -159,10 +194,10 @@ function Resolve-NSShiftAuthorize {
             -and [string]::IsNullOrEmpty($Nonce)) {
             if (-not (Write-NSLease $NightshiftDir $Session.SessionId $HostName 1 '' $ProcessId $ProcessStart)) {
                 $title = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['TITLE']
-                if ($Mode -eq 'hardhat') {
-                    return New-NSShiftDecision -Status Fail -Session $Session -Message "BLOCKED: the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
-                }
-                return New-NSShiftDecision -Status Fail -Session $Session -Message "DO NOT STOP - the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
+                $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+                    -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+                    -HardhatMessage "BLOCKED: the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
+                if ($null -ne $rebuilt) { return $rebuilt }
             }
         }
     }
@@ -205,19 +240,32 @@ function Resolve-NSShiftAuthorize {
         }
     }
     if ($allow -ne 'Allow') {
-        if ($Mode -eq 'hardhat') {
-            return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here.'
-        }
-        return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the shift process lease is unreadable. Issue STOP from another session, then run Start again.'
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+            -HardhatMessage 'BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here.'
+        if ($null -ne $rebuilt) { return $rebuilt }
     }
     if (-not $Revival -and -not [string]::IsNullOrEmpty($ProcessId)) {
         $lease = Read-NSLease $NightshiftDir
+        if ($null -eq $lease) {
+            $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+                -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+                -HardhatMessage 'BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again.'
+            if ($null -ne $rebuilt) { return $rebuilt }
+            $lease = Read-NSLease $NightshiftDir
+            if ($null -eq $lease) {
+                if ($Mode -eq 'hardhat') {
+                    return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again.'
+                }
+                return New-NSShiftDecision -Status Pass -Session $Session
+            }
+        }
         if ($null -ne $lease -and $lease.ProcessId -eq $ProcessId -and $Session.ProcessId -ne $ProcessId) {
             if (-not (Write-NSSession $NightshiftDir $Session.SessionId $Session.Transcript $ProcessId $ProcessStart $HostName)) {
-                if ($Mode -eq 'hardhat') {
-                    return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again.'
-                }
-                return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the reclaimed process could not refresh .shift-session. Issue STOP from another session, then run Start again.'
+                $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+                    -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+                    -HardhatMessage 'BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again.'
+                if ($null -ne $rebuilt) { return $rebuilt }
             }
             $Session = Read-NSSession $NightshiftDir
         }
@@ -356,13 +404,36 @@ function Write-NSCursorWorkerId {
     catch { return $false }
 }
 
+# The punch list moved under a Cursor worker: the shift ended, or a box is ticked.
+# Mirrors ns_cursor_shift_moved.
+function Test-NSCursorShiftMoved {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+    if ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended)) {
+        return $true
+    }
+    $punch = Get-NSLayoutPath $NightshiftDir 'punch-list'
+    try {
+        return ([int](Get-NSBoxCounts $punch).Ticked -gt 0)
+    }
+    catch {
+        return $false
+    }
+}
+
 # A recorded Cursor worker holds the shift only once a revival ran it: the lease carries a recovery
-# nonce and the process that revival fenced the site for. Mirrors ns_cursor_worker_ran.
+# nonce and the process that revival fenced the site for, and that process is still alive or the
+# shift moved while the worker held it. Mirrors ns_cursor_worker_ran.
 function Test-NSCursorWorkerRan {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ([string]::IsNullOrEmpty((Get-NSCursorWorkerId $NightshiftDir))) { return $false }
     $lease = Read-NSLease $NightshiftDir
-    return ($null -ne $lease -and $lease.HostName -eq 'cursor' `
-        -and -not [string]::IsNullOrEmpty($lease.Nonce) -and -not [string]::IsNullOrEmpty([string]$lease.ProcessId))
+    if ($null -eq $lease -or $lease.HostName -ne 'cursor' `
+        -or [string]::IsNullOrEmpty($lease.Nonce) -or [string]::IsNullOrEmpty([string]$lease.ProcessId)) {
+        return $false
+    }
+    if (Test-NSLeasePidLive $NightshiftDir) { return $true }
+    return (Test-NSCursorShiftMoved $NightshiftDir)
 }
 
 function Test-NSLeasePidLive {
@@ -374,16 +445,10 @@ function Test-NSLeasePidLive {
     return (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -eq 'Alive'
 }
 
-# Test-NSWatchmanHooksSilent <ns> <host> <since-epoch> <open-before> - a box was ticked since <since>
-# but no hook of <host> recorded a run in the workspace since then: the host ran the worker without
-# the plugin's hooks. A run in the minute before <since> leaves the answer open. Mirrors
-# ns_watchman_hooks_silent.
-function Test-NSWatchmanHooksSilent {
-    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
-          [long]$Since, [int]$OpenBefore)
-    if ($OpenBefore -lt 0) { return $false }
-    $now = Get-NSOpenBoxesInFile (Get-NSLayoutPath $NightshiftDir 'punch-list')
-    if ($null -eq $now -or [int]$now -ge $OpenBefore) { return $false }
+# Get-NSWatchmanHookLast <ns> <host> - epoch of the newest hook-copies row for <host>, or 0.
+# Mirrors ns_watchman_hook_last.
+function Get-NSWatchmanHookLast {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName)
     $copies = Get-NSLayoutPath $NightshiftDir 'hook-copies'
     $last = [long]0
     if ((Test-Path -LiteralPath $copies -PathType Leaf) -and -not (Test-NSReparsePoint $copies)) {
@@ -392,7 +457,93 @@ function Test-NSWatchmanHooksSilent {
             if ($f.Length -ge 2 -and $f[1] -ceq $HostName -and $f[0] -match '^[0-9]+$') { $last = [long]$f[0] }
         }
     }
-    return ($last -lt ($Since - 60))
+    return $last
+}
+
+# Test-NSWatchmanHooksSilent <ns> <host> <since-epoch> <growth-seconds> - the transcript has been
+# growing for at least 10 minutes and no hook of <host> has run for that stretch. <since> is the
+# start of that growth. A run in the minute before <since> still counts as the worker's own. A hook
+# that then goes quiet for 10 minutes counts as silent too. This never says the worker should stop.
+# Mirrors ns_watchman_hooks_silent.
+function Test-NSWatchmanHooksSilent {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
+          [long]$Since, [long]$GrowthSeconds)
+    if ($Since -lt 0 -or $GrowthSeconds -lt 600) { return $false }
+    $last = Get-NSWatchmanHookLast $NightshiftDir $HostName
+    $now = Get-NSUnixTime
+    if ($last -lt ($Since - 60)) { return $true }
+    return ($last -lt ($now - 600))
+}
+
+# Get-NSWatchmanGrowthSpan <base-bytes> <base-epoch> <bytes> <now> - span, next baseline bytes, and
+# next baseline epoch. BaseBytes below 0 is an empty baseline. A file that did not grow restarts
+# the window. Mirrors ns_watchman_growth_span.
+function Get-NSWatchmanGrowthSpan {
+    param([long]$BaseBytes, [long]$BaseEpoch, [long]$Bytes, [long]$Now)
+    if ($BaseBytes -lt 0 -or $BaseEpoch -le 0 -or $Now -lt $BaseEpoch -or $Bytes -le $BaseBytes) {
+        return [pscustomobject]@{ Span = [long]0; Bytes = $Bytes; Since = $Now }
+    }
+    return [pscustomobject]@{ Span = [long]($Now - $BaseEpoch); Bytes = $BaseBytes; Since = $BaseEpoch }
+}
+
+# The parking-lot phrase for a worker whose hooks are not running.
+$script:NSHooksSilentMark = 'ran without Nightshift hooks'
+
+function Get-NSHostHooksTrust {
+    param([Parameter(Mandatory = $true)][string]$HostName)
+    $fallback = 'Trust Nightshift hooks on this host and start the conversation again.'
+    try {
+        $trust = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['HOOKS_TRUST']
+    }
+    catch {
+        return $fallback
+    }
+    if ([string]::IsNullOrEmpty($trust)) { return $fallback }
+    return $trust
+}
+
+function Remove-NSWatchmanHooksNotice {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if (-not (Test-Path -LiteralPath $lot -PathType Leaf) -or (Test-NSReparsePoint $lot)) { return }
+    $mark = $script:NSHooksSilentMark
+    $lines = @([IO.File]::ReadAllLines($lot))
+    $hit = $false
+    foreach ($line in $lines) {
+        if ($line.Contains($mark)) { $hit = $true; break }
+    }
+    if (-not $hit) { return }
+    $kept = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $lines) {
+        if (-not $line.Contains($mark)) { $kept.Add($line) }
+    }
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllLines($lot, $kept.ToArray(), $utf8)
+}
+
+# Invoke-NSWatchmanHooksNotice <ns> <host> <since> <growth-seconds> - one shift-log line and one
+# parking-lot note when the worker has been growing its transcript for 10 minutes with no hook.
+# A hook in the last 10 minutes removes the note. It never stops the worker.
+# Mirrors ns_watchman_hooks_notice.
+function Invoke-NSWatchmanHooksNotice {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
+          [long]$Since, [long]$GrowthSeconds)
+    $last = Get-NSWatchmanHookLast $NightshiftDir $HostName
+    $now = Get-NSUnixTime
+    if ($last -ge ($now - 600)) {
+        Remove-NSWatchmanHooksNotice $NightshiftDir
+        return
+    }
+    if (-not (Test-NSWatchmanHooksSilent -NightshiftDir $NightshiftDir -HostName $HostName -Since $Since -GrowthSeconds $GrowthSeconds)) {
+        return
+    }
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if ((Test-Path -LiteralPath $lot -PathType Leaf) -and -not (Test-NSReparsePoint $lot)) {
+        if (([IO.File]::ReadAllText($lot)).Contains($script:NSHooksSilentMark)) { return }
+    }
+    $trust = Get-NSHostHooksTrust $HostName
+    Write-NSControlLog $NightshiftDir ('watchman: the worker has been active for 10 minutes and no Nightshift hook ran ' + [char]0x2014 + ' ' + $trust)
+    Add-NSWatchmanNotice -NightshiftDir $NightshiftDir -Message ('The worker ' + $script:NSHooksSilentMark + ', so the gate, the guards and live receipts were off for that stretch. ' + $trust)
 }
 
 function Test-NSWatchmanRevivalProved {
@@ -589,7 +740,8 @@ function Get-NSStateVersion {
 # Nothing is deleted or overwritten: a file moves only onto a path that is empty, a copy already
 # there with the same bytes is left where it is, and a destination that holds anything else
 # refuses the whole run by name. The state-version marker is written last, so a run that stops part
-# way is finished by running it again.
+# way is finished by running it again. Links are written again, and so are old paths written as
+# plain text in the punch list, the parking lot and the snag log.
 #
 # Callers: migrate-state, and Doctor and Setup to describe the move. Never a hook, Start, Status,
 # Archive or recovery.
@@ -791,7 +943,9 @@ function Get-NSMigrationCanonical {
         Present = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
         Carry = $Carry
         Root = $NightshiftDir
+        TextPaths = $false
         Changes = New-Object Collections.Generic.List[string]
+        PlainChanges = New-Object Collections.Generic.List[string]
     }
     return ((Convert-NSMigrationLinks $context (Read-NSMigrationLines (Get-NSMigrationNative $NightshiftDir $Relative))) -join "`n")
 }
@@ -1040,6 +1194,110 @@ function Get-NSMigrationRepoint {
     return $Target
 }
 
+# Test-NSMigrationPathChar <char> - a character that can sit inside a path token.
+function Test-NSMigrationPathChar {
+    param([Parameter(Mandatory = $true)][char]$Char)
+    return ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./#-' + '').IndexOf([string]$Char) -ge 0
+}
+
+# Test-NSMigrationPlainPath <context> <token> - whether a token names a file: an earlier layout path,
+# a slash, or a suffix the layout uses. A heading mark alone does not.
+function Test-NSMigrationPlainPath {
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Token)
+    $path = $Token
+    $hash = $Token.IndexOf('#')
+    if ($hash -ge 0) { $path = $Token.Substring(0, $hash) }
+    if ($path.Length -eq 0 -or $path -ceq '.' -or $path -ceq '..') { return $false }
+    if ($Context.Carry.ContainsKey($path)) { return $true }
+    if ($path.Contains('/')) { return $true }
+    return ($path -cmatch '\.(md|jsonl|json|log|tsv|txt|yml|yaml)$')
+}
+
+# Get-NSMigrationTrimmedPath <token> - the token without a sentence's trailing period. `..` keeps its dots.
+function Get-NSMigrationTrimmedPath {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Token)
+    $n = $Token.Length
+    while ($n -gt 0 -and $Token[$n - 1] -eq '.') {
+        if ($n -ge 2 -and $Token[$n - 2] -eq '.') { break }
+        $n--
+    }
+    return $Token.Substring(0, $n)
+}
+
+# Get-NSMigrationPlainRepoint <context> <token> - an old path written as plain text, read the way a
+# link is. One that still resolves is left as written. One that moved is carried from a directory
+# the file may have been written in. A change is recorded on the context. Mirrors plain_repoint.
+function Get-NSMigrationPlainRepoint {
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Token)
+    $hash = $Token.IndexOf('#')
+    $path = $Token
+    $frag = ''
+    if ($hash -ge 0) {
+        $path = $Token.Substring(0, $hash)
+        $frag = $Token.Substring($hash)
+    }
+    if ($path.Length -eq 0 -or $path -ceq '.' -or $path -ceq '..') { return $Token }
+    if ($path -cmatch '^[A-Za-z][A-Za-z0-9+.-]*:') { return $Token }
+    if ($path.StartsWith('/', [StringComparison]::Ordinal)) { return $Token }
+    if (Test-NSMigrationPresent $Context (Resolve-NSMigrationLink $Context.Dir $path)) { return $Token }
+    foreach ($old in $Context.OldDirs) {
+        $then = Resolve-NSMigrationLink $old $path
+        $nowPath = Get-NSMigrationCarried $then $Context.Carry
+        if ($nowPath -cne $then -and (Test-NSMigrationPresent $Context $nowPath)) {
+            $rel = (Get-NSMigrationRelative $Context.Dir $nowPath) + $frag
+            if ($rel.Length -eq 0 -or $rel -ceq $Token) { return $Token }
+            $Context.PlainChanges.Add($Token + "`t" + $rel)
+            return $rel
+        }
+    }
+    return $Token
+}
+
+# Convert-NSMigrationPlainLine <context> <line> - the line with old layout paths written as plain
+# text carried to where the file sits now. Link targets are left to the link pass. Runs only when
+# the context names the punch list, the parking lot or the snag log. Mirrors plain_line.
+function Convert-NSMigrationPlainLine {
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Line)
+    if ($Context.Mode -ceq 'canon' -or -not $Context.TextPaths) { return $Line }
+    $out = New-Object Text.StringBuilder
+    $len = $Line.Length
+    $i = 0
+    while ($i -lt $len) {
+        $ch = $Line[$i]
+        if ($ch -ceq ']' -and $i + 1 -lt $len -and $Line[$i + 1] -ceq '(') {
+            $depth = 1
+            $stop = $i + 2
+            while ($stop -lt $len -and $depth -gt 0) {
+                if ($Line[$stop] -ceq '(') { $depth++ }
+                elseif ($Line[$stop] -ceq ')') { $depth-- }
+                if ($depth -eq 0) { break }
+                $stop++
+            }
+            if ($depth -eq 0) {
+                $null = $out.Append($Line.Substring($i, $stop - $i + 1))
+                $i = $stop + 1
+                continue
+            }
+        }
+        $atBoundary = ($i -eq 0) -or -not (Test-NSMigrationPathChar $Line[$i - 1])
+        if ($atBoundary -and (Test-NSMigrationPathChar $ch)) {
+            $stop = $i
+            while ($stop -lt $len -and (Test-NSMigrationPathChar $Line[$stop])) { $stop++ }
+            $raw = $Line.Substring($i, $stop - $i)
+            $trimmed = Get-NSMigrationTrimmedPath $raw
+            if (Test-NSMigrationPlainPath $Context $trimmed) {
+                $repl = Get-NSMigrationPlainRepoint $Context $trimmed
+                $null = $out.Append($repl).Append($raw.Substring($trimmed.Length))
+                $i = $stop
+                continue
+            }
+        }
+        $null = $out.Append($ch)
+        $i++
+    }
+    return $out.ToString()
+}
+
 # Convert-NSMigrationLinkLine <context> <line> - one line with every eligible inline link repointed.
 # Scanned character by character, so a code span or a stray bracket cannot make it rewrite something
 # that is not a link.
@@ -1109,10 +1367,10 @@ function Convert-NSMigrationLinks {
                 $tail = $rest.Substring($space.Index)
                 $rest = $rest.Substring(0, $space.Index)
             }
-            $result.Add($head + (Get-NSMigrationRepoint $Context $rest) + $tail)
+            $result.Add((Convert-NSMigrationPlainLine $Context $head) + (Get-NSMigrationRepoint $Context $rest) + (Convert-NSMigrationPlainLine $Context $tail))
             continue
         }
-        $result.Add((Convert-NSMigrationLinkLine $Context $line))
+        $result.Add((Convert-NSMigrationPlainLine $Context (Convert-NSMigrationLinkLine $Context $line)))
     }
     return , $result.ToArray()
 }
@@ -1151,11 +1409,17 @@ function Read-NSMigrationLines {
 function Get-NSMigrationArchiveName {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $name = ''
+    # The policy read copies rules into the run directory. That copy is not part of the plan, so a
+    # second migrate would change the tree. The value is the same either way.
+    $script:NSRulesNoCopy = $true
     try {
         $name = [string](Get-NSPolicyGroupSetting $Workspace 'archive.root')['value']
     }
     catch {
         $name = ''
+    }
+    finally {
+        $script:NSRulesNoCopy = $false
     }
     if ([string]::IsNullOrEmpty($name)) { $name = Get-NSMigrationCurrent 'archive' }
     return $name
@@ -1192,6 +1456,10 @@ function Invoke-NSMigrationLinks {
             $null = $present.Add($now)
         }
     }
+    # A current layout keeps the short names its templates were written with. Plain text is rewritten
+    # while the marker is still behind (including a run that already moved the file and stopped before
+    # the marker), and when this run is moving the file.
+    $behind = (Get-NSStateKind $Workspace) -cne 'current'
     $files = New-Object Collections.Generic.List[string]
     foreach ($rel in $tree) {
         if (-not $rel.EndsWith('.md', [StringComparison]::Ordinal)) { continue }
@@ -1222,6 +1490,15 @@ function Invoke-NSMigrationLinks {
                 if (-not $olddirs.Contains($pdir)) { $olddirs.Add($pdir) }
             }
         }
+        # Only the three records the model reads as the shift's own notes: a path written in any
+        # other file is prose the model brings up to date, not a rewrite this can make blindly.
+        $textPaths = $false
+        if ($behind -or ($rel -cne $now)) {
+            foreach ($textKey in @('punch-list', 'parking-lot', 'snag-log')) {
+                $textCur = Get-NSMigrationCurrent $textKey
+                if ($textCur.Length -gt 0 -and $now -ceq $textCur) { $textPaths = $true }
+            }
+        }
         $context = [pscustomobject]@{
             Mode = 'rewrite'
             Dir = $dir
@@ -1229,12 +1506,15 @@ function Invoke-NSMigrationLinks {
             Present = $present
             Carry = $carry
             Root = $ns
+            TextPaths = $textPaths
             Changes = New-Object Collections.Generic.List[string]
+            PlainChanges = New-Object Collections.Generic.List[string]
         }
         $rewritten = Convert-NSMigrationLinks $context (Read-NSMigrationLines $native)
-        if ($context.Changes.Count -eq 0) { continue }
+        if ($context.Changes.Count -eq 0 -and $context.PlainChanges.Count -eq 0) { continue }
         if ($Mode -ceq 'plan') {
             foreach ($change in $context.Changes) { $records.Add("link`t$now`t$change") }
+            foreach ($change in $context.PlainChanges) { $records.Add("path`t$now`t$change") }
             continue
         }
         $null = Write-NSAtomicLines -Path $native -Lines $rewritten
@@ -1272,6 +1552,7 @@ function Test-NSMigrationKnown {
 #   drop <file> <from> <to>          an earlier block whose value is already under its current name
 #   retire <file> <path>             a setting no version reads any more
 #   link <file> <old> <new>          a relative link written again so it resolves
+#   path <file> <old> <new>          a plain-text path in the punch list, parking lot or snag log
 #   ignore <file> <line>             a line the receipts repository needs to leave run/ out
 #   unknown <path>                   something that is not a Nightshift file, left in place
 #   stray <path>                     a file an earlier plugin wrote by mistake, left in place
@@ -1431,7 +1712,8 @@ function Get-NSMigrationPlan {
         }
     }
 
-    # Links that would stop resolving once the moves are made, written again so they do.
+    # Links that would stop resolving once the moves are made, written again so they do, and old
+    # paths written as plain text in the punch list, the parking lot and the snag log.
     foreach ($record in (Invoke-NSMigrationLinks $Workspace $moves.ToArray() 'plan')) { $records.Add($record) }
 
     # The receipts repository leaves the runtime's directory out, as Setup writes it: anchored, so
@@ -1534,6 +1816,7 @@ function Format-NSMigrationPlan {
             'drop' { $lines.Add("  drop      ${a}: $b (the same value is already under $c)"); $n++ }
             'retire' { $lines.Add("  retire    ${a}: $b (no version reads it)"); $n++ }
             'link' { $lines.Add("  link      ${a}: $b -> $c"); $n++ }
+            'path' { $lines.Add("  path      ${a}: $b -> $c"); $n++ }
             'ignore' { $lines.Add("  ignore    ${a}: add $b"); $n++ }
             'schema' { $lines.Add("  schema    ${a}: `$schema -> $c"); $n++ }
             'unknown' { $lines.Add("  unknown   $a (no Nightshift file has this name; left in place)") }
@@ -1569,6 +1852,7 @@ function Get-NSMigrationOffer {
     $other = ''
     $settings = 0
     $links = 0
+    $paths = 0
     $marker = ''
     $n = 0
     foreach ($record in $Records) {
@@ -1582,6 +1866,7 @@ function Get-NSMigrationOffer {
             'drop' { $settings++; $n++ }
             'retire' { $settings++; $n++ }
             'link' { $links++; $n++ }
+            'path' { $paths++; $n++ }
             'ignore' { $other += "; $a leaves $b out"; $n++ }
             'schema' { $other += "; $a `$schema -> $c"; $n++ }
             'marker' { $marker = "; state-version $a -> $b"; $n++ }
@@ -1593,6 +1878,7 @@ function Get-NSMigrationOffer {
     $out += $other
     if ($settings -gt 0) { $out += "; $settings retired setting" + $(if ($settings -eq 1) { '' } else { 's' }) + ' removed' }
     if ($links -gt 0) { $out += "; $links link" + $(if ($links -eq 1) { '' } else { 's' }) + ' written again so they still resolve' }
+    if ($paths -gt 0) { $out += "; $paths plain-text path" + $(if ($paths -eq 1) { '' } else { 's' }) + ' written again' }
     $out += $marker + "; nothing is deleted or overwritten. Preview it with $Command, then run it again with -Apply"
     return $out
 }
@@ -1633,7 +1919,9 @@ function Invoke-NSMigrationApply {
             else { Remove-NSMigrationJsonKey $state.Doc $f[2] }
             Write-NSMigrationJson $path $state.Doc
         }
-        if (@($Records | Where-Object { $_.StartsWith("link`t", [StringComparison]::Ordinal) }).Count -gt 0) {
+        if (@($Records | Where-Object {
+                $_.StartsWith("link`t", [StringComparison]::Ordinal) -or $_.StartsWith("path`t", [StringComparison]::Ordinal)
+            }).Count -gt 0) {
             $null = Invoke-NSMigrationLinks $Workspace @() 'apply'
         }
         foreach ($record in $Records) {
@@ -1894,7 +2182,9 @@ function Get-NSArmedRun {
     if ($rel.Length -eq 0) { return '' }
     if ($rel.StartsWith('runs/*/', [StringComparison]::Ordinal)) {
         foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
-            $marker = Join-NSPath $NightshiftDir (('runs/' + $run + '/' + $rel.Substring(7)).Replace('/', [IO.Path]::DirectorySeparatorChar))
+            $runRel = Get-NSLayoutRunDir $NightshiftDir $run
+            if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+            $marker = Join-NSPath $NightshiftDir (($runRel + '/' + $rel.Substring(7)).Replace('/', [IO.Path]::DirectorySeparatorChar))
             if (Test-Path -LiteralPath $marker -PathType Leaf) { return $run }
         }
         return ''
@@ -2014,7 +2304,11 @@ function Expand-NSInjectedPaths {
         $to = [string]$current[$row.Key]
         if ($to.StartsWith('runs/*/')) {
             if ($run.Length -eq 0) { continue }
-            $to = 'runs/' + $run + '/' + $to.Substring(7)
+            $savedRun = [string]$env:NIGHTSHIFT_RUN
+            $env:NIGHTSHIFT_RUN = $run
+            try { $to = Get-NSLayoutRelativePath (Join-Path $Workspace '.nightshift') $row.Key }
+            finally { $env:NIGHTSHIFT_RUN = $savedRun }
+            if ([string]::IsNullOrEmpty($to)) { continue }
         }
         if ($to.Contains('*') -or $row.Path -ceq $to) { continue }
         $map.Add([pscustomobject]@{ From = $row.Path; To = $to })
@@ -2154,7 +2448,9 @@ function Write-NSScaffoldFile {
             if ($null -eq $made) { throw ('cannot create a run folder under ' + (Join-Path $ns 'runs')) }
             $run = Get-NSLayoutRun $ns
         }
-        $runDir = Join-Path (Join-Path $ns 'runs') $run
+        $runRel = Get-NSLayoutRunDir $ns $run
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $runDir = Join-NSPath $ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
     }
     $rel = Get-NSLayoutRelativePath $ns $Key
     if ($rel.Length -eq 0) { return '' }

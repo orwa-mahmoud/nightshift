@@ -48,6 +48,7 @@ function Get-PropertyValue {
 
 function Remove-NSCommitMessage {
     param([AllowEmptyString()][string]$Command)
+    if ($Command.IndexOf('-m') -lt 0) { return $Command }
 
     $quotedPattern = @'
 (?is)(?<!\S)(?<option>-m|--message)(?<separator>=|\s*)(?<value>'[^']*'|"(?:\\.|[^"])*")
@@ -152,11 +153,373 @@ function Get-NSPayloadTargets {
     Walk-Input $ToolInput
 }
 
+function Test-NSSedProgram {
+    param([AllowEmptyString()][string]$Word)
+    return $Word -match '^(s.|y.|[0-9]|/|\{|\}|d|p|q|n|a.|c.)'
+}
+
+function Get-NSNamedPaths {
+    param([AllowEmptyString()][string]$Text)
+    $clean = $Text
+    foreach ($mark in @("'", '"', '(', ')', '[', ']', '{', '}', ',', ';')) {
+        $clean = $clean.Replace($mark, ' ')
+    }
+    foreach ($tok in ($clean -split '\s+')) {
+        if ($tok -match '[/\\]') { $tok }
+    }
+}
+
+function Commit-NSWriteWord {
+    param($State)
+    $text = $State.Tok.ToString()
+    if ($text.Length -eq 0) { return }
+    if ($State.Redir -eq 1) { [void]$State.Parts.Add($text) }
+    elseif ($State.Redir -ne 2) { [void]$State.Words.Add($text) }
+    $State.Tok.Length = 0
+    $State.Redir = 0
+}
+
+function Test-NSFdWord {
+    param([AllowEmptyString()][string]$Word)
+    return $Word -match '^[0-9]+$'
+}
+
+# Paths one simple command writes. A shell -c script is itself a command. Any other
+# interpreter contributes a path only where the script text names one.
+function Add-NSCommandTargets {
+    param($State, [int]$Depth)
+    $words = @($State.Words)
+    $State.Words = New-Object Collections.Generic.List[string]
+    $n = $words.Count
+    if ($n -eq 0) { return }
+    $i = 0
+    while ($i -lt $n -and $words[$i] -match '^[A-Za-z_][A-Za-z0-9_]*=') { $i++ }
+    if ($i -ge $n) { return }
+    $base = $words[$i]
+    if ($base.Contains('/') -or $base.Contains('\')) { $base = Split-Path -Leaf $base }
+    $i++
+    $verbs = @(
+        'rm', 'rmdir', 'unlink', 'mv', 'cp', 'tee', 'touch', 'truncate', 'ln', 'sed',
+        'Remove-Item', 'Move-Item', 'Rename-Item', 'Copy-Item', 'Set-Content', 'Add-Content',
+        'Out-File', 'New-Item', 'Clear-Content', 'del', 'erase', 'bash', 'sh', 'dash', 'zsh',
+        'ksh', 'ash', 'eval', 'python', 'python3', 'node', 'ruby', 'perl', 'php', 'pwsh', 'powershell'
+    )
+    if ($i -eq $n) {
+        if ($verbs -notcontains $base) { [void]$State.Parts.Add($words[$i - 1]) }
+        return
+    }
+    $mode = ''
+    switch ($base) {
+        { $_ -in @('rm', 'rmdir', 'unlink', 'mv', 'cp', 'tee', 'touch', 'truncate', 'ln', 'Remove-Item', 'Move-Item', 'Rename-Item', 'Copy-Item', 'New-Item', 'Clear-Content', 'del', 'erase') } { $mode = 'paths' }
+        { $_ -in @('Set-Content', 'Add-Content', 'Out-File') } { $mode = 'content' }
+        'sed' { $mode = 'sed' }
+        { $_ -in @('bash', 'sh', 'dash', 'zsh', 'ksh', 'ash', 'eval', 'pwsh', 'powershell') } { $mode = 'shell' }
+        { $_ -in @('python', 'python3', 'node', 'ruby', 'perl', 'php') } { $mode = 'other' }
+    }
+    if ($mode -eq '') { return }
+    $skip = $false
+    $take = ''
+    $inplace = $false
+    $seen = $false
+    while ($i -lt $n) {
+        $w = [string]$words[$i]
+        $i++
+        if ($skip) { $skip = $false; continue }
+        if ($take -ne '') {
+            $kind = $take
+            $take = ''
+            if ($kind -eq 'shell') {
+                foreach ($inner in @(Get-NSWriteTargets $w ($Depth + 1))) {
+                    if (-not [string]::IsNullOrWhiteSpace($inner)) { [void]$State.Parts.Add($inner) }
+                }
+            }
+            elseif ($kind -eq 'other') {
+                foreach ($inner in @(Get-NSNamedPaths $w)) {
+                    if (-not [string]::IsNullOrWhiteSpace($inner)) { [void]$State.Parts.Add($inner) }
+                }
+            }
+            else { [void]$State.Parts.Add($w) }
+            continue
+        }
+        switch ($mode) {
+            'paths' {
+                if ($w -eq '--') { continue }
+                if ($w.StartsWith('--target-directory=')) { [void]$State.Parts.Add($w.Substring(20)); continue }
+                if ($w -in @('--target-directory', '-t')) {
+                    if ($base -in @('cp', 'mv', 'ln')) { $take = 'path' }
+                    elseif ($base -eq 'touch') { $skip = $true }
+                    continue
+                }
+                if ($w -in @('-d', '--date', '-r', '--reference', '--time', '-s', '--size', '-S', '--suffix')) {
+                    if ($base -in @('cp', 'mv', 'ln')) {
+                        if ($w -in @('-S', '--suffix')) { $skip = $true }
+                    }
+                    else { $skip = $true }
+                    continue
+                }
+                if ($w.StartsWith('-')) { continue }
+                [void]$State.Parts.Add($w)
+            }
+            'content' {
+                if ($w -in @('-Value', '--Value', '-InputObject', '--InputObject')) { $skip = $true; continue }
+                if ($w -in @('-Path', '--Path', '-LiteralPath', '--LiteralPath', '-FilePath', '--FilePath')) { $take = 'path'; continue }
+                if ($w.StartsWith('-')) { continue }
+                if (-not $seen) { [void]$State.Parts.Add($w); $seen = $true }
+            }
+            'sed' {
+                if ($w -in @('-e', '-f', '--expression', '--file')) { $skip = $true; continue }
+                if ($w -eq '-i' -or $w -eq '--in-place' -or $w.StartsWith('-i.') -or $w.StartsWith('--in-place=')) { $inplace = $true; continue }
+                if ($w.StartsWith('-')) { continue }
+                if ($inplace -and -not (Test-NSSedProgram $w)) { [void]$State.Parts.Add($w) }
+            }
+            'shell' {
+                if ($w -in @('-c', '-e', '--command', '-Command', '--eval') -or ($w -match '^-[a-zA-Z]*c')) { $take = 'shell'; continue }
+                if ($w.StartsWith('-')) { continue }
+                if ($base -eq 'eval') {
+                    foreach ($inner in @(Get-NSWriteTargets $w ($Depth + 1))) {
+                        if (-not [string]::IsNullOrWhiteSpace($inner)) { [void]$State.Parts.Add($inner) }
+                    }
+                }
+                else { [void]$State.Parts.Add($w) }
+            }
+            'other' {
+                if ($w -in @('-c', '-e', '--command', '-Command', '--eval')) { $take = 'other'; continue }
+                if ($w.StartsWith('-')) { continue }
+                [void]$State.Parts.Add($w)
+            }
+        }
+    }
+}
+
+# One path per line this command writes, deletes, moves or replaces. Quoted text is one
+# word. Heredoc bodies are dropped the way Remove-NSDataHeredocs already drops them.
+# A bare path from a file tool is itself the target.
+# True when the command can name a write target, so the scanner has to walk it.
+function Test-NSCommandNeedsWriteScan {
+    param([AllowEmptyString()][string]$Command)
+    if ($Command.StartsWith('*** Add File: ') -or $Command.StartsWith('*** Update File: ') -or $Command.StartsWith('*** Delete File: ') -or $Command.StartsWith('*** Move to: ')) { return $true }
+    foreach ($mark in @('>', '<', '$(', '`', "'", '"', '|', ';', '&', '(', ')', '{', '}')) {
+        if ($Command.Contains($mark)) { return $true }
+    }
+    return [regex]::IsMatch($Command, '(^|[^A-Za-z0-9_])(rmdir|unlink|truncate|Remove-Item|Move-Item|Rename-Item|Copy-Item|Set-Content|Add-Content|Out-File|New-Item|Clear-Content|python3|powershell|touch|erase|bash|dash|eval|node|ruby|perl|php|pwsh|tee|sed|ash|zsh|ksh|del|rm|mv|cp|ln|sh)(\s|$)')
+}
+
+function Get-NSWriteTargets {
+    param([AllowEmptyString()][string]$Command, [int]$Depth = 0)
+    if ([string]::IsNullOrEmpty($Command)) { return }
+    $state = @{
+        Tok = (New-Object Text.StringBuilder)
+        Quote = ''
+        Redir = 0
+        Words = (New-Object Collections.Generic.List[string])
+        Parts = (New-Object Collections.Generic.List[string])
+    }
+    if ($Depth -ge 4) {
+        foreach ($path in @(Get-NSNamedPaths $Command)) {
+            if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$state.Parts.Add($path) }
+        }
+        foreach ($part in $state.Parts) { $part }
+        return
+    }
+    if ($Command.StartsWith('*** Add File: ') -or $Command.StartsWith('*** Update File: ') -or $Command.StartsWith('*** Delete File: ') -or $Command.StartsWith('*** Move to: ')) {
+        $cut = $Command.IndexOf(': ')
+        if ($cut -ge 0) { [void]$state.Parts.Add($Command.Substring($cut + 2)) }
+        foreach ($part in $state.Parts) { $part }
+        return
+    }
+    if (-not (Test-NSCommandNeedsWriteScan $Command)) {
+        if ($Command -match '\s') { return }
+        $Command
+        return
+    }
+    $reduced = [string](Remove-NSDataHeredocs $Command)
+    $n = $reduced.Length
+    $i = 0
+    while ($i -lt $n) {
+        $c = [string]$reduced[$i]
+        if (-not [string]::IsNullOrEmpty($state.Quote)) {
+            if ($c -eq $state.Quote) {
+                $state.Quote = ''
+                $i++
+                continue
+            }
+            if ($state.Quote -eq '"' -and $c -eq '\') {
+                $i++
+                if ($i -ge $n) { break }
+                [void]$state.Tok.Append([string]$reduced[$i])
+                $i++
+                continue
+            }
+            if ($state.Quote -eq '"' -and $c -eq '$' -and ($i + 1) -lt $n -and $reduced[$i + 1] -eq '(') {
+                $i += 2
+                $end = Get-NSBalancedEnd $reduced $i
+                $inner = $reduced.Substring($i, $end - $i)
+                foreach ($path in @(Get-NSWriteTargets $inner ($Depth + 1))) {
+                    if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$state.Parts.Add($path) }
+                }
+                $i = $end + 1
+                continue
+            }
+            if ($state.Quote -eq '"' -and $c -eq [string][char]96) {
+                $i++
+                $close = $reduced.IndexOf([char]96, $i)
+                if ($close -lt 0) { $close = $n }
+                $inner = $reduced.Substring($i, $close - $i)
+                foreach ($path in @(Get-NSWriteTargets $inner ($Depth + 1))) {
+                    if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$state.Parts.Add($path) }
+                }
+                $i = [Math]::Min($close + 1, $n)
+                continue
+            }
+            [void]$state.Tok.Append($c)
+            $i++
+            continue
+        }
+        if ($c -eq "'" -or $c -eq '"') { $state.Quote = $c; $i++; continue }
+        if ($c -eq '\' -and ($i + 1) -lt $n -and $reduced[$i + 1] -eq "`n") { $i += 2; continue }
+        if ($c -eq "`n" -or $c -eq "`r") {
+            Commit-NSWriteWord $state
+            Add-NSCommandTargets $state $Depth
+            $i++
+            if ($c -eq "`r" -and $i -lt $n -and $reduced[$i] -eq "`n") { $i++ }
+            continue
+        }
+        if ($c -eq ' ' -or $c -eq "`t") { Commit-NSWriteWord $state; $i++; continue }
+        if ($c -eq '#' -and $state.Tok.Length -eq 0) {
+            while ($i -lt $n -and $reduced[$i] -ne "`n") { $i++ }
+            continue
+        }
+        if ($c -eq '$' -and ($i + 1) -lt $n -and $reduced[$i + 1] -eq '(') {
+            Commit-NSWriteWord $state
+            $i += 2
+            $end = Get-NSBalancedEnd $reduced $i
+            $inner = $reduced.Substring($i, $end - $i)
+            foreach ($path in @(Get-NSWriteTargets $inner ($Depth + 1))) {
+                if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$state.Parts.Add($path) }
+            }
+            $i = $end + 1
+            continue
+        }
+        if ($c -eq [string][char]96) {
+            Commit-NSWriteWord $state
+            $i++
+            $close = $reduced.IndexOf([char]96, $i)
+            if ($close -lt 0) { $close = $n }
+            $inner = $reduced.Substring($i, $close - $i)
+            foreach ($path in @(Get-NSWriteTargets $inner ($Depth + 1))) {
+                if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$state.Parts.Add($path) }
+            }
+            $i = [Math]::Min($close + 1, $n)
+            continue
+        }
+        if ($c -eq '>') {
+            if (Test-NSFdWord $state.Tok.ToString()) { $state.Tok.Length = 0 } else { Commit-NSWriteWord $state }
+            $i++
+            if ($i -lt $n -and $reduced[$i] -eq '>') { $i++ }
+            if ($i -lt $n -and $reduced[$i] -eq '|') { $i++ }
+            $state.Redir = 1
+            continue
+        }
+        if ($c -eq '<') {
+            if (Test-NSFdWord $state.Tok.ToString()) { $state.Tok.Length = 0 } else { Commit-NSWriteWord $state }
+            $i++
+            if ($i -lt $n -and $reduced[$i] -eq '<') {
+                $i++
+                if ($i -lt $n -and $reduced[$i] -eq '-') { $i++ }
+            }
+            $state.Redir = 2
+            continue
+        }
+        if ($c -eq '&') {
+            $next = if (($i + 1) -lt $n) { [string]$reduced[$i + 1] } else { '' }
+            if ($next -eq '>') {
+                Commit-NSWriteWord $state
+                $i += 2
+                if ($i -lt $n -and $reduced[$i] -eq '>') { $i++ }
+                $state.Redir = 1
+                continue
+            }
+            Commit-NSWriteWord $state
+            Add-NSCommandTargets $state $Depth
+            if ($next -eq '&') { $i += 2 } else { $i++ }
+            continue
+        }
+        if ($c -eq '|' -or $c -eq ';' -or $c -eq '(' -or $c -eq ')') {
+            Commit-NSWriteWord $state
+            Add-NSCommandTargets $state $Depth
+            if ($c -eq '|' -and ($i + 1) -lt $n -and ($reduced[$i + 1] -eq '|' -or $reduced[$i + 1] -eq '&')) { $i += 2 }
+            else { $i++ }
+            continue
+        }
+        if ($c -eq '{' -or $c -eq '}') { Commit-NSWriteWord $state; $i++; continue }
+        [void]$state.Tok.Append($c)
+        $i++
+    }
+    Commit-NSWriteWord $state
+    Add-NSCommandTargets $state $Depth
+    foreach ($part in $state.Parts) { $part }
+}
+
+function Get-NSCommandWriteTargets {
+    param([AllowEmptyString()][string]$Command)
+    Get-NSWriteTargets $Command 0
+}
+
+# Index of the closing paren of a $(...) whose opening was already consumed. <At> is the first body character.
+function Get-NSBalancedEnd {
+    param([string]$Text, [int]$At)
+    $nest = 1
+    $q = ''
+    $i = $At
+    while ($i -lt $Text.Length -and $nest -gt 0) {
+        $c = [string]$Text[$i]
+        if ($q -ne '') {
+            if ($c -eq '\' -and $q -eq '"') { $i += 2; continue }
+            if ($c -eq $q) { $q = '' }
+            $i++
+            continue
+        }
+        if ($c -eq "'" -or $c -eq '"') { $q = $c; $i++; continue }
+        if ($c -eq '(') { $nest++; $i++; continue }
+        if ($c -eq ')') {
+            $nest--
+            if ($nest -eq 0) { return $i }
+            $i++
+            continue
+        }
+        $i++
+    }
+    return $i
+}
+
+function Test-NSRulesWriteHit {
+    param([AllowEmptyString()][string]$Target, [AllowEmptyString()][string]$Full)
+    $normalized = $Target.Replace('\', '/').Replace('"', '').Replace("'", '')
+    if ([string]::IsNullOrWhiteSpace($normalized)) { return $false }
+    if ($normalized.Contains('$') -or $normalized.Contains([char]96)) {
+        $leaf = $normalized
+        $slash = $normalized.LastIndexOf('/')
+        if ($slash -ge 0) { $leaf = $normalized.Substring($slash + 1) }
+        if ($leaf.StartsWith('./')) { $leaf = $leaf.Substring(2) }
+        return $leaf -match '^(?i)rules\.json$|^(?i)nightshift-rules\.json$'
+    }
+    if ($normalized -match '(?i)\.nightshift/rules\.json|nightshift-rules\.json') { return $true }
+    $leaf = $normalized
+    $slash = $normalized.LastIndexOf('/')
+    if ($slash -ge 0) { $leaf = $normalized.Substring($slash + 1) }
+    if (((Test-NSNightshiftDirContext $Full) -or (Test-NSNightshiftDirContext $normalized)) -and $leaf -match '^(?i)rules\.json$|^(?i)nightshift-rules\.json$') {
+        return $true
+    }
+    return (Test-NSWriteTargetReachesRules $normalized)
+}
+
 function Test-NSRulesTarget {
     param([AllowEmptyString()][string]$Target)
-    $normalized = $Target.Replace('\', '/')
-    return $normalized -match '(?i)\.nightshift/rules\.json|nightshift-rules\.json' `
-        -or ($normalized -match '(?i)\.nightshift' -and $normalized -match '(?i)rules\.json')
+    foreach ($write in @(Get-NSCommandWriteTargets $Target)) {
+        if ([string]::IsNullOrWhiteSpace($write)) { continue }
+        if (Test-NSRulesWriteHit $write $Target) { return $true }
+    }
+    return $false
 }
 
 function Resolve-NSFollowSymlink {
@@ -250,7 +613,7 @@ function Test-NSRealParkingLot {
 
 function Get-NSLiteralAppendTarget {
     param([AllowEmptyString()][string]$Command)
-    if ([string]::IsNullOrEmpty($Command)) {
+    if ([string]::IsNullOrEmpty($Command) -or $Command.IndexOf('>>') -lt 0) {
         return $null
     }
     $s = $Command
@@ -403,7 +766,7 @@ function Test-NSInertParkingLotWrite {
     return Test-NSRealParkingLot ([string]$paths[0])
 }
 
-function Test-NSLeaseTarget {
+function Test-NSLeaseMentioned {
     param([AllowEmptyString()][string]$Target)
     $normalized = $Target.Replace('\', '/').Replace('"', '').Replace("'", '')
     if ($normalized -match '(?i)(^|/)(\.shift-lease|\.mutex-scope)($|[^A-Za-z0-9_-])|(^|/)\.lease-lock\.d($|/)') {
@@ -431,6 +794,42 @@ function Test-NSLeaseTarget {
         return $true
     }
     return $false
+}
+
+# True when every segment that names the lease only lists or tests it. A pipe, a substitution,
+# or an input redirection can carry the contents out, so those stay refused.
+function Test-NSLeaseMetadataOnly {
+    param([AllowEmptyString()][string]$Command)
+    $bare = $Command.Replace('||', '')
+    if ($bare -match '[|`]|\$\(|<') { return $false }
+    # A cd into the state directory applies to the next segment. Split on && loses it, and a
+    # glob there (.shift-*) would otherwise look like a name that mentions nothing.
+    $inNs = $false
+    foreach ($seg in ($Command -split '&&|;|\|\|')) {
+        $trim = $seg.Trim()
+        if ([string]::IsNullOrEmpty($trim)) { continue }
+        $probe = $trim
+        if ($inNs) { $probe = '.nightshift/' + $trim }
+        if (Test-NSLeaseMentioned $probe) {
+            $program = ($trim -split '\s+', 2)[0]
+            if ($program.Contains('/') -or $program.Contains('\')) { $program = Split-Path -Leaf $program }
+            if ($program -notin @('ls', 'stat', 'test', '[', 'Get-ChildItem', 'Get-Item', 'Test-Path')) {
+                return $false
+            }
+        }
+        if ($trim -match '^(cd|pushd|Set-Location)(\s|$)' -and (Test-NSNightshiftDirContext $trim)) {
+            $inNs = $true
+        }
+    }
+    return $true
+}
+
+# The lease contents stay refused. ls, stat and test on the file do not read them.
+function Test-NSLeaseTarget {
+    param([AllowEmptyString()][string]$Target)
+    if (-not (Test-NSLeaseMentioned $Target)) { return $false }
+    if (Test-NSLeaseMetadataOnly $Target) { return $false }
+    return $true
 }
 
 function Test-NSNightshiftDirContext {
@@ -676,8 +1075,11 @@ function Test-NSControlDirHit {
     $places.Add((Join-Path $script:ns 'runs'))
     foreach ($run in (Get-NSControlRuns)) {
         if ($run.Length -eq 0) { continue }
-        $places.Add((Join-Path (Join-Path $script:ns 'runs') $run))
-        $places.Add((Join-Path (Join-Path (Join-Path $script:ns 'runs') $run) 'run'))
+        $runRel = Get-NSLayoutRunDir $script:ns $run
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $runDir = Join-NSPath $script:ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        $places.Add($runDir)
+        $places.Add((Join-Path $runDir 'run'))
     }
     foreach ($place in $places) {
         $expected = Resolve-NSWriteTarget $place
@@ -712,25 +1114,38 @@ function Test-NSControlCandidateHits {
     return ((Test-NSControlListHit $canon) -or (Test-NSControlDirHit $canon)) -and (Test-NSControlDeleteVerb $Full)
 }
 
+# A write target that still holds a variable counts by its file name.
+function Test-NSControlWriteHit {
+    param([AllowEmptyString()][string]$Target, [AllowEmptyString()][string]$Full)
+    if ($Target.Contains('$') -or $Target.Contains([char]96)) {
+        $leaf = $Target
+        $slash = $Target.LastIndexOf('/')
+        if ($slash -ge 0) { $leaf = $Target.Substring($slash + 1) }
+        if ($leaf.StartsWith('./')) { $leaf = $leaf.Substring(2) }
+        $leaf = $leaf.TrimEnd('/')
+        if ($leaf -eq 'punch-list.md') { return (Test-NSControlDeleteVerb $Full) }
+        return -not [string]::IsNullOrEmpty((Get-NSControlKey $leaf))
+    }
+    return (Test-NSControlCandidateHits $Target $Full)
+}
+
+# Words in a note are not writes. Only a redirection target, or a path given to a writing
+# command, is judged, and a bare path from a file tool is already that target.
 function Test-NSControlTarget {
     param([AllowEmptyString()][string]$Target)
-    $normalized = $Target.Replace('\', '/').Replace('"', '').Replace("'", '')
-    if (-not (Test-NSControlPrefilter $normalized)) {
+    $normalized = $Target.Replace('\', '/')
+    $stripped = $normalized.Replace('"', '').Replace("'", '')
+    if (-not (Test-NSControlPrefilter $stripped)) {
         return $false
     }
     if ([string]::IsNullOrEmpty($script:ns)) {
         return $false
     }
-    if ($normalized -notmatch '[\s;&|<>()]') {
-        return Test-NSControlCandidateHits $normalized $normalized
-    }
-    foreach ($candidate in ($normalized -split '[\s;&|<>()]+')) {
-        if ([string]::IsNullOrWhiteSpace($candidate)) {
-            continue
-        }
-        if (Test-NSControlCandidateHits $candidate $normalized) {
-            return $true
-        }
+    foreach ($write in @(Get-NSCommandWriteTargets $Target)) {
+        if ([string]::IsNullOrWhiteSpace($write)) { continue }
+        $write = $write.Replace('\', '/').Replace('"', '').Replace("'", '')
+        if ([string]::IsNullOrWhiteSpace($write)) { continue }
+        if (Test-NSControlWriteHit $write $stripped) { return $true }
     }
     return $false
 }
@@ -1037,22 +1452,22 @@ function Remove-NSDataHeredocs {
 function Get-NSMaskDataLine {
     param([AllowEmptyString()][string]$Line)
     $tokens = New-Object Collections.Generic.List[string]
-    $tok = ''
+    $tok = New-Object Text.StringBuilder
     $quote = ''
     foreach ($c in $Line.ToCharArray()) {
         if (-not [string]::IsNullOrEmpty($quote)) {
-            if ($c -ceq $quote) { $quote = '' } else { $tok += $c }
+            if ($c -ceq $quote) { $quote = '' } else { [void]$tok.Append($c) }
             continue
         }
         if ($c -ceq "'" -or $c -ceq '"') { $quote = [string]$c; continue }
         if ($c -ceq ' ' -or $c -ceq "`t") {
-            if ($tok.Length -gt 0) { $tokens.Add($tok); $tok = '' }
+            if ($tok.Length -gt 0) { $tokens.Add($tok.ToString()); $tok.Length = 0 }
             continue
         }
-        $tok += $c
+        [void]$tok.Append($c)
     }
     if (-not [string]::IsNullOrEmpty($quote)) { return $Line }
-    if ($tok.Length -gt 0) { $tokens.Add($tok) }
+    if ($tok.Length -gt 0) { $tokens.Add($tok.ToString()) }
     $out = New-Object Collections.Generic.List[string]
     $data = $false
     $redir = $false
@@ -1446,7 +1861,7 @@ if (Test-NSPlanRoomOpen $script:ns) {
     foreach ($target in $planTargets) {
         if ((Test-NSPlanRoomTarget ([string]$target)) -or (Test-NSPlanRoomDirectoryTarget ([string]$target))) { Write-Deny (Get-NSPlanRoomMarkerMessage) }
     }
-    # The bound room refuses only an edit tool writing outside the plan's places, a command reaching
+    # The bound room refuses only an edit tool writing outside the plan's places, a command writing
     # the rules file, and a call on the owner's planRoom lists. Mirrors ns_hardhat_plan_room_denial.
     if (Test-NSPlanRoomBinds $script:ns $sessionId) {
         if ($tool -in @('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch')) {
@@ -1569,7 +1984,10 @@ catch {
     Write-Deny "BLOCKED: toolDeny is not a JSON object of string values, so the tool rules cannot run. Fix $(Get-NSLayoutName $script:ns 'rules') or run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)."
 }
 
-if (-not (Test-NSInertParkingLotWrite $tool $toolInput $command)) {
+$readingRules = $tool -in @(
+    'Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'WebFetch', 'WebSearch', 'ToolSearch'
+) -or $tool -match '(?i)read'
+if (-not $readingRules -and -not (Test-NSInertParkingLotWrite $tool $toolInput $command)) {
     $rulesHit = $false
     if ($tool -in @('Bash', 'PowerShell', 'Shell')) {
         if (Test-NSRulesTarget $command) { $rulesHit = $true }
@@ -1584,7 +2002,7 @@ if (-not (Test-NSInertParkingLotWrite $tool $toolInput $command)) {
         }
     }
     if ($rulesHit) {
-        Write-Deny "BLOCKED: the rules file is the owner's - the night neither reads nor rewrites its own rules. Park the need in $(Get-NSLayoutName $script:ns 'parking-lot') and keep working."
+        Write-Deny "BLOCKED: the rules file is the owner's - the night does not rewrite its own rules. Park the need in $(Get-NSLayoutName $script:ns 'parking-lot') and keep working."
     }
 }
 

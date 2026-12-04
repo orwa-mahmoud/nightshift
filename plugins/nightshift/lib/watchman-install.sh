@@ -393,6 +393,115 @@ ns_watchman_park() { # ns message
   printf -- '- [notice] %s — %s\n' "$(ns_local_now second)" "$2" >>"$lot"
 }
 
+# ns_watchman_growth_span <base-bytes> <base-epoch> <bytes> <now>
+# Prints span, next baseline bytes, and next baseline epoch, tab-separated.
+# An empty baseline opens a window at <now> with span 0. A file that did not grow restarts the
+# window: idle time is not transcript growth. A larger file keeps the baseline, so the span is how
+# long it has been growing.
+ns_watchman_growth_span() {
+  local base_bytes="$1" base_epoch="$2" bytes="$3" now="$4"
+  case "$bytes" in '' | *[!0-9]*) bytes=0 ;; esac
+  case "$now" in '' | *[!0-9]*) now=0 ;; esac
+  case "$base_bytes" in '' | *[!0-9]*) printf '0\t%s\t%s\n' "$bytes" "$now"; return 0 ;; esac
+  case "$base_epoch" in '' | *[!0-9]*) printf '0\t%s\t%s\n' "$bytes" "$now"; return 0 ;; esac
+  if [ "$now" -ge "$base_epoch" ] && [ "$bytes" -gt "$base_bytes" ]; then
+    printf '%s\t%s\t%s\n' "$((now - base_epoch))" "$base_bytes" "$base_epoch"
+    return 0
+  fi
+  printf '0\t%s\t%s\n' "$bytes" "$now"
+}
+
+# The parking-lot phrase for a worker whose hooks are not running. One notice, removed when a hook
+# of this host records a run again.
+NS_HOOKS_SILENT_MARK='ran without Nightshift hooks'
+
+ns_watchman_hooks_trust() { # <host>
+  local trust=""
+  trust="$(ns_host_field "$1" HOOKS_TRUST 2>/dev/null || true)"
+  if [ -z "$trust" ]; then
+    trust="Trust Nightshift hooks on this host and start the conversation again."
+  fi
+  printf '%s' "$trust"
+}
+
+ns_watchman_hooks_notice_clear() { # <ns>
+  local lot tmp
+  ns_layout_set lot "$1" parking-lot || return 0
+  [ -f "$lot" ] && [ ! -L "$lot" ] || return 0
+  grep -qF "$NS_HOOKS_SILENT_MARK" "$lot" 2>/dev/null || return 0
+  tmp="$lot.tmp.$$"
+  grep -vF "$NS_HOOKS_SILENT_MARK" "$lot" >"$tmp" 2>/dev/null || true
+  if [ -f "$tmp" ]; then
+    mv -f "$tmp" "$lot"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+# ns_watchman_hooks_notice <ns> <host> <since-epoch> <growth-seconds>
+# One shift-log line and one parking-lot note when the worker has been growing its transcript for
+# 10 minutes with no hook. A hook in the last 10 minutes removes the note. It never stops the worker.
+ns_watchman_hooks_notice() {
+  local ns="$1" host="$2" since="$3" growth="$4" lot last now trust
+  last="$(ns_watchman_hook_last "$ns" "$host")"
+  now="$(date +%s)"
+  case "$last" in '' | *[!0-9]*) last=0 ;; esac
+  if [ "$last" -ge $((now - 600)) ]; then
+    ns_watchman_hooks_notice_clear "$ns"
+    return 0
+  fi
+  ns_watchman_hooks_silent "$ns" "$host" "$since" "$growth" || return 0
+  ns_layout_set lot "$ns" parking-lot || return 0
+  if [ -f "$lot" ] && [ ! -L "$lot" ] && grep -qF "$NS_HOOKS_SILENT_MARK" "$lot" 2>/dev/null; then
+    return 0
+  fi
+  trust="$(ns_watchman_hooks_trust "$host")"
+  ns_shift_log "$ns" "watchman: the worker has been active for 10 minutes and no Nightshift hook ran — $trust"
+  ns_watchman_park "$ns" "The worker $NS_HOOKS_SILENT_MARK, so the gate, the guards and live receipts were off for that stretch. $trust"
+}
+
+# Called once per watchman wake. HOOKS_GROWTH_* is this watchman's sample of the transcript.
+# watch_transcript, when the host defines it, is the path that host already uses as the session pulse.
+ns_watchman_hooks_observe() {
+  local path="" bytes=0 now span rest since
+  HOOKS_GROWTH_PATH="${HOOKS_GROWTH_PATH-}"
+  HOOKS_GROWTH_BYTES="${HOOKS_GROWTH_BYTES-}"
+  HOOKS_GROWTH_SINCE="${HOOKS_GROWTH_SINCE-}"
+  if declare -F watch_transcript >/dev/null 2>&1; then
+    path="$(watch_transcript 2>/dev/null || true)"
+  else
+    path="$(ns_session_line "$NS" 2)"
+  fi
+  if [ -n "$path" ] && [ -f "$path" ] && [ ! -L "$path" ]; then
+    bytes="$(wc -c <"$path" 2>/dev/null | tr -d '[:space:]')"
+  else
+    path=""
+  fi
+  case "$bytes" in '' | *[!0-9]*) bytes=0 ;; esac
+  now="$(date +%s)"
+  if [ -z "$path" ]; then
+    HOOKS_GROWTH_PATH=""
+    HOOKS_GROWTH_BYTES=""
+    HOOKS_GROWTH_SINCE=""
+    ns_watchman_hooks_notice "$NS" "$WATCH_HOST" 0 0
+    return 0
+  fi
+  if [ "$path" != "$HOOKS_GROWTH_PATH" ]; then
+    HOOKS_GROWTH_PATH="$path"
+    HOOKS_GROWTH_BYTES=""
+    HOOKS_GROWTH_SINCE=""
+  fi
+  rest="$(ns_watchman_growth_span "$HOOKS_GROWTH_BYTES" "$HOOKS_GROWTH_SINCE" "$bytes" "$now")"
+  span="${rest%%	*}"
+  rest="${rest#*	}"
+  HOOKS_GROWTH_BYTES="${rest%%	*}"
+  HOOKS_GROWTH_SINCE="${rest#*	}"
+  since="$HOOKS_GROWTH_SINCE"
+  case "$since" in '' | *[!0-9]*) since=0 ;; esac
+  case "$span" in '' | *[!0-9]*) span=0 ;; esac
+  ns_watchman_hooks_notice "$NS" "$WATCH_HOST" "$since" "$span"
+}
+
 ns_watchman_start_command() { # host project [plugin-root]
   local bin="ns"
   if [ -n "${3:-}" ] && [ -f "$3/runtime/ns" ]; then

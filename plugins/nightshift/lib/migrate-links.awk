@@ -14,10 +14,14 @@
 #   dir            the directory the file sits in once the moves are made, relative to the state
 #                  directory; empty for the top of it.
 #   olddirs        tab-separated directories the file may have sat in when its links were written.
-#   mode           `plan` prints `old<TAB>new` for each link it would change; `apply` prints the
-#                  file with those links changed; `canon` prints it with every relative link
-#                  written as the state path it names once each file is in its current place, so
-#                  two copies of a file written from different directories compare equal.
+#   mode           `plan` prints `old<TAB>new` for each link it would change, and `plain<TAB>old<TAB>new`
+#                  for an old path written as plain text; `apply` prints the file with those
+#                  changed; `canon` prints it with every relative link written as the state path
+#                  it names once each file is in its current place, so two copies of a file
+#                  written from different directories compare equal.
+#   textpaths      `1` for the punch list, the parking lot and the snag log: those also have old
+#                  paths written as plain text carried to where the file sits now. Anything else
+#                  leaves plain text alone. A fenced line is never rewritten.
 #
 # Only inline links and reference definitions with a relative target are read. A scheme, a leading
 # slash and a bare fragment are left as written, as is everything inside a fenced code block.
@@ -130,6 +134,102 @@ function repoint(target,   hash, path, frag, slash, here, j, then, now) {
   return target
 }
 
+# A token names a file when it is an earlier layout path, contains a slash, or ends in a suffix the
+# layout uses. A heading mark alone does not.
+function is_path(token,   path, hash) {
+  hash = index(token, "#")
+  if (hash > 0) path = substr(token, 1, hash - 1)
+  else path = token
+  if (path == "" || path == "." || path == "..") return 0
+  if (path in moves) return 1
+  if (index(path, "/") > 0) return 1
+  if (path ~ /\.(md|jsonl|json|log|tsv|txt|yml|yaml)$/) return 1
+  return 0
+}
+
+# The token without a sentence's trailing period. `..` keeps its dots.
+function trim_dot(token,   n) {
+  n = length(token)
+  while (n > 0 && substr(token, n, 1) == "." && (n == 1 || substr(token, n - 1, 1) != ".")) n--
+  return substr(token, 1, n)
+}
+
+function path_char(c) {
+  return index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./#-", c) > 0
+}
+
+# An old path written as plain text, read the way a link is: left alone when it still resolves from
+# where the file sits now, otherwise carried from a directory the file may have been written in.
+# Plan prints `plain<TAB>old<TAB>new`. A path that did not move is left as written.
+function plain_repoint(token,   hash, path, frag, here, j, then, now, rel) {
+  hash = index(token, "#")
+  if (hash > 0) {
+    path = substr(token, 1, hash - 1)
+    frag = substr(token, hash)
+  } else {
+    path = token
+    frag = ""
+  }
+  if (path == "" || path == "." || path == "..") return token
+  if (path ~ /^[A-Za-z][A-Za-z0-9+.-]*:/) return token
+  if (substr(path, 1, 1) == "/") return token
+  here = resolve(dir, path)
+  if (exists(here)) return token
+  for (j = 1; j <= nold; j++) {
+    then = resolve(olds[j], path)
+    now = carried(then)
+    if (now != then && exists(now)) {
+      rel = relative(dir, now) frag
+      if (rel == "" || rel == token) return token
+      if (mode == "plan") printf "plain\t%s\t%s\n", token, rel
+      return rel
+    }
+  }
+  return token
+}
+
+# The line with those plain-text paths rewritten. Link targets stay with repoint. Runs only when
+# textpaths is 1, and never for canon, which compares links rather than prose.
+function plain_line(line,   out, i, len, ch, depth, stop, raw, trimmed, repl) {
+  if (textpaths != 1 || mode == "canon") return line
+  out = ""
+  len = length(line)
+  i = 1
+  while (i <= len) {
+    ch = substr(line, i, 1)
+    if (ch == "]" && substr(line, i + 1, 1) == "(") {
+      depth = 1
+      stop = i + 2
+      while (stop <= len && depth > 0) {
+        if (substr(line, stop, 1) == "(") depth++
+        else if (substr(line, stop, 1) == ")") depth--
+        if (depth == 0) break
+        stop++
+      }
+      if (depth == 0) {
+        out = out substr(line, i, stop - i + 1)
+        i = stop + 1
+        continue
+      }
+    }
+    if ((i == 1 || !path_char(substr(line, i - 1, 1))) && path_char(ch)) {
+      stop = i
+      while (stop <= len && path_char(substr(line, stop, 1))) stop++
+      raw = substr(line, i, stop - i)
+      trimmed = trim_dot(raw)
+      if (is_path(trimmed)) {
+        repl = plain_repoint(trimmed)
+        out = out repl substr(raw, length(trimmed) + 1)
+        i = stop
+        continue
+      }
+    }
+    out = out ch
+    i++
+  }
+  return out
+}
+
 # One line with every eligible inline link repointed. Scanned character by character rather than
 # substituted by pattern, so a code span or a stray bracket cannot make it rewrite something that
 # is not a link.
@@ -192,8 +292,8 @@ function emit(s) {
       tail = substr(rest, RSTART)
       rest = substr(rest, 1, RSTART - 1)
     }
-    emit(head repoint(rest) tail)
+    emit(plain_line(head) repoint(rest) plain_line(tail))
     next
   }
-  emit(rewrite($0))
+  emit(plain_line(rewrite($0)))
 }

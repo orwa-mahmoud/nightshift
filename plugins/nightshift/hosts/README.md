@@ -47,6 +47,7 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_SCHEDULE_AGENT` | The headless command a scheduled entry runs. Empty means the host has no scheduled entry. |
 | `NS_HOST_CLI_WORKER` | `1` when a dead IDE session is handed to a CLI worker with a conversation id of its own (`.shift-worker`). |
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
+| `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |
 
 ## Optional functions
 
@@ -63,6 +64,7 @@ it, and otherwise does nothing.
 | `host_session_end_owner <ns> <sid> <session-file>` / `Test-NSHostSessionEndOwner` | session-end | Whose session end counts, in place of the recorded conversation and the lease. |
 | `host_after_pulse <ns> <raw-payload>` / `Invoke-NSHostAfterPulse` | pulse | Anything the host records after each pulse. |
 | `host_usage_read <ns> <sid> <source>` / `Read-NSHostUsage` | pulse | Take the session's token reading from the transcript or payload and record it. |
+| `host_worker_usage <ns> <log>` / `Add-NSHostWorkerUsage` | worker end | Read a finished CLI worker's stream and record its model and tokens. |
 | `host_current_install <home>` / `Find-NSHostInstall` | watchman upgrade check, Doctor | The install of Nightshift the host itself records. |
 | `host_check_permissions` / `Get-NSHostPermissionsVerdicts` | Start | What a headless worker or revival of this host will be allowed to do. |
 | `host_check_identity <sid>` / `Get-NSHostIdentityVerdicts` | Start | Whether the recorded conversation can be resumed as it is. |

@@ -56,10 +56,11 @@ file is still lying about. Working those items as a shift takes an explicit Star
 new marker and a new identity. That is the same boundary as the first time: a list is not a shift
 until someone starts one.
 
-Archive files ticked items and never resets the leftover Shift contract or Gates. An empty
-`## Items` section still binds the next Hunt or Start cut — review those sections before
-composing a new campaign. Status and Doctor report the leftover; Archive writes a Notes reminder
-when a campaign is fully filed.
+Archive files ticked items. While an item is open or stopped, the contract and the gates stay
+live. When the shift has ended and nothing is open or stopped, the contract is filed with the
+items and, for a run folder, what is left in that folder moves into the archive. Until that
+filing, an empty `## Items` section still binds the next Hunt or Start cut — review those
+sections before composing a new campaign. Status and Doctor report a contract that is still live.
 
 Start asks nothing when items are queued; an empty list offers staged work for approval.
 Before it arms, it runs one native preflight —
@@ -323,10 +324,11 @@ Every attempt re-runs the host's liveness ladder first, so an owner action or re
 cancels the remaining retries. An exhausted wake waits for the next one rather than declaring the
 night over.
 
-Codex same-conversation revival requires a resumable identity in `.shift-session`; ChatGPT thread
-handles, rollout paths, and other known non-resumable identities stand down rather than opening an
-unrelated conversation. A missing first identity may use the documented fresh fallback. In every
-case, the punch list remains the authoritative handoff.
+Codex same-conversation revival uses `codex exec resume` only for a resumable identity in
+`.shift-session`. A missing identity, and a recorded one that cannot be resumed (a ChatGPT thread
+handle, a rollout path, or any other non-resumable shape), starts a fresh session. The punch list
+is the handover, and the shift log says the session is new. A conversation that is still live is
+not joined by that fresh session.
 
 ### Reopening a revived thread
 

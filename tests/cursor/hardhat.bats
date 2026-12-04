@@ -341,12 +341,21 @@ CMDS
   is_cursor_deny
 }
 
-@test "an executable substitution in a parking-lot append is refused" {
+@test "a command substitution that only reads may name the rules file" {
   p="$(new_guarded_project)"
   punch_open "$p"
   : >"$p/.nightshift/parking-lot.md"
   bind_session "$p" cursor-tab cursor
   run cursor_sid_shell "$p" cursor-tab 'echo $(cat .nightshift/rules.json) >> .nightshift/parking-lot.md'
+  is_allow
+}
+
+@test "a write inside a command substitution is still refused" {
+  p="$(new_guarded_project)"
+  punch_open "$p"
+  : >"$p/.nightshift/parking-lot.md"
+  bind_session "$p" cursor-tab cursor
+  run cursor_sid_shell "$p" cursor-tab 'echo $(echo {} > .nightshift/rules.json) >> .nightshift/parking-lot.md'
   is_cursor_deny
 }
 
@@ -357,6 +366,40 @@ CMDS
   bind_session "$p" cursor-tab cursor
   run cursor_sid_shell "$p" cursor-tab "echo 'rules.json' >> .nightshift/parking-lot.md && echo '{}' > .nightshift/rules.json"
   is_cursor_deny
+}
+
+@test "origin tab keeps its tools when a revival exited without moving the shift" {
+  p="$(new_guarded_project)"
+  punch_open "$p"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. left.**\n' >"$p/.nightshift/punch-list.md"
+  printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
+  printf 'idle-worker\n' >"$p/.nightshift/.shift-worker"
+  lease_record "$p" origin-ide cursor 2 cursor.2.1.1.1 "$(reaped_pid)" ""
+  jq -nc --arg p "$p" \
+    '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:"echo hi"}}' \
+    >"$BATS_TEST_TMPDIR/idle-shell.json"
+  run env -u NIGHTSHIFT_REVIVAL -u NIGHTSHIFT_LEASE_NONCE -u NIGHTSHIFT_LEASE_GENERATION \
+    -u NIGHTSHIFT_WORKER_MARK -u NIGHTSHIFT_RUN \
+    CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/idle-shell.json"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "origin tab is pointed at a worker that ticked an item and exited" {
+  p="$(new_guarded_project)"
+  punch_open "$p"
+  printf 'origin-ide\n\n\n\ncursor\n' >"$p/.nightshift/.shift-session"
+  cursor_worker_moved "$p" moved-cli-worker
+  jq -nc --arg p "$p" \
+    '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:"echo hi"}}' \
+    >"$BATS_TEST_TMPDIR/moved-shell.json"
+  run env -u NIGHTSHIFT_REVIVAL -u NIGHTSHIFT_LEASE_NONCE -u NIGHTSHIFT_LEASE_GENERATION \
+    -u NIGHTSHIFT_WORKER_MARK -u NIGHTSHIFT_RUN \
+    CURSOR_PROJECT_DIR="$p" bash "$CURSOR_HOOKS/../run.sh" cursor hardhat <"$BATS_TEST_TMPDIR/moved-shell.json"
+  is_cursor_deny
+  printf '%s' "$output" | grep -q 'agent --resume='
+  printf '%s' "$output" | grep -q 'moved-cli-worker'
+  printf '%s' "$output" | grep -q 'terminal'
 }
 
 @test "origin tab keeps its tools when the recorded worker never ran" {

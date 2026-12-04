@@ -206,6 +206,16 @@ $positional = New-Object 'System.Collections.Generic.List[string]'
 $index = 0
 while ($index -lt $Rest.Count) {
     $token = $Rest[$index]
+    # A bare -- ends this translation: the rest is the host CLI's own arguments, as written.
+    if ($token -ceq '--') {
+        $positional.Add($token)
+        $index++
+        while ($index -lt $Rest.Count) {
+            $positional.Add($Rest[$index])
+            $index++
+        }
+        break
+    }
     if ($token -clike '--*') {
         $name = Resolve-NSFlagName -Flag $token -Parameters $parameters
         if ([string]::IsNullOrEmpty($name)) {

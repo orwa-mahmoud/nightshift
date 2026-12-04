@@ -781,8 +781,12 @@ function Get-NSHelperStatus {
             if ((Test-Path -LiteralPath $output -PathType Leaf) -and (Get-Item -LiteralPath $output).Length -gt 0) {
                 $state += ', log ' + (Get-NSLayoutName $NightshiftDir 'worker-output')
             }
-            $open = @(Get-NSItemRows (Get-NSLayoutPath $NightshiftDir 'punch-list') 'open' | Where-Object { $_.Id -ceq $item })
-            if ($item.Length -gt 0 -and $open.Count -gt 0) { $state += ', item still open' }
+            # Piping the row list throws under strict mode when no item is open.
+            $stillOpen = $false
+            foreach ($row in (Get-NSItemRows (Get-NSLayoutPath $NightshiftDir 'punch-list') 'open')) {
+                if ($row.Id -ceq $item) { $stillOpen = $true }
+            }
+            if ($item.Length -gt 0 -and $stillOpen) { $state += ', item still open' }
         }
         $branch = Get-NSShiftWorktreeField (Split-Path -Parent $NightshiftDir) 'branch'
     }
@@ -840,10 +844,92 @@ function Stop-NSRunHelpers {
     return , $lines.ToArray()
 }
 
+# Get-NSWorkerCliText <log> - the CLI's own output, every non-empty line on one line, or
+# "it printed nothing" when the log is missing or empty. Mirrors ns_worker_cli_text.
+function Get-NSWorkerCliText {
+    param([AllowEmptyString()][string]$Path)
+    if ([string]::IsNullOrEmpty($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Test-NSReparsePoint $Path)) {
+        return 'it printed nothing'
+    }
+    $lines = @([IO.File]::ReadAllLines($Path) | Where-Object { $_.Trim().Length -gt 0 })
+    if ($lines.Count -eq 0) { return 'it printed nothing' }
+    foreach ($line in $lines) {
+        if ($line.TrimStart().StartsWith('{')) {
+            $text = [string](Invoke-NSHostBehaviour 'cursor' 'Get-NSCursorWorkerText' @($Path))
+            if ([string]::IsNullOrWhiteSpace($text)) { return 'it printed nothing' }
+            return (($text -replace '\s+', ' ').Trim())
+        }
+    }
+    return (($lines -join ' ') -replace '\s+', ' ').Trim()
+}
+
+# Get-NSCliArguments <rest> - the host CLI's own arguments: everything the script's parameters did not
+# take. PowerShell drops a bare -- before a script sees it, so a -- that does arrive is only the
+# separator. An option Nightshift does not have reaches the CLI, which names it in its own words.
+function Get-NSCliArguments {
+    param([AllowNull()][AllowEmptyCollection()][string[]]$Rest)
+    $out = New-Object Collections.Generic.List[string]
+    $start = 0
+    $all = @($Rest)
+    if ($all.Count -gt 0 -and $all[0] -ceq '--') { $start = 1 }
+    for ($i = $start; $i -lt $all.Count; $i++) {
+        if ($null -ne $all[$i]) { $out.Add([string]$all[$i]) }
+    }
+    return , $out
+}
+
+# Add-NSWorkerUsageRecord <ns> [host] [log] - when the host knows how, record a finished CLI
+# worker's model and tokens from its log. Silent when the host has no such reading.
+# Mirrors ns_worker_usage_record.
+function Add-NSWorkerUsageRecord {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$HostName = '',
+        [AllowEmptyString()][string]$Log = ''
+    )
+    # A layout that predates the worker record has nothing to read. Asking for the path
+    # throws, and a clock-out on that layout would die before the shift could end.
+    $result = ''
+    if (Test-NSLayoutKey $NightshiftDir 'worker-result') {
+        $result = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    }
+    if (([string]::IsNullOrEmpty($HostName) -or [string]::IsNullOrEmpty($Log)) -and
+        -not [string]::IsNullOrEmpty($result) -and
+        (Test-Path -LiteralPath $result -PathType Leaf) -and -not (Test-NSReparsePoint $result)) {
+        $fileHost = ''
+        $fileLog = ''
+        foreach ($line in [IO.File]::ReadAllLines($result)) {
+            if ($line.StartsWith('host=', [StringComparison]::Ordinal)) { $fileHost = $line.Substring(5) }
+            elseif ($line.StartsWith('output=', [StringComparison]::Ordinal)) { $fileLog = $line.Substring(7) }
+        }
+        if ([string]::IsNullOrEmpty($HostName)) { $HostName = $fileHost }
+        if ([string]::IsNullOrEmpty($Log)) { $Log = $fileLog }
+    }
+    if ([string]::IsNullOrEmpty($HostName)) {
+        $session = Read-NSSession $NightshiftDir
+        if ($null -ne $session) { $HostName = [string]$session.HostName }
+    }
+    if ([string]::IsNullOrEmpty($Log) -and (Test-NSLayoutKey $NightshiftDir 'worker-output')) {
+        $Log = Get-NSLayoutPath $NightshiftDir 'worker-output'
+    }
+    if ([string]::IsNullOrEmpty($HostName) -or [string]::IsNullOrEmpty($Log)) { return }
+    if (-not (Test-Path -LiteralPath $Log -PathType Leaf) -or (Test-NSReparsePoint $Log)) { return }
+    $null = Invoke-NSHostBehaviour $HostName 'Add-NSHostWorkerUsage' @($NightshiftDir, $Log)
+}
+
+# Format-NSRetryArgument - one word of the command a refusal tells the coordinator to run again.
+function Format-NSRetryArgument {
+    param([AllowEmptyString()][string]$Value)
+    if ($Value -cmatch '^[A-Za-z0-9_./:=+@,-]+$') { return $Value }
+    return "'" + $Value.Replace("'", "'\''") + "'"
+}
+
 # Start-NSBackgroundWorker - start a headless worker on a run nobody works yet, the way a revival
 # starts one: the lease is taken for it first and its process attached, so the worker's hooks bind it
 # to the run and anything that asks finds it alive. Hidden and not waited on, so it outlives the
-# conversation that started it. Its output goes to the run's worker-output log, and the run's
+# conversation that started it. ExtraArguments are the caller's own, placed just before the prompt,
+# so no host file changes; with none, the command is the one the host wrote. Its output goes to the
+# run's worker-output log, and the run's
 # worker-result record says which host worked it and its session when there is one, and gets its
 # exit code and when it ended. Returns the pid, or 0 when the lease cannot be taken or the process
 # does not start. Mirrors ns_start_background_worker.
@@ -855,8 +941,16 @@ function Start-NSBackgroundWorker {
         [Parameter(Mandatory = $true)][string]$Workspace,
         [Parameter(Mandatory = $true)][string]$CommandName,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
-        [AllowEmptyString()][string]$Session = ''
+        [AllowEmptyString()][string]$Session = '',
+        [AllowEmptyCollection()][string[]]$ExtraArguments = @()
     )
+    # Just before the prompt. Nothing here when the caller passed nothing, so the command is unchanged.
+    if ($ExtraArguments.Count -gt 0 -and $CommandArguments.Count -gt 0) {
+        $heldPrompt = $CommandArguments[$CommandArguments.Count - 1]
+        $CommandArguments.RemoveAt($CommandArguments.Count - 1)
+        foreach ($extraArgument in $ExtraArguments) { $CommandArguments.Add([string]$extraArgument) }
+        $CommandArguments.Add($heldPrompt)
+    }
     # The host names the worker's working folder as its project, so a run working in its own
     # worktree needs the link there that leads its hooks back to the workspace, as a revival has.
     if (-not (Confirm-NSWorkTargetLink $Workspace)) { return 0 }

@@ -205,11 +205,14 @@ A leftover `STOP`, `.ended`, `.session-end`, `.shift-pulse`, `.shift-session`, o
 will surprise tonight. Start clears stale run-control markers before it arms. Do not delete them by
 hand while a session is still working the list.
 
-A leftover Shift contract is different: Archive and Start leave it in place. After a finished
-campaign, `punch-list.md` can have zero open boxes and still name last night's branch, release,
-and issue-close list. The next Hunt cut inherits that text. Status and Doctor report it; review
-the contract and Gates before composing a new campaign. Do not delete the punch list to "clear"
-it. Re-run Setup while Items are empty to be offered a restore of the shipped contract.
+A leftover Shift contract is what is still live before Archive. While an item is open or stopped,
+Archive and Start leave the contract in place. When the shift has ended and nothing is open or
+stopped, Archive files that contract with the items and removes the live list; a run folder moves
+with it. Until that filing, `punch-list.md` can have zero open boxes and still name last night's
+branch, release, and issue-close list, and the next Hunt cut inherits that text. Status and Doctor
+report a contract that is still live; review it before composing a new campaign. Do not delete the
+punch list by hand to clear it. Re-run Setup while Items are empty to be offered a restore of the
+shipped contract.
 
 **Repair (you want to stop the shift).** From the workspace, run `ns stop-shift` (native Windows:
 `ns.ps1 stop-shift`). Add `--run <name>` when several runs are present. This records the stop
@@ -352,8 +355,9 @@ worker.
   evidence, and what counts differs per host: [Recovery](how-it-works.md#recovery).
 - **Cursor reports fewer token figures.** Claude Code and Codex give full figures for every item.
   The Cursor app reports usage once per agent turn, so a turn that covers several items is shared
-  rather than split, and it reports no reasoning tokens. A Cursor session the watchman revives
-  through the CLI reports none: [Token usage](receipts.md#token-usage-is-measured-by-the-runtime).
+  rather than split, and a hook payload reports no reasoning tokens. A Cursor session the
+  watchman revives through the CLI reports the model and the tokens of that run:
+  [Token usage](receipts.md#token-usage-is-measured-by-the-runtime).
 - **Native Windows:** Git Bash as the hook shell is not yet CI-verified, and a split Windows/WSL
   run or a workspace on a network share is unsupported:
   [Choose the runtime deliberately](windows.md#choose-the-runtime-deliberately).

@@ -178,7 +178,9 @@ function Test-NSRunIsLocal {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Run)
     $rel = (Get-NSLayoutRelativePathAt 3 'shift-log') -replace '^runs/\*/', ''
     $folder = $rel.Substring(0, $rel.LastIndexOf('/'))
-    return (Test-Path -LiteralPath ([IO.Path]::Combine($NightshiftDir, 'runs', $Run, $folder)) -PathType Container)
+    $runRel = Get-NSLayoutRunDir $NightshiftDir $Run
+    if ($runRel.Length -eq 0) { return $false }
+    return (Test-Path -LiteralPath (Join-NSPath (Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) ($folder.Replace('/', [IO.Path]::DirectorySeparatorChar))) -PathType Container)
 }
 
 # Get-NSRunsLayout <workspace> - how a run folder is named: runs.layout in the rules file, one of the
@@ -487,31 +489,34 @@ function Get-NSArchiveMissingBlocks {
     return $out.ToString()
 }
 
-# Get-NSArchivePunchItems <closed|ticked> <text> - the punch list read by item: `closed` is the list
-# less its open items, `ticked` only the ticked items, each with the lines under it. Mirrors
-# _ns_archive_items.
+# Get-NSArchivePunchItems <closed|ticked|open|rest> <text> - the punch list read by item. `closed` is
+# the list less its open items, `ticked` only the ticked items, each with the lines under it, and
+# `open` the list less its ticked and stopped items. `rest` keeps the contract, the ticked items and
+# the stopped items, and drops the open ones. Mirrors _ns_archive_items.
 function Get-NSArchivePunchItems {
     param([Parameter(Mandatory = $true)][string]$Mode, [AllowEmptyString()][string]$Text)
-    $closed = ($Mode -ceq 'closed')
+    $head = ($Mode -ceq 'closed' -or $Mode -ceq 'open' -or $Mode -ceq 'rest')
     $out = New-Object Text.StringBuilder
     $items = $false; $done = $false; $take = $false; $blanks = ''
     foreach ($raw in (Split-NSArchiveRecords $Text)) {
         $line = $raw.TrimEnd([char]"`r")
         $record = $raw + "`n"
         if (-not $items) {
-            if ($closed) { $null = $out.Append($record) }
+            if ($head) { $null = $out.Append($record) }
             if ($line -cmatch '^## Items\s*$') { $items = $true }
             continue
         }
-        if ($done) { if ($closed) { $null = $out.Append($record) }; continue }
+        if ($done) { if ($head) { $null = $out.Append($record) }; continue }
         if ($line -cmatch '^## ') {
-            if ($closed) { $null = $out.Append($blanks).Append($record) }
+            if ($head) { $null = $out.Append($blanks).Append($record) }
             $blanks = ''; $done = $true; continue
         }
         if ($line -ceq '') { $blanks = $blanks + $record; continue }
         if ($line -cmatch '^- \[[ xX-]\]') {
-            $take = ($line -cmatch '^- \[[xX]\]')
-            if ($take) { if ($closed) { $null = $out.Append($blanks) }; $null = $out.Append($record) }
+            if ($Mode -ceq 'open') { $take = ($line -cmatch '^- \[ \]') }
+            elseif ($Mode -ceq 'rest') { $take = ($line -cmatch '^- \[[xX]\]' -or $line -cmatch '^- \[-]') }
+            else { $take = ($line -cmatch '^- \[[xX]\]') }
+            if ($take) { if ($head) { $null = $out.Append($blanks) }; $null = $out.Append($record) }
             $blanks = ''; continue
         }
         if ($line -cmatch '^\s') {
@@ -519,10 +524,10 @@ function Get-NSArchivePunchItems {
             $blanks = ''; continue
         }
         $take = $false
-        if ($closed) { $null = $out.Append($blanks).Append($record) }
+        if ($head) { $null = $out.Append($blanks).Append($record) }
         $blanks = ''
     }
-    if ($closed) { $null = $out.Append($blanks) }
+    if ($head) { $null = $out.Append($blanks) }
     return $out.ToString()
 }
 
@@ -610,10 +615,12 @@ function Test-NSSameFileBytes {
 
 # Save-NSArchivePunchList <workspace> <folder> <shift-id> <date> - file the ended shift's ticked
 # items into its folder, at the path the list has live, then take them out of the live list. The
-# filed list is the contract and the ticked items; open items stay live, and only there. A later
-# filing of the same shift adds the items ticked since. Returns Status 0 (Path '' when no item is
-# ticked), 2 when it could not write (Reason says why), or 3 when a list with a different contract
-# is already filed there; the live list is then left as it is. Mirrors ns_archive_punch_list.
+# filed list is the contract and the ticked items. Open items, and a stopped item, stay live with
+# the contract, and only there. When nothing is open or stopped, the contract is filed with the
+# items and the live list is removed. A later filing of the same shift adds the items ticked since.
+# Returns Status 0 (Path '' when an open list has no ticked item), 2 when it could not write
+# (Reason says why), or 3 when a list with a different contract is already filed there; the live
+# list is then left as it is. Mirrors ns_archive_punch_list.
 function Save-NSArchivePunchList {
     param(
         [Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$Folder,
@@ -623,9 +630,12 @@ function Save-NSArchivePunchList {
     $live = Get-NSLayoutPath $ns 'punch-list'
     $none = [pscustomobject]@{ Status = 0; Path = ''; Reason = '' }
     if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Test-NSReparsePoint $live)) { return $none }
+    $counts = Get-NSBoxCounts $live
+    if (-not $counts.Readable) { return [pscustomobject]@{ Status = 2; Path = ''; Reason = 'the punch list could not be read' } }
     $section = @(Get-NSPunchItemsSection $live)
     $ticked = @($section | Where-Object { $_ -cmatch '^- \[[xX]\]' }).Count
-    if ($ticked -eq 0) { return $none }
+    # An open list with nothing ticked stays live, unfiled. A finished list still files its contract.
+    if ($ticked -eq 0 -and ($counts.Open -gt 0 -or $counts.Stopped -gt 0)) { return $none }
     $dest = Join-NSPath $Folder ((Get-NSLayoutRelativePath $ns 'punch-list').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not (Test-NSArchiveDest $dest)) { return [pscustomobject]@{ Status = 2; Path = ''; Reason = 'a link or a directory is in the way' } }
     try {
@@ -650,6 +660,11 @@ function Save-NSArchivePunchList {
         # Nothing leaves the live list until every ticked item reads back from the filed one.
         if ((Get-NSArchiveMissingBlocks ([IO.File]::ReadAllText($dest)) $chunk) -ne '') {
             return [pscustomobject]@{ Status = 2; Path = ''; Reason = 'the filed list does not hold every ticked item' }
+        }
+        # Nothing open and nothing stopped: the contract was filed with the items and does not stay live.
+        if ($counts.Open -eq 0 -and $counts.Stopped -eq 0) {
+            Remove-Item -LiteralPath $live -Force
+            return [pscustomobject]@{ Status = 0; Path = $dest; Reason = '' }
         }
         if ($ticked -gt 0) {
             $text = [IO.File]::ReadAllText($live)
@@ -768,6 +783,8 @@ $script:NSPlanRecordClosed = 'captured|dropped'
 function Test-NSReviewHandled {
     param([AllowEmptyString()][string]$Text, [string]$Dispositions = $script:NSReviewDispositions)
     if ([string]::IsNullOrEmpty($Text)) { return $false }
+    # `*` files every entry. A finished run keeps nothing live.
+    if ($Dispositions -ceq '*') { return -not [string]::IsNullOrWhiteSpace($Text) }
     # A line break and the indentation after it read as one space, so a disposition that starts the
     # next wrapped line still follows its separator.
     $joined = $Text -replace '[ \t]*\r?\n[ \t]*', ' '
@@ -899,18 +916,20 @@ function Get-NSArchivePointerLine {
     return ('Filed: [' + $Label + '](' + $RelPath + ')')
 }
 
-# Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> - file the handled
-# entries of the live review file into the shift's folder, at the path it has live, then take them
-# out of the live file and leave one pointer to the filed copy, written relative to the live file.
-# Entries still open stay live, and only there: they wait for the owner. A file with no handled
-# entry files nothing. A later filing of the same shift adds the entries handled since. Returns 0;
-# throws when filing fails. Mirrors ns_archive_file_review_source.
+# Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> [-AllEntries] -
+# file the handled entries of the live review file into the shift's folder, at the path it has live,
+# then take them out of the live file and leave one pointer to the filed copy, written relative to
+# the live file. Entries still open stay live, and only there: they wait for the owner. -AllEntries
+# files every entry and removes the live file; a finished run keeps neither an open snag nor an
+# unanswered decision. A file with no handled entry files nothing. A later filing of the same shift
+# adds the entries handled since. Returns 0; throws when filing fails. Mirrors ns_archive_file_review_source.
 function Save-NSArchiveReviewSource {
     param(
         [Parameter(Mandatory = $true)][string]$Workspace,
         [Parameter(Mandatory = $true)][string]$Key,
         [Parameter(Mandatory = $true)][string]$Folder,
-        [Parameter(Mandatory = $true)][string]$Label
+        [Parameter(Mandatory = $true)][string]$Label,
+        [switch]$AllEntries
     )
     $ns = Join-Path $Workspace '.nightshift'
     $live = Get-NSLayoutPath $ns $Key
@@ -922,7 +941,7 @@ function Save-NSArchiveReviewSource {
         throw 'archive dest is outside .nightshift/'
     }
     if (-not (Test-NSArchiveDest $dest)) { throw 'refuse to write through a symlink archive path' }
-    $dispositions = if ($Key -ceq 'plan-record') { $script:NSPlanRecordClosed } else { $script:NSReviewDispositions }
+    $dispositions = if ($Key -ceq 'plan-record') { $script:NSPlanRecordClosed } elseif ($AllEntries) { '*' } else { $script:NSReviewDispositions }
     $keep = New-Object Collections.Generic.List[string]
     $filed = New-Object Collections.Generic.List[string]
     foreach ($block in (Get-NSInboxBlocks $lines)) {
@@ -956,6 +975,11 @@ function Save-NSArchiveReviewSource {
     # Nothing leaves the live file until every handled entry reads back from the filed one.
     if ((Get-NSArchiveMissingBlocks ([IO.File]::ReadAllText($dest)) $chunk) -ne '') {
         throw 'the filed copy does not hold every handled entry'
+    }
+    # A finished run files every entry and keeps no live copy, pointer included.
+    if ($AllEntries -and $Key -cne 'plan-record') {
+        Remove-Item -LiteralPath $live -Force
+        return 0
     }
     # The pointer is written relative to the file that carries it.
     $rel = ConvertTo-NSRelativeLink (Split-Path -Parent $live) $dest
@@ -1936,6 +1960,21 @@ function Get-NSReceiptUsageSection {
     $budgetEvents = New-Object Collections.Generic.List[string]
     $n = 0
     $scale = { param([long]$v) Get-NSUsageScale ([string]$v) }
+    # A helper or reviewer run is named from its coordinator. A tick the coordinator recorded as
+    # zero, once one of those runs worked the item, reported no figure.
+    $hasOther = $false
+    $ownerGuess = ''
+    foreach ($line in $Data) {
+        $runName = Get-NSSessionExtra $line 'run'
+        if ($runName.Contains('-helper-')) {
+            $hasOther = $true
+            $ownerGuess = $runName.Substring(0, $runName.IndexOf('-helper-'))
+        }
+        elseif ($runName.Contains('-review-')) {
+            $hasOther = $true
+            $ownerGuess = $runName.Substring(0, $runName.IndexOf('-review-'))
+        }
+    }
     foreach ($line in $Data) {
         if ($line.Trim().Length -eq 0) { continue }
         $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
@@ -1943,6 +1982,18 @@ function Get-NSReceiptUsageSection {
         $n++
         $sid = $f[0]; $start = $f[1]; $end = $f[2]; $work = $f[3]; $ended = $f[6]
         $vals = @($f[4], $f[5], (Get-NSSessionExtra $line 'cw'), (Get-NSSessionExtra $line 'cr'), (Get-NSSessionExtra $line 'rea'))
+        $runName = Get-NSSessionExtra $line 'run'
+        # A coordinator session that only closed the item, and wrote nothing but zeros, has no
+        # figures. Adding those zeros would make the item look measured.
+        $blankZero = $hasOther -and $ended -ceq 'ticked' -and ($runName.Length -eq 0 -or $runName -ceq $ownerGuess)
+        if ($blankZero) {
+            foreach ($raw in $vals) {
+                if ($raw -cmatch '^[0-9]+$' -and $raw -cne '0') { $blankZero = $false }
+            }
+        }
+        if ($blankZero) {
+            for ($zi = 0; $zi -lt 5; $zi++) { if ($vals[$zi] -ceq '0') { $vals[$zi] = '-' } }
+        }
         $paused = Get-NSSessionExtra $line 'paused'
         $why = ConvertFrom-NSReceiptEncoded (Get-NSSessionExtra $line 'why')
         $hostKey = Get-NSSessionExtra $line 'host'
@@ -2229,17 +2280,38 @@ function Add-NSReceiptSession {
 function Set-NSReceiptTurns {
     param(
         [Parameter(Mandatory = $true)][string]$Receipt, [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][string]$Checkpoint, [AllowEmptyCollection()][string[]]$Turns = @()
+        [Parameter(Mandatory = $true)][string]$Checkpoint, [AllowEmptyCollection()][string[]]$Turns = @(),
+        [AllowEmptyString()][string]$Model = ''
     )
     if (-not (Test-Path -LiteralPath $Receipt -PathType Leaf) -or (Test-NSReparsePoint $Receipt)) { return }
-    $data = @(Get-NSReceiptSessionData $Receipt)
-    if ($data.Count -eq 0) { return }
+    # Assign the returned array. @() does not unwrap it, so every session would arrive as one value.
+    $data = Get-NSReceiptSessionData $Receipt
+    if ($null -eq $data -or $data.Count -eq 0) { return }
     $changed = $false
     $new = New-Object Collections.Generic.List[string]
     foreach ($line in $data) {
         $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
         if (@($f | Select-Object -Skip 7) -cnotcontains ('checkpoint=' + $Checkpoint)) { $new.Add($line); continue }
         $row = @($f | Select-Object -First 7) + @($f | Select-Object -Skip 7 | Where-Object { $_ -cnotmatch '^(turn|with)=' })
+        if ($Model -cmatch '^[A-Za-z0-9._:+-]+$') {
+            $stamped = $false
+            $fixed = New-Object Collections.Generic.List[string]
+            foreach ($part in $row) {
+                if ($part.StartsWith('host=', [StringComparison]::Ordinal)) {
+                    $stamped = $true
+                    $bits = $part.Substring(5).Split('+')
+                    for ($i = 0; $i -lt $bits.Length; $i++) {
+                        if (@('cursor', 'cursor/-', 'cursor/unknown', 'cursor/') -ccontains $bits[$i]) {
+                            $bits[$i] = 'cursor/' + $Model
+                        }
+                    }
+                    $fixed.Add('host=' + ($bits -join '+'))
+                }
+                else { $fixed.Add([string]$part) }
+            }
+            if (-not $stamped) { $fixed.Add('host=cursor/' + $Model) }
+            $row = @($fixed)
+        }
         foreach ($t in $Turns) { if ($t.Length -gt 0) { $row += 'turn=' + $t } }
         $joined = $row -join ' '
         if ($joined -cne $line) { $changed = $true }
@@ -2325,6 +2397,8 @@ function Update-NSReceiptSessionView {
     finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
+# Date: on the punch list, else the policy's createdAt in the local time zone of the host that
+# runs the shift, else the local day the shift armed, else today. Mirrors ns_receipts_shift_date.
 function Get-NSReceiptsShiftDate {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $punch = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'punch-list'
@@ -2336,19 +2410,24 @@ function Get-NSReceiptsShiftDate {
     $policy = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'shift-policy'
     if ((Test-Path -LiteralPath $policy -PathType Leaf) -and -not (Test-NSReparsePoint $policy)) {
         $text = [IO.File]::ReadAllText($policy)
-        if ($text -cmatch '"createdAt"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})') { return $Matches[1] }
+        $parsed = [DateTimeOffset]::MinValue
+        if ($text -cmatch '"createdAt"\s*:\s*"([^"]+)"' -and
+            [DateTimeOffset]::TryParse($Matches[1], [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) {
+            return $parsed.ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        }
     }
-    # A filed policy leaves the moment the shift armed, the UTC day the policy would have named.
+    # A filed policy leaves the moment the shift armed, the local day the policy would have named.
     $marks = Get-NSUsageMarksPath (Join-Path $Workspace '.nightshift')
     if (Test-Path -LiteralPath $marks -PathType Leaf) {
         foreach ($line in [IO.File]::ReadAllLines($marks)) {
             $f = $line.Split("`t")
             if ($f.Length -ge 2 -and $f[1] -ceq 'arm' -and $f[0] -match '^[0-9]+$') {
-                return [DateTimeOffset]::FromUnixTimeSeconds([long]$f[0]).UtcDateTime.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+                return [DateTimeOffset]::FromUnixTimeSeconds([long]$f[0]).ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
             }
         }
     }
-    return [DateTime]::UtcNow.ToString('yyyy-MM-dd')
+    return [DateTimeOffset]::UtcNow.ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 }
 
 # Get-NSReceiptLegacyCells <counted-blocks> - Get-NSReceiptUsageCells for an older receipt's stacked
@@ -2576,13 +2655,17 @@ function Format-NSModelName {
 }
 
 # Get-NSReceiptSpanFacts <receipt> <owner-run> - what an item's sessions say about when and by whom
-# it was worked: Start and End (epoch seconds, 0 when none), Models and Workers. Mirrors
-# ns_receipt_span_facts.
+# it was worked: Start and End (epoch seconds, 0 when none), Models and Workers. The model is the
+# one that did the work. A coordinator session that only merged or ticked the item, when a helper
+# or reviewer also worked it, adds no model. A helper or reviewer whose model was not recorded is
+# named by its host. Mirrors ns_receipt_span_facts.
 function Get-NSReceiptSpanFacts {
     param([Parameter(Mandatory = $true)][string]$Receipt, [AllowEmptyString()][string]$Owner = '')
     $facts = [pscustomobject]@{ Start = [long]0; End = [long]0; Models = ''; Workers = '' }
     $models = New-Object Collections.Generic.List[string]
     $workers = New-Object Collections.Generic.List[string]
+    $sessions = New-Object Collections.Generic.List[object]
+    $other = $false
     foreach ($row in (Get-NSReceiptSessionData $Receipt)) {
         $f = @($row -split '\s+' | Where-Object { $_.Length -gt 0 })
         if ($f.Count -lt 3) { continue }
@@ -2590,21 +2673,38 @@ function Get-NSReceiptSpanFacts {
         if (-not [long]::TryParse($f[1], [ref]$start) -or -not [long]::TryParse($f[2], [ref]$end)) { continue }
         if ($facts.Start -eq 0 -or $start -lt $facts.Start) { $facts.Start = $start }
         if ($end -gt $facts.End) { $facts.End = $end }
-        $hostField = Get-NSSessionExtra $row 'host'
         $run = Get-NSSessionExtra $row 'run'
-        $parts = @($hostField -split '\+' | Where-Object { $_.Length -gt 0 })
-        foreach ($part in $parts) {
-            $pair = @($part -split '/', 2)
-            if ($pair.Count -lt 2 -or @('', '-', 'unknown') -ccontains $pair[1]) { continue }
-            $name = Format-NSModelName $pair[1]
-            if (-not $models.Contains($name)) { $models.Add($name) }
+        $ended = $(if ($f.Count -gt 6) { $f[6] } else { '' })
+        if ($run.Length -gt 0 -and $run -cne $Owner) { $other = $true }
+        $sessions.Add([pscustomobject]@{
+            Run = $run; Ended = $ended; Host = (Get-NSSessionExtra $row 'host')
+        })
+    }
+    foreach ($session in $sessions) {
+        $book = $other -and $session.Ended -ceq 'ticked' -and ($session.Run.Length -eq 0 -or $session.Run -ceq $Owner)
+        $helper = $session.Run.Length -gt 0 -and $session.Run -cne $Owner
+        $parts = @($session.Host -split '\+' | Where-Object { $_.Length -gt 0 })
+        if (-not $book) {
+            foreach ($part in $parts) {
+                $pair = @($part -split '/', 2)
+                $hostBit = $(if ($pair.Count -gt 0) { $pair[0] } else { '' })
+                $modelBit = $(if ($pair.Count -gt 1) { $pair[1] } else { '' })
+                if (@('-', 'unknown') -ccontains $hostBit) { $hostBit = '' }
+                if ($modelBit.Length -gt 0 -and @('-', 'unknown') -cnotcontains $modelBit) {
+                    $name = Format-NSModelName $modelBit
+                    if (-not $models.Contains($name)) { $models.Add($name) }
+                }
+                elseif ($helper -and $hostBit.Length -gt 0 -and -not $models.Contains($hostBit)) {
+                    $models.Add($hostBit)
+                }
+            }
         }
         $hostName = ''
         if ($parts.Count -gt 0) { $hostName = @($parts[0] -split '/', 2)[0] }
         if (@('-', 'unknown') -ccontains $hostName) { $hostName = '' }
         $suffix = $(if ($hostName.Length -gt 0) { ' ' + [string][char]0x00B7 + ' ' + $hostName } else { '' })
-        $worker = $(if ($run.Length -eq 0 -or $run -ceq $Owner) { 'main worker' }
-            elseif ($run -clike '*-review-*') { 'reviewer' + $suffix } else { 'helper' + $suffix })
+        $worker = $(if ($session.Run.Length -eq 0 -or $session.Run -ceq $Owner) { 'main worker' }
+            elseif ($session.Run -clike '*-review-*') { 'reviewer' + $suffix } else { 'helper' + $suffix })
         if (-not $workers.Contains($worker)) { $workers.Add($worker) }
     }
     $facts.Models = $models -join ' + '
@@ -2624,9 +2724,9 @@ function New-NSReceiptSpan {
 }
 
 # Get-NSReceiptsTimeline <spans> - the lines that open an index page: a Mermaid gantt chart with one
-# bar per worked item, how long the items took against how long they would have taken one after
-# another, which ran side by side, and what "in" counts. Nothing when no item has a span. Mirrors
-# state-receipts-timeline.awk.
+# bar per worked item, then how long the items took against how long they would have taken one after
+# another and, when more than one ran at once, the most that did. The index puts the table between
+# the chart and that summary. Nothing when no item has a span. Mirrors state-receipts-timeline.awk.
 function Get-NSReceiptsTimeline {
     param([AllowEmptyCollection()][object[]]$Spans = @())
     $lines = New-Object Collections.Generic.List[string]
@@ -2671,17 +2771,130 @@ function Get-NSReceiptsTimeline {
         else { $took += $ce - $cs; $cs = $starts[$v]; $ce = $ends[$v] }
     }
     $took += $ce - $cs
-    $lines.Add(('Took {0}. One after another it would have taken {1}.' -f (Get-NSUsageDuration ([string]$took)), (Get-NSUsageDuration ([string]$total))))
-    $side = New-Object Collections.Generic.List[string]
+    # The most at once is how many spans cover one item's start. An item that ends as the next
+    # begins does not count.
+    $peak = 1
     for ($i = 0; $i -lt $starts.Count; $i++) {
-        for ($j = $i + 1; $j -lt $starts.Count; $j++) {
-            if ($starts[$i] -lt $ends[$j] -and $starts[$j] -lt $ends[$i]) { $side.Add($titles[$i] + ' and ' + $titles[$j]) }
+        $c = 0
+        for ($j = 0; $j -lt $starts.Count; $j++) {
+            if ($starts[$j] -le $starts[$i] -and $ends[$j] -gt $starts[$i]) { $c++ }
         }
+        if ($c -gt $peak) { $peak = $c }
     }
-    if ($side.Count -gt 0) { $lines.Add('Side by side: ' + ($side -join '; ') + '.') }
+    $tookLine = ('Took {0}. One after another it would have taken {1}.' -f (Get-NSUsageDuration ([string]$took)), (Get-NSUsageDuration ([string]$total)))
+    if ($peak -gt 1) { $tookLine += (' At most {0} at once.' -f $peak) }
+    $lines.Add($tookLine)
     $lines.Add('In includes cached context re-read on every turn.')
-    $lines.Add('')
     return , $lines.ToArray()
+}
+
+# Add-NSIndexSessionNotes <notes> <label> <owner> <receipt> - one interval per session, for the
+# coordination total. A run other than the owner is a helper or a reviewer. Mirrors
+# _ns_index_note_sessions.
+function Add-NSIndexSessionNotes {
+    param(
+        [Parameter(Mandatory = $true)]$Notes,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Label,
+        [AllowEmptyString()][string]$Owner,
+        [AllowEmptyString()][string]$Receipt
+    )
+    if ([string]::IsNullOrEmpty($Receipt)) { return }
+    # The returned array is already one value. @() leaves it wrapped, and a session line is then
+    # the whole array, which cannot be read as text.
+    foreach ($line in (Get-NSReceiptSessionData $Receipt)) {
+        if ($line -isnot [string] -or [string]::IsNullOrEmpty($line)) { continue }
+        $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
+        if ($f.Count -lt 4) { continue }
+        $start = [long]0; $end = [long]0; $work = [long]0
+        if (-not [long]::TryParse($f[1], [ref]$start) -or -not [long]::TryParse($f[2], [ref]$end)) { continue }
+        if (-not [long]::TryParse($f[3], [ref]$work)) { $work = [long]0 }
+        $run = Get-NSSessionExtra $line 'run'
+        $role = $(if ($run.Length -eq 0 -or $run -ceq $Owner) { 'owner' } else { 'other' })
+        $Notes.Add([pscustomobject]@{
+                Label = $Label; Start = $start; End = $end; Work = $work; Role = $role
+            })
+    }
+}
+
+# Get-NSIndexItems <value> - the objects in <value>, as one array. List[object] cannot be wrapped
+# in @(): that operator throws "Argument types do not match".
+function Get-NSIndexItems {
+    param($Value)
+    $out = New-Object System.Collections.Generic.List[object]
+    if ($null -eq $Value) { return , $out.ToArray() }
+    if ($Value -is [string] -or -not ($Value -is [System.Collections.IEnumerable])) {
+        $out.Add($Value)
+        return , $out.ToArray()
+    }
+    foreach ($item in $Value) { $out.Add($item) }
+    return , $out.ToArray()
+}
+
+# Get-NSIndexCoordinatedRows <metas> <sessions> - the table rows. Each meta is one item: Label,
+# State, Worker, Usage, Work, Pause, Link, and Time (`off` when duration is off). Time the
+# coordinator spent while a helper worked another item leaves this item and becomes one Coordination
+# row under the items. The totals row stays the caller's raw sum, so it still equals the item rows
+# plus Coordination. Mirrors ns_receipts_index_rows.
+function Get-NSIndexCoordinatedRows {
+    param($Metas, $Sessions)
+    $dash = [string][char]0x2014
+    $list = Get-NSIndexItems $Sessions
+    $coord = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([StringComparer]::Ordinal)
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $s = $list[$i]
+        if ($null -eq $s -or [string]$s.Role -cne 'owner') { continue }
+        if ([long]$s.Work -le 0 -or [long]$s.End -le [long]$s.Start) { continue }
+        $as = New-Object 'System.Collections.Generic.List[long]'
+        $ae = New-Object 'System.Collections.Generic.List[long]'
+        for ($j = 0; $j -lt $list.Count; $j++) {
+            $o = $list[$j]
+            if ($null -eq $o -or [string]$o.Role -cne 'other' -or [string]$o.Label -ceq [string]$s.Label) { continue }
+            $a = [long]$o.Start; $b = [long]$o.End
+            if ($a -lt [long]$s.Start) { $a = [long]$s.Start }
+            if ($b -gt [long]$s.End) { $b = [long]$s.End }
+            if ($b -le $a) { continue }
+            $as.Add($a); $ae.Add($b)
+        }
+        $m = $as.Count
+        if ($m -eq 0) { continue }
+        for ($t = 1; $t -lt $m; $t++) {
+            $a = $as[$t]; $b = $ae[$t]; $k = $t - 1
+            while ($k -ge 0 -and $as[$k] -gt $a) {
+                $as[$k + 1] = $as[$k]; $ae[$k + 1] = $ae[$k]; $k--
+            }
+            $as[$k + 1] = $a; $ae[$k + 1] = $b
+        }
+        $cs = $as[0]; $ce = $ae[0]; $overlap = [long]0
+        for ($t = 1; $t -lt $m; $t++) {
+            if ($as[$t] -le $ce) { if ($ae[$t] -gt $ce) { $ce = $ae[$t] } }
+            else { $overlap += $ce - $cs; $cs = $as[$t]; $ce = $ae[$t] }
+        }
+        $overlap += $ce - $cs
+        if ($overlap -gt [long]$s.Work) { $overlap = [long]$s.Work }
+        if ($overlap -le 0) { continue }
+        $name = [string]$s.Label
+        if ($coord.ContainsKey($name)) { $coord[$name] += $overlap } else { $coord[$name] = $overlap }
+    }
+    $rows = New-Object Collections.Generic.List[string]
+    $applied = [long]0
+    foreach ($meta in (Get-NSIndexItems $Metas)) {
+        if ($null -eq $meta) { continue }
+        $time = [string]$meta.Time
+        if ($time -cne 'off') {
+            $c = [long]0
+            if ($coord.ContainsKey([string]$meta.Label)) { $c = $coord[[string]$meta.Label] }
+            $work = [long]$meta.Work
+            if ($c -gt $work) { $c = $work }
+            $applied += $c
+            $time = Get-NSReceiptsTimeCell ($work - $c) ([long]$meta.Pause)
+        }
+        $rows.Add(('| {0} | {1} | {2} | **{3}** | **{4}** | {5} |' -f
+                $meta.Label, $meta.State, $meta.Worker, $meta.Usage, $time, $meta.Link))
+    }
+    if ($applied -gt 0) {
+        $rows.Add(('| Coordination |  |  | **{0}** | **{1}** |  |' -f $dash, (Get-NSReceiptsTimeCell $applied 0)))
+    }
+    return , $rows.ToArray()
 }
 
 function Get-NSReceiptsIndexPage {
@@ -2711,11 +2924,35 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('Shift file map: [shift-map.md](./shift-map.md)')
         $lines.Add('')
     }
-    foreach ($line in (Get-NSReceiptsTimeline $Spans)) { $lines.Add($line) }
+    # The chart, then the table, then the one summary line. The blank line after the chart stays
+    # with the chart; everything after it is the summary. Assign the returned array: @() does not
+    # unwrap it, and an empty timeline would become one blank line the shell page does not write.
+    $timeline = Get-NSReceiptsTimeline $Spans
+    if ($null -eq $timeline) { $timeline = @() }
+    $chart = New-Object Collections.Generic.List[string]
+    $summary = New-Object Collections.Generic.List[string]
+    $fences = 0
+    $closed = $false
+    $summarising = $false
+    foreach ($line in $timeline) {
+        if ($summarising) { $summary.Add($line); continue }
+        $chart.Add($line)
+        if ($closed) { $summarising = $true; continue }
+        # The opening fence is ```mermaid, so a line of backticks alone is only the close.
+        if ($line.StartsWith('```')) {
+            $fences++
+            if ($fences -ge 2) { $closed = $true }
+        }
+    }
+    foreach ($line in $chart) { $lines.Add($line) }
     $lines.Add('| Item | State | Worker | **Usage** | **Time** | Receipt |')
     $lines.Add('| --- | --- | --- | --- | --- | --- |')
     foreach ($row in $Rows) { $lines.Add($row) }
     $lines.Add(('| **Totals** |  |  | **{0}** | **{1}** |  |' -f $tokCell, $timeCell))
+    if ($summary.Count -gt 0) {
+        $lines.Add('')
+        foreach ($line in $summary) { $lines.Add($line) }
+    }
     return (($lines -join "`n") + "`n")
 }
 
@@ -2820,7 +3057,8 @@ function Write-NSArchiveReceiptsIndex {
         $order = [string[]]@($index2 | ForEach-Object { $names[$_] })
         $headings = [string[]]@($index2 | ForEach-Object { $labels[$_] })
     }
-    $rows = New-Object Collections.Generic.List[string]
+    $metas = New-Object Collections.Generic.List[object]
+    $sessions = New-Object Collections.Generic.List[object]
     $spans = New-Object Collections.Generic.List[object]
     $owner = Get-NSReceiptsOwnerRun $Directory
     $twork = [long]0; $tpause = [long]0
@@ -2840,13 +3078,17 @@ function Write-NSArchiveReceiptsIndex {
         $span = New-NSReceiptSpan $label $facts $cells
         if ($null -ne $span) { $spans.Add($span) }
         $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
-        $rows.Add(('| {0} | {1} | {2} | **{3}** | **{4}** | {5} |' -f
-            $label, $state, $worker, $cells['Tokens'], $cells['Time'], (Get-NSReceiptCell $Directory $name)))
+        Add-NSIndexSessionNotes $sessions $label $owner $path
+        $metas.Add([pscustomobject]@{
+                Label = $label; State = $state; Worker = $worker; Usage = [string]$cells['Tokens']
+                Work = [long]$cells['Work']; Pause = [long]$cells['Pause']
+                Link = (Get-NSReceiptCell $Directory $name); Time = [string]$cells['Time']
+            })
     }
-    if ($rows.Count -eq 0) { return }
+    if ($metas.Count -eq 0) { return }
     $utf8 = New-Object Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($index,
-        (Get-NSReceiptsIndexPage -Date $Date -Rows $rows.ToArray() `
+        (Get-NSReceiptsIndexPage -Date $Date -Rows (Get-NSIndexCoordinatedRows $metas $sessions) `
             -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
             -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
             -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory) `

@@ -527,11 +527,19 @@ CMDS
   is_deny "$output"
 }
 
-@test "an executable substitution in a parking-lot append is refused" {
+@test "a command substitution that only reads may name the rules file" {
   p="$(new_guarded_project)"
   punch_open "$p"
   : >"$p/.nightshift/parking-lot.md"
   run codex_hardhat_bash "$p" 'echo $(cat .nightshift/rules.json) >> .nightshift/parking-lot.md'
+  is_allow
+}
+
+@test "a write inside a command substitution is still refused" {
+  p="$(new_guarded_project)"
+  punch_open "$p"
+  : >"$p/.nightshift/parking-lot.md"
+  run codex_hardhat_bash "$p" 'echo $(echo {} > .nightshift/rules.json) >> .nightshift/parking-lot.md'
   is_deny "$output"
 }
 

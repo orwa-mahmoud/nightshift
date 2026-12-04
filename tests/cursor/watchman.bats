@@ -157,7 +157,8 @@ stale_pulse() {
   if grep -q 'origin-ide' "$AGENT_LOG"; then
     return 1
   fi
-  [ "$(cat "$P/.nightshift/.shift-worker")" = "minted-from-agent" ]
+  # The stub exits without moving the shift, so the minted id is not left as the owner.
+  [ ! -e "$P/.nightshift/.shift-worker" ]
 }
 
 @test "a CLI-store origin is recorded as the worker without minting a new id" {
@@ -335,6 +336,7 @@ STUB
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
   [ "$status" -eq 7 ]
   [ "$(grep -c -- '--resume=kept-cli-worker' "$AGENT_LOG")" -eq 2 ]
+  [ "$(grep -c -- '--output-format stream-json' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--model composer-2' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--force' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--trust' "$AGENT_LOG")" -eq 2 ]
@@ -352,8 +354,8 @@ STUB
   grep -qF 'use the CLI default' "$P/.nightshift/shift-log.md"
 }
 
-@test "an unavailable model is reported and not swapped" {
-  printf 'model=missing-model\nforce=0\ntrust=0\n' >"$P/.nightshift/.cursor-launch"
+@test "an unavailable model is left off and the host default is used" {
+  printf 'model=missing-model\nforce=1\ntrust=1\n' >"$P/.nightshift/.cursor-launch"
   printf 'kept-cli-worker\n' >"$P/.nightshift/.shift-worker"
   cat >"$BIN/agent" <<'STUB'
 #!/usr/bin/env bash
@@ -370,9 +372,13 @@ STUB
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
   [ "$status" -eq 7 ]
-  grep -qF 'not substituting another' "$P/.nightshift/shift-log.md"
+  grep -qF 'using the CLI default' "$P/.nightshift/shift-log.md"
   grep -qF 'missing-model is not available' "$P/.nightshift/parking-lot.md"
-  grep -qF -- '--model missing-model' "$AGENT_LOG"
+  grep -qF 'host default' "$P/.nightshift/parking-lot.md"
+  [ "$(grep -c 'missing-model is not available' "$P/.nightshift/parking-lot.md")" -eq 1 ]
+  [ "$(grep -c -- '--force' "$AGENT_LOG")" -ge 1 ]
+  [ "$(grep -c -- '--trust' "$AGENT_LOG")" -ge 1 ]
+  if grep -q -- '--model' "$AGENT_LOG"; then return 1; fi
   if grep -q 'other-model' "$AGENT_LOG"; then return 1; fi
 }
 
@@ -470,6 +476,77 @@ STUB
   [ "$status" -eq 7 ]
   [ -f "$P/.nightshift/agent-argv" ]
   if grep -q -- '--model\|--force\|--trust' "$P/.nightshift/agent-argv"; then return 1; fi
+}
+
+clean_shift_env() {
+  env -u NIGHTSHIFT_REVIVAL -u NIGHTSHIFT_LEASE_NONCE -u NIGHTSHIFT_LEASE_GENERATION \
+    -u NIGHTSHIFT_WORKER_MARK -u NIGHTSHIFT_RUN "$@"
+}
+
+@test "a revival that does nothing gives the chat back" {
+  cat >"$BIN/noop.sh" <<'STUB'
+#!/usr/bin/env bash
+echo called >>.nightshift/agent-calls
+exit 0
+STUB
+  chmod +x "$BIN/noop.sh"
+  printf '## Items\n- [ ] **1.**\n- [ ] **2.**\n' >"$P/.nightshift/punch-list.md"
+  lease_record "$P" origin-ide cursor 1 "" "" ""
+  stale_pulse
+  run clean_shift_env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/noop.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ ! -e "$P/.nightshift/.shift-worker" ]
+  [ "$(sed -n 1p "$P/.nightshift/.shift-lease")" = "origin-ide" ]
+  [ -z "$(sed -n 4p "$P/.nightshift/.shift-lease")" ]
+  [ -z "$(sed -n 5p "$P/.nightshift/.shift-lease")" ]
+  if grep -q 'revived in a CLI worker' "$P/.nightshift/parking-lot.md"; then return 1; fi
+  run hook_payload "$(jq -nc --arg p "$P" '{conversation_id:"origin-ide",session_id:"origin-ide",cwd:$p,hook_event_name:"stop",status:"completed",loop_count:0}')" \
+    clean_shift_env CURSOR_PROJECT_DIR="$P" \
+    bash "$BATS_TEST_DIRNAME/../../plugins/nightshift/hooks/run.sh" cursor clock-out-gate
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q 'followup_message'
+  [ ! -e "$P/.nightshift/.ended" ]
+  run hook_payload "$(jq -nc --arg p "$P" '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:"echo hi"}}')" \
+    clean_shift_env CURSOR_PROJECT_DIR="$P" \
+    bash "$BATS_TEST_DIRNAME/../../plugins/nightshift/hooks/run.sh" cursor hardhat
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "a revival that ticks an item releases the old chat and names the worker" {
+  cat >"$BIN/once.sh" <<'STUB'
+#!/usr/bin/env bash
+echo called >>.nightshift/agent-calls
+[ "$(grep -c called .nightshift/agent-calls)" -eq 1 ] || exit 0
+awk 'BEGIN{d=0} !d && /^- \[ \]/{sub(/\[ \]/,"[x]");d=1} {print}' .nightshift/punch-list.md >.nightshift/pl.tmp
+mv .nightshift/pl.tmp .nightshift/punch-list.md
+STUB
+  chmod +x "$BIN/once.sh"
+  printf '## Items\n- [ ] **1.**\n- [ ] **2.**\n' >"$P/.nightshift/punch-list.md"
+  lease_record "$P" origin-ide cursor 1 "" "" ""
+  stale_pulse
+  run clean_shift_env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/once.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(cat "$P/.nightshift/.shift-worker")" = "minted-cli-worker" ]
+  [ -n "$(sed -n 4p "$P/.nightshift/.shift-lease")" ]
+  [ "$(grep -c '^- \[x\]' "$P/.nightshift/punch-list.md")" -eq 1 ]
+  [ "$(grep -c '^- \[ \]' "$P/.nightshift/punch-list.md")" -eq 1 ]
+  grep -q 'agent --resume="minted-cli-worker"' "$P/.nightshift/parking-lot.md"
+  run hook_payload "$(jq -nc --arg p "$P" '{conversation_id:"origin-ide",session_id:"origin-ide",cwd:$p,hook_event_name:"stop",status:"completed",loop_count:0}')" \
+    clean_shift_env CURSOR_PROJECT_DIR="$P" \
+    bash "$BATS_TEST_DIRNAME/../../plugins/nightshift/hooks/run.sh" cursor clock-out-gate
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$P/.nightshift/.ended" ]
+  [ -f "$P/.nightshift/.shift-armed" ]
+  run hook_payload "$(jq -nc --arg p "$P" '{tool_name:"Shell",conversation_id:"origin-ide",transcript_path:"",cwd:$p,tool_input:{command:"echo hi"}}')" \
+    clean_shift_env CURSOR_PROJECT_DIR="$P" \
+    bash "$BATS_TEST_DIRNAME/../../plugins/nightshift/hooks/run.sh" cursor hardhat
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q 'agent --resume='
+  printf '%s' "$output" | grep -q 'minted-cli-worker'
 }
 
 @test "a removed watchman pidfile stands the Cursor watchman down" {

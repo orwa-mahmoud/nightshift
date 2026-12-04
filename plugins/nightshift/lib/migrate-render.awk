@@ -9,6 +9,7 @@
     $1 == "drop" { printf "  drop      %s: %s (the same value is already under %s)\n", $2, $3, $4; n++; next }
     $1 == "retire" { printf "  retire    %s: %s (no version reads it)\n", $2, $3; n++; next }
     $1 == "link" { printf "  link      %s: %s -> %s\n", $2, $3, $4; n++; next }
+    $1 == "path" { printf "  path      %s: %s -> %s\n", $2, $3, $4; n++; next }
     $1 == "ignore" { printf "  ignore    %s: add %s\n", $2, $3; n++; next }
     $1 == "schema" { printf "  schema    %s: $schema -> %s\n", $2, $4; n++; next }
     $1 == "unknown" { printf "  unknown   %s (no Nightshift file has this name; left in place)\n", $2; next }

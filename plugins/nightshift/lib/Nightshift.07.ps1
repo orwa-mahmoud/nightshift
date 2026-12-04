@@ -1067,7 +1067,7 @@ function Get-NSUsageLateTick {
     $best = $null
     foreach ($segment in (Get-NSUsageSegmentLines $state)) {
         $p = $segment.Split("`t")
-        if ($p.Length -lt 7 -or $p[3] -notin @('rollout', 'transcript') -or [string]::IsNullOrEmpty($p[6])) { continue }
+        if ($p.Length -lt 7 -or $p[3] -notin @('rollout', 'transcript', 'transcript-incremental') -or [string]::IsNullOrEmpty($p[6])) { continue }
         if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
         $n = 0
         # A reader closed in finally: leaving the loop early must not keep the transcript open.
@@ -1093,24 +1093,10 @@ function Get-NSUsageLateTick {
     if ($null -eq $best) { return $null }
     # A tick recorded within two minutes of it happening needs no correction.
     if ((Get-NSUnixTime) - $best.At -le 120) { return $null }
-    $copy = [IO.Path]::GetTempFileName()
-    try {
-        $kept = New-Object 'System.Collections.Generic.List[string]'
-        $reader = New-Object IO.StreamReader($best.Path)
-        try {
-            while ($kept.Count -lt $best.Line -and $null -ne ($line = $reader.ReadLine())) { $kept.Add($line) }
-        }
-        finally {
-            $reader.Dispose()
-        }
-        [IO.File]::WriteAllLines($copy, $kept.ToArray(), (New-Object Text.UTF8Encoding($false)))
-        $read = $(if ($best.Kind -ceq 'rollout') { Read-NSUsageCodex $copy } else { Read-NSUsageClaude $copy })
-    }
-    finally {
-        Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue
-    }
-    if ([string]::IsNullOrEmpty($read)) { return $null }
-    $spent = Get-NSUsageSubtract $best.Cur ($read.Split("`t")[0])
+    # The reading at the tick is what the transcript had spent up through that moment.
+    $reading = Get-NSUsageTranscriptSpent $best.Path $best.Kind 0 $best.At
+    if ([string]::IsNullOrEmpty($reading)) { return $null }
+    $spent = Get-NSUsageSubtract $best.Cur $reading
     $hosts = @()
     foreach ($part in ((Get-NSUsageHostTotals $NightshiftDir) -split ';')) {
         if ($part.Length -eq 0) { continue }
@@ -1119,6 +1105,448 @@ function Get-NSUsageLateTick {
         $hosts += $part
     }
     return [pscustomobject]@{ At = $best.At; Total = (Get-NSUsageSubtract (Get-NSUsageTotal $NightshiftDir) $spent); HostTotals = ($hosts -join ';') }
+}
+
+# Compiled once. The POSIX reader walks the file in one awk pass; this keeps the same stamp
+# pattern from being parsed again on every line.
+$script:NSUsageLineEpochRegex = [regex]::new('"timestamp":"([0-9-]+T[0-9:]+)(\.[0-9]+)?Z"')
+$script:NSUsageCompletedAtRegex = [regex]::new('"completed_at":([0-9]+)')
+
+# Get-NSUsageLineEpoch <line> - the epoch of the line's own timestamp, or $null. The clock numbers
+# are UTC, the way the POSIX reader treats them.
+function Get-NSUsageLineEpoch {
+    param([AllowEmptyString()][string]$Line)
+    if ([string]::IsNullOrEmpty($Line)) { return $null }
+    $m = $script:NSUsageLineEpochRegex.Match($Line)
+    if (-not $m.Success) { return $null }
+    return [DateTimeOffset]::new([DateTime]::ParseExact($m.Groups[1].Value, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
+}
+
+# Get-NSUsageCutLine <path> <epoch> - the 1-based index of the last line that is not past <epoch>.
+# A line with no timestamp stays with the lines before it, until a later line is past the bound.
+# 0 when every timestamped line is past <epoch>. Mirrors _ns_usage_cut_line.
+function Get-NSUsageCutLine {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][long]$Bound)
+    $n = 0
+    $last = 0
+    $past = $false
+    foreach ($line in [IO.File]::ReadLines($Path)) {
+        $n++
+        $at = Get-NSUsageLineEpoch $line
+        if ($null -eq $at) {
+            if (-not $past) { $last = $n }
+            continue
+        }
+        if ([long]$at -le $Bound) { $last = $n } else { $past = $true }
+    }
+    return $last
+}
+
+# Get-NSUsagePrefixReading <path> <kind> <line> - the counter on the first <line> lines, or $null.
+function Get-NSUsagePrefixReading {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Kind, [Parameter(Mandatory = $true)][int]$LineCount)
+    if ($LineCount -le 0) { return $null }
+    $readerKind = switch ($Kind) {
+        'rollout' { 'rollout' }
+        'transcript' { 'transcript' }
+        'transcript-incremental' { 'transcript' }
+        default { $null }
+    }
+    if ($null -eq $readerKind) { return $null }
+    $copy = [IO.Path]::GetTempFileName()
+    try {
+        $kept = New-Object 'System.Collections.Generic.List[string]'
+        $reader = New-Object IO.StreamReader($Path)
+        try {
+            while ($kept.Count -lt $LineCount -and $null -ne ($row = $reader.ReadLine())) { $kept.Add($row) }
+        }
+        finally { $reader.Dispose() }
+        [IO.File]::WriteAllLines($copy, $kept.ToArray(), (New-Object Text.UTF8Encoding($false)))
+        $read = $(if ($readerKind -ceq 'rollout') { Read-NSUsageCodex $copy } else { Read-NSUsageClaude $copy 0 })
+    }
+    finally {
+        Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue
+    }
+    if ([string]::IsNullOrEmpty($read)) { return $null }
+    return $read.Split("`t")[0]
+}
+
+# Get-NSUsageTranscriptSpent <path> <kind> <start> <end> - what the transcript records as spent
+# after <start> and up through <end>. Nothing is filled in. A start of 0 is the beginning of the
+# file. $null when the file cannot be read or the later moment has no counter. Mirrors
+# ns_usage_transcript_spent.
+function Get-NSUsageTranscriptSpent {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Kind, [long]$Start = 0, [long]$End = 0)
+    if ((Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    if ($Kind -notin @('rollout', 'transcript', 'transcript-incremental')) { return $null }
+    $endLine = Get-NSUsageCutLine $Path $End
+    if ($endLine -le 0) { return $null }
+    $later = Get-NSUsagePrefixReading $Path $Kind $endLine
+    if ([string]::IsNullOrEmpty($later)) { return $null }
+    $earlier = ''
+    $startLine = Get-NSUsageCutLine $Path $Start
+    if ($startLine -gt 0) {
+        $got = Get-NSUsagePrefixReading $Path $Kind $startLine
+        if (-not [string]::IsNullOrEmpty($got)) { $earlier = $got }
+    }
+    return (Get-NSUsageSubtract $later $earlier)
+}
+
+# Get-NSUsageLastEpoch <path> - the latest timestamp the file carries, or $null.
+function Get-NSUsageLastEpoch {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $last = $null
+    foreach ($line in [IO.File]::ReadLines($Path)) {
+        $at = Get-NSUsageLineEpoch $line
+        if ($null -ne $at -and ($null -eq $last -or [long]$at -gt [long]$last)) { $last = [long]$at }
+    }
+    return $last
+}
+
+# Get-NSUsageEarliestTick <path> <label> <since> - the epoch of the earliest line after <since>
+# that edits this item's box from open to ticked, or $null. A line that only quotes the ticked
+# box is not the edit.
+function Get-NSUsageEarliestTick {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Label, [long]$Since = 0)
+    $title = $Label
+    $cut = $title.IndexOfAny([char[]]'"\')
+    if ($cut -ge 0) { $title = $title.Substring(0, $cut) }
+    if ($title.Length -gt 40) { $title = $title.Substring(0, 40) }
+    $ticked = '[x] **' + $title
+    $open = '[ ] **' + $title
+    foreach ($line in [IO.File]::ReadLines($Path)) {
+        if (-not ($line.Contains($ticked) -and $line.Contains($open))) { continue }
+        $at = Get-NSUsageLineEpoch $line
+        if ($null -eq $at -or [long]$at -le $Since) { continue }
+        return [long]$at
+    }
+    return $null
+}
+
+# Add-NSUsageHostTotal <hosts> <key> <fields> - <fields> added to the one host and model.
+function Add-NSUsageHostTotal {
+    param([AllowEmptyString()][string]$Hosts = '', [AllowEmptyString()][string]$Key = '', [AllowEmptyString()][string]$Add = '')
+    if ([string]::IsNullOrEmpty($Key) -or [string]::IsNullOrEmpty($Add)) { return $Hosts }
+    $rows = New-Object 'System.Collections.Generic.List[string]'
+    $found = $false
+    foreach ($part in ($Hosts -split ';')) {
+        if ($part.Length -eq 0) { continue }
+        $i = $part.IndexOf(':')
+        if ($i -lt 0) { continue }
+        $k = $part.Substring(0, $i)
+        $rest = $part.Substring($i + 1)
+        if ($k -ceq $Key) {
+            $rest = Add-NSUsageFields $rest $Add
+            $found = $true
+        }
+        $rows.Add($k + ':' + $rest)
+    }
+    if (-not $found) { $rows.Add($Key + ':' + $Add) }
+    $sorted = $rows.ToArray()
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    return ($sorted -join ';')
+}
+
+# Merge-NSUsageHostTotals <base> <added> - <added> is itself `host/model:fields` joined by `;`.
+function Merge-NSUsageHostTotals {
+    param([AllowEmptyString()][string]$Base = '', [AllowEmptyString()][string]$Extra = '')
+    if ([string]::IsNullOrEmpty($Extra)) { return $Base }
+    foreach ($part in ($Extra -split ';')) {
+        if ($part.Length -eq 0) { continue }
+        $i = $part.IndexOf(':')
+        if ($i -lt 0) { continue }
+        $Base = Add-NSUsageHostTotal $Base $part.Substring(0, $i) $part.Substring($i + 1)
+    }
+    return $Base
+}
+
+# Get-NSUsageLimitIntervals <path> <kind> - one failed/next pair per usage-limit pause. Next is 0
+# when the file never shows the following turn. Codex fails on task_complete; Claude Code fails
+# on its own limit note. The model's reply after the note is not a new turn.
+function Get-NSUsageLimitIntervals {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Kind)
+    $out = New-Object 'System.Collections.Generic.List[object]'
+    $readerKind = switch ($Kind) {
+        'rollout' { 'rollout' }
+        'transcript' { 'transcript' }
+        'transcript-incremental' { 'transcript' }
+        default { $null }
+    }
+    if ($null -eq $readerKind) { return , $out.ToArray() }
+    $failed = $null
+    foreach ($line in [IO.File]::ReadLines($Path)) {
+        $at = Get-NSUsageLineEpoch $line
+        if ($readerKind -ceq 'rollout') {
+            if ($null -ne $failed -and $line.Contains('"type":"task_started"')) {
+                if ($null -ne $at) { $out.Add([pscustomobject]@{ Failed = [long]$failed; Next = [long]$at }) }
+                $failed = $null
+                continue
+            }
+            if ($line.Contains('usage_limit_exceeded')) {
+                if ($null -eq $at) {
+                    $cm = $script:NSUsageCompletedAtRegex.Match($line)
+                    if ($cm.Success) { $at = [long]$cm.Groups[1].Value }
+                }
+                if ($null -eq $at) { continue }
+                if ($null -ne $failed) { $out.Add([pscustomobject]@{ Failed = [long]$failed; Next = [long]0 }) }
+                $failed = [long]$at
+            }
+        }
+        else {
+            if ($null -ne $failed -and $line.Contains('"type":"user"') -and
+                -not $line.Contains('"isMeta":true') -and
+                -not $line.Contains('"tool_use_id"') -and
+                -not $line.Contains('Usage limit reached')) {
+                if ($null -ne $at) { $out.Add([pscustomobject]@{ Failed = [long]$failed; Next = [long]$at }) }
+                $failed = $null
+            }
+            if ($line.Contains('Usage limit reached') -and $line.Contains('"isMeta":true') -and $null -ne $at) {
+                if ($null -ne $failed) { $out.Add([pscustomobject]@{ Failed = [long]$failed; Next = [long]0 }) }
+                $failed = [long]$at
+            }
+        }
+    }
+    if ($null -ne $failed) { $out.Add([pscustomobject]@{ Failed = [long]$failed; Next = [long]0 }) }
+    return , $out.ToArray()
+}
+
+# Write-NSUsageLimitPause <ns> <failed> <next> - the pause the transcript shows, from the failed
+# turn to the next turn that starts. Next 0 leaves the pause open. An estimated usage-limit pause
+# already written inside that gap is the same pause and is replaced.
+function Write-NSUsageLimitPause {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][long]$Failed, [long]$Next = 0)
+    if ($Next -gt 0 -and $Next -le $Failed) { return $true }
+    $dir = Get-NSUsageDir $NightshiftDir
+    if (Test-NSReparsePoint $dir) { return $false }
+    try { $null = New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop } catch { return $false }
+    $file = Join-Path $dir 'pauses.tsv'
+    if (Test-NSReparsePoint $file) { return $false }
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $kept = New-Object 'System.Collections.Generic.List[string]'
+    $already = $false
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        foreach ($line in [IO.File]::ReadAllLines($file)) {
+            if ([string]::IsNullOrEmpty($line)) { continue }
+            $p = $line.Split("`t")
+            $at = [long]0
+            $reason = $(if ($p.Length -ge 2) { $p[1] } else { '' })
+            $parsed = [long]::TryParse($p[0], [ref]$at)
+            if ($reason -ceq 'usage limit' -and $parsed -and $at -ne $Failed -and $Next -gt 0 -and $at -ge $Failed -and $at -lt $Next) { continue }
+            $kept.Add($line)
+            if ($parsed -and $at -eq $Failed -and $reason -ceq 'usage limit') { $already = $true }
+        }
+    }
+    if (-not $already) { $kept.Add($Failed.ToString() + "`tusage limit") }
+    try { [IO.File]::WriteAllLines($file, $kept.ToArray(), $utf8) } catch { return $false }
+    if ($Next -gt 0) { return (Write-NSUsageResume $NightshiftDir $Next) }
+    $marker = Join-Path $dir 'pause-open'
+    if (Test-NSReparsePoint $marker) { return $false }
+    try { [IO.File]::WriteAllText($marker, '', $utf8) } catch { return $false }
+    return $true
+}
+
+# Add-NSUsageLimitPauses <ns> <start> <end> - record every usage-limit pause the transcripts show
+# inside the span.
+function Add-NSUsageLimitPauses {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][long]$Start, [Parameter(Mandatory = $true)][long]$End)
+    $state = Get-NSUsageStatePath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { return $true }
+    $seen = @{}
+    foreach ($segment in (Get-NSUsageSegmentLines $state)) {
+        $p = $segment.Split("`t")
+        if ($p.Length -lt 4 -or $p[3] -notin @('rollout', 'transcript', 'transcript-incremental')) { continue }
+        if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
+        if ($seen.ContainsKey($p[0])) { continue }
+        $seen[$p[0]] = $true
+        foreach ($gap in (Get-NSUsageLimitIntervals $p[0] $p[3])) {
+            if ($gap.Failed -le $Start -or $gap.Failed -gt $End) { continue }
+            if (-not (Write-NSUsageLimitPause $NightshiftDir $gap.Failed $gap.Next)) { return $false }
+        }
+    }
+    return $true
+}
+
+# Get-NSUsageSpanSpend <ns> <start> <end> - tokens spent in the span, and the host totals for that
+# spend alone. $null when no transcript has a counter at the end of the span.
+function Get-NSUsageSpanSpend {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][long]$Start, [Parameter(Mandatory = $true)][long]$End)
+    $state = Get-NSUsageStatePath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { return $null }
+    $spent = ''
+    $hosts = ''
+    $any = $false
+    $seen = @{}
+    foreach ($segment in (Get-NSUsageSegmentLines $state)) {
+        $p = $segment.Split("`t")
+        if ($p.Length -lt 4 -or $p[3] -notin @('rollout', 'transcript', 'transcript-incremental')) { continue }
+        if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
+        if ($seen.ContainsKey($p[0])) { continue }
+        $seen[$p[0]] = $true
+        $part = Get-NSUsageTranscriptSpent $p[0] $p[3] $Start $End
+        if ([string]::IsNullOrEmpty($part)) { continue }
+        $any = $true
+        $spent = Add-NSUsageFields $spent $part
+        $model = $(if ($p.Length -ge 3 -and -not [string]::IsNullOrEmpty($p[2])) { $p[2] } else { '-' })
+        $hosts = Add-NSUsageHostTotal $hosts ($p[1] + '/' + $model) $part
+    }
+    if (-not $any) { return $null }
+    return [pscustomobject]@{ Spent = $spent; Hosts = $hosts }
+}
+
+# Test-NSUsageSpanMarked <ns> <start> <end> - true when a hook wrote a mark inside the span. The
+# arm mark is the shift's start, not a mark on an item.
+function Test-NSUsageSpanMarked {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][long]$Start, [Parameter(Mandatory = $true)][long]$End)
+    $file = Get-NSUsageMarksPath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or (Test-NSReparsePoint $file)) { return $false }
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        $p = $line.Split("`t")
+        $at = [long]0
+        if (-not [long]::TryParse($p[0], [ref]$at)) { continue }
+        $label = $(if ($p.Length -ge 2) { $p[1] } else { '' })
+        if ($label -cne 'arm' -and $at -gt $Start -and $at -le $End) { return $true }
+    }
+    return $false
+}
+
+# Get-NSUsageTotalsAt <ns> <end> - the total and host totals on the latest mark at or before <end>.
+function Get-NSUsageTotalsAt {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][long]$End)
+    $total = ''
+    $hosts = ''
+    $file = Get-NSUsageMarksPath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return [pscustomobject]@{ Total = $total; Hosts = $hosts } }
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        $p = $line.Split("`t")
+        $at = [long]0
+        if (-not [long]::TryParse($p[0], [ref]$at)) { continue }
+        if ($at -le $End) {
+            $total = $(if ($p.Length -ge 3) { $p[2] } else { '' })
+            $hosts = $(if ($p.Length -ge 5) { $p[4] } else { '' })
+        }
+    }
+    return [pscustomobject]@{ Total = $total; Hosts = $hosts }
+}
+
+# Update-NSUsageMorning <ns> <project> - an existing morning page is rendered again. A shift that
+# has no page yet is left for clock-out to write. A render that fails is logged and left.
+function Update-NSUsageMorning {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Project)
+    $dir = ''
+    try { $dir = Get-NSReceiptsDir $Project } catch { return }
+    if ([string]::IsNullOrEmpty($dir) -or -not (Test-Path -LiteralPath $dir -PathType Container) -or (Test-NSReparsePoint $dir)) { return }
+    $view = 'owner'
+    try { $view = [string](Get-NSHandoffView $Project) } catch { $view = 'owner' }
+    foreach ($page in @(Get-ChildItem -LiteralPath $dir -Filter 'morning-*.md' -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer })) {
+        if (Test-NSReparsePoint $page.FullName) { continue }
+        try {
+            $null = Get-NSMorningReceipt -Workspace $Project -View $view -Out $page.FullName
+        }
+        catch {
+            $msg = $_.Exception.Message
+            if ([string]::IsNullOrEmpty($msg)) { $msg = 'morning receipt failed' }
+            Write-NSControlLog $NightshiftDir ("usage: morning page not redrawn (" + (($msg -split "`r?`n")[0]) + ")")
+        }
+    }
+}
+
+# Invoke-NSUsageRebuildUnhooked <ns> <project> - read time and tokens from the host transcript for
+# every item worked after the last hook mark. A tick the transcript shows closes that item; an
+# item still open runs to the last line the transcript has. A usage-limit pause in the span runs
+# from the failed turn to the next turn that starts. The receipt, the index and an existing
+# morning page are redrawn the way a late tick redraws them. An item whose span already holds a
+# hook mark is left as it was recorded. Nothing is estimated. Mirrors ns_usage_rebuild_unhooked.
+function Invoke-NSUsageRebuildUnhooked {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Project)
+    if (-not (Test-Path -LiteralPath $NightshiftDir -PathType Container)) { return $true }
+    if (-not (Test-Path -LiteralPath $Project -PathType Container)) { return $true }
+    if (-not (Test-NSReceiptsEnabled $Project)) { return $true }
+    $marks = Get-NSUsageMarksPath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $marks -PathType Leaf) -or (Test-NSReparsePoint $marks)) { return $true }
+    $markLines = @([IO.File]::ReadAllLines($marks) | Where-Object { -not [string]::IsNullOrEmpty($_) })
+    if ($markLines.Count -eq 0) { return $true }
+    $state = Get-NSUsageStatePath $NightshiftDir
+    if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { return $true }
+    $punch = Get-NSLayoutPath $NightshiftDir 'punch-list'
+    if (-not (Test-Path -LiteralPath $punch -PathType Leaf) -or (Test-NSReparsePoint $punch)) { return $true }
+    $last = $markLines[$markLines.Count - 1].Split("`t")
+    $start = [long]0
+    if (-not [long]::TryParse($last[0], [ref]$start)) { return $true }
+    $lastTotal = $(if ($last.Length -ge 3) { $last[2] } else { '' })
+    $lastHosts = $(if ($last.Length -ge 5) { $last[4] } else { '' })
+    $events = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($item in (Get-NSItemRows $punch 'all')) {
+        $epoch = $null
+        foreach ($segment in (Get-NSUsageSegmentLines $state)) {
+            $p = $segment.Split("`t")
+            if ($p.Length -lt 4 -or $p[3] -notin @('rollout', 'transcript', 'transcript-incremental')) { continue }
+            if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
+            $at = Get-NSUsageEarliestTick $p[0] $item.Label $start
+            if ($null -ne $at -and ($null -eq $epoch -or [long]$at -lt [long]$epoch)) { $epoch = [long]$at }
+        }
+        if ($null -ne $epoch) { $events.Add([pscustomobject]@{ At = [long]$epoch; Label = $item.Label }) }
+    }
+    $wrote = $false
+    foreach ($event in @($events | Sort-Object At)) {
+        if ($event.At -le $start) { continue }
+        if (Test-NSUsageSpanMarked $NightshiftDir $start $event.At) {
+            $prior = Get-NSUsageTotalsAt $NightshiftDir $event.At
+            $lastTotal = $prior.Total
+            $lastHosts = $prior.Hosts
+            $start = [long]$event.At
+            continue
+        }
+        $null = Add-NSUsageLimitPauses $NightshiftDir $start $event.At
+        $window = Get-NSUsageSpanSpend $NightshiftDir $start $event.At
+        if ($null -eq $window -or [string]::IsNullOrEmpty($window.Spent)) { $start = [long]$event.At; continue }
+        $totalAt = Add-NSUsageFields $lastTotal $window.Spent
+        $hostsAt = Merge-NSUsageHostTotals $lastHosts $window.Hosts
+        if (-not (Write-NSUsageMark $NightshiftDir $event.Label 'tick' $event.At $totalAt $hostsAt)) { return $false }
+        $wrote = $true
+        Write-NSControlLog $NightshiftDir ("usage: `"" + $event.Label + "`" had no hook mark in its span; its time and tokens come from the session transcript")
+        Invoke-NSGateSessionRow $NightshiftDir $Project $event.Label 'ticked'
+        if ((Get-NSUsageActive $NightshiftDir) -ceq $event.Label) { Set-NSUsageActive $NightshiftDir }
+        $lastTotal = $totalAt
+        $lastHosts = $hostsAt
+        $start = [long]$event.At
+    }
+    $active = Get-NSUsageActive $NightshiftDir
+    if (-not [string]::IsNullOrEmpty($active)) {
+        $open = $false
+        foreach ($item in (Get-NSItemRows $punch 'open')) {
+            if ($item.Label -ceq $active) { $open = $true; break }
+        }
+        if ($open) {
+            $end = $null
+            foreach ($segment in (Get-NSUsageSegmentLines $state)) {
+                $p = $segment.Split("`t")
+                if ($p.Length -lt 4 -or $p[3] -notin @('rollout', 'transcript', 'transcript-incremental')) { continue }
+                if (-not (Test-Path -LiteralPath $p[0] -PathType Leaf) -or (Test-NSReparsePoint $p[0])) { continue }
+                $at = Get-NSUsageLastEpoch $p[0]
+                if ($null -ne $at -and ($null -eq $end -or [long]$at -gt [long]$end)) { $end = [long]$at }
+            }
+            if ($null -ne $end -and [long]$end -gt $start -and -not (Test-NSUsageSpanMarked $NightshiftDir $start $end)) {
+                $null = Add-NSUsageLimitPauses $NightshiftDir $start $end
+                $window = Get-NSUsageSpanSpend $NightshiftDir $start $end
+                if ($null -ne $window -and -not [string]::IsNullOrEmpty($window.Spent)) {
+                    $totalAt = Add-NSUsageFields $lastTotal $window.Spent
+                    $hostsAt = Merge-NSUsageHostTotals $lastHosts $window.Hosts
+                    if (Write-NSUsageMark $NightshiftDir $active 'pause' $end $totalAt $hostsAt) {
+                        $wrote = $true
+                        Write-NSControlLog $NightshiftDir ("usage: `"" + $active + "`" had no hook mark in its span; its time and tokens come from the session transcript")
+                        Invoke-NSGateSessionRow $NightshiftDir $Project $active 'paused'
+                        Set-NSUsageActive $NightshiftDir
+                    }
+                }
+            }
+        }
+    }
+    if (-not $wrote) { return $true }
+    try { Write-NSReceiptsIndex $Project } catch { }
+    Update-NSUsageMorning $NightshiftDir $Project
+    return $true
 }
 
 # Get-NSUsageHostTotals <nightshift-dir> - the running total of each host and model, kept apart:
@@ -1511,6 +1939,22 @@ function Get-NSUsageBoundSource {
             $source = $hostName + '/' + $(if ($fields[2]) { $fields[2] } else { '-' })
         }
     }
+    # A CLI worker's reading is keyed by the chat it ran, which is not always the session id.
+    if (-not $source -and [string]$descriptor['CLI_WORKER'] -ceq '1') {
+        $workerId = Get-NSCursorWorkerId $NightshiftDir
+        if ($workerId) {
+            $workerKey = $hostName + ':' + $workerId
+            foreach ($line in (Get-NSUsageSegmentLines $file)) {
+                $fields = $line.Split("`t")
+                if ($fields.Length -lt 7 -or $fields[1] -cne $hostName -or -not $fields[6]) { continue }
+                $segment = $fields[0]
+                if ($segment -ceq $workerKey -or $segment.StartsWith($workerKey + '#', [StringComparison]::Ordinal) -or
+                    ($byPayload -and $segment.StartsWith($workerKey + ':', [StringComparison]::Ordinal))) {
+                    $source = $hostName + '/' + $(if ($fields[2]) { $fields[2] } else { '-' })
+                }
+            }
+        }
+    }
     return $source
 }
 
@@ -1621,20 +2065,33 @@ function Write-NSUsagePause {
     return $true
 }
 
-# Write-NSUsageResume <nightshift-dir> - work is under way again. Append the current epoch to
-# resumes.tsv and remove the open-pause marker. A symlink is not written through.
+# Write-NSUsageResume <nightshift-dir> [epoch] - work is under way again. Append the epoch to
+# resumes.tsv and remove the open-pause marker. Zero means now. The same epoch a second time is
+# the resume already recorded. A missing marker is a resume that was already closed. A symlink is
+# not written through.
 function Write-NSUsageResume {
-    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [long]$At = 0)
     $dir = Get-NSUsageDir $NightshiftDir
     if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $false }
     $file = Join-Path $dir 'resumes.tsv'
     $marker = Join-Path $dir 'pause-open'
     if ((Test-NSReparsePoint $file) -or (Test-NSReparsePoint $marker)) { return $false }
+    $when = $(if ($At -gt 0) { $At } else { Get-NSUnixTime })
     $utf8 = New-Object Text.UTF8Encoding($false)
-    try { [IO.File]::AppendAllText($file, ((Get-NSUnixTime).ToString() + "`n"), $utf8) }
-    catch { return $false }
-    try { Remove-Item -LiteralPath $marker -Force -ErrorAction Stop }
-    catch { return $false }
+    $seen = $false
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        foreach ($line in [IO.File]::ReadAllLines($file)) {
+            if ($line -ceq $when.ToString()) { $seen = $true; break }
+        }
+    }
+    if (-not $seen) {
+        try { [IO.File]::AppendAllText($file, ($when.ToString() + "`n"), $utf8) }
+        catch { return $false }
+    }
+    if (Test-Path -LiteralPath $marker) {
+        try { Remove-Item -LiteralPath $marker -Force -ErrorAction Stop }
+        catch { return $false }
+    }
     return $true
 }
 
@@ -2190,7 +2647,9 @@ function Invoke-NSPulseUsage {
 # still being worked. The closed sessions take the reading now; the open one takes it when it closes.
 # Mirrors ns_pulse_turn.
 function Invoke-NSPulseTurn {
-    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [string]$Identity, [string]$Fields)
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [string]$Identity, [string]$Fields,
+          [AllowEmptyString()][string]$Model = '')
+    if ($Model -notmatch '^[A-Za-z0-9._:+-]*$') { $Model = '' }
     $ticks = @(Get-NSUsageCursorTurn $NightshiftDir $Identity)
     $project = [IO.Path]::GetDirectoryName($NightshiftDir)
     $covered = New-Object Collections.Generic.List[string]
@@ -2216,7 +2675,7 @@ function Invoke-NSPulseTurn {
         if ($nr -cnotmatch '^[0-9]+$') { continue }
         $label = ConvertFrom-NSUsageTurnEncoded $entry.Substring(0, $at)
         Set-NSReceiptTurns (Get-NSReceiptPath $project $label) $label ($generation + ':' + $nr) `
-            (Get-NSUsageTurnsFor $NightshiftDir $label ([long]$nr))
+            (Get-NSUsageTurnsFor $NightshiftDir $label ([long]$nr)) $Model
         $wrote = $true
     }
     if ($wrote) { Write-NSReceiptsIndex $project }
@@ -4029,6 +4488,7 @@ function Invoke-NSHelperEnd {
         Write-NSShiftEndLog $NightshiftDir ('clock-out refused: cannot write ' + (Get-NSLayoutName $NightshiftDir 'ended'))
         return $false
     }
+    Add-NSWorkerUsageRecord $NightshiftDir
     Invoke-NSGateUsageHandback $NightshiftDir (Split-Path -Parent $NightshiftDir)
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     if (-not (Release-NSLease $NightshiftDir)) {
@@ -4077,6 +4537,10 @@ function Invoke-NSShiftEnd {
         Write-NSShiftEndLog $ns ('clock-out refused: cannot write ' + (Get-NSLayoutName $ns 'ended'))
         return $false
     }
+    Add-NSWorkerUsageRecord $ns
+    if (-not (Invoke-NSUsageRebuildUnhooked $ns $Workspace)) {
+        Write-NSShiftEndLog $ns 'usage: items worked without hooks could not be read back from the session transcript'
+    }
     Invoke-NSGateUsageFlush $ns $Workspace
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     if (-not (Release-NSLease $ns)) {
@@ -4093,26 +4557,7 @@ function Invoke-NSShiftEnd {
     catch {
         $endedId = 'unknown'
     }
-    # Best effort, never blocks the release. A render failure is logged and the clock-out continues.
-    if (Test-NSHandoffEnabled $Workspace) {
-        try {
-            $kept = Get-NSMorningReceiptPath $Workspace
-            if (Test-Path -LiteralPath $kept) {
-                Write-NSShiftEndLog $ns "morning receipt kept: $kept already exists for this shift"
-            }
-            else {
-                Invoke-NSShiftEndQuiet { $null = Write-NSMorningReceiptFile $Workspace }
-            }
-        }
-        catch {
-            $failed = $_.Exception.Message
-            if ([string]::IsNullOrEmpty($failed)) { $failed = 'morning receipt failed' }
-            Write-NSShiftEndLog $ns ("morning receipt render failed: " + (($failed -split "`r?`n")[0]))
-        }
-    }
-    else {
-        Write-NSShiftEndLog $ns 'morning receipt disabled by the owner (handoff.enabled) - every record stands'
-    }
+    # The morning page reads endedAt from this record, so the record is written before the page.
     $endedName = Get-NSShiftName (Get-NSLayoutPath $ns 'punch-list')
     $endedFolder = ''
     try {
@@ -4134,6 +4579,26 @@ function Invoke-NSShiftEnd {
         if (Test-NSReparsePoint $pending) { Remove-Item -LiteralPath $pending -Force -ErrorAction SilentlyContinue }
         [IO.File]::WriteAllText($pending, ('date=' + (Get-Date -Format 'yyyy-MM-dd') + "`nshiftId=$endedId`n"), $script:NSUtf8NoBom)
         Write-NSShiftEndLog $ns 'archive.automatic is on - filing is due for this shift'
+    }
+    # Best effort, never blocks the release. A render failure is logged and the clock-out continues.
+    if (Test-NSHandoffEnabled $Workspace) {
+        try {
+            $kept = Get-NSMorningReceiptPath $Workspace
+            if (Test-Path -LiteralPath $kept) {
+                Write-NSShiftEndLog $ns "morning receipt kept: $kept already exists for this shift"
+            }
+            else {
+                Invoke-NSShiftEndQuiet { $null = Write-NSMorningReceiptFile $Workspace }
+            }
+        }
+        catch {
+            $failed = $_.Exception.Message
+            if ([string]::IsNullOrEmpty($failed)) { $failed = 'morning receipt failed' }
+            Write-NSShiftEndLog $ns ("morning receipt render failed: " + (($failed -split "`r?`n")[0]))
+        }
+    }
+    else {
+        Write-NSShiftEndLog $ns 'morning receipt disabled by the owner (handoff.enabled) - every record stands'
     }
     $policyPath = Get-NSLayoutPath $ns 'shift-policy'
     if ((Test-Path -LiteralPath $policyPath -PathType Leaf) -and -not (Test-NSReparsePoint $policyPath)) {

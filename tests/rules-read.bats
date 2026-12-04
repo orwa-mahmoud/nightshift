@@ -127,6 +127,77 @@ no_json_bin() {
   fi
 }
 
+# A shift that has already read its rules keeps that copy when the file breaks. Start still
+# names the live fault and does not arm on the copy.
+@test "a broken rules file during a shift keeps the last rules that read" {
+  p="$(new_guarded_project rules-last-good)"
+  rm -f "$p/.nightshift/.shift-armed"
+  printf '3\n' >"$p/.nightshift/state-version"
+  mkdir -p "$p/.nightshift/runs/alpha/run" "$p/.nightshift/runs/alpha/inbox"
+  printf '## Items\n- [ ] **1. first.**\n' >"$p/.nightshift/runs/alpha/punch-list.md"
+  : >"$p/.nightshift/runs/alpha/run/.shift-armed"
+  cp "$p/.nightshift/rules.json" "$p/.nightshift/rules-good.json"
+  copy="$p/.nightshift/runs/alpha/run/last-rules.json"
+  log="$p/.nightshift/runs/alpha/run/shift-log.md"
+  lot="$p/.nightshift/runs/alpha/inbox/parking-lot.md"
+
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 10 ]
+  [ -f "$copy" ]
+  stamp="$(cksum <"$copy")"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json"' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$(cksum <"$copy")" = "$stamp" ]
+
+  jq '.elevation.daemons.pattern = "(unclosed"' "$p/.nightshift/rules.json" >"$p/.nightshift/rules.new"
+  mv "$p/.nightshift/rules.new" "$p/.nightshift/rules.json"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_check "$2"' _ "$LIB" "$p"
+  [ "$status" -eq 1 ]
+  [ "$output" = "elevation.daemons.pattern is not a valid extended regular expression" ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 10 ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_get "$2/.nightshift/rules.json" elevation' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  if printf '%s' "$output" | grep -q '(unclosed'; then
+    echo "the broken pattern replaced the last good rules"
+    return 1
+  fi
+  [ "$(grep -cF 'keeps the last rules that read correctly' "$log")" -eq 1 ]
+  [ "$(grep -cF 'rules.json broke' "$lot")" -eq 1 ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json"' _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$(grep -cF 'keeps the last rules that read correctly' "$log")" -eq 1 ]
+  [ "$(grep -cF 'rules.json broke' "$lot")" -eq 1 ]
+
+  run hardhat_bash "$p" "git status"
+  is_allow
+  run hardhat_bash "$p" "sudo id"
+  is_deny "$output"
+  printf '%s' "$output" | grep -qF "needs allowance: sudo"
+
+  jq '.watchMinutes = 4' "$p/.nightshift/rules-good.json" >"$p/.nightshift/rules.json"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 4 ]
+  [ ! -e "$p/.nightshift/runs/alpha/run/last-rules-noted" ]
+
+  printf '{ "watchMinutes": 10, }\n' >"$p/.nightshift/rules.json"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_check "$2"' _ "$LIB" "$p"
+  [ "$status" -eq 1 ]
+  [ "$output" = "trailing comma" ]
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=alpha ns_rules_load "$2/.nightshift/rules.json" && ns_rules_get "$2/.nightshift/rules.json" watchMinutes' \
+    _ "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = 4 ]
+  [ "$(grep -cF 'keeps the last rules that read correctly' "$log")" -eq 2 ]
+  [ "$(grep -cF 'rules.json broke' "$lot")" -eq 2 ]
+}
+
 @test "Doctor and Status never ask to install jq or python3" {
   if grep -qF 'install jq or python3' "$DOCTOR"; then
     return 1
@@ -223,4 +294,49 @@ no_json_bin() {
   printf '%s\n' "$base"'"shift":{"hours":nul}}' >"$d/.nightshift/nul.json"
   run bash -c '. "$1"; ns_rules_load "$2"' _ "$LIB" "$d/.nightshift/nul.json"
   [ "$status" -ne 0 ]
+}
+
+# The native reader has no awk. The same file is accepted or refused on both, and the reason is the
+# one this reader prints.
+@test "native Windows refuses a settings file for the same reason" {
+  command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
+  dir="$BATS_TEST_TMPDIR/winjson"
+  mkdir -p "$dir"
+  cp "$TEMPLATE" "$dir/template.json"
+  printf '{ "watchMinutes": 10, }\n' >"$dir/trailing.json"
+  printf '{ "watchMinutes": 10 }\n// comment\n' >"$dir/comment.json"
+  printf '{ "a": "\\q" }\n' >"$dir/badstr.json"
+  printf '{ "a": [1] }\n' >"$dir/list.json"
+  printf '{ "elevation": { "sudo": "deny" } }\n' >"$dir/nest.json"
+  printf '{ "shift": { "hours": null }, "handoff": { "sections": ["a"] } }\n' >"$dir/valid.json"
+  printf 'template.json\tok\ntrailing.json\ttrailing comma\ncomment.json\tcomment\nbadstr.json\tinvalid string\nlist.json\tunknown type\nnest.json\tunexpected nesting\nvalid.json\tok\n' >"$dir/manifest"
+
+  posix_reason() { # <file>
+    bash -c '. "$1"; ns_rules_load "$2" && exit 0; printf "%s" "$NS_RULES_ERR"; exit 1' _ "$LIB" "$1"
+  }
+  while IFS="$(printf '\t')" read -r name want; do
+    [ -n "$name" ] || continue
+    if [ "$want" = ok ]; then
+      posix_reason "$dir/$name" || { echo "posix refused $name: $(posix_reason "$dir/$name")"; return 1; }
+    else
+      got="$(posix_reason "$dir/$name" || true)"
+      [ "$got" = "$want" ] || { echo "posix $name: expected [$want] got [$got]"; return 1; }
+    fi
+  done <"$dir/manifest"
+
+  NS_PLUGIN="$ROOT/plugins/nightshift" NS_DIR="$dir" pwsh -NoProfile -NonInteractive -Command '
+    $ErrorActionPreference = "Stop"
+    $ProgressPreference = "SilentlyContinue"
+    Import-Module (Join-Path $env:NS_PLUGIN "lib/Nightshift.psm1") -Force -DisableNameChecking
+    $bad = New-Object System.Collections.Generic.List[string]
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path $env:NS_DIR "manifest"))) {
+      if ($line.Length -eq 0) { continue }
+      $parts = $line.Split("`t")
+      $want = $parts[1]
+      if ($want -ceq "ok") { $want = "" }
+      $got = Get-NSRulesTextProblem (Join-Path $env:NS_DIR $parts[0])
+      if ($got -cne $want) { $bad.Add($parts[0] + " want=[" + $want + "] got=[" + $got + "]") }
+    }
+    if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Output $_ }; exit 1 }
+  '
 }

@@ -3,25 +3,32 @@
   Hand one item of a running shift to a helper worker. Mirrors runtime/start-helper.sh.
 
 .DESCRIPTION
-    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review]
+    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review] [-- CLI-arg...]
 
   The run NIGHTSHIFT_RUN (or -Run) names is the parent: the shift whose coordinator hands the item
-  out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
-  its item. It keeps no copy of the parent's contract, deadline or policy, and its receipt, snags,
-  parked decisions and shift-log lines go into the parent's records: those keys resolve in the
-  parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
-  output log. It works in a worktree of its own, on a branch made
-  from the commit the parent's worktree stands on now, and a hidden headless worker of the host works
-  it.
+  out. The helper is a run of its own, named <parent>-helper-<id>, living in
+  runs/<parent>/helpers/helper-<id>/. Its record names its parent and its item. It keeps no copy of
+  the parent's contract, deadline or policy, and its receipt, snags, parked decisions and shift-log
+  lines go into the parent's records: those keys resolve in the parent's folder (state-layout.tsv
+  marks them). Its own folder keeps its record and its worker's output log. It works in a worktree
+  of its own, on a branch made from the commit the parent's worktree stands on now, and a hidden
+  headless worker of the host works it. A helper folder already at runs/<parent>-helper-<id>/ is
+  left there and still found.
 
-  With -Review the run is the item's reviewer instead, runs/<parent>-review-<id>/, with role=review in
-  its record: it reads the item, its diff, its receipt and its evidence in a worktree of its own,
-  changes nothing, and appends what it finds to the parent's snag log.
+  With -Review the run is the item's reviewer instead, runs/<parent>/helpers/review-<id>/, named
+  <parent>-review-<id>, with role=review in its record: it reads the item, its diff, its receipt
+  and its evidence in a worktree of its own, changes nothing, and appends what it finds to the
+  parent's snag log.
 
   The record is written before the host starts, so a stop-work order written while the helper is
   being launched still finds it: Stop on the parent stops every helper its record names, and this
   launcher stops the helper itself when an order has appeared by the time the worker is running. A
   parent with a stop-work order starts no helper.
+
+  Anything after -- is passed to the host CLI as written, just before its prompt. With nothing
+  after --, the command is unchanged. A worker that exits at once is cleared: its worktree goes,
+  and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
+  own message and the command to retry with.
 
   Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
   followed by its `repair`.
@@ -32,7 +39,10 @@ param(
     [string]$Item = '',
     [string]$HostName = '',
     [string]$Run = '',
-    [switch]$Review
+    [switch]$Review,
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [AllowEmptyCollection()]
+    [string[]]$CliRest = @()
 )
 
 Set-StrictMode -Version 2.0
@@ -58,6 +68,7 @@ if ($Item -cnotmatch '^[a-z0-9]+$') {
 if (@('claude', 'codex', 'cursor') -notcontains $HostName) {
     [Console]::Error.WriteLine('start-helper: -HostName must be claude, codex or cursor'); exit 2
 }
+$cliArgs = Get-NSCliArguments $CliRest
 
 try { $workspace = Resolve-NSWorkspaceRoot $Project }
 catch { Stop-Refused "workspace no workspace at $Project" 'run Setup in the project first' }
@@ -87,15 +98,20 @@ if ($openIds -cnotcontains $Item) {
 $role = $(if ($Review) { 'review' } else { 'helper' })
 $helper = "$parent-$role-$Item"
 if (-not (Test-NSRunName $helper)) { Stop-Refused "helper $helper is not a run folder name" }
-$dir = [IO.Path]::Combine($ns, 'runs', $helper)
+$parentRel = Get-NSLayoutRunDir $ns $parent
+if ($parentRel.Length -eq 0) { Stop-Refused "run $parent has no folder" 'start the shift first; a helper works an item of a running shift' }
+$dirRel = $parentRel + '/helpers/' + $role + '-' + $Item
+$dir = Join-NSPath $ns ($dirRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+$legacy = [IO.Path]::Combine($ns, 'runs', $helper)
 $claimMutex = Enter-NSMutex $ns "start-helper:$helper"
 if ($null -eq $claimMutex) {
     Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
 }
 try {
-    if (Test-Path -LiteralPath $dir) {
+    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
         Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
     }
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
     $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
 }
 catch {
@@ -106,8 +122,57 @@ finally {
 }
 $env:NIGHTSHIFT_RUN = $helper
 $record = Get-NSLayoutPath $ns 'helper'
-# Undo-NSHelperRun - take back the run folder, before the helper has done anything in it.
-function Undo-NSHelperRun { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+# Undo-NSHelperRun - take back the run folder. Once the helper has a worktree, take that back too,
+# and its branch when that branch has no commit of its own. KeptHelperBranch names a branch that was
+# left because it has a commit, or because it is the checkout's current branch.
+$script:KeptHelperBranch = ''
+function Undo-NSHelperRun {
+    $script:KeptHelperBranch = ''
+    $recordPath = ''
+    try { $recordPath = Get-NSLayoutPath $ns 'shift-worktree' } catch { $recordPath = '' }
+    $wt = ''
+    $branch = ''
+    $base = ''
+    $checkout = ''
+    if ($recordPath.Length -gt 0 -and (Test-Path -LiteralPath $recordPath -PathType Leaf) -and -not (Test-NSReparsePoint $recordPath)) {
+        $wt = Get-NSShiftWorktreeField $workspace 'path'
+        $branch = Get-NSShiftWorktreeField $workspace 'branch'
+        $base = Get-NSShiftWorktreeField $workspace 'base'
+        $checkout = Get-NSShiftWorktreeField $workspace 'checkout'
+    }
+    if ($wt.Length -gt 0 -and $wt -cne $workspace -and $wt -cne $checkout -and (Test-Path -LiteralPath $wt)) {
+        if ($checkout.Length -gt 0 -and (Test-Path -LiteralPath $checkout -PathType Container)) {
+            $null = Invoke-NSGitCommand $checkout @('worktree', 'remove', '--force', $wt)
+            if (Test-Path -LiteralPath $wt) { Remove-Item -LiteralPath $wt -Recurse -Force -ErrorAction SilentlyContinue }
+            $null = Invoke-NSGitCommand $checkout @('worktree', 'prune')
+        }
+        else { Remove-Item -LiteralPath $wt -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    if ($checkout.Length -gt 0 -and (Test-Path -LiteralPath $checkout -PathType Container) -and $branch.Length -gt 0 -and $base.Length -gt 0) {
+        $tip = Invoke-NSGitCommand $checkout @('rev-parse', '--verify', '--quiet', "refs/heads/$branch")
+        $tipText = ([string]$tip.Text).Trim()
+        $current = Invoke-NSGitCommand $checkout @('symbolic-ref', '--quiet', '--short', 'HEAD')
+        $currentText = ([string]$current.Text).Trim()
+        if ($tip.ExitCode -eq 0 -and $tipText.Length -gt 0 -and $tipText -ceq $base -and $branch -cne $currentText) {
+            $null = Invoke-NSGitCommand $checkout @('branch', '-D', $branch)
+        }
+        elseif ($tip.ExitCode -eq 0 -and $tipText.Length -gt 0) { $script:KeptHelperBranch = $branch }
+    }
+    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    $helpersDir = Split-Path -Parent $dir
+    if ((Test-Path -LiteralPath $helpersDir -PathType Container) -and -not (Get-ChildItem -LiteralPath $helpersDir -Force -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $helpersDir -Force -ErrorAction SilentlyContinue
+    }
+}
+function Get-HelperRetryCommand {
+    $parts = New-Object Collections.Generic.List[string]
+    $parts.Add('ns'); $parts.Add('start-helper'); $parts.Add('--item'); $parts.Add((Format-NSRetryArgument $Item))
+    $parts.Add('--host'); $parts.Add((Format-NSRetryArgument $HostName))
+    if ($Review) { $parts.Add('--review') }
+    $parts.Add('--')
+    foreach ($extra in $cliArgs) { $parts.Add((Format-NSRetryArgument $extra)) }
+    return ($parts -join ' ')
+}
 try {
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $record) -Force
     $lines = @("parent=$parent", "item=$Item")
@@ -168,7 +233,7 @@ $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
 $workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
-    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session
+    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -ExtraArguments $cliArgs.ToArray()
 if ($workerPid -le 0) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + " is installed and signed in; the helper's worktree $workTarget is left as it is")
@@ -181,20 +246,18 @@ if ((Test-Path -LiteralPath $parentStop) -or (Test-Path -LiteralPath (Get-NSLayo
     Stop-Refused "stop a stop-work order arrived while $helper was starting, so it was stopped" 'start the shift again before handing items out'
 }
 # A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
-# never worked the item: its run is closed and the coordinator hears its own last words. Mirrors
-# start-helper.sh.
+# never worked the item. Clear it so a retry starts at once, and show the CLI's whole message.
+# Mirrors start-helper.sh.
 $settle = $(if ([string]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS -match '^[0-9]+$') { [int]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS } else { Get-NSWorkerSettleSeconds })
 if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid $settle)) {
-    Close-NSHelperRun $ns $helper
-    $output = Get-NSLayoutPath $ns 'worker-output'
-    $last = ''
-    if (Test-Path -LiteralPath $output -PathType Leaf) {
-        $last = ((@([IO.File]::ReadAllLines($output) | Where-Object { $_.Trim().Length -gt 0 }) | Select-Object -Last 4) -join ' ') -replace '\s+', ' '
-    }
-    if ($last.Length -eq 0) { $last = 'it printed nothing' }
+    $last = Get-NSWorkerCliText (Get-NSLayoutPath $ns 'worker-output')
     $env:NIGHTSHIFT_RUN = $parent
     try { Write-NSControlLog $ns "helper $helper exited at once: $last" } finally { $env:NIGHTSHIFT_RUN = $helper }
-    Stop-Refused "worker the $HostName CLI exited at once: $last" ("work item $Item yourself, or settle what " + $worker.Name + " asks in $workTarget, remove the helper's run folder and worktree, and hand it out again")
+    Undo-NSHelperRun
+    if ($script:KeptHelperBranch.Length -gt 0) {
+        Stop-Refused "worker the $HostName CLI exited at once: $last" "its branch $($script:KeptHelperBranch) has a commit of its own and was kept; the worktree was removed"
+    }
+    Stop-Refused "worker the $HostName CLI exited at once: $last" "read the message and the CLI's --help, add the option after --, and retry: $(Get-HelperRetryCommand)"
 }
 $env:NIGHTSHIFT_RUN = $parent
 try { Write-NSControlLog $ns "helper $helper started on item $Item (pid $workerPid, worktree $workTarget)" }

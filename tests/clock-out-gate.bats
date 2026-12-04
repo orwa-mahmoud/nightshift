@@ -291,6 +291,7 @@ SH
   run gate "$p"
   is_release
   grep -qx 'host=claude' "$p/.nightshift/.ended"
+  grep -qE '^endedAt=[0-9]+$' "$p/.nightshift/.ended"
 }
 
 @test "an ended shift holds the session once to name snag entries with no disposition" {

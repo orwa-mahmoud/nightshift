@@ -53,6 +53,8 @@ NS_HOST_LAUNCH_SCOPES='read-only workspace-write'
 # The host's name as the owner reads it, and the headless command a scheduled entry runs.
 NS_HOST_TITLE='Codex'
 NS_HOST_SCHEDULE_AGENT='codex exec -s danger-full-access'
+# What the watchman tells the owner when this host has been working and no Nightshift hook has run.
+NS_HOST_HOOKS_TRUST='Open Codex and trust Nightshift hooks with /hooks, or in the app use Review hooks or Settings then Hooks. Codex asks again after every update.'
 
 # The install Codex records for Nightshift: the newest usable version under plugins/cache for each
 # marketplace config.toml enables.

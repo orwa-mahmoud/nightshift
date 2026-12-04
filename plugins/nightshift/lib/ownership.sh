@@ -137,7 +137,7 @@ ns_lease_load() { # $1 = the .nightshift dir; one descriptor gives one coherent 
   NS_LEASE_NONCE=""
   NS_LEASE_PID=""
   NS_LEASE_START=""
-  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ] || return 1
   {
     IFS= read -r NS_LEASE_SID &&
       IFS= read -r NS_LEASE_HOST &&
@@ -439,6 +439,85 @@ ns_shift_unbound() { # <host> <mode:hardhat|gate> [binding-probe:0|1]
   return 1
 }
 
+# 0 when the recorded pid is not another live worker: nobody was recorded, the pid is
+# this caller, or the process is provably dead. 1 when it is alive, or the host cannot say.
+_ns_lease_pid_clear() { # <recorded-pid> <recorded-start> <caller-pid>
+  local recorded="$1" recorded_start="$2" self="$3" rc=0
+  [ -n "$recorded" ] || return 0
+  if [ -n "$self" ] && [ "$recorded" = "$self" ]; then
+    return 0
+  fi
+  ns_recorded_process "$recorded" "$recorded_start"
+  rc=$?
+  [ "$rc" -eq 1 ]
+}
+
+# Rebuild a lease the shift can no longer use. Proves, from the pids recorded in the lease,
+# .shift-session and the watchman, that no other worker is alive. A live pid that is not this
+# caller, a pid the host cannot classify, or a record that cannot be read leaves the lease
+# untouched. Otherwise the existing stale reset and the initial claim write a new lease, and
+# one shift-log line records it.
+# 0 rebuilt · 1 left alone
+ns_lease_recover() { # <ns> <sid> <host> <pid> <start>
+  local ns="$1" sid="$2" host="$3" self="$4" self_start="$5"
+  local lease session watchman pid="" start="" fields
+  [ -n "$sid" ] || return 1
+  ns_host_known "$host" || return 1
+
+  ns_layout_set lease "$ns" lease
+  if [ -e "$lease" ] || [ -L "$lease" ]; then
+    if [ -L "$lease" ]; then
+      :
+    elif [ ! -r "$lease" ]; then
+      return 1
+    elif ns_lease_load "$ns"; then
+      _ns_lease_pid_clear "$NS_LEASE_PID" "$NS_LEASE_START" "$self" || return 1
+    fi
+  fi
+
+  ns_layout_set session "$ns" session
+  if [ -e "$session" ] || [ -L "$session" ]; then
+    if [ -L "$session" ] || [ ! -r "$session" ]; then
+      return 1
+    fi
+    pid="$(ns_session_line "$ns" 3 | tr -d '[:space:]')"
+    start="$(ns_session_line "$ns" 4 | tr -d '\r')"
+    _ns_lease_pid_clear "$pid" "$start" "$self" || return 1
+  fi
+
+  ns_layout_set watchman "$ns" watchman
+  if [ -e "$watchman" ] || [ -L "$watchman" ]; then
+    if [ -L "$watchman" ] || [ ! -f "$watchman" ] || [ ! -r "$watchman" ]; then
+      return 1
+    fi
+    fields="$(ns_watchman_pidfile_read "$watchman" 2>/dev/null)" || return 1
+    pid="${fields%%$'\t'*}"
+    fields="${fields#*$'\t'}"
+    start="${fields%%$'\t'*}"
+    start="${start%$'\r'}"
+    _ns_lease_pid_clear "$pid" "$start" "$self" || return 1
+  fi
+
+  ns_lease_reset_stale "$ns" || return 1
+  ns_lease_claim_initial "$ns" "$sid" "$host" "$self" "$self_start" || return 1
+  ns_shift_log "$ns" "lease rebuilt; no other worker was alive"
+  return 0
+}
+
+# 0 when the lease was rebuilt and the caller should continue. Otherwise the refusal stands:
+# hardhat fails closed, and the clock-out gate lets the turn end.
+# shellcheck disable=SC2034 # NS_SHIFT_FAIL is read by the caller
+ns_shift_recover_or_refuse() { # <mode> <hardhat-message> <host> <pid> <start> <sid>
+  if ns_lease_recover "$NS" "$6" "$3" "$4" "$5"; then
+    return 0
+  fi
+  if [ "$1" = hardhat ]; then
+    NS_SHIFT_FAIL="$2"
+    return 2
+  fi
+  return 1
+}
+
 # shellcheck disable=SC2034
 ns_shift_rebind() { # <host> <pid> <start> <mode:hardhat|gate>
   local host="$1" pid="$2" start="$3" mode="$4"
@@ -459,31 +538,32 @@ ns_shift_rebind() { # <host> <pid> <start> <mode:hardhat|gate>
     if [ -n "${SID:-}" ]; then
       if [ -z "$NS_LEASE_SID" ]; then
         if ! ns_lease_rebind_session "$NS" "$SID" "$host" "$LEASE_NONCE" "$LEASE_GENERATION"; then
-          if [ "$mode" = hardhat ]; then
-            NS_SHIFT_FAIL="BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again."
-            return 2
-          fi
-          return 1
+          ns_shift_recover_or_refuse "$mode" \
+            "BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again." \
+            "$host" "$pid" "$start" "$SID" || return $?
         fi
       fi
       session_pid="$(ns_session_line "$NS" 3 | tr -d '[:space:]')"
       if [ "$rec" != "$SID" ] || { [ -n "$pid" ] && [ "$session_pid" != "$pid" ]; }; then
         transcript="${TPATH:-$(ns_session_line "$NS" 2)}"
         if ! ns_session_replace "$NS" "$SID" "$transcript" "$pid" "$start" "$host"; then
-          if [ "$mode" = hardhat ]; then
-            NS_SHIFT_FAIL="BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again."
-            return 2
-          fi
-          return 1
+          ns_shift_recover_or_refuse "$mode" \
+            "BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again." \
+            "$host" "$pid" "$start" "$SID" || return $?
         fi
       fi
       if [ -n "$pid" ]; then
         if ! ns_lease_load "$NS"; then
-          if [ "$mode" = hardhat ]; then
-            NS_SHIFT_FAIL="BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again."
-            return 2
+          ns_shift_recover_or_refuse "$mode" \
+            "BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again." \
+            "$host" "$pid" "$start" "$SID" || return $?
+          if ! ns_lease_load "$NS"; then
+            if [ "$mode" = hardhat ]; then
+              NS_SHIFT_FAIL="BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again."
+              return 2
+            fi
+            return 1
           fi
-          return 1
         fi
         if [ "$NS_LEASE_PID" != "$pid" ]; then
           if ! ns_lease_attach_process "$NS" "$host" "$LEASE_NONCE" "$LEASE_GENERATION" "$pid" "$start"; then
@@ -531,12 +611,9 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
   ns_layout_set lease_file "$NS" lease
   if [ ! -e "$lease_file" ] && [ ! -L "$lease_file" ]; then
     if ! ns_lease_claim_initial "$NS" "$rec" "$host" "$pid" "$start"; then
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease is unreadable. Issue STOP from another session, then run Start again."
-      fi
-      return 2
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
     fi
   elif adopt="$(ns_host_field "$host" ADOPTS_LEASE_FROM)" && [ -n "$adopt" ] && ns_lease_valid "$NS" \
     && [ "$NS_LEASE_HOST" = "$adopt" ] && [ "$NS_LEASE_SID" = "$rec" ] \
@@ -544,24 +621,18 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
     # Another host's hooks also ran in this conversation and leased under that host's name while
     # .shift-session already names this one (Cursor IDE runs the Claude marketplace hooks).
     # Reclaim so this host's own hardhat owns the shift.
-    ns_lease_lock "$NS" || {
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      fi
-      return 2
-    }
-    if ! ns_lease_write_unlocked "$NS" "$rec" "$host" 1 "" "$pid" "$start"; then
+    if ! ns_lease_lock "$NS"; then
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
+    elif ! ns_lease_write_unlocked "$NS" "$rec" "$host" 1 "" "$pid" "$start"; then
       ns_lease_unlock "$NS"
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      fi
-      return 2
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
+    else
+      ns_lease_unlock "$NS"
     fi
-    ns_lease_unlock "$NS"
   fi
 
   ns_lease_allows "$NS" "$check_sid" "$host" "$pid" "$start" \
@@ -588,33 +659,31 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
     return 1
   fi
   if [ "$lease_rc" -ne 0 ]; then
-    if [ "$mode" = hardhat ]; then
-      NS_SHIFT_FAIL="BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here."
-    else
-      NS_SHIFT_FAIL="DO NOT STOP — the shift process lease is unreadable. Issue STOP from another session, then run Start again."
-    fi
-    return 2
+    ns_shift_recover_or_refuse "$mode" \
+      "BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here." \
+      "$host" "$pid" "$start" "$rec" || return $?
   fi
 
   if [ -n "${SID:-}" ] && [ -n "$pid" ] && [ -z "$LEASE_NONCE" ]; then
     if ! ns_lease_load "$NS"; then
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease became unreadable. Issue STOP from another session, then run Start again."
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
+      if ! ns_lease_load "$NS"; then
+        if [ "$mode" = hardhat ]; then
+          NS_SHIFT_FAIL="BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again."
+          return 2
+        fi
+        return 1
       fi
-      return 2
     fi
     session_pid="$(ns_session_line "$NS" 3 | tr -d '[:space:]')"
     if [ "$NS_LEASE_PID" = "$pid" ] && [ "$session_pid" != "$pid" ]; then
       transcript="${TPATH:-$(ns_session_line "$NS" 2)}"
       if ! ns_session_replace "$NS" "$SID" "$transcript" "$pid" "$start" "$host"; then
-        if [ "$mode" = hardhat ]; then
-          NS_SHIFT_FAIL="BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again."
-        else
-          NS_SHIFT_FAIL="DO NOT STOP — the reclaimed process could not refresh .shift-session. Issue STOP from another session, then run Start again."
-        fi
-        return 2
+        ns_shift_recover_or_refuse "$mode" \
+          "BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again." \
+          "$host" "$pid" "$start" "$rec" || return $?
       fi
     fi
   fi
@@ -667,10 +736,19 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
   ns_lease_attach_process "$ns" "$host" "$nonce" "$generation" "$child" "$start" || true
   wait "$child"
   rc=$?
+  # The child's stream is complete. A host that records a CLI worker reads it now, before the
+  # lease is handed back and before a relaunch appends the next run.
+  if [ -n "$child_log" ]; then
+    ns_worker_usage_record "$ns" "$host" "$child_log" || true
+  fi
   # A revival that finished cleanly leaves a lease that fences nobody: it goes back to the recorded
-  # conversation unless a later revival already took it. A failed attempt leaves it to the
-  # watchman's own restore and to the dead-holder reclaim.
-  [ "$rc" -ne 0 ] || ns_lease_hand_back "$ns" "$host" "$nonce" "$generation" || :
+  # conversation unless a later revival already took it. A Cursor CLI worker is the exception. Its
+  # recovery lease stays until the watchman sees whether the shift moved: a tick keeps the worker
+  # as the owner, and a run that moved nothing hands the lease back itself. A failed attempt on
+  # any other host leaves the lease to the watchman's own restore and to the dead-holder reclaim.
+  if [ "$(ns_host_field "$host" CLI_WORKER)" != 1 ]; then
+    [ "$rc" -ne 0 ] || ns_lease_hand_back "$ns" "$host" "$nonce" "$generation" || :
+  fi
   return "$rc"
 }
 
@@ -913,11 +991,55 @@ ns_new_uuid() {
   printf '%s' "$u" | tr '[:upper:]' '[:lower:]'
 }
 
-# ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt>
+# ns_worker_cli_text <log> — the CLI's own output, every non-empty line on one line, or
+# "it printed nothing" when the log is missing or empty. A stream-json log contributes its
+# human text and never the JSON around it, so a Trust refusal and an ordinary error still
+# read as a sentence.
+ns_worker_cli_text() {
+  local msg="" awkf bin
+  if [ -n "${1:-}" ] && [ -f "$1" ] && [ ! -L "$1" ]; then
+    if grep -q '^[[:space:]]*{' "$1" 2>/dev/null; then
+      awkf="${_NS_USAGE_CURSOR_STREAM_AWK:-${BASH_SOURCE[0]%/*}/usage-cursor-stream.awk}"
+      bin=""
+      if declare -F ns_usage_awk_bin >/dev/null 2>&1; then bin="$(ns_usage_awk_bin 2>/dev/null || true)"; fi
+      [ -n "$bin" ] || bin="$(command -v awk 2>/dev/null || true)"
+      if [ -n "$bin" ] && [ -f "$awkf" ]; then
+        msg="$("$bin" -v mode=text -f "$awkf" "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+      else
+        msg="$(grep -v '^[[:space:]]*{' "$1" 2>/dev/null | grep -v '^[[:space:]]*$' | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+      fi
+    else
+      msg="$(grep -v '^[[:space:]]*$' "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+    fi
+  fi
+  [ -n "$msg" ] || msg="it printed nothing"
+  printf '%s' "$msg"
+}
+
+# ns_worker_usage_record <ns> [host] [log] — when the host knows how, record a finished CLI
+# worker's model and tokens from its log. Silent when the host has no such reading.
+ns_worker_usage_record() {
+  local ns="$1" host="${2:-}" log="${3:-}" result
+  if [ -z "$host" ] || [ -z "$log" ]; then
+    result="$(ns_layout_path "$ns" worker-result 2>/dev/null || true)"
+    if [ -n "$result" ] && [ -f "$result" ] && [ ! -L "$result" ]; then
+      [ -n "$host" ] || host="$(sed -n 's/^host=//p' "$result" | tail -n 1)"
+      [ -n "$log" ] || log="$(sed -n 's/^output=//p' "$result" | tail -n 1)"
+    fi
+  fi
+  [ -n "$host" ] || host="$(ns_session_line "$ns" 5 2>/dev/null || true)"
+  [ -n "$log" ] || log="$(ns_layout_path "$ns" worker-output 2>/dev/null || true)"
+  [ -n "$host" ] && [ -n "$log" ] && [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  ns_host_call "$host" host_worker_usage "$ns" "$log" || true
+}
+
+# ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt> [arg...]
 # — start a headless worker on a run nobody works yet, the way a revival starts one: the command each
 # host's watchman uses for a fresh revival at the same launch scope (or the owner's watchAgent), with
 # the lease taken for it first and its pid attached, so the worker's hooks bind it to the run and
-# anything that asks finds it alive. Cursor gets a CLI chat minted first, recorded where its watchman
+# anything that asks finds it alive. Arguments after the prompt are the caller's own, placed just
+# before the prompt, so no host file changes; with none, the command is the one the host wrote.
+# Cursor gets a CLI chat minted first, recorded where its watchman
 # resumes it. A run working in its own worktree gets the link there that leads the worker's hooks
 # back to the workspace, and the workspace that holds the run folder is added as a working folder of
 # the session on each host whose CLI has the option (Cursor's --workspace already is the workspace).
@@ -928,7 +1050,10 @@ ns_new_uuid() {
 # 3 when the lease cannot be taken, 1 when the worker does not start.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
-  local agent lease generation nonce pid start mark result worker_script session=""
+  local agent lease generation nonce pid start mark result worker_script session="" lib
+  local -a extra=()
+  shift 8
+  if [ $# -gt 0 ]; then extra=("$@"); fi
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
@@ -940,6 +1065,16 @@ ns_start_background_worker() {
     ns_host_call "$host" host_worker_command "$ns" "$scope" "$project" "$prompt" || return 4
     set -- "${NS_WORKER_ARGV[@]}"
     session="${NS_WORKER_SESSION:-}"
+  fi
+  # Just before the prompt. Nothing here when the caller passed nothing, so the command is unchanged.
+  if [ "${#extra[@]}" -gt 0 ]; then
+    if [ $# -eq 0 ]; then
+      set -- "${extra[@]}" "$prompt"
+    elif [ $# -eq 1 ]; then
+      set -- "${extra[@]}" "${@:$#:1}"
+    else
+      set -- "${@:1:$(($# - 1))}" "${extra[@]}" "${@:$#:1}"
+    fi
   fi
   # The host names the worker's working folder as its project, so a run working in its own
   # worktree needs the link there that leads its hooks back to the workspace, as a revival has.
@@ -958,11 +1093,19 @@ ns_start_background_worker() {
     printf 'started=%s\n' "$(ns_local_now second)"
   } >"$result" || return 1
   # Keep the wrapper local to launches. It records the foreground command's result even when
-  # a stop signal reaches the whole process group.
+  # a stop signal reaches the whole process group, and a host that can read the worker's stream
+  # records it before this process exits, so the log is complete and the watchman has not yet
+  # seen the worker die.
+  lib="${BASH_SOURCE[0]%/*}/lib.sh"
   worker_script="$(cat <<'WORKER'
-result="$1"; shift
+result="$1"; nsdir="$2"; host="$3"; log="$4"; lib="$5"; shift 5
 trap : TERM INT HUP
 "$@"; rc=$?
+if [ -f "$lib" ]; then
+  # shellcheck disable=SC1090
+  . "$lib" >/dev/null 2>&1 || :
+  ns_worker_usage_record "$nsdir" "$host" "$log" >/dev/null 2>&1 || :
+fi
 { printf 'exit=%s\n' "$rc"
   [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
   printf 'ended=%s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"; } >>"$result" 2>/dev/null
@@ -971,7 +1114,7 @@ WORKER
 )" || return 1
   pid="$(
     cd "$work" || exit 1
-    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" env "${env_name}=${project}" \
+    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" "$ns" "$host" "$out" "$lib" env "${env_name}=${project}" \
       NIGHTSHIFT_RUN="${NIGHTSHIFT_RUN-}" \
       NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$generation" \
@@ -1011,22 +1154,34 @@ ns_watchman_revival_proved() { # <ns> <sentinel> <interval_min> <open_before>
   ns_lease_pid_live "$ns"
 }
 
-# ns_watchman_hooks_silent <ns> <host> <since-epoch> <open-before> — status 0 when a box was ticked
-# since <since> but no hook of <host> recorded a run in the workspace since then: the host ran the
-# worker without the plugin's hooks. A hook records at most once a minute per session, so a run in
-# the minute before <since> leaves the answer open, never silent.
-ns_watchman_hooks_silent() {
-  local ns="$1" host="$2" since="$3" before="$4" now_open copies last
-  case "$before$since" in '' | *[!0-9]*) return 1 ;; esac
-  now_open="$(ns_open_boxes "$(ns_layout_path "$ns" punch-list)" 2>/dev/null)" || return 1
-  case "$now_open" in '' | *[!0-9]*) return 1 ;; esac
-  [ "$now_open" -lt "$before" ] || return 1
-  ns_layout_set copies "$ns" hook-copies || return 1
-  last=0
+# ns_watchman_hook_last <ns> <host> — epoch of the newest hook-copies row for <host>, or 0.
+ns_watchman_hook_last() {
+  local copies last=0
+  ns_layout_set copies "$1" hook-copies || { printf '0'; return 0; }
   if [ -f "$copies" ] && [ ! -L "$copies" ]; then
-    last="$(awk -F '\t' -v h="$host" '$2 == h { e = $1 } END { print e + 0 }' "$copies" 2>/dev/null)"
+    last="$(awk -F '\t' -v h="$2" '$2 == h && $1 ~ /^[0-9]+$/ { e = $1 } END { print e + 0 }' "$copies" 2>/dev/null)"
   fi
-  [ "${last:-0}" -lt $((since - 60)) ]
+  case "$last" in '' | *[!0-9]*) last=0 ;; esac
+  printf '%s' "$last"
+}
+
+# ns_watchman_hooks_silent <ns> <host> <since-epoch> <growth-seconds> — status 0 when the
+# transcript has been growing for at least 10 minutes and no hook of <host> has run for that
+# stretch. <since> is the start of that growth. A hook records at most once a minute, so a run in
+# the minute before <since> still counts as the worker's own. A hook that then goes quiet for 10
+# minutes counts as silent too: the host stopped running the plugin's hooks. This never says the
+# worker should stop.
+ns_watchman_hooks_silent() {
+  local ns="$1" host="$2" since="$3" growth="$4" last now
+  case "$since" in '' | *[!0-9]*) return 1 ;; esac
+  case "$growth" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$growth" -ge 600 ] || return 1
+  last="$(ns_watchman_hook_last "$ns" "$host")"
+  now="$(date +%s)"
+  if [ "$last" -lt $((since - 60)) ]; then
+    return 0
+  fi
+  [ "$last" -lt $((now - 600)) ]
 }
 
 # After a clock-out spawn: 0 = the shift ended, 1 = still armed (sentinel refreshed,
@@ -1313,21 +1468,171 @@ ns_codex_turn_error_at() {
     grep -oE '"completed_at":[0-9]+' | cut -d: -f2
 }
 
+# _ns_int <value> <min> <max> — that integer, or status 1 when it is not one in range.
+_ns_int() {
+  local n
+  case "$1" in
+    [0-9] | [0-9][0-9] | [0-9][0-9][0-9] | [0-9][0-9][0-9][0-9]) ;;
+    *) return 1 ;;
+  esac
+  n=$((10#$1))
+  [ "$n" -ge "$2" ] && [ "$n" -le "$3" ] || return 1
+  printf '%s' "$n"
+}
+
+# _ns_codex_month_number <name> — 1–12 for an English month, or status 1.
+_ns_codex_month_number() {
+  case "$1" in
+    jan | january) printf 1 ;;
+    feb | february) printf 2 ;;
+    mar | march) printf 3 ;;
+    apr | april) printf 4 ;;
+    may) printf 5 ;;
+    jun | june) printf 6 ;;
+    jul | july) printf 7 ;;
+    aug | august) printf 8 ;;
+    sep | september) printf 9 ;;
+    oct | october) printf 10 ;;
+    nov | november) printf 11 ;;
+    dec | december) printf 12 ;;
+    *) return 1 ;;
+  esac
+}
+
+# _ns_codex_clock_hour <1-12> <am|pm> — the hour on a 24-hour clock, or status 1.
+_ns_codex_clock_hour() {
+  local h
+  h="$(_ns_int "$1" 1 12)" || return 1
+  case "$2" in
+    am) [ "$h" -eq 12 ] && h=0 ;;
+    pm) [ "$h" -eq 12 ] || h=$((h + 12)) ;;
+    *) return 1 ;;
+  esac
+  printf '%s' "$h"
+}
+
+# _ns_codex_local_epoch <year> <month> <day> <hour> <minute> — that local minute as an
+# epoch. Status 1 when it is not a real minute, so a date date(1) would roll over is
+# refused. The first date spelling is BSD, the second GNU.
+_ns_codex_local_epoch() {
+  local year month day hour minute stamp epoch back
+  year="$(_ns_int "$1" 1970 9999)" || return 1
+  month="$(_ns_int "$2" 1 12)" || return 1
+  day="$(_ns_int "$3" 1 31)" || return 1
+  hour="$(_ns_int "$4" 0 23)" || return 1
+  minute="$(_ns_int "$5" 0 59)" || return 1
+  stamp="$(printf '%04d-%02d-%02d %02d:%02d:00' "$year" "$month" "$day" "$hour" "$minute")"
+  epoch="$(LC_ALL=C date -j -f '%Y-%m-%d %H:%M:%S' "$stamp" +%s 2>/dev/null \
+    || LC_ALL=C date -d "$stamp" +%s 2>/dev/null)" || return 1
+  case "$epoch" in '' | *[!0-9]*) return 1 ;; esac
+  back="$(LC_ALL=C date -r "$epoch" '+%Y-%m-%d %H:%M:%S' 2>/dev/null \
+    || LC_ALL=C date -d "@$epoch" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" || return 1
+  [ "$back" = "$stamp" ] || return 1
+  printf '%s' "$epoch"
+}
+
+# _ns_codex_next_date <YYYY-MM-DD> — the next calendar day, so the clock survives a
+# daylight-saving change. BSD date, then GNU date.
+_ns_codex_next_date() {
+  local next
+  case "$1" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) return 1 ;;
+  esac
+  next="$(LC_ALL=C date -j -v+1d -f '%Y-%m-%d' "$1" '+%Y-%m-%d' 2>/dev/null \
+    || LC_ALL=C date -d "$1 + 1 day" '+%Y-%m-%d' 2>/dev/null)" || return 1
+  case "$next" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) printf '%s' "$next" ;;
+    *) return 1 ;;
+  esac
+}
+
+# ns_codex_limit_message_reset <message> <failed-epoch> — the reset Codex names only in
+# the error text. "try again at 3:43 PM" is the next such local minute after the failure.
+# "try again at Dec 4th, 2026 3:43 PM" is that moment. Prints the epoch, or nothing when
+# the text names neither. Mirrors Get-NSCodexLimitMessageReset.
+ns_codex_limit_message_reset() {
+  local text="$1" failed="${2:-}" lower parsed
+  local kind='' f2='' f3='' f4='' f5='' f6='' f7=''
+  local hour24 minute month_n ymd rest epoch next
+  local IFS=' '
+  lower="$(printf '%s' "$text" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  parsed="$(printf '%s\n' "$lower" | awk '
+    {
+      if (match($0, /try again at [a-z]+ [0-9][0-9]?(st|nd|rd|th), [0-9][0-9][0-9][0-9] [0-9][0-9]?:[0-9][0-9] [ap]m/)) {
+        s = substr($0, RSTART, RLENGTH)
+        split(s, a, /[ ,]+/)
+        sub(/(st|nd|rd|th)$/, "", a[5])
+        split(a[7], hm, ":")
+        printf "dated %s %s %s %s %s %s\n", a[4], a[5], a[6], hm[1], hm[2], a[8]
+        exit
+      }
+      if (match($0, /try again at [0-9][0-9]?:[0-9][0-9] [ap]m/)) {
+        s = substr($0, RSTART, RLENGTH)
+        split(s, a, /[ :]+/)
+        printf "clock %s %s %s\n", a[4], a[5], a[6]
+        exit
+      }
+    }
+  ')"
+  [ -n "$parsed" ] || return 0
+  read -r kind f2 f3 f4 f5 f6 f7 <<<"$parsed" || return 0
+  case "$kind" in
+    dated)
+      hour24="$(_ns_codex_clock_hour "$f5" "$f7")" || return 0
+      minute="$(_ns_int "$f6" 0 59)" || return 0
+      month_n="$(_ns_codex_month_number "$f2")" || return 0
+      epoch="$(_ns_codex_local_epoch "$f4" "$month_n" "$f3" "$hour24" "$minute")" || return 0
+      printf '%s' "$epoch"
+      ;;
+    clock)
+      hour24="$(_ns_codex_clock_hour "$f2" "$f4")" || return 0
+      minute="$(_ns_int "$f3" 0 59)" || return 0
+      case "$failed" in '' | *[!0-9]*) return 0 ;; esac
+      ymd="$(LC_ALL=C date -r "$failed" '+%Y-%m-%d' 2>/dev/null \
+        || LC_ALL=C date -d "@$failed" '+%Y-%m-%d' 2>/dev/null)" || return 0
+      case "$ymd" in
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+        *) return 0 ;;
+      esac
+      rest="${ymd#*-}"
+      epoch="$(_ns_codex_local_epoch "${ymd%%-*}" "${rest%%-*}" "${rest#*-}" "$hour24" "$minute")" || return 0
+      if [ "$epoch" -le "$failed" ]; then
+        next="$(_ns_codex_next_date "$ymd")" || return 0
+        rest="${next#*-}"
+        epoch="$(_ns_codex_local_epoch "${next%%-*}" "${rest%%-*}" "${rest#*-}" "$hour24" "$minute")" || return 0
+      fi
+      [ "$epoch" -gt "$failed" ] || return 0
+      printf '%s' "$epoch"
+      ;;
+  esac
+}
+
 # ns_codex_limit_reset <rollout> — when the last failed turn's usage limit clears, or nothing
-# when its reset is unknown. Mirrors Get-NSCodexLimitReset.
+# when its reset is unknown. A resets_at on the error or an exhausted window wins; otherwise
+# a "try again at …" in the error message is read. Mirrors Get-NSCodexLimitReset.
 ns_codex_limit_reset() {
-  local rollout="$1" bin
+  local rollout="$1" bin raw failed
   [ -n "$rollout" ] && [ -f "$rollout" ] && [ ! -L "$rollout" ] || return 0
   bin="$(ns_rules_awk_bin)" || return 0
-  tail -c 1048576 "$rollout" 2>/dev/null |
+  raw="$(tail -c 1048576 "$rollout" 2>/dev/null |
     LC_ALL=C "$bin" -v mode=recordfields \
       -v records='"type"[[:space:]]*:[[:space:]]*"(task_started|task_complete|token_count)"' \
       -v key="type payload.type payload.turn_id payload.completed_at \
 payload.error.codex_error_info payload.error.resets_at payload.rate_limits.limit_id \
 payload.rate_limits.primary.used_percent payload.rate_limits.primary.resets_at \
-payload.rate_limits.secondary.used_percent payload.rate_limits.secondary.resets_at" \
+payload.rate_limits.secondary.used_percent payload.rate_limits.secondary.resets_at \
+payload.error.message" \
       -f "$_NS_RULES_AWK_FILE" |
-    LC_ALL=C "$bin" -F '\t' -f "${_NS_RULES_AWK_FILE%/*}/codex-limit.awk"
+    LC_ALL=C "$bin" -F '\t' -f "${_NS_RULES_AWK_FILE%/*}/codex-limit.awk")" || raw=""
+  case "$raw" in
+    '' | *[!0-9]*)
+      [ -n "$raw" ] || return 0
+      failed="$(ns_codex_turn_error_at "$rollout")"
+      ns_codex_limit_message_reset "$raw" "$failed"
+      ;;
+    *) printf '%s' "$raw" ;;
+  esac
 }
 
 # Cursor CLI worker — the resumable id in ~/.cursor/chats. The origin IDE conversation
@@ -1366,13 +1671,33 @@ ns_cursor_store_kind() { # <transcript-path>
   esac
 }
 
+# The punch list moved under a Cursor worker: the shift ended, or a box is ticked. A quiet
+# origin tab's own earlier ticks are not this by themselves; the caller also requires the
+# recovery lease the revival took.
+ns_cursor_shift_moved() { # <ns>
+  local ended ticked punch
+  ns_layout_set ended "$1" ended
+  if [ -f "$ended" ] && [ ! -L "$ended" ]; then
+    return 0
+  fi
+  punch="$(ns_layout_path "$1" punch-list)"
+  ticked="$(ns_ticked_boxes "$punch" 2>/dev/null)" || return 1
+  case "$ticked" in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+  [ "$ticked" -gt 0 ]
+}
+
 # A recorded worker holds the shift only once a revival ran it: the lease carries a recovery
-# nonce and the process that revival fenced the site for. An id with no such run behind it names
-# a chat that never started, and the origin tab still owns the shift.
+# nonce and the process that revival fenced the site for, and that process is still alive or
+# the shift moved while the worker held it. An id with no such run behind it names a chat that
+# never started. A revival that exited without moving the shift leaves the origin tab the owner.
 ns_cursor_worker_ran() { # <ns>
   [ -n "$(ns_cursor_worker_id "$1")" ] || return 1
   ns_lease_valid "$1" || return 1
-  [ "$NS_LEASE_HOST" = cursor ] && [ -n "$NS_LEASE_NONCE" ] && [ -n "$NS_LEASE_PID" ]
+  [ "$NS_LEASE_HOST" = cursor ] && [ -n "$NS_LEASE_NONCE" ] && [ -n "$NS_LEASE_PID" ] || return 1
+  ns_lease_pid_live "$1" && return 0
+  ns_cursor_shift_moved "$1"
 }
 
 # Origin IDE tab while a different CLI worker holds the shift.

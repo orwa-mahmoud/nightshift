@@ -141,16 +141,6 @@ new_artifact() {
   grep -qF 'not-a-dir' "$p/.nightshift/archive/2026-08-28/receipts"
 }
 
-@test "the Archive skill gives the history index one name and one shape on every host" {
-  grep -qF '`history-index.md` at the top of the' "$ARCHIVE_SKILL"
-  grep -qF 'an `index.md` there opens with `# Archived shifts`' "$ARCHIVE_SKILL"
-  grep -qF 'Any other `index.md` is left alone.' "$ARCHIVE_SKILL"
-  grep -qF '# history-context / preset' "$ARCHIVE_SKILL"
-  grep -qF 'record gaps: <what is missing or corrupt, or none>' "$ARCHIVE_SKILL"
-  grep -qF '| `archive/history-index.md` | The Archive skill |' \
-    "$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/shift/state-map.md"
-}
-
 @test "Windows archive-receipts logic passes when pwsh is present" {
   [ -f "$ARCHIVE_LOGIC" ]
   grep -qF 'skip-only receipts create no archive folder' "$ARCHIVE_LOGIC"
@@ -573,6 +563,102 @@ closed() { # <project> — the shift ended
   # A link is never followed, so the folder is not whole and nothing in it is lost.
   [ -f "$r/1-restyle-the-page/before.png" ]
   [[ "$output" == *'1-restyle-the-page/ (not every file in it could be filed)'* ]] || { printf '%s\n' "$output"; return 1; }
+}
+
+@test "a folder a receipt links to, under another name, is filed with it and the links resolve" {
+  p="$(new_project evidence-linked)"
+  r="$p/.nightshift/receipts"
+  mkdir -p "$r/before-after/shots" "$r/1-restyle-the-page" "$r/2-trim-the-bundle" \
+    "$r/3-cover-the-parser" "$r/notes" "$r/figures" "$r/fenced-only" "$r/coded"
+  printf 'Date: 2026-09-05\n\n## Items\n- [x] **1. Restyle the page.**\n- [ ] **2. Trim the bundle.**\n- [x] **3. Cover the parser.**\n' \
+    >"$p/.nightshift/punch-list.md"
+  cat >"$r/1-restyle-the-page.md" <<'EOF'
+# 1. Restyle the page.
+
+![before](./before-after/before.png)
+![after](before-after/shots/after.png)
+Own: [own](./1-restyle-the-page/own.txt)
+Open: [sizes](./2-trim-the-bundle/sizes.txt)
+Kept: [note](./3-cover-the-parser/note.txt)
+Neighbour: [parser](./3-cover-the-parser.md)
+Decision: [parking](../parking-lot.md)
+
+The name `./coded/secret.txt` is just a name.
+
+```
+[skip](./fenced-only/secret.txt)
+```
+EOF
+  cat >"$r/3-cover-the-parser.md" <<'EOF'
+# 3. Cover the parser.
+
+See [the shot](./before-after/before.png) and [the note](notes/readme.txt).
+Counts: [figures][fig]
+
+[fig]: ./figures/count.txt
+EOF
+  printf '# 2. Trim the bundle.\n\nIn progress.\n' >"$r/2-trim-the-bundle.md"
+  printf 'PNG-before' >"$r/before-after/before.png"
+  printf 'PNG-after' >"$r/before-after/shots/after.png"
+  printf 'own' >"$r/1-restyle-the-page/own.txt"
+  printf 'sizes' >"$r/2-trim-the-bundle/sizes.txt"
+  printf 'kept' >"$r/3-cover-the-parser/note.txt"
+  printf 'note' >"$r/notes/readme.txt"
+  printf 'count' >"$r/figures/count.txt"
+  printf 'fenced' >"$r/fenced-only/secret.txt"
+  printf 'coded' >"$r/coded/secret.txt"
+  printf '# Parking\n' >"$p/.nightshift/parking-lot.md"
+  closed "$p"
+  run bash "$ARCHIVE_SH" --project "$p" --date 2026-09-05
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  d="$p/.nightshift/archive/2026-09-05/receipts"
+
+  # A folder under another name moves with the receipt, and the link still names it.
+  [ "$(cat "$d/before-after/before.png")" = PNG-before ]
+  [ "$(cat "$d/before-after/shots/after.png")" = PNG-after ]
+  [ "$(cat "$d/notes/readme.txt")" = note ]
+  [ "$(cat "$d/figures/count.txt")" = count ]
+  [ "$(cat "$d/1-restyle-the-page/own.txt")" = own ]
+  [ "$(cat "$d/3-cover-the-parser/note.txt")" = kept ]
+  grep -qF '](./before-after/before.png)' "$d/1-restyle-the-page.md"
+  grep -qF '](before-after/shots/after.png)' "$d/1-restyle-the-page.md"
+  grep -qF '](notes/readme.txt)' "$d/3-cover-the-parser.md"
+  grep -qF '[fig]: ./figures/count.txt' "$d/3-cover-the-parser.md"
+  grep -qF '](./3-cover-the-parser/note.txt)' "$d/1-restyle-the-page.md"
+  grep -qF '](./3-cover-the-parser.md)' "$d/1-restyle-the-page.md"
+  for link in ./before-after/before.png before-after/shots/after.png notes/readme.txt \
+    ./figures/count.txt ./1-restyle-the-page/own.txt ./3-cover-the-parser/note.txt \
+    ./3-cover-the-parser.md; do
+    ( cd "$d" && [ -f "$link" ] ) || { printf 'unresolved %s\n' "$link"; return 1; }
+  done
+  [ ! -e "$r/before-after" ]
+  [ ! -e "$r/notes" ]
+  [ ! -e "$r/figures" ]
+  [ ! -e "$r/1-restyle-the-page" ]
+  [ ! -e "$r/1-restyle-the-page.md" ]
+  [ ! -e "$r/3-cover-the-parser" ]
+  [ ! -e "$r/3-cover-the-parser.md" ]
+
+  # A folder named after a receipt that stayed live stays live. The link climbs back to it.
+  [ "$(cat "$r/2-trim-the-bundle/sizes.txt")" = sizes ]
+  [ -f "$r/2-trim-the-bundle.md" ]
+  [ ! -e "$d/2-trim-the-bundle" ]
+  grep -qF '(../../../receipts/2-trim-the-bundle/sizes.txt)' "$d/1-restyle-the-page.md"
+  ( cd "$d" && [ -f ../../../receipts/2-trim-the-bundle/sizes.txt ] ) || {
+    echo "the open item's evidence is unreachable"; return 1;
+  }
+
+  # A link in a fence or a code span is not a link, and a climb out of the folder is not a folder.
+  [ "$(cat "$r/fenced-only/secret.txt")" = fenced ]
+  [ "$(cat "$r/coded/secret.txt")" = coded ]
+  [ ! -e "$d/fenced-only" ]
+  [ ! -e "$d/coded" ]
+  grep -qF '[skip](./fenced-only/secret.txt)' "$d/1-restyle-the-page.md"
+  grep -qF '`./coded/secret.txt`' "$d/1-restyle-the-page.md"
+  grep -qF '(../../../parking-lot.md)' "$d/1-restyle-the-page.md"
+  ( cd "$d" && [ -f ../../../parking-lot.md ] ) || { echo "the parking lot is unreachable"; return 1; }
+  if printf '%s\n' "$output" | grep -qF 'fenced-only/'; then printf '%s\n' "$output"; return 1; fi
+  if printf '%s\n' "$output" | grep -qF 'coded/'; then printf '%s\n' "$output"; return 1; fi
 }
 
 @test "the live index goes away when nothing is left to list" {
@@ -1717,5 +1803,184 @@ two_finished_runs() {
     [ ! -e "$p/.nightshift/runs/a/receipts/01-a-first-a001.md" ]
     if find "$p/.nightshift/archive" -path '*/runs/b/*' | grep -q .; then return 1; fi
     [ "$(cd "$p/.nightshift/runs/b" && find . -type f -exec cksum {} + | sort)" = "$b_before" ]
+  done
+}
+
+# A finished run is one that has ended and whose list has no open item and no stopped item.
+# Archiving it files the contract with the items, moves the rest of runs/<run>/, and removes the
+# folder. Lease and lock files are dropped. Another finished run stays until it is named.
+@test "a finished run's folder moves into the archive and its links still resolve, on both hosts" {
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-folder-$shell")"
+    n="$p/.nightshift"
+    mkdir -p "$n/staging" "$n/runs/a/receipts" "$n/runs/a/inbox" "$n/runs/a/run/.lock.d" \
+      "$n/runs/older/receipts" "$n/runs/older/run" "$n/runs/held/run"
+    printf '# Drafting table\n\nStill live.\n' >"$n/staging/drafting-table.md"
+    printf '# Punch List — a\n\n## Contract\n\nKeep the seam.\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' \
+      >"$n/runs/a/punch-list.md"
+    printf '# 1. a first.\n\nThe snag is [here](../inbox/snag-log.md), the notes are [here](../notes.md), and the table is [here](../../../staging/drafting-table.md).\n' \
+      >"$n/runs/a/receipts/01-a-first-a001.md"
+    printf '# Notes\n\nThe receipt is [here](receipts/01-a-first-a001.md).\n' >"$n/runs/a/notes.md"
+    printf '# Snag log\n\n- a seam · tests/archive-receipts.bats · fixed · 2026-11-27\n- the notes are still [here](../notes.md)\n' \
+      >"$n/runs/a/inbox/snag-log.md"
+    printf '# Parking lot\n\n- whether to keep the name\n' >"$n/runs/a/inbox/parking-lot.md"
+    printf '# Shift Log\n\nclocked the seam\n' >"$n/runs/a/run/shift-log.md"
+    printf 'STOP\n' >"$n/runs/a/STOP"
+    printf 'host=claude\n' >"$n/runs/a/run/worker-result"
+    printf 'lease-secret-yg0d\n' >"$n/runs/a/run/.shift-lease"
+    printf 'lock-secret-yg0d\n' >"$n/runs/a/run/.lock.d/lock"
+    rm -f "$n/runs/a/run/.shift-armed"
+    : >"$n/runs/a/run/.ended"
+
+    rm -f "$n/runs/b/run/.shift-armed"
+    : >"$n/runs/b/run/.ended"
+
+    printf '# Punch List — older\n\n## Items\n- [x] **1. older note.**\n' >"$n/runs/older/punch-list.md"
+    printf 'older note\n' >"$n/runs/older/notes.md"
+    rm -f "$n/runs/older/run/.shift-armed"
+    : >"$n/runs/older/run/.ended"
+
+    printf '# Punch List — held\n\n## Items\n- [-] **1. held.** <!-- id: h001 -->\n' >"$n/runs/held/punch-list.md"
+    printf 'held stays\n' >"$n/runs/held/notes.md"
+    rm -f "$n/runs/held/run/.shift-armed"
+    : >"$n/runs/held/run/.ended"
+
+    b_before="$(cd "$n/runs/b" && find . -type f -exec cksum {} + | sort)"
+    older_before="$(cd "$n/runs/older" && find . -type f -exec cksum {} + | sort)"
+    held_before="$(cd "$n/runs/held" && find . -type f -exec cksum {} + | sort)"
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run a
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run a
+    fi
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    arc="$n/archive/2026-11-27"
+    [ ! -e "$n/runs/a" ]
+    [ -f "$arc/runs/a/punch-list.md" ]
+    grep -qF 'Keep the seam' "$arc/runs/a/punch-list.md"
+    grep -qF 'a first' "$arc/runs/a/punch-list.md"
+    grep -qF 'clocked the seam' "$arc/runs/a/run/shift-log.md"
+    grep -qF 'STOP' "$arc/runs/a/STOP"
+    grep -qF 'host=claude' "$arc/runs/a/run/worker-result"
+    if grep -R -F 'lease-secret-yg0d' "$arc" >/dev/null; then echo "the lease was archived"; return 1; fi
+    if grep -R -F 'lock-secret-yg0d' "$arc" >/dev/null; then echo "the lock was archived"; return 1; fi
+    receipt="$arc/runs/a/receipts/01-a-first-a001.md"
+    grep -qF '(../inbox/snag-log.md)' "$receipt"
+    grep -qF '(../notes.md)' "$receipt"
+    grep -qF '(../../../../../staging/drafting-table.md)' "$receipt"
+    ( cd "${receipt%/*}" && [ -f ../inbox/snag-log.md ] && [ -f ../notes.md ] && [ -f ../../../../../staging/drafting-table.md ] ) \
+      || { echo "a filed link does not resolve"; return 1; }
+    grep -qF '(../notes.md)' "$arc/runs/a/inbox/snag-log.md"
+    grep -qF 'fixed' "$arc/runs/a/inbox/snag-log.md"
+    grep -qF 'whether to keep the name' "$arc/runs/a/inbox/parking-lot.md"
+    ( cd "$arc/runs/a/inbox" && [ -f ../notes.md ] ) || { echo "the open snag no longer reaches the notes"; return 1; }
+    grep -qF '(receipts/01-a-first-a001.md)' "$arc/runs/a/notes.md"
+    ( cd "$arc/runs/a" && [ -f receipts/01-a-first-a001.md ] ) || { echo "the notes no longer reach the receipt"; return 1; }
+    [ "$(cd "$n/runs/b" && find . -type f -exec cksum {} + | sort)" = "$b_before" ]
+    [ "$(cd "$n/runs/older" && find . -type f -exec cksum {} + | sort)" = "$older_before" ]
+    [ "$(cd "$n/runs/held" && find . -type f -exec cksum {} + | sort)" = "$held_before" ]
+    if find "$arc" -path '*/runs/older/*' -o -path '*/runs/held/*' -o -path '*/runs/b/*' | grep -q .; then
+      echo "another run was filed with a"; return 1
+    fi
+
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run older
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run older
+    fi
+    [ "$status" -eq 0 ]
+    [ ! -e "$n/runs/older" ]
+    [ -f "$arc/runs/older/notes.md" ]
+    [ "$(cd "$n/runs/b" && find . -type f -exec cksum {} + | sort)" = "$b_before" ]
+    [ "$(cd "$n/runs/held" && find . -type f -exec cksum {} + | sort)" = "$held_before" ]
+
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run held
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run held
+    fi
+    [ "$status" -eq 0 ]
+    [ -f "$n/runs/held/notes.md" ]
+    grep -qF '[-]' "$n/runs/held/punch-list.md"
+    [ ! -e "$arc/runs/held" ]
+  done
+}
+
+# A helper folder left beside its shift is moved inside that shift before the shift is filed, so
+# the archive holds one folder. A helper already inside the shift stays put, and another shift's
+# helper is left alone. Status, stop and receipts already find either place.
+@test "filing a shift moves a helper folder from beside it into the shift, on both hosts" {
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-helpers-$shell")"
+    n="$p/.nightshift"
+    mkdir -p "$n/runs/a-helper-ab12/run" "$n/runs/a/helpers/review-cd34/run" "$n/runs/b-helper-zz99/run" "$n/runs/a/receipts"
+    printf 'parent=a\nitem=ab12\n' >"$n/runs/a-helper-ab12/run/helper"
+    printf 'legacy helper log\n' >"$n/runs/a-helper-ab12/run/worker-output.log"
+    printf 'parent=a\nitem=cd34\nrole=review\n' >"$n/runs/a/helpers/review-cd34/run/helper"
+    printf 'nested reviewer log\n' >"$n/runs/a/helpers/review-cd34/run/worker-output.log"
+    printf 'parent=b\nitem=zz99\n' >"$n/runs/b-helper-zz99/run/helper"
+    printf 'other shift\n' >"$n/runs/b-helper-zz99/run/worker-output.log"
+    if [ "$shell" = posix ]; then
+      run bash -c '
+        . "$1"
+        ns="$2"
+        legacy="$(NIGHTSHIFT_RUN=a-helper-ab12 ns_layout_path "$ns" worker-output)"
+        nested="$(NIGHTSHIFT_RUN=a-review-cd34 ns_layout_path "$ns" worker-output)"
+        receipts="$(NIGHTSHIFT_RUN=a-review-cd34 ns_layout_path "$ns" receipts)"
+        [ "$legacy" = "$ns/runs/a-helper-ab12/run/worker-output.log" ]
+        [ "$nested" = "$ns/runs/a/helpers/review-cd34/run/worker-output.log" ]
+        [ "$receipts" = "$ns/runs/a/receipts" ]
+        ns_helper_stop "$ns" a-review-cd34 "test over" >/dev/null
+        [ -f "$ns/runs/a/helpers/review-cd34/STOP" ]
+      ' _ "$LIB" "$n"
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/status.sh" --project "$p" --run a
+      [ "$status" -eq 0 ]
+      printf '%s\n' "$output" | grep -qF 'a-helper-ab12' || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-review-cd34' || { printf '%s\n' "$output"; return 1; }
+      printf '# Punch List — a\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' >"$n/runs/a/punch-list.md"
+      rm -f "$n/runs/a/run/.shift-armed"
+      : >"$n/runs/a/run/.ended"
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-11-27 --run a
+    else
+      run env NS_MODULE="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1" NS_NS="$n" \
+        pwsh -NoProfile -NonInteractive -Command '
+        Import-Module $env:NS_MODULE -Force -DisableNameChecking
+        $ns = $env:NS_NS
+        $env:NIGHTSHIFT_RUN = "a-helper-ab12"
+        $legacy = Get-NSLayoutRelativePath $ns "worker-output"
+        $env:NIGHTSHIFT_RUN = "a-review-cd34"
+        $nested = Get-NSLayoutRelativePath $ns "worker-output"
+        $receipts = Get-NSLayoutRelativePath $ns "receipts"
+        if ($legacy -cne "runs/a-helper-ab12/run/worker-output.log") { throw "legacy path $legacy" }
+        if ($nested -cne "runs/a/helpers/review-cd34/run/worker-output.log") { throw "nested path $nested" }
+        if ($receipts -cne "runs/a/receipts") { throw "receipts path $receipts" }
+        $null = Stop-NSHelper $ns "a-review-cd34" "test over"
+        if (-not (Test-Path -LiteralPath (Join-Path $ns "runs/a/helpers/review-cd34/STOP"))) { throw "stop missed the nested helper" }
+      '
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/status.ps1" -Project "$p" -Run a
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-helper-ab12' || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-review-cd34' || { printf '%s\n' "$output"; return 1; }
+      printf '# Punch List — a\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' >"$n/runs/a/punch-list.md"
+      rm -f "$n/runs/a/run/.shift-armed"
+      : >"$n/runs/a/run/.ended"
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/status.ps1" -Project "$p" -Run a
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+      printf '%s\n' "$output" | grep -qF 'a-helper-ab12' || { printf '%s\n' "$output"; return 1; }
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-11-27 -Run a
+    fi
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    [ ! -e "$n/runs/a" ]
+    [ ! -e "$n/runs/a-helper-ab12" ]
+    [ -f "$n/archive/2026-11-27/runs/a/helpers/helper-ab12/run/worker-output.log" ]
+    grep -qF 'legacy helper log' "$n/archive/2026-11-27/runs/a/helpers/helper-ab12/run/worker-output.log"
+    [ -f "$n/archive/2026-11-27/runs/a/helpers/review-cd34/run/worker-output.log" ]
+    grep -qF 'nested reviewer log' "$n/archive/2026-11-27/runs/a/helpers/review-cd34/run/worker-output.log"
+    [ -f "$n/runs/b-helper-zz99/run/worker-output.log" ]
+    grep -qF 'other shift' "$n/runs/b-helper-zz99/run/worker-output.log"
   done
 }

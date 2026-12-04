@@ -95,6 +95,32 @@ try {
     Expect-True (Test-NSLeaseTarget 'Remove-Item -Force .nightshift\.shift-*') `
         'indirect lease glob is a lease target'
 
+    # A word that names shift state is not a write. The path a command writes, deletes or moves is.
+    Expect-True (-not (Test-NSControlTarget 'test -f .nightshift/STOP')) 'checking for STOP is not a write'
+    Expect-True (-not (Test-NSControlTarget 'cat .nightshift/deadline')) 'reading the deadline is not a write'
+    Expect-True (-not (Test-NSControlTarget 'grep -n deadline .nightshift/shift-log.md')) 'searching for deadline is not a write'
+    Expect-True (-not (Test-NSControlTarget "echo 'no deadline' >> .nightshift/shift-log.md")) 'a note that says deadline is not a write'
+    Expect-True (-not (Test-NSControlTarget "bash -c 'cat .nightshift/deadline'")) 'a shell script that only reads is not a write'
+    Expect-True (-not (Test-NSControlTarget 'python -c "print(''deadline'')"')) 'prose in an interpreter script is not a path'
+    Expect-True (Test-NSControlTarget 'rm -f .nightshift/STOP') 'removing STOP is a write'
+    Expect-True (Test-NSControlTarget 'rm -f "$NS/.shift-armed"') 'a variable leaf .shift-armed is a write'
+    Expect-True (Test-NSControlTarget "bash -c 'rm -f .nightshift/.shift-armed'") 'a shell script that removes the marker is a write'
+    Expect-True (Test-NSControlTarget 'python -c "open(''.nightshift/STOP'')"') 'an interpreter script that names STOP by path is a write'
+    Expect-True (Test-NSControlTarget "echo x > .nightshift/deadline") 'overwriting the deadline is a write'
+    Expect-True (-not (Test-NSRulesTarget 'cat .nightshift/rules.json')) 'reading the rules file is not a write'
+    Expect-True (-not (Test-NSRulesTarget 'jq . .nightshift/rules.json')) 'jq of the rules file is not a write'
+    Expect-True (-not (Test-NSRulesTarget 'Get-Content .nightshift/rules.json')) 'Get-Content of the rules file is not a write'
+    Expect-True (Test-NSRulesTarget "sed -i '' 's/x/y/' .nightshift/rules.json") 'sed -i of the rules file is a write'
+    Expect-True (Test-NSRulesTarget "Set-Content .nightshift/rules.json '{}'") 'Set-Content of the rules file is a write'
+    Expect-True (-not (Test-NSRulesTarget 'echo $(cat .nightshift/rules.json) >> .nightshift/parking-lot.md')) 'a substitution that only reads may name the rules file'
+    Expect-True (Test-NSRulesTarget 'echo $(echo {} > .nightshift/rules.json) >> .nightshift/parking-lot.md') 'a write inside a substitution is still a write'
+    Expect-True (-not (Test-NSLeaseTarget 'ls .nightshift/.shift-lease')) 'ls of the lease does not read it'
+    Expect-True (-not (Test-NSLeaseTarget 'stat .nightshift/.shift-lease')) 'stat of the lease does not read it'
+    Expect-True (-not (Test-NSLeaseTarget 'test -f .nightshift/.shift-lease')) 'test of the lease does not read it'
+    Expect-True (-not (Test-NSLeaseTarget 'Get-ChildItem .nightshift/.shift-lease')) 'Get-ChildItem of the lease does not read it'
+    Expect-True (Test-NSLeaseTarget 'cat .nightshift/.shift-lease') 'cat of the lease reads it'
+    Expect-True (Test-NSLeaseTarget 'Get-Content .nightshift/.shift-lease') 'Get-Content of the lease reads it'
+
     $null = New-Item -ItemType Directory -Path (Join-Path $root 'ai_docs') -Force
     [IO.File]::WriteAllText((Join-Path $root 'ai_docs/secret.txt'), "secret`n")
     $addAll = Get-NSCommandDenyReason -Command 'git add -A' -Scrubbed 'git add -A' `
@@ -486,6 +512,74 @@ try {
     Expect-True ($broken -match 'so the guard it configures cannot run') `
         "an invalid elevation pattern uses the shared wording: $broken"
 
+    # A shift that already read its rules keeps that copy when the file breaks, and the
+    # previous deny stays in force. With no copy, the assertion above still fails closed.
+    $kept = Join-Path $root 'kept-rules'
+    $keptNs = Join-Path $kept '.nightshift'
+    $keptRun = Join-Path $keptNs 'runs/alpha/run'
+    $null = New-Item -ItemType Directory -Force -Path $keptRun, (Join-Path $keptNs 'runs/alpha/inbox')
+    [IO.File]::WriteAllText((Join-Path $keptNs 'state-version'), "3`n")
+    [IO.File]::WriteAllText((Join-Path $keptNs 'runs/alpha/punch-list.md'), "## Items`n- [ ] **1. first.**`n")
+    [IO.File]::WriteAllText((Join-Path $keptRun '.shift-armed'), '')
+    $keptRules = Get-Content -Raw -LiteralPath (Join-Path $repository 'plugins/nightshift/config/nightshift-rules-template.json') | ConvertFrom-Json
+    $keptRules.watchMinutes = 7
+    foreach ($categoryRule in $keptRules.elevation.PSObject.Properties) { $categoryRule.Value.policy = 'deny' }
+    $keptGood = $keptRules | ConvertTo-Json -Depth 12
+    [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), $keptGood)
+    $savedRun = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = 'alpha'
+    try {
+        $script:NSRulesCacheStamp = ''
+        $script:NSRulesCache = $null
+        $script:NSRulesCacheProblem = ''
+        $loaded = Get-NSRulesObject $kept
+        Expect-True ($null -ne $loaded -and [string]$loaded.watchMinutes -eq '7') 'the first read records the rules'
+        $copyPath = Join-Path $keptRun 'last-rules.json'
+        Expect-True ([IO.File]::Exists($copyPath)) 'the run folder keeps the rules that read'
+        $copyHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $copyPath).Hash
+        $null = Get-NSRulesObject $kept
+        Expect-True ((Get-FileHash -Algorithm SHA256 -LiteralPath $copyPath).Hash -eq $copyHash) `
+            'an unchanged rules file is not copied again'
+        $keptRules.elevation.daemons.pattern = '(unclosed'
+        [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), ($keptRules | ConvertTo-Json -Depth 12))
+        $script:NSRulesCacheStamp = ''
+        $during = Get-NSCommandDenyReason -Command 'git status' -Scrubbed 'git status' `
+            -CurrentDirectory $kept -Workspace $kept -ProtectedDirectories '' `
+            -ExpectedEmail '' -NeverCommitPatterns '' -ForbiddenCommands ''
+        Expect-True ([string]::IsNullOrEmpty($during)) "git status keeps running on the last rules: $during"
+        $sudoKept = Get-NSCommandDenyReason -Command 'sudo id' -Scrubbed 'sudo id' `
+            -CurrentDirectory $kept -Workspace $kept -ProtectedDirectories '' `
+            -ExpectedEmail '' -NeverCommitPatterns '' -ForbiddenCommands ''
+        Expect-True ($sudoKept -match "needs the 'sudo' elevation category") `
+            "the previous deny stays in force: $sudoKept"
+        $keptLog = Join-Path $keptRun 'shift-log.md'
+        $keptLot = Join-Path $keptNs 'runs/alpha/inbox/parking-lot.md'
+        Expect-True (([IO.File]::ReadAllText($keptLog) -split 'keeps the last rules that read correctly').Count -eq 2) `
+            'the break is logged once'
+        Expect-True (([IO.File]::ReadAllText($keptLot) -split 'rules.json broke').Count -eq 2) `
+            'the break is parked once'
+        $null = Get-NSRulesObject $kept
+        Expect-True (([IO.File]::ReadAllText($keptLog) -split 'keeps the last rules that read correctly').Count -eq 2) `
+            'a second read does not log the break again'
+        [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), ($keptGood -replace '"watchMinutes":  7', '"watchMinutes":  4' -replace '"watchMinutes": 7', '"watchMinutes": 4'))
+        $script:NSRulesCacheStamp = ''
+        $repaired = Get-NSRulesObject $kept
+        Expect-True ($null -ne $repaired -and [string]$repaired.watchMinutes -eq '4') `
+            "a repaired file is what the next read returns: $([string]$repaired.watchMinutes)"
+        Expect-True (-not [IO.File]::Exists((Join-Path $keptRun 'last-rules-noted'))) `
+            'a repaired file clears the break note'
+        [IO.File]::WriteAllText((Join-Path $keptNs 'rules.json'), '{ "watchMinutes": ')
+        $script:NSRulesCacheStamp = ''
+        $unreadable = Get-NSRulesObject $kept
+        Expect-True ($null -ne $unreadable -and [string]$unreadable.watchMinutes -eq '4') `
+            "an unreadable file keeps the last rules: $([string]$unreadable.watchMinutes)"
+        Expect-True (([IO.File]::ReadAllText($keptLog) -split 'keeps the last rules that read correctly').Count -eq 3) `
+            'a new break is logged once'
+        Expect-True (([IO.File]::ReadAllText($keptLot) -split 'rules.json broke').Count -eq 3) `
+            'a new break is parked once'
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedRun }
+
 # --- lease reclaim, live-holder fence, disarm-total (Windows twin of the POSIX ownership fence) ---
 # NIGHTSHIFT_HARDHAT_LIB is cleared above; these cases spawn the real hook so its full
 # permission decision - not just the library functions - is what gets checked.
@@ -651,6 +745,126 @@ try {
         -Revival $false -Mode hardhat -Session $unclassifiedSession
     Expect-True ($unclassifiedDecision.Status -eq 'Fail' -and $unclassifiedDecision.Message -match 'continued in a recovered process') `
         "liveness that cannot be classified keeps the fence ($($unclassifiedDecision.Status): $($unclassifiedDecision.Message))"
+
+    # A damaged lease is rebuilt when the session, the lease and the watchman name no other live worker.
+    # A live recorded pid, a pid the host cannot classify, or an unreadable lease is left alone, and the
+    # stop decision lets that conversation end.
+    function New-NSLeaseCase {
+        param([Parameter(Mandatory = $true)][string]$Name)
+        $dir = Join-Path $leaseRoot "$Name/.nightshift"
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        return $dir
+    }
+    function Write-NSLeaseCaseSession {
+        param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$SessionId,
+              [AllowEmptyString()][string]$ProcessId = '', [AllowEmptyString()][string]$ProcessStart = '')
+        [IO.File]::WriteAllText((Join-Path $Dir '.shift-session'), "$SessionId`n`n$ProcessId`n$ProcessStart`ncodex`n")
+    }
+    $rebuiltLine = 'lease rebuilt; no other worker was alive'
+    $damagedDir = New-NSLeaseCase 'damaged'
+    Write-NSLeaseCaseSession $damagedDir 'damaged-session'
+    [IO.File]::WriteAllText((Get-NSLayoutPath $damagedDir 'lease'), "broken`n")
+    $damagedSession = [pscustomobject]@{
+        SessionId = 'damaged-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $damagedDecision = Resolve-NSShiftAuthorize -NightshiftDir $damagedDir -HostName 'codex' `
+        -SessionId 'damaged-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $damagedSession
+    $damagedLease = Read-NSLease $damagedDir
+    Expect-True ($damagedDecision.Status -eq 'Continue' -and $null -ne $damagedLease -and $damagedLease.Generation -eq 1 `
+        -and [string]::IsNullOrEmpty($damagedLease.Nonce) -and $damagedLease.SessionId -eq 'damaged-session') `
+        "a damaged lease is rebuilt (status=$($damagedDecision.Status) generation=$($damagedLease.Generation))"
+    $damagedLog = [IO.File]::ReadAllText((Get-NSLayoutPath $damagedDir 'shift-log'))
+    Expect-True ($damagedLog.Contains($rebuiltLine)) "the rebuild is one shift-log line: $damagedLog"
+
+    $missingDir = New-NSLeaseCase 'missing'
+    Write-NSLeaseCaseSession $missingDir 'missing-session'
+    Expect-True (Recover-NSLease -NightshiftDir $missingDir -SessionId 'missing-session' -HostName 'codex' -ProcessId '' -Start '') `
+        'a missing lease is rebuilt'
+    $missingLease = Read-NSLease $missingDir
+    Expect-True ($null -ne $missingLease -and $missingLease.Generation -eq 1 -and [string]::IsNullOrEmpty($missingLease.Nonce)) `
+        "a rebuilt missing lease is generation 1 with no nonce (generation=$($missingLease.Generation))"
+    Expect-True ([IO.File]::ReadAllText((Get-NSLayoutPath $missingDir 'shift-log')).Contains($rebuiltLine)) `
+        'a missing lease records the same rebuild line'
+
+    $lockedDir = New-NSLeaseCase 'unwritable'
+    Write-NSLeaseCaseSession $lockedDir 'unwritable-session'
+    $lockedPath = Get-NSLayoutPath $lockedDir 'lease'
+    [IO.File]::WriteAllText($lockedPath, "broken`n")
+    # Get-Item skips a hidden name, so a host that hides a leading dot never sees the file just written.
+    [IO.File]::SetAttributes($lockedPath, ([IO.File]::GetAttributes($lockedPath) -bor [IO.FileAttributes]::ReadOnly))
+    $lockedSession = [pscustomobject]@{
+        SessionId = 'unwritable-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $lockedDecision = Resolve-NSShiftAuthorize -NightshiftDir $lockedDir -HostName 'codex' `
+        -SessionId 'unwritable-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $lockedSession
+    $lockedLease = Read-NSLease $lockedDir
+    Expect-True ($lockedDecision.Status -eq 'Continue' -and $null -ne $lockedLease -and $lockedLease.Generation -eq 1) `
+        "an unwritable lease is rebuilt (status=$($lockedDecision.Status))"
+
+    $liveDir = New-NSLeaseCase 'live-worker'
+    Write-NSLeaseCaseSession $liveDir 'live-session' ([string]$PID) ''
+    [IO.File]::WriteAllText((Get-NSLayoutPath $liveDir 'lease'), "broken`n")
+    $liveSession = [pscustomobject]@{
+        SessionId = 'live-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $liveDecision = Resolve-NSShiftAuthorize -NightshiftDir $liveDir -HostName 'codex' `
+        -SessionId 'live-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $liveSession
+    Expect-True ($liveDecision.Status -eq 'Fail' -and $null -eq (Read-NSLease $liveDir)) `
+        "a live second worker keeps a damaged lease (status=$($liveDecision.Status) message=$($liveDecision.Message))"
+    $liveStop = Resolve-NSShiftAuthorize -NightshiftDir $liveDir -HostName 'codex' `
+        -SessionId 'live-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode gate -Session $liveSession
+    Expect-True ($liveStop.Status -eq 'Pass' -and $null -eq (Read-NSLease $liveDir)) `
+        "a blocked conversation may end its turn (status=$($liveStop.Status))"
+
+    $watchDir = New-NSLeaseCase 'live-watchman'
+    Write-NSLeaseCaseSession $watchDir 'watch-session'
+    [IO.File]::WriteAllText((Get-NSLayoutPath $watchDir 'lease'), "broken`n")
+    [IO.File]::WriteAllText((Get-NSLayoutPath $watchDir 'watchman'), "$PID`n")
+    $watchSession = [pscustomobject]@{
+        SessionId = 'watch-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $watchDecision = Resolve-NSShiftAuthorize -NightshiftDir $watchDir -HostName 'codex' `
+        -SessionId 'watch-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $watchSession
+    Expect-True ($watchDecision.Status -eq 'Fail' -and $null -eq (Read-NSLease $watchDir)) `
+        "a live watchman keeps a damaged lease (status=$($watchDecision.Status))"
+
+    $unreadDir = New-NSLeaseCase 'unreadable'
+    Write-NSLeaseCaseSession $unreadDir 'unread-session'
+    $unreadPath = Get-NSLayoutPath $unreadDir 'lease'
+    [IO.File]::WriteAllText($unreadPath, "broken`n")
+    . (Join-Path $PSScriptRoot 'fixture-mode.ps1')
+    Invoke-NSFixtureMode $unreadPath '000'
+    $unreadSession = [pscustomobject]@{
+        SessionId = 'unread-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    try {
+        $unreadDecision = Resolve-NSShiftAuthorize -NightshiftDir $unreadDir -HostName 'codex' `
+            -SessionId 'unread-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+            -Revival $false -Mode hardhat -Session $unreadSession
+        Expect-True ($unreadDecision.Status -eq 'Fail') `
+            "an unreadable lease is not rebuilt (status=$($unreadDecision.Status) message=$($unreadDecision.Message))"
+    }
+    finally {
+        Invoke-NSFixtureMode $unreadPath '644'
+    }
+    Expect-True ((Get-Content -LiteralPath $unreadPath -Raw) -match 'broken') 'an unreadable lease is left in place'
+
+    $muddledDir = New-NSLeaseCase 'unclassified-session'
+    Write-NSLeaseCaseSession $muddledDir 'muddled-session' 'nope' ''
+    [IO.File]::WriteAllText((Get-NSLayoutPath $muddledDir 'lease'), "broken`n")
+    $muddledSession = [pscustomobject]@{
+        SessionId = 'muddled-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $muddledDecision = Resolve-NSShiftAuthorize -NightshiftDir $muddledDir -HostName 'codex' `
+        -SessionId 'muddled-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $muddledSession
+    Expect-True ($muddledDecision.Status -eq 'Fail' -and $null -eq (Read-NSLease $muddledDir)) `
+        "a session pid the host cannot classify keeps the damaged lease (status=$($muddledDecision.Status))"
 
     # Disarm is total: a missing armed marker holds nobody, even a foreign lease.
     $disarmedWorkspace = Join-Path $leaseRoot 'disarmed'

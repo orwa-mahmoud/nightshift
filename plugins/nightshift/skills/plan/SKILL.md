@@ -82,9 +82,22 @@ through them, one at a time, in this order:
   in the punch list (`ns path punch-list`). Ask for each: keep it for the next shift as it is, rework
   it (draft the new version, section 6), or drop it. The punch list is the owner's to edit: a box to
   reopen, reword or remove is theirs to change, and the room cannot write it.
+- **Open items back to a plan, once.** When this room is reading one run that is not armed and that
+  run still has open items, offer this once before walking those items: send them back to staging as
+  a plan, with their contract and gates. An armed run is never offered — the armed marker is present
+  and the shift has not ended. Ask once in this sitting; do not ask a second time. On a yes, run
+
+  ```bash
+  "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-run <run>
+  ```
+
+  then file the rest as usual. `plan-new` refuses an armed run and writes nothing. A plan that
+  already has the key is kept. On a no, do not run `plan-new`. Filing goes on as usual, and
+  the review continues.
 
 Nothing is written without the owner's answer to that entry. The parking lot, the snag log, the
-drafting table, the plan files and the plan record are the only files the room writes; an archived shift reads the
+drafting table, the plan files and the plan record are the only files the room writes, apart from a
+yes that sends open items back to a plan and then files the run. An archived shift reads the
 same way, from what Archive left live.
 
 ## 3. Choose the plan, and how deep — once

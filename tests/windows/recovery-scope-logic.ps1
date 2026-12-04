@@ -152,8 +152,12 @@ try {
     Expect-True ((Get-NSRecoveryRepair $workspace 'unavailable:unrecorded') -match 'set recovery.launchScope to host-default') 'an unrecorded scope still names host-default'
 
     # And the writer records it, so the reader is not inheriting a field nobody wrote.
+    # The writer records the host this process is running under, so the case names Codex.
+    # Otherwise a suite running under another host records that host, and Codex has nothing to inherit.
     $written = New-Workspace
     try {
+        $savedHost = $env:NIGHTSHIFT_HOST
+        $env:NIGHTSHIFT_HOST = 'codex'
         $env:CODEX_SANDBOX_MODE = 'workspace-write'
         $env:CODEX_PROJECT_DIR = $written
         try {
@@ -165,6 +169,8 @@ try {
         finally {
             Remove-Item Env:CODEX_SANDBOX_MODE
             Remove-Item Env:CODEX_PROJECT_DIR
+            if ([string]::IsNullOrEmpty($savedHost)) { Remove-Item Env:NIGHTSHIFT_HOST -ErrorAction SilentlyContinue }
+            else { $env:NIGHTSHIFT_HOST = $savedHost }
         }
     }
     finally { Remove-Item -Recurse -Force $written }

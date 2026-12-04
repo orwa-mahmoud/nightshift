@@ -149,9 +149,9 @@ START="$PLUGIN/skills/start/SKILL.md"
   grep -qF 'unanswered stay' "$s"                  # open questions are not history
   grep -qF 'product-research.md' "$s"             # completed research is preserved
   grep -qF '`candidate`, `building`, and `parked`' "$s" # nonterminal opportunities stay live
-  grep -qF 'leftover Shift contract and Gates' "$BATS_TEST_DIRNAME/../plugins/nightshift/skills/archive/SKILL.md"
-  grep -qF '## Notes' "$s"
-  grep -qF 'Never write' "$s"
+  grep -qF 'offer each other ended run' "$s"
+  grep -qF 'Nothing moves without that yes' "$s"
+  grep -qF 'does not offer or' "$s"
   grep -qF 'git -C "$NS"' "$s"
   grep -qF 'user.email=nightshift@localhost' "$s"
   grep -qF 'commit.gpgsign=false' "$s"

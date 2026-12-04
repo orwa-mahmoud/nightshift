@@ -19,6 +19,27 @@ function Expect-True {
     }
 }
 
+function Set-ProcessArguments {
+    # Windows PowerShell 5.1 runs on .NET Framework, whose ProcessStartInfo has
+    # no ArgumentList. Quote into Arguments there, the way CommandLineToArgvW
+    # reads it back.
+    param(
+        [Parameter(Mandatory = $true)]$StartInfo,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+    if ($null -ne $StartInfo.PSObject.Properties['ArgumentList']) {
+        foreach ($argument in $Arguments) { $null = $StartInfo.ArgumentList.Add($argument) }
+        return
+    }
+    $quoted = New-Object Collections.Generic.List[string]
+    foreach ($argument in $Arguments) {
+        $escaped = $argument -replace '(\\*)"', '$1$1\"'
+        $escaped = $escaped -replace '(\\+)$', '$1$1'
+        $quoted.Add('"' + $escaped + '"')
+    }
+    $StartInfo.Arguments = ($quoted -join ' ')
+}
+
 $root = Join-Path ([IO.Path]::GetTempPath()) ("ns-control-logic-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root -Force
 $ns = Join-Path $root '.nightshift'
@@ -49,6 +70,12 @@ try {
     Expect-True (Test-Path -LiteralPath (Join-Path $ns 'shift-policy.json') -PathType Leaf) 'stop keeps the shift policy'
     $null = Stop-NSShift -Project $root
     Expect-True $true 'second stop is idempotent'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $ns 'shift-log.md')).Contains('stopped by owner')) 'a stop with no reason says stopped by owner'
+    Remove-Item -LiteralPath (Join-Path $ns 'shift-log.md') -Force
+    $null = Stop-NSShift -Project $root -Reason 'pausing for review'
+    $reasonLog = [IO.File]::ReadAllText((Join-Path $ns 'shift-log.md'))
+    Expect-True ($reasonLog.Contains('pausing for review')) "a stop records the reason it was given: $reasonLog"
+    Expect-True (-not $reasonLog.Contains('stopped by owner')) "a given reason is the log line: $reasonLog"
 
     $refuse = Get-NSControlStartRefuseReason $ns
     Expect-True ([string]::IsNullOrEmpty($refuse)) "future paused deadline is resumable: $refuse"
@@ -296,6 +323,68 @@ try {
     try { $null = Stop-NSShift -Project $runsRoot -Run c } catch { $refusal = $_.Exception.Message }
     Expect-True ($refusal -match 'no run named c; runs: a b') "an unknown run is refused: $refusal"
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/STOP'))) 'a refused stop writes no STOP'
+
+    # Stopping the helper run itself ends a worker that does not exit, and the log keeps the reason.
+    $stubborn = $null
+    $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
+    if ($null -ne $bashCmd) {
+        # Start-Process splits an argument on spaces, so bash -c would run only the first word
+        # and exit. Set-ProcessArguments keeps the loop as one script on 5.1 and on 7.
+        $start = New-Object System.Diagnostics.ProcessStartInfo
+        $start.FileName = $bashCmd.Source
+        $start.UseShellExecute = $false
+        Set-ProcessArguments -StartInfo $start -Arguments @('-c', 'trap "" TERM INT HUP; while :; do :; done')
+        $stubborn = [Diagnostics.Process]::Start($start)
+    }
+    else {
+        $stubborn = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru
+    }
+    try {
+        Start-Sleep -Milliseconds 200
+        try { $stubborn.Refresh() } catch { $null = $_ }
+        Expect-True (-not $stubborn.HasExited) 'the helper worker is running before the stop'
+        $direct = New-HelperRun $runsNs 'a' 'zz99' ([string]$stubborn.Id)
+        $stopScript = Join-Path $plugin 'runtime/windows/stop-shift.ps1'
+        $stopOutFile = Join-Path ([IO.Path]::GetTempPath()) (([guid]::NewGuid().ToString('N')) + '.stop-out')
+        $previousEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $env:NIGHTSHIFT_RUN = $null
+        $stopCode = 1
+        $stopOut = ''
+        try {
+            & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $stopScript -Project $runsRoot -Run $direct -Reason 'helper finished' > $stopOutFile 2>&1
+            $stopCode = $LASTEXITCODE
+            if (Test-Path -LiteralPath $stopOutFile) { $stopOut = [IO.File]::ReadAllText($stopOutFile) }
+        }
+        finally {
+            $ErrorActionPreference = $previousEap
+            Remove-Item -LiteralPath $stopOutFile -Force -ErrorAction SilentlyContinue
+        }
+        Expect-True ($stopCode -eq 0) "stopping the helper run exits 0: $stopOut"
+        try { $stubborn.Refresh() } catch { $null = $_ }
+        $gone = $stubborn.HasExited
+        if (-not $gone -and -not (Test-NSWindows)) {
+            $stat = ((& /bin/ps -o stat= -p $stubborn.Id 2>$null) | Out-String).Trim()
+            $gone = [string]::IsNullOrEmpty($stat) -or $stat.StartsWith('Z')
+        }
+        Expect-True $gone 'a helper that never exits is gone after the command'
+        $parentLog = [IO.File]::ReadAllText((Join-Path $runsNs 'runs/a/run/shift-log.md'))
+        Expect-True ($parentLog.Contains('helper finished')) "the shift log keeps the reason: $parentLog"
+        Expect-True (-not $parentLog.Contains('stopped by owner')) "the given reason is the log line: $parentLog"
+        Expect-True ([IO.File]::ReadAllText((Join-Path $runsRoot 'helper-worktree/work.wip')) -ceq "half done`n") "the helper's work stays on disk"
+        Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs "runs/$direct/run/.ended")) -and -not (Test-Path -LiteralPath (Join-Path $runsNs "runs/$direct/run/.shift-armed"))) 'the helper run is closed'
+        Expect-True (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/.shift-armed')) 'stopping a helper leaves the shift armed'
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/STOP'))) 'stopping a helper writes no stop order on the shift'
+    }
+    finally {
+        if ($null -ne $stubborn) {
+            try {
+                if (-not $stubborn.HasExited) { Stop-Process -Id $stubborn.Id -Force -ErrorAction SilentlyContinue }
+            }
+            catch { Stop-Process -Id $stubborn.Id -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
     $env:NIGHTSHIFT_RUN = $null
     $stopped = (@(Stop-NSShift -Project $runsRoot -Run a)) -join "`n"
     Expect-True ($stopped -match '(?m)^run a$') "stop names its run: $stopped"

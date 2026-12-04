@@ -129,10 +129,13 @@ first_run() {
 # write <key> <template|line> <source> — one file, copied from a template or holding one line,
 # unless the name is taken.
 write() {
-  local key="$1" kind="$2" src="$3" dest rel ok run home="$NS"
+  local key="$1" kind="$2" src="$3" dest rel ok run run_rel home="$NS"
   if ns_layout_per_run "$NS" "$key"; then
     first_run
-    ns_layout_run_set run "$NS" && home="$NS/runs/$run"
+    if ns_layout_run_set run "$NS"; then
+      run_rel="$(ns_layout_run_dir "$NS" "$run")" || run_rel="runs/$run"
+      home="$NS/$run_rel"
+    fi
   fi
   ns_layout_set dest "$NS" "$key" || return 0
   ns_layout_rel_set rel "$NS" "$key"

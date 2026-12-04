@@ -16,6 +16,14 @@ headless worker. Keep working the next item yourself; the helper's item stays op
 If Start refuses because the host executable is missing, retry the same item after restoring it.
 If a helper for the item already exists, check its status before starting another.
 
+When the host's CLI exits at once, the refusal prints the CLI's own message and the command to retry
+with. Read that message and the CLI's `--help`, add the option it names after `--`, and retry.
+Nightshift has already removed that helper's worktree, and its branch when the branch has no commit
+of its own, so the retry starts at once. Trust the shift's own folder freely: pass the option that
+accepts that folder. Remove a host's permission prompts only when the contract or the settings allow
+it. If the retry still will not start, try another host the contract allows, then work the item
+yourself.
+
 A helper runs on your own host unless the contract names others ("helpers may use Codex or Cursor").
 Among those, use only a host whose CLI is installed and signed in (`claude`, `codex`, Cursor's
 `agent`; a quick `--version` or status call tells you), pick the one that suits the item, and name
@@ -32,9 +40,10 @@ the contract lets helpers use, or work the item yourself. Say which and why in t
 When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
 conflict, run the item's gates on the combined tree, and tick the item only when they pass. The
 helper wrote the item's receipt in this shift's receipts folder; add how the merge went. A helper
-that failed or left no commit keeps its worktree and branch where they are, and the receipt names
-them; work the item yourself or leave it open. A stop-work order or quitting time on your shift
-reaches every helper too.
+that ran and then failed, or left no commit, keeps its worktree and branch where they are, and the
+receipt names them; work the item yourself or leave it open. One whose CLI exited at once was cleared
+at launch, so retry it from the refusal rather than looking for that worktree. A stop-work order or
+quitting time on your shift reaches every helper too.
 
 **Review.** When the contract asks for a review of each finished item, commit the item, then start a
 reviewer on it with `ns start-helper --item <id> --host <host> --review`, on the host or model the

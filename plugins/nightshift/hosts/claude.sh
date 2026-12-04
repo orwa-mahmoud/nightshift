@@ -57,6 +57,8 @@ NS_HOST_SCOPE_FROM_ARGS='CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CURSOR_PLUGIN_ROO
 # The host's name as the owner reads it, and the headless command a scheduled entry runs.
 NS_HOST_TITLE='Claude Code'
 NS_HOST_SCHEDULE_AGENT='claude -p'
+# What the watchman tells the owner when this host has been working and no Nightshift hook has run.
+NS_HOST_HOOKS_TRUST='Restart Claude Code so the installed plugin hooks load.'
 
 # Cursor IDE loads this Claude marketplace plugin beside the Cursor host plugin and runs its hooks in
 # the same Agent tab. Inside a Cursor conversation (a transcript under ~/.cursor, or a session

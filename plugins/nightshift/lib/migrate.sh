@@ -10,7 +10,9 @@
 # same plan and performs it. Nothing is deleted or overwritten: a file moves only onto a path that
 # is empty, a copy already there with the same bytes is left where it is, and a destination that
 # holds anything else refuses the whole run by name. The state-version marker is written last, so
-# a run that stops part way is finished by running it again.
+# a run that stops part way is finished by running it again. Links are written again through
+# migrate-links.awk, and so are old paths written as plain text in the punch list, the parking lot
+# and the snag log.
 #
 # Callers: migrate-state, and Doctor and Setup to describe the move. Never a hook, Start, Status,
 # Archive or recovery.
@@ -71,7 +73,9 @@ RUNS
 $(_ns_migrate_rows punch-list)
 ROWS
   id="$(ns_ended_field "$ws" shiftId 2>/dev/null)"
-  ns_named_base "$(ns_runs_layout "$ws")" "$(date +%Y-%m-%d)" "${id:-unknown}" "$title"
+  # Naming the run reads runs.layout. That read must not copy the rules file into the run
+  # directory: the copy is not part of the plan, and a preview would no longer change nothing.
+  ns_named_base "$(NS_RULES_NO_COPY=1 ns_runs_layout "$ws")" "$(date +%Y-%m-%d)" "${id:-unknown}" "$title"
 }
 
 # Every key that names a file or directory, table order.
@@ -273,6 +277,7 @@ EOF
 #   drop <file> <from> <to>          an earlier block whose value is already under its current name
 #   retire <file> <path>             a setting no version reads any more
 #   link <file> <old> <new>          a relative link written again so it resolves
+#   path <file> <old> <new>          a plain-text path in the punch list, parking lot or snag log
 #   ignore <file> <line>             a line the receipts repository needs to leave run/ out
 #   unknown <path>                   something that is not a Nightshift file, left in place
 #   stray <path>                     a file an earlier plugin wrote by mistake, left in place
@@ -470,7 +475,8 @@ $(_ns_migrate_field_keys retired)
 EOF
   rm -rf "$work"
 
-  # Links that would stop resolving once the moves are made, written again so they do.
+  # Links that would stop resolving once the moves are made, written again so they do, and old
+  # paths written as plain text in the punch list, the parking lot and the snag log.
   _ns_migrate_links "$ws" "$moves" plan
 
   # The receipts repository leaves the runtime's directory out, as Setup writes it: anchored, so
@@ -486,7 +492,8 @@ EOF
   _ns_migrate_schema "$ns"
 
   # Anything this layout has no name for stays where it is, and is named so nothing is a surprise.
-  archive_root="$(ns_archive "$ws" root)"
+  # The policy read would copy rules into the run directory. That copy is not part of the plan.
+  archive_root="$(NS_RULES_NO_COPY=1 ns_archive "$ws" root)"
   [ -n "$archive_root" ] || _ns_migrate_cur archive_root archive
   known="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' '$4 != "field" && $4 != "retired" && $4 != "stray" { print $3 }')"
   strays="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' '$4 == "stray" { print $3 }')"
@@ -558,12 +565,18 @@ EOF
 }
 
 # _ns_migrate_links <workspace> <moves> <plan|apply> — the Markdown files under the state directory
-# with a link that would not resolve once the moves are made. `plan` prints link records; `apply`
-# rewrites each file in place.
+# with a link that would not resolve once the moves are made, and, in the punch list, the parking
+# lot and the snag log, an old path written as plain text. `plan` prints link and path records;
+# `apply` rewrites each file in place.
 _ns_migrate_links() {
   local ws="$1" moves="$2" mode="$3" ns exists f rel now dir olddirs key cur p out base
-  local tmp carry inside
+  local tmp carry inside textpaths first second third behind
   ns="$ws/.nightshift"
+  # A current layout keeps the short names its templates were written with. Plain text is rewritten
+  # while the marker is still behind (including a run that already moved the file and stopped before
+  # the marker), and when this run is moving the file.
+  behind=0
+  [ "$(ns_state_kind "$ws")" = current ] || behind=1
   # A link is carried by the table, not by this run's moves: every earlier path of a key reaches
   # its current one, so a run that finishes an interrupted one repoints what the first one moved.
   carry="$(_ns_migrate_carry)"
@@ -603,19 +616,32 @@ ROWS
     done <<KEYS
 $(_ns_migrate_keys)
 KEYS
+    # Only the three records the model reads as the shift's own notes: a path written in any
+    # other file is prose the model brings up to date, not a rewrite this can make blindly.
+    textpaths=0
+    if [ "$behind" -eq 1 ] || [ "$rel" != "$now" ]; then
+      for key in punch-list parking-lot snag-log; do
+        _ns_migrate_cur cur "$key" || continue
+        [ "$now" = "$cur" ] && textpaths=1
+      done
+    fi
     out="$(NS_MIG_EXISTS="$exists" NS_MIG_MOVES="$carry" NS_MIG_ROOT="$ns" \
-      awk -v dir="$dir" -v olddirs="$olddirs" -v mode=plan -f "$NS_MIGRATE_LINKS_AWK" <"$f")"
+      awk -v dir="$dir" -v olddirs="$olddirs" -v mode=plan -v textpaths="$textpaths" -f "$NS_MIGRATE_LINKS_AWK" <"$f")"
     [ -n "$out" ] || continue
     base="${now##*/}"
     if [ "$mode" = plan ]; then
-      printf '%s\n' "$out" | while IFS="$_NS_MIG_TAB" read -r p cur; do
-        printf 'link\t%s\t%s\t%s\n' "$now" "$p" "$cur"
+      printf '%s\n' "$out" | while IFS="$_NS_MIG_TAB" read -r first second third; do
+        if [ "$first" = plain ] && [ -n "$third" ]; then
+          printf 'path\t%s\t%s\t%s\n' "$now" "$second" "$third"
+        else
+          printf 'link\t%s\t%s\t%s\n' "$now" "$first" "$second"
+        fi
       done
       continue
     fi
     tmp="${f%/*}/.$base.migrate.$$"
     if ! NS_MIG_EXISTS="$exists" NS_MIG_MOVES="$carry" NS_MIG_ROOT="$ns" \
-      awk -v dir="$dir" -v olddirs="$olddirs" -v mode=apply -f "$NS_MIGRATE_LINKS_AWK" <"$f" >"$tmp" \
+      awk -v dir="$dir" -v olddirs="$olddirs" -v mode=apply -v textpaths="$textpaths" -f "$NS_MIGRATE_LINKS_AWK" <"$f" >"$tmp" \
       || ! mv "$tmp" "$f"; then
       rm -f "$tmp"
       return 3
@@ -668,7 +694,7 @@ ns_migrate_apply() {
         ;;
     esac
   done <"$plan"
-  if grep -q "^link$_NS_MIG_TAB" "$plan"; then
+  if grep -q "^link$_NS_MIG_TAB" "$plan" || grep -q "^path$_NS_MIG_TAB" "$plan"; then
     _ns_migrate_links "$ws" "" apply || return 3
   fi
   while IFS="$_NS_MIG_TAB" read -r kind a b c; do

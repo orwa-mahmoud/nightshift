@@ -83,7 +83,7 @@ try {
     $named = New-Site (Join-Path $root 'named')
     $namedState = Join-Path $named '.nightshift'
     [IO.File]::WriteAllText((Join-Path $namedState 'state-version'), "3`n")
-    foreach ($path in @('runs/a/run', 'runs/b/run', 'staging')) {
+    foreach ($path in @('runs/a/run', 'runs/b/run', 'runs/h/run', 'staging')) {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $namedState $path)
     }
     $firstPunch = Join-Path $namedState 'runs/a/punch-list.md'
@@ -91,29 +91,56 @@ try {
     $ended = Join-Path $namedState 'runs/a/run/.ended'
     [IO.File]::WriteAllText($firstPunch, "## Items`n- [ ] First`n- [ ] Second`n")
     [IO.File]::WriteAllText((Join-Path $namedState 'runs/b/punch-list.md'), "## Items`n- [x] Finished`n")
-    [IO.File]::WriteAllText($stop, "stopped by owner`n")
-    [IO.File]::WriteAllText($ended, '')
+    [IO.File]::WriteAllText((Join-Path $namedState 'runs/h/run/helper'), "parent=a`nitem=zz`n")
     [IO.File]::WriteAllText((Join-Path $namedState 'runs/b/run/.ended'), '')
     [IO.File]::WriteAllText((Join-Path $namedState 'staging/drafting-table.md'), "# Drafting Table`n`n---`n`n- [ ] Staged draft`n")
 
-    $choice = Invoke-Preflight $named @('-HostName', 'codex')
-    Expect-True ($choice.ExitCode -eq 1 -and $choice.Stdout.Contains('refuse run-selection')) "run choice is needed: $($choice.Stdout) $($choice.Stderr)"
-    Expect-True ($choice.Stdout.Contains('ok run a: stopped, 2 open')) "stopped run count: $($choice.Stdout)"
-    Expect-True ($choice.Stdout.Contains('ok run b: ended, 0 open')) "ended run count: $($choice.Stdout)"
-    Expect-True (-not $choice.Stdout.Contains('ok staged')) "staged drafts stay staged: $($choice.Stdout)"
-    Expect-True ((Test-Path -LiteralPath $stop) -and (Test-Path -LiteralPath $ended)) 'preflight leaves the stopped run alone until selected'
-
     $savedRun = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $null
     try {
+        $solo = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($solo.ExitCode -eq 0) "the only open run starts: $($solo.Stdout) $($solo.Stderr)"
+        Expect-True ($solo.Stdout.Contains('ok run a: not armed, 2 open')) "the open run is named: $($solo.Stdout)"
+        Expect-True ($solo.Stdout.Contains('ok punch-list open=2 ticked=0')) "preflight continues for that run: $($solo.Stdout)"
+        Expect-True (-not $solo.Stdout.Contains('ok run b:')) "a finished run is not listed: $($solo.Stdout)"
+        Expect-True (-not $solo.Stdout.Contains('ok run h:')) "a helper run is not listed: $($solo.Stdout)"
+        Expect-True (-not $solo.Stdout.Contains('refuse run-selection')) "one open run is not a choice: $($solo.Stdout)"
+
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $namedState 'runs/c/run')
+        [IO.File]::WriteAllText((Join-Path $namedState 'runs/c/punch-list.md'), "## Items`n- [ ] Third`n")
+        [IO.File]::WriteAllText($stop, "stopped by owner`n")
+        [IO.File]::WriteAllText($ended, '')
+        $choice = Invoke-Preflight $named @('-HostName', 'codex')
+        Expect-True ($choice.ExitCode -eq 1 -and $choice.Stdout.Contains('refuse run-selection')) "run choice is needed: $($choice.Stdout) $($choice.Stderr)"
+        Expect-True ($choice.Stdout.Contains('ok run a: stopped, 2 open')) "stopped run count: $($choice.Stdout)"
+        Expect-True ($choice.Stdout.Contains('ok run c: not armed, 1 open')) "the second open run is listed: $($choice.Stdout)"
+        Expect-True (-not $choice.Stdout.Contains('ok run b:')) "a finished run is not listed: $($choice.Stdout)"
+        Expect-True (-not $choice.Stdout.Contains('ok run h:')) "a helper run is not listed: $($choice.Stdout)"
+        Expect-True (-not $choice.Stdout.Contains('ok staged')) "staged drafts stay staged: $($choice.Stdout)"
+        Expect-True ((Test-Path -LiteralPath $stop) -and (Test-Path -LiteralPath $ended)) 'preflight leaves the stopped run alone until selected'
+
+        $env:NIGHTSHIFT_RUN = 'c'
+        $namedOpen = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($namedOpen.ExitCode -eq 0 -and $namedOpen.Stdout.Contains('ok punch-list open=1 ticked=0')) "a named open run is preflighted: $($namedOpen.Stdout) $($namedOpen.Stderr)"
+        Expect-True (-not $namedOpen.Stdout.Contains('refuse run-selection')) "a named run is not a choice: $($namedOpen.Stdout)"
+        Expect-True (-not $namedOpen.Stdout.Contains('ok run a:')) "a named run is not listed beside others: $($namedOpen.Stdout)"
+
+        $env:NIGHTSHIFT_RUN = 'b'
+        $namedFinished = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($namedFinished.ExitCode -eq 0 -and $namedFinished.Stdout.Contains('ok punch-list open=0 ticked=1')) "a named finished run stays selected: $($namedFinished.Stdout) $($namedFinished.Stderr)"
+        Expect-True (-not $namedFinished.Stdout.Contains('ok run a:')) "naming a finished run does not switch to an open one: $($namedFinished.Stdout)"
+
         $env:NIGHTSHIFT_RUN = 'a'
         $selected = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
         Expect-True ($selected.ExitCode -eq 0 -and $selected.Stdout.Contains('ok punch-list open=2 ticked=0')) "explicit selection is preflighted: $($selected.Stdout) $($selected.Stderr)"
+
+        $env:NIGHTSHIFT_RUN = $null
+        [IO.File]::WriteAllText($firstPunch, "## Items`n- [x] Finished`n")
+        [IO.File]::WriteAllText((Join-Path $namedState 'runs/c/punch-list.md'), "## Items`n- [x] Finished`n")
+        $staged = Invoke-Preflight $named @('-HostName', 'codex')
+        Expect-True ($staged.ExitCode -eq 0 -and $staged.Stdout.Contains('ok staged orders=0 drafts=1 plans=0')) "finished runs allow staged work: $($staged.Stdout) $($staged.Stderr)"
     }
     finally { $env:NIGHTSHIFT_RUN = $savedRun }
-
-    [IO.File]::WriteAllText($firstPunch, "## Items`n- [x] Finished`n")
-    $staged = Invoke-Preflight $named @('-HostName', 'codex')
-    Expect-True ($staged.ExitCode -eq 0 -and $staged.Stdout.Contains('ok staged orders=0 drafts=1 plans=0')) "finished runs allow staged work: $($staged.Stdout) $($staged.Stderr)"
 
     # Uncommitted changes with isolation none warn with their counts; the shift still arms.
     $dirty = New-Site (Join-Path $root 'dirty-tree')
@@ -338,18 +365,47 @@ try {
     Expect-True (Test-Path -LiteralPath (Join-Path $lease '.nightshift/.shift-lease') -PathType Leaf) `
         'the refusal leaves the lease on disk'
 
-    # Rules: missing, broken, and an empty watchman recovery key each refuse with their repair.
+    # A missing rules file is the shipped template. A broken file still refuses.
     $noRules = New-Site (Join-Path $root 'no-rules')
-    Remove-Item -LiteralPath (Join-Path $noRules '.nightshift/rules.json') -Force
+    $noRulesFile = Join-Path $noRules '.nightshift/rules.json'
+    Remove-Item -LiteralPath $noRulesFile -Force
+    $noRulesDry = Invoke-Preflight $noRules @('-DryRun')
+    Expect-True ($noRulesDry.ExitCode -eq 0) "a dry run with no rules file still arms: $($noRulesDry.Stdout)"
+    Expect-True ($noRulesDry.Stdout.Contains('warn rules rules.json is missing - would write it from the shipped template')) `
+        'a dry run says it would write the template'
+    Expect-True (-not (Test-Path -LiteralPath $noRulesFile)) 'a dry run writes no rules file'
     $noRulesRun = Invoke-Preflight $noRules
-    Expect-True ($noRulesRun.ExitCode -eq 1) 'missing rules refuse'
-    Expect-True ($noRulesRun.Stdout.Contains('refuse rules rules.json is missing')) 'missing rules are named'
+    Expect-True ($noRulesRun.ExitCode -eq 0) "missing rules are written and the shift arms: $($noRulesRun.Stdout) $($noRulesRun.Stderr)"
+    Expect-True ($noRulesRun.Stdout.Contains('warn rules rules.json is missing - wrote it from the shipped template')) `
+        'the repair names the template'
+    Expect-True ($noRulesRun.Stdout.Contains('ok rules readable')) 'the written file reads'
+    Expect-True ([IO.File]::ReadAllText($noRulesFile) -ceq [IO.File]::ReadAllText($rulesTemplate)) 'the written file is the shipped template'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $noRules '.nightshift/shift-log.md')).Contains('rules: rules.json was missing - wrote it from the shipped template')) `
+        'the shift log records the repair'
+
+    $rulesDir = New-Site (Join-Path $root 'rules-dir')
+    $rulesDirPath = Join-Path $rulesDir '.nightshift/rules.json'
+    Remove-Item -LiteralPath $rulesDirPath -Force
+    $null = New-Item -ItemType Directory -Path $rulesDirPath
+    $rulesDirRun = Invoke-Preflight $rulesDir
+    Expect-True ($rulesDirRun.ExitCode -eq 1 -and $rulesDirRun.Stdout.Contains('refuse rules rules.json is missing')) `
+        "a rules directory still refuses: $($rulesDirRun.Stdout)"
+    Expect-True (Test-Path -LiteralPath $rulesDirPath -PathType Container) 'the directory is left in place'
 
     $badRules = New-Site (Join-Path $root 'bad-rules')
     [IO.File]::WriteAllText((Join-Path $badRules '.nightshift/rules.json'), "{`n")
     $badRulesRun = Invoke-Preflight $badRules
     Expect-True ($badRulesRun.ExitCode -eq 1) 'broken rules refuse'
     Expect-True ($badRulesRun.Stdout.Contains('refuse rules rules.json is not the accepted shape:')) 'broken rules are named'
+
+    $badPattern = New-Site (Join-Path $root 'bad-pattern')
+    $patternRules = Get-Content -Raw -LiteralPath (Join-Path $badPattern '.nightshift/rules.json') | ConvertFrom-Json
+    $patternRules.elevation.daemons.pattern = '(unclosed'
+    [IO.File]::WriteAllText((Join-Path $badPattern '.nightshift/rules.json'), ($patternRules | ConvertTo-Json -Depth 12))
+    $badPatternRun = Invoke-Preflight $badPattern
+    Expect-True ($badPatternRun.ExitCode -eq 1) 'an invalid elevation pattern refuses at Start'
+    Expect-True ($badPatternRun.Stdout.Contains('elevation.daemons.pattern is not a valid extended regular expression')) `
+        "Start names the pattern: $($badPatternRun.Stdout)"
 
     $emptyPrompt = New-Site (Join-Path $root 'empty-prompt')
     $emptyRules = Get-Content -Raw -LiteralPath (Join-Path $emptyPrompt '.nightshift/rules.json') | ConvertFrom-Json
@@ -564,16 +620,22 @@ try {
     $filed = Join-Path $replayNs 'archive/2026-09-02/older'
     $null = New-Item -ItemType Directory -Force -Path $filed
     Copy-Item -LiteralPath $replayPolicy -Destination (Join-Path $filed 'shift-policy-9f2c40ab77e51d63.json')
+    $replayDry = Invoke-Preflight $replay @('-HostName', 'claude', '-DryRun')
+    Expect-True ($replayDry.ExitCode -eq 0 -and $replayDry.Stdout.Contains('would set aside and arm from rules.json')) `
+        "a dry run would set a replayed policy aside: $($replayDry.Stdout)"
+    Expect-True ([IO.File]::ReadAllText($replayPolicy) -ceq $replayText) 'a dry run leaves the live file'
     $replayRun = Invoke-Preflight $replay @('-HostName', 'claude')
-    Expect-True ($replayRun.ExitCode -eq 1) "a policy that has already run refuses: $($replayRun.Stdout)"
-    Expect-True ($replayRun.Stdout -match '(?m)^refuse replay shift-policy\.json is shift 9f2c40ab77e51d63, which has already run and is filed as .*[\\/]archive[\\/]2026-09-02[\\/]older[\\/]shift-policy-9f2c40ab77e51d63\.json$') `
-        "the refusal names the filed copy: $($replayRun.Stdout)"
+    Expect-True ($replayRun.ExitCode -eq 0) "a policy that has already run is set aside: $($replayRun.Stdout)"
+    Expect-True ($replayRun.Stdout -match '(?m)^warn replay shift-policy\.json is shift 9f2c40ab77e51d63, which has already run and is filed as .*[\\/]archive[\\/]2026-09-02[\\/]older[\\/]shift-policy-9f2c40ab77e51d63\.json - set aside as ') `
+        "the warning names the filed copy: $($replayRun.Stdout)"
     Expect-True ($replayRun.Stdout.Contains("explain replay A shift policy is one night's approval, and the verdict names the copy the archive filed")) `
-        'the refusal explains itself from the shared table'
-    Expect-True ($replayRun.Stdout -match '(?m)^repair remove .*shift-policy\.json so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality$') `
-        'the repair removes the live file or composes again'
-    Expect-True ([IO.File]::ReadAllText($replayPolicy) -ceq $replayText) 'the refusal changes nothing'
-    Remove-Item -LiteralPath $replayPolicy -Force
+        'the warning explains itself from the shared table'
+    Expect-True (-not $replayRun.Stdout.Contains('refuse replay')) 'a replayed policy is not a refusal'
+    Expect-True (-not (Test-Path -LiteralPath $replayPolicy)) 'the live file is set aside'
+    $aside = @(Get-ChildItem -LiteralPath $replayNs -Filter 'shift-policy.*.json' -File)
+    Expect-True ($aside.Count -eq 1 -and [IO.File]::ReadAllText($aside[0].FullName) -ceq $replayText) 'the set-aside file keeps every byte'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $filed 'shift-policy-9f2c40ab77e51d63.json')) -ceq $replayText) 'the archived copy stays'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $replayNs 'shift-log.md')).Contains('set aside as')) 'the shift log records the repair'
     $null = Invoke-Preflight $replay @('-Phase', 'snapshot')
     $freshDoc = [IO.File]::ReadAllText($replayPolicy) | ConvertFrom-Json
     Expect-True ($freshDoc.shiftId -cne '9f2c40ab77e51d63') "Start's own snapshot draws a fresh id"

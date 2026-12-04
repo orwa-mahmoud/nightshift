@@ -312,36 +312,77 @@ STUB
   printf '%s' "$output" | grep -qF '/nightshift:setup on Claude Code; ask Nightshift to set up on Codex'
 }
 
-@test "an unsupported Codex identity stands down without invoking Codex" {
-  printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+tick_codex() {
   cat >"$BIN/codex" <<'STUB'
 #!/usr/bin/env bash
-echo "invoked $*" >>.nightshift/agent-calls
-exit 0
+echo "called $NIGHTSHIFT_REVIVAL $*" >>.nightshift/agent-calls
+awk 'BEGIN{d=0} !d && /^- \[ \]/{sub(/\[ \]/,"[x]");d=1} {print}' .nightshift/punch-list.md >.nightshift/pl.tmp
+mv .nightshift/pl.tmp .nightshift/punch-list.md
 STUB
   chmod +x "$BIN/codex"
-  punch="$(cat "$P/.nightshift/punch-list.md")"
-  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
-    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
-  [ "$(reason)" = "non-resumable-session" ]
-  [ ! -f "$P/.nightshift/agent-calls" ]
-  [ "$(cat "$P/.nightshift/punch-list.md")" = "$punch" ]
-  grep -q 'not resuming' "$P/.nightshift/shift-log.md"
 }
 
-@test "a rollout path is malformed and never resumed or replaced" {
-  printf '/tmp/rollout.jsonl\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+@test "an unsupported Codex identity starts one fresh session and does not resume" {
+  printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+  tick_codex
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "fresh-fallback" ]
+  [ "$(calls)" -eq 1 ]
+  grep -qF -- "exec --add-dir $P " "$P/.nightshift/agent-calls"
+  if grep -q 'exec resume' "$P/.nightshift/agent-calls"; then return 1; fi
+  if grep -q 'thread_abc' "$P/.nightshift/agent-calls"; then return 1; fi
+  grep -qF 'fresh session' "$P/.nightshift/shift-log.md"
+  grep -qF 'starting a fresh session' "$P/.nightshift/shift-log.md"
+  grep -qF 'started a fresh session' "$P/.nightshift/parking-lot.md"
+  grep -q '^- \[x\]' "$P/.nightshift/punch-list.md"
+}
+
+@test "a live process with an unsupported identity is not joined by a fresh session" {
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'thread_abc\n%s\n%s\n%s\ncodex\n' "$ROLLOUT" "$$" "$start" >"$P/.nightshift/.shift-session"
   cat >"$BIN/codex" <<'STUB'
 #!/usr/bin/env bash
-echo invoked >>.nightshift/agent-calls
+echo "called $*" >>.nightshift/agent-calls
 exit 0
 STUB
   chmod +x "$BIN/codex"
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$(reason)" = "non-resumable-session" ]
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "silent-standby" ]
+  [ "$(calls)" -eq 0 ]
   [ ! -f "$P/.nightshift/agent-calls" ]
+}
+
+@test "a fresh pulse with an unsupported identity does not start a second session" {
+  printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+  printf '%s thread_abc\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
+  cat >"$BIN/codex" <<'STUB'
+#!/usr/bin/env bash
+echo "called $*" >>.nightshift/agent-calls
+exit 0
+STUB
+  chmod +x "$BIN/codex"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 \
+    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  [ ! -f "$P/.nightshift/agent-calls" ]
+}
+
+@test "a rollout path starts a fresh session and is never resumed" {
+  printf '/tmp/rollout.jsonl\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+  tick_codex
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "fresh-fallback" ]
+  [ "$(calls)" -eq 1 ]
+  if grep -q 'exec resume' "$P/.nightshift/agent-calls"; then return 1; fi
+  if grep -qF '/tmp/rollout.jsonl' "$P/.nightshift/agent-calls"; then return 1; fi
+  grep -qF -- "exec --add-dir $P " "$P/.nightshift/agent-calls"
 }
 
 @test "a missing Codex session id uses the fresh fallback, never claims revived" {
@@ -381,22 +422,19 @@ STUB
   grep -q "$sid" "$P/.nightshift/agent-calls"
 }
 
-@test "identity rejection still holds on a linked workspace" {
+@test "an unsupported identity on a linked workspace starts one fresh session" {
   host="$BATS_TEST_TMPDIR/host-link"
   mkdir -p "$host"
   printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
   bash "$BATS_TEST_DIRNAME/../../plugins/nightshift/runtime/link-workspace.sh" \
     --host-root "$host" --workspace "$P" >/dev/null
-  cat >"$BIN/codex" <<'STUB'
-#!/usr/bin/env bash
-echo invoked >>.nightshift/agent-calls
-exit 0
-STUB
-  chmod +x "$BIN/codex"
+  tick_codex
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$(reason)" = "non-resumable-session" ]
-  [ ! -f "$P/.nightshift/agent-calls" ]
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "fresh-fallback" ]
+  [ "$(calls)" -eq 1 ]
+  if grep -q 'exec resume' "$P/.nightshift/agent-calls"; then return 1; fi
 }
 @test "a clean session end stands the Codex watchman down without reviving" {
   echo 'clean session end (other)' >"$P/.nightshift/.session-end"
@@ -491,6 +529,54 @@ quota_fixture() {
   printf '{"type":"event_msg","payload":{"type":"task_started"}}\n' >>"$ROLLOUT"
   [ -z "$(ns_codex_limit_reset "$ROLLOUT")" ]
   [ -z "$(ns_codex_turn_error "$ROLLOUT")" ]
+}
+
+@test "a Codex usage-limit message names the reset, including across midnight" {
+  . "$BATS_TEST_DIRNAME/../../plugins/nightshift/lib/lib.sh"
+  export TZ=UTC
+  say() { # <completed_at> <message> [resets_at]
+    if [ "$#" -eq 3 ]; then
+      jq -nc --arg msg "$2" --argjson at "$1" --argjson reset "$3" \
+        '{type:"event_msg",payload:{type:"task_complete",turn_id:"synthetic",completed_at:$at,error:{message:$msg,codex_error_info:"usage_limit_exceeded",resets_at:$reset}}}' >"$ROLLOUT"
+    else
+      jq -nc --arg msg "$2" --argjson at "$1" \
+        '{type:"event_msg",payload:{type:"task_complete",turn_id:"synthetic",completed_at:$at,error:{message:$msg,codex_error_info:"usage_limit_exceeded"}}}' >"$ROLLOUT"
+    fi
+  }
+  expect() { # <epoch> <why>
+    got="$(ns_codex_limit_reset "$ROLLOUT")"
+    [ "$got" = "$1" ] || { echo "$2: expected $1 got [$got]"; return 1; }
+  }
+  # 2033-05-18 03:33:20 UTC. 3:43 PM that day is 2000043780.
+  say 2000000000 "You've hit your usage limit. Try again at 3:43 PM."
+  expect 2000043780 "same-day clock"
+  # 2033-05-18 23:50:00 UTC. 12:05 AM is the next calendar day.
+  say 2000073000 "Try again at 12:05 AM."
+  expect 2000073900 "across midnight"
+  # The same failure is after 3:43 PM, so that clock is the next day.
+  say 2000073000 "Try again at 3:43 PM."
+  expect 2000130180 "clock already passed"
+  # The named minute is not after a failure at that exact minute.
+  say 2000043780 "Try again at 3:43 PM."
+  expect 2000130180 "exact minute is not after the failure"
+  # Dec 4th, 2026 3:43 PM UTC is 1796398980, whatever the failure time was.
+  say 2000000000 "Try again at Dec 4th, 2026 3:43 PM."
+  expect 1796398980 "dated phrase"
+  say 2000000000 "Try again at December 4th, 2026 3:43 PM."
+  expect 1796398980 "full month name"
+  # Jan 1st, 2033 12:05 AM UTC is 1988150700. The ordinal and 12 AM are part of the phrase.
+  say 2000000000 "Try again at Jan 1st, 2033 12:05 AM."
+  expect 1988150700 "ordinal and midnight"
+  say 2000000000 "Try again at Dec 4th, 2026 3:43 PM." 2000000600
+  expect 2000000600 "resets_at wins over the message"
+  cat >"$ROLLOUT" <<'EOF'
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"synthetic"}}
+{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":100.0,"resets_at":2000001921}}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}
+EOF
+  expect 2000001921 "exhausted window wins over the message"
+  say 2000000000 "Synthetic reset message 2000540730"
+  [ -z "$(ns_codex_limit_reset "$ROLLOUT")" ]
 }
 
 watch_quota() { # <poll timestamps...>

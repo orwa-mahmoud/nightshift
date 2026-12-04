@@ -410,8 +410,9 @@ try {
     $resumeLines = @([IO.File]::ReadAllLines((Join-Path $usage 'resumes.tsv')) | Where-Object { -not [string]::IsNullOrEmpty($_) })
     Expect-True ($resumeLines.Count -eq 1) "removing STOP lets the next pulse record one resume (got $($resumeLines.Count))"
 
-    # The index timeline: one bar per worked item, overlapping items side by side, and the time they
-    # took against one after another; with nothing side by side the two are equal.
+    # The index timeline: one bar per worked item, and the time they took against one after another.
+    # When more than one ran at once, the summary names the most. With nothing overlapping the two
+    # times are equal and the most is left unsaid.
     $spans = @(
         [pscustomobject]@{ Label = '1. Add auth to the login page.'; Start = [long]1795880000; End = [long]1795882100; Models = 'Opus 5.5'; In = '19.4k'; Out = '50' },
         [pscustomobject]@{ Label = '2. Add comments.'; Start = [long]1795882100; End = [long]1795885100; Models = 'Opus 5.5'; In = '300'; Out = '40' },
@@ -420,14 +421,87 @@ try {
     $local = { param($e) [DateTimeOffset]::FromUnixTimeSeconds($e).ToLocalTime().ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }
     Expect-True ($timeline -ccontains '  dateFormat YYYY-MM-DDTHH:mm:ss') "the chart plots local date and time: $($timeline -join ' | ')"
     Expect-True ($timeline -ccontains "  Add auth to the login $([char]0x00B7) Opus 5.5 $([char]0x00B7) 19.4k in $([char]0x00B7) 50 out :t1, $(& $local 1795880000), $(& $local 1795882100)") "the first bar: $($timeline -join ' | ')"
-    Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m.') "the time line: $($timeline -join ' | ')"
-    Expect-True ($timeline -ccontains 'Side by side: Add comments and Add search.') 'the side-by-side line'
+    Expect-True ($timeline -ccontains 'Took 1h 25m. One after another it would have taken 2h 0m. At most 2 at once.') "the time line: $($timeline -join ' | ')"
+    Expect-True (@($timeline | Where-Object { $_.StartsWith('Side by side') }).Count -eq 0) 'no side-by-side list'
     $serial = Get-NSReceiptsTimeline @($spans[0])
     Expect-True ($serial -ccontains 'Took 35m 0s. One after another it would have taken 35m 0s.') "one item took as long as one after another: $($serial -join ' | ')"
     Expect-True (@($serial | Where-Object { $_.StartsWith('Side by side') }).Count -eq 0) 'nothing side by side'
     $emptyTimeline = Get-NSReceiptsTimeline @()
     Expect-True ($emptyTimeline.Count -eq 0) 'no spans, no timeline'
     Expect-True ((Format-NSModelName 'claude-opus-5-5') -ceq 'Opus 5.5' -and (Format-NSModelName 'gpt-5.5') -ceq 'gpt-5.5') 'model names read as a person reads them'
+
+    # An item ticked while no hook ran is the later Codex reading minus the earlier one, and the
+    # usage limit runs from the failed turn to the next turn. Hand reading: 10:15 is 2000/200,
+    # 10:00 is 1000/100, so the window (10:05, 10:20] spends 1000 input and 100 output.
+    $w = Join-Path $root 'rebuild'
+    $ns = New-Workspace $w "# Punch list`n`n## Items`n`n- [x] **1. First item.**`n- [x] **2. Second item.**`n"
+    $roll = Join-Path $w 'rollout.jsonl'
+    $epochOf = {
+        param($iso)
+        [DateTimeOffset]::new([DateTime]::ParseExact($iso, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), [TimeSpan]::Zero).ToUnixTimeSeconds()
+    }
+    $countOf = {
+        param($iso, $inn, $out)
+        '{"timestamp":"' + $iso + '.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":' + $inn + ',"cached_input_tokens":0,"output_tokens":' + $out + ',"reasoning_output_tokens":0,"total_tokens":' + ($inn + $out) + '}}}}'
+    }
+    $lines = @(
+        '{"timestamp":"2026-11-30T10:00:00.000Z","type":"turn_context","payload":{"model":"gpt-5.5"}}'
+        (& $countOf '2026-11-30T10:00:00' 1000 100)
+        '{"timestamp":"2026-11-30T10:12:00.000Z","type":"event_msg","payload":{"type":"task_complete","reason":"usage_limit_exceeded"}}'
+        (& $countOf '2026-11-30T10:15:00' 2000 200)
+        '{"timestamp":"2026-11-30T10:18:00.000Z","type":"event_msg","payload":{"type":"task_started"}}'
+        '{"timestamp":"2026-11-30T10:20:00.000Z","type":"response_item","payload":{"type":"custom_tool_call","input":"-- [ ] **2. Second item.**\n+- [x] **2. Second item.**"}}'
+        (& $countOf '2026-11-30T10:40:00' 5000 500)
+    )
+    [IO.File]::WriteAllLines($roll, $lines, (New-Object Text.UTF8Encoding($false)))
+    $base = 'input=1000,cache_write=0,cache_read=0,output=100,reasoning=0'
+    $null = Write-NSUsageMark $ns 'arm' 'tick' (& $epochOf '2026-11-30T09:59:00') '' ''
+    # The arm row is not a tick of an item. Rewrite it as the shell writes an arm mark.
+    $arm = (& $epochOf '2026-11-30T09:59:00').ToString() + "`tarm`t`tarm`t"
+    [IO.File]::WriteAllText((Get-NSUsageMarksPath $ns), $arm + "`n", (New-Object Text.UTF8Encoding($false)))
+    Expect-True (Write-NSUsageRecord $ns 'codex' 'gpt-5.5' 'rollout' $roll 0 $base) 'the stale hook reading is recorded'
+    Expect-True (Write-NSUsageMark $ns '1. First item.' 'tick' (& $epochOf '2026-11-30T10:05:00') $base "codex/gpt-5.5:$base") 'item 1 keeps the hook mark'
+    $spent = Get-NSUsageTranscriptSpent $roll 'rollout' (& $epochOf '2026-11-30T10:05:00') (& $epochOf '2026-11-30T10:20:00')
+    Expect-True ($spent -ceq 'input=1000,cache_read=0,output=100,reasoning=0') "the window by hand is 1000 input and 100 output (got $spent)"
+    Expect-True (Invoke-NSUsageRebuildUnhooked $ns $w) 'the rebuild reads the transcript'
+    $last = @([IO.File]::ReadAllLines((Get-NSUsageMarksPath $ns)) | Where-Object { -not [string]::IsNullOrEmpty($_) })[-1]
+    $want = (& $epochOf '2026-11-30T10:20:00').ToString() + "`t2. Second item.`tinput=2000,cache_write=0,cache_read=0,output=200,reasoning=0`ttick`tcodex/gpt-5.5:input=2000,cache_write=0,cache_read=0,output=200,reasoning=0"
+    Expect-True ($last -ceq $want) "item 2 is the hand reading added to item 1 (got $last)"
+    $pause = @([IO.File]::ReadAllLines((Join-Path (Get-NSUsageDir $ns) 'pauses.tsv')))[0]
+    Expect-True ($pause -ceq ((& $epochOf '2026-11-30T10:12:00').ToString() + "`tusage limit")) "the pause starts at the failed turn (got $pause)"
+    $resume = [IO.File]::ReadAllText((Join-Path (Get-NSUsageDir $ns) 'resumes.tsv')).Trim()
+    Expect-True ($resume -ceq (& $epochOf '2026-11-30T10:18:00').ToString()) "work resumes at the next turn (got $resume)"
+
+    # A Cursor worker's stream-json log records the model and the tokens, and a log with no
+    # result keeps the model without inventing a zero. The exit text stays a sentence.
+    $cw = Join-Path $root 'cursor-worker'
+    $cns = New-Workspace $cw $punchText
+    [IO.File]::WriteAllText((Join-Path $cns '.shift-worker'), "w1`n")
+    $log = Join-Path $cw 'worker.log'
+    $stream = @(
+        '{"type":"system","subtype":"init","model":"composer-2","model_id":"composer-2"}'
+        '{"type":"result","usage":{"inputTokens":120,"outputTokens":34,"cacheReadTokens":500,"cacheWriteTokens":80,"reasoningTokens":12}}'
+    )
+    [IO.File]::WriteAllLines($log, $stream, (New-Object Text.UTF8Encoding($false)))
+    $null = Invoke-NSHostBehaviour 'cursor' 'Add-NSHostWorkerUsage' @($cns, $log)
+    $seg = @(Get-NSUsageSegmentLines (Get-NSUsageStatePath $cns)) | Select-Object -Last 1
+    Expect-True ($seg.StartsWith("cursor:w1`tcursor`tcomposer-2`tstop-payload`t")) "the worker segment names cursor and composer-2 (got $seg)"
+    Expect-True ($seg.Contains("`tinput=120,cache_write=80,cache_read=500,output=34,reasoning=12`t")) "the worker segment keeps the exact tokens (got $seg)"
+    $stopped = Join-Path $cw 'stopped.log'
+    [IO.File]::WriteAllText($stopped, '{"type":"system","subtype":"init","model":"composer-2"}' + "`n")
+    $sw = Join-Path $root 'cursor-stopped'
+    $sns = New-Workspace $sw $punchText
+    [IO.File]::WriteAllText((Join-Path $sns '.shift-worker'), "w1`n")
+    $null = Invoke-NSHostBehaviour 'cursor' 'Add-NSHostWorkerUsage' @($sns, $stopped)
+    $held = @(Get-NSUsageSegmentLines (Get-NSUsageStatePath $sns)) | Select-Object -Last 1
+    Expect-True ($held -ceq "cursor:w1`tcursor`tcomposer-2`tstop-payload`t0`t`tunmeasured`t") "a stopped worker keeps the model and no tokens (got $held)"
+    $trust = Join-Path $cw 'trust.log'
+    [IO.File]::WriteAllText($trust, '{"type":"result","result":"Workspace Trust Required\nPass --trust if you trust this directory"}' + "`n")
+    $plain = Join-Path $cw 'plain.log'
+    [IO.File]::WriteAllText($plain, "Error: not logged in`n")
+    Expect-True ((Get-NSWorkerCliText $trust) -ceq 'Workspace Trust Required Pass --trust if you trust this directory') 'a Trust refusal stays a sentence'
+    Expect-True ((Get-NSWorkerCliText $plain) -ceq 'Error: not logged in') 'a plain error stays its own text'
+    Expect-True ((Get-NSWorkerCliText $stopped) -ceq 'it printed nothing') 'an init event is not shown as JSON'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

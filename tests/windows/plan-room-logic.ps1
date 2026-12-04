@@ -108,7 +108,8 @@ try {
     Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell 'Get-ChildItem')).Contains('planRoom.blockedCommands is not a valid pattern')) 'a pattern that does not compile denies'
     Set-Lists ([pscustomobject]@{ blockedTools = @(); blockedCommands = 'git (commit|push|tag)' })
     $rulesMessage = (Get-NSPlanRoomRulesMessage $ns).Replace('.nightshift/rules.json', $rulesShown)
-    Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell "Set-Content .nightshift/rules.json '{}'")).Replace('\', '/') -ceq $rulesMessage) 'a command reaching the rules file is denied'
+    Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell "Set-Content .nightshift/rules.json '{}'")).Replace('\', '/') -ceq $rulesMessage) 'writing the rules file is denied'
+    Expect-True ((Invoke-Hardhat $w 'planner' (New-Shell 'Get-Content .nightshift/rules.json')) -ceq '') 'reading the rules file is not denied'
     Expect-True ((Invoke-Hardhat $w 'planner' (New-Edit 'Read' $rulesPath)) -ceq '') 'reading the rules file with Read runs'
     Expect-True ((Invoke-Hardhat $w 'builder' (New-Edit 'Edit' (Join-Path $w 'src/app.js'))) -ceq '') 'another conversation is not fenced'
 
@@ -363,6 +364,67 @@ $bound = Set-NSPlanRoomBinding $Ns 'second' 'claude'
     Expect-True ($out[-1] -ceq 'kept .nightshift/staging/plans/session-export.md') 'an existing plan is kept'
     $list = Get-NSPlanList $pns
     Expect-True ($list.Count -eq 1 -and $list[0] -ceq ("session-export`tSession export`t1")) 'the plan list names each plan with its open items'
+
+    # A paused run's open items, contract and gates become a plan. An armed run writes nothing.
+    $fr = Join-Path $root 'from-run'
+    $fns = Join-Path $fr '.nightshift'
+    $null = New-Item -ItemType Directory -Path (Join-Path $fns 'runs/retry/run') -Force
+    [IO.File]::WriteAllText((Join-Path $fns 'state-version'), "3`n", $utf8)
+    $punch = @'
+# Punch List - Retry the export
+
+## Contract
+
+Work on the branch shift/retry.
+
+## Gates
+
+- `make test`
+
+## Items
+
+- [x] **1. Done.**
+  - Verify: shipped
+
+- [-] **2. Stopped.**
+  - Stopped: hard budget
+
+- [ ] **3. Still open.**
+  - Verify: the flag writes the plan
+
+## Notes
+
+Leave this.
+'@
+    [IO.File]::WriteAllText((Join-Path $fns 'runs/retry/punch-list.md'), $punch.Replace("`r`n", "`n"), $utf8)
+    $before = [IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md'))
+    $errFile = Join-Path $root 'from-run-err.txt'
+    $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
+    Expect-True ($LASTEXITCODE -eq 0 -and $out[-1] -ceq 'wrote .nightshift/staging/plans/retry-the-export.md') 'plan-new --from-run writes the plan'
+    $staged = [IO.File]::ReadAllText((Join-Path $fns 'staging/plans/retry-the-export.md'))
+    Expect-True ($staged.Contains("- [ ] **3. Still open.**`n") -and $staged.Contains('Work on the branch shift/retry.') -and $staged.Contains('- `make test`') -and $staged.Contains('Leave this.')) 'the plan keeps the contract, the gates and the open item'
+    Expect-True (-not $staged.Contains('shipped') -and -not $staged.Contains('hard budget') -and -not $staged.Contains('- [x]') -and -not $staged.Contains('- [-]')) 'ticked and stopped items stay out of the plan'
+    $listed = [IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md'))
+    Expect-True ($listed.Contains('- [x] **1. Done.**') -and $listed.Contains('- [-] **2. Stopped.**') -and $listed.Contains('Verify: shipped') -and -not $listed.Contains('Still open') -and -not $listed.Contains('the flag writes the plan')) 'open items leave the run list once the plan is written; ticked and stopped items stay'
+    $keptPlan = [IO.File]::ReadAllText((Join-Path $fns 'staging/plans/retry-the-export.md'))
+    $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
+    Expect-True ($LASTEXITCODE -eq 0 -and $out[-1] -ceq 'kept .nightshift/staging/plans/retry-the-export.md') 'a second call keeps the plan'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'staging/plans/retry-the-export.md')) -ceq $keptPlan) 'a kept plan is not rewritten'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $listed) 'a kept plan leaves the run list as it is'
+    [IO.File]::WriteAllText((Join-Path $fns 'runs/retry/run/.shift-armed'), '', $utf8)
+    Remove-Item -LiteralPath (Join-Path $fns 'staging/plans/retry-the-export.md') -Force
+    # Windows PowerShell turns a native command's stderr into an error record,
+    # which Stop would make terminating.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = @(& $hostExe -NoProfile -NonInteractive -File $planNew -Project $fr -FromRun 'retry' 2>$errFile)
+    }
+    finally { $ErrorActionPreference = $previous }
+    $errText = if (Test-Path -LiteralPath $errFile) { [IO.File]::ReadAllText($errFile) } else { '' }
+    Expect-True ($LASTEXITCODE -eq 2 -and $errText.Contains('retry is armed')) "an armed run is refused: $errText"
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $fns 'staging/plans/retry-the-export.md'))) 'a refusal writes no plan'
+    Expect-True ([IO.File]::ReadAllText((Join-Path $fns 'runs/retry/punch-list.md')) -ceq $listed) 'a refusal leaves the punch list unchanged'
 
 }
 finally {

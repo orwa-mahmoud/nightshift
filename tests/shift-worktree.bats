@@ -37,7 +37,13 @@ site() {
 
 @test "isolation none, or no setting, leaves the shift in the work target" {
   w="$(site plain)"
-  run bash "$PREFLIGHT" --project "$w" --phase worktree
+  # The phase reports the host the environment names. This case is the one that names none.
+  run env -u NIGHTSHIFT_HOST \
+    -u CURSOR_AGENT -u CURSOR_PROJECT_DIR -u CURSOR_PLUGIN_ROOT -u CURSOR_VERSION -u CURSOR_TRACE_ID \
+    -u CODEX_PROJECT_DIR -u CODEX_HOME -u CODEX_SANDBOX -u CODEX_SANDBOX_MODE -u CODEX_THREAD_ID -u CODEX_SESSION_ID \
+    -u CLAUDE_PROJECT_DIR -u CLAUDECODE -u CLAUDE_PLUGIN_ROOT \
+    -u ANTIGRAVITY_AGENT -u ANTIGRAVITY_CONVERSATION_ID \
+    bash "$PREFLIGHT" --project "$w" --phase worktree
   [ "$status" -eq 0 ]
   [ "$output" = 'ok host unknown
 ok workspace '"$(cd -P "$w" && pwd)"'
@@ -75,15 +81,26 @@ ok worktree none - the shift works in the work target itself' ] || { echo "$outp
   [[ "${lines[2]}" == "ok worktree $wt branch $branch - this shift's worktree, kept" ]] || { echo "$output"; return 1; }
 }
 
-@test "a prepare that fails refuses, arms nothing and leaves no worktree or branch behind" {
-  w="$(site failing '.shift.isolation = "worktree" | .shift.prepare = "echo missing tool >&2; exit 3"')"
+@test "a prepare that fails leaves the worktree so the same phase can finish it" {
+  w="$(site failing '.shift.isolation = "worktree" | .shift.prepare = "test -f repaired"')"
   run bash "$PREFLIGHT" --project "$w" --phase worktree
   [ "$status" -eq 1 ]
-  [[ "$output" == *'refuse worktree prepare exited 3 in '*'missing tool'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *'refuse worktree prepare exited 1 in '* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *'repair read the output above, fix the failure in '*'then run the worktree phase again; nothing was armed'* ]] || { echo "$output"; return 1; }
   [ ! -e "$w/.nightshift/run/shift-worktree" ]
-  [ -z "$(git -C "$w/repo" branch --list 'shift/*')" ]
-  [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" -eq 1 ]
+  id="$(lib ns_policy_shift_id "$w")"
+  wt="$(cd -P "$w" && pwd)/.nightshift/worktrees/$id"
+  branch="shift/$(date +%Y-%m-%d)-worktree-trial"
+  [ -d "$wt" ]
+  [ "$(git -C "$wt" rev-parse --abbrev-ref HEAD)" = "$branch" ]
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/$branch"
   [ ! -e "$w/.nightshift/.shift-armed" ] && [ ! -e "$w/.nightshift/run/.shift-armed" ]
+  printf 'ok\n' >"$wt/repaired"
+  run bash "$PREFLIGHT" --project "$w" --phase worktree
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"ok worktree $wt branch $branch from "* ]] || { echo "$output"; return 1; }
+  [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" -eq 2 ]
+  [ ! -e "${wt}-2" ]
 }
 
 @test "a session already in a linked worktree of the work target gets no second one" {
@@ -202,8 +219,10 @@ STUB
 
 # stop_run_processes <workspace> <run> — the run's watchman and worker, ended after the test.
 stop_run_processes() {
-  local f pid
-  for f in "$1/.nightshift/runs/$2/run/.watchman" "$1/.nightshift/runs/$2/run/.shift-lease"; do
+  local f pid rel base
+  rel="$(lib ns_layout_run_dir "$1/.nightshift" "$2" 2>/dev/null)" || rel="runs/$2"
+  base="$1/.nightshift/$rel"
+  for f in "$base/run/.watchman" "$base/run/.shift-lease"; do
     [ -f "$f" ] || continue
     if [ "${f##*/}" = .watchman ]; then pid="$(sed -n 1p "$f")"; else pid="$(sed -n 5p "$f")"; fi
     case "$pid" in '' | *[!0-9]*) ;; *) pkill -P "$pid" 2>/dev/null || :; kill "$pid" 2>/dev/null || : ;; esac
@@ -235,20 +254,34 @@ stop_run_processes() {
   [ "$(jq -r .shift.isolation "$w/.nightshift/rules.json")" = none ]
 }
 
-@test "a failed worktree step leaves the plan staged and the owner's checkout unchanged" {
-  w="$(runs_site "failed worktree")"
+@test "a taken branch name gets the next free suffix and the old branch stays" {
+  w="$(runs_site "taken branch")"
   git -C "$w/repo" branch "shift/$(date +%Y-%m-%d)-export-csv"
   before="$(owner_state "$w/repo")"
+  run start_run "$w" "Export CSV"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'already exists - using '
+  printf '%s\n' "$output" | grep -q 'leaving the old work in place'
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/shift/$(date +%Y-%m-%d)-export-csv"
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/shift/$(date +%Y-%m-%d)-export-csv-2"
+  [ ! -e "$w/.nightshift/staging/plans/export-csv.md" ]
+  [ "$(owner_state "$w/repo")" = "$before" ]
+  grep -q 'leaving the old work in place' "$w/.nightshift/runs/export-csv/run/shift-log.md"
+}
+
+@test "a blocked worktree folder leaves the plan staged, and clearing it finishes the same run" {
+  w="$(runs_site "blocked worktree")"
+  before="$(owner_state "$w/repo")"
+  : >"$w/.nightshift/worktrees"
   run start_run "$w" "Export CSV"
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q '^refuse worktree '
   [ -f "$w/.nightshift/staging/plans/export-csv.md" ]
   [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" = 1 ]
   [ "$(owner_state "$w/repo")" = "$before" ]
-  # Run again once the cause is gone: the same run is finished, not a second one made.
-  git -C "$w/repo" branch -D "shift/$(date +%Y-%m-%d)-export-csv" >/dev/null
+  rm -f "$w/.nightshift/worktrees"
   run start_run "$w" "Export CSV"
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(ls "$w/.nightshift/runs")" = export-csv ]
   [ ! -e "$w/.nightshift/staging/plans/export-csv.md" ]
 }
@@ -362,11 +395,61 @@ STUB
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qx 'refuse worker the claude CLI exited at once: Workspace Trust Required Pass --trust if you trust this directory' ||
     { echo "$output"; return 1; }
-  printf '%s\n' "$output" | grep -q '^repair run .*untrusted-agent once in .* and settle what it asks, then run this again$'
+  printf '%s\n' "$output" | grep -q 'read the message and the CLI'"'"'s --help, add the option after --, and retry: ns start-run ' ||
+    { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q -- '--background --' || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -qx 'warn permissions in the background nobody can answer a prompt: the first one stops the worker at once'
   ! printf '%s\n' "$output" | grep -q '^ok worker started' || false
   [ ! -e "$w/.nightshift/runs/dark-mode/run/.shift-armed" ]
   [ ! -e "$w/.nightshift/runs/dark-mode/run/.watchman" ]
+}
+
+@test "a background CLI that refuses without an option starts once it is passed, and a launch with none adds nothing" {
+  w="$(runs_site "worker option")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/claude" <<'STUB'
+#!/usr/bin/env bash
+{
+  printf -- '---\n'
+  printf '%s\n' "$@"
+} >>"$FAKE_AGENT_CALLS"
+trusted=0
+for arg in "$@"; do [ "$arg" = "--trust" ] && trusted=1; done
+if [ "$trusted" -eq 0 ]; then
+  printf 'Workspace Trust Required\nPass --trust if you trust this directory\n' >&2
+  exit 1
+fi
+sleep 30
+STUB
+  chmod +x "$bin/claude"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  unset NIGHTSHIFT_WATCH_AGENT
+  export PATH="$bin:$PATH"
+  export NIGHTSHIFT_WORKER_SETTLE_SECONDS=1
+  run start_run "$w" "Dark mode" --background
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 1 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "-p") exit 1
+      for (i = 1; i <= c; i++) if (line[i] == "--trust") exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  run start_run "$w" "Dark mode" --background -- --trust
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 2 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "--trust") exit 1
+      if (line[c] == "") exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  stop_run_processes "$w" dark-mode
 }
 
 # stop_shift <workspace> — end the shift as clock-out does after a stop-work order: the policy is
@@ -424,6 +507,15 @@ stop_shift() {
 
 START_HELPER="$PLUGIN/runtime/start-helper.sh"
 
+# helper_home <workspace> <role> <item> — the folder start-helper gives that run, inside the shift.
+helper_home() { printf '%s/.nightshift/runs/export-csv/helpers/%s-%s' "$1" "$2" "$3"; }
+
+# helper_gone <workspace> <role> <item> — the helper is neither inside the shift nor beside it.
+helper_gone() {
+  [ ! -e "$1/.nightshift/runs/export-csv-$2-$3" ]
+  [ ! -e "$(helper_home "$1" "$2" "$3")" ]
+}
+
 # helper_parent <name> — a runs site whose "Export CSV" run is on shift in its own worktree, with
 # one commit of its own and its item's id set to ab12. Echoes the workspace.
 helper_parent() {
@@ -470,7 +562,12 @@ STUB
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -qx 'ok helper export-csv-helper-ab12'
   h=export-csv-helper-ab12
-  hd="$w/.nightshift/runs/$h"
+  hd="$(helper_home "$w" helper ab12)"
+  [ -d "$hd" ]
+  [ ! -e "$w/.nightshift/runs/$h" ]
+  run bash -c '. "$1"; . "$2"; NS="$3"; PROJECT_DIR="$4"; canon=""; ns_hardhat_canon_set canon "$5" && ns_hardhat_control_dir_hit "$canon"' \
+    _ "$LIB" "$PLUGIN/hooks/shared/hardhat-core.sh" "$w/.nightshift" "$w" "$hd"
+  [ "$status" -eq 0 ]
   [ "$(sed -n 's/^parent=//p' "$hd/run/helper")" = export-csv ]
   [ "$(sed -n 's/^item=//p' "$hd/run/helper")" = ab12 ]
   # Its own worktree and branch, made from the commit the parent's worktree stands on.
@@ -504,7 +601,7 @@ STUB
   run start_helper "$w" --item ab12
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q 'is not installed or not on PATH'
-  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  helper_gone "$w" helper ab12
   [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 2 ]
 
   NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
@@ -519,7 +616,7 @@ STUB
   export NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
   export NIGHTSHIFT_WORKER_SETTLE_SECONDS=0
   export CLAIM_SYNC="$BATS_TEST_TMPDIR/claim"
-  export CLAIM_TARGET="$w/.nightshift/runs/export-csv-helper-ab12"
+  export CLAIM_TARGET="$(helper_home "$w" helper ab12)"
   export REAL_MKDIR="$(command -v mkdir)"
   mkdir -p "$CLAIM_SYNC"
   cat >"$BATS_TEST_TMPDIR/bin/mkdir" <<'SH'
@@ -582,7 +679,7 @@ SH
   run start_helper "$w" --item ab12
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
-  hd="$w/.nightshift/runs/$h"
+  hd="$(helper_home "$w" helper ab12)"
   # Its receipt, evidence, snags, parked decisions and shift-log lines are the parent's files.
   for k in receipts receipts-index evidence snag-log parking-lot shift-log; do
     [ "$(NIGHTSHIFT_RUN=$h lib ns_layout_path "$w/.nightshift" "$k")" = "$(NIGHTSHIFT_RUN=export-csv lib ns_layout_path "$w/.nightshift" "$k")" ] ||
@@ -653,7 +750,7 @@ SH
   : >"$FAKE_AGENT_RELEASE"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
-  hd="$w/.nightshift/runs/$h/run"
+  hd="$(helper_home "$w" helper ab12)/run"
   for _ in $(seq 1 50); do grep -q '^ended=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
   grep -qx 'host=claude' "$hd/worker-result"
   grep -qx 'exit=3' "$hd/worker-result"
@@ -662,7 +759,7 @@ SH
   grep -qx 'worked a bit' "$hd/worker-output.log"
   grep -qx 'usage limit reached' "$hd/worker-output.log"
   run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$PLUGIN/runtime/status.sh" --project "$w" --run export-csv
-  printf '%s\n' "$output" | grep -qF "$h, item ab12, not running, worker exit 3, log .nightshift/runs/$h/run/worker-output.log, item still open" ||
+  printf '%s\n' "$output" | grep -qF "$h, item ab12, not running, worker exit 3, log .nightshift/runs/export-csv/helpers/helper-ab12/run/worker-output.log, item still open" ||
     { echo "$output"; return 1; }
 }
 
@@ -680,7 +777,7 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   h=export-csv-helper-ab12
   hwt="$(NIGHTSHIFT_RUN=$h lib ns_work_target "$w")"
-  grep -qx 'host=codex' "$w/.nightshift/runs/$h/run/worker-result"
+  grep -qx 'host=codex' "$(helper_home "$w" helper ab12)/run/worker-result"
   for _ in $(seq 1 30); do [ -s "$FAKE_AGENT_CALLS" ] && break; sleep 0.1; done
   IFS='|' read -r cli where args <"$FAKE_AGENT_CALLS"
   [ "$cli" = codex ] && [ "$where" = "$hwt" ]
@@ -693,15 +790,16 @@ SH
     cd "$1" && env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv CLAUDE_PROJECT_DIR="$1" \
       bash "$2" --project "$1" --host cursor --item ab12' _ "$w" "$START_HELPER" 3>&-
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  grep -qx 'host=cursor' "$w/.nightshift/runs/$h/run/worker-result"
+  grep -qx 'host=cursor' "$(helper_home "$w" helper ab12)/run/worker-result"
   for _ in $(seq 1 30); do [ -s "$FAKE_AGENT_CALLS" ] && break; sleep 0.1; done
   IFS='|' read -r cli where args <"$FAKE_AGENT_CALLS"
   [ "$cli" = agent ]
   case "$args" in "--resume=chat-77 -p --workspace "*) ;; *) echo "$args"; return 1 ;; esac
+  case "$args" in *" --output-format stream-json "*) ;; *) echo "$args"; return 1 ;; esac
   stop_run_processes "$w" "$h"
 }
 
-@test "a helper that cannot start reports the host's error and closes its run" {
+@test "a helper that cannot start reports the host's error and is cleared for a retry" {
   w="$(helper_parent "helper refused")"
   bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$bin"
@@ -712,11 +810,92 @@ SH
   run start_helper "$w" --item ab12
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -Fq 'Workspace Trust Required'
-  h="$w/.nightshift/runs/export-csv-helper-ab12/run"
-  [ -f "$h/.ended" ]
-  [ ! -e "$h/.shift-armed" ]
-  grep -qx 'exit=1' "$h/worker-result"
+  printf '%s\n' "$output" | grep -F 'retry: ns start-helper --item ab12 --host claude --' ||
+    { echo "$output"; return 1; }
+  helper_gone "$w" helper ab12
+  pwt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  branch="$(git -C "$pwt" symbolic-ref --short HEAD)-helper-ab12"
+  if git -C "$w/repo" show-ref --verify --quiet "refs/heads/$branch"; then
+    echo "empty branch remains: $branch"
+    return 1
+  fi
+  [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 2 ]
   [ -f "$w/.nightshift/runs/export-csv/run/.shift-armed" ]
+}
+
+@test "a helper CLI that refuses without an option starts once it is passed, and a launch with none adds nothing" {
+  w="$(helper_parent "helper option")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/claude" <<'STUB'
+#!/usr/bin/env bash
+{
+  printf -- '---\n'
+  printf '%s\n' "$@"
+} >>"$FAKE_AGENT_CALLS"
+trusted=0
+for arg in "$@"; do [ "$arg" = "--trust" ] && trusted=1; done
+if [ "$trusted" -eq 0 ]; then
+  printf 'Workspace Trust Required\nPass --trust if you trust this directory\n' >&2
+  exit 1
+fi
+sleep 30
+STUB
+  chmod +x "$bin/claude"
+  export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
+  unset NIGHTSHIFT_WATCH_AGENT
+  export PATH="$bin:$PATH"
+  export NIGHTSHIFT_WORKER_SETTLE_SECONDS=1
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  helper_gone "$w" helper ab12
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 1 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "-p") exit 1
+      for (i = 1; i <= c; i++) if (line[i] == "--trust") exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  run start_helper "$w" --item ab12 -- --trust
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  awk '
+    /^---$/ { n++; c = 0; next }
+    n == 2 { c++; line[c] = $0 }
+    END {
+      if (c < 2) exit 1
+      if (line[c - 1] != "--trust") exit 1
+      if (index(line[c], "Nightshift helper:") != 1) exit 1
+    }
+  ' "$FAKE_AGENT_CALLS"
+  stop_run_processes "$w" export-csv-helper-ab12
+}
+
+@test "a helper that commits before it exits at once keeps its branch" {
+  w="$(helper_parent "helper committed")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/committing-agent" <<'SH'
+#!/usr/bin/env bash
+printf 'own\n' >own.txt
+git add own.txt
+git -c user.name=t -c user.email=t@example.com commit -q -m 'feat: own'
+printf 'committed then exited\n'
+exit 1
+SH
+  chmod +x "$bin/committing-agent"
+  export NIGHTSHIFT_WATCH_AGENT="$bin/committing-agent"
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  pwt="$(NIGHTSHIFT_RUN=export-csv lib ns_work_target "$w")"
+  branch="$(git -C "$pwt" symbolic-ref --short HEAD)-helper-ab12"
+  git -C "$w/repo" show-ref --verify --quiet "refs/heads/$branch"
+  [ "$(git -C "$w/repo" rev-parse "$branch")" != "$(git -C "$pwt" rev-parse HEAD)" ]
+  helper_gone "$w" helper ab12
+  [ "$(git -C "$w/repo" worktree list --porcelain | grep -c '^worktree ')" -eq 2 ]
+  printf '%s\n' "$output" | grep -F "its branch $branch has a commit of its own and was kept" ||
+    { echo "$output"; return 1; }
 }
 
 @test "a reviewer starts read-only on the parent's commit and makes no commit" {
@@ -728,7 +907,8 @@ SH
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   r=export-csv-review-ab12
   printf '%s\n' "$output" | grep -qx "ok helper $r"
-  rd="$w/.nightshift/runs/$r"
+  rd="$(helper_home "$w" review ab12)"
+  [ ! -e "$w/.nightshift/runs/$r" ]
   [ "$(sed -n 's/^parent=//p' "$rd/run/helper")" = export-csv ]
   [ "$(sed -n 's/^item=//p' "$rd/run/helper")" = ab12 ]
   [ "$(sed -n 's/^role=//p' "$rd/run/helper")" = review ]
@@ -763,7 +943,7 @@ SH
   sleep 1
   run lib ns_helper_stop "$w/.nightshift" "$h" "test over"
   [ "$output" = stopped ]
-  hd="$w/.nightshift/runs/$h/run"
+  hd="$(helper_home "$w" helper ab12)/run"
   for _ in $(seq 1 50); do grep -q '^ended=' "$hd/worker-result" 2>/dev/null && break; sleep 0.1; done
   grep -qx 'exit=143' "$hd/worker-result"
   grep -qx 'signal=TERM' "$hd/worker-result"
@@ -783,8 +963,8 @@ SH
   run bash -c '. "$1"; NS="$2/.nightshift"; PROJECT_DIR="$2"; . "$3"; NIGHTSHIFT_RUN="$4" ns_gate_helper_done' \
     _ "$LIB" "$w" "$PLUGIN/hooks/shared/gate-core.sh" "$h"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ -f "$w/.nightshift/runs/$h/run/.ended" ]
-  [ ! -e "$w/.nightshift/runs/$h/run/.shift-armed" ]
+  [ -f "$(helper_home "$w" helper ab12)/run/.ended" ]
+  [ ! -e "$(helper_home "$w" helper ab12)/run/.shift-armed" ]
   # The parent's shift goes on exactly as it was.
   [ -f "$w/.nightshift/runs/export-csv/run/.shift-armed" ]
   [ ! -e "$w/.nightshift/runs/export-csv/run/.ended" ]
@@ -805,7 +985,7 @@ SH
   run start_helper "$w" --item ab12
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q '^refuse stop '
-  [ ! -e "$w/.nightshift/runs/export-csv-helper-ab12" ]
+  helper_gone "$w" helper ab12
   [ ! -e "$FAKE_AGENT_CALLS" ]
   [ "$(git -C "$w/repo" worktree list | wc -l | tr -d ' ')" = 2 ]
 }
@@ -825,9 +1005,9 @@ SH
   [ "$status" -eq 1 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -q '^refuse stop .*export-csv-helper-ab12 was starting'
   [ -f "$stop" ]
-  [ -f "$w/.nightshift/runs/export-csv-helper-ab12/STOP" ]
+  [ -f "$(helper_home "$w" helper ab12)/STOP" ]
   # The worker its lease names was started and is gone.
-  pid="$(sed -n 5p "$w/.nightshift/runs/export-csv-helper-ab12/run/.shift-lease")"
+  pid="$(sed -n 5p "$(helper_home "$w" helper ab12)/run/.shift-lease")"
   [ -n "$pid" ]
   for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
   ! kill -0 "$pid" 2>/dev/null || false

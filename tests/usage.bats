@@ -399,6 +399,81 @@ tick_to() {
   grep -qF '<!-- tokens 0 - - 0 - -->' "$r"
 }
 
+# cursor_worker_log <project> <file> — the stream a finished Cursor worker left.
+cursor_worker_read() {
+  bash -c '. "$1"; . "$2"; ns_host_call cursor host_worker_usage "$3" "$4"' _ \
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$1" "$2"
+}
+
+@test "a Cursor worker is started in stream-json and its chat is the session" {
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nif [ "$1" = create-chat ]; then echo chat-77; exit 0; fi\nexit 0\n' >"$bin/agent"
+  chmod +x "$bin/agent"
+  p="$(cursor_project usage-cursor-argv 1)"
+  run env PATH="$bin:$PATH" bash -c '. "$1"; ns_host_call cursor host_worker_command "$2" host-default "$3" prompt; printf "%s\n" "${NS_WORKER_ARGV[*]}"; printf "session=%s\n" "$NS_WORKER_SESSION"' _ \
+    "$LIB" "$p/.nightshift" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = "agent --resume=chat-77 -p --workspace $p --output-format stream-json prompt"$'\n'"session=chat-77" ]
+}
+
+@test "a Cursor worker's result records its model and its exact tokens" {
+  p="$(cursor_project usage-cursor-worker 1)"
+  printf 'w1\n' >"$p/.nightshift/.shift-worker"
+  cat >"$p/worker.log" <<'EOF'
+{"type":"system","subtype":"init","model":"composer-2","model_id":"composer-2"}
+{"type":"result","usage":{"inputTokens":120,"outputTokens":34,"cacheReadTokens":500,"cacheWriteTokens":80,"reasoningTokens":12}}
+EOF
+  lib ns_usage_mark_arm "$p/.nightshift"
+  lib ns_usage_set_active "$p/.nightshift" P01
+  tick_to "$p" 1
+  cursor_worker_read "$p/.nightshift" "$p/worker.log"
+  r="$p/.nightshift/receipts/P01.md"
+  grep -qF '<!-- tokens 120 80 500 34 12 -->' "$r"
+  grep -qF '| input | 120 |' "$r"
+  grep -qF '| cache write | 80 |' "$r"
+  grep -qF '| cache read | 500 |' "$r"
+  grep -qF '| output | 34 |' "$r"
+  grep -qF '| reasoning | 12 |' "$r"
+  grep -qF 'cursor · composer-2' "$r"
+  grep -qF '| P01 | ticked | main worker | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
+    "$p/.nightshift/receipts/README.md"
+  grep -qF 'composer-2 · 700 in · 34 out' "$p/.nightshift/receipts/README.md"
+  run grep -qF '| reasoning | 0 |' "$r"
+  [ "$status" -ne 0 ]
+}
+
+@test "a Cursor worker that stops before a result keeps its model and leaves tokens unavailable" {
+  p="$(cursor_project usage-cursor-worker-stopped 1)"
+  printf 'w1\n' >"$p/.nightshift/.shift-worker"
+  printf '%s\n' '{"type":"system","subtype":"init","model":"composer-2"}' >"$p/worker.log"
+  lib ns_usage_mark_arm "$p/.nightshift"
+  lib ns_usage_set_active "$p/.nightshift" P01
+  cursor_worker_read "$p/.nightshift" "$p/worker.log"
+  tick_to "$p" 1
+  r="$p/.nightshift/receipts/P01.md"
+  grep -qF '**Tokens:** unavailable' "$r"
+  grep -qF 'cursor · composer-2' "$r"
+  grep -qF '<!-- tokens - - - - - -->' "$r"
+  run grep -qE '\| (input|output|reasoning) \| 0 \|' "$r"
+  [ "$status" -ne 0 ]
+  grep -qF '| P01 | ticked | main worker | **unavailable** |' "$p/.nightshift/receipts/README.md"
+  grep -qF 'composer-2' "$p/.nightshift/receipts/README.md"
+}
+
+@test "a Cursor worker that exits at once still reads as text" {
+  p="$BATS_TEST_TMPDIR/cursor-text"
+  mkdir -p "$p"
+  cat >"$p/trust.log" <<'EOF'
+{"type":"result","result":"Workspace Trust Required\nPass --trust if you trust this directory"}
+EOF
+  printf '%s\n' 'Error: not logged in' >"$p/plain.log"
+  printf '%s\n' '{"type":"system","subtype":"init","model":"composer-2"}' >"$p/init.log"
+  [ "$(lib ns_worker_cli_text "$p/trust.log")" = 'Workspace Trust Required Pass --trust if you trust this directory' ]
+  [ "$(lib ns_worker_cli_text "$p/plain.log")" = 'Error: not logged in' ]
+  [ "$(lib ns_worker_cli_text "$p/init.log")" = 'it printed nothing' ]
+}
+
 @test "a pulse that cannot take the site lock leaves the marks to the holder" {
   p="$(cursor_project usage-marks-lock 1)"
   lib ns_usage_mark_arm "$p/.nightshift"
@@ -1202,13 +1277,14 @@ timeline_item() {
   grep -qxF '  Add auth to the login · Opus 5.5 · 19.4k in · 50 out :t1, 2026-11-28T15:33:20, 2026-11-28T16:08:20' "$idx" || { cat "$idx"; return 1; }
   grep -qxF '  Add comments · Opus 5.5 · 300 in · 40 out :t2, 2026-11-28T16:08:20, 2026-11-28T16:58:20' "$idx"
   grep -qxF '  Add search · gpt-5.5 · 400 in · 30 out :t3, 2026-11-28T16:08:20, 2026-11-28T16:43:20' "$idx"
-  grep -qxF 'Took 1h 25m. One after another it would have taken 2h 0m.' "$idx"
-  grep -qxF 'Side by side: Add comments and Add search.' "$idx"
+  grep -qxF 'Took 1h 25m. One after another it would have taken 2h 0m. At most 2 at once.' "$idx"
+  ! grep -q '^Side by side' "$idx" || false
   grep -qxF 'In includes cached context re-read on every turn.' "$idx"
   grep -qF '| 1. Add auth to the login page. | ticked | main worker | **' "$idx"
   grep -qF '| 3. Add search. | ticked | helper · codex | **' "$idx"
-  # The chart comes before the table.
+  # The chart, then the table, then the one summary line.
   [ "$(grep -n '^```mermaid$' "$idx" | cut -d: -f1)" -lt "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" ]
+  [ "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" -lt "$(grep -n '^Took ' "$idx" | cut -d: -f1)" ]
   ps_ready
   mv "$idx" "$p/bash-index.md"
   TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
@@ -1227,4 +1303,80 @@ timeline_item() {
   idx="$p/.nightshift/runs/a/receipts/README.md"
   grep -qxF 'Took 30m 0s. One after another it would have taken 30m 0s.' "$idx" || { cat "$idx"; return 1; }
   ! grep -q '^Side by side' "$idx" || false
+  ! grep -q 'At most' "$idx" || false
+}
+
+@test "an index of items that ran together says how many, once" {
+  p="$(two_runs index-peak)"
+  {
+    printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n'
+    i=1
+    while [ "$i" -le 14 ]; do
+      printf -- '- [x] **%d. Item %d.** <!-- id: a%03d -->\n' "$i" "$i" "$i"
+      i=$((i + 1))
+    done
+  } >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  i=1
+  while [ "$i" -le 14 ]; do
+    timeline_item "$p" a "$i. Item $i." "$(printf 'a%03d' "$i")" 1795880000 1795883600 10 5 'host=claude/claude-opus-5-5'
+    i=$((i + 1))
+  done
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  [ "$(grep -c '^Took ' "$idx")" -eq 1 ]
+  grep -qxF 'Took 1h 0m. One after another it would have taken 14h 0m. At most 14 at once.' "$idx" || { cat "$idx"; return 1; }
+  ! grep -q '^Side by side' "$idx" || false
+  [ "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" -lt "$(grep -n '^Took ' "$idx" | cut -d: -f1)" ]
+  ps_ready
+  mv "$idx" "$p/bash-index.md"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-index.md" "$idx"
+}
+
+@test "an item a helper built names the helper, and a tick that recorded only zeros is unavailable" {
+  p="$(two_runs index-helper-model)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. Built by the helper.** <!-- id: aa11 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a-helper-aa11 '1. Built by the helper.' aa11 1795880000 1795883600 - - 'cw=- cr=- rea=- host=cursor/-'
+  timeline_item "$p" a '1. Built by the helper.' aa11 1795883600 1795883601 0 0 'cw=0 cr=0 rea=0 host=claude/claude-opus-5-5'
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  grep -F '· cursor' "$idx" >/dev/null || { cat "$idx"; return 1; }
+  ! grep -q 'Opus' "$idx" || { cat "$idx"; return 1; }
+  grep -qF '| 1. Built by the helper. | ticked | helper · cursor, main worker | **unavailable** |' "$idx"
+  ! grep -q 'input 0' "$idx" || false
+  grep -qF '**Tokens:** unavailable' "$p/.nightshift/runs/a/receipts/"*.md
+  ! grep -qE '\| input \| 0 \|' "$p/.nightshift/runs/a/receipts/"*.md || false
+  ps_ready
+  mv "$idx" "$p/bash-index.md"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-index.md" "$idx"
+}
+
+@test "time a coordinator spends waiting on another item's helper is one Coordination row" {
+  p="$(two_runs index-coordination)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. Helper work.** <!-- id: aa11 -->\n- [x] **2. Waited.** <!-- id: bb22 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a-helper-aa11 '1. Helper work.' aa11 1795880000 1795882000 10 5 'host=cursor/composer-2'
+  timeline_item "$p" a '2. Waited.' bb22 1795880000 1795881000 8 2 'host=claude/claude-opus-5-5'
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  dash="$(printf '\342\200\224')"
+  grep -qF "| 1. Helper work. | ticked | helper · cursor | **input 10 · cache_write unavailable · cache_read unavailable · output 5 · reasoning unavailable** | **33m 20s working** |" "$idx" \
+    || { cat "$idx"; return 1; }
+  grep -qF "| 2. Waited. | ticked | main worker | **input 8 · cache_write unavailable · cache_read unavailable · output 2 · reasoning unavailable** | **${dash}** |" "$idx" \
+    || { cat "$idx"; return 1; }
+  grep -qxF "| Coordination |  |  | **${dash}** | **16m 40s working** |  |" "$idx" || { cat "$idx"; return 1; }
+  grep -qF "| **Totals** |  |  | **input 18 · cache_write unavailable · cache_read unavailable · output 7 · reasoning unavailable** | **50m 0s working** |" "$idx" \
+    || { cat "$idx"; return 1; }
+  ps_ready
+  mv "$idx" "$p/bash-index.md"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-index.md" "$idx"
 }

@@ -69,7 +69,10 @@ ns_pulse_usage() {
 # items ticked inside it, whose sessions closed before its reading arrived, and the item still being
 # worked. The closed sessions take the reading now; the open one takes it when it closes.
 ns_pulse_turn() {
-  local ns="$1" project="${1%/.nightshift}" ticks active covered="" label nr entry generation
+  local ns="$1" project="${1%/.nightshift}" ticks active covered="" label nr entry generation model="${4:-}"
+  case "$model" in
+    *[!A-Za-z0-9._:+-]*) model="" ;;
+  esac
   ticks="$(ns_usage_cursor_turn "$ns" "$2")"
   while IFS=$'\t' read -r label nr; do
     [ -n "$label" ] || continue
@@ -88,7 +91,7 @@ ns_pulse_turn() {
     case "$nr" in '' | *[!0-9]*) continue ;; esac
     label="$(ns_usage_turn_dec "${entry%@*}")"
     ns_receipt_set_turns "$(ns_receipt_path "$project" "$label")" "$label" "$generation:$nr" \
-      "$(ns_usage_turns_for "$ns" "$label" "$nr")" || :
+      "$(ns_usage_turns_for "$ns" "$label" "$nr")" "$model" || :
   done < <(printf '%s\n' "$covered" | tr ';' '\n')
   [ -z "$label" ] || ns_receipts_write_index "$project" || :
 }

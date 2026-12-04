@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     start-run.ps1 -Project DIR -Plan NAME -HostName claude|codex|cursor [-Background] [-Settings NAME]
-                  [-Branch NAME]
+                  [-Branch NAME] [-- CLI-arg...]
 
   -Branch names the branch the run works on: the checkout's current one, an existing work branch, or
   a new one made from the remote's default branch. Without it the run gets a branch of its own. Git
@@ -31,6 +31,10 @@
   started the way the watchman starts a fresh one, and starts the run's watchman. A run whose lease
   names a live worker is never started twice.
 
+  Anything after -- is passed to that background worker's CLI as written, just before its prompt.
+  With nothing after --, the command is unchanged. A worker that exits at once is reported with the
+  CLI's own message and the command to retry with.
+
   Prints one verdict per line: `ok run <name>`, then `ok`, `warn` or `refuse` lines, each refusal
   followed by its `repair`.
   Exit: 0 placed (and started, with -Background) - 1 refused - 2 usage
@@ -41,7 +45,10 @@ param(
     [string]$HostName = '',
     [switch]$Background,
     [string]$Settings = '',
-    [string]$Branch = ''
+    [string]$Branch = '',
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [AllowEmptyCollection()]
+    [string[]]$CliRest = @()
 )
 
 Set-StrictMode -Version 2.0
@@ -90,6 +97,18 @@ if ([string]::IsNullOrWhiteSpace($Plan)) { [Console]::Error.WriteLine('start-run
 if (@('claude', 'codex', 'cursor') -notcontains $HostName) {
     [Console]::Error.WriteLine('start-run: -HostName must be claude, codex or cursor'); exit 2
 }
+$cliArgs = Get-NSCliArguments $CliRest
+function Get-RunRetryCommand {
+    $parts = New-Object Collections.Generic.List[string]
+    $parts.Add('ns'); $parts.Add('start-run'); $parts.Add('--plan'); $parts.Add((Format-NSRetryArgument $Plan))
+    $parts.Add('--host'); $parts.Add((Format-NSRetryArgument $HostName))
+    if ($Background) { $parts.Add('--background') }
+    if ($Settings.Length -gt 0) { $parts.Add('--settings'); $parts.Add((Format-NSRetryArgument $Settings)) }
+    if ($Branch.Length -gt 0) { $parts.Add('--branch'); $parts.Add((Format-NSRetryArgument $Branch)) }
+    $parts.Add('--')
+    foreach ($extra in $cliArgs) { $parts.Add((Format-NSRetryArgument $extra)) }
+    return ($parts -join ' ')
+}
 
 try { $workspace = Resolve-NSWorkspaceRoot $Project }
 catch { Stop-Refused "workspace no workspace at $Project" 'run Setup in the project first' }
@@ -130,7 +149,9 @@ $staged = (Test-Path -LiteralPath $planFile -PathType Leaf) -and -not (Test-NSRe
 $sharedReceipts = Test-NSSiteShares $workspace 'receipts'
 $run = ''
 foreach ($candidate in (Get-NSLayoutRuns $ns)) {
-    $list = [IO.Path]::Combine($ns, 'runs', $candidate, 'punch-list.md')
+    $candidateRel = Get-NSLayoutRunDir $ns $candidate
+    if ($candidateRel.Length -eq 0) { continue }
+    $list = Join-NSPath $ns (($candidateRel + '/punch-list.md').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not [IO.File]::Exists($list) -or (Test-NSReparsePoint $list)) { continue }
     if ($sharedReceipts -and -not (Test-NSRunIsLocal $ns $candidate)) { continue }
     if ((Get-NSReceiptSlug (Get-NSShiftName $list)) -ceq $key) { $run = $candidate; break }
@@ -231,8 +252,10 @@ else {
     try {
         # A run the team shares names its paths from the workspace root, so its punch list reads the
         # same in every clone and carries no runner's own folders into Git.
-        $text = $(if ($sharedReceipts) { Get-NSOwnerTemplateText -Source $planSource -Workspace '.' -RunDir ('./.nightshift/runs/' + $run) -Relative }
-            else { Get-NSOwnerTemplateText -Source $planSource -Workspace $workspace -RunDir ([IO.Path]::Combine($ns, 'runs', $run)) })
+        $runRel = Get-NSLayoutRunDir $ns $run
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $text = $(if ($sharedReceipts) { Get-NSOwnerTemplateText -Source $planSource -Workspace '.' -RunDir ('./.nightshift/' + $runRel) -Relative }
+            else { Get-NSOwnerTemplateText -Source $planSource -Workspace $workspace -RunDir (Join-NSPath $ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) })
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $punch) -Force
         [IO.File]::WriteAllText($tmp, $text, $utf8)
         Move-Item -LiteralPath $tmp -Destination $punch -Force
@@ -250,7 +273,9 @@ catch { Stop-Refused ('scaffold ' + $_.Exception.Message) 'check that .nightshif
 # Runs share the owner's checkout only through git: each one that writes code works in a worktree of
 # its own. The run's own rules file says so, where the owner can read and change it.
 if ((Get-NSWorkMode $workspace) -ne 'artifact') {
-    $runRules = [IO.Path]::Combine($ns, 'runs', $run, (Get-NSLayoutRelativePathAt (Get-NSLayoutVersion $ns) 'rules'))
+    $rulesRel = Get-NSLayoutRunDir $ns $run
+    if ($rulesRel.Length -eq 0) { $rulesRel = 'runs/' + $run }
+    $runRules = Join-NSPath (Join-NSPath $ns ($rulesRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) (Get-NSLayoutRelativePathAt (Get-NSLayoutVersion $ns) 'rules')
     if (-not (Test-Path -LiteralPath $runRules)) {
         try { [IO.File]::WriteAllText($runRules, "{`n  `"shift`": {`n    `"isolation`": `"worktree`"`n  }`n}`n", $utf8) }
         catch { Stop-Refused "rules could not write $runRules" 'check that .nightshift/ is writable, then run this again' }
@@ -319,17 +344,19 @@ $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', $utf8) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
 $workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
-    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session
+    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -ExtraArguments $cliArgs.ToArray()
 if ($workerPid -le 0) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + ' is installed and signed in, then run this again')
 }
 # A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
-# never worked the run: say so instead of reporting it started. Mirrors start-run.sh.
+# never worked the run: say so with the CLI's whole message and the command to retry with.
+# Mirrors start-run.sh.
 $settle = $(if ([string]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS -match '^[0-9]+$') { [int]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS } else { Get-NSWorkerSettleSeconds })
 if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid $settle)) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
-    Stop-Refused "worker the $HostName CLI exited at once" ('run ' + $worker.Name + " once in $workTarget and settle what it asks, then run this again")
+    $last = Get-NSWorkerCliText (Get-NSLayoutPath $ns 'worker-output')
+    Stop-Refused "worker the $HostName CLI exited at once: $last" "read the message and the CLI's --help, add the option after --, and retry: $(Get-RunRetryCommand)"
 }
 [IO.File]::AppendAllText((Get-NSLayoutPath $ns 'shift-log'), ('{0} - shift started in the background (run {1}, pid {2})' -f (Get-NSLocalNow -Seconds), $run, $workerPid) + [Environment]::NewLine, $utf8)
 Write-Verdict 'ok' "worker started for $run (pid $workerPid)"

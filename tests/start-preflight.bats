@@ -79,32 +79,58 @@ setup_site() { # <name> [punch-body]
   done < <(printf '%s\n' "$output")
 }
 
-@test "unselected Start reports named runs before offering staged drafts" {
+@test "Start resumes the only open run, lists only open runs, and leaves a named run alone" {
   p="$(setup_site preflight-named)"
   ns="$p/.nightshift"
   printf '3\n' >"$ns/state-version"
-  mkdir -p "$ns/runs/a/run" "$ns/runs/b/run" "$ns/staging"
+  mkdir -p "$ns/runs/a/run" "$ns/runs/b/run" "$ns/runs/h/run" "$ns/staging"
   printf '## Items\n- [ ] First\n- [ ] Second\n' >"$ns/runs/a/punch-list.md"
   printf '## Items\n- [x] Finished\n' >"$ns/runs/b/punch-list.md"
-  printf 'stopped by owner\n' >"$ns/runs/a/STOP"
-  : >"$ns/runs/a/run/.ended"
+  printf 'parent=a\nitem=zz\n' >"$ns/runs/h/run/helper"
   : >"$ns/runs/b/run/.ended"
   printf '# Drafting Table\n\n---\n\n- [ ] Staged draft\n' >"$ns/staging/drafting-table.md"
 
+  run bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok run a: not armed, 2 open'
+  ! printf '%s\n' "$output" | grep -qF 'ok run b:' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run h:' || false
+  ! printf '%s\n' "$output" | grep -qF 'refuse run-selection' || false
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=2 ticked=0'
+
+  mkdir -p "$ns/runs/c/run"
+  printf '## Items\n- [ ] Third\n' >"$ns/runs/c/punch-list.md"
+  printf 'stopped by owner\n' >"$ns/runs/a/STOP"
+  : >"$ns/runs/a/run/.ended"
   run bash "$PREFLIGHT" --project "$p" --host codex
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qxF 'ok run a: stopped, 2 open'
-  printf '%s\n' "$output" | grep -qxF 'ok run b: ended, 0 open'
+  printf '%s\n' "$output" | grep -qxF 'ok run c: not armed, 1 open'
+  ! printf '%s\n' "$output" | grep -qF 'ok run b:' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run h:' || false
   printf '%s\n' "$output" | grep -qF 'refuse run-selection'
   ! printf '%s\n' "$output" | grep -qF 'ok staged' || false
   [ -f "$ns/runs/a/STOP" ]
   [ -f "$ns/runs/a/run/.ended" ]
+
+  run env NIGHTSHIFT_RUN=c bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=1 ticked=0'
+  ! printf '%s\n' "$output" | grep -qF 'refuse run-selection' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run a:' || false
+
+  run env NIGHTSHIFT_RUN=b bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=0 ticked=1'
+  ! printf '%s\n' "$output" | grep -qF 'refuse run-selection' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run a:' || false
 
   run env NIGHTSHIFT_RUN=a bash "$PREFLIGHT" --project "$p" --host codex --dry-run
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qxF 'ok punch-list open=2 ticked=0'
 
   printf '## Items\n- [x] Finished\n' >"$ns/runs/a/punch-list.md"
+  printf '## Items\n- [x] Finished\n' >"$ns/runs/c/punch-list.md"
   run bash "$PREFLIGHT" --project "$p" --host codex
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qxF 'ok staged orders=0 drafts=1 plans=0'
@@ -500,13 +526,29 @@ open_label() { bash -c '. "$1"; ns_item_rows "$2" open | head -n1 | cut -f1' _ "
   [ ! -e "$p/.nightshift/.shift-session" ]
 }
 
-@test "a missing rules file refuses and points at Setup" {
+@test "a missing rules file is written from the shipped template" {
   p="$(setup_site preflight-rules)"
   rm -f "$p/.nightshift/rules.json"
+  run bash "$PREFLIGHT" --project "$p" --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'warn rules rules.json is missing - would write it from the shipped template'
+  [ ! -e "$p/.nightshift/rules.json" ]
+  run bash "$PREFLIGHT" --project "$p"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'warn rules rules.json is missing - wrote it from the shipped template'
+  printf '%s\n' "$output" | grep -qF 'ok rules readable'
+  cmp -s "$PLUGIN/config/nightshift-rules-template.json" "$p/.nightshift/rules.json"
+  grep -q 'rules: rules.json was missing - wrote it from the shipped template' "$p/.nightshift/shift-log.md"
+}
+
+@test "a rules path that is not a missing file still refuses" {
+  p="$(setup_site preflight-rules-dir)"
+  rm -rf "$p/.nightshift/rules.json"
+  mkdir "$p/.nightshift/rules.json"
   run bash "$PREFLIGHT" --project "$p"
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qF 'refuse rules rules.json is missing'
-  printf '%s\n' "$output" | grep -qF 'repair run Setup and accept the shipped rules template'
+  [ -d "$p/.nightshift/rules.json" ]
 }
 
 @test "a broken rules file refuses with the named reason" {
@@ -1056,26 +1098,62 @@ verdicts_only() { printf '%s\n' "$1" | grep -E '^(ok|warn|refuse) ' || true; }
   if printf '%s\n' "$output" | grep -q '^refuse replay'; then return 1; fi
 
   # The same snapshot once a night has been filed under its id, in any folder of the archive.
+  # Start sets the live file aside and arms from rules.json. The archived copy stays.
   mkdir -p "$p/.nightshift/archive/2026-09-02/older"
   cp "$p/.nightshift/shift-policy.json" "$p/.nightshift/archive/2026-09-02/older/shift-policy-9f2c40ab77e51d63.json"
-  before="$(cksum <"$p/.nightshift/shift-policy.json")"
-  run bash "$PREFLIGHT" --project "$p" --host claude
-  [ "$status" -eq 1 ]
-  printf '%s\n' "$output" | grep -qE '^refuse replay shift-policy\.json is shift 9f2c40ab77e51d63, which has already run and is filed as .*/archive/2026-09-02/older/shift-policy-9f2c40ab77e51d63\.json$'
-  printf '%s\n' "$output" | grep -qF "explain replay A shift policy is one night's approval, and the verdict names the copy the archive filed"
-  printf '%s\n' "$output" | grep -qE '^repair remove .*/shift-policy\.json so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality$'
-  [ "$(cksum <"$p/.nightshift/shift-policy.json")" = "$before" ]
-
-  # Removed as the repair says, Start's own snapshot draws an id the archive has never seen.
-  rm -f "$p/.nightshift/shift-policy.json"
+  before="$(cat "$p/.nightshift/shift-policy.json")"
+  run bash "$PREFLIGHT" --project "$p" --host claude --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'would set aside and arm from rules.json'
+  [ "$(cat "$p/.nightshift/shift-policy.json")" = "$before" ]
   run bash "$PREFLIGHT" --project "$p" --host claude
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qE '^warn replay shift-policy\.json is shift 9f2c40ab77e51d63, which has already run and is filed as .*/archive/2026-09-02/older/shift-policy-9f2c40ab77e51d63\.json - set aside as '
+  printf '%s\n' "$output" | grep -qF "explain replay A shift policy is one night's approval, and the verdict names the copy the archive filed"
+  if printf '%s\n' "$output" | grep -q '^refuse replay'; then echo "$output"; return 1; fi
+  [ ! -e "$p/.nightshift/shift-policy.json" ]
+  aside="$(find "$p/.nightshift" -maxdepth 1 -name 'shift-policy.*.json' -print)"
+  [ -n "$aside" ]
+  [ "$(cat "$aside")" = "$before" ]
+  [ "$(cat "$p/.nightshift/archive/2026-09-02/older/shift-policy-9f2c40ab77e51d63.json")" = "$before" ]
+  grep -q 'set aside as' "$p/.nightshift/shift-log.md"
+
+  # The live file is gone, so Start's own snapshot draws an id the archive has never seen.
   run bash "$PREFLIGHT" --project "$p" --phase snapshot
   [ "$status" -eq 0 ]
   [ "$(jq -r .shiftId "$p/.nightshift/shift-policy.json")" != 9f2c40ab77e51d63 ]
   run bash "$PREFLIGHT" --project "$p" --host claude
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  if printf '%s\n' "$output" | grep -q '^refuse replay'; then return 1; fi
+  if printf '%s\n' "$output" | grep -qE '^(refuse|warn) replay'; then echo "$output"; return 1; fi
+}
+
+@test "a malformed shift policy is set aside and the shift still arms" {
+  p="$(setup_site preflight-malformed-policy)"
+  printf '{\n' >"$p/.nightshift/shift-policy.json"
+  run bash "$PREFLIGHT" --project "$p" --host claude --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'warn policy shift-policy.json is malformed:'
+  printf '%s\n' "$output" | grep -qF 'would set aside and arm from rules.json'
+  [ "$(cat "$p/.nightshift/shift-policy.json")" = '{' ] || [ "$(cat "$p/.nightshift/shift-policy.json")" = $'{\n' ]
+  run bash "$PREFLIGHT" --project "$p" --host claude
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'warn policy shift-policy.json is malformed:'
+  printf '%s\n' "$output" | grep -qF 'set aside as '
+  printf '%s\n' "$output" | grep -qF 'ok policy none - arming from rules.json'
+  [ ! -e "$p/.nightshift/shift-policy.json" ]
+  aside="$(find "$p/.nightshift" -maxdepth 1 -name 'shift-policy.*.json' -print)"
+  [ "$(cat "$aside")" = "$(printf '{\n')" ]
+  grep -q 'policy: shift-policy.json is malformed' "$p/.nightshift/shift-log.md"
+}
+
+@test "a symlinked shift policy is not moved aside" {
+  p="$(setup_site preflight-policy-link)"
+  printf '{}\n' >"$p/policy.json"
+  ln -s "$p/policy.json" "$p/.nightshift/shift-policy.json"
+  run bash "$PREFLIGHT" --project "$p" --host claude
+  [ "$status" -eq 1 ]
+  [ -L "$p/.nightshift/shift-policy.json" ]
+  printf '%s\n' "$output" | grep -q '^refuse policy '
 }
 
 # end_with_policy <project> <shift-id> — what clock-out does to the policy: the ending marker claims
