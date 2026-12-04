@@ -83,7 +83,7 @@ try {
     $named = New-Site (Join-Path $root 'named')
     $namedState = Join-Path $named '.nightshift'
     [IO.File]::WriteAllText((Join-Path $namedState 'state-version'), "3`n")
-    foreach ($path in @('runs/a/run', 'runs/b/run', 'staging')) {
+    foreach ($path in @('runs/a/run', 'runs/b/run', 'runs/h/run', 'staging')) {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $namedState $path)
     }
     $firstPunch = Join-Path $namedState 'runs/a/punch-list.md'
@@ -91,29 +91,56 @@ try {
     $ended = Join-Path $namedState 'runs/a/run/.ended'
     [IO.File]::WriteAllText($firstPunch, "## Items`n- [ ] First`n- [ ] Second`n")
     [IO.File]::WriteAllText((Join-Path $namedState 'runs/b/punch-list.md'), "## Items`n- [x] Finished`n")
-    [IO.File]::WriteAllText($stop, "stopped by owner`n")
-    [IO.File]::WriteAllText($ended, '')
+    [IO.File]::WriteAllText((Join-Path $namedState 'runs/h/run/helper'), "parent=a`nitem=zz`n")
     [IO.File]::WriteAllText((Join-Path $namedState 'runs/b/run/.ended'), '')
     [IO.File]::WriteAllText((Join-Path $namedState 'staging/drafting-table.md'), "# Drafting Table`n`n---`n`n- [ ] Staged draft`n")
 
-    $choice = Invoke-Preflight $named @('-HostName', 'codex')
-    Expect-True ($choice.ExitCode -eq 1 -and $choice.Stdout.Contains('refuse run-selection')) "run choice is needed: $($choice.Stdout) $($choice.Stderr)"
-    Expect-True ($choice.Stdout.Contains('ok run a: stopped, 2 open')) "stopped run count: $($choice.Stdout)"
-    Expect-True ($choice.Stdout.Contains('ok run b: ended, 0 open')) "ended run count: $($choice.Stdout)"
-    Expect-True (-not $choice.Stdout.Contains('ok staged')) "staged drafts stay staged: $($choice.Stdout)"
-    Expect-True ((Test-Path -LiteralPath $stop) -and (Test-Path -LiteralPath $ended)) 'preflight leaves the stopped run alone until selected'
-
     $savedRun = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $null
     try {
+        $solo = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($solo.ExitCode -eq 0) "the only open run starts: $($solo.Stdout) $($solo.Stderr)"
+        Expect-True ($solo.Stdout.Contains('ok run a: not armed, 2 open')) "the open run is named: $($solo.Stdout)"
+        Expect-True ($solo.Stdout.Contains('ok punch-list open=2 ticked=0')) "preflight continues for that run: $($solo.Stdout)"
+        Expect-True (-not $solo.Stdout.Contains('ok run b:')) "a finished run is not listed: $($solo.Stdout)"
+        Expect-True (-not $solo.Stdout.Contains('ok run h:')) "a helper run is not listed: $($solo.Stdout)"
+        Expect-True (-not $solo.Stdout.Contains('refuse run-selection')) "one open run is not a choice: $($solo.Stdout)"
+
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $namedState 'runs/c/run')
+        [IO.File]::WriteAllText((Join-Path $namedState 'runs/c/punch-list.md'), "## Items`n- [ ] Third`n")
+        [IO.File]::WriteAllText($stop, "stopped by owner`n")
+        [IO.File]::WriteAllText($ended, '')
+        $choice = Invoke-Preflight $named @('-HostName', 'codex')
+        Expect-True ($choice.ExitCode -eq 1 -and $choice.Stdout.Contains('refuse run-selection')) "run choice is needed: $($choice.Stdout) $($choice.Stderr)"
+        Expect-True ($choice.Stdout.Contains('ok run a: stopped, 2 open')) "stopped run count: $($choice.Stdout)"
+        Expect-True ($choice.Stdout.Contains('ok run c: not armed, 1 open')) "the second open run is listed: $($choice.Stdout)"
+        Expect-True (-not $choice.Stdout.Contains('ok run b:')) "a finished run is not listed: $($choice.Stdout)"
+        Expect-True (-not $choice.Stdout.Contains('ok run h:')) "a helper run is not listed: $($choice.Stdout)"
+        Expect-True (-not $choice.Stdout.Contains('ok staged')) "staged drafts stay staged: $($choice.Stdout)"
+        Expect-True ((Test-Path -LiteralPath $stop) -and (Test-Path -LiteralPath $ended)) 'preflight leaves the stopped run alone until selected'
+
+        $env:NIGHTSHIFT_RUN = 'c'
+        $namedOpen = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($namedOpen.ExitCode -eq 0 -and $namedOpen.Stdout.Contains('ok punch-list open=1 ticked=0')) "a named open run is preflighted: $($namedOpen.Stdout) $($namedOpen.Stderr)"
+        Expect-True (-not $namedOpen.Stdout.Contains('refuse run-selection')) "a named run is not a choice: $($namedOpen.Stdout)"
+        Expect-True (-not $namedOpen.Stdout.Contains('ok run a:')) "a named run is not listed beside others: $($namedOpen.Stdout)"
+
+        $env:NIGHTSHIFT_RUN = 'b'
+        $namedFinished = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
+        Expect-True ($namedFinished.ExitCode -eq 0 -and $namedFinished.Stdout.Contains('ok punch-list open=0 ticked=1')) "a named finished run stays selected: $($namedFinished.Stdout) $($namedFinished.Stderr)"
+        Expect-True (-not $namedFinished.Stdout.Contains('ok run a:')) "naming a finished run does not switch to an open one: $($namedFinished.Stdout)"
+
         $env:NIGHTSHIFT_RUN = 'a'
         $selected = Invoke-Preflight $named @('-HostName', 'codex', '-DryRun')
         Expect-True ($selected.ExitCode -eq 0 -and $selected.Stdout.Contains('ok punch-list open=2 ticked=0')) "explicit selection is preflighted: $($selected.Stdout) $($selected.Stderr)"
+
+        $env:NIGHTSHIFT_RUN = $null
+        [IO.File]::WriteAllText($firstPunch, "## Items`n- [x] Finished`n")
+        [IO.File]::WriteAllText((Join-Path $namedState 'runs/c/punch-list.md'), "## Items`n- [x] Finished`n")
+        $staged = Invoke-Preflight $named @('-HostName', 'codex')
+        Expect-True ($staged.ExitCode -eq 0 -and $staged.Stdout.Contains('ok staged orders=0 drafts=1 plans=0')) "finished runs allow staged work: $($staged.Stdout) $($staged.Stderr)"
     }
     finally { $env:NIGHTSHIFT_RUN = $savedRun }
-
-    [IO.File]::WriteAllText($firstPunch, "## Items`n- [x] Finished`n")
-    $staged = Invoke-Preflight $named @('-HostName', 'codex')
-    Expect-True ($staged.ExitCode -eq 0 -and $staged.Stdout.Contains('ok staged orders=0 drafts=1 plans=0')) "finished runs allow staged work: $($staged.Stdout) $($staged.Stderr)"
 
     # Uncommitted changes with isolation none warn with their counts; the shift still arms.
     $dirty = New-Site (Join-Path $root 'dirty-tree')
