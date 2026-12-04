@@ -172,7 +172,7 @@ _ns_rules_patterns_ok() {
   return 0
 }
 
-# _ns_rules_copy_dir <rules.json> — the run directory that holds the last rules that read, when
+# _ns_rules_copy_dir <rules-file> — the run directory that holds the last rules that read, when
 # this file is the shared rules file and the layout keeps a run/ folder for one resolved run.
 # Empty, status 1, otherwise. A layout with no run folder has nowhere to keep the copy.
 _ns_rules_copy_dir() {

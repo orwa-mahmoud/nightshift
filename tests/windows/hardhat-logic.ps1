@@ -791,7 +791,8 @@ try {
     Write-NSLeaseCaseSession $lockedDir 'unwritable-session'
     $lockedPath = Get-NSLayoutPath $lockedDir 'lease'
     [IO.File]::WriteAllText($lockedPath, "broken`n")
-    (Get-Item -LiteralPath $lockedPath).IsReadOnly = $true
+    # Get-Item skips a hidden name, so a host that hides a leading dot never sees the file just written.
+    [IO.File]::SetAttributes($lockedPath, ([IO.File]::GetAttributes($lockedPath) -bor [IO.FileAttributes]::ReadOnly))
     $lockedSession = [pscustomobject]@{
         SessionId = 'unwritable-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
     }

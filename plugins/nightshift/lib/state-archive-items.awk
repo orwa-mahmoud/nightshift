@@ -1,4 +1,4 @@
-    BEGIN { head = (mode == "closed" || mode == "open") }
+    BEGIN { head = (mode == "closed" || mode == "open" || mode == "rest") }
     { line = $0; sub(/\r$/, "", line) }
     !items { if (head) print; if (line ~ /^## Items[[:space:]]*$/) items = 1; next }
     done { if (head) print; next }
@@ -6,6 +6,7 @@
     line == "" { blanks = blanks $0 "\n"; next }
     line ~ /^- \[[ xX-]\]/ {
       if (mode == "open") take = (line ~ /^- \[ \]/)
+      else if (mode == "rest") take = (line ~ /^- \[[xX]\]/ || line ~ /^- \[-]/)
       else take = (line ~ /^- \[[xX]\]/)
       if (take) { if (head) printf "%s", blanks; print }
       blanks = ""

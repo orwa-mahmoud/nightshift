@@ -92,7 +92,7 @@ through them, one at a time, in this order:
   ```
 
   then file the rest as usual. `plan-new` refuses an armed run and writes nothing. A plan that
-  already has the key is kept. On a no, change nothing: no plan is written and nothing is filed, and
+  already has the key is kept. On a no, do not run `plan-new`. Filing goes on as usual, and
   the review continues.
 
 Nothing is written without the owner's answer to that entry. The parking lot, the snag log, the

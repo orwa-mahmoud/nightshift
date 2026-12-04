@@ -19,6 +19,27 @@ function Expect-True {
     }
 }
 
+function Set-ProcessArguments {
+    # Windows PowerShell 5.1 runs on .NET Framework, whose ProcessStartInfo has
+    # no ArgumentList. Quote into Arguments there, the way CommandLineToArgvW
+    # reads it back.
+    param(
+        [Parameter(Mandatory = $true)]$StartInfo,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+    if ($null -ne $StartInfo.PSObject.Properties['ArgumentList']) {
+        foreach ($argument in $Arguments) { $null = $StartInfo.ArgumentList.Add($argument) }
+        return
+    }
+    $quoted = New-Object Collections.Generic.List[string]
+    foreach ($argument in $Arguments) {
+        $escaped = $argument -replace '(\\*)"', '$1$1\"'
+        $escaped = $escaped -replace '(\\+)$', '$1$1'
+        $quoted.Add('"' + $escaped + '"')
+    }
+    $StartInfo.Arguments = ($quoted -join ' ')
+}
+
 $root = Join-Path ([IO.Path]::GetTempPath()) ("ns-control-logic-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root -Force
 $ns = Join-Path $root '.nightshift'
@@ -308,12 +329,11 @@ try {
     $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
     if ($null -ne $bashCmd) {
         # Start-Process splits an argument on spaces, so bash -c would run only the first word
-        # and exit. ArgumentList keeps the loop as one script.
+        # and exit. Set-ProcessArguments keeps the loop as one script on 5.1 and on 7.
         $start = New-Object System.Diagnostics.ProcessStartInfo
         $start.FileName = $bashCmd.Source
         $start.UseShellExecute = $false
-        $start.ArgumentList.Add('-c')
-        $start.ArgumentList.Add('trap "" TERM INT HUP; while :; do :; done')
+        Set-ProcessArguments -StartInfo $start -Arguments @('-c', 'trap "" TERM INT HUP; while :; do :; done')
         $stubborn = [Diagnostics.Process]::Start($start)
     }
     else {

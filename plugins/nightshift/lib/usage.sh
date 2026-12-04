@@ -34,6 +34,7 @@ _NS_USAGE_CODEX_AWK="$_NS_USAGE_AWK_DIR/usage-codex.awk"
 _NS_USAGE_CURSOR_AWK="$_NS_USAGE_AWK_DIR/usage-cursor.awk"
 _NS_USAGE_CURSOR_STREAM_AWK="$_NS_USAGE_AWK_DIR/usage-cursor-stream.awk"
 _NS_USAGE_PAUSES_AWK="$_NS_USAGE_AWK_DIR/usage-pauses.awk"
+_NS_USAGE_SCAN_AWK="$_NS_USAGE_AWK_DIR/usage-scan.awk"
 
 # ns_usage_retire <nightshift-dir> <shift-id> — move a finished shift's accounting aside.
 #
@@ -505,22 +506,9 @@ _ns_usage_read_kind() {
 # A line with no timestamp of its own stays with the lines before it, until a later line is past
 # the bound. 0 when every timestamped line is past <epoch>.
 _ns_usage_cut_line() {
-  local path="$1" bound="$2" n=0 line at last=0 past=0
+  local path="$1" bound="$2"
   case "$bound" in '' | *[!0-9]*) return 1 ;; esac
-  while IFS= read -r line || [ -n "$line" ]; do
-    n=$((n + 1))
-    at="$(_ns_usage_line_epoch "$line" 2>/dev/null)" || at=""
-    if [ -z "$at" ]; then
-      [ "$past" -eq 0 ] && last=$n
-      continue
-    fi
-    if [ "$at" -le "$bound" ]; then
-      last=$n
-    else
-      past=1
-    fi
-  done <"$path"
-  printf '%s' "$last"
+  LC_ALL=C awk -v mode=cut -v bound="$bound" -f "$_NS_USAGE_SCAN_AWK" "$path"
 }
 
 # _ns_usage_prefix_reading <path> <kind> <line> — the counter on the first <line> lines.
@@ -566,13 +554,7 @@ ns_usage_transcript_spent() {
 
 # _ns_usage_last_epoch <path> — the latest timestamp the file itself carries.
 _ns_usage_last_epoch() {
-  local path="$1" line at last=""
-  while IFS= read -r line || [ -n "$line" ]; do
-    at="$(_ns_usage_line_epoch "$line" 2>/dev/null)" || continue
-    if [ -z "$last" ] || [ "$at" -gt "$last" ]; then last="$at"; fi
-  done <"$path"
-  [ -n "$last" ] || return 1
-  printf '%s' "$last"
+  LC_ALL=C awk -v mode=last -f "$_NS_USAGE_SCAN_AWK" "$1"
 }
 
 # _ns_usage_earliest_tick <path> <label> <since-epoch> — the epoch of the earliest line after
@@ -620,43 +602,9 @@ _ns_usage_hosts_add() {
 # Codex fails on task_complete; Claude Code fails on its own limit note. The model's reply after
 # the note is not a new turn.
 _ns_usage_limit_intervals() {
-  local path="$1" kind="$2" line at failed="" next=""
-  kind="$(_ns_usage_read_kind "$kind")" || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    at="$(_ns_usage_line_epoch "$line" 2>/dev/null)" || at=""
-    case "$kind" in
-      rollout)
-        if [ -n "$failed" ] && printf '%s' "$line" | grep -q '"type":"task_started"'; then
-          [ -n "$at" ] && printf '%s\t%s\n' "$failed" "$at"
-          failed=""
-          continue
-        fi
-        if printf '%s' "$line" | grep -q 'usage_limit_exceeded'; then
-          if [ -z "$at" ]; then
-            at="$(printf '%s' "$line" | grep -oE '"completed_at":[0-9]+' | head -n1 | cut -d: -f2)"
-          fi
-          [ -n "$at" ] || continue
-          [ -n "$failed" ] && printf '%s\t\n' "$failed"
-          failed="$at"
-        fi
-        ;;
-      *)
-        if [ -n "$failed" ] && printf '%s' "$line" | grep -q '"type":"user"' &&
-          ! printf '%s' "$line" | grep -q '"isMeta":true' &&
-          ! printf '%s' "$line" | grep -q '"tool_use_id"' &&
-          ! printf '%s' "$line" | grep -q 'Usage limit reached'; then
-          [ -n "$at" ] && printf '%s\t%s\n' "$failed" "$at"
-          failed=""
-        fi
-        if printf '%s' "$line" | grep -q 'Usage limit reached' &&
-          printf '%s' "$line" | grep -q '"isMeta":true' && [ -n "$at" ]; then
-          [ -n "$failed" ] && printf '%s\t\n' "$failed"
-          failed="$at"
-        fi
-        ;;
-    esac
-  done <"$path"
-  [ -z "$failed" ] || printf '%s\t\n' "$failed"
+  local path="$1" kind
+  kind="$(_ns_usage_read_kind "$2")" || return 0
+  LC_ALL=C awk -v mode=intervals -v kind="$kind" -f "$_NS_USAGE_SCAN_AWK" "$path"
 }
 
 # _ns_usage_note_limit_pause <nightshift-dir> <failed> <next> — the pause the transcript shows,

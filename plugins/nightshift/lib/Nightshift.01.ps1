@@ -2374,14 +2374,14 @@ function Get-NSCodexNextClockEpoch {
 function Get-NSCodexLimitMessageReset {
     param([AllowEmptyString()][string]$Message, [long]$FailedAt)
     if ([string]::IsNullOrEmpty($Message)) { return [long]0 }
-    $dated = [regex]::Match($Message, '(?i)try again at ([A-Za-z]+) ([0-9]{1,2})(?:st|nd|rd|th), ([0-9]{4}) ([0-9]{1,2}):([0-9]{2}) ([AP]M)')
+    $dated = [regex]::Match($Message, '(?i)try again at ([A-Za-z]+) ([0-9][0-9]?)(?:st|nd|rd|th), ([0-9][0-9][0-9][0-9]) ([0-9][0-9]?):([0-9][0-9]) ([AP]M)')
     if ($dated.Success) {
         $month = Get-NSCodexMonthNumber $dated.Groups[1].Value
         $hour = ConvertTo-NSCodexHour24 $dated.Groups[4].Value $dated.Groups[6].Value
         if ($month -eq 0 -or $hour -lt 0) { return [long]0 }
         return (ConvertTo-NSCodexLocalEpoch ([int]$dated.Groups[3].Value) $month ([int]$dated.Groups[2].Value) $hour ([int]$dated.Groups[5].Value))
     }
-    $clock = [regex]::Match($Message, '(?i)try again at ([0-9]{1,2}):([0-9]{2}) ([AP]M)')
+    $clock = [regex]::Match($Message, '(?i)try again at ([0-9][0-9]?):([0-9][0-9]) ([AP]M)')
     if (-not $clock.Success) { return [long]0 }
     return (Get-NSCodexNextClockEpoch $clock.Groups[1].Value $clock.Groups[2].Value $clock.Groups[3].Value $FailedAt)
 }

@@ -1711,10 +1711,20 @@ ROWS
   run hook_payload "$(jq -nc '{tool_name:"AskUserQuestion",session_id:"sid-a",tool_input:{}}')" \
     env CLAUDE_PROJECT_DIR="$p" bash "$HOOKS/run.sh" claude hardhat
   is_deny "$output"
-  # A run rules file that cannot be read fails closed for that run, naming it.
+  # A run rules file that will not parse keeps the last rules that read, and names the fault once.
   printf '{ broken\n' >"$p/.nightshift/runs/a/rules.json"
-  run hardhat_sid_bash "$p" sid-a 'git status'
+  run hardhat_sid_bash "$p" sid-a 'git push origin main'
   is_deny "$output"
+  run hardhat_sid_bash "$p" sid-a 'git status'
+  is_allow
+  log="$p/.nightshift/runs/a/run/shift-log.md"
+  parked="$p/.nightshift/runs/a/inbox/parking-lot.md"
+  grep -q 'could not be read' "$log"
+  grep -q 'rules.json broke' "$parked"
+  before="$(grep -c 'could not be read' "$log")"
+  run hardhat_sid_bash "$p" sid-a 'git status'
+  is_allow
+  [ "$(grep -c 'could not be read' "$log")" -eq "$before" ]
 }
 
 @test "one run's conversation cannot remove or forge another run's control files" {

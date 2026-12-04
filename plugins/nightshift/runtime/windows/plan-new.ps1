@@ -12,8 +12,10 @@ param(
 # workspace's paths written in as Setup writes them, under the title `# Punch List - NAME` and an
 # empty `## Items` section. The live punch list is not read. With -FromRun, the file holds that
 # run's contract, gates and open items, named from the punch list's title (or the run's name when
-# the title has none). Ticked and stopped items are left out. An armed run is refused, and nothing
-# is written. Pass one of -Name or -FromRun. A plan that already has the key is kept exactly as it is.
+# the title has none). Ticked and stopped items are left out of the plan. Once the plan file is
+# written, those open items come out of the run's list, so the run files whole; ticked and stopped
+# items stay. An armed run is refused, and nothing is written. Pass one of -Name or -FromRun. A
+# plan that already has the key is kept exactly as it is, and the run's list is left as it is.
 # Prints `wrote <path>` or `kept <path>`, relative to the workspace.
 # Exit: 0 done - 1 usage/resolve - 2 refused
 
@@ -60,6 +62,8 @@ if (-not (Test-NSLayoutKey $ns 'plans')) {
 $dir = Get-NSLayoutPath $ns 'plans'
 
 $bodyText = ''
+$list = ''
+$text = ''
 if ($fromRunSet) {
     if (-not (Test-NSLayoutPerRun $ns 'punch-list')) {
         [Console]::Error.WriteLine('plan-new: --from-run needs a workspace that keeps named runs')
@@ -74,7 +78,8 @@ if ($fromRunSet) {
         [Console]::Error.WriteLine('plan-new: ' + $env:NIGHTSHIFT_RUN + ' is armed')
         exit 2
     }
-    # The named run's own list, not a helper's parent. The splitter reads it; it is not rewritten.
+    # The named run's own list, not a helper's parent. Once the plan file is written, its open
+    # items come out of this list. A plan that is kept leaves the list as it is.
     $pattern = Get-NSLayoutRelativePathAt (Get-NSLayoutVersion $ns) 'punch-list'
     if ([string]::IsNullOrEmpty($pattern) -or -not $pattern.StartsWith('runs/*/')) {
         [Console]::Error.WriteLine('plan-new: ' + $env:NIGHTSHIFT_RUN + ' has no punch list')
@@ -153,6 +158,22 @@ catch {
     if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     [Console]::Error.WriteLine("plan-new: could not write $rel")
     exit 1
+}
+# The plan exists. Take its open items out of the run's list. If that fails, remove the plan
+# just written so a retry is not a kept plan that leaves the items in both places.
+if ($list -ne '') {
+    $restTmp = $list + '.tmp.' + $PID
+    try {
+        $restText = Get-NSArchivePunchItems 'rest' $text
+        [IO.File]::WriteAllText($restTmp, $restText, (New-Object Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $restTmp -Destination $list -Force
+    }
+    catch {
+        if (Test-Path -LiteralPath $restTmp) { Remove-Item -LiteralPath $restTmp -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+        [Console]::Error.WriteLine('plan-new: could not update ' + (Get-NSLayoutName $ns 'punch-list'))
+        exit 1
+    }
 }
 Write-Output "wrote $rel"
 exit 0

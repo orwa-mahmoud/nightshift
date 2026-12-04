@@ -489,12 +489,13 @@ function Get-NSArchiveMissingBlocks {
     return $out.ToString()
 }
 
-# Get-NSArchivePunchItems <closed|ticked|open> <text> - the punch list read by item. `closed` is the
-# list less its open items, `ticked` only the ticked items, each with the lines under it, and `open`
-# the list less its ticked and stopped items. Mirrors _ns_archive_items.
+# Get-NSArchivePunchItems <closed|ticked|open|rest> <text> - the punch list read by item. `closed` is
+# the list less its open items, `ticked` only the ticked items, each with the lines under it, and
+# `open` the list less its ticked and stopped items. `rest` keeps the contract, the ticked items and
+# the stopped items, and drops the open ones. Mirrors _ns_archive_items.
 function Get-NSArchivePunchItems {
     param([Parameter(Mandatory = $true)][string]$Mode, [AllowEmptyString()][string]$Text)
-    $head = ($Mode -ceq 'closed' -or $Mode -ceq 'open')
+    $head = ($Mode -ceq 'closed' -or $Mode -ceq 'open' -or $Mode -ceq 'rest')
     $out = New-Object Text.StringBuilder
     $items = $false; $done = $false; $take = $false; $blanks = ''
     foreach ($raw in (Split-NSArchiveRecords $Text)) {
@@ -513,6 +514,7 @@ function Get-NSArchivePunchItems {
         if ($line -ceq '') { $blanks = $blanks + $record; continue }
         if ($line -cmatch '^- \[[ xX-]\]') {
             if ($Mode -ceq 'open') { $take = ($line -cmatch '^- \[ \]') }
+            elseif ($Mode -ceq 'rest') { $take = ($line -cmatch '^- \[[xX]\]' -or $line -cmatch '^- \[-]') }
             else { $take = ($line -cmatch '^- \[[xX]\]') }
             if ($take) { if ($head) { $null = $out.Append($blanks) }; $null = $out.Append($record) }
             $blanks = ''; continue
@@ -2395,6 +2397,8 @@ function Update-NSReceiptSessionView {
     finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 }
 
+# Date: on the punch list, else the policy's createdAt in the local time zone of the host that
+# runs the shift, else the local day the shift armed, else today. Mirrors ns_receipts_shift_date.
 function Get-NSReceiptsShiftDate {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $punch = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'punch-list'

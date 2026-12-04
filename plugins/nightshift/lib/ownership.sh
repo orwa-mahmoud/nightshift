@@ -137,7 +137,7 @@ ns_lease_load() { # $1 = the .nightshift dir; one descriptor gives one coherent 
   NS_LEASE_NONCE=""
   NS_LEASE_PID=""
   NS_LEASE_START=""
-  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ] || return 1
   {
     IFS= read -r NS_LEASE_SID &&
       IFS= read -r NS_LEASE_HOST &&
@@ -1559,7 +1559,7 @@ ns_codex_limit_message_reset() {
   lower="$(printf '%s' "$text" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
   parsed="$(printf '%s\n' "$lower" | awk '
     {
-      if (match($0, /try again at [a-z]+ [0-9]{1,2}(st|nd|rd|th), [0-9]{4} [0-9]{1,2}:[0-9]{2} [ap]m/)) {
+      if (match($0, /try again at [a-z]+ [0-9][0-9]?(st|nd|rd|th), [0-9][0-9][0-9][0-9] [0-9][0-9]?:[0-9][0-9] [ap]m/)) {
         s = substr($0, RSTART, RLENGTH)
         split(s, a, /[ ,]+/)
         sub(/(st|nd|rd|th)$/, "", a[5])
@@ -1567,7 +1567,7 @@ ns_codex_limit_message_reset() {
         printf "dated %s %s %s %s %s %s\n", a[4], a[5], a[6], hm[1], hm[2], a[8]
         exit
       }
-      if (match($0, /try again at [0-9]{1,2}:[0-9]{2} [ap]m/)) {
+      if (match($0, /try again at [0-9][0-9]?:[0-9][0-9] [ap]m/)) {
         s = substr($0, RSTART, RLENGTH)
         split(s, a, /[ :]+/)
         printf "clock %s %s %s\n", a[4], a[5], a[6]

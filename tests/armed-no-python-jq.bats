@@ -16,7 +16,12 @@ rm mv cp ln printf head tail wc find test dirname basename cksum env true false 
 chmod git touch mkdir sleep kill ps stat cmp xargs ls readlink"
 
 @test "no hook runs a Python program" {
-  run grep -rlE '\.py\b|python3' "$PLUGIN/hooks"
+  # The guard names the interpreter when it classifies a write. That is not running it.
+  # An invocation is the name followed by an argument, and a hook ships no Python file.
+  run find "$PLUGIN/hooks" -name '*.py' -print
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run grep -rEl 'python3[[:space:]]+[^|[:space:]]' "$PLUGIN/hooks"
   [ "$status" -eq 1 ]
   [ -z "$output" ]
 }
