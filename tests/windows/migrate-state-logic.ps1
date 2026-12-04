@@ -233,6 +233,67 @@ try {
     $unresolved = Get-UnresolvedLinks $ns
     Expect-True ($unresolved.Count -eq 0) "every link still resolves ($($unresolved -join '; '))"
 
+    # --- plain-text paths in the three moved notes, then the model is told to fill history
+    $plain = Join-Path $root 'plain'
+    $ns = Join-Path $plain '.nightshift'
+    $tick = '`'
+    $fence = '```'
+    $null = New-Item -ItemType Directory -Path (Join-Path $ns 'archive/2026-09-24') -Force
+    Write-Text (Join-Path $ns 'state-version') "1`n"
+    $punchBody = @(
+        '# Punch List'
+        ''
+        '## Items'
+        ''
+        ('- [x] **1. done.** Decided in [the lot](parking-lot.md#top). See parking-lot.md. The log is ' + $tick + 'shift-log.md' + $tick + '.')
+        ''
+        $fence
+        'parking-lot.md'
+        $fence
+    ) -join "`n"
+    Write-Text (Join-Path $ns 'punch-list.md') ($punchBody + "`n")
+    Write-Text (Join-Path $ns 'parking-lot.md') "# Parking Lot`n`n- a decision, answered: yes. Noted in shift-log.md.`n`nFiled: [2026-09-24](archive/2026-09-24/parking-lot.md)`n"
+    Write-Text (Join-Path $ns 'snag-log.md') "# Snag Log`n`n- a snag, fixed. Recorded in shift-log.md.`n"
+    Write-Text (Join-Path $ns 'shift-log.md') "# Shift Log`n- line`n"
+    Write-Text (Join-Path $ns 'archive/2026-09-24/punch-list.md') "# Punch List`n`nsee parking-lot.md`n"
+    Write-Text (Join-Path $ns 'archive/2026-09-24/parking-lot.md') "# Parking Lot`n`n- a decision, answered: yes`n"
+    $before = Get-Fingerprint $plain
+    $preview = Invoke-Migrate $plain
+    Expect-True ($preview.ExitCode -eq 0) "the plain-text preview exits 0 ($($preview.Stderr))"
+    foreach ($line in @(
+            ('path      ' + $R + '/punch-list.md: parking-lot.md -> inbox/parking-lot.md'),
+            ('path      ' + $R + '/punch-list.md: shift-log.md -> run/shift-log.md'),
+            ('path      ' + $R + '/inbox/parking-lot.md: shift-log.md -> ../run/shift-log.md'),
+            ('path      ' + $R + '/inbox/snag-log.md: shift-log.md -> ../run/shift-log.md'))) {
+        Expect-True ($preview.Stdout.Contains($line)) "the preview lists: $line"
+    }
+    Expect-True (-not $preview.Stdout.Contains('path      archive/')) 'an archived copy is not rewritten'
+    Expect-True (-not $preview.Stdout.Contains('Bring old records up to date')) 'a preview does not tell the model to fill history'
+    Expect-True ((Get-Fingerprint $plain) -ceq $before) 'the plain-text preview changes no byte'
+    $applied = Invoke-Migrate $plain -Apply
+    Expect-True ($applied.ExitCode -eq 0) "the plain-text apply exits 0 ($($applied.Stdout) $($applied.Stderr))"
+    Expect-True ($applied.Stdout.Contains('Bring old records up to date: follow the "Bring old records up to date" section of the Archive skill. It lists what to fill in and where each fact may come from.')) `
+        'apply tells the model to bring old records up to date'
+    $punch = Read-Text (Join-Path $ns ($R + '/punch-list.md'))
+    Expect-True ($punch.Contains('See inbox/parking-lot.md.')) 'the sentence names the parking lot where it moved'
+    Expect-True ($punch.Contains(('The log is ' + $tick + 'run/shift-log.md' + $tick + '.'))) 'a backticked path is rewritten'
+    Expect-True ($punch.Contains('](inbox/parking-lot.md#top)')) 'the link is still rewritten'
+    Expect-True (@($punch -split "`n" | Where-Object { $_ -cmatch 'parking-lot\.md$' }).Count -eq 1) 'the fenced line keeps the old name'
+    Expect-True ((Read-Text (Join-Path $ns ($R + '/inbox/parking-lot.md'))).Contains('Noted in ../run/shift-log.md.')) 'the parking lot names the shift log'
+    Expect-True ((Read-Text (Join-Path $ns ($R + '/inbox/snag-log.md'))).Contains('Recorded in ../run/shift-log.md.')) 'the snag log names the shift log'
+    Expect-True ((Read-Text (Join-Path $ns 'archive/2026-09-24/punch-list.md')).Contains('see parking-lot.md')) 'the archived punch list is left as filed'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $ns 'archive/history-index.md'))) 'the script does not write history entries'
+    $unresolved = Get-UnresolvedLinks $ns
+    Expect-True ($unresolved.Count -eq 0) "every link resolves after the plain-text move ($($unresolved -join '; '))"
+    $settledPlain = Get-Fingerprint $plain
+    $rerunPlain = Invoke-Migrate $plain
+    Expect-True ($rerunPlain.Stdout.Contains('nothing to do')) 'a second preview has nothing to rewrite'
+    Expect-True (-not $rerunPlain.Stdout.Contains('Bring old records up to date')) 'a second preview does not ask again'
+    $againPlain = Invoke-Migrate $plain -Apply
+    Expect-True ($againPlain.ExitCode -eq 0) "a second plain-text apply exits 0 ($($againPlain.Stderr))"
+    Expect-True (-not $againPlain.Stdout.Contains('Bring old records up to date')) 'a second apply does not ask again'
+    Expect-True ((Get-Fingerprint $plain) -ceq $settledPlain) 'a second apply changes nothing'
+
     # --- a second run finds nothing to do
     $settled = Get-Fingerprint $site
     $again = Invoke-Migrate $site -Apply

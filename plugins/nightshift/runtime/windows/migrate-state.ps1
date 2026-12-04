@@ -3,8 +3,10 @@
 #   migrate-state.ps1 [-Project DIR] [-Apply]
 #
 # Previews by default: every move, every settings block renamed, every link written again so it
-# still resolves, every conflict, and everything left in place because no Nightshift file has its
+# still resolves, every old path written as plain text in the punch list, the parking lot and the
+# snag log, every conflict, and everything left in place because no Nightshift file has its
 # name. Nothing changes until it runs with -Apply, which performs exactly what the preview lists.
+# When that apply moves or rewrites a record, it tells the model to bring the old records up to date.
 # It refuses while the shift is armed, while a watchman is alive and while a lock is held, and it
 # never deletes or overwrites: a destination that already holds different content refuses the whole
 # run by name. The state-version marker is written last, so a run that stops part way is finished by
@@ -83,4 +85,11 @@ if ((Invoke-NSMigrationApply $workspace $records) -ne 0) {
     exit 3
 }
 Write-NSPlanLines 'apply' $records
+foreach ($record in $records) {
+    $kind = $record.Split("`t")[0]
+    if ($kind -ceq 'move' -or $kind -ceq 'link' -or $kind -ceq 'path') {
+        Write-Output 'Bring old records up to date: follow the "Bring old records up to date" section of the Archive skill. It lists what to fill in and where each fact may come from.'
+        break
+    }
+}
 exit 0

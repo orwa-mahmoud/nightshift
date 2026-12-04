@@ -167,6 +167,63 @@ links_resolve() {
   links_resolve "$ns"
 }
 
+@test "plain-text paths in the moved punch list, parking lot and snag log are rewritten, and apply points at the history section" {
+  local ws ns before punch
+  ws="$BATS_TEST_TMPDIR/plain"
+  ns="$ws/.nightshift"
+  mkdir -p "$ns/archive/2026-09-24"
+  printf '1\n' >"$ns/state-version"
+  printf '%s\n' '# Punch List' '' '## Items' '' \
+    '- [x] **1. done.** Decided in [the lot](parking-lot.md#top). See parking-lot.md. The log is `shift-log.md`.' '' \
+    '```' 'parking-lot.md' '```' >"$ns/punch-list.md"
+  printf '%s\n' '# Parking Lot' '' '- a decision, answered: yes. Noted in shift-log.md.' '' \
+    'Filed: [2026-09-24](archive/2026-09-24/parking-lot.md)' >"$ns/parking-lot.md"
+  printf '%s\n' '# Snag Log' '' '- a snag, fixed. Recorded in shift-log.md.' >"$ns/snag-log.md"
+  printf '%s\n' '# Shift Log' '- line' >"$ns/shift-log.md"
+  printf '%s\n' '# Punch List' '' 'see parking-lot.md' >"$ns/archive/2026-09-24/punch-list.md"
+  printf '%s\n' '# Parking Lot' '' '- a decision, answered: yes' >"$ns/archive/2026-09-24/parking-lot.md"
+
+  before="$(fingerprint "$ws")"
+  run bash "$MIGRATE" --project "$ws"
+  [ "$status" -eq 0 ]
+  for line in \
+    "path      $R/punch-list.md: parking-lot.md -> inbox/parking-lot.md" \
+    "path      $R/punch-list.md: shift-log.md -> run/shift-log.md" \
+    "path      $R/inbox/parking-lot.md: shift-log.md -> ../run/shift-log.md" \
+    "path      $R/inbox/snag-log.md: shift-log.md -> ../run/shift-log.md"; do
+    printf '%s\n' "$output" | grep -qF -- "$line" || { echo "missing: $line"; echo "$output"; return 1; }
+  done
+  # A fence is quoted text, and an archived copy is not the file that moved.
+  if printf '%s\n' "$output" | grep -qF 'path      archive/'; then echo "$output"; return 1; fi
+  if printf '%s\n' "$output" | grep -qF 'Bring old records up to date'; then echo "preview told the model"; return 1; fi
+  [ "$(fingerprint "$ws")" = "$before" ]
+
+  run bash "$MIGRATE" --project "$ws" --apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'Bring old records up to date: follow the "Bring old records up to date" section of the Archive skill. It lists what to fill in and where each fact may come from.'
+  punch="$(cat "$ns/$R/punch-list.md")"
+  printf '%s\n' "$punch" | grep -qF 'See inbox/parking-lot.md.'
+  printf '%s\n' "$punch" | grep -qF 'The log is `run/shift-log.md`.'
+  printf '%s\n' "$punch" | grep -qF '](inbox/parking-lot.md#top)'
+  # The fenced line is the only one that still ends in the old name.
+  [ "$(printf '%s\n' "$punch" | grep -c 'parking-lot\.md$')" -eq 1 ]
+  grep -qF 'Noted in ../run/shift-log.md.' "$ns/$R/inbox/parking-lot.md"
+  grep -qF 'Recorded in ../run/shift-log.md.' "$ns/$R/inbox/snag-log.md"
+  grep -qF 'see parking-lot.md' "$ns/archive/2026-09-24/punch-list.md"
+  [ ! -e "$ns/archive/history-index.md" ]
+  links_resolve "$ns"
+
+  before="$(fingerprint "$ws")"
+  run bash "$MIGRATE" --project "$ws"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'nothing to do'
+  if printf '%s\n' "$output" | grep -qF 'Bring old records up to date'; then echo "$output"; return 1; fi
+  run bash "$MIGRATE" --project "$ws" --apply
+  [ "$status" -eq 0 ]
+  if printf '%s\n' "$output" | grep -qF 'Bring old records up to date'; then echo "$output"; return 1; fi
+  [ "$(fingerprint "$ws")" = "$before" ]
+}
+
 @test "a second run finds nothing to do and changes nothing" {
   ws="$(v1_site)"
   run bash "$MIGRATE" --project "$ws" --apply

@@ -265,6 +265,91 @@ belongs to the History cleanup skill: leave it as it is. Corrupt or missing fiel
 recorded — never invented. Compare prior shifts from that index to reuse evidence locators and
 plans only; never replay side effects. Render audience-specific handoffs from one evidence truth.
 
+## Bring old records up to date
+
+`ns migrate-state --apply` (native Windows: `-Apply`) moves the files. It rewrites links that would
+break, and it rewrites old paths written as plain text in the punch list, the parking lot and the
+snag log. When that apply moved or rewrote a record, its last line says to follow this section. Do
+it once, then. A preview changes nothing, so there is nothing to fill in.
+
+History cleanup runs this section first for a filed folder that has no history entry. The same
+steps, for that folder.
+
+The script does not write history, and it does not guess a name or a figure. You do, from the
+records and from Git. A figure nobody recorded reads `unavailable`. Never invent a count, a time
+or a total.
+
+### One entry per filed folder
+
+A filed folder is a directory under the archive root (`ns path archive`) that holds a shift's
+records: it has a `.shift-id`, or a `punch-list.md`. That includes a folder an older layout filed
+as `archive/<YYYY-MM-DD>/`. Live runs are not filed folders.
+
+The index is `history-index.md` at the archive root, in the shape the Index section gives. Create
+it, with that heading, when it is missing. Rename an `index.md` that opens with `# Archived shifts`
+the way the Index section says. Leave a `## Condensed history` section as it is.
+
+For each filed folder the index does not already cover, write one entry. An entry covers a folder
+when its heading, its `evidence:` line or a link in it names that folder. Put the folder's path,
+relative to the archive root, on the `evidence:` line, so a later pass can see the folder is
+covered. A folder that already has an entry is updated in place, not added again.
+
+The entry's shape is the one in the Index section. Fill every field from the folder. Where a field
+lists more than one place, use the first that has it:
+
+- **objective** — the punch list's title, then the Goal line of its contract.
+- **contracts** — the item ids in that punch list.
+- **verification** — the filed shift policy's verification profile, then the Gates section.
+- **sources** — the receipts and the evidence folder in that shift folder.
+- **limits** — the filed shift policy, then the contract.
+- **host, work target, mode** — the filed shift log, then `run/work-target` and `run/work-mode`.
+- **branch, and the commit it started from** — Git, on the branch the shift log names.
+- **outcome** — the punch list's ticks; Git for a pull request, a merge or a release.
+- **evidence** — the paths under the archive root that the folder's receipts name, including this folder.
+- **commits** — Git: the count and the tip on that branch.
+- **duration** — the shift log's first and last lines, then the morning page.
+- **usage** — the morning page's Time and tokens section.
+- **ending** — the shift log, then `.ended`, then `STOP`.
+- **record gaps** — what of the above is missing or unreadable.
+
+Under that block, add two lines the Index shape does not carry, because a person is not a field of it:
+
+```text
+decided: <who decided, or unknown>
+ran: <who ran the shift, or unknown>
+```
+
+### Names
+
+Names come from Git. Who decided is the name already on `answered by <name>` when the parking-lot
+entry has one; otherwise the author of the commit that added that entry. Who ran the shift is the
+author of the commits the shift log names. Read the author in the repository that tracks the file —
+the project, or the receipts repository (`ns path receipts-repo`) when the file is tracked there:
+
+```bash
+git log -1 --format=%an -- <path>
+```
+
+Where no person is on record, ask once, for the whole move, and use that answer for every missing
+name. When the owner is not in the session, write `unknown`. Do not ask once per gap. A parking-lot
+decision that names no person gets `answered by <name>` from the same answer.
+
+### Links and old paths
+
+The script has already rewritten old paths written as plain text in the moved punch list, parking
+lot and snag log. Leave those as it wrote them.
+
+In every other moved Markdown file — receipts, the shift log, the drafting table, archived copies:
+
+- Turn plain-text evidence into a link. A path or a file name written as text that names a file
+  you can open becomes a markdown link to it, relative to the page. One you cannot open stays
+  text, and the entry's record gaps name it.
+- Update an old path written in that text to the path the file has now, relative to the page. A
+  path that still resolves stays. Leave a fenced code block as written.
+
+Then every link in the moved records resolves. Open each one and fix any that does not. A workspace
+that had gaps ends with one history entry per filed folder, and no broken link.
+
 ## Summarize
 
 Print the shift's folder and one line per file moved or trimmed — and what stayed live and why.
