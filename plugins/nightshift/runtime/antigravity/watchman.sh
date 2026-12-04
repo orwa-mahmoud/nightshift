@@ -165,6 +165,8 @@ watch_revived_notice() { # <how>
 
 watch_backoff_due() { return 1; }
 
+watch_transcript() { transcript; }
+
 _ns_watch_adapter="${BASH_SOURCE[0]%/*}"; [ "$_ns_watch_adapter" != "${BASH_SOURCE[0]}" ] || _ns_watch_adapter=.
 # shellcheck source=plugins/nightshift/runtime/shared/watchman-loop.sh
 . "$_ns_watch_adapter/../shared/watchman-loop.sh" "$@"

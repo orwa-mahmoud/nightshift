@@ -184,6 +184,38 @@ function Test-NSApiFailureEvidence {
 $script:TranscriptStamp = ''
 $script:WedgeSeen = [long]-1
 $script:MintHeld = $false
+# The transcript sample for the hooks-silent note. Bytes below 0 means no sample yet.
+$script:HooksGrowthPath = ''
+$script:HooksGrowthBytes = [long]-1
+$script:HooksGrowthSince = [long]0
+
+# One sample of the session transcript, then the shared notice. A missing file is not growth.
+function Update-NSWatchHooksGrowth {
+    $path = [string](Get-NSTranscript)
+    $bytes = [long]-1
+    if (-not [string]::IsNullOrEmpty($path) -and (Test-Path -LiteralPath $path -PathType Leaf) -and -not (Test-NSReparsePoint $path)) {
+        try { $bytes = [long](Get-Item -LiteralPath $path -ErrorAction Stop).Length } catch { $bytes = [long]-1 }
+    }
+    $now = Get-NSUnixTime
+    if ($bytes -lt 0) {
+        $script:HooksGrowthPath = ''
+        $script:HooksGrowthBytes = [long]-1
+        $script:HooksGrowthSince = [long]0
+        Invoke-NSWatchmanHooksNotice -NightshiftDir $ns -HostName $HostName -Since 0 -GrowthSeconds 0
+        return
+    }
+    if ($path -ne $script:HooksGrowthPath) {
+        $script:HooksGrowthPath = $path
+        $script:HooksGrowthBytes = [long]-1
+        $script:HooksGrowthSince = [long]0
+    }
+    $span = Get-NSWatchmanGrowthSpan -BaseBytes $script:HooksGrowthBytes -BaseEpoch $script:HooksGrowthSince -Bytes $bytes -Now $now
+    $script:HooksGrowthBytes = [long]$span.Bytes
+    $script:HooksGrowthSince = [long]$span.Since
+    $since = [long]$span.Since
+    if ($since -lt 0) { $since = [long]0 }
+    Invoke-NSWatchmanHooksNotice -NightshiftDir $ns -HostName $HostName -Since $since -GrowthSeconds ([long]$span.Span)
+}
 function Set-NSTranscriptBaseline {
     $transcript = Get-NSTranscript
     if ([string]::IsNullOrEmpty($transcript)) {
@@ -584,6 +616,7 @@ try {
         if ($install.Action -eq 'pending') {
             Write-NSReason $ns 'install-pending' $install.Reason
             Write-NSLogLine ($install.Message + ' - checking once more on the next wake')
+            Update-NSWatchHooksGrowth
             if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
             continue
         }
@@ -606,6 +639,7 @@ try {
                 Write-NSLogLine 'watchman: unattended revival and clock-out stay refused until recovery.launchScope changes'
             }
             if ($hold -cne 'clear') {
+                Update-NSWatchHooksGrowth
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
@@ -629,6 +663,7 @@ try {
                 Write-NSLogLine 'watchman: the session stopped on a usage limit that has not reset - the clock-out waits for the reset'
             }
             $previousStandby = 'usage-limit'
+            Update-NSWatchHooksGrowth
             [IO.File]::WriteAllText($tick, '', $utf8)
             if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
             continue
@@ -640,6 +675,7 @@ try {
                 exit 0
             }
             if ($clock -eq 'wait') {
+                Update-NSWatchHooksGrowth
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
@@ -716,6 +752,7 @@ try {
         else {
             $previousStandby = ''
             if (Test-NSWatchHold) {
+                Update-NSWatchHooksGrowth
                 Set-NSTranscriptBaseline
                 [IO.File]::WriteAllText($tick, '', $utf8)
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) {
@@ -736,6 +773,7 @@ try {
 
             if (Test-NSIdleRevivalBlocked $ns) {
                 Write-NSReason $ns 'idle-stuck' 'two recoveries failed'
+                Update-NSWatchHooksGrowth
                 if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 0 }
                 continue
             }
@@ -843,6 +881,7 @@ try {
             }
         }
 
+        Update-NSWatchHooksGrowth
         Set-NSTranscriptBaseline
         [IO.File]::WriteAllText($tick, '', $utf8)
         if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) {

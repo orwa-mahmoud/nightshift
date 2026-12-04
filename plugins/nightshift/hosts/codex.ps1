@@ -147,33 +147,16 @@ function Get-NSWatchVerdict {
 
 # The recorded thread is resumed on the first rung only when its identity is resumable; every other
 # rung is a fresh exec from the fresh prompt.
-# When the last revival started, for the check that its hooks ran (Invoke-NSWatchAfterRevival).
-$script:NSCodexRevivalSince = [long]0
-
 function Get-NSWatchRevival {
     param([int]$Attempt, [AllowEmptyString()][string]$SessionId, [string]$LaunchScope, [bool]$Fresh,
           [string]$Prompt, [string]$FreshPrompt)
     $resume = $Attempt -eq 1 -and (Get-NSCodexIdentityKind $SessionId) -eq 'resumable'
     $codexPrompt = if ($resume) { $Prompt } else { $FreshPrompt }
-    $script:NSCodexRevivalSince = Get-NSUnixTime
     return [pscustomobject]@{
         Name = 'codex'
         Arguments = (Get-NSHostRevivalArguments -SessionId $SessionId -Resume $resume -Fresh (-not $resume) `
                 -LaunchScope $LaunchScope -Workspace $workspace -Prompt $codexPrompt)
     }
-}
-
-# Codex runs a plugin's hooks only once the owner has trusted them in /hooks, and a headless revival
-# cannot ask: a revival that ticked boxes while no Nightshift hook ran is said once in the log and
-# once in the parking lot. The ticks it made are recorded at their transcript time when the hooks
-# next run.
-function Invoke-NSWatchAfterRevival {
-    param([string]$CommandName, $Arguments, [string]$FileName, [string]$SessionId, [int]$OpenBefore)
-    if (-not (Test-NSWatchmanHooksSilent -NightshiftDir $ns -HostName 'codex' -Since $script:NSCodexRevivalSince -OpenBefore $OpenBefore)) { return }
-    Write-NSLogLine "watchman: the revived worker ticked boxes while no Nightshift hook ran - Codex skips plugin hooks it has not trusted"
-    $lot = Get-NSLayoutPath $ns 'parking-lot'
-    if ((Test-Path -LiteralPath $lot -PathType Leaf) -and ([IO.File]::ReadAllText($lot)).Contains("ran without Nightshift's hooks")) { return }
-    Add-NSWatchmanNotice -NightshiftDir $ns -Message "The revived Codex worker ran without Nightshift's hooks, so the gate, the guards and live receipts were off for that stretch. Open Codex, run /hooks and trust Nightshift's hooks; Codex asks again after every Nightshift update."
 }
 
 # A recorded identity that is neither resumable nor missing can never be revived as that thread.

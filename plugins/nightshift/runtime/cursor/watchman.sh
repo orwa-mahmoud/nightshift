@@ -423,6 +423,8 @@ watch_verdict() { # [peek]
   WATCH_VERDICT=dead
 }
 
+watch_transcript() { transcript; }
+
 _ns_watch_adapter="${BASH_SOURCE[0]%/*}"; [ "$_ns_watch_adapter" != "${BASH_SOURCE[0]}" ] || _ns_watch_adapter=.
 # shellcheck source=plugins/nightshift/runtime/shared/watchman-loop.sh
 . "$_ns_watch_adapter/../shared/watchman-loop.sh" "$@"

@@ -1011,22 +1011,34 @@ ns_watchman_revival_proved() { # <ns> <sentinel> <interval_min> <open_before>
   ns_lease_pid_live "$ns"
 }
 
-# ns_watchman_hooks_silent <ns> <host> <since-epoch> <open-before> — status 0 when a box was ticked
-# since <since> but no hook of <host> recorded a run in the workspace since then: the host ran the
-# worker without the plugin's hooks. A hook records at most once a minute per session, so a run in
-# the minute before <since> leaves the answer open, never silent.
-ns_watchman_hooks_silent() {
-  local ns="$1" host="$2" since="$3" before="$4" now_open copies last
-  case "$before$since" in '' | *[!0-9]*) return 1 ;; esac
-  now_open="$(ns_open_boxes "$(ns_layout_path "$ns" punch-list)" 2>/dev/null)" || return 1
-  case "$now_open" in '' | *[!0-9]*) return 1 ;; esac
-  [ "$now_open" -lt "$before" ] || return 1
-  ns_layout_set copies "$ns" hook-copies || return 1
-  last=0
+# ns_watchman_hook_last <ns> <host> — epoch of the newest hook-copies row for <host>, or 0.
+ns_watchman_hook_last() {
+  local copies last=0
+  ns_layout_set copies "$1" hook-copies || { printf '0'; return 0; }
   if [ -f "$copies" ] && [ ! -L "$copies" ]; then
-    last="$(awk -F '\t' -v h="$host" '$2 == h { e = $1 } END { print e + 0 }' "$copies" 2>/dev/null)"
+    last="$(awk -F '\t' -v h="$2" '$2 == h && $1 ~ /^[0-9]+$/ { e = $1 } END { print e + 0 }' "$copies" 2>/dev/null)"
   fi
-  [ "${last:-0}" -lt $((since - 60)) ]
+  case "$last" in '' | *[!0-9]*) last=0 ;; esac
+  printf '%s' "$last"
+}
+
+# ns_watchman_hooks_silent <ns> <host> <since-epoch> <growth-seconds> — status 0 when the
+# transcript has been growing for at least 10 minutes and no hook of <host> has run for that
+# stretch. <since> is the start of that growth. A hook records at most once a minute, so a run in
+# the minute before <since> still counts as the worker's own. A hook that then goes quiet for 10
+# minutes counts as silent too: the host stopped running the plugin's hooks. This never says the
+# worker should stop.
+ns_watchman_hooks_silent() {
+  local ns="$1" host="$2" since="$3" growth="$4" last now
+  case "$since" in '' | *[!0-9]*) return 1 ;; esac
+  case "$growth" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$growth" -ge 600 ] || return 1
+  last="$(ns_watchman_hook_last "$ns" "$host")"
+  now="$(date +%s)"
+  if [ "$last" -lt $((since - 60)) ]; then
+    return 0
+  fi
+  [ "$last" -lt $((now - 600)) ]
 }
 
 # After a clock-out spawn: 0 = the shift ended, 1 = still armed (sentinel refreshed,

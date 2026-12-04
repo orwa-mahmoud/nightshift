@@ -374,16 +374,10 @@ function Test-NSLeasePidLive {
     return (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -eq 'Alive'
 }
 
-# Test-NSWatchmanHooksSilent <ns> <host> <since-epoch> <open-before> - a box was ticked since <since>
-# but no hook of <host> recorded a run in the workspace since then: the host ran the worker without
-# the plugin's hooks. A run in the minute before <since> leaves the answer open. Mirrors
-# ns_watchman_hooks_silent.
-function Test-NSWatchmanHooksSilent {
-    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
-          [long]$Since, [int]$OpenBefore)
-    if ($OpenBefore -lt 0) { return $false }
-    $now = Get-NSOpenBoxesInFile (Get-NSLayoutPath $NightshiftDir 'punch-list')
-    if ($null -eq $now -or [int]$now -ge $OpenBefore) { return $false }
+# Get-NSWatchmanHookLast <ns> <host> - epoch of the newest hook-copies row for <host>, or 0.
+# Mirrors ns_watchman_hook_last.
+function Get-NSWatchmanHookLast {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName)
     $copies = Get-NSLayoutPath $NightshiftDir 'hook-copies'
     $last = [long]0
     if ((Test-Path -LiteralPath $copies -PathType Leaf) -and -not (Test-NSReparsePoint $copies)) {
@@ -392,7 +386,93 @@ function Test-NSWatchmanHooksSilent {
             if ($f.Length -ge 2 -and $f[1] -ceq $HostName -and $f[0] -match '^[0-9]+$') { $last = [long]$f[0] }
         }
     }
-    return ($last -lt ($Since - 60))
+    return $last
+}
+
+# Test-NSWatchmanHooksSilent <ns> <host> <since-epoch> <growth-seconds> - the transcript has been
+# growing for at least 10 minutes and no hook of <host> has run for that stretch. <since> is the
+# start of that growth. A run in the minute before <since> still counts as the worker's own. A hook
+# that then goes quiet for 10 minutes counts as silent too. This never says the worker should stop.
+# Mirrors ns_watchman_hooks_silent.
+function Test-NSWatchmanHooksSilent {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
+          [long]$Since, [long]$GrowthSeconds)
+    if ($Since -lt 0 -or $GrowthSeconds -lt 600) { return $false }
+    $last = Get-NSWatchmanHookLast $NightshiftDir $HostName
+    $now = Get-NSUnixTime
+    if ($last -lt ($Since - 60)) { return $true }
+    return ($last -lt ($now - 600))
+}
+
+# Get-NSWatchmanGrowthSpan <base-bytes> <base-epoch> <bytes> <now> - span, next baseline bytes, and
+# next baseline epoch. BaseBytes below 0 is an empty baseline. A file that did not grow restarts
+# the window. Mirrors ns_watchman_growth_span.
+function Get-NSWatchmanGrowthSpan {
+    param([long]$BaseBytes, [long]$BaseEpoch, [long]$Bytes, [long]$Now)
+    if ($BaseBytes -lt 0 -or $BaseEpoch -le 0 -or $Now -lt $BaseEpoch -or $Bytes -le $BaseBytes) {
+        return [pscustomobject]@{ Span = [long]0; Bytes = $Bytes; Since = $Now }
+    }
+    return [pscustomobject]@{ Span = [long]($Now - $BaseEpoch); Bytes = $BaseBytes; Since = $BaseEpoch }
+}
+
+# The parking-lot phrase for a worker whose hooks are not running.
+$script:NSHooksSilentMark = 'ran without Nightshift hooks'
+
+function Get-NSHostHooksTrust {
+    param([Parameter(Mandatory = $true)][string]$HostName)
+    $fallback = 'Trust Nightshift hooks on this host and start the conversation again.'
+    try {
+        $trust = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['HOOKS_TRUST']
+    }
+    catch {
+        return $fallback
+    }
+    if ([string]::IsNullOrEmpty($trust)) { return $fallback }
+    return $trust
+}
+
+function Remove-NSWatchmanHooksNotice {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if (-not (Test-Path -LiteralPath $lot -PathType Leaf) -or (Test-NSReparsePoint $lot)) { return }
+    $mark = $script:NSHooksSilentMark
+    $lines = @([IO.File]::ReadAllLines($lot))
+    $hit = $false
+    foreach ($line in $lines) {
+        if ($line.Contains($mark)) { $hit = $true; break }
+    }
+    if (-not $hit) { return }
+    $kept = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $lines) {
+        if (-not $line.Contains($mark)) { $kept.Add($line) }
+    }
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllLines($lot, $kept.ToArray(), $utf8)
+}
+
+# Invoke-NSWatchmanHooksNotice <ns> <host> <since> <growth-seconds> - one shift-log line and one
+# parking-lot note when the worker has been growing its transcript for 10 minutes with no hook.
+# A hook in the last 10 minutes removes the note. It never stops the worker.
+# Mirrors ns_watchman_hooks_notice.
+function Invoke-NSWatchmanHooksNotice {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$HostName,
+          [long]$Since, [long]$GrowthSeconds)
+    $last = Get-NSWatchmanHookLast $NightshiftDir $HostName
+    $now = Get-NSUnixTime
+    if ($last -ge ($now - 600)) {
+        Remove-NSWatchmanHooksNotice $NightshiftDir
+        return
+    }
+    if (-not (Test-NSWatchmanHooksSilent -NightshiftDir $NightshiftDir -HostName $HostName -Since $Since -GrowthSeconds $GrowthSeconds)) {
+        return
+    }
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if ((Test-Path -LiteralPath $lot -PathType Leaf) -and -not (Test-NSReparsePoint $lot)) {
+        if (([IO.File]::ReadAllText($lot)).Contains($script:NSHooksSilentMark)) { return }
+    }
+    $trust = Get-NSHostHooksTrust $HostName
+    Write-NSControlLog $NightshiftDir ('watchman: the worker has been active for 10 minutes and no Nightshift hook ran ' + [char]0x2014 + ' ' + $trust)
+    Add-NSWatchmanNotice -NightshiftDir $NightshiftDir -Message ('The worker ' + $script:NSHooksSilentMark + ', so the gate, the guards and live receipts were off for that stretch. ' + $trust)
 }
 
 function Test-NSWatchmanRevivalProved {
