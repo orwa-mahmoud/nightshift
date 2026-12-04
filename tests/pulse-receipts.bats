@@ -308,3 +308,27 @@ pulse_worker() {
   [[ "$output" == *'started —'* ]] || false
   [[ "$output" != *'contract allows helpers'* ]] || false
 }
+
+@test "with a helper on the other items, an item with no receipt yet is not overdue, on both hosts" {
+  p="$(two_runs pulse-waiting)"
+  printf '## Items\n- [ ] **1. Handed out.** <!-- id: ab12 -->\n- [ ] **2. Not started.** <!-- id: cd34 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/run/usage"
+  printf '%s\tarm\t\n' "$(($(date +%s) - 25 * 60))" >"$p/.nightshift/runs/a/run/usage/marks.tsv"
+  win_due() {
+    NIGHTSHIFT_RUN=a NS_MODULE="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1" NS_WS="$p" \
+      pwsh -NoProfile -NonInteractive -Command 'Import-Module $env:NS_MODULE -Force -DisableNameChecking; Get-NSPulseReportDue (Join-Path $env:NS_WS ".nightshift") $env:NS_WS'
+  }
+  sleep 300 3>&- &
+  hpid=$!
+  helper_run "$p" a ab12 "$hpid" >/dev/null
+  held="$(NIGHTSHIFT_RUN=a due "$p" || :)"
+  held_ps=""
+  if command -v pwsh >/dev/null 2>&1; then held_ps="$(win_due)"; fi
+  kill "$hpid"
+  wait "$hpid" 2>/dev/null || :
+  [ -z "$held" ] || { echo "$held"; return 1; }
+  [ -z "$held_ps" ] || { echo "$held_ps"; return 1; }
+  # With no helper running, the open item is the coordinator's and its receipt is due.
+  [[ "$(NIGHTSHIFT_RUN=a due "$p")" == *'progress update due for 1. Handed out.'* ]] || false
+}
