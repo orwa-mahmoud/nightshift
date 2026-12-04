@@ -65,8 +65,100 @@ function Get-NSHostWorkerCommand {
         $command.Error = 'agent create-chat did not give a CLI chat to start the worker in'
         return $command
     }
-    $command.Arguments = @("--resume=$minted", '-p', '--workspace', $Workspace)
+    $command.Session = $minted
+    $command.Arguments = @("--resume=$minted", '-p', '--workspace', $Workspace, '--output-format', 'stream-json')
     return $command
+}
+
+# One string field of a stream-json event, or empty when the value is not a string.
+function Get-NSCursorEventText {
+    param($Event, [string]$Name)
+    if ($null -eq $Event -or $null -eq $Event.PSObject.Properties[$Name]) { return '' }
+    $value = $Event.$Name
+    if ($value -isnot [string]) { return '' }
+    return $value
+}
+
+# Get-NSCursorStreamReading <log> - the model from the first init event and the token fields from
+# the last result that carries usage. $null when the log names neither.
+function Get-NSCursorStreamReading {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $model = ''
+    $usage = $null
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $trim = $line.Trim()
+        if (-not $trim.StartsWith('{')) { continue }
+        try { $event = $trim | ConvertFrom-Json } catch { continue }
+        if ($null -eq $event) { continue }
+        $type = ''
+        $subtype = ''
+        if ($null -ne $event.PSObject.Properties['type']) { $type = [string]$event.type }
+        if ($null -ne $event.PSObject.Properties['subtype']) { $subtype = [string]$event.subtype }
+        if ($model.Length -eq 0 -and ($type -ceq 'init' -or $subtype -ceq 'init')) {
+            $candidate = Get-NSCursorEventText $event 'model'
+            if ($candidate -cmatch '^[A-Za-z0-9._:+-]+$') { $model = $candidate }
+        }
+        if ($type -ceq 'result' -and $null -ne $event.PSObject.Properties['usage'] -and $null -ne $event.usage) {
+            $usage = $event.usage
+        }
+    }
+    if ($model.Length -eq 0 -and $null -eq $usage) { return $null }
+    $fields = New-Object Collections.Generic.List[string]
+    if ($null -ne $usage) {
+        $dims = [ordered]@{
+            input       = 'inputTokens'
+            cache_write = 'cacheWriteTokens'
+            cache_read  = 'cacheReadTokens'
+            output      = 'outputTokens'
+            reasoning   = 'reasoningTokens'
+        }
+        foreach ($name in @($dims.Keys)) {
+            $key = [string]$dims[$name]
+            if ($null -eq $usage.PSObject.Properties[$key]) { continue }
+            $raw = [string]$usage.PSObject.Properties[$key].Value
+            if ($raw -cmatch '^\d+$') { $fields.Add($name + '=' + $raw) }
+        }
+    }
+    return [pscustomobject]@{ Model = $model; Fields = ($fields -join ',') }
+}
+
+# Add-NSHostWorkerUsage <ns> <log> - record a finished CLI worker. With no result the model is kept
+# and the tokens stay unavailable. Mirrors host_worker_usage.
+function Add-NSHostWorkerUsage {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [AllowEmptyString()][string]$Log)
+    if ([string]::IsNullOrEmpty($Log) -or -not (Test-Path -LiteralPath $Log -PathType Leaf) -or (Test-NSReparsePoint $Log)) { return }
+    $reading = Get-NSCursorStreamReading $Log
+    if ($null -eq $reading) { return }
+    $id = Get-NSCursorWorkerId $NightshiftDir
+    if ([string]::IsNullOrEmpty($id)) { $id = 'worker' }
+    $identity = 'cursor:' + $id
+    if ([string]::IsNullOrEmpty($reading.Fields)) {
+        if ([string]::IsNullOrEmpty($reading.Model)) { return }
+        $null = Write-NSUsageRecord $NightshiftDir 'cursor' $reading.Model 'stop-payload' $identity '0' 'unmeasured'
+        return
+    }
+    if (-not (Write-NSUsageRecord $NightshiftDir 'cursor' $reading.Model 'stop-payload' $identity '0' $reading.Fields)) { return }
+    Invoke-NSPulseTurn $NightshiftDir $identity $reading.Fields $reading.Model
+}
+
+# Get-NSCursorWorkerText <log> - the human text of a stream-json log, never the JSON itself.
+function Get-NSCursorWorkerText {
+    param([AllowEmptyString()][string]$Path)
+    if ([string]::IsNullOrEmpty($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Test-NSReparsePoint $Path)) { return '' }
+    $pieces = New-Object Collections.Generic.List[string]
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $trim = $line.Trim()
+        if ($trim.Length -eq 0) { continue }
+        if (-not $trim.StartsWith('{')) { $pieces.Add($trim); continue }
+        try { $event = $trim | ConvertFrom-Json } catch { continue }
+        $text = ''
+        foreach ($key in @('result', 'error', 'message', 'text')) {
+            $text = Get-NSCursorEventText $event $key
+            if ($text.Length -gt 0) { break }
+        }
+        if ($text.Length -gt 0) { $pieces.Add($text) }
+    }
+    return ($pieces -join ' ')
 }
 
 # ------------------------------------------------------------------------------ the watchman
@@ -198,7 +290,7 @@ function Get-NSWatchRevival {
     param([int]$Attempt, [AllowEmptyString()][string]$SessionId, [string]$LaunchScope, [bool]$Fresh,
           [string]$Prompt, [string]$FreshPrompt)
     $arguments = New-Object Collections.Generic.List[string]
-    foreach ($argument in @("--resume=$SessionId", '-p', '--workspace', $workspace)) { $arguments.Add($argument) }
+    foreach ($argument in @("--resume=$SessionId", '-p', '--workspace', $workspace, '--output-format', 'stream-json')) { $arguments.Add($argument) }
     $launch = Get-NSCursorLaunch $ns
     if (-not $script:NSCursorLaunchSaid) {
         $launchNote = Get-NSCursorLaunchDefaultNote $ns
@@ -238,7 +330,8 @@ function Get-NSWatchRevival {
 function Invoke-NSWatchAfterRevival {
     param([string]$CommandName, $Arguments, [string]$FileName, [string]$SessionId, [int]$OpenBefore)
     $Arguments[$Arguments.Count - 1] = $revivalPrompt
-    $argumentLine = Get-NSAgentArgumentLine $CommandName $Arguments
+    $workerLog = Get-NSLayoutPath $ns 'worker-output'
+    $argumentLine = Get-NSAgentArgumentLine $CommandName $Arguments -OutputPath $workerLog
     while (Test-NSCursorRelaunchDue $OpenBefore) {
         $OpenBefore = [int](Get-NSBoxCounts $punch).Open
         if ([string]::IsNullOrEmpty($Agent)) {
@@ -269,6 +362,7 @@ function Invoke-NSWatchAfterRevival {
         $start = Get-NSProcessStart $process.Id
         $null = Attach-NSLeaseProcess $ns $HostName $lease.Nonce ([string]$lease.Generation) ([string]$process.Id) $start
         $process.WaitForExit()
+        Add-NSHostWorkerUsage $ns $workerLog
         # The recovery lease stays. Handing it back would make a worker that ticked a box look
         # as if it had never run, and the origin tab would keep a shift that had already moved.
     }

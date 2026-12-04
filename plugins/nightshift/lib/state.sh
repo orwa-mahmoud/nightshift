@@ -1084,7 +1084,7 @@ ns_receipt_set_turns() {
   [ -f "$f" ] && [ ! -L "$f" ] || return 0
   data="$(ns_receipt_session_data "$f")" || return 1
   [ -n "$data" ] || return 0
-  new="$(printf '%s\n' "$data" | awk -v cp="checkpoint=$3" -v turns="$(printf '%s' "$4" | tr '\n' ' ')" -f "$NS_STATE_LIB/state-receipt-set-turns.awk")"
+  new="$(printf '%s\n' "$data" | awk -v cp="checkpoint=$3" -v turns="$(printf '%s' "$4" | tr '\n' ' ')" -v model="${5:-}" -f "$NS_STATE_LIB/state-receipt-set-turns.awk")"
   [ "$new" != "$data" ] || return 0
   ns_receipt_ignore_sessions "$f" || return 1
   file="$(ns_receipt_session_file "$f")" || file=""

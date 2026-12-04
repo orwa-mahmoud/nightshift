@@ -56,7 +56,7 @@ NS_HOST_ADOPTS_LEASE_FROM='claude'
 # Cursor puts the token figures on the payload itself; no transcript carries them.
 NS_HOST_USAGE_SOURCE=payload
 # What is already counted inside what in this host's token figures, said once in the receipts.
-NS_HOST_USAGE_OVERLAP='The input figure overlaps the cache figures; Cursor reports no reasoning or subagent tokens.'
+NS_HOST_USAGE_OVERLAP='The input figure overlaps the cache figures. A hook payload reports no reasoning or subagent tokens; a worker result reports the reasoning tokens it was given.'
 # The launch scope is read from the session's ancestor process arguments, and only where one of these
 # is set: a hook's environment, never a shell the model runs a command in.
 NS_HOST_SCOPE_FROM_ARGS='CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CURSOR_PLUGIN_ROOT'
@@ -132,7 +132,46 @@ host_usage_read() { # <ns> <sid> <raw-payload>
   [ -z "$generation" ] || [ "$generation" = 0 ] || identity="$identity:$generation"
   ns_usage_record "$ns" cursor "$(printf '%s' "$reading" | cut -f3)" stop-payload \
     "$identity" 0 "$(printf '%s' "$reading" | cut -f1)" || return 0
-  ns_pulse_turn "$ns" "$identity" "$(printf '%s' "$reading" | cut -f1)"
+  ns_pulse_turn "$ns" "$identity" "$(printf '%s' "$reading" | cut -f1)" "$(printf '%s' "$reading" | cut -f3)"
+}
+
+# A finished CLI worker's stream-json log. The model comes from the first init event and the
+# tokens from the last result's usage. With no result, the model is kept and the tokens stay
+# unavailable. A worker that exits at once is read as text by ns_worker_cli_text, not here.
+host_worker_usage() { # <ns> <log>
+  local ns="$1" log="$2" bin awkf parsed model fields id pulse
+  [ -n "$ns" ] && [ -n "$log" ] && [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  awkf="${_NS_USAGE_CURSOR_STREAM_AWK:-${BASH_SOURCE[0]%/*}/../lib/usage-cursor-stream.awk}"
+  [ -f "$awkf" ] || return 0
+  bin="$(ns_usage_awk_bin 2>/dev/null)" || return 0
+  parsed="$("$bin" -v mode=usage -f "$awkf" "$log" 2>/dev/null)" || parsed=""
+  case "$parsed" in
+    *$'\t'*) ;;
+    *) return 0 ;;
+  esac
+  model="${parsed%%$'\t'*}"
+  fields="${parsed#*$'\t'}"
+  model="${model%%$'\n'*}"
+  fields="${fields%%$'\n'*}"
+  case "$model" in
+    '' | *[!A-Za-z0-9._:+-]*) model="" ;;
+  esac
+  id="$(ns_cursor_worker_id "$ns" 2>/dev/null || true)"
+  [ -n "$id" ] || id=worker
+  if [ -z "$fields" ]; then
+    [ -n "$model" ] || return 0
+    ns_usage_record "$ns" cursor "$model" stop-payload "cursor:$id" 0 unmeasured || return 0
+    return 0
+  fi
+  ns_usage_record "$ns" cursor "$model" stop-payload "cursor:$id" 0 "$fields" || return 0
+  if ! declare -F ns_pulse_turn >/dev/null 2>&1; then
+    pulse="${BASH_SOURCE[0]%/*}/../hooks/shared/pulse-core.sh"
+    # shellcheck source=plugins/nightshift/hooks/shared/pulse-core.sh
+    [ -f "$pulse" ] && . "$pulse"
+  fi
+  if declare -F ns_pulse_turn >/dev/null 2>&1; then
+    ns_pulse_turn "$ns" "cursor:$id" "$fields" "$model" || true
+  fi
 }
 
 # A helper or background worker's command line at <scope>, in NS_WORKER_ARGV. The worker runs in a
@@ -145,6 +184,7 @@ host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
   if [ "${5:-}" != plan ]; then
     minted="$(agent create-chat 2>/dev/null | tr -d '[:space:]')"
     if [ -z "$minted" ] || ! ns_cursor_worker_write "$1" "$minted"; then return 4; fi
+    NS_WORKER_SESSION="$minted"
   fi
-  NS_WORKER_ARGV=(agent --resume="$minted" -p --workspace "$3" "$4")
+  NS_WORKER_ARGV=(agent --resume="$minted" -p --workspace "$3" --output-format stream-json "$4")
 }

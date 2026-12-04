@@ -135,7 +135,7 @@ launch_worker() { # <prompt>
       ns_watchman_park "$NS" "the Cursor model ${model} is not available; the revival uses the host default and does not name another model"
     fi
   fi
-  set -- agent --resume="$WORKER" -p --workspace "$PROJECT"
+  set -- agent --resume="$WORKER" -p --workspace "$PROJECT" --output-format stream-json
   [ "$omit_model" -eq 0 ] && [ "$model_known" = 1 ] && [ -n "$model" ] && set -- "$@" --model "$model"
   [ "$force_known" = 1 ] && [ "$force" = 1 ] && set -- "$@" --force
   [ "$trust_known" = 1 ] && [ "$trust" = 1 ] && set -- "$@" --trust

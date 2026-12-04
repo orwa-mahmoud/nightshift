@@ -736,6 +736,11 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
   ns_lease_attach_process "$ns" "$host" "$nonce" "$generation" "$child" "$start" || true
   wait "$child"
   rc=$?
+  # The child's stream is complete. A host that records a CLI worker reads it now, before the
+  # lease is handed back and before a relaunch appends the next run.
+  if [ -n "$child_log" ]; then
+    ns_worker_usage_record "$ns" "$host" "$child_log" || true
+  fi
   # A revival that finished cleanly leaves a lease that fences nobody: it goes back to the recorded
   # conversation unless a later revival already took it. A Cursor CLI worker is the exception. Its
   # recovery lease stays until the watchman sees whether the shift moved: a tick keeps the worker
@@ -987,14 +992,45 @@ ns_new_uuid() {
 }
 
 # ns_worker_cli_text <log> — the CLI's own output, every non-empty line on one line, or
-# "it printed nothing" when the log is missing or empty.
+# "it printed nothing" when the log is missing or empty. A stream-json log contributes its
+# human text and never the JSON around it, so a Trust refusal and an ordinary error still
+# read as a sentence.
 ns_worker_cli_text() {
-  local msg=""
+  local msg="" awkf bin
   if [ -n "${1:-}" ] && [ -f "$1" ] && [ ! -L "$1" ]; then
-    msg="$(grep -v '^[[:space:]]*$' "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+    if grep -q '^[[:space:]]*{' "$1" 2>/dev/null; then
+      awkf="${_NS_USAGE_CURSOR_STREAM_AWK:-${BASH_SOURCE[0]%/*}/usage-cursor-stream.awk}"
+      bin=""
+      if declare -F ns_usage_awk_bin >/dev/null 2>&1; then bin="$(ns_usage_awk_bin 2>/dev/null || true)"; fi
+      [ -n "$bin" ] || bin="$(command -v awk 2>/dev/null || true)"
+      if [ -n "$bin" ] && [ -f "$awkf" ]; then
+        msg="$("$bin" -v mode=text -f "$awkf" "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+      else
+        msg="$(grep -v '^[[:space:]]*{' "$1" 2>/dev/null | grep -v '^[[:space:]]*$' | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+      fi
+    else
+      msg="$(grep -v '^[[:space:]]*$' "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
+    fi
   fi
   [ -n "$msg" ] || msg="it printed nothing"
   printf '%s' "$msg"
+}
+
+# ns_worker_usage_record <ns> [host] [log] — when the host knows how, record a finished CLI
+# worker's model and tokens from its log. Silent when the host has no such reading.
+ns_worker_usage_record() {
+  local ns="$1" host="${2:-}" log="${3:-}" result
+  if [ -z "$host" ] || [ -z "$log" ]; then
+    result="$(ns_layout_path "$ns" worker-result 2>/dev/null || true)"
+    if [ -n "$result" ] && [ -f "$result" ] && [ ! -L "$result" ]; then
+      [ -n "$host" ] || host="$(sed -n 's/^host=//p' "$result" | tail -n 1)"
+      [ -n "$log" ] || log="$(sed -n 's/^output=//p' "$result" | tail -n 1)"
+    fi
+  fi
+  [ -n "$host" ] || host="$(ns_session_line "$ns" 5 2>/dev/null || true)"
+  [ -n "$log" ] || log="$(ns_layout_path "$ns" worker-output 2>/dev/null || true)"
+  [ -n "$host" ] && [ -n "$log" ] && [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  ns_host_call "$host" host_worker_usage "$ns" "$log" || true
 }
 
 # ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt> [arg...]
@@ -1014,7 +1050,7 @@ ns_worker_cli_text() {
 # 3 when the lease cannot be taken, 1 when the worker does not start.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
-  local agent lease generation nonce pid start mark result worker_script session=""
+  local agent lease generation nonce pid start mark result worker_script session="" lib
   local -a extra=()
   shift 8
   if [ $# -gt 0 ]; then extra=("$@"); fi
@@ -1057,11 +1093,19 @@ ns_start_background_worker() {
     printf 'started=%s\n' "$(ns_local_now second)"
   } >"$result" || return 1
   # Keep the wrapper local to launches. It records the foreground command's result even when
-  # a stop signal reaches the whole process group.
+  # a stop signal reaches the whole process group, and a host that can read the worker's stream
+  # records it before this process exits, so the log is complete and the watchman has not yet
+  # seen the worker die.
+  lib="${BASH_SOURCE[0]%/*}/lib.sh"
   worker_script="$(cat <<'WORKER'
-result="$1"; shift
+result="$1"; nsdir="$2"; host="$3"; log="$4"; lib="$5"; shift 5
 trap : TERM INT HUP
 "$@"; rc=$?
+if [ -f "$lib" ]; then
+  # shellcheck disable=SC1090
+  . "$lib" >/dev/null 2>&1 || :
+  ns_worker_usage_record "$nsdir" "$host" "$log" >/dev/null 2>&1 || :
+fi
 { printf 'exit=%s\n' "$rc"
   [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
   printf 'ended=%s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"; } >>"$result" 2>/dev/null
@@ -1070,7 +1114,7 @@ WORKER
 )" || return 1
   pid="$(
     cd "$work" || exit 1
-    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" env "${env_name}=${project}" \
+    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" "$ns" "$host" "$out" "$lib" env "${env_name}=${project}" \
       NIGHTSHIFT_RUN="${NIGHTSHIFT_RUN-}" \
       NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$generation" \

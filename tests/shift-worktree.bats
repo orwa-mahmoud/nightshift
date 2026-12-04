@@ -773,6 +773,7 @@ SH
   IFS='|' read -r cli where args <"$FAKE_AGENT_CALLS"
   [ "$cli" = agent ]
   case "$args" in "--resume=chat-77 -p --workspace "*) ;; *) echo "$args"; return 1 ;; esac
+  case "$args" in *" --output-format stream-json "*) ;; *) echo "$args"; return 1 ;; esac
   stop_run_processes "$w" "$h"
 }
 

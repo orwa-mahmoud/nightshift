@@ -355,8 +355,9 @@ worker.
   evidence, and what counts differs per host: [Recovery](how-it-works.md#recovery).
 - **Cursor reports fewer token figures.** Claude Code and Codex give full figures for every item.
   The Cursor app reports usage once per agent turn, so a turn that covers several items is shared
-  rather than split, and it reports no reasoning tokens. A Cursor session the watchman revives
-  through the CLI reports none: [Token usage](receipts.md#token-usage-is-measured-by-the-runtime).
+  rather than split, and a hook payload reports no reasoning tokens. A Cursor session the
+  watchman revives through the CLI reports the model and the tokens of that run:
+  [Token usage](receipts.md#token-usage-is-measured-by-the-runtime).
 - **Native Windows:** Git Bash as the hook shell is not yet CI-verified, and a split Windows/WSL
   run or a workspace on a network share is unsupported:
   [Choose the runtime deliberately](windows.md#choose-the-runtime-deliberately).

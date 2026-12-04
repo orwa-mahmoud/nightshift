@@ -2276,7 +2276,8 @@ function Add-NSReceiptSession {
 function Set-NSReceiptTurns {
     param(
         [Parameter(Mandatory = $true)][string]$Receipt, [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][string]$Checkpoint, [AllowEmptyCollection()][string[]]$Turns = @()
+        [Parameter(Mandatory = $true)][string]$Checkpoint, [AllowEmptyCollection()][string[]]$Turns = @(),
+        [AllowEmptyString()][string]$Model = ''
     )
     if (-not (Test-Path -LiteralPath $Receipt -PathType Leaf) -or (Test-NSReparsePoint $Receipt)) { return }
     $data = @(Get-NSReceiptSessionData $Receipt)
@@ -2287,6 +2288,25 @@ function Set-NSReceiptTurns {
         $f = @($line -split '\s+' | Where-Object { $_.Length -gt 0 })
         if (@($f | Select-Object -Skip 7) -cnotcontains ('checkpoint=' + $Checkpoint)) { $new.Add($line); continue }
         $row = @($f | Select-Object -First 7) + @($f | Select-Object -Skip 7 | Where-Object { $_ -cnotmatch '^(turn|with)=' })
+        if ($Model -cmatch '^[A-Za-z0-9._:+-]+$') {
+            $stamped = $false
+            $fixed = New-Object Collections.Generic.List[string]
+            foreach ($part in $row) {
+                if ($part.StartsWith('host=', [StringComparison]::Ordinal)) {
+                    $stamped = $true
+                    $bits = $part.Substring(5).Split('+')
+                    for ($i = 0; $i -lt $bits.Length; $i++) {
+                        if (@('cursor', 'cursor/-', 'cursor/unknown', 'cursor/') -ccontains $bits[$i]) {
+                            $bits[$i] = 'cursor/' + $Model
+                        }
+                    }
+                    $fixed.Add('host=' + ($bits -join '+'))
+                }
+                else { $fixed.Add([string]$part) }
+            }
+            if (-not $stamped) { $fixed.Add('host=cursor/' + $Model) }
+            $row = @($fixed)
+        }
         foreach ($t in $Turns) { if ($t.Length -gt 0) { $row += 'turn=' + $t } }
         $joined = $row -join ' '
         if ($joined -cne $line) { $changed = $true }

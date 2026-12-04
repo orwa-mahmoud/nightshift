@@ -1934,6 +1934,22 @@ function Get-NSUsageBoundSource {
             $source = $hostName + '/' + $(if ($fields[2]) { $fields[2] } else { '-' })
         }
     }
+    # A CLI worker's reading is keyed by the chat it ran, which is not always the session id.
+    if (-not $source -and [string]$descriptor['CLI_WORKER'] -ceq '1') {
+        $workerId = Get-NSCursorWorkerId $NightshiftDir
+        if ($workerId) {
+            $workerKey = $hostName + ':' + $workerId
+            foreach ($line in (Get-NSUsageSegmentLines $file)) {
+                $fields = $line.Split("`t")
+                if ($fields.Length -lt 7 -or $fields[1] -cne $hostName -or -not $fields[6]) { continue }
+                $segment = $fields[0]
+                if ($segment -ceq $workerKey -or $segment.StartsWith($workerKey + '#', [StringComparison]::Ordinal) -or
+                    ($byPayload -and $segment.StartsWith($workerKey + ':', [StringComparison]::Ordinal))) {
+                    $source = $hostName + '/' + $(if ($fields[2]) { $fields[2] } else { '-' })
+                }
+            }
+        }
+    }
     return $source
 }
 
@@ -2626,7 +2642,9 @@ function Invoke-NSPulseUsage {
 # still being worked. The closed sessions take the reading now; the open one takes it when it closes.
 # Mirrors ns_pulse_turn.
 function Invoke-NSPulseTurn {
-    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [string]$Identity, [string]$Fields)
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [string]$Identity, [string]$Fields,
+          [AllowEmptyString()][string]$Model = '')
+    if ($Model -notmatch '^[A-Za-z0-9._:+-]*$') { $Model = '' }
     $ticks = @(Get-NSUsageCursorTurn $NightshiftDir $Identity)
     $project = [IO.Path]::GetDirectoryName($NightshiftDir)
     $covered = New-Object Collections.Generic.List[string]
@@ -2652,7 +2670,7 @@ function Invoke-NSPulseTurn {
         if ($nr -cnotmatch '^[0-9]+$') { continue }
         $label = ConvertFrom-NSUsageTurnEncoded $entry.Substring(0, $at)
         Set-NSReceiptTurns (Get-NSReceiptPath $project $label) $label ($generation + ':' + $nr) `
-            (Get-NSUsageTurnsFor $NightshiftDir $label ([long]$nr))
+            (Get-NSUsageTurnsFor $NightshiftDir $label ([long]$nr)) $Model
         $wrote = $true
     }
     if ($wrote) { Write-NSReceiptsIndex $project }
@@ -4463,6 +4481,7 @@ function Invoke-NSHelperEnd {
         Write-NSShiftEndLog $NightshiftDir ('clock-out refused: cannot write ' + (Get-NSLayoutName $NightshiftDir 'ended'))
         return $false
     }
+    Add-NSWorkerUsageRecord $NightshiftDir
     Invoke-NSGateUsageHandback $NightshiftDir (Split-Path -Parent $NightshiftDir)
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     if (-not (Release-NSLease $NightshiftDir)) {
@@ -4511,6 +4530,7 @@ function Invoke-NSShiftEnd {
         Write-NSShiftEndLog $ns ('clock-out refused: cannot write ' + (Get-NSLayoutName $ns 'ended'))
         return $false
     }
+    Add-NSWorkerUsageRecord $ns
     if (-not (Invoke-NSUsageRebuildUnhooked $ns $Workspace)) {
         Write-NSShiftEndLog $ns 'usage: items worked without hooks could not be read back from the session transcript'
     }

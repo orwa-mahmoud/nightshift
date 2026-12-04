@@ -342,7 +342,10 @@ function Start-NSAgent {
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
         $env:NIGHTSHIFT_WORKER_MARK = Get-NSWorkerProgressMark $ns $workspace
-        $argumentLine = Get-NSAgentArgumentLine $commandName $commandArguments
+        $workerLog = ''
+        $descriptor = Get-NSHostDescriptor "$pluginRoot" $HostName
+        if ([string]$descriptor['CLI_WORKER'] -eq '1') { $workerLog = Get-NSLayoutPath $ns 'worker-output' }
+        $argumentLine = Get-NSAgentArgumentLine $commandName $commandArguments -OutputPath $workerLog
         try {
             $process = Start-Process -FilePath $fileName -ArgumentList $argumentLine `
                 -WorkingDirectory $workTarget -WindowStyle Hidden -PassThru -ErrorAction Stop
@@ -355,6 +358,7 @@ function Start-NSAgent {
         $start = Get-NSProcessStart $process.Id
         $null = Attach-NSLeaseProcess $ns $HostName $lease.Nonce ([string]$lease.Generation) ([string]$process.Id) $start
         $process.WaitForExit()
+        if ($workerLog.Length -gt 0) { $null = Invoke-NSHostBehaviour $HostName 'Add-NSHostWorkerUsage' @($ns, $workerLog) }
         # A revival that finished cleanly leaves a lease that fences nobody: it goes back to the
         # recorded conversation. A Cursor CLI worker keeps that recovery lease until the host
         # sees whether the shift moved. A failed attempt on any other host leaves the lease to
