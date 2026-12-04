@@ -304,6 +304,105 @@ function Copy-NSArchiveEvidence {
     else { $script:removed++ }
 }
 
+# Get-NSReceiptEvidenceFolders <text> - the folder beside a receipt that each relative link points
+# into, once each. A scheme, a leading slash, a climb with ../, a fenced block and a code span are
+# not links. A fragment and a title are not part of the path. Mirrors archive-evidence-folders.awk.
+function Get-NSReceiptEvidenceFolders {
+    param([AllowEmptyString()][string]$Text)
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $found = New-Object Collections.Generic.List[string]
+    $consider = {
+        param([string]$Target)
+        $hash = $Target.IndexOf('#')
+        $path = if ($hash -ge 0) { $Target.Substring(0, $hash) } else { $Target }
+        $path = $path.Trim()
+        if ($path.StartsWith('<', [StringComparison]::Ordinal)) {
+            $end = $path.IndexOf('>')
+            if ($end -gt 1) { $path = $path.Substring(1, $end - 1) }
+        }
+        elseif ($path.IndexOf(' ') -ge 0 -or $path.IndexOf("`t") -ge 0) {
+            $cut = $path.IndexOfAny(@([char]' ', [char]"`t"))
+            if ($cut -gt 0) { $path = $path.Substring(0, $cut) }
+        }
+        if ([string]::IsNullOrEmpty($path)) { return }
+        if ($path -cmatch '^[A-Za-z][A-Za-z0-9+.-]*:') { return }
+        if ($path.StartsWith('/', [StringComparison]::Ordinal)) { return }
+        while ($path.StartsWith('./', [StringComparison]::Ordinal)) { $path = $path.Substring(2) }
+        if ([string]::IsNullOrEmpty($path) -or $path -cmatch '(^|/)\.\.(/|$)') { return }
+        $slash = $path.IndexOf('/')
+        if ($slash -eq 0) { return }
+        $folder = if ($slash -gt 0) { $path.Substring(0, $slash) } else { $path }
+        if ([string]::IsNullOrEmpty($folder) -or $folder.StartsWith('.', [StringComparison]::Ordinal)) { return }
+        if ($seen.Contains($folder)) { return }
+        $null = $seen.Add($folder)
+        $found.Add($folder)
+    }
+    $lines = $Text -split "`n"
+    $fence = $false
+    foreach ($raw in $lines) {
+        $line = $raw.TrimEnd([char]"`r")
+        if ($line -cmatch '^[ \t]*(```|~~~)') {
+            $fence = -not $fence
+            continue
+        }
+        if ($fence) { continue }
+        $definition = [Text.RegularExpressions.Regex]::Match($line, '^([ \t]*\[[^\]]*\]:[ \t]*)([^ \t]+)(.*)$')
+        if ($definition.Success) {
+            & $consider $definition.Groups[2].Value
+            continue
+        }
+        $i = 0
+        while ($i -lt $line.Length) {
+            $ch = $line[$i]
+            if ($ch -ceq '`') {
+                $tick = $i + 1
+                while ($tick -lt $line.Length -and $line[$tick] -cne '`') { $tick++ }
+                $i = $tick + 1
+                continue
+            }
+            if ($ch -ceq ']' -and ($i + 1) -lt $line.Length -and $line[$i + 1] -ceq '(') {
+                $depth = 1
+                $stop = $i + 2
+                while ($stop -lt $line.Length -and $depth -gt 0) {
+                    if ($line[$stop] -ceq '(') { $depth++ }
+                    elseif ($line[$stop] -ceq ')') { $depth-- }
+                    if ($depth -eq 0) { break }
+                    $stop++
+                }
+                if ($depth -eq 0) {
+                    & $consider $line.Substring($i + 2, $stop - $i - 2)
+                    $i = $stop + 1
+                    continue
+                }
+            }
+            $i++
+        }
+    }
+    foreach ($name in $found) { Write-Output $name }
+}
+
+# Copy-NSLinkedEvidence <folder> <receipt> <seen> - file one folder beside the receipt. The folder
+# named after that receipt always qualifies. A link qualifies when it points into another folder
+# beside the receipt. A folder named after a different receipt that is still live belongs to that
+# receipt: it is filed when that receipt is, and it stays while the item is open. Each name once.
+function Copy-NSLinkedEvidence {
+    param(
+        [string]$Folder,
+        [string]$ReceiptPath,
+        [System.Collections.Generic.HashSet[string]]$Seen
+    )
+    if ([string]::IsNullOrEmpty($Folder)) { return }
+    if ($Folder.StartsWith('.', [StringComparison]::Ordinal)) { return }
+    if ($Folder.Contains('/') -or $Folder.Contains('\')) { return }
+    if ($Seen.Contains($Folder)) { return }
+    $live = Join-Path $src $Folder
+    if (-not (Test-Path -LiteralPath $live -PathType Container)) { return }
+    $owner = Join-Path $src ($Folder + '.md')
+    if (($owner -cne $ReceiptPath) -and (Test-Path -LiteralPath $owner)) { return }
+    $null = $Seen.Add($Folder)
+    Copy-NSArchiveEvidence $live (Join-Path $dest $Folder) $ReceiptPath
+}
+
 # Test-NSArchiveLiveStub <path> - true when the file holds no entry: a restarted shift log, or an
 # inbox file whose entries were filed and left a heading and a Filed: pointer.
 function Test-NSArchiveLiveStub {
@@ -435,11 +534,20 @@ if (Test-Path -LiteralPath $src -PathType Container) {
     foreach ($file in (Sort-NSOrdinal @($files | ForEach-Object { $_.Name }))) {
         # An open item's receipt stays live only, until its item is ticked.
         if ($openNames -ccontains $file) { continue }
-        if (-not (Copy-NSArchiveRecord (Join-Path $src $file) $dest 'closed')) { continue }
+        $receiptPath = Join-Path $src $file
+        if (-not (Copy-NSArchiveRecord $receiptPath $dest 'closed')) { continue }
         $stem = $file -creplace '\.md$', ''
-        $evidence = Join-Path $src $stem
-        if (Test-Path -LiteralPath $evidence -PathType Container) {
-            Copy-NSArchiveEvidence $evidence (Join-Path $dest $stem) (Join-Path $src $file)
+        # The folder named after the receipt, then every other folder beside it that a relative
+        # link points into. Read the filed copy: the live receipt may already have been retired.
+        $seenFolders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        Copy-NSLinkedEvidence $stem $receiptPath $seenFolders
+        $archivedReceipt = Join-Path $dest $file
+        $receiptText = ''
+        if (Test-Path -LiteralPath $archivedReceipt -PathType Leaf) {
+            $receiptText = [IO.File]::ReadAllText($archivedReceipt)
+        }
+        foreach ($linked in @(Get-NSReceiptEvidenceFolders $receiptText)) {
+            Copy-NSLinkedEvidence $linked $receiptPath $seenFolders
         }
     }
 }

@@ -8,8 +8,9 @@
 # that stays live is repointed back to it in the filed page, which is the only copy filed.
 #
 # Only what is closed is filed, and each record lives in one place: the punch list's ticked items
-# with its contract, the receipts of ticked items with their evidence folders, and the parking
-# lot's and snag log's entries that carry a disposition. While an item is still open, the live side
+# with its contract, the receipts of ticked items with every evidence folder they link to,
+# including the folder named after the receipt, and the parking lot's and snag log's entries that
+# carry a disposition. While an item is still open, the live side
 # keeps the contract, the open items, their receipts, and the entries with no disposition, plus one
 # Filed: pointer to the filed copy. When the shift has ended and nothing is open or stopped, the
 # contract is filed with the items and what is left in runs/<run>/ moves into the archive at the
@@ -227,6 +228,7 @@ $1
 
 # The names actually filed, so a --retire the run never copied is refused rather than ignored.
 FILED=""
+filed_folders=""
 copied=0
 removed=0
 kept=""
@@ -379,6 +381,35 @@ FIND
   fi
 }
 
+# receipt_evidence_folders <receipt> — one folder name per line: each directory beside the receipt
+# that a relative link in it points into. The same links archive-links.awk would repoint.
+receipt_evidence_folders() {
+  local awk_bin
+  [ -f "$1" ] && [ ! -L "$1" ] || return 0
+  awk_bin="$(ns_rules_awk_bin)" || awk_bin="awk"
+  "$awk_bin" -f "$_here/archive-evidence-folders.awk" "$1"
+}
+
+# file_receipt_evidence <folder> — one folder beside the receipt being filed. The folder named
+# after that receipt always qualifies. A link qualifies when it points into another folder beside
+# the receipt. A folder named after a different receipt that is still live belongs to that
+# receipt: it is filed when that receipt is, and it stays while the item is open. Each name once.
+file_receipt_evidence() {
+  local folder="$1" live owner
+  [ -n "$folder" ] || return 0
+  case "$folder" in '' | .* | */* | *\\*) return 0 ;; esac
+  in_list "$folder" "$filed_folders" && return 0
+  live="$src/$folder"
+  [ -d "$live" ] || [ -L "$live" ] || return 0
+  owner="$src/$folder.md"
+  if [ "$owner" != "$f" ] && { [ -e "$owner" ] || [ -L "$owner" ]; }; then
+    return 0
+  fi
+  filed_folders="$filed_folders$folder
+"
+  file_evidence "$live" "$dest/$folder" "$f"
+}
+
 # live_stub <file> — status 0 when the file holds no entry: a restarted shift log, or an inbox
 # file whose entries were filed and left a heading and a Filed: pointer.
 live_stub() {
@@ -474,7 +505,16 @@ if [ -d "$src" ]; then
     in_list "$base" "$OPEN_NAMES" && continue
     file_one "$f" "$dest" closed
     [ "$FILE_ONE_FILED" -eq 1 ] || continue
-    if [ -d "${f%.md}" ] || [ -L "${f%.md}" ]; then file_evidence "${f%.md}" "$dest/${base%.md}" "$f"; fi
+    # The folder named after the receipt, then every other folder beside it that a relative link
+    # points into. Read the filed copy: the live receipt may already have been retired.
+    filed_folders=""
+    file_receipt_evidence "${base%.md}"
+    while IFS= read -r folder; do
+      [ -n "$folder" ] || continue
+      file_receipt_evidence "$folder"
+    done <<FOLDERS
+$(receipt_evidence_folders "$dest/$base")
+FOLDERS
   done <<FIND
 $(find "$src" -maxdepth 1 -type f ! -name '.*' 2>/dev/null)
 FIND
