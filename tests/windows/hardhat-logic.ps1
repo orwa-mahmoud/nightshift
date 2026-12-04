@@ -652,6 +652,125 @@ try {
     Expect-True ($unclassifiedDecision.Status -eq 'Fail' -and $unclassifiedDecision.Message -match 'continued in a recovered process') `
         "liveness that cannot be classified keeps the fence ($($unclassifiedDecision.Status): $($unclassifiedDecision.Message))"
 
+    # A damaged lease is rebuilt when the session, the lease and the watchman name no other live worker.
+    # A live recorded pid, a pid the host cannot classify, or an unreadable lease is left alone, and the
+    # stop decision lets that conversation end.
+    function New-NSLeaseCase {
+        param([Parameter(Mandatory = $true)][string]$Name)
+        $dir = Join-Path $leaseRoot "$Name/.nightshift"
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        return $dir
+    }
+    function Write-NSLeaseCaseSession {
+        param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$SessionId,
+              [AllowEmptyString()][string]$ProcessId = '', [AllowEmptyString()][string]$ProcessStart = '')
+        [IO.File]::WriteAllText((Join-Path $Dir '.shift-session'), "$SessionId`n`n$ProcessId`n$ProcessStart`ncodex`n")
+    }
+    $rebuiltLine = 'lease rebuilt; no other worker was alive'
+    $damagedDir = New-NSLeaseCase 'damaged'
+    Write-NSLeaseCaseSession $damagedDir 'damaged-session'
+    [IO.File]::WriteAllText((Get-NSLayoutPath $damagedDir 'lease'), "broken`n")
+    $damagedSession = [pscustomobject]@{
+        SessionId = 'damaged-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $damagedDecision = Resolve-NSShiftAuthorize -NightshiftDir $damagedDir -HostName 'codex' `
+        -SessionId 'damaged-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $damagedSession
+    $damagedLease = Read-NSLease $damagedDir
+    Expect-True ($damagedDecision.Status -eq 'Continue' -and $null -ne $damagedLease -and $damagedLease.Generation -eq 1 `
+        -and [string]::IsNullOrEmpty($damagedLease.Nonce) -and $damagedLease.SessionId -eq 'damaged-session') `
+        "a damaged lease is rebuilt (status=$($damagedDecision.Status) generation=$($damagedLease.Generation))"
+    $damagedLog = [IO.File]::ReadAllText((Get-NSLayoutPath $damagedDir 'shift-log'))
+    Expect-True ($damagedLog.Contains($rebuiltLine)) "the rebuild is one shift-log line: $damagedLog"
+
+    $missingDir = New-NSLeaseCase 'missing'
+    Write-NSLeaseCaseSession $missingDir 'missing-session'
+    Expect-True (Recover-NSLease -NightshiftDir $missingDir -SessionId 'missing-session' -HostName 'codex' -ProcessId '' -Start '') `
+        'a missing lease is rebuilt'
+    $missingLease = Read-NSLease $missingDir
+    Expect-True ($null -ne $missingLease -and $missingLease.Generation -eq 1 -and [string]::IsNullOrEmpty($missingLease.Nonce)) `
+        "a rebuilt missing lease is generation 1 with no nonce (generation=$($missingLease.Generation))"
+    Expect-True ([IO.File]::ReadAllText((Get-NSLayoutPath $missingDir 'shift-log')).Contains($rebuiltLine)) `
+        'a missing lease records the same rebuild line'
+
+    $lockedDir = New-NSLeaseCase 'unwritable'
+    Write-NSLeaseCaseSession $lockedDir 'unwritable-session'
+    $lockedPath = Get-NSLayoutPath $lockedDir 'lease'
+    [IO.File]::WriteAllText($lockedPath, "broken`n")
+    (Get-Item -LiteralPath $lockedPath).IsReadOnly = $true
+    $lockedSession = [pscustomobject]@{
+        SessionId = 'unwritable-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $lockedDecision = Resolve-NSShiftAuthorize -NightshiftDir $lockedDir -HostName 'codex' `
+        -SessionId 'unwritable-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $lockedSession
+    $lockedLease = Read-NSLease $lockedDir
+    Expect-True ($lockedDecision.Status -eq 'Continue' -and $null -ne $lockedLease -and $lockedLease.Generation -eq 1) `
+        "an unwritable lease is rebuilt (status=$($lockedDecision.Status))"
+
+    $liveDir = New-NSLeaseCase 'live-worker'
+    Write-NSLeaseCaseSession $liveDir 'live-session' ([string]$PID) ''
+    [IO.File]::WriteAllText((Get-NSLayoutPath $liveDir 'lease'), "broken`n")
+    $liveSession = [pscustomobject]@{
+        SessionId = 'live-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $liveDecision = Resolve-NSShiftAuthorize -NightshiftDir $liveDir -HostName 'codex' `
+        -SessionId 'live-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $liveSession
+    Expect-True ($liveDecision.Status -eq 'Fail' -and $null -eq (Read-NSLease $liveDir)) `
+        "a live second worker keeps a damaged lease (status=$($liveDecision.Status) message=$($liveDecision.Message))"
+    $liveStop = Resolve-NSShiftAuthorize -NightshiftDir $liveDir -HostName 'codex' `
+        -SessionId 'live-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode gate -Session $liveSession
+    Expect-True ($liveStop.Status -eq 'Pass' -and $null -eq (Read-NSLease $liveDir)) `
+        "a blocked conversation may end its turn (status=$($liveStop.Status))"
+
+    $watchDir = New-NSLeaseCase 'live-watchman'
+    Write-NSLeaseCaseSession $watchDir 'watch-session'
+    [IO.File]::WriteAllText((Get-NSLayoutPath $watchDir 'lease'), "broken`n")
+    [IO.File]::WriteAllText((Get-NSLayoutPath $watchDir 'watchman'), "$PID`n")
+    $watchSession = [pscustomobject]@{
+        SessionId = 'watch-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $watchDecision = Resolve-NSShiftAuthorize -NightshiftDir $watchDir -HostName 'codex' `
+        -SessionId 'watch-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $watchSession
+    Expect-True ($watchDecision.Status -eq 'Fail' -and $null -eq (Read-NSLease $watchDir)) `
+        "a live watchman keeps a damaged lease (status=$($watchDecision.Status))"
+
+    $unreadDir = New-NSLeaseCase 'unreadable'
+    Write-NSLeaseCaseSession $unreadDir 'unread-session'
+    $unreadPath = Get-NSLayoutPath $unreadDir 'lease'
+    [IO.File]::WriteAllText($unreadPath, "broken`n")
+    . (Join-Path $PSScriptRoot 'fixture-mode.ps1')
+    Invoke-NSFixtureMode $unreadPath '000'
+    $unreadSession = [pscustomobject]@{
+        SessionId = 'unread-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    try {
+        $unreadDecision = Resolve-NSShiftAuthorize -NightshiftDir $unreadDir -HostName 'codex' `
+            -SessionId 'unread-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+            -Revival $false -Mode hardhat -Session $unreadSession
+        Expect-True ($unreadDecision.Status -eq 'Fail') `
+            "an unreadable lease is not rebuilt (status=$($unreadDecision.Status) message=$($unreadDecision.Message))"
+    }
+    finally {
+        Invoke-NSFixtureMode $unreadPath '644'
+    }
+    Expect-True ((Get-Content -LiteralPath $unreadPath -Raw) -match 'broken') 'an unreadable lease is left in place'
+
+    $muddledDir = New-NSLeaseCase 'unclassified-session'
+    Write-NSLeaseCaseSession $muddledDir 'muddled-session' 'nope' ''
+    [IO.File]::WriteAllText((Get-NSLayoutPath $muddledDir 'lease'), "broken`n")
+    $muddledSession = [pscustomobject]@{
+        SessionId = 'muddled-session'; Transcript = ''; ProcessId = ''; Start = ''; HostName = 'codex'
+    }
+    $muddledDecision = Resolve-NSShiftAuthorize -NightshiftDir $muddledDir -HostName 'codex' `
+        -SessionId 'muddled-session' -ProcessId '' -ProcessStart '' -Nonce '' -Generation '' `
+        -Revival $false -Mode hardhat -Session $muddledSession
+    Expect-True ($muddledDecision.Status -eq 'Fail' -and $null -eq (Read-NSLease $muddledDir)) `
+        "a session pid the host cannot classify keeps the damaged lease (status=$($muddledDecision.Status))"
+
     # Disarm is total: a missing armed marker holds nobody, even a foreign lease.
     $disarmedWorkspace = Join-Path $leaseRoot 'disarmed'
     $disarmedNs = Join-Path $disarmedWorkspace '.nightshift'

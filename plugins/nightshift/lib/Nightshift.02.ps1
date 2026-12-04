@@ -60,6 +60,28 @@ function Resolve-NSShiftUnbound {
     return New-NSShiftDecision -Status Pass
 }
 
+# $null when the lease was rebuilt and the caller should continue. Otherwise the refusal stands:
+# hardhat fails closed, and the clock-out gate lets the turn end. Mirrors ns_shift_recover_or_refuse.
+function Resolve-NSLeaseRecovery {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$SessionId,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
+        [AllowEmptyString()][string]$ProcessId = '',
+        [AllowEmptyString()][string]$ProcessStart = '',
+        [Parameter(Mandatory = $true)][ValidateSet('hardhat', 'gate')][string]$Mode,
+        [Parameter(Mandatory = $true)][string]$HardhatMessage,
+        $Session = $null
+    )
+    if (Recover-NSLease -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName -ProcessId $ProcessId -Start $ProcessStart) {
+        return $null
+    }
+    if ($Mode -eq 'hardhat') {
+        return (New-NSShiftDecision -Status Fail -Message $HardhatMessage -Session $Session)
+    }
+    return (New-NSShiftDecision -Status Pass -Session $Session)
+}
+
 function Resolve-NSShiftRebind {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -89,21 +111,34 @@ function Resolve-NSShiftRebind {
     $lease = Read-NSLease $NightshiftDir
     if ($null -ne $lease -and [string]::IsNullOrEmpty($lease.SessionId) `
         -and -not (Bind-NSLeaseSession $NightshiftDir $SessionId $HostName $Nonce $Generation)) {
-        if ($Mode -eq 'hardhat') {
-            return New-NSShiftDecision -Status Fail -Message 'BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again.'
-        }
-        return New-NSShiftDecision -Status Pass
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode `
+            -HardhatMessage 'BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again.'
+        if ($null -ne $rebuilt) { return $rebuilt }
     }
     if ($null -eq $session -or $session.SessionId -ne $SessionId -or $session.ProcessId -ne $ProcessId) {
         $oldTranscript = if ([string]::IsNullOrEmpty($Transcript) -and $null -ne $session) { $session.Transcript } else { $Transcript }
         if (-not (Write-NSSession $NightshiftDir $SessionId $oldTranscript $ProcessId $ProcessStart $HostName)) {
+            $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName `
+                -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode `
+                -HardhatMessage 'BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again.'
+            if ($null -ne $rebuilt) { return $rebuilt }
+        }
+    }
+    $lease = Read-NSLease $NightshiftDir
+    if ($null -eq $lease -and -not [string]::IsNullOrEmpty($ProcessId)) {
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode `
+            -HardhatMessage 'BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again.'
+        if ($null -ne $rebuilt) { return $rebuilt }
+        $lease = Read-NSLease $NightshiftDir
+        if ($null -eq $lease) {
             if ($Mode -eq 'hardhat') {
-                return New-NSShiftDecision -Status Fail -Message 'BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again.'
+                return New-NSShiftDecision -Status Fail -Message 'BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again.'
             }
             return New-NSShiftDecision -Status Pass
         }
     }
-    $lease = Read-NSLease $NightshiftDir
     if ($null -ne $lease -and -not [string]::IsNullOrEmpty($ProcessId) -and $lease.ProcessId -ne $ProcessId `
         -and -not (Attach-NSLeaseProcess $NightshiftDir $HostName $Nonce $Generation $ProcessId $ProcessStart)) {
         if ($Mode -eq 'hardhat') {
@@ -142,10 +177,10 @@ function Resolve-NSShiftAuthorize {
     $leasePath = Get-NSLayoutPath $NightshiftDir 'lease'
     if (-not (Test-NSPathEntry $leasePath) `
         -and -not (Claim-NSInitialLease $NightshiftDir $Session.SessionId $HostName $ProcessId $ProcessStart)) {
-        if ($Mode -eq 'hardhat') {
-            return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again.'
-        }
-        return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the shift process lease is unreadable. Issue STOP from another session, then run Start again.'
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+            -HardhatMessage 'BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again.'
+        if ($null -ne $rebuilt) { return $rebuilt }
     }
     elseif ($HostName -cin (Get-NSHostNames) -and
         ($adopt = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['ADOPTS_LEASE_FROM']).Length -gt 0) {
@@ -159,10 +194,10 @@ function Resolve-NSShiftAuthorize {
             -and [string]::IsNullOrEmpty($Nonce)) {
             if (-not (Write-NSLease $NightshiftDir $Session.SessionId $HostName 1 '' $ProcessId $ProcessStart)) {
                 $title = [string](Get-NSHostDescriptor $script:NSPluginRoot $HostName)['TITLE']
-                if ($Mode -eq 'hardhat') {
-                    return New-NSShiftDecision -Status Fail -Session $Session -Message "BLOCKED: the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
-                }
-                return New-NSShiftDecision -Status Fail -Session $Session -Message "DO NOT STOP - the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
+                $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+                    -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+                    -HardhatMessage "BLOCKED: the shift process lease could not be reclaimed for $title. Issue STOP from another session, then run Start again."
+                if ($null -ne $rebuilt) { return $rebuilt }
             }
         }
     }
@@ -205,19 +240,32 @@ function Resolve-NSShiftAuthorize {
         }
     }
     if ($allow -ne 'Allow') {
-        if ($Mode -eq 'hardhat') {
-            return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here.'
-        }
-        return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the shift process lease is unreadable. Issue STOP from another session, then run Start again.'
+        $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+            -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+            -HardhatMessage 'BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here.'
+        if ($null -ne $rebuilt) { return $rebuilt }
     }
     if (-not $Revival -and -not [string]::IsNullOrEmpty($ProcessId)) {
         $lease = Read-NSLease $NightshiftDir
+        if ($null -eq $lease) {
+            $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+                -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+                -HardhatMessage 'BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again.'
+            if ($null -ne $rebuilt) { return $rebuilt }
+            $lease = Read-NSLease $NightshiftDir
+            if ($null -eq $lease) {
+                if ($Mode -eq 'hardhat') {
+                    return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again.'
+                }
+                return New-NSShiftDecision -Status Pass -Session $Session
+            }
+        }
         if ($null -ne $lease -and $lease.ProcessId -eq $ProcessId -and $Session.ProcessId -ne $ProcessId) {
             if (-not (Write-NSSession $NightshiftDir $Session.SessionId $Session.Transcript $ProcessId $ProcessStart $HostName)) {
-                if ($Mode -eq 'hardhat') {
-                    return New-NSShiftDecision -Status Fail -Session $Session -Message 'BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again.'
-                }
-                return New-NSShiftDecision -Status Fail -Session $Session -Message 'DO NOT STOP - the reclaimed process could not refresh .shift-session. Issue STOP from another session, then run Start again.'
+                $rebuilt = Resolve-NSLeaseRecovery -NightshiftDir $NightshiftDir -SessionId $Session.SessionId -HostName $HostName `
+                    -ProcessId $ProcessId -ProcessStart $ProcessStart -Mode $Mode -Session $Session `
+                    -HardhatMessage 'BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again.'
+                if ($null -ne $rebuilt) { return $rebuilt }
             }
             $Session = Read-NSSession $NightshiftDir
         }

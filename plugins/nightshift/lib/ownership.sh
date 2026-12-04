@@ -439,6 +439,85 @@ ns_shift_unbound() { # <host> <mode:hardhat|gate> [binding-probe:0|1]
   return 1
 }
 
+# 0 when the recorded pid is not another live worker: nobody was recorded, the pid is
+# this caller, or the process is provably dead. 1 when it is alive, or the host cannot say.
+_ns_lease_pid_clear() { # <recorded-pid> <recorded-start> <caller-pid>
+  local recorded="$1" recorded_start="$2" self="$3" rc=0
+  [ -n "$recorded" ] || return 0
+  if [ -n "$self" ] && [ "$recorded" = "$self" ]; then
+    return 0
+  fi
+  ns_recorded_process "$recorded" "$recorded_start"
+  rc=$?
+  [ "$rc" -eq 1 ]
+}
+
+# Rebuild a lease the shift can no longer use. Proves, from the pids recorded in the lease,
+# .shift-session and the watchman, that no other worker is alive. A live pid that is not this
+# caller, a pid the host cannot classify, or a record that cannot be read leaves the lease
+# untouched. Otherwise the existing stale reset and the initial claim write a new lease, and
+# one shift-log line records it.
+# 0 rebuilt · 1 left alone
+ns_lease_recover() { # <ns> <sid> <host> <pid> <start>
+  local ns="$1" sid="$2" host="$3" self="$4" self_start="$5"
+  local lease session watchman pid="" start="" fields
+  [ -n "$sid" ] || return 1
+  ns_host_known "$host" || return 1
+
+  ns_layout_set lease "$ns" lease
+  if [ -e "$lease" ] || [ -L "$lease" ]; then
+    if [ -L "$lease" ]; then
+      :
+    elif [ ! -r "$lease" ]; then
+      return 1
+    elif ns_lease_load "$ns"; then
+      _ns_lease_pid_clear "$NS_LEASE_PID" "$NS_LEASE_START" "$self" || return 1
+    fi
+  fi
+
+  ns_layout_set session "$ns" session
+  if [ -e "$session" ] || [ -L "$session" ]; then
+    if [ -L "$session" ] || [ ! -r "$session" ]; then
+      return 1
+    fi
+    pid="$(ns_session_line "$ns" 3 | tr -d '[:space:]')"
+    start="$(ns_session_line "$ns" 4 | tr -d '\r')"
+    _ns_lease_pid_clear "$pid" "$start" "$self" || return 1
+  fi
+
+  ns_layout_set watchman "$ns" watchman
+  if [ -e "$watchman" ] || [ -L "$watchman" ]; then
+    if [ -L "$watchman" ] || [ ! -f "$watchman" ] || [ ! -r "$watchman" ]; then
+      return 1
+    fi
+    fields="$(ns_watchman_pidfile_read "$watchman" 2>/dev/null)" || return 1
+    pid="${fields%%$'\t'*}"
+    fields="${fields#*$'\t'}"
+    start="${fields%%$'\t'*}"
+    start="${start%$'\r'}"
+    _ns_lease_pid_clear "$pid" "$start" "$self" || return 1
+  fi
+
+  ns_lease_reset_stale "$ns" || return 1
+  ns_lease_claim_initial "$ns" "$sid" "$host" "$self" "$self_start" || return 1
+  ns_shift_log "$ns" "lease rebuilt; no other worker was alive"
+  return 0
+}
+
+# 0 when the lease was rebuilt and the caller should continue. Otherwise the refusal stands:
+# hardhat fails closed, and the clock-out gate lets the turn end.
+# shellcheck disable=SC2034 # NS_SHIFT_FAIL is read by the caller
+ns_shift_recover_or_refuse() { # <mode> <hardhat-message> <host> <pid> <start> <sid>
+  if ns_lease_recover "$NS" "$6" "$3" "$4" "$5"; then
+    return 0
+  fi
+  if [ "$1" = hardhat ]; then
+    NS_SHIFT_FAIL="$2"
+    return 2
+  fi
+  return 1
+}
+
 # shellcheck disable=SC2034
 ns_shift_rebind() { # <host> <pid> <start> <mode:hardhat|gate>
   local host="$1" pid="$2" start="$3" mode="$4"
@@ -459,31 +538,32 @@ ns_shift_rebind() { # <host> <pid> <start> <mode:hardhat|gate>
     if [ -n "${SID:-}" ]; then
       if [ -z "$NS_LEASE_SID" ]; then
         if ! ns_lease_rebind_session "$NS" "$SID" "$host" "$LEASE_NONCE" "$LEASE_GENERATION"; then
-          if [ "$mode" = hardhat ]; then
-            NS_SHIFT_FAIL="BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again."
-            return 2
-          fi
-          return 1
+          ns_shift_recover_or_refuse "$mode" \
+            "BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again." \
+            "$host" "$pid" "$start" "$SID" || return $?
         fi
       fi
       session_pid="$(ns_session_line "$NS" 3 | tr -d '[:space:]')"
       if [ "$rec" != "$SID" ] || { [ -n "$pid" ] && [ "$session_pid" != "$pid" ]; }; then
         transcript="${TPATH:-$(ns_session_line "$NS" 2)}"
         if ! ns_session_replace "$NS" "$SID" "$transcript" "$pid" "$start" "$host"; then
-          if [ "$mode" = hardhat ]; then
-            NS_SHIFT_FAIL="BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again."
-            return 2
-          fi
-          return 1
+          ns_shift_recover_or_refuse "$mode" \
+            "BLOCKED: the recovered conversation could not update .shift-session. Issue STOP from another session, then run Start again." \
+            "$host" "$pid" "$start" "$SID" || return $?
         fi
       fi
       if [ -n "$pid" ]; then
         if ! ns_lease_load "$NS"; then
-          if [ "$mode" = hardhat ]; then
-            NS_SHIFT_FAIL="BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again."
-            return 2
+          ns_shift_recover_or_refuse "$mode" \
+            "BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again." \
+            "$host" "$pid" "$start" "$SID" || return $?
+          if ! ns_lease_load "$NS"; then
+            if [ "$mode" = hardhat ]; then
+              NS_SHIFT_FAIL="BLOCKED: the recovered process lease became unreadable. Issue STOP from another session, then run Start again."
+              return 2
+            fi
+            return 1
           fi
-          return 1
         fi
         if [ "$NS_LEASE_PID" != "$pid" ]; then
           if ! ns_lease_attach_process "$NS" "$host" "$LEASE_NONCE" "$LEASE_GENERATION" "$pid" "$start"; then
@@ -531,12 +611,9 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
   ns_layout_set lease_file "$NS" lease
   if [ ! -e "$lease_file" ] && [ ! -L "$lease_file" ]; then
     if ! ns_lease_claim_initial "$NS" "$rec" "$host" "$pid" "$start"; then
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease is unreadable. Issue STOP from another session, then run Start again."
-      fi
-      return 2
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
     fi
   elif adopt="$(ns_host_field "$host" ADOPTS_LEASE_FROM)" && [ -n "$adopt" ] && ns_lease_valid "$NS" \
     && [ "$NS_LEASE_HOST" = "$adopt" ] && [ "$NS_LEASE_SID" = "$rec" ] \
@@ -544,24 +621,18 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
     # Another host's hooks also ran in this conversation and leased under that host's name while
     # .shift-session already names this one (Cursor IDE runs the Claude marketplace hooks).
     # Reclaim so this host's own hardhat owns the shift.
-    ns_lease_lock "$NS" || {
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      fi
-      return 2
-    }
-    if ! ns_lease_write_unlocked "$NS" "$rec" "$host" 1 "" "$pid" "$start"; then
+    if ! ns_lease_lock "$NS"; then
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
+    elif ! ns_lease_write_unlocked "$NS" "$rec" "$host" 1 "" "$pid" "$start"; then
       ns_lease_unlock "$NS"
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again."
-      fi
-      return 2
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease could not be reclaimed for $(ns_host_field "$host" TITLE). Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
+    else
+      ns_lease_unlock "$NS"
     fi
-    ns_lease_unlock "$NS"
   fi
 
   ns_lease_allows "$NS" "$check_sid" "$host" "$pid" "$start" \
@@ -588,33 +659,31 @@ ns_shift_authorize() { # <host> <pid> <start> <mode:hardhat|gate>
     return 1
   fi
   if [ "$lease_rc" -ne 0 ]; then
-    if [ "$mode" = hardhat ]; then
-      NS_SHIFT_FAIL="BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here."
-    else
-      NS_SHIFT_FAIL="DO NOT STOP — the shift process lease is unreadable. Issue STOP from another session, then run Start again."
-    fi
-    return 2
+    ns_shift_recover_or_refuse "$mode" \
+      "BLOCKED: this shift continued in a recovered process. Reopen the recorded conversation before using tools here." \
+      "$host" "$pid" "$start" "$rec" || return $?
   fi
 
   if [ -n "${SID:-}" ] && [ -n "$pid" ] && [ -z "$LEASE_NONCE" ]; then
     if ! ns_lease_load "$NS"; then
-      if [ "$mode" = hardhat ]; then
-        NS_SHIFT_FAIL="BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again."
-      else
-        NS_SHIFT_FAIL="DO NOT STOP — the shift process lease became unreadable. Issue STOP from another session, then run Start again."
+      ns_shift_recover_or_refuse "$mode" \
+        "BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again." \
+        "$host" "$pid" "$start" "$rec" || return $?
+      if ! ns_lease_load "$NS"; then
+        if [ "$mode" = hardhat ]; then
+          NS_SHIFT_FAIL="BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again."
+          return 2
+        fi
+        return 1
       fi
-      return 2
     fi
     session_pid="$(ns_session_line "$NS" 3 | tr -d '[:space:]')"
     if [ "$NS_LEASE_PID" = "$pid" ] && [ "$session_pid" != "$pid" ]; then
       transcript="${TPATH:-$(ns_session_line "$NS" 2)}"
       if ! ns_session_replace "$NS" "$SID" "$transcript" "$pid" "$start" "$host"; then
-        if [ "$mode" = hardhat ]; then
-          NS_SHIFT_FAIL="BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again."
-        else
-          NS_SHIFT_FAIL="DO NOT STOP — the reclaimed process could not refresh .shift-session. Issue STOP from another session, then run Start again."
-        fi
-        return 2
+        ns_shift_recover_or_refuse "$mode" \
+          "BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again." \
+          "$host" "$pid" "$start" "$rec" || return $?
       fi
     fi
   fi

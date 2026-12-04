@@ -489,16 +489,149 @@ STUB
   is_allow
 }
 
-@test "a malformed lease fails closed for the shift but not another conversation" {
+rebuild_log_count() {
+  local log="$1/.nightshift/shift-log.md"
+  [ -f "$log" ] || { printf '0'; return 0; }
+  grep -cF 'lease rebuilt; no other worker was alive' "$log" || true
+}
+
+hold_worker() {
+  sleep 60 &
+  HELD_PID=$!
+  HELD_START="$(process_start "$HELD_PID")"
+}
+
+release_worker() {
+  [ -n "${HELD_PID:-}" ] || return 0
+  kill "$HELD_PID" 2>/dev/null || true
+  wait "$HELD_PID" 2>/dev/null || true
+  HELD_PID=""
+}
+
+@test "a damaged lease is rebuilt when no other worker is alive" {
   p="$(new_project)"
   punch_open "$p"
   claude_bind "$p" shift-session
   printf 'broken\n' >"$p/.nightshift/.shift-lease"
 
   run claude_read "$p" shift-session
-  is_deny "$output"
+  is_allow
+  [ "$(lease_scope "$p")" = "shift-session" ]
+  [ "$(lease_generation "$p")" = "1" ]
+  [ -z "$(lease_nonce "$p")" ]
   run claude_read "$p" helper-session
   is_allow
+  [ "$(rebuild_log_count "$p")" -eq 1 ]
+}
+
+@test "an unwritable lease is rebuilt when no other worker is alive" {
+  p="$(new_project)"
+  punch_open "$p"
+  claude_bind "$p" shift-session
+  printf 'broken\n' >"$p/.nightshift/.shift-lease"
+  chmod a-w "$p/.nightshift/.shift-lease"
+
+  run claude_read "$p" shift-session
+  is_allow
+  [ "$(lease_mode "$p/.nightshift/.shift-lease")" = "600" ]
+  [ "$(lease_scope "$p")" = "shift-session" ]
+  [ "$(rebuild_log_count "$p")" -eq 1 ]
+}
+
+@test "a missing lease is rebuilt when no other worker is alive" {
+  p="$(new_project)"
+  session_record "$p" shift-session "" "" "" claude
+
+  run bash -c '. "$1"; ns_lease_recover "$2/.nightshift" shift-session claude "" ""' nightshift "$LIB" "$p"
+  [ "$status" -eq 0 ]
+  [ "$(lease_scope "$p")" = "shift-session" ]
+  [ "$(lease_generation "$p")" = "1" ]
+  [ -z "$(lease_nonce "$p")" ]
+  [ "$(rebuild_log_count "$p")" -eq 1 ]
+
+  q="$(new_project missing-on-read)"
+  punch_open "$q"
+  claude_bind "$q" shift-session
+  rm -f "$q/.nightshift/.shift-lease"
+  run claude_read "$q" shift-session
+  is_allow
+  [ "$(lease_scope "$q")" = "shift-session" ]
+}
+
+@test "a live second worker keeps a damaged lease from being rebuilt" {
+  # The hook adopts a live session pid whose start time still matches, so that pid is this caller.
+  # A different caller is what proves another worker.
+  p="$(new_project)"
+  hold_worker
+  trap release_worker EXIT
+  session_record "$p" shift-session "" "$HELD_PID" "$HELD_START" claude
+  printf 'broken\n' >"$p/.nightshift/.shift-lease"
+
+  run bash -c '. "$1"; ns_lease_recover "$2/.nightshift" shift-session claude "" ""' nightshift "$LIB" "$p"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$p/.nightshift/.shift-lease")" = "broken" ]
+  [ "$(rebuild_log_count "$p")" -eq 0 ]
+  release_worker
+}
+
+@test "a live watchman keeps a damaged lease from being rebuilt" {
+  p="$(new_project)"
+  punch_open "$p"
+  claude_bind "$p" shift-session
+  hold_worker
+  trap release_worker EXIT
+  printf 'broken\n' >"$p/.nightshift/.shift-lease"
+  printf '%s\nstart:%s\n' "$HELD_PID" "$HELD_START" >"$p/.nightshift/.watchman"
+
+  run claude_read "$p" shift-session
+  is_deny "$output"
+  [ "$(cat "$p/.nightshift/.shift-lease")" = "broken" ]
+  [ "$(rebuild_log_count "$p")" -eq 0 ]
+  release_worker
+}
+
+@test "a lease that cannot be read is left alone" {
+  p="$(new_project)"
+  punch_open "$p"
+  claude_bind "$p" shift-session
+  printf 'broken\n' >"$p/.nightshift/.shift-lease"
+  chmod 000 "$p/.nightshift/.shift-lease"
+
+  run claude_read "$p" shift-session
+  is_deny "$output"
+  chmod 644 "$p/.nightshift/.shift-lease"
+  [ "$(cat "$p/.nightshift/.shift-lease")" = "broken" ]
+  [ "$(rebuild_log_count "$p")" -eq 0 ]
+}
+
+@test "a recorded pid the host cannot classify keeps a damaged lease" {
+  p="$(new_project)"
+  punch_open "$p"
+  claude_bind "$p" shift-session
+  session_record "$p" shift-session "" "nope" "" claude
+  printf 'broken\n' >"$p/.nightshift/.shift-lease"
+
+  run claude_read "$p" shift-session
+  is_deny "$output"
+  [ "$(cat "$p/.nightshift/.shift-lease")" = "broken" ]
+  [ "$(rebuild_log_count "$p")" -eq 0 ]
+}
+
+@test "a blocked conversation may end its turn when a damaged lease cannot be rebuilt" {
+  p="$(new_project)"
+  punch_open "$p"
+  claude_bind "$p" shift-session
+  hold_worker
+  trap release_worker EXIT
+  printf 'broken\n' >"$p/.nightshift/.shift-lease"
+  printf '%s\nstart:%s\n' "$HELD_PID" "$HELD_START" >"$p/.nightshift/.watchman"
+
+  run gate_sid "$p" shift-session
+  is_release
+  [ "$(cat "$p/.nightshift/.shift-lease")" = "broken" ]
+  [ ! -f "$p/.nightshift/.ended" ]
+  [ -f "$p/.nightshift/.shift-armed" ]
+  release_worker
 }
 
 @test "the active lease is runtime-owned across shift and helper conversations" {

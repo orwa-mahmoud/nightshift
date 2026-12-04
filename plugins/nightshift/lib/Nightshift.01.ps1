@@ -2967,6 +2967,82 @@ function Reset-NSStaleLease {
     }
 }
 
+# $true when this recorded pid is not another live worker: nobody was recorded, it is the caller,
+# or the process is provably dead. A live other pid, or one the host cannot classify, is $false.
+function Test-NSLeasePidClear {
+    param(
+        [AllowEmptyString()][string]$RecordedPid,
+        [AllowEmptyString()][string]$RecordedStart,
+        [AllowEmptyString()][string]$CallerPid
+    )
+    $RecordedPid = $RecordedPid.Trim()
+    if ([string]::IsNullOrEmpty($RecordedPid)) { return $true }
+    if (-not [string]::IsNullOrEmpty($CallerPid) -and $RecordedPid -eq $CallerPid.Trim()) { return $true }
+    return ((Test-NSRecordedProcess $RecordedPid $RecordedStart) -eq 'Dead')
+}
+
+# Rebuild a lease the shift can no longer use. Proves, from the pids recorded in the lease,
+# the session and the watchman, that no other worker is alive. A live pid that is not this
+# caller, a pid the host cannot classify, or a record that cannot be read leaves the lease
+# untouched. Otherwise the existing stale reset and the initial claim write a new lease, and
+# one shift-log line records it. Mirrors ns_lease_recover.
+function Recover-NSLease {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$SessionId,
+        [Parameter(Mandatory = $true)][ValidateScript({ $_ -cin (Get-NSHostNames) })][string]$HostName,
+        [AllowEmptyString()][string]$ProcessId = '',
+        [AllowEmptyString()][string]$Start = ''
+    )
+    if ([string]::IsNullOrEmpty($SessionId)) { return $false }
+
+    $leasePath = Get-NSLayoutPath $NightshiftDir 'lease'
+    if (Test-NSPathEntry $leasePath) {
+        if (-not (Test-NSReparsePoint $leasePath)) {
+            try { $null = [IO.File]::ReadAllBytes($leasePath) }
+            catch { return $false }
+            $lease = Read-NSLease $NightshiftDir
+            if ($null -ne $lease -and -not (Test-NSLeasePidClear $lease.ProcessId $lease.Start $ProcessId)) {
+                return $false
+            }
+        }
+    }
+
+    $sessionPath = Get-NSLayoutPath $NightshiftDir 'session'
+    if (Test-NSPathEntry $sessionPath) {
+        if (Test-NSReparsePoint $sessionPath) { return $false }
+        $sessionLines = @()
+        try { $sessionLines = @([IO.File]::ReadAllLines($sessionPath)) }
+        catch { return $false }
+        $sessionPid = if ($sessionLines.Count -ge 3) { [string]$sessionLines[2] } else { '' }
+        $sessionStart = if ($sessionLines.Count -ge 4) { [string]$sessionLines[3] } else { '' }
+        if (-not (Test-NSLeasePidClear $sessionPid $sessionStart $ProcessId)) { return $false }
+    }
+
+    $watchmanPath = Get-NSLayoutPath $NightshiftDir 'watchman'
+    if (Test-NSPathEntry $watchmanPath) {
+        if (Test-NSReparsePoint $watchmanPath) { return $false }
+        $watch = $null
+        try { $watch = Read-NSWatchmanPidFile $watchmanPath }
+        catch { return $false }
+        if (-not (Test-NSLeasePidClear $watch.Pid $watch.Start $ProcessId)) { return $false }
+    }
+
+    # A readable lease can still be marked read-only. Clearing that mark is what lets the stale
+    # reset unlink it on Windows; an unreadable file never reaches here.
+    if ((Test-NSPathEntry $leasePath) -and -not (Test-NSReparsePoint $leasePath)) {
+        try {
+            $item = Get-Item -LiteralPath $leasePath -Force -ErrorAction Stop
+            if ($item.IsReadOnly) { $item.IsReadOnly = $false }
+        }
+        catch { }
+    }
+    if (-not (Reset-NSStaleLease $NightshiftDir)) { return $false }
+    if (-not (Claim-NSInitialLease $NightshiftDir $SessionId $HostName $ProcessId $Start)) { return $false }
+    Write-NSControlLog -NightshiftDir $NightshiftDir -Line 'lease rebuilt; no other worker was alive'
+    return $true
+}
+
 function Remove-NSPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     if (Test-NSReparsePoint $Path) {
