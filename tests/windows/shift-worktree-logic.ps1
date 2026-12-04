@@ -234,12 +234,24 @@ try {
     Expect-True (-not (Test-Path -LiteralPath $worktree)) 'the merged worktree folder is gone'
     Expect-True (@(& git -C $repo branch --list $branch).Count -eq 1) 'the branch is never deleted'
 
-    # A prepare that fails refuses and leaves nothing behind.
-    $failing = New-Site (Join-Path $root 'failing') @{ isolation = 'worktree'; prepare = "Write-Error 'missing tool'; exit 3" }
+    # A prepare that fails leaves the worktree. The same phase finishes it once the failure is fixed.
+    $failing = New-Site (Join-Path $root 'failing') @{ isolation = 'worktree'; prepare = 'if (-not (Test-Path -LiteralPath repaired)) { exit 1 }' }
     $run = Invoke-Worktree $failing
-    Expect-True ($run.ExitCode -eq 1 -and $run.Text.Contains('refuse worktree prepare exited 3 in ')) "failing prepare: $($run.Text)"
-    Expect-True (@(& git -C (Join-Path $failing 'repo') branch --list 'shift/*').Count -eq 0) 'the failed branch is removed'
-    Expect-True ((Get-NSShiftWorktreeField $failing 'path').Length -eq 0) 'no record is written'
+    Expect-True ($run.ExitCode -eq 1 -and $run.Text.Contains('refuse worktree prepare exited 1 in ')) "failing prepare: $($run.Text)"
+    Expect-True ($run.Text.Contains('fix the failure in ') -and $run.Text.Contains('then run the worktree phase again; nothing was armed')) `
+        "the repair keeps the worktree: $($run.Text)"
+    Expect-True ((Get-NSShiftWorktreeField $failing 'path').Length -eq 0) 'no record is written until prepare succeeds'
+    $failingRepo = Join-Path $failing 'repo'
+    $failingId = ([IO.File]::ReadAllText((Get-NSLayoutPath (Join-Path $failing '.nightshift') 'shift-policy')) | ConvertFrom-Json).shiftId
+    $failingTree = Join-Path $failing ".nightshift/worktrees/$failingId"
+    $failingBranch = 'shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-worktree-trial'
+    Expect-True ((Test-Path -LiteralPath $failingTree -PathType Container) -and (@(& git -C $failingRepo branch --list $failingBranch).Count -eq 1)) `
+        'the worktree and its branch stay'
+    [IO.File]::WriteAllText((Join-Path $failingTree 'repaired'), "ok`n")
+    $run = Invoke-Worktree $failing
+    Expect-True ($run.ExitCode -eq 0 -and $run.Text.Contains("ok worktree $failingTree branch $failingBranch from ")) `
+        "the same worktree is prepared again: $($run.Text)"
+    Expect-True (@(& git -C $failingRepo worktree list).Count -eq 2) 'the retry does not add a second worktree'
 
     # A session already in a linked worktree gets no second one.
     $hosted = New-Site (Join-Path $root 'hosted') @{ isolation = 'worktree' }
@@ -274,16 +286,37 @@ try {
     $runRules = [IO.File]::ReadAllText((Join-Path $runs '.nightshift/runs/export-csv/rules.json')) | ConvertFrom-Json
     Expect-True ($runRules.shift.isolation -ceq 'worktree') 'the run rules give the run its worktree'
 
-    # A failed worktree step leaves the plan staged and the checkout as it was.
+    # A taken branch name gets the next free suffix. The old branch stays, and the plan leaves staging.
+    $taken = New-RunsSite (Join-Path $root 'taken branch')
+    $takenRepo = Join-Path $taken 'repo'
+    $takenBranch = 'shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-export-csv'
+    Invoke-Git $takenRepo @('branch', $takenBranch)
+    $before = Get-OwnerState $takenRepo
+    $takenRun = Invoke-StartRun $taken 'Export CSV'
+    Expect-True ($takenRun.ExitCode -eq 0 -and $takenRun.Text.Contains('leaving the old work in place')) "taken branch: $($takenRun.Text)"
+    Expect-True (@(& git -C $takenRepo branch --list $takenBranch).Count -eq 1) 'the old branch stays'
+    Expect-True (@(& git -C $takenRepo branch --list ($takenBranch + '-2')).Count -eq 1) 'the shift takes the next free suffix'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $taken '.nightshift/staging/plans/export-csv.md'))) 'the plan leaves staging'
+    Expect-True ((Get-OwnerState $takenRepo) -ceq $before) "the owner's checkout is unchanged"
+    Expect-True ([IO.File]::ReadAllText((Join-Path $taken '.nightshift/runs/export-csv/run/shift-log.md')).Contains('leaving the old work in place')) `
+        'the shift log records the suffix'
+
+    # A worktree root that is a file leaves the plan staged. Clearing it finishes the same run.
     $blocked = New-RunsSite (Join-Path $root 'blocked run')
     $blockedRepo = Join-Path $blocked 'repo'
-    Invoke-Git $blockedRepo @('branch', ('shift/' + (Get-Date -Format 'yyyy-MM-dd') + '-export-csv'))
     $before = Get-OwnerState $blockedRepo
+    [IO.File]::WriteAllText((Join-Path $blocked '.nightshift/worktrees'), '')
     $refused = Invoke-StartRun $blocked 'Export CSV'
-    Expect-True ($refused.ExitCode -eq 1 -and $refused.Text -cmatch '(?m)^refuse worktree ') "failed worktree: $($refused.Text)"
+    Expect-True ($refused.ExitCode -eq 1 -and $refused.Text -cmatch '(?m)^refuse worktree ') "blocked worktree folder: $($refused.Text)"
     Expect-True (Test-Path -LiteralPath (Join-Path $blocked '.nightshift/staging/plans/export-csv.md')) 'the plan stays staged'
     Expect-True (@(& git -C $blockedRepo worktree list).Count -eq 1) 'no worktree is left'
     Expect-True ((Get-OwnerState $blockedRepo) -ceq $before) "the owner's checkout is unchanged after the refusal"
+    Remove-Item -LiteralPath (Join-Path $blocked '.nightshift/worktrees') -Force
+    $cleared = Invoke-StartRun $blocked 'Export CSV'
+    Expect-True ($cleared.ExitCode -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $blocked '.nightshift/staging/plans/export-csv.md'))) `
+        "clearing the block finishes the same run: $($cleared.Text)"
+    Expect-True (((@(Get-ChildItem -LiteralPath (Join-Path $blocked '.nightshift/runs') -Directory).Name) -join ',') -ceq 'export-csv') `
+        'the retry does not open a second run'
 
     # A worktree run's permissions verdict names the settings its worker reads: the checkout's committed
     # settings before the worktree exists, the worktree's own once it does, never the workspace's.
