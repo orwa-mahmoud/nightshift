@@ -160,7 +160,8 @@ SHARED_RECEIPTS=0
 RUN=""
 while IFS= read -r r; do
   [ -n "$r" ] || continue
-  f="$NS/runs/$r/punch-list.md"
+  run_rel="$(ns_layout_run_dir "$NS" "$r")" || continue
+  f="$NS/$run_rel/punch-list.md"
   [ -f "$f" ] && [ ! -L "$f" ] || continue
   [ "$SHARED_RECEIPTS" -eq 0 ] || ns_run_is_local "$NS" "$r" || continue
   if [ "$(ns_receipt_slug "$(ns_shift_name "$f")")" = "$KEY" ]; then
@@ -249,7 +250,8 @@ else
   # in every clone and carries no runner's own folders into Git.
   TEMPLATE_WS="$WORKSPACE"
   [ "$SHARED_RECEIPTS" -eq 0 ] || TEMPLATE_WS=.
-  if ! ns_owner_template "${PLAN_SNAP:-$PLAN_FILE}" "$TEMPLATE_WS" "$TEMPLATE_WS/.nightshift/runs/$RUN" >"$TMP" 2>/dev/null || ! mv -f "$TMP" "$PUNCH"; then
+  run_rel="$(ns_layout_run_dir "$NS" "$RUN")" || run_rel="runs/$RUN"
+  if ! ns_owner_template "${PLAN_SNAP:-$PLAN_FILE}" "$TEMPLATE_WS" "$TEMPLATE_WS/.nightshift/$run_rel" >"$TMP" 2>/dev/null || ! mv -f "$TMP" "$PUNCH"; then
     rm -f "$TMP"
     refuse "punch-list could not write $(ns_layout_name "$NS" punch-list)" "check that .nightshift/ is writable, then run this again"
   fi
@@ -264,7 +266,8 @@ SCAFFOLD_OUT="$(bash "$_here/scaffold.sh" --project "$WORKSPACE" 2>&1)" ||
 if [ "$(ns_work_mode "$WORKSPACE" 2>/dev/null)" != artifact ]; then
   ns_layout_rel_at RULES_REL "$NS_LAYOUT_VERSION" rules ||
     refuse "rules this layout names no rules file" "run ns doctor, then run this again"
-  RUN_RULES="$NS/runs/$RUN/$RULES_REL"
+  run_rel="$(ns_layout_run_dir "$NS" "$RUN")" || run_rel="runs/$RUN"
+  RUN_RULES="$NS/$run_rel/$RULES_REL"
   if [ ! -e "$RUN_RULES" ] && [ ! -L "$RUN_RULES" ]; then
     printf '{\n  "shift": {\n    "isolation": "worktree"\n  }\n}\n' >"$RUN_RULES" ||
       refuse "rules could not write $RUN_RULES" "check that .nightshift/ is writable, then run this again"

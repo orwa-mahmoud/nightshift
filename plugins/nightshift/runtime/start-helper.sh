@@ -5,16 +5,19 @@
 #                    [-- CLI-arg...]
 #
 # The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
-# out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
-# its item. It keeps no copy of the parent's contract, deadline or policy, and its receipt, snags,
-# parked decisions and shift-log lines go into the parent's records: those keys resolve in the
-# parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
-# output log. It works in a worktree of its own, on a branch made
-# from the commit the parent's worktree stands on now, and a headless worker of the host works it.
+# out. The helper is a run of its own, named <parent>-helper-<id>, living in
+# runs/<parent>/helpers/helper-<id>/. Its record names its parent and its item. It keeps no copy of
+# the parent's contract, deadline or policy, and its receipt, snags, parked decisions and shift-log
+# lines go into the parent's records: those keys resolve in the parent's folder (state-layout.tsv
+# marks them). Its own folder keeps its record and its worker's output log. It works in a worktree
+# of its own, on a branch made from the commit the parent's worktree stands on now, and a headless
+# worker of the host works it. A helper folder already at runs/<parent>-helper-<id>/ is left there
+# and still found.
 #
-# With --review the run is the item's reviewer instead, runs/<parent>-review-<id>/, with role=review in
-# its record: it reads the item, its diff, its receipt and its evidence in a worktree of its own, changes
-# nothing, and appends what it finds to the parent's snag log.
+# With --review the run is the item's reviewer instead, runs/<parent>/helpers/review-<id>/, named
+# <parent>-review-<id>, with role=review in its record: it reads the item, its diff, its receipt and
+# its evidence in a worktree of its own, changes nothing, and appends what it finds to the parent's
+# snag log.
 #
 # The record is written before the host starts, so a stop-work order written while the helper is
 # being launched still finds it: Stop on the parent stops every helper its record names, and this
@@ -97,7 +100,15 @@ ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$IT
 # ---------------------------------------------------------------- the helper's run
 HELPER="$PARENT-$ROLE-$ITEM"
 ns_run_name_ok "$HELPER" || refuse "helper $HELPER is not a run folder name"
-DIR="$NS/runs/$HELPER"
+PARENT_REL="$(ns_layout_run_dir "$NS" "$PARENT")" ||
+  refuse "run $PARENT has no folder" "start the shift first; a helper works an item of a running shift"
+DIR="$NS/$PARENT_REL/helpers/$ROLE-$ITEM"
+LEGACY="$NS/runs/$HELPER"
+if [ -e "$DIR" ] || [ -L "$DIR" ] || [ -e "$LEGACY" ] || [ -L "$LEGACY" ]; then
+  refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
+fi
+mkdir -p "${DIR%/*}" ||
+  refuse "helper could not make ${DIR%/*}" "check that .nightshift/ is writable, then run this again"
 if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
   if [ -e "$DIR" ] || [ -L "$DIR" ]; then
     refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
@@ -140,6 +151,7 @@ undo() {
     fi
   fi
   rm -rf "$DIR"
+  rmdir "${DIR%/*}" 2>/dev/null || true
 }
 # The command the coordinator runs again, with room after -- for the option the CLI asked for.
 retry_command() {

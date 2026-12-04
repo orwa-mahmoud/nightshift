@@ -133,21 +133,84 @@ function Test-NSRunName {
     return ($Name.IndexOfAny([char[]]@('/', '\', "`n")) -lt 0)
 }
 
-# Get-NSLayoutRuns <state-dir> - every run folder name under runs/, ordinal order. Mirrors
-# ns_layout_runs.
+# Get-NSLayoutRuns <state-dir> - every run name, ordinal order: each folder under runs/, and each
+# helper kept inside a shift at runs/<run>/helpers/<role>-<item>/, named <run>-<role>-<item>. A
+# name that is both places is listed once. Mirrors ns_layout_runs.
 function Get-NSLayoutRuns {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $out = New-Object Collections.Generic.List[string]
+    $seen = @{}
     $root = [IO.Path]::Combine($NightshiftDir, 'runs')
     if (-not [IO.Directory]::Exists($root)) { return , $out.ToArray() }
     foreach ($dir in [IO.Directory]::GetDirectories($root)) {
         if (([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) { continue }
         $name = [IO.Path]::GetFileName($dir)
-        if (Test-NSRunName $name) { $out.Add($name) }
+        if (-not (Test-NSRunName $name)) { continue }
+        if (-not $seen.ContainsKey($name)) { $seen[$name] = $true; $out.Add($name) }
+        $helpers = [IO.Path]::Combine($dir, 'helpers')
+        if (-not [IO.Directory]::Exists($helpers)) { continue }
+        foreach ($helperDir in [IO.Directory]::GetDirectories($helpers)) {
+            if (([IO.File]::GetAttributes($helperDir) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            $roleItem = [IO.Path]::GetFileName($helperDir)
+            if ($roleItem -cnotmatch '^(helper|review)-([a-z0-9]+)$') { continue }
+            $composed = $name + '-' + $roleItem
+            if (-not (Test-NSRunName $composed) -or $seen.ContainsKey($composed)) { continue }
+            $seen[$composed] = $true
+            $out.Add($composed)
+        }
     }
     $sorted = $out.ToArray()
     [Array]::Sort($sorted, [StringComparer]::Ordinal)
     return , $sorted
+}
+
+# Get-NSLayoutRunDir <state-dir> <name> - the folder of the run <name>, relative to the state
+# directory, with / separators. A shift is runs/<name>. A helper is
+# runs/<parent>/helpers/<role>-<item> when that folder exists; a helper folder already at
+# runs/<name> still resolves there. Empty when <name> is not a run folder name or no such folder
+# exists. Mirrors ns_layout_run_dir.
+function Get-NSLayoutRunDir {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Name
+    )
+    if (-not (Test-NSRunName $Name)) { return '' }
+    $top = [IO.Path]::Combine($NightshiftDir, 'runs', $Name)
+    if ([IO.Directory]::Exists($top) -and -not (Test-NSReparsePoint $top)) { return ('runs/' + $Name) }
+    if ($Name -cnotmatch '^(.*)-(helper|review)-([a-z0-9]+)$') { return '' }
+    $parent = $Matches[1]
+    if (-not (Test-NSRunName $parent)) { return '' }
+    $nestedRel = 'runs/' + $parent + '/helpers/' + $Matches[2] + '-' + $Matches[3]
+    $nested = Join-NSPath $NightshiftDir ($nestedRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    if ([IO.Directory]::Exists($nested) -and -not (Test-NSReparsePoint $nested)) { return $nestedRel }
+    return ''
+}
+
+# Move-NSLayoutHelperFolders <state-dir> <parent> - move each helper of <parent> that still sits in
+# runs/ into runs/<parent>/helpers/<role>-<item>, so filing the shift files that folder with it. A
+# helper already inside the shift is left where it is. Mirrors ns_layout_adopt_helpers.
+function Move-NSLayoutHelperFolders {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Parent
+    )
+    if ($Parent.Length -eq 0) { return }
+    foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
+        if ((Get-NSLayoutHelperField $NightshiftDir $run 'parent') -cne $Parent) { continue }
+        $rel = Get-NSLayoutRunDir $NightshiftDir $run
+        if ($rel -cne ('runs/' + $run)) { continue }
+        $role = Get-NSLayoutHelperField $NightshiftDir $run 'role'
+        if ($role -cne 'review') { $role = 'helper' }
+        $item = Get-NSLayoutHelperField $NightshiftDir $run 'item'
+        if ($item -cnotmatch '^[a-z0-9]+$') { continue }
+        if ($run -cne ($Parent + '-' + $role + '-' + $item)) { continue }
+        $destRel = 'runs/' + $Parent + '/helpers/' + $role + '-' + $item
+        $dest = Join-NSPath $NightshiftDir ($destRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        if (Test-Path -LiteralPath $dest) { continue }
+        $source = Join-NSPath $NightshiftDir ($rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force -ErrorAction Stop
+        Move-Item -LiteralPath $source -Destination $dest -ErrorAction Stop
+    }
 }
 
 # Get-NSLayoutRun <state-dir> - the run a per-run key resolves in: NIGHTSHIFT_RUN when it names one,
@@ -181,8 +244,7 @@ function Select-NSRunChoice {
     $runs = Get-NSLayoutRuns $NightshiftDir
     $listed = if ($runs.Count -gt 0) { $runs -join ' ' } else { 'none' }
     if ($Name.Length -gt 0) {
-        $dir = [IO.Path]::Combine($NightshiftDir, 'runs', $Name)
-        if ((Test-NSRunName $Name) -and [IO.Directory]::Exists($dir) -and -not (Test-NSReparsePoint $dir)) {
+        if ((Test-NSRunName $Name) -and (Get-NSLayoutRunDir $NightshiftDir $Name).Length -gt 0) {
             $env:NIGHTSHIFT_RUN = $Name
             return $result
         }
@@ -234,7 +296,9 @@ function Select-NSSessionRun {
     $found = ''
     $unbound = New-Object Collections.Generic.List[string]
     foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
-        $runDir = [IO.Path]::Combine($NightshiftDir, 'runs', $run)
+        $runRel = Get-NSLayoutRunDir $NightshiftDir $run
+        if ($runRel.Length -eq 0) { continue }
+        $runDir = Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
         $session = [IO.Path]::Combine($runDir, ((Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'session').Substring(7)))
         $armed = [IO.Path]::Combine($runDir, ((Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'armed').Substring(7)))
         if ($SessionId.Length -gt 0 -and [IO.File]::Exists($session) -and
@@ -275,8 +339,10 @@ function Get-NSLayoutHelperField {
         [Parameter(Mandatory = $true)][string]$Run,
         [Parameter(Mandatory = $true)][string]$Field
     )
+    $runRel = Get-NSLayoutRunDir $NightshiftDir $Run
+    if ($runRel.Length -eq 0) { return '' }
     $rel = (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'helper').Substring(7)
-    $file = [IO.Path]::Combine($NightshiftDir, 'runs', $Run, $rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    $file = Join-NSPath (Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) ($rel.Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not [IO.File]::Exists($file) -or ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)) { return '' }
     foreach ($line in [IO.File]::ReadAllLines($file)) {
         $line = $line.TrimEnd("`r")
@@ -306,7 +372,10 @@ function Get-NSLayoutRelativePath {
             $parent = Get-NSLayoutHelperField $NightshiftDir $run 'parent'
             if (Test-NSRunName $parent) { $run = $parent }
         }
-        $rel = 'runs/' + $run + '/' + $rel.Substring(7)
+        $runRel = ''
+        if ($run -cne '.unnamed') { $runRel = Get-NSLayoutRunDir $NightshiftDir $run }
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $rel = $runRel + '/' + $rel.Substring(7)
     }
     $star = $rel.IndexOf('*')
     if ($star -ge 0) { $rel = $rel.Substring(0, $star) + $Instance + $rel.Substring($star + 1) }
@@ -1369,7 +1438,9 @@ function Get-NSMemberSettingsPath {
     if (-not (Test-NSLayoutPerRun $NightshiftDir 'punch-list')) { return '' }
     $run = Get-NSLayoutRun $NightshiftDir
     if ($run.Length -eq 0) { return '' }
-    $record = [IO.Path]::Combine($NightshiftDir, 'runs', $run, ((Get-NSLayoutRelativePathAt 3 'member-settings') -replace '^runs/\*/', ''))
+    $runRel = Get-NSLayoutRunDir $NightshiftDir $run
+    if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+    $record = Join-NSPath (Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) (((Get-NSLayoutRelativePathAt 3 'member-settings') -replace '^runs/\*/', '').Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not [IO.File]::Exists($record) -or (Test-NSReparsePoint $record)) { return '' }
     $lines = @([IO.File]::ReadAllLines($record))
     $name = $(if ($lines.Count -gt 0) { $lines[0].TrimEnd("`r") } else { '' })
@@ -1932,7 +2003,9 @@ function Get-NSRulesObject {
     if (Test-NSLayoutPerRun $nsDir 'punch-list') {
         $run = Get-NSLayoutRun $nsDir
         if ($run.Length -gt 0) {
-            $candidate = [IO.Path]::Combine($nsDir, 'runs', $run, (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'rules'))
+            $runRel = Get-NSLayoutRunDir $nsDir $run
+            if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+            $candidate = Join-NSPath (Join-NSPath $nsDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) (Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'rules')
             if ([IO.File]::Exists($candidate) -and -not ([IO.File]::GetAttributes($candidate) -band [IO.FileAttributes]::ReparsePoint)) { $runPath = $candidate }
         }
     }

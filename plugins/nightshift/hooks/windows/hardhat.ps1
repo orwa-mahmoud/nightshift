@@ -1041,8 +1041,11 @@ function Test-NSControlDirHit {
     $places.Add((Join-Path $script:ns 'runs'))
     foreach ($run in (Get-NSControlRuns)) {
         if ($run.Length -eq 0) { continue }
-        $places.Add((Join-Path (Join-Path $script:ns 'runs') $run))
-        $places.Add((Join-Path (Join-Path (Join-Path $script:ns 'runs') $run) 'run'))
+        $runRel = Get-NSLayoutRunDir $script:ns $run
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $runDir = Join-NSPath $script:ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        $places.Add($runDir)
+        $places.Add((Join-Path $runDir 'run'))
     }
     foreach ($place in $places) {
         $expected = Resolve-NSWriteTarget $place

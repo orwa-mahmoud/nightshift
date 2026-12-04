@@ -641,7 +641,9 @@ $runDir = ''
 $punchLive = ''
 $script:runFolderBlocked = $false
 if ($rotate -and (Test-NSLayoutPerRun $ns 'punch-list') -and -not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) {
-    $runDir = Join-Path $ns ('runs/' + $env:NIGHTSHIFT_RUN)
+    $runRel = Get-NSLayoutRunDir $ns $env:NIGHTSHIFT_RUN
+    if ($runRel.Length -eq 0) { $runRel = 'runs/' + $env:NIGHTSHIFT_RUN }
+    $runDir = Join-NSPath $ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
     if ((Test-Path -LiteralPath $runDir -PathType Container) -and -not (Test-NSReparsePoint $runDir)) {
         $punchLive = Get-NSLayoutPath $ns 'punch-list'
         if (-not (Test-Path -LiteralPath $punchLive -PathType Leaf)) {
@@ -698,6 +700,13 @@ if ($worktreePath.Length -gt 0) {
 # files are dropped. The snag log and the parking lot then give up every remaining entry, and the
 # empty folder is removed. Nothing here runs for a run that still has an open item.
 if ($finishRun) {
+    # A helper started before its folder moved inside the shift still sits beside it. Bring it in
+    # first, so the copy below files the shift and its helpers as one folder.
+    try { Move-NSLayoutHelperFolders $ns $env:NIGHTSHIFT_RUN }
+    catch {
+        Write-NSArchiveReceiptsError ('archive-receipts: could not move helpers into ' + $env:NIGHTSHIFT_RUN)
+        exit 2
+    }
     Copy-NSFinishedRunFiles $runDir
     foreach ($key in @('snag-log', 'parking-lot')) {
         try {

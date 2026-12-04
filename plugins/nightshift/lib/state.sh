@@ -1974,10 +1974,11 @@ ns_share_tag() {
 # ns_run_is_local <nightshift-dir> <run> — status 0 when the run was worked in this clone: its private
 # run folder, which Git never carries, is present. A teammate's run pulled through Git has none.
 ns_run_is_local() {
-  local rel
+  local rel dir
   ns_layout_rel_at rel 3 shift-log || return 1
   rel="${rel#runs/\*/}"
-  [ -d "$1/runs/$2/${rel%/*}" ]
+  dir="$(ns_layout_run_dir "$1" "$2")" || return 1
+  [ -d "$1/$dir/${rel%/*}" ]
 }
 
 # ns_runs_layout <project-dir> — how a run folder is named: runs.layout in the rules file, one of
@@ -3194,14 +3195,15 @@ ns_retention_eligible() {
 # layout without runs) and returns 0; 1 when nothing is armed. Retention reads every run, not only
 # the selected one: the archive and the runtime log are shared by all of them.
 ns_armed_run() {
-  local ns="$1" v rel r
+  local ns="$1" v rel r dir
   ns_layout_version_set v "$ns"
   ns_layout_rel_at rel "$v" armed || return 1
   case "$rel" in
     'runs/*/'*)
       while IFS= read -r r; do
         [ -n "$r" ] || continue
-        if [ -f "$ns/runs/$r/${rel#runs/\*/}" ]; then
+        dir="$(ns_layout_run_dir "$ns" "$r")" || continue
+        if [ -f "$ns/$dir/${rel#runs/\*/}" ]; then
           printf '%s\n' "$r"
           return 0
         fi

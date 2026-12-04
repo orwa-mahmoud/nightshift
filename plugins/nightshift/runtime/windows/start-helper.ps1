@@ -6,17 +6,19 @@
     start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review] [-- CLI-arg...]
 
   The run NIGHTSHIFT_RUN (or -Run) names is the parent: the shift whose coordinator hands the item
-  out. The helper is a run of its own, runs/<parent>-helper-<id>/, whose record names its parent and
-  its item. It keeps no copy of the parent's contract, deadline or policy, and its receipt, snags,
-  parked decisions and shift-log lines go into the parent's records: those keys resolve in the
-  parent's folder (state-layout.tsv marks them). Its own folder keeps its record and its worker's
-  output log. It works in a worktree of its own, on a branch made
-  from the commit the parent's worktree stands on now, and a hidden headless worker of the host works
-  it.
+  out. The helper is a run of its own, named <parent>-helper-<id>, living in
+  runs/<parent>/helpers/helper-<id>/. Its record names its parent and its item. It keeps no copy of
+  the parent's contract, deadline or policy, and its receipt, snags, parked decisions and shift-log
+  lines go into the parent's records: those keys resolve in the parent's folder (state-layout.tsv
+  marks them). Its own folder keeps its record and its worker's output log. It works in a worktree
+  of its own, on a branch made from the commit the parent's worktree stands on now, and a hidden
+  headless worker of the host works it. A helper folder already at runs/<parent>-helper-<id>/ is
+  left there and still found.
 
-  With -Review the run is the item's reviewer instead, runs/<parent>-review-<id>/, with role=review in
-  its record: it reads the item, its diff, its receipt and its evidence in a worktree of its own,
-  changes nothing, and appends what it finds to the parent's snag log.
+  With -Review the run is the item's reviewer instead, runs/<parent>/helpers/review-<id>/, named
+  <parent>-review-<id>, with role=review in its record: it reads the item, its diff, its receipt
+  and its evidence in a worktree of its own, changes nothing, and appends what it finds to the
+  parent's snag log.
 
   The record is written before the host starts, so a stop-work order written while the helper is
   being launched still finds it: Stop on the parent stops every helper its record names, and this
@@ -104,15 +106,20 @@ if ($openIds -cnotcontains $Item) {
 $role = $(if ($Review) { 'review' } else { 'helper' })
 $helper = "$parent-$role-$Item"
 if (-not (Test-NSRunName $helper)) { Stop-Refused "helper $helper is not a run folder name" }
-$dir = [IO.Path]::Combine($ns, 'runs', $helper)
+$parentRel = Get-NSLayoutRunDir $ns $parent
+if ($parentRel.Length -eq 0) { Stop-Refused "run $parent has no folder" 'start the shift first; a helper works an item of a running shift' }
+$dirRel = $parentRel + '/helpers/' + $role + '-' + $Item
+$dir = Join-NSPath $ns ($dirRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+$legacy = [IO.Path]::Combine($ns, 'runs', $helper)
 $claimMutex = Enter-NSMutex $ns "start-helper:$helper"
 if ($null -eq $claimMutex) {
     Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
 }
 try {
-    if (Test-Path -LiteralPath $dir) {
+    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
         Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
     }
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
     $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
 }
 catch {
@@ -160,6 +167,10 @@ function Undo-NSHelperRun {
         elseif ($tip.ExitCode -eq 0 -and $tipText.Length -gt 0) { $script:KeptHelperBranch = $branch }
     }
     Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    $helpersDir = Split-Path -Parent $dir
+    if ((Test-Path -LiteralPath $helpersDir -PathType Container) -and -not (Get-ChildItem -LiteralPath $helpersDir -Force -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $helpersDir -Force -ErrorAction SilentlyContinue
+    }
 }
 function Get-HelperRetryCommand {
     $parts = New-Object Collections.Generic.List[string]

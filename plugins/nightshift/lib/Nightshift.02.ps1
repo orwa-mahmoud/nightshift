@@ -2176,7 +2176,9 @@ function Get-NSArmedRun {
     if ($rel.Length -eq 0) { return '' }
     if ($rel.StartsWith('runs/*/', [StringComparison]::Ordinal)) {
         foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
-            $marker = Join-NSPath $NightshiftDir (('runs/' + $run + '/' + $rel.Substring(7)).Replace('/', [IO.Path]::DirectorySeparatorChar))
+            $runRel = Get-NSLayoutRunDir $NightshiftDir $run
+            if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+            $marker = Join-NSPath $NightshiftDir (($runRel + '/' + $rel.Substring(7)).Replace('/', [IO.Path]::DirectorySeparatorChar))
             if (Test-Path -LiteralPath $marker -PathType Leaf) { return $run }
         }
         return ''
@@ -2296,7 +2298,11 @@ function Expand-NSInjectedPaths {
         $to = [string]$current[$row.Key]
         if ($to.StartsWith('runs/*/')) {
             if ($run.Length -eq 0) { continue }
-            $to = 'runs/' + $run + '/' + $to.Substring(7)
+            $savedRun = [string]$env:NIGHTSHIFT_RUN
+            $env:NIGHTSHIFT_RUN = $run
+            try { $to = Get-NSLayoutRelativePath (Join-Path $Workspace '.nightshift') $row.Key }
+            finally { $env:NIGHTSHIFT_RUN = $savedRun }
+            if ([string]::IsNullOrEmpty($to)) { continue }
         }
         if ($to.Contains('*') -or $row.Path -ceq $to) { continue }
         $map.Add([pscustomobject]@{ From = $row.Path; To = $to })
@@ -2436,7 +2442,9 @@ function Write-NSScaffoldFile {
             if ($null -eq $made) { throw ('cannot create a run folder under ' + (Join-Path $ns 'runs')) }
             $run = Get-NSLayoutRun $ns
         }
-        $runDir = Join-Path (Join-Path $ns 'runs') $run
+        $runRel = Get-NSLayoutRunDir $ns $run
+        if ($runRel.Length -eq 0) { $runRel = 'runs/' + $run }
+        $runDir = Join-NSPath $ns ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
     }
     $rel = Get-NSLayoutRelativePath $ns $Key
     if ($rel.Length -eq 0) { return '' }

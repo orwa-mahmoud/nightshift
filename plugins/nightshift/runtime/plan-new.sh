@@ -99,7 +99,8 @@ if [ -n "${FROM_RUN//[[:space:]]/}" ]; then
   rel=""
   ns_layout_version_set ver "$NS"
   ns_layout_rel_at rel "$ver" punch-list || { printf 'plan-new: %s has no punch list\n' "$NIGHTSHIFT_RUN" >&2; exit 2; }
-  LIST="$NS/runs/$NIGHTSHIFT_RUN/${rel#runs/*/}"
+  run_rel="$(ns_layout_run_dir "$NS" "$NIGHTSHIFT_RUN")" || run_rel="runs/$NIGHTSHIFT_RUN"
+  LIST="$NS/$run_rel/${rel#runs/*/}"
   if [ ! -f "$LIST" ] || [ -L "$LIST" ] || [ ! -s "$LIST" ]; then
     printf 'plan-new: %s has no punch list\n' "$NIGHTSHIFT_RUN" >&2
     exit 2

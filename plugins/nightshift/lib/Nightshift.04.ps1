@@ -178,7 +178,9 @@ function Test-NSRunIsLocal {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Run)
     $rel = (Get-NSLayoutRelativePathAt 3 'shift-log') -replace '^runs/\*/', ''
     $folder = $rel.Substring(0, $rel.LastIndexOf('/'))
-    return (Test-Path -LiteralPath ([IO.Path]::Combine($NightshiftDir, 'runs', $Run, $folder)) -PathType Container)
+    $runRel = Get-NSLayoutRunDir $NightshiftDir $Run
+    if ($runRel.Length -eq 0) { return $false }
+    return (Test-Path -LiteralPath (Join-NSPath (Join-NSPath $NightshiftDir ($runRel.Replace('/', [IO.Path]::DirectorySeparatorChar))) ($folder.Replace('/', [IO.Path]::DirectorySeparatorChar))) -PathType Container)
 }
 
 # Get-NSRunsLayout <workspace> - how a run folder is named: runs.layout in the rules file, one of the
