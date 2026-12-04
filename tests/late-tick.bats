@@ -90,15 +90,36 @@ site() {
   fi
 }
 
-@test "the receipts index keeps the day the shift armed once its policy is filed" {
+@test "the receipts index keeps the local day the shift armed once its policy is filed" {
   P="$BATS_TEST_TMPDIR/armday"
   NS="$P/.nightshift"
   mkdir -p "$NS"
   lib ns_usage_mark "$NS" arm arm "$(epoch 2026-11-30T23:30:00)"
-  run lib ns_receipts_shift_date "$P"
-  [ "$output" = 2026-11-30 ]
+  # 23:30 UTC is still 30 November in UTC, and 03:30 the next day in UTC+4.
+  [ "$(TZ=UTC lib ns_receipts_shift_date "$P")" = 2026-11-30 ]
+  [ "$(TZ=Asia/Dubai lib ns_receipts_shift_date "$P")" = 2026-12-01 ]
   if [ -n "$PWSH_BIN" ]; then
-    run ps "Get-NSReceiptsShiftDate '$P'"
-    [ "$output" = 2026-11-30 ]
+    [ "$(TZ=UTC ps "Get-NSReceiptsShiftDate '$P'")" = 2026-11-30 ]
+    [ "$(TZ=Asia/Dubai ps "Get-NSReceiptsShiftDate '$P'")" = 2026-12-01 ]
+  fi
+}
+
+@test "a shift started at 03:00 in UTC+4 is headed with that day" {
+  P="$BATS_TEST_TMPDIR/localday"
+  NS="$P/.nightshift"
+  mkdir -p "$NS"
+  printf '## Items\n- [ ] **1. One.**\n' >"$NS/punch-list.md"
+  # 03:00 in UTC+4 is 23:00 the previous day in UTC, the form createdAt stores.
+  printf '%s\n' '{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-03T23:00:00Z","source":"composition","verificationLevel":"none","toolingPolicy":"existing-tools"}' \
+    >"$NS/shift-policy.json"
+  TZ=Asia/Dubai lib ns_receipts_write_index "$P"
+  idx="$NS/receipts/README.md"
+  grep -qF '# Receipts — 2026-12-04' "$idx"
+  ! grep -qF '# Receipts — 2026-12-03' "$idx"
+  if [ -n "$PWSH_BIN" ]; then
+    rm -f "$idx"
+    TZ=Asia/Dubai ps "Write-NSReceiptsIndex '$P'"
+    grep -qF '# Receipts — 2026-12-04' "$idx"
+    ! grep -qF '# Receipts — 2026-12-03' "$idx"
   fi
 }

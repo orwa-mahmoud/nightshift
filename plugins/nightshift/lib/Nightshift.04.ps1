@@ -2336,19 +2336,24 @@ function Get-NSReceiptsShiftDate {
     $policy = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'shift-policy'
     if ((Test-Path -LiteralPath $policy -PathType Leaf) -and -not (Test-NSReparsePoint $policy)) {
         $text = [IO.File]::ReadAllText($policy)
-        if ($text -cmatch '"createdAt"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})') { return $Matches[1] }
+        $parsed = [DateTimeOffset]::MinValue
+        if ($text -cmatch '"createdAt"\s*:\s*"([^"]+)"' -and
+            [DateTimeOffset]::TryParse($Matches[1], [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) {
+            return $parsed.ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        }
     }
-    # A filed policy leaves the moment the shift armed, the UTC day the policy would have named.
+    # A filed policy leaves the moment the shift armed, the local day the policy would have named.
     $marks = Get-NSUsageMarksPath (Join-Path $Workspace '.nightshift')
     if (Test-Path -LiteralPath $marks -PathType Leaf) {
         foreach ($line in [IO.File]::ReadAllLines($marks)) {
             $f = $line.Split("`t")
             if ($f.Length -ge 2 -and $f[1] -ceq 'arm' -and $f[0] -match '^[0-9]+$') {
-                return [DateTimeOffset]::FromUnixTimeSeconds([long]$f[0]).UtcDateTime.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+                return [DateTimeOffset]::FromUnixTimeSeconds([long]$f[0]).ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
             }
         }
     }
-    return [DateTime]::UtcNow.ToString('yyyy-MM-dd')
+    return [DateTimeOffset]::UtcNow.ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 }
 
 # Get-NSReceiptLegacyCells <counted-blocks> - Get-NSReceiptUsageCells for an older receipt's stacked
