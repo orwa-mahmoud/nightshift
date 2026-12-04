@@ -62,6 +62,8 @@ NS_HOST_USAGE_OVERLAP='The input figure overlaps the cache figures; Cursor repor
 NS_HOST_SCOPE_FROM_ARGS='CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CURSOR_PLUGIN_ROOT'
 # Said at Start when this host records no launch scope at all, so inheriting one can never succeed.
 NS_HOST_UNRECORDED_SCOPE='Cursor records no launch scope, so under inherit-recorded-scope an unattended revival and a watchman clock-out are impossible.'
+# What the watchman tells the owner when this host has been working and no Nightshift hook has run.
+NS_HOST_HOOKS_TRUST='Start a new Cursor agent chat once Nightshift shows as installed, and leave its hooks enabled.'
 
 # The live Stop button sends status "aborted". Like Esc on Claude Code it releases the stop
 # without reinjecting or clocking out; "error" is not the owner.

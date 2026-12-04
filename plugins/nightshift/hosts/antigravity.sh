@@ -47,6 +47,8 @@ NS_HOST_VOUCHES_ANCESTRY=0
 NS_HOST_USAGE_SOURCE=transcript
 # Said at Start when this host records no launch scope at all, so inheriting one can never succeed.
 NS_HOST_UNRECORDED_SCOPE='Antigravity records no launch scope, so under inherit-recorded-scope an unattended revival and a watchman clock-out are impossible.'
+# What the watchman tells the owner when this host has been working and no Nightshift hook has run.
+NS_HOST_HOOKS_TRUST='Install Nightshift where Antigravity loads plugins, in the user profile or .agents/plugins for one workspace, and allow its hooks.'
 
 # The owner cancelled the turn: release without reinjecting or clocking out.
 host_stop_released() { # <stop-status>

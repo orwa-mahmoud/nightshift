@@ -35,9 +35,11 @@
 #                                  limit that refused the work says so
 #   watch_resume_command           how the owner opens the shift's conversation, for the page sent
 #                                  when revival fails (empty when there is none)
-# and may define watch_restore_lease, which hands the lease back after a ladder that revived nothing
-# (default: to the recorded conversation with no process named), and watch_hold, which holds a wake
-# without revival or clock-out (status 0). WATCH_STOP_CLOCKS_OUT=1 marks a host whose headless
+# and may define watch_transcript, the session file whose growth says the worker is active
+# (default: the session record's transcript path), watch_restore_lease, which hands the lease back
+# after a ladder that revived nothing (default: to the recorded conversation with no process named),
+# and watch_hold, which holds a wake without revival or clock-out (status 0). WATCH_STOP_CLOCKS_OUT=1
+# marks a host whose headless
 # session never meets a stop hook, so a stop-work order is clocked out from here.
 #
 #   watchman.sh [--project DIR] [--run RUN] [--interval MIN] [--agent CMD] [--max-wakes N]
@@ -262,6 +264,9 @@ wake_wait() {
 }
 # The end of every wake: the watchman's own writes never read as site life, and the cap ends tests.
 end_wake() {
+  # A worker that has been writing its transcript for 10 minutes with no hook gets one note.
+  # The sample is this wake's, after a revival in the same wake has had its chance to grow the file.
+  ns_watchman_hooks_observe
   watch_rebaseline
   : >"$TICK" 2>/dev/null || true
   if [ "$MAX_WAKES" -gt 0 ] && [ "$wake" -ge "$MAX_WAKES" ]; then exit 7; fi

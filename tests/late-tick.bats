@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
 # A box ticked while no hook ran is recorded at the moment the session transcript shows it ticked,
-# with the totals spent up to then; a revival that ticked boxes with no hook running is reported;
-# the receipts index keeps the shift's own day once its policy is filed. Each case runs on the POSIX
-# runtime and, where pwsh is installed, on the native Windows one.
+# with the totals spent up to then; a worker whose transcript has been growing for 10 minutes with
+# no hook is reported once, and a later hook run clears that note; the receipts index keeps the
+# shift's own day once its policy is filed. Each case runs on the POSIX runtime and, where pwsh is
+# installed, on the native Windows one.
 
 load helpers
 
@@ -66,27 +67,107 @@ site() {
   [ "$output" = "$(epoch 2026-11-30T10:20:00)	2. Second item.	input=7,cache_write=0,cache_read=0,output=1,reasoning=0" ]
 }
 
-@test "a revival that ticked boxes while no hook ran is told apart from one whose hooks ran" {
+@test "ten minutes of transcript growth with no hook is silent, and a later hook is not" {
   P="$BATS_TEST_TMPDIR/silent"
   NS="$P/.nightshift"
   mkdir -p "$NS"
-  printf '## Items\n- [x] **1. One.**\n- [ ] **2. Two.**\n' >"$NS/punch-list.md"
-  since=$(($(date +%s) - 600))
+  since=$(($(date +%s) - 1000))
   printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$((since - 3600))" >"$(lib ns_layout_path "$NS" hook-copies)"
-  run lib ns_watchman_hooks_silent "$NS" codex "$since" 2
+  run lib ns_watchman_hooks_silent "$NS" codex "$since" 600
   [ "$status" -eq 0 ]
-  run lib ns_watchman_hooks_silent "$NS" codex "$since" 1
+  run lib ns_watchman_hooks_silent "$NS" codex "$since" 599
   [ "$status" -eq 1 ]
+  run lib ns_watchman_hooks_silent "$NS" codex "$since" 0
+  [ "$status" -eq 1 ]
+  # A hook after the worker started, then quiet for 10 minutes, is still silent.
+  now=$(date +%s)
+  printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$((now - 700))" >"$(lib ns_layout_path "$NS" hook-copies)"
+  run lib ns_watchman_hooks_silent "$NS" codex "$((now - 1200))" 600
+  [ "$status" -eq 0 ]
   if [ -n "$PWSH_BIN" ]; then
-    run ps "Test-NSWatchmanHooksSilent -NightshiftDir '$NS' -HostName codex -Since $since -OpenBefore 2"
+    run ps "if (Test-NSWatchmanHooksSilent -NightshiftDir '$NS' -HostName codex -Since $since -GrowthSeconds 600) { 'True' } else { 'False' }"
     [ "$output" = True ]
+    run ps "if (Test-NSWatchmanHooksSilent -NightshiftDir '$NS' -HostName codex -Since $since -GrowthSeconds 0) { 'True' } else { 'False' }"
+    [ "$output" = False ]
   fi
-  printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$((since + 120))" >>"$(lib ns_layout_path "$NS" hook-copies)"
-  run lib ns_watchman_hooks_silent "$NS" codex "$since" 2
+  printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$(date +%s)" >>"$(lib ns_layout_path "$NS" hook-copies)"
+  run lib ns_watchman_hooks_silent "$NS" codex "$since" 600
   [ "$status" -eq 1 ]
   if [ -n "$PWSH_BIN" ]; then
-    run ps "Test-NSWatchmanHooksSilent -NightshiftDir '$NS' -HostName codex -Since $since -OpenBefore 2"
+    run ps "if (Test-NSWatchmanHooksSilent -NightshiftDir '$NS' -HostName codex -Since $since -GrowthSeconds 600) { 'True' } else { 'False' }"
     [ "$output" = False ]
+  fi
+}
+
+@test "transcript growth is counted only while the file keeps growing" {
+  run lib ns_watchman_growth_span '' '' 10 1000
+  [ "$output" = "$(printf '0\t10\t1000')" ]
+  run lib ns_watchman_growth_span 10 1000 10 1600
+  [ "$output" = "$(printf '0\t10\t1600')" ]
+  run lib ns_watchman_growth_span 10 1000 40 1600
+  [ "$output" = "$(printf '600\t10\t1000')" ]
+  if [ -n "$PWSH_BIN" ]; then
+    run ps "\$r = Get-NSWatchmanGrowthSpan -BaseBytes -1 -BaseEpoch 0 -Bytes 10 -Now 1000; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '0|10|1000' ]
+    run ps "\$r = Get-NSWatchmanGrowthSpan -BaseBytes 10 -BaseEpoch 1000 -Bytes 10 -Now 1600; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '0|10|1600' ]
+    run ps "\$r = Get-NSWatchmanGrowthSpan -BaseBytes 10 -BaseEpoch 1000 -Bytes 40 -Now 1600; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '600|10|1000' ]
+  fi
+}
+
+@test "an active worker with no hooks raises one notice; an idle one raises none; a hook clears it" {
+  P="$BATS_TEST_TMPDIR/notice"
+  NS="$P/.nightshift"
+  mkdir -p "$NS"
+  since=$(($(date +%s) - 1000))
+  copies="$(lib ns_layout_path "$NS" hook-copies)"
+  lot="$(lib ns_layout_path "$NS" parking-lot)"
+  log="$(lib ns_layout_path "$NS" shift-log)"
+  printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$((since - 3600))" >"$copies"
+  run lib ns_watchman_hooks_notice "$NS" codex "$since" 0
+  [ "$status" -eq 0 ]
+  [ ! -f "$lot" ] || ! grep -qF 'ran without Nightshift hooks' "$lot"
+  run lib ns_watchman_hooks_notice "$NS" codex "$since" 599
+  [ "$status" -eq 0 ]
+  [ ! -f "$lot" ] || ! grep -qF 'ran without Nightshift hooks' "$lot"
+  run lib ns_watchman_hooks_notice "$NS" codex "$since" 600
+  [ "$status" -eq 0 ]
+  grep -qF 'ran without Nightshift hooks' "$lot"
+  grep -qF '/hooks' "$lot"
+  grep -qF 'no Nightshift hook ran' "$log"
+  [ "$(grep -cF 'ran without Nightshift hooks' "$lot")" -eq 1 ]
+  [ "$(grep -cF 'no Nightshift hook ran' "$log")" -eq 1 ]
+  run lib ns_watchman_hooks_notice "$NS" codex "$since" 600
+  [ "$(grep -cF 'ran without Nightshift hooks' "$lot")" -eq 1 ]
+  [ "$(grep -cF 'no Nightshift hook ran' "$log")" -eq 1 ]
+  printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$(date +%s)" >>"$copies"
+  run lib ns_watchman_hooks_notice "$NS" codex "$since" 600
+  [ "$status" -eq 0 ]
+  ! grep -qF 'ran without Nightshift hooks' "$lot"
+  [ "$(grep -cF 'no Nightshift hook ran' "$log")" -eq 1 ]
+  if [ -n "$PWSH_BIN" ]; then
+    Q="$BATS_TEST_TMPDIR/notice-ps"
+    QN="$Q/.nightshift"
+    mkdir -p "$QN"
+    qcopies="$(lib ns_layout_path "$QN" hook-copies)"
+    qlot="$(lib ns_layout_path "$QN" parking-lot)"
+    qlog="$(lib ns_layout_path "$QN" shift-log)"
+    printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$((since - 3600))" >"$qcopies"
+    run ps "Invoke-NSWatchmanHooksNotice -NightshiftDir '$QN' -HostName codex -Since $since -GrowthSeconds 0"
+    [ "$status" -eq 0 ]
+    [ ! -f "$qlot" ] || ! grep -qF 'ran without Nightshift hooks' "$qlot"
+    run ps "Invoke-NSWatchmanHooksNotice -NightshiftDir '$QN' -HostName codex -Since $since -GrowthSeconds 600"
+    [ "$status" -eq 0 ]
+    grep -qF 'ran without Nightshift hooks' "$qlot"
+    grep -qF '/hooks' "$qlot"
+    grep -qF 'no Nightshift hook ran' "$qlog"
+    [ "$(grep -cF 'ran without Nightshift hooks' "$qlot")" -eq 1 ]
+    run ps "Invoke-NSWatchmanHooksNotice -NightshiftDir '$QN' -HostName codex -Since $since -GrowthSeconds 600"
+    [ "$(grep -cF 'ran without Nightshift hooks' "$qlot")" -eq 1 ]
+    printf '%s\tcodex\tsid\t/plugin\t0.48.0\n' "$(date +%s)" >>"$qcopies"
+    run ps "Invoke-NSWatchmanHooksNotice -NightshiftDir '$QN' -HostName codex -Since $since -GrowthSeconds 600"
+    ! grep -qF 'ran without Nightshift hooks' "$qlot"
   fi
 }
 

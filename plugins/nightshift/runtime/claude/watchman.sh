@@ -316,6 +316,8 @@ watch_rebaseline() { : >"$TICK" 2>/dev/null || true; }
 
 watch_backoff_due() { api_limited_tail; }
 
+watch_transcript() { resolve_transcript; }
+
 watch_resume_command() {
   local id
   id="$(sid)"

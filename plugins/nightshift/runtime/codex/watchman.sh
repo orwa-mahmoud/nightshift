@@ -87,10 +87,9 @@ spawn_fresh() {
 # child inherits the new generation and nonce, and an older Desktop or terminal process on the same
 # conversation is fenced. Rung 1 resumes the recorded conversation; later rungs are fresh.
 spawn_rung() { # <rung>
-  local prompt kind rc scope open_before since
+  local prompt rc scope open_before
   ns_ensure_work_target_link "$PROJECT" || true
   open_before="$(open_boxes)"
-  since="$(date +%s)"
   scope="$(ns_recovery_effective_scope "$PROJECT" codex)"
   case "$scope" in
     unavailable:*)
@@ -128,24 +127,10 @@ spawn_rung() { # <rung>
     return 1
   fi
   if ns_watchman_revival_proved "$NS" "" "$INTERVAL_MIN" "$open_before"; then
-    hooks_silent_notice "$since" "$open_before"
     return 0
   fi
   log_line "watchman: revival child returned without moving the shift — not counting it as a resume"
   return 1
-}
-
-# hooks_silent_notice <since> <open-before> — Codex runs a plugin's hooks only once the owner has
-# trusted them in /hooks, and a headless revival cannot ask: a revival that ticked boxes while no
-# Nightshift hook ran is said once in the log and once in the parking lot. The ticks it made are
-# recorded at their transcript time when the hooks next run.
-hooks_silent_notice() {
-  local lot
-  ns_watchman_hooks_silent "$NS" codex "$1" "$2" || return 0
-  log_line "watchman: the revived worker ticked boxes while no Nightshift hook ran — Codex skips plugin hooks it has not trusted"
-  ns_layout_set lot "$NS" parking-lot
-  ! grep -qF "ran without Nightshift's hooks" "$lot" 2>/dev/null || return 0
-  ns_watchman_park "$NS" "The revived Codex worker ran without Nightshift's hooks, so the gate, the guards and live receipts were off for that stretch. Open Codex, run /hooks and trust Nightshift's hooks; Codex asks again after every Nightshift update."
 }
 
 watch_spawn() { # <attempt> <total>
@@ -259,6 +244,8 @@ watch_revived_notice() { # <how>
 }
 
 watch_backoff_due() { return 1; }
+
+watch_transcript() { rollout; }
 
 _ns_watch_adapter="${BASH_SOURCE[0]%/*}"; [ "$_ns_watch_adapter" != "${BASH_SOURCE[0]}" ] || _ns_watch_adapter=.
 # shellcheck source=plugins/nightshift/runtime/shared/watchman-loop.sh

@@ -46,6 +46,7 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_SCHEDULE_AGENT` | The headless command a scheduled entry runs. Empty means the host has no scheduled entry. |
 | `NS_HOST_CLI_WORKER` | `1` when a dead IDE session is handed to a CLI worker with a conversation id of its own (`.shift-worker`). |
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
+| `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |
 
 ## Optional functions
 
