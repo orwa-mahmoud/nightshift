@@ -29,7 +29,10 @@ Among those, use only a host whose CLI is installed and signed in (`claude`, `co
 `agent`; a quick `--version` or status call tells you), pick the one that suits the item, and name
 the host in the item's receipt. A host whose headless worker cannot commit is no use as a helper.
 
-Watch your helpers: check `ns status` between items. When a helper stops, judge why before anything
+Watch your helpers: check `ns status` between items. A helper whose status still says running, with
+its commits made, a clean worktree and no tool call for several minutes, has usually finished while its
+host kept the process open. Read its receipt, and when the work is done end it with
+`ns stop-shift --run <helper>`, which leaves your shift armed, then merge it. When a helper stops, judge why before anything
 else. Its run folder keeps its worker's output log (`run/worker-output.log`) and a `run/worker-result`
 record of its host, its session when the host lets one be named, its exit status, the signal that
 ended it, and when; a Claude Code session's transcript is the `<session>.jsonl` under

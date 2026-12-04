@@ -251,6 +251,11 @@ ns_pulse_report_due() {
   ns_pulse_receipts_enabled "$project" || return 1
   label="$(ns_pulse_active_item "$project")" || return 1
   [ -n "$label" ] || return 1
+  # With helpers on the open items, the one left over is not started until its receipt is.
+  if [ ! -f "$(ns_receipt_path "$project" "$label")" ] &&
+    [ -n "$(ns_run_held_items "$ns" "${NIGHTSHIFT_RUN-}")" ]; then
+    return 1
+  fi
   want="$(ns_pulse_receipts_cadence_line "$project" "$label")"
   if [ -f "$marker" ] && [ ! -L "$marker" ]; then
     due="$(cat "$marker" 2>/dev/null)" || due=""

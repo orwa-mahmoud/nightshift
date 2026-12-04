@@ -3154,6 +3154,11 @@ function Get-NSPulseReportDue {
     if (-not (Test-NSReceiptsEnabled $Workspace)) { return '' }
     $label = Get-NSPulseActiveItem $Workspace
     if ([string]::IsNullOrEmpty($label)) { return '' }
+    # With helpers on the open items, the one left over is not started until its receipt is.
+    if (-not (Test-Path -LiteralPath (Get-NSReceiptPath $Workspace $label) -PathType Leaf)) {
+        $held = Get-NSRunHeldItems $NightshiftDir ([string]$env:NIGHTSHIFT_RUN)
+        if ($held.Count -gt 0) { return '' }
+    }
     $want = Get-NSPulseReceiptsCadenceLine $Workspace $label
     $duePath = Get-NSLayoutPath $NightshiftDir 'receipt-due'
     if ((Test-Path -LiteralPath $duePath -PathType Leaf) -and -not (Test-NSReparsePoint $duePath)) {

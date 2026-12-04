@@ -858,9 +858,31 @@ ns_worker_result_field() {
   printf '%s' "$v"
 }
 
+# ns_helper_progress <ns> <helper> — what a running helper has to show, each part led by a comma: the
+# commits on its branch, whether its worktree is clean, and how long since its last tool call. A host
+# can keep a process alive after the work is done, and only these tell the two apart.
+ns_helper_progress() {
+  local ws="${1%/.nightshift}" wt base n pulse at
+  wt="$(NIGHTSHIFT_RUN="$2" ns_shift_worktree_field "$ws" path 2>/dev/null)" || wt=""
+  base="$(NIGHTSHIFT_RUN="$2" ns_shift_worktree_field "$ws" base 2>/dev/null)" || base=""
+  if [ -n "$base" ] && [ -d "$wt" ] && n="$(git -C "$wt" rev-list --count "$base..HEAD" 2>/dev/null)"; then
+    printf ', %s commit(s)' "$n"
+    if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+      printf ', uncommitted changes'
+    else
+      printf ', clean worktree'
+    fi
+  fi
+  pulse="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" pulse)" || return 0
+  [ -f "$pulse" ] && [ ! -L "$pulse" ] || return 0
+  at="$(ns_mtime "$pulse")"
+  case "$at" in '' | *[!0-9]*) return 0 ;; esac
+  printf ', last tool call %sm ago' "$((($(date +%s) - at) / 60))"
+}
+
 # ns_helper_status <ns> <helper> — one line for Status: the helper, its item, its branch, and
-# `running (pid N)` while the worker its lease names is alive, `ended` once its run has clocked out,
-# or `not running`. A worker that has ended adds how (`exit N`, and the signal when one ended it),
+# `running (pid N)` with its progress while the worker its lease names is alive, `ended` once its run
+# has clocked out, or `not running`. A worker that has ended adds how (`exit N`, and the signal when one ended it),
 # and its output log; a helper no longer running whose item is still open says so.
 ns_helper_status() {
   local ns="$1" h="$2" state ended branch item code sig out
@@ -869,7 +891,7 @@ ns_helper_status() {
   if [ -f "$ended" ] && [ ! -L "$ended" ]; then
     state=ended
   elif ns_helper_running "$ns" "$h"; then
-    state="running (pid $NS_LEASE_PID)"
+    state="running (pid $NS_LEASE_PID)$(ns_helper_progress "$ns" "$h")"
   else
     state="not running"
   fi

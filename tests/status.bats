@@ -536,3 +536,27 @@ LOG
   out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$PS_STATUS" -Project "$p" -Run a)"
   [ "$(fact_from "$out" helper)" = "$h, item ab12, ended, branch shift/x-helper-ab12" ]
 }
+
+@test "a running helper shows its commits, its worktree and its last tool call, on both hosts" {
+  p="$(two_runs status-progress)"
+  sleep 300 3>&- &
+  hpid=$!
+  h="$(helper_run "$p" a ab12 "$hpid")"
+  wt="$p/helper-worktree"
+  rm -f "$wt/work.wip"
+  git -C "$wt" init -q
+  git -C "$wt" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base
+  printf 'base=%s\n' "$(git -C "$wt" rev-parse HEAD)" >>"$p/.nightshift/runs/$h/run/shift-worktree"
+  git -C "$wt" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m work
+  : >"$p/.nightshift/runs/$h/run/.shift-pulse"
+  want="$h, item ab12, running (pid $hpid), 1 commit(s), clean worktree, last tool call 0m ago, branch shift/x-helper-ab12"
+  out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$STATUS" --project "$p" --run a)"
+  [ "$(fact_from "$out" helper)" = "$want" ] || { echo "$out"; kill "$hpid"; return 1; }
+  ps_out=""
+  if command -v pwsh >/dev/null 2>&1; then
+    ps_out="$(env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$PS_STATUS" -Project "$p" -Run a)"
+  fi
+  kill "$hpid"
+  wait "$hpid" 2>/dev/null || :
+  [ -z "$ps_out" ] || [ "$(fact_from "$ps_out" helper)" = "$want" ] || { echo "$ps_out"; return 1; }
+}
