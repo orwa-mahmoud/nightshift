@@ -2921,8 +2921,10 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('')
     }
     # The chart, then the table, then the one summary line. The blank line after the chart stays
-    # with the chart; everything after it is the summary.
-    $timeline = @(Get-NSReceiptsTimeline $Spans)
+    # with the chart; everything after it is the summary. Assign the returned array: @() does not
+    # unwrap it, and an empty timeline would become one blank line the shell page does not write.
+    $timeline = Get-NSReceiptsTimeline $Spans
+    if ($null -eq $timeline) { $timeline = @() }
     $chart = New-Object Collections.Generic.List[string]
     $summary = New-Object Collections.Generic.List[string]
     $fences = 0
