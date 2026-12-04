@@ -590,6 +590,102 @@ closed() { # <project> — the shift ended
   [[ "$output" == *'1-restyle-the-page/ (not every file in it could be filed)'* ]] || { printf '%s\n' "$output"; return 1; }
 }
 
+@test "a folder a receipt links to, under another name, is filed with it and the links resolve" {
+  p="$(new_project evidence-linked)"
+  r="$p/.nightshift/receipts"
+  mkdir -p "$r/before-after/shots" "$r/1-restyle-the-page" "$r/2-trim-the-bundle" \
+    "$r/3-cover-the-parser" "$r/notes" "$r/figures" "$r/fenced-only" "$r/coded"
+  printf 'Date: 2026-09-05\n\n## Items\n- [x] **1. Restyle the page.**\n- [ ] **2. Trim the bundle.**\n- [x] **3. Cover the parser.**\n' \
+    >"$p/.nightshift/punch-list.md"
+  cat >"$r/1-restyle-the-page.md" <<'EOF'
+# 1. Restyle the page.
+
+![before](./before-after/before.png)
+![after](before-after/shots/after.png)
+Own: [own](./1-restyle-the-page/own.txt)
+Open: [sizes](./2-trim-the-bundle/sizes.txt)
+Kept: [note](./3-cover-the-parser/note.txt)
+Neighbour: [parser](./3-cover-the-parser.md)
+Decision: [parking](../parking-lot.md)
+
+The name `./coded/secret.txt` is just a name.
+
+```
+[skip](./fenced-only/secret.txt)
+```
+EOF
+  cat >"$r/3-cover-the-parser.md" <<'EOF'
+# 3. Cover the parser.
+
+See [the shot](./before-after/before.png) and [the note](notes/readme.txt).
+Counts: [figures][fig]
+
+[fig]: ./figures/count.txt
+EOF
+  printf '# 2. Trim the bundle.\n\nIn progress.\n' >"$r/2-trim-the-bundle.md"
+  printf 'PNG-before' >"$r/before-after/before.png"
+  printf 'PNG-after' >"$r/before-after/shots/after.png"
+  printf 'own' >"$r/1-restyle-the-page/own.txt"
+  printf 'sizes' >"$r/2-trim-the-bundle/sizes.txt"
+  printf 'kept' >"$r/3-cover-the-parser/note.txt"
+  printf 'note' >"$r/notes/readme.txt"
+  printf 'count' >"$r/figures/count.txt"
+  printf 'fenced' >"$r/fenced-only/secret.txt"
+  printf 'coded' >"$r/coded/secret.txt"
+  printf '# Parking\n' >"$p/.nightshift/parking-lot.md"
+  closed "$p"
+  run bash "$ARCHIVE_SH" --project "$p" --date 2026-09-05
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  d="$p/.nightshift/archive/2026-09-05/receipts"
+
+  # A folder under another name moves with the receipt, and the link still names it.
+  [ "$(cat "$d/before-after/before.png")" = PNG-before ]
+  [ "$(cat "$d/before-after/shots/after.png")" = PNG-after ]
+  [ "$(cat "$d/notes/readme.txt")" = note ]
+  [ "$(cat "$d/figures/count.txt")" = count ]
+  [ "$(cat "$d/1-restyle-the-page/own.txt")" = own ]
+  [ "$(cat "$d/3-cover-the-parser/note.txt")" = kept ]
+  grep -qF '](./before-after/before.png)' "$d/1-restyle-the-page.md"
+  grep -qF '](before-after/shots/after.png)' "$d/1-restyle-the-page.md"
+  grep -qF '](notes/readme.txt)' "$d/3-cover-the-parser.md"
+  grep -qF '[fig]: ./figures/count.txt' "$d/3-cover-the-parser.md"
+  grep -qF '](./3-cover-the-parser/note.txt)' "$d/1-restyle-the-page.md"
+  grep -qF '](./3-cover-the-parser.md)' "$d/1-restyle-the-page.md"
+  for link in ./before-after/before.png before-after/shots/after.png notes/readme.txt \
+    ./figures/count.txt ./1-restyle-the-page/own.txt ./3-cover-the-parser/note.txt \
+    ./3-cover-the-parser.md; do
+    ( cd "$d" && [ -f "$link" ] ) || { printf 'unresolved %s\n' "$link"; return 1; }
+  done
+  [ ! -e "$r/before-after" ]
+  [ ! -e "$r/notes" ]
+  [ ! -e "$r/figures" ]
+  [ ! -e "$r/1-restyle-the-page" ]
+  [ ! -e "$r/1-restyle-the-page.md" ]
+  [ ! -e "$r/3-cover-the-parser" ]
+  [ ! -e "$r/3-cover-the-parser.md" ]
+
+  # A folder named after a receipt that stayed live stays live. The link climbs back to it.
+  [ "$(cat "$r/2-trim-the-bundle/sizes.txt")" = sizes ]
+  [ -f "$r/2-trim-the-bundle.md" ]
+  [ ! -e "$d/2-trim-the-bundle" ]
+  grep -qF '(../../../receipts/2-trim-the-bundle/sizes.txt)' "$d/1-restyle-the-page.md"
+  ( cd "$d" && [ -f ../../../receipts/2-trim-the-bundle/sizes.txt ] ) || {
+    echo "the open item's evidence is unreachable"; return 1;
+  }
+
+  # A link in a fence or a code span is not a link, and a climb out of the folder is not a folder.
+  [ "$(cat "$r/fenced-only/secret.txt")" = fenced ]
+  [ "$(cat "$r/coded/secret.txt")" = coded ]
+  [ ! -e "$d/fenced-only" ]
+  [ ! -e "$d/coded" ]
+  grep -qF '[skip](./fenced-only/secret.txt)' "$d/1-restyle-the-page.md"
+  grep -qF '`./coded/secret.txt`' "$d/1-restyle-the-page.md"
+  grep -qF '(../../../parking-lot.md)' "$d/1-restyle-the-page.md"
+  ( cd "$d" && [ -f ../../../parking-lot.md ] ) || { echo "the parking lot is unreachable"; return 1; }
+  if printf '%s\n' "$output" | grep -qF 'fenced-only/'; then printf '%s\n' "$output"; return 1; fi
+  if printf '%s\n' "$output" | grep -qF 'coded/'; then printf '%s\n' "$output"; return 1; fi
+}
+
 @test "the live index goes away when nothing is left to list" {
   p="$(new_project rot-index-gone)"
   r="$p/.nightshift/receipts"

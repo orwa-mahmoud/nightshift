@@ -517,6 +517,111 @@ finally {
     Remove-Item -LiteralPath $evidenceWork -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# A folder a receipt links to, under another name, is filed with it and the links resolve. A folder
+# named after a receipt that stayed live stays live, and the link climbs back to it. A link in a
+# fence or a code span is not a link.
+$linkedWork = Join-Path ([IO.Path]::GetTempPath()) ("ns-archive-linked-" + [guid]::NewGuid().ToString('N'))
+try {
+    $ns = Join-Path $linkedWork '.nightshift'
+    $recv = Join-Path $ns 'receipts'
+    foreach ($dir in @(
+            'before-after/shots', '1-restyle-the-page', '2-trim-the-bundle', '3-cover-the-parser',
+            'notes', 'figures', 'fenced-only', 'coded')) {
+        $null = New-Item -ItemType Directory -Path (Join-Path $recv $dir) -Force
+    }
+    [IO.File]::WriteAllText((Join-Path $ns 'work-mode'), "artifact`n")
+    [IO.File]::WriteAllText((Join-Path $ns 'punch-list.md'), ("Date: 2026-09-05`n`n## Items`n" +
+        "- [x] **1. Restyle the page.**`n- [ ] **2. Trim the bundle.**`n- [x] **3. Cover the parser.**`n"))
+    [IO.File]::WriteAllText((Join-Path $recv '1-restyle-the-page.md'), @'
+# 1. Restyle the page.
+
+![before](./before-after/before.png)
+![after](before-after/shots/after.png)
+Own: [own](./1-restyle-the-page/own.txt)
+Open: [sizes](./2-trim-the-bundle/sizes.txt)
+Kept: [note](./3-cover-the-parser/note.txt)
+Neighbour: [parser](./3-cover-the-parser.md)
+Decision: [parking](../parking-lot.md)
+
+The name `./coded/secret.txt` is just a name.
+
+```
+[skip](./fenced-only/secret.txt)
+```
+'@)
+    [IO.File]::WriteAllText((Join-Path $recv '3-cover-the-parser.md'), @'
+# 3. Cover the parser.
+
+See [the shot](./before-after/before.png) and [the note](notes/readme.txt).
+Counts: [figures][fig]
+
+[fig]: ./figures/count.txt
+'@)
+    [IO.File]::WriteAllText((Join-Path $recv '2-trim-the-bundle.md'), "# 2. Trim the bundle.`n`nIn progress.`n")
+    [IO.File]::WriteAllText((Join-Path $recv 'before-after/before.png'), 'PNG-before')
+    [IO.File]::WriteAllText((Join-Path $recv 'before-after/shots/after.png'), 'PNG-after')
+    [IO.File]::WriteAllText((Join-Path $recv '1-restyle-the-page/own.txt'), 'own')
+    [IO.File]::WriteAllText((Join-Path $recv '2-trim-the-bundle/sizes.txt'), 'sizes')
+    [IO.File]::WriteAllText((Join-Path $recv '3-cover-the-parser/note.txt'), 'kept')
+    [IO.File]::WriteAllText((Join-Path $recv 'notes/readme.txt'), 'note')
+    [IO.File]::WriteAllText((Join-Path $recv 'figures/count.txt'), 'count')
+    [IO.File]::WriteAllText((Join-Path $recv 'fenced-only/secret.txt'), 'fenced')
+    [IO.File]::WriteAllText((Join-Path $recv 'coded/secret.txt'), 'coded')
+    [IO.File]::WriteAllText((Join-Path $ns 'parking-lot.md'), "# Parking`n")
+    [IO.File]::WriteAllText((Join-Path $ns '.ended'), '')
+    $linkedRun = Invoke-ArchiveReceipts $linkedWork @('-Date', '2026-09-05')
+    Expect-True ($linkedRun.ExitCode -eq 0) "linked evidence exits 0 (got $($linkedRun.ExitCode) $($linkedRun.Stderr))"
+    $d = Join-Path $ns 'archive/2026-09-05/receipts'
+    Expect-True (([IO.File]::ReadAllText((Join-Path $d 'before-after/before.png')) -ceq 'PNG-before') -and
+        ([IO.File]::ReadAllText((Join-Path $d 'before-after/shots/after.png')) -ceq 'PNG-after') -and
+        ([IO.File]::ReadAllText((Join-Path $d 'notes/readme.txt')) -ceq 'note') -and
+        ([IO.File]::ReadAllText((Join-Path $d 'figures/count.txt')) -ceq 'count') -and
+        ([IO.File]::ReadAllText((Join-Path $d '1-restyle-the-page/own.txt')) -ceq 'own') -and
+        ([IO.File]::ReadAllText((Join-Path $d '3-cover-the-parser/note.txt')) -ceq 'kept')) `
+        'folders a receipt links to are filed beside it'
+    $first = [IO.File]::ReadAllText((Join-Path $d '1-restyle-the-page.md'))
+    $third = [IO.File]::ReadAllText((Join-Path $d '3-cover-the-parser.md'))
+    Expect-True ($first.Contains('](./before-after/before.png)') -and $first.Contains('](before-after/shots/after.png)') -and
+        $first.Contains('](./3-cover-the-parser/note.txt)') -and $first.Contains('](./3-cover-the-parser.md)') -and
+        $third.Contains('](notes/readme.txt)') -and $third.Contains('[fig]: ./figures/count.txt')) `
+        'links into a folder that travelled stay as written'
+    foreach ($link in @(
+            'before-after/before.png', 'before-after/shots/after.png', 'notes/readme.txt',
+            'figures/count.txt', '1-restyle-the-page/own.txt', '3-cover-the-parser/note.txt',
+            '3-cover-the-parser.md')) {
+        Expect-True (Test-Path -LiteralPath (Join-Path $d $link) -PathType Leaf) "the filed link resolves: $link"
+    }
+    Expect-True (
+        -not (Test-Path -LiteralPath (Join-Path $recv 'before-after')) -and
+        -not (Test-Path -LiteralPath (Join-Path $recv 'notes')) -and
+        -not (Test-Path -LiteralPath (Join-Path $recv 'figures')) -and
+        -not (Test-Path -LiteralPath (Join-Path $recv '1-restyle-the-page')) -and
+        -not (Test-Path -LiteralPath (Join-Path $recv '3-cover-the-parser'))) `
+        'a linked folder retires with the receipt'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $recv '2-trim-the-bundle/sizes.txt')) -and
+        (Test-Path -LiteralPath (Join-Path $recv '2-trim-the-bundle.md')) -and
+        -not (Test-Path -LiteralPath (Join-Path $d '2-trim-the-bundle'))) `
+        "an open item's folder stays live, unfiled"
+    Expect-True ($first.Contains('(../../../receipts/2-trim-the-bundle/sizes.txt)') -and
+        (Test-Path -LiteralPath (Join-Path $d '../../../receipts/2-trim-the-bundle/sizes.txt'))) `
+        "the open item's evidence is reached back in live storage"
+    Expect-True (([IO.File]::ReadAllText((Join-Path $recv 'fenced-only/secret.txt')) -ceq 'fenced') -and
+        ([IO.File]::ReadAllText((Join-Path $recv 'coded/secret.txt')) -ceq 'coded') -and
+        -not (Test-Path -LiteralPath (Join-Path $d 'fenced-only')) -and
+        -not (Test-Path -LiteralPath (Join-Path $d 'coded')) -and
+        $first.Contains('[skip](./fenced-only/secret.txt)') -and
+        $first.Contains('`./coded/secret.txt`')) `
+        'a fenced link and a code span do not file a folder'
+    Expect-True ($first.Contains('(../../../parking-lot.md)') -and
+        (Test-Path -LiteralPath (Join-Path $d '../../../parking-lot.md'))) `
+        'a link that climbs out of receipts is not treated as an evidence folder'
+    Expect-True (-not $linkedRun.Stderr.Contains('fenced-only/') -and -not $linkedRun.Stderr.Contains('coded/')) `
+        "a folder that was not linked is not reported: $($linkedRun.Stderr)"
+}
+finally {
+    Remove-Item -LiteralPath $linkedWork -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # Receipts link to each other by bare name, because they were written side by side. Filed, they are
 # still side by side, the open item's copy included; a record that was not filed has to be reached
 # back through the archive.

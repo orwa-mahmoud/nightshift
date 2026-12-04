@@ -59,7 +59,9 @@ agent saves it under that name:
 ```
 
 With `receipts.evidence.review` on, the agent opens what it produced, compares it with the item and the catalog entry, fixes what it sees, and says in the receipt what it
-looked at. Archive files each finished item's evidence folder with its receipt.
+looked at. Archive files each finished item's evidence folder with its receipt, and any other
+folder beside the receipt that the receipt links into. A folder that still belongs to an open
+item stays with that item.
 
 ## Decide what a missing file does
 
