@@ -364,7 +364,7 @@ worker.
 - [Shift modes](shift-modes.md#shift-modes) — copyable Hunt and Quality launch combinations
 - [Owner knobs](knobs.md#owner-knobs) — `rules.json` and env overrides
 - [First-night safety checklist](first-night-checklist.md#first-night-safety-checklist)
-- [Security policy](../SECURITY.md#security-policy) — public issues by default; private advisory is optional
+- [Security policy](../SECURITY.md#security-policy) — security issues are reported in public issues
 
 ---
 
