@@ -295,3 +295,48 @@ no_json_bin() {
   run bash -c '. "$1"; ns_rules_load "$2"' _ "$LIB" "$d/.nightshift/nul.json"
   [ "$status" -ne 0 ]
 }
+
+# The native reader has no awk. The same file is accepted or refused on both, and the reason is the
+# one this reader prints.
+@test "native Windows refuses a settings file for the same reason" {
+  command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
+  dir="$BATS_TEST_TMPDIR/winjson"
+  mkdir -p "$dir"
+  cp "$TEMPLATE" "$dir/template.json"
+  printf '{ "watchMinutes": 10, }\n' >"$dir/trailing.json"
+  printf '{ "watchMinutes": 10 }\n// comment\n' >"$dir/comment.json"
+  printf '{ "a": "\\q" }\n' >"$dir/badstr.json"
+  printf '{ "a": [1] }\n' >"$dir/list.json"
+  printf '{ "elevation": { "sudo": "deny" } }\n' >"$dir/nest.json"
+  printf '{ "shift": { "hours": null }, "handoff": { "sections": ["a"] } }\n' >"$dir/valid.json"
+  printf 'template.json\tok\ntrailing.json\ttrailing comma\ncomment.json\tcomment\nbadstr.json\tinvalid string\nlist.json\tunknown type\nnest.json\tunexpected nesting\nvalid.json\tok\n' >"$dir/manifest"
+
+  posix_reason() { # <file>
+    bash -c '. "$1"; ns_rules_load "$2" && exit 0; printf "%s" "$NS_RULES_ERR"; exit 1' _ "$LIB" "$1"
+  }
+  while IFS="$(printf '\t')" read -r name want; do
+    [ -n "$name" ] || continue
+    if [ "$want" = ok ]; then
+      posix_reason "$dir/$name" || { echo "posix refused $name: $(posix_reason "$dir/$name")"; return 1; }
+    else
+      got="$(posix_reason "$dir/$name" || true)"
+      [ "$got" = "$want" ] || { echo "posix $name: expected [$want] got [$got]"; return 1; }
+    fi
+  done <"$dir/manifest"
+
+  NS_PLUGIN="$ROOT/plugins/nightshift" NS_DIR="$dir" pwsh -NoProfile -NonInteractive -Command '
+    $ErrorActionPreference = "Stop"
+    $ProgressPreference = "SilentlyContinue"
+    Import-Module (Join-Path $env:NS_PLUGIN "lib/Nightshift.psm1") -Force -DisableNameChecking
+    $bad = New-Object System.Collections.Generic.List[string]
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path $env:NS_DIR "manifest"))) {
+      if ($line.Length -eq 0) { continue }
+      $parts = $line.Split("`t")
+      $want = $parts[1]
+      if ($want -ceq "ok") { $want = "" }
+      $got = Get-NSRulesTextProblem (Join-Path $env:NS_DIR $parts[0])
+      if ($got -cne $want) { $bad.Add($parts[0] + " want=[" + $want + "] got=[" + $got + "]") }
+    }
+    if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Output $_ }; exit 1 }
+  '
+}

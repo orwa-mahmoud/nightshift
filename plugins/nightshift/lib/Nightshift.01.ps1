@@ -1397,9 +1397,9 @@ function Get-NSMemberSettingsProblems {
         $out.Add("settings/$Name.json is not there")
         return , $out.ToArray()
     }
-    try { $member = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -ErrorAction Stop }
+    try { $memberProblem = Get-NSRulesTextProblem $file }
     catch { $out.Add("settings/$Name.json: " + $_.Exception.Message); return , $out.ToArray() }
-    if (-not ($member -is [pscustomobject])) { $out.Add("settings/$Name.json: not a JSON object") }
+    if ($memberProblem.Length -gt 0) { $out.Add("settings/$Name.json: $memberProblem") }
     return , $out.ToArray()
 }
 
@@ -1557,6 +1557,360 @@ function Clear-NSRulesCache {
     $script:NSRulesCacheProblem = ''
 }
 
+# Get-NSRulesTextProblem <path> - the first reason lib/rules-read.awk gives for this file, or ''
+# when the text is the accepted shape. Windows PowerShell 5.1 has no awk, so the same checks run
+# here: a comment, a trailing comma, an invalid string, a list that is not strings, or nesting the
+# schema does not describe. The helpers stay inside this function; the module exports one reader.
+function Get-NSRulesTextProblem {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $text = [IO.File]::ReadAllText($Path)
+    if ($null -eq $text) { $text = '' }
+    $state = @{
+        Src = $text
+        N = $text.Length
+        I = 0
+        Reason = ''
+        Decoded = ''
+    }
+
+    function Fail {
+        param([string]$Reason)
+        $state.Reason = $Reason
+        throw (New-Object InvalidOperationException $Reason)
+    }
+    function Peek {
+        if ($state.I -ge $state.N) { return '' }
+        return $state.Src.Substring($state.I, 1)
+    }
+    function Test-Digit {
+        param([string]$C)
+        if ($C.Length -ne 1) { return $false }
+        $n = [int][char]$C
+        return ($n -ge 48 -and $n -le 57)
+    }
+    function Slice {
+        param([int]$Count)
+        if ($Count -lt 1 -or ($state.I + $Count) -gt $state.N) { return '' }
+        return $state.Src.Substring($state.I, $Count)
+    }
+    function Skip-Ws {
+        while ($state.I -lt $state.N) {
+            $c = $state.Src.Substring($state.I, 1)
+            if ($c -ceq ' ' -or $c -ceq "`t" -or $c -ceq "`n" -or $c -ceq "`r") {
+                $state.I += 1
+                continue
+            }
+            break
+        }
+        if ($state.I -ge $state.N) { return }
+        $c = $state.Src.Substring($state.I, 1)
+        if ($c -ceq '#') { Fail 'comment' }
+        if ($c -ceq '/') {
+            $n2 = ''
+            if (($state.I + 1) -lt $state.N) { $n2 = $state.Src.Substring($state.I + 1, 1) }
+            if ($n2 -ceq '/' -or $n2 -ceq '*') { Fail 'comment' }
+        }
+    }
+    function Parse-String {
+        if ((Peek) -cne '"') { Fail 'invalid string' }
+        $state.I += 1
+        $out = New-Object Text.StringBuilder
+        while ($state.I -lt $state.N) {
+            $c = $state.Src.Substring($state.I, 1)
+            if ($c -ceq '"') {
+                $state.I += 1
+                $state.Decoded = $out.ToString()
+                return
+            }
+            if (([int][char]$c) -lt 32) { Fail 'invalid string' }
+            if ($c -ceq '\') {
+                $state.I += 1
+                if ($state.I -ge $state.N) { Fail 'invalid string' }
+                $e = $state.Src.Substring($state.I, 1)
+                if ($e -ceq 'u') {
+                    # i sits on u; the four hex digits follow, then the scan moves past them.
+                    $hexAt = $state.I + 1
+                    if (($hexAt + 4) -gt $state.N) { Fail 'invalid string' }
+                    $hex = $state.Src.Substring($hexAt, 4)
+                    $code = 0
+                    foreach ($h in $hex.ToCharArray()) {
+                        $d = [int]$h
+                        if ($d -ge 48 -and $d -le 57) { $d = $d - 48 }
+                        elseif ($d -ge 97 -and $d -le 102) { $d = $d - 87 }
+                        elseif ($d -ge 65 -and $d -le 70) { $d = $d - 55 }
+                        else { Fail 'invalid string' }
+                        $code = ($code * 16) + $d
+                    }
+                    $null = $out.Append([char]$code)
+                    $state.I += 5
+                    continue
+                }
+                if ($e -ceq '"' -or $e -ceq '\' -or $e -ceq '/') { $null = $out.Append($e) }
+                elseif ($e -ceq 'b') { $null = $out.Append([char]8) }
+                elseif ($e -ceq 'f') { $null = $out.Append([char]12) }
+                elseif ($e -ceq 'n') { $null = $out.Append([char]10) }
+                elseif ($e -ceq 'r') { $null = $out.Append([char]13) }
+                elseif ($e -ceq 't') { $null = $out.Append([char]9) }
+                else { Fail 'invalid string' }
+                $state.I += 1
+                continue
+            }
+            $null = $out.Append($c)
+            $state.I += 1
+        }
+        Fail 'invalid string'
+    }
+    function Test-FlatKey {
+        param([string]$Key)
+        if ($Key.IndexOf([char]9) -ge 0 -or $Key.IndexOf([char]10) -ge 0) { Fail 'unexpected nesting' }
+    }
+    function Parse-Number {
+        $c = Peek
+        if (-not (Test-Digit $c)) { Fail 'unknown type' }
+        if ($c -ceq '0') {
+            $state.I += 1
+            if (Test-Digit (Peek)) { Fail 'unknown type' }
+        }
+        else {
+            while (Test-Digit (Peek)) { $state.I += 1 }
+        }
+        $c = Peek
+        if ($c -ceq '.' -or $c -ceq 'e' -or $c -ceq 'E') { Fail 'unknown type' }
+    }
+    function Parse-Bool {
+        $c = Peek
+        if ($c -ceq 't') {
+            if ((Slice 4) -cne 'true') { Fail 'unknown type' }
+            $state.I += 4
+            return
+        }
+        if ($c -ceq 'f') {
+            if ((Slice 5) -cne 'false') { Fail 'unknown type' }
+            $state.I += 5
+            return
+        }
+        Fail 'unknown type'
+    }
+    function Parse-Null {
+        if ((Slice 4) -cne 'null') { Fail 'unknown type' }
+        $state.I += 4
+    }
+    # After a value: a comma continues, the closer ends the collection, anything else is truncated.
+    function Step-Separator {
+        param([string]$Closer)
+        $c = Peek
+        if ($c -ceq ',') {
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -ceq $Closer) { Fail 'trailing comma' }
+            return 'more'
+        }
+        if ($c -ceq $Closer) {
+            $state.I += 1
+            return 'done'
+        }
+        Fail 'truncated JSON'
+    }
+    function Parse-StringArray {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq ']') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq ']') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'unknown type' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator ']') -ceq 'done') { return }
+        }
+    }
+    function Parse-StringMap {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Elevation {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+            Parse-StringMap
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Retention {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if (-not (Test-Digit (Peek))) { Fail 'unexpected nesting' }
+            Parse-Number
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Settings {
+        param([string]$Block, [string]$Prefix)
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '"') { Parse-String }
+            elseif ($c -ceq 't' -or $c -ceq 'f') { Parse-Bool }
+            elseif (Test-Digit $c) { Parse-Number }
+            elseif ($c -ceq 'n') { Parse-Null }
+            elseif ($c -ceq '[') { Parse-StringArray }
+            elseif ($c -ceq '{' -and $Prefix.Length -eq 0 -and (($Block -ceq 'receipts' -and $key -ceq 'evidence') -or ($Block -ceq 'catalogs'))) {
+                Parse-Settings $Block ($key + '.')
+            }
+            else { Fail 'unexpected nesting' }
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Top {
+        param([string]$Key)
+        $c = Peek
+        if ($c -ceq '"') { Parse-String; return }
+        if ($c -ceq 't' -or $c -ceq 'f') { Parse-Bool; return }
+        if (Test-Digit $c) { Parse-Number; return }
+        if ($c -ceq '[') { Parse-StringArray; return }
+        if ($c -ceq '{') {
+            if ($Key -ceq 'toolDeny') { Parse-StringMap; return }
+            if ($Key -ceq 'elevation') { Parse-Elevation; return }
+            if ($Key -ceq 'retention') { Parse-Retention; return }
+            if ($Key -ceq 'shift' -or $Key -ceq 'handoff' -or $Key -ceq 'archive' -or $Key -ceq 'recovery' -or $Key -ceq 'receipts' -or $Key -ceq 'planRoom' -or $Key -ceq 'catalogs' -or $Key -ceq 'gates' -or $Key -ceq 'edgeCases' -or $Key -ceq 'runs') {
+                Parse-Settings $Key ''
+                return
+            }
+            Fail 'unexpected nesting'
+        }
+        Fail 'unknown type'
+    }
+    function Parse-RulesObject {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            Parse-Top $key
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+
+    try {
+        Skip-Ws
+        if ($state.I -ge $state.N) { Fail 'empty document' }
+        if ((Peek) -cne '{') { Fail 'not a JSON object' }
+        Parse-RulesObject
+        Skip-Ws
+        if ($state.I -lt $state.N) { Fail 'unexpected nesting' }
+        return ''
+    }
+    catch {
+        if ($state.Reason.Length -gt 0) { return $state.Reason }
+        throw
+    }
+}
+
 function Get-NSRulesObject {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $script:NSRulesLiveProblem = ''
@@ -1599,16 +1953,25 @@ function Get-NSRulesObject {
             $script:NSRulesLiveProblem = [string]$script:NSRulesCacheProblem
             return $script:NSRulesCache
         }
+        # ConvertFrom-Json accepts any object. The text check is the one lib/rules-read.awk makes,
+        # so a comment, a trailing comma, a bad string, a list that is not strings, or a value
+        # nested where the schema does not allow one is refused here for the same reason.
+        $sharedProblem = Get-NSRulesTextProblem $path
+        if ($sharedProblem.Length -gt 0) { throw $sharedProblem }
         $sharedParsed = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
         $memberParsed = $null
         $memberPrefix = ''
         if ($memberPath.Length -gt 0) {
+            $memberProblem = Get-NSRulesTextProblem $memberPath
+            if ($memberProblem.Length -gt 0) { throw ((Get-NSNightshiftRelative $nsDir $memberPath) + ': ' + $memberProblem) }
             $memberParsed = Get-Content -LiteralPath $memberPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
             $memberPrefix = Get-NSNightshiftRelative $nsDir $memberPath
         }
         $runParsed = $null
         $runPrefix = ''
         if ($runPath.Length -gt 0) {
+            $runProblem = Get-NSRulesTextProblem $runPath
+            if ($runProblem.Length -gt 0) { throw ((Get-NSNightshiftRelative $nsDir $runPath) + ': ' + $runProblem) }
             $runParsed = Get-Content -LiteralPath $runPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
             $runPrefix = Get-NSNightshiftRelative $nsDir $runPath
         }
