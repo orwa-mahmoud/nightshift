@@ -3743,7 +3743,8 @@ function Stop-NSShift {
     Remove-NSPath (Get-NSLayoutPath $ns 'session')
     $watch = Stop-NSWatchman $ns
     $null = Write-NSReason $ns 'owner-stop'
-    Write-NSControlLog $ns 'stopped by owner'
+    # The reason given to this stop. "stopped by owner" only when none was given.
+    Write-NSControlLog $ns $Reason
     $helpers = @(Stop-NSRunHelpers $ns ([string]$env:NIGHTSHIFT_RUN) 'stopped with its shift')
     $open = 0
     if (Test-Path -LiteralPath $punch -PathType Leaf) {

@@ -203,7 +203,8 @@ ns_control_stop() { # <host-path> [reason] [run]
     rc=2
   fi
   ns_record_reason "$NS_CONTROL_NS" owner-stop 2>/dev/null || true
-  ns_control_log "$NS_CONTROL_NS" "stopped by owner"
+  # The reason given to this stop. "stopped by owner" only when none was given.
+  ns_control_log "$NS_CONTROL_NS" "$reason"
   helpers="$(ns_stop_run_helpers "$NS_CONTROL_NS" "${NIGHTSHIFT_RUN-}" "stopped with its shift")" || rc=2
   if [ -f "$punch" ]; then
     open="$(ns_open_boxes "$punch")"
