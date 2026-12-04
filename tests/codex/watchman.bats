@@ -312,36 +312,77 @@ STUB
   printf '%s' "$output" | grep -qF '/nightshift:setup on Claude Code; ask Nightshift to set up on Codex'
 }
 
-@test "an unsupported Codex identity stands down without invoking Codex" {
-  printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+tick_codex() {
   cat >"$BIN/codex" <<'STUB'
 #!/usr/bin/env bash
-echo "invoked $*" >>.nightshift/agent-calls
-exit 0
+echo "called $NIGHTSHIFT_REVIVAL $*" >>.nightshift/agent-calls
+awk 'BEGIN{d=0} !d && /^- \[ \]/{sub(/\[ \]/,"[x]");d=1} {print}' .nightshift/punch-list.md >.nightshift/pl.tmp
+mv .nightshift/pl.tmp .nightshift/punch-list.md
 STUB
   chmod +x "$BIN/codex"
-  punch="$(cat "$P/.nightshift/punch-list.md")"
-  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
-    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$status" -eq 0 ]
-  [ "$(reason)" = "non-resumable-session" ]
-  [ ! -f "$P/.nightshift/agent-calls" ]
-  [ "$(cat "$P/.nightshift/punch-list.md")" = "$punch" ]
-  grep -q 'not resuming' "$P/.nightshift/shift-log.md"
 }
 
-@test "a rollout path is malformed and never resumed or replaced" {
-  printf '/tmp/rollout.jsonl\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+@test "an unsupported Codex identity starts one fresh session and does not resume" {
+  printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+  tick_codex
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "fresh-fallback" ]
+  [ "$(calls)" -eq 1 ]
+  grep -qF -- "exec --add-dir $P " "$P/.nightshift/agent-calls"
+  if grep -q 'exec resume' "$P/.nightshift/agent-calls"; then return 1; fi
+  if grep -q 'thread_abc' "$P/.nightshift/agent-calls"; then return 1; fi
+  grep -qF 'fresh session' "$P/.nightshift/shift-log.md"
+  grep -qF 'starting a fresh session' "$P/.nightshift/shift-log.md"
+  grep -qF 'started a fresh session' "$P/.nightshift/parking-lot.md"
+  grep -q '^- \[x\]' "$P/.nightshift/punch-list.md"
+}
+
+@test "a live process with an unsupported identity is not joined by a fresh session" {
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'thread_abc\n%s\n%s\n%s\ncodex\n' "$ROLLOUT" "$$" "$start" >"$P/.nightshift/.shift-session"
   cat >"$BIN/codex" <<'STUB'
 #!/usr/bin/env bash
-echo invoked >>.nightshift/agent-calls
+echo "called $*" >>.nightshift/agent-calls
 exit 0
 STUB
   chmod +x "$BIN/codex"
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$(reason)" = "non-resumable-session" ]
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "silent-standby" ]
+  [ "$(calls)" -eq 0 ]
   [ ! -f "$P/.nightshift/agent-calls" ]
+}
+
+@test "a fresh pulse with an unsupported identity does not start a second session" {
+  printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+  printf '%s thread_abc\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
+  cat >"$BIN/codex" <<'STUB'
+#!/usr/bin/env bash
+echo "called $*" >>.nightshift/agent-calls
+exit 0
+STUB
+  chmod +x "$BIN/codex"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 \
+    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  [ ! -f "$P/.nightshift/agent-calls" ]
+}
+
+@test "a rollout path starts a fresh session and is never resumed" {
+  printf '/tmp/rollout.jsonl\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
+  tick_codex
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "fresh-fallback" ]
+  [ "$(calls)" -eq 1 ]
+  if grep -q 'exec resume' "$P/.nightshift/agent-calls"; then return 1; fi
+  if grep -qF '/tmp/rollout.jsonl' "$P/.nightshift/agent-calls"; then return 1; fi
+  grep -qF -- "exec --add-dir $P " "$P/.nightshift/agent-calls"
 }
 
 @test "a missing Codex session id uses the fresh fallback, never claims revived" {
@@ -381,22 +422,19 @@ STUB
   grep -q "$sid" "$P/.nightshift/agent-calls"
 }
 
-@test "identity rejection still holds on a linked workspace" {
+@test "an unsupported identity on a linked workspace starts one fresh session" {
   host="$BATS_TEST_TMPDIR/host-link"
   mkdir -p "$host"
   printf 'thread_abc\n%s\n99999\nnever\ncodex\n' "$ROLLOUT" >"$P/.nightshift/.shift-session"
   bash "$BATS_TEST_DIRNAME/../../plugins/nightshift/runtime/link-workspace.sh" \
     --host-root "$host" --workspace "$P" >/dev/null
-  cat >"$BIN/codex" <<'STUB'
-#!/usr/bin/env bash
-echo invoked >>.nightshift/agent-calls
-exit 0
-STUB
-  chmod +x "$BIN/codex"
+  tick_codex
   run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
-  [ "$(reason)" = "non-resumable-session" ]
-  [ ! -f "$P/.nightshift/agent-calls" ]
+  [ "$status" -eq 7 ]
+  [ "$(reason)" = "fresh-fallback" ]
+  [ "$(calls)" -eq 1 ]
+  if grep -q 'exec resume' "$P/.nightshift/agent-calls"; then return 1; fi
 }
 @test "a clean session end stands the Codex watchman down without reviving" {
   echo 'clean session end (other)' >"$P/.nightshift/.session-end"

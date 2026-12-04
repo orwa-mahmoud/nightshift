@@ -9,7 +9,9 @@
 # — which appends to the same rollout the session was writing when it died (a SIGKILLed session's
 # rollout ends mid-event with no terminal marker, and the resume continues that very file). The
 # fallback is a fresh headless run; the punch list on disk is its handover. A recorded identity that
-# cannot be resumed is never passed to `codex exec resume` and never answered with a fresh thread.
+# cannot be resumed is never passed to `codex exec resume`. It is treated as missing, so that same
+# fresh run starts and the shift log says the session is new. A conversation that is still live is
+# left alone.
 #
 # Recovery restores a recorded restricted sandbox or uses independently configured host defaults.
 # It never adds a bypass grant. Missing or unsupported recorded scopes refuse recovery. Each revival
@@ -85,9 +87,10 @@ spawn_fresh() {
 
 # One revival attempt. Ownership transfers atomically before the child starts; every hook in that
 # child inherits the new generation and nonce, and an older Desktop or terminal process on the same
-# conversation is fenced. Rung 1 resumes the recorded conversation; later rungs are fresh.
+# conversation is fenced. Rung 1 resumes a resumable recorded conversation. Every other rung, and a
+# recorded identity that cannot be resumed, is a fresh session.
 spawn_rung() { # <rung>
-  local prompt rc scope open_before
+  local prompt rc scope open_before kind
   ns_ensure_work_target_link "$PROJECT" || true
   open_before="$(open_boxes)"
   scope="$(ns_recovery_effective_scope "$PROJECT" codex)"
@@ -119,6 +122,10 @@ spawn_rung() { # <rung>
       *) return 1 ;;
     esac
   else
+    kind="$(ns_codex_identity_kind "$(sid)")"
+    if [ "$kind" != resumable ] && [ "$kind" != missing ]; then
+      log_line "watchman: recorded Codex identity is $kind — starting a fresh session; the punch list is the handover"
+    fi
     spawn_fresh "$scope"
   fi
   rc=$?
@@ -139,7 +146,11 @@ watch_spawn() { # <attempt> <total>
 
 watch_rung_label() { # <attempt> <total>
   if [ "$AGENT_IS_DEFAULT" -eq 0 ]; then printf 'owner agent'; return; fi
-  if [ "$1" -eq 1 ] && [ -n "$(sid)" ]; then printf 'resuming the recorded conversation'; else printf 'fresh session'; fi
+  if [ "$1" -eq 1 ] && [ "$(ns_codex_identity_kind "$(sid)")" = resumable ]; then
+    printf 'resuming the recorded conversation'
+  else
+    printf 'fresh session'
+  fi
 }
 
 watch_clock_out() {
@@ -183,7 +194,7 @@ turn_verdict() { # [peek]
 # A live recorded process is not life by itself: the shared idle rule stops it once the window is
 # quiet. A codex outside that tree still means stand by. Missing optional tools are not death.
 watch_verdict() { # [peek]
-  local rec_rc=1 in_rc=1 kind
+  local rec_rc=1 in_rc=1
   turn_verdict "${1:-}"
   WATCH_VERDICT="$TURN_VERDICT"
   [ -z "$WATCH_VERDICT" ] || return 0
@@ -213,32 +224,31 @@ watch_verdict() { # [peek]
     WATCH_VERDICT=unavailable
     return 0
   fi
-  # A recorded identity that cannot be resumed is not a missing first record (that still gets the
-  # fresh fallback). Guessing, or starting an unrelated conversation, would claim a thread this
-  # watchman did not resume.
-  if [ "$AGENT_IS_DEFAULT" -eq 1 ]; then
-    kind="$(ns_codex_identity_kind "$(sid)")"
-    if [ "$kind" != resumable ] && [ "$kind" != missing ]; then
-      if [ "${1:-}" != peek ]; then
-        note non-resumable-session "$kind"
-        log_line "watchman: recorded Codex identity is $kind — standing down; not resuming and not starting a fresh thread"
-      fi
-      WATCH_VERDICT=gone
-      return 0
-    fi
-  fi
+  # A recorded identity that cannot be resumed is treated as missing. Death here starts the same
+  # fresh session a missing id gets; exec resume is never given that id. A live process already
+  # returned above, so a live conversation is not joined by a second one.
   WATCH_VERDICT=dead
 }
 
 watch_resume_command() {
   local id
   id="$(sid)"
-  [ -z "$id" ] || printf 'codex resume %s' "$id"
+  [ -n "$id" ] || return 0
+  [ "$(ns_codex_identity_kind "$id")" = resumable ] || return 0
+  printf 'codex resume %s' "$id"
 }
 
 watch_revived_notice() { # <how>
-  local id
+  local id kind
   id="$(sid)"
+  kind="$(ns_codex_identity_kind "$id")"
+  if [ "$AGENT_IS_DEFAULT" -eq 1 ] && [ "$kind" != resumable ] && [ "$kind" != missing ]; then
+    # The loop records revived whenever a session id is present. This id was not resumed.
+    note fresh-fallback
+    log_line "watchman: revival returned — a fresh session; the punch list is the handover"
+    printf 'the shift session %s and the watchman started a fresh session; the punch list is the handover' "$1"
+    return 0
+  fi
   log_line "watchman: revival returned — the night continues${id:+: codex resume $id}"
   printf 'the shift session %s and the watchman revived it%s' "$1" "${id:+. One thread: codex resume $id}"
 }

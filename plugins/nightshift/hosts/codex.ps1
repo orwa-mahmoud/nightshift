@@ -145,12 +145,16 @@ function Get-NSWatchVerdict {
     return 'dead'
 }
 
-# The recorded thread is resumed on the first rung only when its identity is resumable; every other
-# rung is a fresh exec from the fresh prompt.
+# The recorded thread is resumed on the first rung only when its identity is resumable. Every other
+# rung, and a recorded identity that cannot be resumed, is a fresh exec from the fresh prompt.
 function Get-NSWatchRevival {
     param([int]$Attempt, [AllowEmptyString()][string]$SessionId, [string]$LaunchScope, [bool]$Fresh,
           [string]$Prompt, [string]$FreshPrompt)
-    $resume = $Attempt -eq 1 -and (Get-NSCodexIdentityKind $SessionId) -eq 'resumable'
+    $kind = Get-NSCodexIdentityKind $SessionId
+    $resume = $Attempt -eq 1 -and $kind -eq 'resumable'
+    if (-not $resume -and $kind -notin @('resumable', 'missing')) {
+        Write-NSLogLine "watchman: recorded Codex identity is $kind - starting a fresh session; the punch list is the handover"
+    }
     $codexPrompt = if ($resume) { $Prompt } else { $FreshPrompt }
     return [pscustomobject]@{
         Name = 'codex'
@@ -159,12 +163,17 @@ function Get-NSWatchRevival {
     }
 }
 
-# A recorded identity that is neither resumable nor missing can never be revived as that thread.
+# A recorded identity that cannot be resumed is not a stand-down. The fresh exec above runs.
 function Test-NSWatchStandsDown {
     param([AllowEmptyString()][string]$SessionId)
+    return $false
+}
+
+# The loop records revived whenever a session id is present. An id that was not resumed is a new session.
+function Get-NSWatchRevivedNotice {
+    param([string]$How, [string]$Stamp, [AllowEmptyString()][string]$SessionId)
     $kind = Get-NSCodexIdentityKind $SessionId
-    if ($kind -in @('resumable', 'missing')) { return $false }
-    Write-NSReason $ns 'non-resumable-session' $kind
-    Write-NSLogLine "watchman: recorded Codex identity is $kind - standing down"
-    return $true
+    if ($kind -in @('resumable', 'missing')) { return '' }
+    Write-NSReason $ns 'fresh-fallback'
+    return "- [notice] $Stamp - the shift session $How and the watchman started a fresh session; the punch list is the handover."
 }

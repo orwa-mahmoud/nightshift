@@ -352,8 +352,8 @@ STUB
   grep -qF 'use the CLI default' "$P/.nightshift/shift-log.md"
 }
 
-@test "an unavailable model is reported and not swapped" {
-  printf 'model=missing-model\nforce=0\ntrust=0\n' >"$P/.nightshift/.cursor-launch"
+@test "an unavailable model is left off and the host default is used" {
+  printf 'model=missing-model\nforce=1\ntrust=1\n' >"$P/.nightshift/.cursor-launch"
   printf 'kept-cli-worker\n' >"$P/.nightshift/.shift-worker"
   cat >"$BIN/agent" <<'STUB'
 #!/usr/bin/env bash
@@ -370,9 +370,13 @@ STUB
   run env PATH="$BIN:$PATH" AGENT_LOG="$AGENT_LOG" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
   [ "$status" -eq 7 ]
-  grep -qF 'not substituting another' "$P/.nightshift/shift-log.md"
+  grep -qF 'using the CLI default' "$P/.nightshift/shift-log.md"
   grep -qF 'missing-model is not available' "$P/.nightshift/parking-lot.md"
-  grep -qF -- '--model missing-model' "$AGENT_LOG"
+  grep -qF 'host default' "$P/.nightshift/parking-lot.md"
+  [ "$(grep -c 'missing-model is not available' "$P/.nightshift/parking-lot.md")" -eq 1 ]
+  [ "$(grep -c -- '--force' "$AGENT_LOG")" -ge 1 ]
+  [ "$(grep -c -- '--trust' "$AGENT_LOG")" -ge 1 ]
+  if grep -q -- '--model' "$AGENT_LOG"; then return 1; fi
   if grep -q 'other-model' "$AGENT_LOG"; then return 1; fi
 }
 
