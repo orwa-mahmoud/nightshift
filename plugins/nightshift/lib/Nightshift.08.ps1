@@ -751,8 +751,33 @@ function Stop-NSHelper {
     return 'stopped'
 }
 
+# Get-NSHelperProgress <state-dir> <helper> - what a running helper has to show. Reads the run named in
+# NIGHTSHIFT_RUN. Mirrors ns_helper_progress.
+function Get-NSHelperProgress {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $text = ''
+    $workspace = Split-Path -Parent $NightshiftDir
+    $tree = [string](Get-NSShiftWorktreeField $workspace 'path')
+    $base = [string](Get-NSShiftWorktreeField $workspace 'base')
+    if ($base.Length -gt 0 -and $tree.Length -gt 0 -and (Test-Path -LiteralPath $tree -PathType Container)) {
+        $count = Invoke-NSGitCommand $tree @('rev-list', '--count', "$base..HEAD")
+        if ($count.ExitCode -eq 0) {
+            $text += ', ' + ([string]$count.Text).Trim() + ' commit(s)'
+            $changed = Invoke-NSGitCommand $tree @('status', '--porcelain')
+            if (([string]$changed.Text).Trim().Length -gt 0) { $text += ', uncommitted changes' }
+            else { $text += ', clean worktree' }
+        }
+    }
+    $pulse = Get-NSLayoutPath $NightshiftDir 'pulse'
+    if ((Test-Path -LiteralPath $pulse -PathType Leaf) -and -not (Test-NSReparsePoint $pulse)) {
+        $age = [DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($pulse)
+        $text += ', last tool call ' + [string][int][Math]::Floor($age.TotalMinutes) + 'm ago'
+    }
+    return $text
+}
+
 # Get-NSHelperStatus <state-dir> <helper> - one line for Status: the helper, its item, its branch,
-# and `running (pid N)` while the worker its lease names is alive, `ended` once its run has clocked
+# and `running (pid N)` with its progress while the worker its lease names is alive, `ended` once its run has clocked
 # out, or `not running`. Mirrors ns_helper_status.
 function Get-NSHelperStatus {
     param(
@@ -768,7 +793,7 @@ function Get-NSHelperStatus {
         if ((Test-Path -LiteralPath $ended -PathType Leaf) -and -not (Test-NSReparsePoint $ended)) { $state = 'ended' }
         else {
             $workerPid = Get-NSHelperWorkerPid $NightshiftDir $Helper
-            if ($workerPid.Length -gt 0) { $state = "running (pid $workerPid)" }
+            if ($workerPid.Length -gt 0) { $state = "running (pid $workerPid)" + (Get-NSHelperProgress $NightshiftDir) }
         }
         if (-not $state.StartsWith('running', [StringComparison]::Ordinal)) {
             $code = Get-NSWorkerResultField $NightshiftDir $Helper 'exit'
