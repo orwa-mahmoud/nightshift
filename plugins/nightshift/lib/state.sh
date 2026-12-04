@@ -1135,9 +1135,10 @@ ns_usage_scale() {
   awk -v n="$n" -f "$NS_STATE_LIB/state-usage-scale.awk"
 }
 
-# ns_receipts_shift_date <project-dir> — Date: on the punch list, else the policy day, else today.
+# ns_receipts_shift_date <project-dir> — Date: on the punch list, else the policy's createdAt
+# in this machine's zone, else the local day the shift armed, else today.
 ns_receipts_shift_date() {
-  local punch policy day
+  local punch policy day stamp epoch
   ns_layout_set punch "$1/.nightshift" punch-list
   ns_layout_set policy "$1/.nightshift" shift-policy
   if [ -f "$punch" ]; then
@@ -1146,16 +1147,25 @@ ns_receipts_shift_date() {
     [ -n "$day" ] && { printf '%s' "$day"; return 0; }
   fi
   if [ -f "$policy" ]; then
-    day="$(sed -n 's/.*"createdAt"[[:space:]]*:[[:space:]]*"\([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\).*/\1/p' "$policy" | head -n1)"
-    [ -n "$day" ] && { printf '%s' "$day"; return 0; }
+    stamp="$(sed -n 's/.*"createdAt"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$policy" | head -n1)"
+    if [ -n "$stamp" ]; then
+      epoch="$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$stamp" +%s 2>/dev/null || date -u -d "$stamp" +%s 2>/dev/null)" || epoch=""
+      case "$epoch" in
+        '' | *[!0-9]*) ;;
+        *)
+          day="$(date -r "$epoch" +%Y-%m-%d 2>/dev/null || date -d "@$epoch" +%Y-%m-%d 2>/dev/null)" || day=""
+          [ -n "$day" ] && { printf '%s' "$day"; return 0; }
+          ;;
+      esac
+    fi
   fi
-  # A filed policy leaves the moment the shift armed, the UTC day the policy would have named.
+  # A filed policy leaves the moment the shift armed, the local day the policy would have named.
   day="$(awk -F '\t' '$2 == "arm" { print $1; exit }' "$(ns_usage_dir "$1/.nightshift")/marks.tsv" 2>/dev/null)"
   case "$day" in
     '' | *[!0-9]*) ;;
-    *) date -u -r "$day" +%Y-%m-%d 2>/dev/null || date -u -d "@$day" +%Y-%m-%d 2>/dev/null && return 0 ;;
+    *) date -r "$day" +%Y-%m-%d 2>/dev/null || date -d "@$day" +%Y-%m-%d 2>/dev/null && return 0 ;;
   esac
-  date -u +%Y-%m-%d
+  date +%Y-%m-%d
 }
 
 # _ns_receipt_legacy_cells <counted-blocks> — ns_receipt_usage_cells for an older receipt's
