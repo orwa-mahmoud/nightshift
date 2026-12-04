@@ -13,3 +13,9 @@ Stop for the owner only when the action is outside the granted coding-work bound
 merging, deploying, deleting production data, exposing secrets, spending money, or changing legal or licensing policy.
 A difficult or potentially breaking code change is not automatically outside the
 boundary when it is isolated, tested, reviewable, and reversible.
+
+When the owner turned on asking by phone (`askOwner`), the significant choices among these — data
+model, public API, behaviour users rely on, and others as costly to undo — are also sent to the
+owner as one ping each, as "Asking by phone" in the nightshift skill says; the default still ships
+when nobody answers. Library picks, naming and internal structure never ping. Actions outside the
+boundary never ping either: a phone reply cannot authorise them.

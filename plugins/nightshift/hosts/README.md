@@ -32,6 +32,7 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_WRITE_TOOLS` | Tools whose payload names the files they write. |
 | `NS_HOST_QUESTION_TOOLS` | The host's question tools. Each reads its own required `toolDeny` entry. |
 | `NS_HOST_UNFENCED_QUESTIONS` | What Start says when the host asks through a tool no hook sees, so the deny cannot be enforced. |
+| `NS_HOST_OWNER_PING` | The tool that reaches the owner's phone and whose reply returns to the session, for `askOwner`. Unset means the host has none and decisions are parked. |
 | `NS_HOST_BINDING_TOOLS` | Tools whose first call may claim an unbound shift for the conversation. |
 | `NS_HOST_DENY`, `NS_HOST_BLOCK`, `NS_HOST_PROMPT_BLOCK` | Reply templates for a refused tool, a held stop, and a prompt turned back. `@R@` is replaced by the reason as a JSON string. Empty means the host has no such reply. |
 | `NS_HOST_RELEASE` | What a permitted stop prints. Empty means silence. |

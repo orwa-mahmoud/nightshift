@@ -27,6 +27,8 @@ NS_HOST_IN_TOOL_INPUT='.tool_input'
 
 NS_HOST_SHELL_TOOLS='Bash PowerShell'
 NS_HOST_QUESTION_TOOLS='AskUserQuestion'
+# The tool that reaches the owner's phone and whose reply returns to the session, for askOwner.
+NS_HOST_OWNER_PING='PushNotification'
 NS_HOST_BINDING_TOOLS='Bash AskUserQuestion Edit Write MultiEdit NotebookEdit'
 # Tools whose payload names the files they write.
 NS_HOST_WRITE_TOOLS='Edit Write MultiEdit NotebookEdit apply_patch'
