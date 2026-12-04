@@ -29,7 +29,10 @@ and no other. Not before a verdict names it.
 
 **With work in the selected punch list, this command asks nothing.** It reads the list, arms
 the site and works. A scheduled start or revival already selects its run. When no run is
-selected and named runs have open work, preflight reports their state and open item counts.
+selected and one run has open work, preflight resumes that run without asking: it prints one
+`ok run` line naming it, and every later verdict in that preflight is for that run. Set
+`NIGHTSHIFT_RUN` to that name for every command after it (native Windows: `$env:NIGHTSHIFT_RUN`).
+When several runs have open work, preflight lists only those. Finished runs are never listed.
 When there is no open work, Start looks at waiting plans, staged drafts and pending Hunt orders
 and asks which to promote.
 
@@ -50,10 +53,11 @@ Exit status 0 means the shift may arm; non-zero is a refusal; 2 is a usage error
 just made. An `explain` line says what the verdict means and a `repair` line is the exact action —
 relay them, do not restate them, and never invent an explanation the helper did not print.
 
-On `refuse run-selection`, show each `ok run` line and ask which available run with open work to
-resume. If all runs with open work are armed, report that and stop. Once the owner names a run,
-rerun preflight and all subsequent commands with `NIGHTSHIFT_RUN=<name>` set. On native Windows,
-set `$env:NIGHTSHIFT_RUN` to the name. The usual preflight checks decide whether that run can arm.
+On `refuse run-selection`, show each `ok run` line and ask once which of those runs to resume.
+If every listed run is armed, report that and stop. Once the owner names a run, rerun preflight
+and all subsequent commands with `NIGHTSHIFT_RUN=<name>` set. On native Windows, set
+`$env:NIGHTSHIFT_RUN` to the name. The usual preflight checks decide whether that run can arm.
+A run the caller already named stays the run this Start checks.
 
 Two rules are policy rather than mechanics, so they are yours to hold whatever a verdict says:
 never kill a live watchman and never start a second shift beside one; and never clear `STOP` or

@@ -93,23 +93,28 @@ if [ -e "$HOST_ROOT/.nightshift-link" ] || [ -L "$HOST_ROOT/.nightshift-link" ];
 fi
 
 NS="$WORKSPACE/.nightshift"
+# Bound for the caller's run. With several runs and none named, per-run keys land on .unnamed until
+# the single open run below is chosen and these paths are bound again.
+bind_layout_paths() {
+  ns_layout_set PUNCH "$NS" punch-list
+  ns_layout_set LOG "$NS" shift-log
+  ns_layout_set DEADLINE "$NS" deadline
+  ns_layout_set WATCHMAN_PID "$NS" watchman
+  ns_layout_set STOP "$NS" stop
+  ns_layout_set POLICY "$NS" shift-policy
+  ns_layout_set RULES "$NS" rules
+  ns_layout_set PROVISION_TXN "$NS" provision-transaction
+  ns_layout_set PENDING_FILING "$NS" pending-filing
+  ns_layout_set LEASE "$NS" lease
+  ns_layout_set ENDED "$NS" ended
+  ns_layout_set WORK_ORDERS "$NS" work-orders
+  ns_layout_set WORK_MODE_FILE "$NS" work-mode
+  ns_layout_set WORK_TARGET_FILE "$NS" work-target
+  ns_layout_set DRAFTING_TABLE "$NS" drafting-table
+  ns_layout_set ARMED "$NS" armed
+}
 declare PUNCH LOG DEADLINE WATCHMAN_PID STOP POLICY RULES PROVISION_TXN PENDING_FILING LEASE ENDED WORK_ORDERS WORK_MODE_FILE WORK_TARGET_FILE DRAFTING_TABLE ARMED
-ns_layout_set PUNCH "$NS" punch-list
-ns_layout_set LOG "$NS" shift-log
-ns_layout_set DEADLINE "$NS" deadline
-ns_layout_set WATCHMAN_PID "$NS" watchman
-ns_layout_set STOP "$NS" stop
-ns_layout_set POLICY "$NS" shift-policy
-ns_layout_set RULES "$NS" rules
-ns_layout_set PROVISION_TXN "$NS" provision-transaction
-ns_layout_set PENDING_FILING "$NS" pending-filing
-ns_layout_set LEASE "$NS" lease
-ns_layout_set ENDED "$NS" ended
-ns_layout_set WORK_ORDERS "$NS" work-orders
-ns_layout_set WORK_MODE_FILE "$NS" work-mode
-ns_layout_set WORK_TARGET_FILE "$NS" work-target
-ns_layout_set DRAFTING_TABLE "$NS" drafting-table
-ns_layout_set ARMED "$NS" armed
+bind_layout_paths
 ok "host $HOST_NAME"
 ok "workspace $WORKSPACE"
 
@@ -418,11 +423,14 @@ if ns_plan_room_open "$NS"; then
   refuse "plan-room the plan room is open${PLAN_BOUND:+, bound to conversation $PLAN_BOUND}, and a shift never arms over it"
 fi
 
-# A run choice is read-only. Return before touching any run or inspecting staged work.
+# Finished runs and helper runs are not a choice. One run with open work is that run: name it and
+# continue, so the checks below read it. Several are listed and refused before anything is touched.
+# A run the caller already named skips this block.
 if [ "$REFUSED" -eq 0 ] && [ -z "${NIGHTSHIFT_RUN:-}" ] && ns_layout_per_run "$NS" punch-list; then
   declare run_punch
   RUN_FACTS=()
-  RUN_HAS_OPEN=0
+  OPEN_COUNT=0
+  OPEN_RUN=""
   while IFS= read -r run; do
     [ -n "$run" ] || continue
     if ns_layout_helper_field "$NS" "$run" parent >/dev/null; then continue; fi
@@ -431,16 +439,24 @@ if [ "$REFUSED" -eq 0 ] && [ -z "${NIGHTSHIFT_RUN:-}" ] && ns_layout_per_run "$N
     if [ -f "$run_punch" ] && [ ! -L "$run_punch" ]; then
       run_open="$(ns_open_boxes "$run_punch")" || run_open=0
     fi
+    [ "$run_open" -eq 0 ] && continue
     run_state="$(NIGHTSHIFT_RUN="$run" ns_status_run_state "$NS")"
     RUN_FACTS+=("run $run: $run_state, $run_open open")
-    [ "$run_open" -eq 0 ] || RUN_HAS_OPEN=1
+    OPEN_COUNT=$((OPEN_COUNT + 1))
+    OPEN_RUN="$run"
   done <<RUNS
 $(ns_layout_runs "$NS")
 RUNS
-  if [ "$RUN_HAS_OPEN" -eq 1 ]; then
+  if [ "$OPEN_COUNT" -gt 1 ]; then
     for run_fact in "${RUN_FACTS[@]}"; do ok "$run_fact"; done
     refuse "run-selection named runs have open work; choose a run before arming"
     exit 1
+  fi
+  if [ "$OPEN_COUNT" -eq 1 ]; then
+    NIGHTSHIFT_RUN="$OPEN_RUN"
+    export NIGHTSHIFT_RUN
+    ok "${RUN_FACTS[0]}"
+    bind_layout_paths
   fi
 fi
 

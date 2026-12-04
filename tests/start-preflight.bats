@@ -79,32 +79,58 @@ setup_site() { # <name> [punch-body]
   done < <(printf '%s\n' "$output")
 }
 
-@test "unselected Start reports named runs before offering staged drafts" {
+@test "Start resumes the only open run, lists only open runs, and leaves a named run alone" {
   p="$(setup_site preflight-named)"
   ns="$p/.nightshift"
   printf '3\n' >"$ns/state-version"
-  mkdir -p "$ns/runs/a/run" "$ns/runs/b/run" "$ns/staging"
+  mkdir -p "$ns/runs/a/run" "$ns/runs/b/run" "$ns/runs/h/run" "$ns/staging"
   printf '## Items\n- [ ] First\n- [ ] Second\n' >"$ns/runs/a/punch-list.md"
   printf '## Items\n- [x] Finished\n' >"$ns/runs/b/punch-list.md"
-  printf 'stopped by owner\n' >"$ns/runs/a/STOP"
-  : >"$ns/runs/a/run/.ended"
+  printf 'parent=a\nitem=zz\n' >"$ns/runs/h/run/helper"
   : >"$ns/runs/b/run/.ended"
   printf '# Drafting Table\n\n---\n\n- [ ] Staged draft\n' >"$ns/staging/drafting-table.md"
 
+  run bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok run a: not armed, 2 open'
+  ! printf '%s\n' "$output" | grep -qF 'ok run b:' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run h:' || false
+  ! printf '%s\n' "$output" | grep -qF 'refuse run-selection' || false
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=2 ticked=0'
+
+  mkdir -p "$ns/runs/c/run"
+  printf '## Items\n- [ ] Third\n' >"$ns/runs/c/punch-list.md"
+  printf 'stopped by owner\n' >"$ns/runs/a/STOP"
+  : >"$ns/runs/a/run/.ended"
   run bash "$PREFLIGHT" --project "$p" --host codex
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qxF 'ok run a: stopped, 2 open'
-  printf '%s\n' "$output" | grep -qxF 'ok run b: ended, 0 open'
+  printf '%s\n' "$output" | grep -qxF 'ok run c: not armed, 1 open'
+  ! printf '%s\n' "$output" | grep -qF 'ok run b:' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run h:' || false
   printf '%s\n' "$output" | grep -qF 'refuse run-selection'
   ! printf '%s\n' "$output" | grep -qF 'ok staged' || false
   [ -f "$ns/runs/a/STOP" ]
   [ -f "$ns/runs/a/run/.ended" ]
+
+  run env NIGHTSHIFT_RUN=c bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=1 ticked=0'
+  ! printf '%s\n' "$output" | grep -qF 'refuse run-selection' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run a:' || false
+
+  run env NIGHTSHIFT_RUN=b bash "$PREFLIGHT" --project "$p" --host codex --dry-run
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok punch-list open=0 ticked=1'
+  ! printf '%s\n' "$output" | grep -qF 'refuse run-selection' || false
+  ! printf '%s\n' "$output" | grep -qF 'ok run a:' || false
 
   run env NIGHTSHIFT_RUN=a bash "$PREFLIGHT" --project "$p" --host codex --dry-run
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qxF 'ok punch-list open=2 ticked=0'
 
   printf '## Items\n- [x] Finished\n' >"$ns/runs/a/punch-list.md"
+  printf '## Items\n- [x] Finished\n' >"$ns/runs/c/punch-list.md"
   run bash "$PREFLIGHT" --project "$p" --host codex
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qxF 'ok staged orders=0 drafts=1 plans=0'
