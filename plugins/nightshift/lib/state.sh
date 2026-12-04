@@ -1694,14 +1694,17 @@ ns_archive() {
 # <archive-folder> [<host>]] — the folder is the one clock-out claimed for the shift, by its name
 # under the archive root, so every later filing of that shift returns to it whatever day it runs.
 # The host is the one that worked the shift, kept for the morning page once the session record is
-# gone.
+# gone. endedAt is the epoch of this write, the moment the shift ended. The morning page reads it
+# instead of the file's modification time, which a later write to the marker would move.
 ns_ended_record() {
-  local ns="$1" ended
+  local ns="$1" ended at=""
   [ -d "$ns" ] || return 0
   ns_layout_set ended "$ns" ended
   [ -L "$ended" ] && rm -f "$ended"
-  printf 'shiftId=%s\narchiveRoot=%s\narchiveLayout=%s\nshiftName=%s\narchiveFolder=%s\nhost=%s\n' \
-    "$2" "$3" "$4" "${5-}" "${6-}" "${7-}" >"$ended" 2>/dev/null || :
+  at="$(date +%s 2>/dev/null)" || at=""
+  case "$at" in '' | *[!0-9]*) at="" ;; esac
+  printf 'shiftId=%s\narchiveRoot=%s\narchiveLayout=%s\nshiftName=%s\narchiveFolder=%s\nhost=%s\nendedAt=%s\n' \
+    "$2" "$3" "$4" "${5-}" "${6-}" "${7-}" "$at" >"$ended" 2>/dev/null || :
 }
 
 # ns_shift_name <punch-list> — the name the owner gave the shift on the list's title line, as in

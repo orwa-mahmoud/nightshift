@@ -42,8 +42,10 @@ session to ask for it. Delete the marker once filing is done, and only then. Not
 is special: file the same way you would on any explicit Archive.
 
 `$NS/run/.ended` names the shift that finished and where it files, in `shiftId=`, `archiveRoot=`,
-`archiveLayout=`, `shiftName=` and `archiveFolder=` lines. Clock-out claimed that folder for the
-shift, and every later Archive of it returns there, whatever day it runs.
+`archiveLayout=`, `shiftName=`, `archiveFolder=` and `endedAt=` lines. Clock-out claimed that folder
+for the shift, and every later Archive of it returns there, whatever day it runs. `endedAt=` is the
+moment the shift ended. The morning page reads it, and a marker written before that field still
+ends at the file's modification time.
 
 **Only what is closed is filed.** Each record lives in one place: filed once it is closed, live
 while it is open. Filing is a copy: nothing leaves live storage until its filed copy reads back.
