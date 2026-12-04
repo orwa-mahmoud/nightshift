@@ -149,12 +149,12 @@ set_lists() {
   [[ "$(reason "$output")" == *'planRoom.blockedCommands is not a valid pattern'* ]] || { echo "$output"; return 1; }
 }
 
-@test "a command reaching the rules file is denied in the room; reading it with Read is not" {
+@test "writing the rules file is denied in the room; reading it is not" {
   p="$(room rules-guard)"
-  for cmd in "sed -i '' 's/x/y/' .nightshift/rules.json" "jq . .nightshift/rules.json"; do
-    run claude "$p" planner "$(bash_call "$cmd")"
-    [ "$(reason "$output")" = "$(expanded "$p" "$(lib ns_plan_room_rules_message "$p/.nightshift")")" ] || { echo "$cmd: $(reason "$output")"; return 1; }
-  done
+  run claude "$p" planner "$(bash_call "sed -i '' 's/x/y/' .nightshift/rules.json")"
+  [ "$(reason "$output")" = "$(expanded "$p" "$(lib ns_plan_room_rules_message "$p/.nightshift")")" ] || { echo "sed: $(reason "$output")"; return 1; }
+  run claude "$p" planner "$(bash_call "jq . .nightshift/rules.json")"
+  [ -z "$(reason "$output")" ]
   run claude "$p" planner "$(edit Read "$p/.nightshift/rules.json")"
   [ -z "$(reason "$output")" ]
 }
