@@ -335,6 +335,7 @@ STUB
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
   [ "$status" -eq 7 ]
   [ "$(grep -c -- '--resume=kept-cli-worker' "$AGENT_LOG")" -eq 2 ]
+  [ "$(grep -c -- '--output-format stream-json' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--model composer-2' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--force' "$AGENT_LOG")" -eq 2 ]
   [ "$(grep -c -- '--trust' "$AGENT_LOG")" -eq 2 ]

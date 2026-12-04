@@ -470,6 +470,37 @@ try {
     Expect-True ($pause -ceq ((& $epochOf '2026-11-30T10:12:00').ToString() + "`tusage limit")) "the pause starts at the failed turn (got $pause)"
     $resume = [IO.File]::ReadAllText((Join-Path (Get-NSUsageDir $ns) 'resumes.tsv')).Trim()
     Expect-True ($resume -ceq (& $epochOf '2026-11-30T10:18:00').ToString()) "work resumes at the next turn (got $resume)"
+
+    # A Cursor worker's stream-json log records the model and the tokens, and a log with no
+    # result keeps the model without inventing a zero. The exit text stays a sentence.
+    $cw = Join-Path $root 'cursor-worker'
+    $cns = New-Workspace $cw $punchText
+    [IO.File]::WriteAllText((Join-Path $cns '.shift-worker'), "w1`n")
+    $log = Join-Path $cw 'worker.log'
+    $stream = @(
+        '{"type":"system","subtype":"init","model":"composer-2","model_id":"composer-2"}'
+        '{"type":"result","usage":{"inputTokens":120,"outputTokens":34,"cacheReadTokens":500,"cacheWriteTokens":80,"reasoningTokens":12}}'
+    )
+    [IO.File]::WriteAllLines($log, $stream, (New-Object Text.UTF8Encoding($false)))
+    $null = Invoke-NSHostBehaviour 'cursor' 'Add-NSHostWorkerUsage' @($cns, $log)
+    $seg = @(Get-NSUsageSegmentLines (Get-NSUsageStatePath $cns)) | Select-Object -Last 1
+    Expect-True ($seg.StartsWith("cursor:w1`tcursor`tcomposer-2`tstop-payload`t")) "the worker segment names cursor and composer-2 (got $seg)"
+    Expect-True ($seg.Contains("`tinput=120,cache_write=80,cache_read=500,output=34,reasoning=12`t")) "the worker segment keeps the exact tokens (got $seg)"
+    $stopped = Join-Path $cw 'stopped.log'
+    [IO.File]::WriteAllText($stopped, '{"type":"system","subtype":"init","model":"composer-2"}' + "`n")
+    $sw = Join-Path $root 'cursor-stopped'
+    $sns = New-Workspace $sw $punchText
+    [IO.File]::WriteAllText((Join-Path $sns '.shift-worker'), "w1`n")
+    $null = Invoke-NSHostBehaviour 'cursor' 'Add-NSHostWorkerUsage' @($sns, $stopped)
+    $held = @(Get-NSUsageSegmentLines (Get-NSUsageStatePath $sns)) | Select-Object -Last 1
+    Expect-True ($held -ceq "cursor:w1`tcursor`tcomposer-2`tstop-payload`t0`t`tunmeasured`t") "a stopped worker keeps the model and no tokens (got $held)"
+    $trust = Join-Path $cw 'trust.log'
+    [IO.File]::WriteAllText($trust, '{"type":"result","result":"Workspace Trust Required\nPass --trust if you trust this directory"}' + "`n")
+    $plain = Join-Path $cw 'plain.log'
+    [IO.File]::WriteAllText($plain, "Error: not logged in`n")
+    Expect-True ((Get-NSWorkerCliText $trust) -ceq 'Workspace Trust Required Pass --trust if you trust this directory') 'a Trust refusal stays a sentence'
+    Expect-True ((Get-NSWorkerCliText $plain) -ceq 'Error: not logged in') 'a plain error stays its own text'
+    Expect-True ((Get-NSWorkerCliText $stopped) -ceq 'it printed nothing') 'an init event is not shown as JSON'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

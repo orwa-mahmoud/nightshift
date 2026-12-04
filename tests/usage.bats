@@ -399,6 +399,81 @@ tick_to() {
   grep -qF '<!-- tokens 0 - - 0 - -->' "$r"
 }
 
+# cursor_worker_log <project> <file> — the stream a finished Cursor worker left.
+cursor_worker_read() {
+  bash -c '. "$1"; . "$2"; ns_host_call cursor host_worker_usage "$3" "$4"' _ \
+    "$LIB" "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/shared/pulse-core.sh" "$1" "$2"
+}
+
+@test "a Cursor worker is started in stream-json and its chat is the session" {
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nif [ "$1" = create-chat ]; then echo chat-77; exit 0; fi\nexit 0\n' >"$bin/agent"
+  chmod +x "$bin/agent"
+  p="$(cursor_project usage-cursor-argv 1)"
+  run env PATH="$bin:$PATH" bash -c '. "$1"; ns_host_call cursor host_worker_command "$2" host-default "$3" prompt; printf "%s\n" "${NS_WORKER_ARGV[*]}"; printf "session=%s\n" "$NS_WORKER_SESSION"' _ \
+    "$LIB" "$p/.nightshift" "$p"
+  [ "$status" -eq 0 ]
+  [ "$output" = "agent --resume=chat-77 -p --workspace $p --output-format stream-json prompt"$'\n'"session=chat-77" ]
+}
+
+@test "a Cursor worker's result records its model and its exact tokens" {
+  p="$(cursor_project usage-cursor-worker 1)"
+  printf 'w1\n' >"$p/.nightshift/.shift-worker"
+  cat >"$p/worker.log" <<'EOF'
+{"type":"system","subtype":"init","model":"composer-2","model_id":"composer-2"}
+{"type":"result","usage":{"inputTokens":120,"outputTokens":34,"cacheReadTokens":500,"cacheWriteTokens":80,"reasoningTokens":12}}
+EOF
+  lib ns_usage_mark_arm "$p/.nightshift"
+  lib ns_usage_set_active "$p/.nightshift" P01
+  tick_to "$p" 1
+  cursor_worker_read "$p/.nightshift" "$p/worker.log"
+  r="$p/.nightshift/receipts/P01.md"
+  grep -qF '<!-- tokens 120 80 500 34 12 -->' "$r"
+  grep -qF '| input | 120 |' "$r"
+  grep -qF '| cache write | 80 |' "$r"
+  grep -qF '| cache read | 500 |' "$r"
+  grep -qF '| output | 34 |' "$r"
+  grep -qF '| reasoning | 12 |' "$r"
+  grep -qF 'cursor · composer-2' "$r"
+  grep -qF '| P01 | ticked | main worker | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
+    "$p/.nightshift/receipts/README.md"
+  grep -qF 'composer-2 · 700 in · 34 out' "$p/.nightshift/receipts/README.md"
+  run grep -qF '| reasoning | 0 |' "$r"
+  [ "$status" -ne 0 ]
+}
+
+@test "a Cursor worker that stops before a result keeps its model and leaves tokens unavailable" {
+  p="$(cursor_project usage-cursor-worker-stopped 1)"
+  printf 'w1\n' >"$p/.nightshift/.shift-worker"
+  printf '%s\n' '{"type":"system","subtype":"init","model":"composer-2"}' >"$p/worker.log"
+  lib ns_usage_mark_arm "$p/.nightshift"
+  lib ns_usage_set_active "$p/.nightshift" P01
+  cursor_worker_read "$p/.nightshift" "$p/worker.log"
+  tick_to "$p" 1
+  r="$p/.nightshift/receipts/P01.md"
+  grep -qF '**Tokens:** unavailable' "$r"
+  grep -qF 'cursor · composer-2' "$r"
+  grep -qF '<!-- tokens - - - - - -->' "$r"
+  run grep -qE '\| (input|output|reasoning) \| 0 \|' "$r"
+  [ "$status" -ne 0 ]
+  grep -qF '| P01 | ticked | main worker | **unavailable** |' "$p/.nightshift/receipts/README.md"
+  grep -qF 'composer-2' "$p/.nightshift/receipts/README.md"
+}
+
+@test "a Cursor worker that exits at once still reads as text" {
+  p="$BATS_TEST_TMPDIR/cursor-text"
+  mkdir -p "$p"
+  cat >"$p/trust.log" <<'EOF'
+{"type":"result","result":"Workspace Trust Required\nPass --trust if you trust this directory"}
+EOF
+  printf '%s\n' 'Error: not logged in' >"$p/plain.log"
+  printf '%s\n' '{"type":"system","subtype":"init","model":"composer-2"}' >"$p/init.log"
+  [ "$(lib ns_worker_cli_text "$p/trust.log")" = 'Workspace Trust Required Pass --trust if you trust this directory' ]
+  [ "$(lib ns_worker_cli_text "$p/plain.log")" = 'Error: not logged in' ]
+  [ "$(lib ns_worker_cli_text "$p/init.log")" = 'it printed nothing' ]
+}
+
 @test "a pulse that cannot take the site lock leaves the marks to the holder" {
   p="$(cursor_project usage-marks-lock 1)"
   lib ns_usage_mark_arm "$p/.nightshift"

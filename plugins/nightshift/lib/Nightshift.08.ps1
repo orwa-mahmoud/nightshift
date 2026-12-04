@@ -849,7 +849,45 @@ function Get-NSWorkerCliText {
     }
     $lines = @([IO.File]::ReadAllLines($Path) | Where-Object { $_.Trim().Length -gt 0 })
     if ($lines.Count -eq 0) { return 'it printed nothing' }
+    foreach ($line in $lines) {
+        if ($line.TrimStart().StartsWith('{')) {
+            $text = [string](Invoke-NSHostBehaviour 'cursor' 'Get-NSCursorWorkerText' @($Path))
+            if ([string]::IsNullOrWhiteSpace($text)) { return 'it printed nothing' }
+            return (($text -replace '\s+', ' ').Trim())
+        }
+    }
     return (($lines -join ' ') -replace '\s+', ' ').Trim()
+}
+
+# Add-NSWorkerUsageRecord <ns> [host] [log] - when the host knows how, record a finished CLI
+# worker's model and tokens from its log. Silent when the host has no such reading.
+# Mirrors ns_worker_usage_record.
+function Add-NSWorkerUsageRecord {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$HostName = '',
+        [AllowEmptyString()][string]$Log = ''
+    )
+    $result = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    if (([string]::IsNullOrEmpty($HostName) -or [string]::IsNullOrEmpty($Log)) -and
+        (Test-Path -LiteralPath $result -PathType Leaf) -and -not (Test-NSReparsePoint $result)) {
+        $fileHost = ''
+        $fileLog = ''
+        foreach ($line in [IO.File]::ReadAllLines($result)) {
+            if ($line.StartsWith('host=', [StringComparison]::Ordinal)) { $fileHost = $line.Substring(5) }
+            elseif ($line.StartsWith('output=', [StringComparison]::Ordinal)) { $fileLog = $line.Substring(7) }
+        }
+        if ([string]::IsNullOrEmpty($HostName)) { $HostName = $fileHost }
+        if ([string]::IsNullOrEmpty($Log)) { $Log = $fileLog }
+    }
+    if ([string]::IsNullOrEmpty($HostName)) {
+        $session = Read-NSSession $NightshiftDir
+        if ($null -ne $session) { $HostName = [string]$session.HostName }
+    }
+    if ([string]::IsNullOrEmpty($Log)) { $Log = Get-NSLayoutPath $NightshiftDir 'worker-output' }
+    if ([string]::IsNullOrEmpty($HostName) -or [string]::IsNullOrEmpty($Log)) { return }
+    if (-not (Test-Path -LiteralPath $Log -PathType Leaf) -or (Test-NSReparsePoint $Log)) { return }
+    $null = Invoke-NSHostBehaviour $HostName 'Add-NSHostWorkerUsage' @($NightshiftDir, $Log)
 }
 
 # Format-NSRetryArgument - one word of the command a refusal tells the coordinator to run again.

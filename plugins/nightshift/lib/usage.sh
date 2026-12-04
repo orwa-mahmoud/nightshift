@@ -32,6 +32,7 @@ _NS_USAGE_AWK_DIR="$_NS_USAGE_CLAUDE_AWK"
 _NS_USAGE_CLAUDE_AWK="$_NS_USAGE_AWK_DIR/usage-claude.awk"
 _NS_USAGE_CODEX_AWK="$_NS_USAGE_AWK_DIR/usage-codex.awk"
 _NS_USAGE_CURSOR_AWK="$_NS_USAGE_AWK_DIR/usage-cursor.awk"
+_NS_USAGE_CURSOR_STREAM_AWK="$_NS_USAGE_AWK_DIR/usage-cursor-stream.awk"
 _NS_USAGE_PAUSES_AWK="$_NS_USAGE_AWK_DIR/usage-pauses.awk"
 
 # ns_usage_retire <nightshift-dir> <shift-id> — move a finished shift's accounting aside.
@@ -381,7 +382,7 @@ ns_usage_hosts() {
 # The measured source for the bound conversation. An older conversation's counters cannot supply
 # a model or a measured zero for a session that has no reading of its own.
 ns_usage_bound_source() {
-  local ns="$1" host="$2" id file
+  local ns="$1" host="$2" id file found
   file="$(_ns_usage_state "$ns")"
   [ -f "$file" ] && [ ! -L "$file" ] || return 0
   # A host that carries its figures on the payload keys them by conversation; the others by the
@@ -395,8 +396,18 @@ ns_usage_bound_source() {
     id="$(ns_session_line "$ns" 2)"
     [ -n "$id" ] || return 0
   fi
-  NS_USAGE_BOUND_ID="$id" awk -F '\t' -v host="$host" -v source_kind="$(ns_host_field "$host" USAGE_SOURCE)" \
-    -f "$_ns_usage_dir/usage-bound-source.awk" "$file"
+  found="$(NS_USAGE_BOUND_ID="$id" awk -F '\t' -v host="$host" -v source_kind="$(ns_host_field "$host" USAGE_SOURCE)" \
+    -f "$_ns_usage_dir/usage-bound-source.awk" "$file")"
+  # A CLI worker's reading is keyed by the chat it ran, which is not always the session line.
+  # A row written after the worker has exited still names that model.
+  if [ -z "$found" ] && [ "$(ns_host_field "$host" CLI_WORKER)" = 1 ]; then
+    id="$(ns_cursor_worker_id "$ns" 2>/dev/null || true)"
+    if [ -n "$id" ]; then
+      found="$(NS_USAGE_BOUND_ID="$host:$id" awk -F '\t' -v host="$host" -v source_kind="$(ns_host_field "$host" USAGE_SOURCE)" \
+        -f "$_ns_usage_dir/usage-bound-source.awk" "$file")"
+    fi
+  fi
+  printf '%s' "$found"
 }
 
 # ns_usage_mark <nightshift-dir> <label> [kind] [epoch] [total] [host-totals] — the running total

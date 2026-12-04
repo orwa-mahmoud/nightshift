@@ -785,6 +785,7 @@ ns_helper_end() {
     ns_shift_log "$ns" "clock-out refused: cannot write $(ns_layout_name "$ns" ended)"
     return 1
   fi
+  ns_worker_usage_record "$ns" || true
   ns_gate_usage_handback "$ns" "${ns%/.nightshift}" ||
     ns_shift_log "$ns" "helper $helper could not close its item's session"
   rm -f "$armed"
@@ -816,6 +817,7 @@ ns_shift_end() {
     ns_shift_log "$ns" "clock-out refused: cannot write $(ns_layout_name "$ns" ended)"
     return 1
   fi
+  ns_worker_usage_record "$ns" || true
   ns_usage_rebuild_unhooked "$ns" "$project" ||
     ns_shift_log "$ns" "usage: items worked without hooks could not be read back from the session transcript"
   ns_gate_usage_flush "$ns" "$project"

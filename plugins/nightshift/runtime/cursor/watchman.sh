@@ -129,7 +129,7 @@ launch_worker() { # <prompt>
     log_line "watchman: recorded model ${model} is not in the Cursor model list — not substituting another"
     ns_watchman_park "$NS" "the Cursor model ${model} is not available; the revival still asks for it and does not switch models"
   fi
-  set -- agent --resume="$WORKER" -p --workspace "$PROJECT"
+  set -- agent --resume="$WORKER" -p --workspace "$PROJECT" --output-format stream-json
   [ "$model_known" = 1 ] && [ -n "$model" ] && set -- "$@" --model "$model"
   [ "$force_known" = 1 ] && [ "$force" = 1 ] && set -- "$@" --force
   [ "$trust_known" = 1 ] && [ "$trust" = 1 ] && set -- "$@" --trust
