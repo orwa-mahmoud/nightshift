@@ -717,7 +717,8 @@ function Get-NSStateVersion {
 # Nothing is deleted or overwritten: a file moves only onto a path that is empty, a copy already
 # there with the same bytes is left where it is, and a destination that holds anything else
 # refuses the whole run by name. The state-version marker is written last, so a run that stops part
-# way is finished by running it again.
+# way is finished by running it again. Links are written again, and so are old paths written as
+# plain text in the punch list, the parking lot and the snag log.
 #
 # Callers: migrate-state, and Doctor and Setup to describe the move. Never a hook, Start, Status,
 # Archive or recovery.
@@ -919,7 +920,9 @@ function Get-NSMigrationCanonical {
         Present = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
         Carry = $Carry
         Root = $NightshiftDir
+        TextPaths = $false
         Changes = New-Object Collections.Generic.List[string]
+        PlainChanges = New-Object Collections.Generic.List[string]
     }
     return ((Convert-NSMigrationLinks $context (Read-NSMigrationLines (Get-NSMigrationNative $NightshiftDir $Relative))) -join "`n")
 }
@@ -1168,6 +1171,110 @@ function Get-NSMigrationRepoint {
     return $Target
 }
 
+# Test-NSMigrationPathChar <char> - a character that can sit inside a path token.
+function Test-NSMigrationPathChar {
+    param([Parameter(Mandatory = $true)][char]$Char)
+    return ('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./#-' + '').IndexOf([string]$Char) -ge 0
+}
+
+# Test-NSMigrationPlainPath <context> <token> - whether a token names a file: an earlier layout path,
+# a slash, or a suffix the layout uses. A heading mark alone does not.
+function Test-NSMigrationPlainPath {
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Token)
+    $path = $Token
+    $hash = $Token.IndexOf('#')
+    if ($hash -ge 0) { $path = $Token.Substring(0, $hash) }
+    if ($path.Length -eq 0 -or $path -ceq '.' -or $path -ceq '..') { return $false }
+    if ($Context.Carry.ContainsKey($path)) { return $true }
+    if ($path.Contains('/')) { return $true }
+    return ($path -cmatch '\.(md|jsonl|json|log|tsv|txt|yml|yaml)$')
+}
+
+# Get-NSMigrationTrimmedPath <token> - the token without a sentence's trailing period. `..` keeps its dots.
+function Get-NSMigrationTrimmedPath {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Token)
+    $n = $Token.Length
+    while ($n -gt 0 -and $Token[$n - 1] -eq '.') {
+        if ($n -ge 2 -and $Token[$n - 2] -eq '.') { break }
+        $n--
+    }
+    return $Token.Substring(0, $n)
+}
+
+# Get-NSMigrationPlainRepoint <context> <token> - an old path written as plain text, read the way a
+# link is. One that still resolves is left as written. One that moved is carried from a directory
+# the file may have been written in. A change is recorded on the context. Mirrors plain_repoint.
+function Get-NSMigrationPlainRepoint {
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Token)
+    $hash = $Token.IndexOf('#')
+    $path = $Token
+    $frag = ''
+    if ($hash -ge 0) {
+        $path = $Token.Substring(0, $hash)
+        $frag = $Token.Substring($hash)
+    }
+    if ($path.Length -eq 0 -or $path -ceq '.' -or $path -ceq '..') { return $Token }
+    if ($path -cmatch '^[A-Za-z][A-Za-z0-9+.-]*:') { return $Token }
+    if ($path.StartsWith('/', [StringComparison]::Ordinal)) { return $Token }
+    if (Test-NSMigrationPresent $Context (Resolve-NSMigrationLink $Context.Dir $path)) { return $Token }
+    foreach ($old in $Context.OldDirs) {
+        $then = Resolve-NSMigrationLink $old $path
+        $nowPath = Get-NSMigrationCarried $then $Context.Carry
+        if ($nowPath -cne $then -and (Test-NSMigrationPresent $Context $nowPath)) {
+            $rel = (Get-NSMigrationRelative $Context.Dir $nowPath) + $frag
+            if ($rel.Length -eq 0 -or $rel -ceq $Token) { return $Token }
+            $Context.PlainChanges.Add($Token + "`t" + $rel)
+            return $rel
+        }
+    }
+    return $Token
+}
+
+# Convert-NSMigrationPlainLine <context> <line> - the line with old layout paths written as plain
+# text carried to where the file sits now. Link targets are left to the link pass. Runs only when
+# the context names the punch list, the parking lot or the snag log. Mirrors plain_line.
+function Convert-NSMigrationPlainLine {
+    param([Parameter(Mandatory = $true)]$Context, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Line)
+    if ($Context.Mode -ceq 'canon' -or -not $Context.TextPaths) { return $Line }
+    $out = New-Object Text.StringBuilder
+    $len = $Line.Length
+    $i = 0
+    while ($i -lt $len) {
+        $ch = $Line[$i]
+        if ($ch -ceq ']' -and $i + 1 -lt $len -and $Line[$i + 1] -ceq '(') {
+            $depth = 1
+            $stop = $i + 2
+            while ($stop -lt $len -and $depth -gt 0) {
+                if ($Line[$stop] -ceq '(') { $depth++ }
+                elseif ($Line[$stop] -ceq ')') { $depth-- }
+                if ($depth -eq 0) { break }
+                $stop++
+            }
+            if ($depth -eq 0) {
+                $null = $out.Append($Line.Substring($i, $stop - $i + 1))
+                $i = $stop + 1
+                continue
+            }
+        }
+        $atBoundary = ($i -eq 0) -or -not (Test-NSMigrationPathChar $Line[$i - 1])
+        if ($atBoundary -and (Test-NSMigrationPathChar $ch)) {
+            $stop = $i
+            while ($stop -lt $len -and (Test-NSMigrationPathChar $Line[$stop])) { $stop++ }
+            $raw = $Line.Substring($i, $stop - $i)
+            $trimmed = Get-NSMigrationTrimmedPath $raw
+            if (Test-NSMigrationPlainPath $Context $trimmed) {
+                $repl = Get-NSMigrationPlainRepoint $Context $trimmed
+                $null = $out.Append($repl).Append($raw.Substring($trimmed.Length))
+                $i = $stop
+                continue
+            }
+        }
+        $null = $out.Append($ch)
+        $i++
+    }
+    return $out.ToString()
+}
+
 # Convert-NSMigrationLinkLine <context> <line> - one line with every eligible inline link repointed.
 # Scanned character by character, so a code span or a stray bracket cannot make it rewrite something
 # that is not a link.
@@ -1237,10 +1344,10 @@ function Convert-NSMigrationLinks {
                 $tail = $rest.Substring($space.Index)
                 $rest = $rest.Substring(0, $space.Index)
             }
-            $result.Add($head + (Get-NSMigrationRepoint $Context $rest) + $tail)
+            $result.Add((Convert-NSMigrationPlainLine $Context $head) + (Get-NSMigrationRepoint $Context $rest) + (Convert-NSMigrationPlainLine $Context $tail))
             continue
         }
-        $result.Add((Convert-NSMigrationLinkLine $Context $line))
+        $result.Add((Convert-NSMigrationPlainLine $Context (Convert-NSMigrationLinkLine $Context $line)))
     }
     return , $result.ToArray()
 }
@@ -1320,6 +1427,10 @@ function Invoke-NSMigrationLinks {
             $null = $present.Add($now)
         }
     }
+    # A current layout keeps the short names its templates were written with. Plain text is rewritten
+    # while the marker is still behind (including a run that already moved the file and stopped before
+    # the marker), and when this run is moving the file.
+    $behind = (Get-NSStateKind $Workspace) -cne 'current'
     $files = New-Object Collections.Generic.List[string]
     foreach ($rel in $tree) {
         if (-not $rel.EndsWith('.md', [StringComparison]::Ordinal)) { continue }
@@ -1350,6 +1461,15 @@ function Invoke-NSMigrationLinks {
                 if (-not $olddirs.Contains($pdir)) { $olddirs.Add($pdir) }
             }
         }
+        # Only the three records the model reads as the shift's own notes: a path written in any
+        # other file is prose the model brings up to date, not a rewrite this can make blindly.
+        $textPaths = $false
+        if ($behind -or ($rel -cne $now)) {
+            foreach ($textKey in @('punch-list', 'parking-lot', 'snag-log')) {
+                $textCur = Get-NSMigrationCurrent $textKey
+                if ($textCur.Length -gt 0 -and $now -ceq $textCur) { $textPaths = $true }
+            }
+        }
         $context = [pscustomobject]@{
             Mode = 'rewrite'
             Dir = $dir
@@ -1357,12 +1477,15 @@ function Invoke-NSMigrationLinks {
             Present = $present
             Carry = $carry
             Root = $ns
+            TextPaths = $textPaths
             Changes = New-Object Collections.Generic.List[string]
+            PlainChanges = New-Object Collections.Generic.List[string]
         }
         $rewritten = Convert-NSMigrationLinks $context (Read-NSMigrationLines $native)
-        if ($context.Changes.Count -eq 0) { continue }
+        if ($context.Changes.Count -eq 0 -and $context.PlainChanges.Count -eq 0) { continue }
         if ($Mode -ceq 'plan') {
             foreach ($change in $context.Changes) { $records.Add("link`t$now`t$change") }
+            foreach ($change in $context.PlainChanges) { $records.Add("path`t$now`t$change") }
             continue
         }
         $null = Write-NSAtomicLines -Path $native -Lines $rewritten
@@ -1400,6 +1523,7 @@ function Test-NSMigrationKnown {
 #   drop <file> <from> <to>          an earlier block whose value is already under its current name
 #   retire <file> <path>             a setting no version reads any more
 #   link <file> <old> <new>          a relative link written again so it resolves
+#   path <file> <old> <new>          a plain-text path in the punch list, parking lot or snag log
 #   ignore <file> <line>             a line the receipts repository needs to leave run/ out
 #   unknown <path>                   something that is not a Nightshift file, left in place
 #   stray <path>                     a file an earlier plugin wrote by mistake, left in place
@@ -1559,7 +1683,8 @@ function Get-NSMigrationPlan {
         }
     }
 
-    # Links that would stop resolving once the moves are made, written again so they do.
+    # Links that would stop resolving once the moves are made, written again so they do, and old
+    # paths written as plain text in the punch list, the parking lot and the snag log.
     foreach ($record in (Invoke-NSMigrationLinks $Workspace $moves.ToArray() 'plan')) { $records.Add($record) }
 
     # The receipts repository leaves the runtime's directory out, as Setup writes it: anchored, so
@@ -1662,6 +1787,7 @@ function Format-NSMigrationPlan {
             'drop' { $lines.Add("  drop      ${a}: $b (the same value is already under $c)"); $n++ }
             'retire' { $lines.Add("  retire    ${a}: $b (no version reads it)"); $n++ }
             'link' { $lines.Add("  link      ${a}: $b -> $c"); $n++ }
+            'path' { $lines.Add("  path      ${a}: $b -> $c"); $n++ }
             'ignore' { $lines.Add("  ignore    ${a}: add $b"); $n++ }
             'schema' { $lines.Add("  schema    ${a}: `$schema -> $c"); $n++ }
             'unknown' { $lines.Add("  unknown   $a (no Nightshift file has this name; left in place)") }
@@ -1697,6 +1823,7 @@ function Get-NSMigrationOffer {
     $other = ''
     $settings = 0
     $links = 0
+    $paths = 0
     $marker = ''
     $n = 0
     foreach ($record in $Records) {
@@ -1710,6 +1837,7 @@ function Get-NSMigrationOffer {
             'drop' { $settings++; $n++ }
             'retire' { $settings++; $n++ }
             'link' { $links++; $n++ }
+            'path' { $paths++; $n++ }
             'ignore' { $other += "; $a leaves $b out"; $n++ }
             'schema' { $other += "; $a `$schema -> $c"; $n++ }
             'marker' { $marker = "; state-version $a -> $b"; $n++ }
@@ -1721,6 +1849,7 @@ function Get-NSMigrationOffer {
     $out += $other
     if ($settings -gt 0) { $out += "; $settings retired setting" + $(if ($settings -eq 1) { '' } else { 's' }) + ' removed' }
     if ($links -gt 0) { $out += "; $links link" + $(if ($links -eq 1) { '' } else { 's' }) + ' written again so they still resolve' }
+    if ($paths -gt 0) { $out += "; $paths plain-text path" + $(if ($paths -eq 1) { '' } else { 's' }) + ' written again' }
     $out += $marker + "; nothing is deleted or overwritten. Preview it with $Command, then run it again with -Apply"
     return $out
 }
@@ -1761,7 +1890,9 @@ function Invoke-NSMigrationApply {
             else { Remove-NSMigrationJsonKey $state.Doc $f[2] }
             Write-NSMigrationJson $path $state.Doc
         }
-        if (@($Records | Where-Object { $_.StartsWith("link`t", [StringComparison]::Ordinal) }).Count -gt 0) {
+        if (@($Records | Where-Object {
+                $_.StartsWith("link`t", [StringComparison]::Ordinal) -or $_.StartsWith("path`t", [StringComparison]::Ordinal)
+            }).Count -gt 0) {
             $null = Invoke-NSMigrationLinks $Workspace @() 'apply'
         }
         foreach ($record in $Records) {

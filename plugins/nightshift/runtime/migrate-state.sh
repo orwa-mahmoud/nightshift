@@ -4,8 +4,10 @@
 #   migrate-state.sh [--project DIR] [--apply]
 #
 # Previews by default: every move, every settings block renamed, every link written again so it
-# still resolves, every conflict, and everything left in place because no Nightshift file has its
+# still resolves, every old path written as plain text in the punch list, the parking lot and the
+# snag log, every conflict, and everything left in place because no Nightshift file has its
 # name. Nothing changes until it runs with --apply, which performs exactly what the preview lists.
+# When that apply moves or rewrites a record, it tells the model to bring the old records up to date.
 # It refuses while the shift is armed, while a watchman is alive and while a lock is held, and it
 # never deletes or overwrites: a destination that already holds different content refuses the whole
 # run by name. The state-version marker is written last, so a run that stops part way is finished by
@@ -88,4 +90,7 @@ if ! ns_migrate_apply "$WORKSPACE" "$PLAN"; then
   exit 3
 fi
 ns_migrate_render apply <"$PLAN"
+if grep -q "^move$_NS_MIG_TAB" "$PLAN" || grep -q "^link$_NS_MIG_TAB" "$PLAN" || grep -q "^path$_NS_MIG_TAB" "$PLAN"; then
+  printf '%s\n' 'Bring old records up to date: follow the "Bring old records up to date" section of the Archive skill. It lists what to fill in and where each fact may come from.'
+fi
 exit 0
