@@ -2934,7 +2934,8 @@ function Get-NSReceiptsIndexPage {
         if ($summarising) { $summary.Add($line); continue }
         $chart.Add($line)
         if ($closed) { $summarising = $true; continue }
-        if ($line -ceq '```') {
+        # The opening fence is ```mermaid, so a line of backticks alone is only the close.
+        if ($line.StartsWith('```')) {
             $fences++
             if ($fences -ge 2) { $closed = $true }
         }
