@@ -213,7 +213,7 @@ spent_helper() {
 # A helper that ended with no work is cleared, so its item can be handed out again.
 if spent_helper; then
   NIGHTSHIFT_RUN="$HELPER" undo
-  ok "helper $HELPER had ended with no work; cleared it to start again"
+  ok "helper $HELPER already done - it had ended with no work; cleared it to start again"
 fi
 if [ -e "$DIR" ] || [ -L "$DIR" ] || [ -e "$LEGACY" ] || [ -L "$LEGACY" ]; then
   refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"

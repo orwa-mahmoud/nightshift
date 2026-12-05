@@ -606,12 +606,31 @@ gone() {
     return 1
   fi
   [ "$(cat "$p/helper-worktree/work.wip")" = "half done" ]
+  ! printf '%s\n' "$output" | grep -q 'integer expression' || false
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run "$h" --reason "helper finished"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'already done'
+  ! printf '%s\n' "$output" | grep -q 'integer expression' || false
   grep -q 'helper finished' "$p/.nightshift/runs/$h/STOP"
   [ -f "$p/.nightshift/runs/$h/run/.ended" ]
   [ ! -e "$p/.nightshift/runs/$h/run/.shift-armed" ]
   [ ! -e "$p/.nightshift/runs/a/STOP" ]
   [ -f "$p/.nightshift/runs/a/run/.shift-armed" ]
   [ ! -e "$p/.nightshift/runs/a/run/.ended" ]
+}
+
+@test "stopping a helper whose worker is already gone says the stop was already done" {
+  p="$(two_runs stop-helper-gone)"
+  h="$(helper_run "$p" a ab12 "")"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run "$h"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'already done'
+  ! printf '%s\n' "$output" | grep -q 'integer expression' || false
+  [ -f "$p/.nightshift/runs/$h/run/.ended" ]
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID "$STOP" --project "$p" --run "$h"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'already done'
+  ! printf '%s\n' "$output" | grep -q 'integer expression' || false
 }
 
 @test "a helper whose worker is already gone is closed when its shift stops" {

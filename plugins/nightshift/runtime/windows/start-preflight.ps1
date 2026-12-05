@@ -257,6 +257,9 @@ if ($Phase -eq 'worktree') {
                 exit 1
             }
         }
+        if (-not [string]::IsNullOrEmpty([string]$env:NIGHTSHIFT_RUN) -and (Get-NSLayoutHelperField $ns $env:NIGHTSHIFT_RUN 'item').Length -gt 0) {
+            Write-Ok "worktree already done - $kept was already this helper's worktree"
+        }
         Write-Ok ("worktree $kept branch " + (Get-NSShiftWorktreeField $workspace 'branch') + " - this shift's worktree, kept")
         exit 0
     }
@@ -355,8 +358,24 @@ if ($Phase -eq 'worktree') {
             $branch = "$parentBranch-helper-$helperItem"
             $worktree = "$worktree-$helperItem"
         }
+        # The branch or the checkout is already the one this step would make. A path that
+        # exists and is not that branch is a different checkout, so it still fails.
         $branchExists = (Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")).ExitCode -eq 0
-        if ($branchExists -or (Test-Path -LiteralPath $worktree)) {
+        if (Test-WorktreeOnBranch $worktree $branch) {
+            $script:ReuseWorktree = $true
+            $newBranch = $false
+            Write-Ok "worktree already done - $worktree is already on $branch"
+        }
+        elseif ($branchExists) {
+            if (Test-Path -LiteralPath $worktree) {
+                Write-Refuse "worktree $branch or $worktree already exists"
+                Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+                exit 1
+            }
+            $newBranch = $false
+            Write-Ok "worktree already done - branch $branch already exists"
+        }
+        elseif (Test-Path -LiteralPath $worktree) {
             Write-Refuse "worktree $branch or $worktree already exists"
             Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
             exit 1
