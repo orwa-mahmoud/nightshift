@@ -1,0 +1,324 @@
+# Each parked decision is one file on both the copy from a parking lot and a bullet parked on its own.
+# Run: pwsh -File tests/windows/decisions-logic.ps1
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = 'Stop'
+if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
+    $PSNativeCommandUseErrorActionPreference = $false
+}
+
+$repository = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$module = Join-Path $repository 'plugins/nightshift/lib/Nightshift.psm1'
+Import-Module $module -Force -DisableNameChecking
+Remove-Item Env:\NIGHTSHIFT_RUN -ErrorAction SilentlyContinue
+
+$failures = New-Object 'System.Collections.Generic.List[string]'
+$utf8 = New-Object Text.UTF8Encoding($false)
+$root = Join-Path ([IO.Path]::GetTempPath()) ('ns-decisions-' + [guid]::NewGuid().ToString('N'))
+$script:Jobs = @()
+$sep = ' ' + [string][char]0x00B7 + ' '
+
+function Expect-True {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) {
+        $failures.Add($Message)
+        Write-Host "FAIL: $Message"
+    }
+}
+
+function New-DecisionWorkspace {
+    param([string]$Name)
+    $project = Join-Path $root $Name
+    $ns = Join-Path $project '.nightshift'
+    $run = Join-Path (Join-Path $ns 'runs') 'export-csv'
+    $inbox = Join-Path $run 'inbox'
+    $runtime = Join-Path $run 'run'
+    $null = New-Item -ItemType Directory -Path $inbox -Force
+    $null = New-Item -ItemType Directory -Path $runtime -Force
+    [IO.File]::WriteAllText((Join-Path $ns 'state-version'), "3`n", $utf8)
+    return $ns
+}
+
+function Get-DecisionTitle {
+    param([string]$Path)
+    $body = [string](Get-NSRecordHeaderBody $Path)
+    $nl = $body.IndexOf("`n")
+    $line = $(if ($nl -lt 0) { $body } else { $body.Substring(0, $nl) })
+    $line = $line.TrimEnd([char]13)
+    if ($line.StartsWith('# ', [StringComparison]::Ordinal)) { return $line.Substring(2) }
+    return ''
+}
+
+function Find-Titled {
+    param([string]$Dir, [string]$Title)
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return '' }
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File)) {
+        if ((Get-DecisionTitle $file.FullName) -ceq $Title) { return $file.FullName }
+    }
+    return ''
+}
+
+function Get-DecisionStamp {
+    param([string]$Dir)
+    $parts = New-Object Collections.Generic.List[string]
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File | Sort-Object Name)) {
+        $parts.Add($file.Name + '=' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)
+    }
+    return ([string]::Join("`n", $parts.ToArray()))
+}
+
+try {
+    $null = New-Item -ItemType Directory -Path $root -Force
+    $ns = New-DecisionWorkspace 'import'
+    $lot = Get-NSLayoutPath $ns 'parking-lot'
+    $dir = Get-NSLayoutPath $ns 'parked'
+    $openTitle = 'Keep the old export format'
+    $wrappedTitle = 'Ship the parser behind a flag because the CLI cannot complete anywhere but a strict shell today'
+    $rejectedTitle = 'Drop the legacy header'
+    $ignoredTitle = 'Skip the rename'
+    $fixedTitle = 'The retry loop'
+    $tradeTitle = 'Take the slower path'
+    $lines = @(
+        ('- Leave this above the rule' + $sep + 'default skip it' + $sep + 'the early one stays put'),
+        '',
+        'A note above the rule stays on the page.',
+        '',
+        '---',
+        '',
+        ('- ' + $openTitle + $sep + 'default CSV' + $sep + 'existing files still open'),
+        '  Default: CSV, because existing files still open',
+        '  Rollback: revert the export commit',
+        '- Ship the parser behind a flag because the CLI cannot',
+        ('  complete anywhere but a strict shell today' + $sep + 'default flag off' + $sep + 'answered by ada: ship it dark'),
+        '  Default: flag off until the other path lands',
+        '  Rollback: delete the flag',
+        ('- ' + $rejectedTitle + $sep + 'default keep' + $sep + 'rejected-because: callers still send it'),
+        '  Default: keep the header',
+        '  Rollback: remove the header in one commit',
+        ('- ' + $ignoredTitle + $sep + 'default leave the name' + $sep + 'ignored the docs already moved'),
+        ('- ' + $fixedTitle + $sep + 'default leave it' + $sep + 'fixed in ab12cd'),
+        ('- ' + $tradeTitle + $sep + 'default the slow path' + $sep + 'accepted-tradeoff: the fast one drops rows'),
+        '',
+        'Needs a human for the brand colour, written as a paragraph.'
+    )
+    $lotText = ([string]::Join("`n", $lines)) + "`n"
+    [IO.File]::WriteAllText($lot, $lotText, $utf8)
+
+    Update-NSDecisionPage $ns
+    $lotText = [IO.File]::ReadAllText($lot, $utf8)
+    $dirSlash = $dir.Replace('\', '/')
+    Expect-True ($dirSlash.EndsWith('/runs/export-csv/inbox/decisions')) "decisions folder $dirSlash"
+
+    $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)
+    Expect-True ($files.Count -eq 6) "one file each ($($files.Count))"
+    $seen = @{}
+    foreach ($file in $files) {
+        $path = $file.FullName
+        $text = [IO.File]::ReadAllText($path, $utf8)
+        Expect-True ((Get-NSRecordHeaderField $path 'kind') -ceq 'decision') "kind $($file.Name)"
+        Expect-True ((Get-NSRecordHeaderField $path 'run') -ceq 'export-csv') "run $($file.Name)"
+        Expect-True ((Get-NSRecordHeaderField $path 'item') -ceq '') "item $($file.Name)"
+        Expect-True ((Get-NSRecordHeaderField $path 'answered') -ceq '') "answered $($file.Name)"
+        Expect-True ((Get-NSRecordHeaderField $path 'created').Length -gt 0) "created $($file.Name)"
+        $id = Get-NSRecordHeaderField $path 'id'
+        Expect-True ($id -cmatch '^[a-z][a-z0-9]{3}$') "id $id"
+        Expect-True (-not $seen.ContainsKey($id)) "id $id is repeated"
+        $seen[$id] = $true
+        Expect-True ($file.Name.EndsWith('-' + $id + '.md', [StringComparison]::Ordinal)) "name $($file.Name)"
+        Expect-True (-not $text.Contains('brand colour')) 'a paragraph is not a decision'
+        Expect-True (-not $text.Contains('stays on the page')) 'a note above the rule is not a decision'
+        Expect-True (-not $text.Contains('the early one stays put')) 'a bullet above the rule is not a decision'
+    }
+
+    $open = Find-Titled $dir $openTitle
+    Expect-True ($open.Length -gt 0) 'open title'
+    if ($open.Length -gt 0) {
+        $openText = [IO.File]::ReadAllText($open, $utf8)
+        $openId = Get-NSRecordHeaderField $open 'id'
+        Expect-True (([IO.Path]::GetFileName($open)) -ceq ('keep-the-old-export-format-' + $openId + '.md')) 'open file name'
+        Expect-True ((Get-NSRecordHeaderField $open 'status') -ceq 'open') 'open stays open'
+        Expect-True ((Get-NSRecordHeaderField $open 'by') -ceq '') 'open has no name'
+        Expect-True ($openText.Contains('default CSV')) 'open rest stays'
+        Expect-True ($openText.Contains('existing files still open')) 'open prose stays'
+        Expect-True ($openText.Contains("`n  Default: CSV, because existing files still open`n")) 'open default stays'
+        Expect-True ($openText.Contains("`n  Rollback: revert the export commit`n")) 'open rollback stays'
+    }
+
+    $wrapped = Find-Titled $dir $wrappedTitle
+    Expect-True ($wrapped.Length -gt 0) 'wrapped title'
+    if ($wrapped.Length -gt 0) {
+        $wrappedText = [IO.File]::ReadAllText($wrapped, $utf8)
+        Expect-True ((Get-NSRecordHeaderField $wrapped 'status') -ceq 'approved') 'answered is approved'
+        Expect-True ((Get-NSRecordHeaderField $wrapped 'by') -ceq 'ada') 'answered names ada'
+        Expect-True ($wrappedText.Contains('ship it dark')) 'the answer stays'
+        Expect-True ($wrappedText.Contains('default flag off')) 'the wrapped rest stays'
+        Expect-True ($wrappedText.Contains("`n  Default: flag off until the other path lands`n")) 'wrapped default stays'
+        Expect-True ($wrappedText.Contains("`n  Rollback: delete the flag`n")) 'wrapped rollback stays'
+    }
+
+    $rejected = Find-Titled $dir $rejectedTitle
+    Expect-True ($rejected.Length -gt 0) 'rejected title'
+    if ($rejected.Length -gt 0) {
+        $rejectedText = [IO.File]::ReadAllText($rejected, $utf8)
+        Expect-True ((Get-NSRecordHeaderField $rejected 'status') -ceq 'rejected') 'rejected-because is rejected'
+        Expect-True ((Get-NSRecordHeaderField $rejected 'by') -ceq '') 'rejected has no name'
+        Expect-True ($rejectedText.Contains('callers still send it')) 'the rejection stays'
+        Expect-True ($rejectedText.Contains("`n  Default: keep the header`n")) 'rejected default stays'
+        Expect-True ($rejectedText.Contains("`n  Rollback: remove the header in one commit`n")) 'rejected rollback stays'
+    }
+
+    $ignored = Find-Titled $dir $ignoredTitle
+    Expect-True ($ignored.Length -gt 0) 'ignored title'
+    if ($ignored.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $ignored 'status') -ceq 'ignored') 'ignored stays ignored'
+        Expect-True (([IO.File]::ReadAllText($ignored, $utf8)).Contains('the docs already moved')) 'the ignored note stays'
+    }
+
+    $fixed = Find-Titled $dir $fixedTitle
+    Expect-True ($fixed.Length -gt 0) 'fixed title'
+    if ($fixed.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $fixed 'status') -ceq 'approved') 'fixed is approved'
+        Expect-True (([IO.File]::ReadAllText($fixed, $utf8)).Contains('ab12cd')) 'the fix note stays'
+    }
+
+    $trade = Find-Titled $dir $tradeTitle
+    Expect-True ($trade.Length -gt 0) 'tradeoff title'
+    if ($trade.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $trade 'status') -ceq 'approved') 'an accepted tradeoff is approved'
+        Expect-True (([IO.File]::ReadAllText($trade, $utf8)).Contains('drops rows')) 'the tradeoff stays'
+    }
+
+    $stamp = Get-DecisionStamp $dir
+    Update-NSDecisionPage $ns
+    Expect-True (([IO.File]::ReadAllText($lot, $utf8)) -ceq $lotText) 'a second import leaves the parking lot'
+    Expect-True ((Get-DecisionStamp $dir) -ceq $stamp) 'a second import changes nothing'
+    Expect-True ((@(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)).Count -eq 6) 'a second import adds no file'
+
+    $parkNs = New-DecisionWorkspace 'park'
+    $parkDir = Get-NSLayoutPath $parkNs 'parked'
+    $keepBullet = '- Keep the flag name' + $sep + 'default keep it'
+    $dropBullet = '- Drop the flag name' + $sep + 'default drop it'
+    foreach ($bullet in @($keepBullet, $dropBullet)) {
+        $script:Jobs += Start-Job -ScriptBlock {
+            param($ModulePath, $NightshiftDir, $Bullet)
+            $ErrorActionPreference = 'Stop'
+            Remove-Item Env:\NIGHTSHIFT_RUN -ErrorAction SilentlyContinue
+            Import-Module $ModulePath -Force -DisableNameChecking
+            Add-NSDecision $NightshiftDir $Bullet
+        } -ArgumentList $module, $parkNs, $bullet
+    }
+    $null = Wait-Job -Job $script:Jobs
+    foreach ($job in @($script:Jobs)) {
+        $jobErr = Receive-Job -Job $job -ErrorAction SilentlyContinue -ErrorVariable receiveErr
+        Expect-True ($job.State -eq 'Completed') ("park job " + $job.State + ' ' + [string]$receiveErr)
+    }
+
+    $keep = Find-Titled $parkDir 'Keep the flag name'
+    $drop = Find-Titled $parkDir 'Drop the flag name'
+    Expect-True ($keep.Length -gt 0 -and $drop.Length -gt 0 -and $keep -cne $drop) 'two decisions parked at the same moment'
+    if ($keep.Length -gt 0 -and $drop.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $keep 'status') -ceq 'open') 'kept flag stays open'
+        Expect-True ((Get-NSRecordHeaderField $drop 'status') -ceq 'open') 'dropped flag stays open'
+        Expect-True (([IO.File]::ReadAllText($keep, $utf8)).Contains('default keep it')) 'kept flag prose stays'
+        Expect-True (([IO.File]::ReadAllText($drop, $utf8)).Contains('default drop it')) 'dropped flag prose stays'
+        $keepId = Get-NSRecordHeaderField $keep 'id'
+        $dropId = Get-NSRecordHeaderField $drop 'id'
+        Expect-True ($keepId -cne $dropId) 'the two decisions have different ids'
+        Expect-True (([IO.Path]::GetFileName($keep)) -ceq ('keep-the-flag-name-' + $keepId + '.md')) 'kept flag file name'
+        Expect-True (([IO.Path]::GetFileName($drop)) -ceq ('drop-the-flag-name-' + $dropId + '.md')) 'dropped flag file name'
+        $keepHash = (Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash
+        Add-NSDecision $parkNs $keepBullet
+        $parkFiles = @(Get-ChildItem -LiteralPath $parkDir -Filter '*.md' -File)
+        Expect-True ($parkFiles.Count -eq 2) "an open decision is not written again ($($parkFiles.Count))"
+        Expect-True ((Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash -ceq $keepHash) 'the open file is left as it is'
+    }
+
+    $plainNs = Join-Path (Join-Path $root 'plain') '.nightshift'
+    $null = New-Item -ItemType Directory -Path $plainNs -Force
+    $plainLot = Get-NSLayoutPath $plainNs 'parking-lot'
+    Expect-True ((Get-NSParkingEntries $plainNs) -ceq $plainLot) 'a workspace with no decisions folder reads the parking lot'
+
+    $readNs = New-DecisionWorkspace 'readers'
+    $readProject = Split-Path -Parent $readNs
+    $armed = Get-NSLayoutPath $readNs 'armed'
+    $armedDir = Split-Path -Parent $armed
+    if (-not (Test-Path -LiteralPath $armedDir -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $armedDir -Force
+    }
+    [IO.File]::WriteAllText($armed, '', $utf8)
+    $openBullet = '- Keep the export' + $sep + 'default CSV' + $sep + 'waiting for owner'
+    $answeredBullet = '- Drop the header' + $sep + 'waiting for owner' + $sep + 'answered by ada: no'
+    Add-NSDecision $readNs $openBullet
+    Add-NSDecision $readNs $answeredBullet
+    $cache = Get-NSParkingEntries $readNs
+    Expect-True ($cache.EndsWith([IO.Path]::DirectorySeparatorChar + '.parking-entries') -or $cache.EndsWith('/.parking-entries')) 'readers use the decision bullet file'
+    $cacheText = [IO.File]::ReadAllText($cache, $utf8)
+    Expect-True ($cacheText.Contains('Keep the export')) 'the bullet file lists the open decision'
+    Expect-True ($cacheText.Contains('Drop the header')) 'the bullet file lists the answered decision'
+
+    $oldOut = $null
+    try {
+        $writer = New-Object IO.StringWriter
+        $oldOut = [Console]::Out
+        [Console]::SetOut($writer)
+        Write-NSStatusReport $readProject | Out-Null
+        [Console]::SetOut($oldOut)
+        $oldOut = $null
+        $statusText = $writer.ToString()
+        Expect-True ($statusText.Contains('Keep the export')) 'status lists the open decision'
+        Expect-True ($statusText.Contains('parked 1')) 'status counts the open decision'
+        Expect-True (-not $statusText.Contains('Drop the header')) 'status leaves out the answered decision'
+
+        $morning = [string](Get-NSMorningReceipt -Workspace $readProject -View owner)
+        Expect-True ($morning.Contains('Keep the export')) 'the morning page lists the open decision'
+        Expect-True (-not $morning.Contains('Drop the header')) 'the morning page leaves out the answered decision'
+
+        $review = [string]::Join("`n", (Get-NSPlanReview $readNs))
+        Expect-True ($review.Contains('review parked')) 'the plan room names a parked decision'
+        Expect-True ($review.Contains('Keep the export')) 'the plan room lists the open decision'
+        Expect-True (-not $review.Contains('Drop the header')) 'the plan room leaves out the answered decision'
+
+        $env:NIGHTSHIFT_ASK_OWNER = '1'
+        $env:NIGHTSHIFT_ASK_OWNER_WAIT = '1'
+        $null = Get-NSAskOwnerNotice $readNs $readProject
+        $seen = Get-NSLayoutPath $readNs 'ask-owner-seen'
+        Expect-True (Test-Path -LiteralPath $seen -PathType Leaf) 'the phone questions start a wait'
+        if (Test-Path -LiteralPath $seen -PathType Leaf) {
+            $aged = New-Object Collections.Generic.List[string]
+            foreach ($line in @([IO.File]::ReadAllLines($seen))) {
+                $tab = $line.IndexOf("`t")
+                if ($tab -lt 1) { continue }
+                $epoch = [int64]$line.Substring(0, $tab) - 120
+                $aged.Add($epoch.ToString() + $line.Substring($tab))
+            }
+            [IO.File]::WriteAllLines($seen, $aged.ToArray(), $utf8)
+        }
+        $notice = [string](Get-NSAskOwnerNotice $readNs $readProject)
+        Expect-True ($notice.Contains('Keep the export')) 'the phone questions list the open decision'
+        Expect-True (-not $notice.Contains('Drop the header')) 'the phone questions leave out the answered decision'
+    }
+    finally {
+        if ($null -ne $oldOut) { [Console]::SetOut($oldOut) }
+        Remove-Item Env:\NIGHTSHIFT_ASK_OWNER -ErrorAction SilentlyContinue
+        Remove-Item Env:\NIGHTSHIFT_ASK_OWNER_WAIT -ErrorAction SilentlyContinue
+    }
+}
+catch {
+    $failures.Add([string]$_)
+    Write-Host "FAIL: $_"
+}
+finally {
+    foreach ($job in @($script:Jobs)) {
+        if ($null -ne $job) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
+    }
+    if (Test-Path -LiteralPath $root) {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($failures.Count -gt 0) {
+    Write-Host "decisions-logic failed ($($failures.Count)):"
+    foreach ($failure in $failures) { Write-Host " - $failure" }
+    exit 1
+}
+Write-Host 'decisions logic passed'
+exit 0

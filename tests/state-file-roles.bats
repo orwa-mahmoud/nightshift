@@ -49,7 +49,7 @@ table is the owner's: write it only when the owner asks for it" "$ROOT/nightshif
 `$NS/inbox/snag-log.md` with the fix as its disposition' "$ROOT/nightshift/SKILL.md"
   grep -qF '| `staging/drafting-table.md` | The owner; the agent only when the owner asks' "$REF/shift/state-map.md"
   if grep -qF 'Owner, the agent, Import issues' "$REF/shift/state-map.md"; then return 1; fi
-  for t in punch-list drafting-table snag-log parking-lot; do
+  for t in punch-list drafting-table snag-log; do
     tr '\n' ' ' <"$REF/templates/$t.md" | tr -s ' >' ' ' | grep -qF 'fixed on' \
       || { echo "$t.md does not say a bug is fixed on the shift that found it"; return 1; }
   done
@@ -72,7 +72,7 @@ table is the owner's: write it only when the owner asks for it" "$ROOT/nightshif
   [ "$(printf '%s\n' "$module_part" | wc -l | tr -d ' ')" -eq 1 ]
   [ "$(sed -n "s/^\$script:NSReviewDispositions = '\(.*\)'\$/\1/p" "$module_part")" = "$list" ]
   want="$(printf '%s\n' "$list" | tr '|' '\n' | sort)"
-  for t in parking-lot snag-log; do
+  for t in snag-log; do
     got="$(grep '^\*\*Dispositions:\*\*' "$REF/templates/$t.md" | grep -o '`[^`]*`' | tr -d '`' | sort)"
     [ "$got" = "$want" ] || { printf '%s.md names:\n%s\n' "$t" "$got"; return 1; }
   done
@@ -89,17 +89,14 @@ table is the owner's: write it only when the owner asks for it" "$ROOT/nightshif
 }
 
 @test "an inbox entry is a bullet, an open one waits for the owner, and an answer is appended, never deleted" {
-  for t in parking-lot snag-log; do
+  for t in snag-log; do
     grep -qF '**Each entry** is one `- ` bullet below the rule' "$REF/templates/$t.md"
     grep -qF 'Archive files only' "$REF/templates/$t.md"
     grep -qF 'Doctor names it' "$REF/templates/$t.md"
     tr '\n' ' ' <"$REF/templates/$t.md" | grep -qF 'An entry with no disposition is open and waits for the owner'
   done
-  tr '\n' ' ' <"$REF/templates/parking-lot.md" | grep -qF 'The owner answers by appending ` · answered by <name>: <decision>` to the entry, and Archive files it.'
-  tr '\n' ' ' <"$REF/templates/parking-lot.md" | grep -qF 'Never delete an answered entry'
-  if grep -qiE 'deletes? entries|once decided' "$REF/templates/parking-lot.md"; then return 1; fi
-  tr '\n' ' ' <"$ROOT/nightshift/SKILL.md" | grep -qF 'the owner answers it by appending ` · answered by <name>: <decision>`'
-  tr '\n' ' ' <"$ROOT/archive/SKILL.md" | tr -s ' ' | grep -qF 'The owner answers an entry by appending ` · answered by <name>: <decision>`; an answered entry is filed, never deleted.'
+  tr '\n' ' ' <"$ROOT/nightshift/SKILL.md" | grep -qF 'The owner answers in that file or with `ns decide`'
+  tr '\n' ' ' <"$ROOT/archive/SKILL.md" | tr -s ' ' | grep -qF 'A closed file is filed, never deleted.'
   tr '\n' ' ' <"$ROOT/doctor/SKILL.md" | grep -qF 'each parking-lot or snag-log paragraph Archive can never file, by file and line'
 }
 

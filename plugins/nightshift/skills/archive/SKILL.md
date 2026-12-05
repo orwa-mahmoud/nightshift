@@ -97,8 +97,9 @@ archive/<folder>/
 ├── punch-list.md            the contract and the ticked items
 ├── receipts/                the receipts of ticked items, the morning page, and an index of this folder
 ├── inbox/
-│   ├── parking-lot.md       the answered decisions
-│   └── snag-log.md          the findings with a disposition
+│   ├── decisions/            one file per decision
+│   ├── parking-lot.md        the table of those files
+│   └── snag-log.md           the findings with a disposition
 └── run/
     ├── shift-policy.json    filed by clock-out
     ├── shift-log.md
@@ -159,13 +160,12 @@ file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
  yet. When the shift has ended and no item is open or stopped, the remaining entries are filed too
  and the live file goes. Text written as a paragraph instead of a bullet is never filed; Doctor names it by file and
  line.
-- **Parking lot — the answered entries filed, only the unanswered stay.** Same helper, same pointer rule on
- `$NS/inbox/parking-lot.md`. The owner answers an entry by appending ` · answered by <name>: <decision>`; an
- answered entry is filed, never deleted. Parking-lot questions unanswered stay. When the shift
- has ended and no item is open or stopped, the remaining entries are filed too and the live file
- goes. Read live entries
- first; when checking whether a finding or decision was already handled, follow the pointer and
- search the linked file by topic or identifier. Historical decisions are evidence, not fresh
+- **Decisions — a closed file is filed, an open one stays.** Archive moves each decision file whose
+ `status` is not `open` into the shift folder and leaves an open one live. The owner answers in the
+ file, or with `ns decide`. A closed file is filed, never deleted. When the shift has ended and no
+ item is open or stopped, the remaining files go with the run folder. The parking-lot page is the
+ table `ns pages` rebuilds. Read open decisions first;
+ `$NS/decisions.md` links every one already filed. Historical decisions are evidence, not fresh
  authorization. A broken pointer is reported in the snag log; never guess, and keep history intact.
 - **Work orders — only what's spent.** Pending orders are open boxes; they stay.
  A `## Work order` heading with no remaining box is leftover shell from a cut — delete it,
@@ -303,6 +303,19 @@ skill: leave it, and these entries, as they are. Corrupt or missing fields are r
 invented. Compare prior shifts from that index to reuse evidence locators and plans only; never
 replay side effects. Render audience-specific handoffs from one evidence truth.
 
+The index opens with a table under that first paragraph, one row per `##` entry, newest first,
+including an entry headed by a shift id. The columns are the date, the objective, the working
+time, the tokens, the outcome and a link to the entry. A missing field reads unavailable. A
+`## Condensed history` section is not a row. After the entries are written, run `ns pages`. It
+writes the table and links each filed shift's receipts index to the history index. The entries
+stay as written. Do not hand-edit the table.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" pages
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
+
 ## Bring old records up to date
 
 `ns migrate-state --apply` (native Windows: `-Apply`) moves the files. It rewrites links that would
@@ -357,10 +370,18 @@ decided: <who decided, or unknown>
 ran: <who ran the shift, or unknown>
 ```
 
+After the entries are written, run `ns pages`, as the Index section says.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" pages
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
+
 ### Names
 
-Names come from Git. Who decided is the name already on `answered by <name>` when the parking-lot
-entry has one; otherwise the author of the commit that added that entry. Who ran the shift is the
+Names come from Git. Who decided is the `by` field of the decision file when it names someone;
+otherwise the author of the commit that added that file. Who ran the shift is the
 author of the commits the shift log names. Read the author in the repository that tracks the file —
 the project, or the receipts repository (`ns path receipts-repo`) when the file is tracked there:
 
@@ -369,8 +390,8 @@ git log -1 --format=%an -- <path>
 ```
 
 Where no person is on record, ask once, for the whole move, and use that answer for every missing
-name. When the owner is not in the session, write `unknown`. Do not ask once per gap. A parking-lot
-decision that names no person gets `answered by <name>` from the same answer.
+name. When the owner is not in the session, write `unknown`. Do not ask once per gap. A decision
+that names no person gets `by` from the same answer.
 
 ### Links and old paths
 

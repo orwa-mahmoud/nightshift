@@ -1279,7 +1279,9 @@ function Get-NSReceiptContext {
     $context['workspace'] = $workspacePath
     $context['ns'] = $ns
     $context['punch'] = [string]$paths['punch']
-    $context['parking'] = [string]$paths['parking']
+    $parkedPath = Get-NSParkingEntries $ns
+    if ([string]::IsNullOrEmpty($parkedPath)) { $parkedPath = [string]$paths['parking'] }
+    $context['parking'] = $parkedPath
 
     $records = New-Object Collections.Generic.List[object]
     try {

@@ -46,7 +46,7 @@ class PrivacyLint(unittest.TestCase):
         result = self.lint()
         self.assertEqual(result.returncode, 1)
         self.assertIn("path SHA-256 prefix", result.stdout)
-        self.assertFalse(name in result.stdout + result.stderr)
+        self.assertNotIn(name, result.stdout + result.stderr)
 
     def test_utf16_receipt_and_private_key_in_text(self):
         address = "contributor@" + "sample-company.org"
@@ -59,7 +59,7 @@ class PrivacyLint(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("personal email", result.stdout)
         self.assertIn("private-key", result.stdout)
-        self.assertFalse(address in result.stdout + result.stderr)
+        self.assertNotIn(address, result.stdout + result.stderr)
 
     def test_reserved_example_in_template(self):
         (self.root / ".env.example").write_text("USER=contributor@example.invalid\n")

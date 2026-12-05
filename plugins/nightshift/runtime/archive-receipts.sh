@@ -207,6 +207,10 @@ ns_receipt_anchor_run_ignore "$NS" \
   || printf 'archive-receipts: could not anchor run/ in %s; filed run records stay out of the receipts repository\n' \
     "$(ns_layout_name "$NS" gitignore)" >&2
 
+# The run's overview is written before anything moves, so a copy filed with a finished run still
+# names its items, their receipts and its start.
+[ "$ROTATE" -ne 1 ] || ns_run_page_write "$NS" || true
+
 # The receipts of items nobody finished. They stay live and are not filed, exactly as the box stays
 # in the punch list, so the next shift extends the same file; they are filed once their item is
 # ticked.
@@ -441,7 +445,8 @@ file_finished_run_files() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ -f "$f" ] && [ ! -L "$f" ] || continue
-    if [ "$f" = "$snag_live" ] || [ "$f" = "$park_live" ]; then
+    # A parking lot with no bullet is the page of its decisions, and is filed with them.
+    if [ "$f" = "$snag_live" ] || { [ "$f" = "$park_live" ] && grep -q '^- ' "$f"; }; then
       continue
     fi
     rel="${f#"$NS"/}"
@@ -713,6 +718,7 @@ PAGES
 # The live folder lists the work still in hand, and loses its index when there is nothing left
 # to list.
 ns_receipts_write_index "$WORKSPACE" remaining
+ns_decisions_build "$NS" || printf 'archive-receipts: the decisions pages were not rebuilt\n' >&2
 
 unmatched=""
 while IFS= read -r wanted; do

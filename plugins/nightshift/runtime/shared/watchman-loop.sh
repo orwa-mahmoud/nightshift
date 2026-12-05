@@ -443,8 +443,9 @@ while :; do
         fi
       fi
       [ -z "$aborted" ] || ns_idle_note_busy "$NS"
-      # A successful revival is morning news, not a page: it lands in the parking lot with the
-      # thread's handles. The page is reserved for a dead session no attempt could bring back,
+      # A successful revival is morning news, not a page: it is parked for the owner, as a
+      # decision file when the workspace keeps them and as a parking-lot bullet otherwise.
+      # The page is reserved for a dead session no attempt could bring back,
       # rung once per outage, not once per wake.
       if [ "$revived" -eq 0 ]; then
         ns_idle_after_revival "$NS" revived || true
@@ -461,7 +462,9 @@ while :; do
         [ "$verdict" != wedge ] || how="stopped at an errored turn"
         [ "$verdict" != limited ] || how="stopped at a usage limit"
         line="$(watch_revived_notice "$how")"
-        [ -z "$line" ] || printf -- '- [notice] %s — %s\n' "$(ts)" "$line" >>"$PARKING"
+        if [ -n "$line" ]; then
+          ns_parking_add "$NS" "$(printf -- '- [notice] %s — %s' "$(ts)" "$line")" || true
+        fi
       elif [ "$RECOVERY_REFUSED" -eq 1 ]; then
         # The ladder stopped because a revival was refused, not because its rungs ran out. The
         # reason already says which, and overwriting it with a retry count would lose it.

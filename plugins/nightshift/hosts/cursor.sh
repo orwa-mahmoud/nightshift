@@ -43,6 +43,9 @@ NS_HOST_RELEASE=''
 NS_HOST_PROMPT_BLOCK='{"continue":false,"user_message":@R@}'
 NS_HOST_CONTEXT='{"additional_context":@R@}'
 NS_HOST_CONTEXT_EVENTS='PostToolUse'
+# Events whose output this host ignores. The pulse for one of them returns once the payload is read
+# and finishes with its streams closed.
+NS_HOST_SILENT_EVENTS='afterAgentThought'
 
 NS_HOST_OWNER_END_REASONS='aborted user_close'
 NS_HOST_END_REASON_DEFAULT=unknown
@@ -152,6 +155,8 @@ host_worker_usage() { # <ns> <log>
   model="${parsed%%$'\t'*}"
   fields="${parsed#*$'\t'}"
   model="${model%%$'\n'*}"
+  # Cursor names a model the way its picker does, "Grok 4.7 256K Extra High". A recorded name is one word.
+  model="${model// /-}"
   fields="${fields%%$'\n'*}"
   case "$model" in
     '' | *[!A-Za-z0-9._:+-]*) model="" ;;

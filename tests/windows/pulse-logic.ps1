@@ -504,6 +504,45 @@ finally {
     Remove-Item -LiteralPath $deadline -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# A pulse for an event the host ignores returns at once, and the pulse file still updates.
+$silentRoot = Join-Path ([IO.Path]::GetTempPath()) ('ns-pulse-silent-' + [guid]::NewGuid().ToString('N'))
+try {
+    $site = Join-Path $silentRoot 'armed'
+    $ns = Join-Path $site '.nightshift'
+    $null = New-Item -ItemType Directory -Path $ns -Force
+    [IO.File]::WriteAllText((Join-Path $ns 'punch-list.md'), "## Items`n- [ ] **1. first.**`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $ns '.shift-armed'), '', $utf8)
+    [IO.File]::WriteAllText((Join-Path $ns '.shift-session'), "bound-id`n`n`n`ncursor`n", $utf8)
+    $pulseScript = Join-Path $repository 'plugins/nightshift/hooks/windows/pulse.ps1'
+    $hostExecutable = (Get-Process -Id $PID).Path
+    $payload = (@{ hook_event_name = 'afterAgentThought'; conversation_id = 'bound-id'; cwd = $site } | ConvertTo-Json -Compress)
+    $env:CURSOR_PROJECT_DIR = $site
+    $module = Join-Path $repository 'plugins/nightshift/lib/Nightshift.psm1'
+    $baseline = [Diagnostics.Stopwatch]::StartNew()
+    $null = & $hostExecutable -NoProfile -NonInteractive -Command "Import-Module '$module' -DisableNameChecking; exit 0"
+    $baseline.Stop()
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $null = $payload | & $hostExecutable -NoProfile -NonInteractive -File $pulseScript -HostName cursor
+    $watch.Stop()
+    Remove-Item Env:CURSOR_PROJECT_DIR -ErrorAction SilentlyContinue
+    # The pulse returns within half a second of loading the runtime. A pulse that waits for its work
+    # takes seconds.
+    $limit = $baseline.Elapsed.TotalSeconds + 0.5
+    Expect-True ($watch.Elapsed.TotalSeconds -lt $limit) ("a pulse the host ignores returns at once ({0:N3}s, limit {1:N3}s)" -f $watch.Elapsed.TotalSeconds, $limit)
+    $pulse = Get-NSLayoutPath $ns 'pulse'
+    $until = [DateTime]::UtcNow.AddSeconds(8)
+    while (-not (Test-Path -LiteralPath $pulse -PathType Leaf) -and [DateTime]::UtcNow -lt $until) {
+        Start-Sleep -Milliseconds 50
+    }
+    $pulseText = ''
+    if (Test-Path -LiteralPath $pulse -PathType Leaf) { $pulseText = [IO.File]::ReadAllText($pulse).Trim() }
+    Expect-True ($pulseText -match '^[0-9]+ bound-id$') 'the ignored pulse still updates the pulse file'
+}
+finally {
+    Remove-Item Env:CURSOR_PROJECT_DIR -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $silentRoot) { Remove-Item -LiteralPath $silentRoot -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 if ($failures.Count -gt 0) {
     Write-Host "pulse-logic failed ($($failures.Count)):"
     foreach ($f in $failures) { Write-Host "  $f" }

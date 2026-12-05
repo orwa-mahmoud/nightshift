@@ -47,6 +47,24 @@ function Invoke-Preflight {
     }
 }
 
+function Get-SiteSnapshot {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $lines = New-Object 'System.Collections.Generic.List[string]'
+    $root = (Resolve-Path -LiteralPath $Path).Path
+    # The rules copy each rules read refreshes is not part of the site.
+    foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force | Where-Object { -not $_.Name.StartsWith('last-rules') } |
+            Sort-Object -Property FullName)) {
+        $rel = $item.FullName.Substring($root.Length).TrimStart('\', '/')
+        if ($item.PSIsContainer) {
+            $lines.Add("dir $rel")
+        }
+        else {
+            $lines.Add(('file {0} {1}' -f $rel, [BitConverter]::ToString([IO.File]::ReadAllBytes($item.FullName))))
+        }
+    }
+    return ($lines -join "`n")
+}
+
 function New-Site {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -247,6 +265,49 @@ try {
     Expect-True ($retireRun.ExitCode -eq 0) "a finished shift still starts: $($retireRun.Stdout)"
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $retireUsage '.nightshift/usage'))) `
         'a finished shift retires usage'
+
+    # A preflight bound to a finished run leaves that run's files byte for byte the same.
+    # One bound to an ended run that still has an open item clears that run's markers.
+    $savedBound = $env:NIGHTSHIFT_RUN
+    try {
+        $keepFinished = New-Site (Join-Path $root 'keep-finished') "## Items`n- [x] **1. work.**`n"
+        $keepNs = Join-Path $keepFinished '.nightshift'
+        [IO.File]::WriteAllText((Join-Path $keepNs 'state-version'), "3`n")
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $keepNs 'runs/done/run/usage'), (Join-Path $keepNs 'runs/other')
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/punch-list.md'), "## Items`n- [x] **1. work.**`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/other/punch-list.md'), "## Items`n- [ ] **1. other.**`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/run/.ended'), "shiftId=1111222233334444`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/run/.shift-session'), "sid-done`n/tmp/t.jsonl`n`nstart`nclaude`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/run/.shift-armed'), "armed`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/STOP'), "hold`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/run/usage/marks.tsv'), "arm`n")
+        [IO.File]::WriteAllText((Join-Path $keepNs 'runs/done/run/.shift-pulse'), "1790380000 sid`n")
+        $beforeKeep = Get-SiteSnapshot $keepNs
+        $env:NIGHTSHIFT_RUN = 'done'
+        $keepFinishedRun = Invoke-Preflight $keepFinished @('-HostName', 'claude')
+        Expect-True ($keepFinishedRun.ExitCode -eq 0) "a finished run still passes preflight: $($keepFinishedRun.Stdout) $($keepFinishedRun.Stderr)"
+        Expect-True ($keepFinishedRun.Stdout.Contains('ok markers kept')) "a finished run keeps its markers: $($keepFinishedRun.Stdout)"
+        Expect-True ((Get-SiteSnapshot $keepNs) -ceq $beforeKeep) 'a finished run is left byte for byte the same'
+
+        $clearOpen = New-Site (Join-Path $root 'clear-ended-open')
+        $clearNs = Join-Path $clearOpen '.nightshift'
+        [IO.File]::WriteAllText((Join-Path $clearNs 'state-version'), "3`n")
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clearNs 'runs/open/run')
+        [IO.File]::WriteAllText((Join-Path $clearNs 'runs/open/punch-list.md'), "## Items`n- [ ] **1. work.**`n")
+        [IO.File]::WriteAllText((Join-Path $clearNs 'runs/open/run/.ended'), "shiftId=1111222233334444`n")
+        [IO.File]::WriteAllText((Join-Path $clearNs 'runs/open/run/.shift-armed'), "armed`n")
+        [IO.File]::WriteAllText((Join-Path $clearNs 'runs/open/STOP'), "hold`n")
+        [IO.File]::WriteAllText((Join-Path $clearNs 'runs/open/run/.shift-session'), "sid-open`n/tmp/t.jsonl`n`nstart`nclaude`n")
+        $env:NIGHTSHIFT_RUN = 'open'
+        $clearOpenRun = Invoke-Preflight $clearOpen @('-HostName', 'claude')
+        Expect-True ($clearOpenRun.ExitCode -eq 0) "an ended run with open items still passes preflight: $($clearOpenRun.Stdout) $($clearOpenRun.Stderr)"
+        Expect-True (-not $clearOpenRun.Stdout.Contains('ok markers kept')) "an ended run with open items is not kept: $($clearOpenRun.Stdout)"
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $clearNs 'runs/open/run/.ended'))) 'the ending marker is cleared'
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $clearNs 'runs/open/run/.shift-armed'))) 'the armed marker is cleared'
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $clearNs 'runs/open/run/.shift-session'))) 'the session marker is cleared'
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $clearNs 'runs/open/STOP'))) 'the stop marker is cleared'
+    }
+    finally { $env:NIGHTSHIFT_RUN = $savedBound }
 
     # A shift that ended with items open is continued: its readings stay live and the ended shift
     # gets its own copy. A shift that died armed keeps them too, and the gap from its last work is

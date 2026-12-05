@@ -428,7 +428,7 @@ flat() { tr '\n' ' ' <"$1" | tr -s ' '; }
   [[ "$s" == *'under 200 characters'* ]] || false
   [[ "$s" == *'Sent you a notification in the app and waited <N> minutes; no reply, so I went with the default.'* ]] || false
   [[ "$s" == *'no reply channel: could not reach your phone, went with the default'* ]] || false
-  [[ "$s" == *'answered by owner: <decision>'* ]] || false
+  [[ "$s" == *'ns decide <id> approve --by owner'* ]] || false
   [[ "$s" == *'never idle'* ]] || false
   [[ "$s" == *'A helper never pings'* ]] || false
   [[ "$s" == *'The question tool stays closed'* ]] || false

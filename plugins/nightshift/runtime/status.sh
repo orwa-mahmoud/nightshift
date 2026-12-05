@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# status.sh — read-only shift status for the native Status skill.
+# status.sh — shift status for the native Status skill.
 #
 #   status.sh --project DIR [--run NAME]
 #
@@ -7,7 +7,8 @@
 # of the run named with --run, by NIGHTSHIFT_RUN, or the only one. With several runs and none named,
 # the run lines are the report.
 # Prints a compact glanceable summary: punch-list progress, evidence counts, resolved policy,
-# preflight gaps, and liveness vs checkpoint vs stall as separate lines. Never writes.
+# preflight gaps, and liveness vs checkpoint vs stall as separate lines. The decision bullet
+# cache is refreshed when a decision file is newer; the owner's pages are not written.
 #
 # Exit: 0 report printed · 1 usage
 set -u
@@ -63,7 +64,7 @@ fi
 declare PUNCH ARMED_FILE PARKING DRAFTING_TABLE WORK_ORDERS SNAGS MAP STOP_FILE SESSION_FILE WATCH_REASON LOG
 ns_layout_set PUNCH "$NS" punch-list
 ns_layout_set ARMED_FILE "$NS" armed
-ns_layout_set PARKING "$NS" parking-lot
+ns_parking_entries PARKING "$NS" || ns_layout_set PARKING "$NS" parking-lot
 ns_layout_set DRAFTING_TABLE "$NS" drafting-table
 ns_layout_set WORK_ORDERS "$NS" work-orders
 ns_layout_set SNAGS "$NS" snag-log
@@ -158,8 +159,21 @@ else
 fi
 
 fact "open item" "$(ns_status_open_title "$PUNCH")"
-fact "parked" "$(ns_status_entry_count "$PARKING")"
-ns_status_entry_titles "$PARKING" 0 | while IFS= read -r line; do
+parked_n=0
+parked_out=""
+while IFS= read -r line; do
+  line="${line#- }"
+  line="${line//\*\*/}"
+  line="${line%"${line##*[![:space:]]}"}"
+  [ -n "$line" ] || continue
+  if [ "${#line}" -gt 100 ]; then
+    line="${line:0:97}..."
+  fi
+  parked_n=$((parked_n + 1))
+  parked_out="${parked_out}${line}"$'\n'
+done < <(ns_open_entries "$PARKING" "$NS_REVIEW_DISPOSITIONS")
+fact "parked" "$parked_n"
+printf '%s' "$parked_out" | while IFS= read -r line; do
   [ -n "$line" ] && fact "parked entry" "$line"
 done
 

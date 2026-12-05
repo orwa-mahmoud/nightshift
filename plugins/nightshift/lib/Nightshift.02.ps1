@@ -504,6 +504,14 @@ function Get-NSHostHooksTrust {
 
 function Remove-NSWatchmanHooksNotice {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (Test-NSLayoutKey $NightshiftDir 'parked') {
+        $dir = ''
+        try { $dir = Get-NSLayoutPath $NightshiftDir 'parked' } catch { $dir = '' }
+        if ((-not [string]::IsNullOrEmpty($dir)) -and (Test-Path -LiteralPath $dir -PathType Container) -and -not (Test-NSReparsePoint $dir)) {
+            Set-NSOpenDecisionsIgnored $NightshiftDir $script:NSHooksSilentMark
+            return
+        }
+    }
     $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
     if (-not (Test-Path -LiteralPath $lot -PathType Leaf) -or (Test-NSReparsePoint $lot)) { return }
     $mark = $script:NSHooksSilentMark
@@ -537,9 +545,12 @@ function Invoke-NSWatchmanHooksNotice {
     if (-not (Test-NSWatchmanHooksSilent -NightshiftDir $NightshiftDir -HostName $HostName -Since $Since -GrowthSeconds $GrowthSeconds)) {
         return
     }
-    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
-    if ((Test-Path -LiteralPath $lot -PathType Leaf) -and -not (Test-NSReparsePoint $lot)) {
-        if (([IO.File]::ReadAllText($lot)).Contains($script:NSHooksSilentMark)) { return }
+    $lot = Get-NSParkingEntries $NightshiftDir
+    if (-not [string]::IsNullOrEmpty($lot)) {
+        # A notice that was cleared stays on record and does not count.
+        foreach ($line in (Get-NSOpenEntries $lot $script:NSReviewDispositions)) {
+            if ($line.Contains($script:NSHooksSilentMark)) { return }
+        }
     }
     $trust = Get-NSHostHooksTrust $HostName
     Write-NSControlLog $NightshiftDir ('watchman: the worker has been active for 10 minutes and no Nightshift hook ran ' + [char]0x2014 + ' ' + $trust)

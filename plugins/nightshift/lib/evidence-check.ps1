@@ -228,21 +228,17 @@ function Get-NSEvidenceReadError {
     return $reason
 }
 
-# One parking-lot entry per marker. $false when the parking lot is a link.
+# One parking entry per marker. $false when that write cannot be made.
 function Add-NSEvidenceParking {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Marker, [Parameter(Mandatory = $true)][string]$Action, [Parameter(Mandatory = $true)][string]$Reason)
     $dot = [string][char]0x00B7
-    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
-    if (Test-NSReparsePoint $lot) { return $false }
-    if (-not (Test-Path -LiteralPath $lot -PathType Leaf)) {
-        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $lot) -Force
-        [IO.File]::WriteAllText($lot, "# Parking Lot`n`n", (New-Object Text.UTF8Encoding($false)))
-    }
-    $existing = [IO.File]::ReadAllText($lot)
-    if ($existing.Contains($Marker)) { return $true }
-    if (-not $existing.EndsWith("`n")) { $existing += "`n" }
     $bullet = '- ' + $Marker + ' ' + $dot + ' ' + $Action + ' ' + $dot + ' ' + $Reason
-    [IO.File]::WriteAllText($lot, ($existing + $bullet + "`n"), (New-Object Text.UTF8Encoding($false)))
+    $lot = Get-NSParkingEntries $NightshiftDir
+    if ([string]::IsNullOrEmpty($lot)) { return $false }
+    if (-not (Test-NSReparsePoint $lot) -and (Test-Path -LiteralPath $lot -PathType Leaf)) {
+        if (([IO.File]::ReadAllText($lot)).Contains($Marker)) { return $true }
+    }
+    try { Add-NSParkingBullet $NightshiftDir $bullet } catch { return $false }
     return $true
 }
 

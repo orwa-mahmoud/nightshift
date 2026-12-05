@@ -971,6 +971,27 @@ function Resolve-NSWorkTarget {
     return (Resolve-NSOwnerWorkTarget $Workspace)
 }
 
+# Get-NSGitUserName <workspace> - the Git user name of the work target.
+# The work target is where the shift commits. When that target cannot be resolved, the name is
+# read from the workspace. Empty when Git has no user name. Mirrors ns_git_user_name.
+function Get-NSGitUserName {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $target = $Workspace
+    try {
+        $resolved = Resolve-NSWorkTarget $Workspace
+        if (-not [string]::IsNullOrEmpty($resolved)) { $target = $resolved }
+    }
+    catch { $target = $Workspace }
+    $name = ''
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $name = @(& git -C $target config user.name 2>$null) -join '' }
+    catch { $name = '' }
+    finally { $ErrorActionPreference = $saved }
+    if ($null -eq $name) { $name = '' }
+    return ([string]$name).Replace("`r", '').Replace("`n", '')
+}
+
 # Resolve-NSOwnerWorkTarget <workspace> - the owner's own work target, never a shift worktree.
 # Mirrors ns_owner_work_target.
 function Resolve-NSOwnerWorkTarget {
@@ -2731,6 +2752,11 @@ function Get-NSMutexScope {
     }
     $path = Get-NSLayoutPath $NightshiftDir 'mutex-scope'
     if (-not (Test-NSPathEntry $path)) {
+        # A run folder that has no runtime folder yet gets one here, as the POSIX lock does.
+        $parent = Split-Path -Parent $path
+        if (-not (Test-NSPathEntry $parent)) {
+            try { $null = New-Item -ItemType Directory -Path $parent -Force } catch { return '' }
+        }
         $bytes = New-Object byte[] 16
         $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
         try {
@@ -4559,13 +4585,8 @@ function Add-NSWatchmanNotice {
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [Parameter(Mandatory = $true)][string]$Message
     )
-    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
-    $parent = Split-Path -Parent $lot
-    if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
-        $null = New-Item -ItemType Directory -Path $parent -Force
-    }
     $line = '- [notice] ' + (Get-NSLocalNow -Seconds) + ' - ' + $Message
-    [IO.File]::AppendAllText($lot, $line + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
+    try { Add-NSParkingBullet $NightshiftDir $line } catch { }
 }
 
 # Get-NSWatchmanInstallPlan - stay, reexec, pending, or stand-down.

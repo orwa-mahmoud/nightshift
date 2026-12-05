@@ -3,9 +3,9 @@
   Park the items the shift policy will not let the agent finish.
 
 .DESCRIPTION
-  Mirrors runtime/park-needs.sh. Appends one parking-lot.md entry per item and
-  missing elevation category so Start parks mechanically instead of asking.
-  Idempotent: an entry already on file is left alone.
+  Mirrors runtime/park-needs.sh. A workspace that keeps decision files gets one
+  file per item and missing elevation category; an older workspace gets a bullet
+  on the parking lot. Idempotent: an entry already on file is left alone.
   Exit: 0 ok - 1 usage / no .nightshift
 #>
 param(

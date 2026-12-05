@@ -14,7 +14,7 @@ attention. Then use the receipts to find the actual changes and their verificati
 | --- | --- |
 | `.nightshift/receipts/` | Each item's result or current progress, the index, the morning receipt, checks run, limitations, and output locations. |
 | Local commits or output files | The change itself, including anything a receipt did not mention. |
-| `.nightshift/inbox/parking-lot.md` | Decisions to accept or reverse, with the default and rollback. |
+| `.nightshift/inbox/parking-lot.md` | The table of decisions to accept or reverse. Each one is a file under `inbox/decisions/`, with the default and rollback. |
 | `.nightshift/inbox/snag-log.md` | Unresolved findings and the reasons others were fixed or rejected. |
 
 The [example receipts](../examples/receipts.md#receipts) includes a completed item, an unfinished

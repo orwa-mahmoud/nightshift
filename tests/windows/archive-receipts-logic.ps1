@@ -429,7 +429,6 @@ try {
     Write-NSReceiptsIndex -Workspace $openWork
     [IO.File]::WriteAllText((Join-Path $ns '.ended'), '')
     $liveOpen = Join-Path $recv '3-trim-the-bundle.md'
-    $openBefore = [Convert]::ToBase64String([IO.File]::ReadAllBytes($liveOpen))
 
     $bare = Invoke-ArchiveReceipts $openWork @('-Date', '2026-09-05')
     Expect-True ($bare.ExitCode -eq 0) "bare ended filing exits 0 (got $($bare.ExitCode) $($bare.Stderr))"
@@ -452,11 +451,11 @@ try {
     }
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $dest '3-trim-the-bundle.md'))) `
         'does not file the receipt of an open item'
-    Expect-True ($openBefore -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($liveOpen))) `
-        'leaves the open item receipt untouched'
     Expect-True (Test-Path -LiteralPath $liveOpen -PathType Leaf) 'leaves the open item receipt live'
-    Expect-True ($openBefore -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($liveOpen))) `
-        'the open item receipt is byte-identical'
+    $openText = Get-TextOrEmpty $liveOpen
+    Expect-True ($openText.Contains('# 3. Trim the bundle.')) 'the open item receipt keeps its heading'
+    Expect-True ($openText.Contains('In progress: the loader is measured, the chunks are not.')) `
+        'the open item receipt keeps its narrative'
     $liveIndex = [IO.File]::ReadAllText((Join-Path $recv 'README.md'))
     Expect-True ($liveIndex.Contains('| 3. Trim the bundle. | open |')) 'the live index lists the open item'
     Expect-True (-not $liveIndex.Contains('Fix the resolver')) 'the live index drops a filed receipt'
@@ -976,6 +975,74 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $mirror -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# Filed receipts link the neighbours that were filed. The open receipt links what stayed live.
+$navArchive = Join-Path ([IO.Path]::GetTempPath()) ("ns-archive-nav-" + [guid]::NewGuid().ToString('N'))
+try {
+    $left = [string][char]0x2190
+    $right = [string][char]0x2192
+    $sep = ' ' + [string][char]0x00B7 + ' '
+    $indexLink = '[Index](./README.md)'
+    $morning = 'morning-2026-09-09-aaa.md'
+    $ns = Join-Path $navArchive '.nightshift'
+    $recv = Join-Path $ns 'receipts'
+    $null = New-Item -ItemType Directory -Path $recv -Force
+    Copy-Item -LiteralPath (Join-Path $repository 'plugins/nightshift/config/nightshift-rules-template.json') `
+        -Destination (Join-Path $ns 'rules.json')
+    [IO.File]::WriteAllText((Join-Path $ns 'work-mode'), "artifact`n")
+    [IO.File]::WriteAllText((Join-Path $ns 'punch-list.md'), ("Date: 2026-09-09`n`n## Items`n" +
+        "- [x] **1. First.**`n- [x] **2. Second.**`n- [ ] **3. Third.**`n"))
+    [IO.File]::WriteAllText((Join-Path $recv '1-first.md'), "# 1. First.`n`nFirst stays.`n")
+    [IO.File]::WriteAllText((Join-Path $recv '2-second.md'), "# 2. Second.`n`nSecond stays.`n")
+    [IO.File]::WriteAllText((Join-Path $recv '3-third.md'), "# 3. Third.`n`nStill going.`n")
+    [IO.File]::WriteAllText((Join-Path $recv $morning), "# Morning`n")
+    [IO.File]::WriteAllText((Join-Path $ns '.ended'), '')
+    $filed = Invoke-ArchiveReceipts $navArchive @('-Date', '2026-09-09')
+    Expect-True ($filed.ExitCode -eq 0) "neighbour filing exits 0 (got $($filed.ExitCode) $($filed.Stderr))"
+    $dest = Join-Path $ns 'archive/2026-09-09/receipts'
+    function Read-NavLine {
+        param([string]$Path)
+        $on = $false
+        $held = ''
+        foreach ($raw in [IO.File]::ReadAllLines($Path)) {
+            $line = $raw.TrimEnd("`r")
+            if ($line -ceq '<!-- nightshift:nav -->') { $on = $true; continue }
+            if ($line -ceq '<!-- /nightshift:nav -->') { return $held }
+            if ($on) { $held = $line }
+        }
+        return ''
+    }
+    $archivedFirst = Join-Path $dest '1-first.md'
+    $archivedSecond = Join-Path $dest '2-second.md'
+    $liveThird = Join-Path $recv '3-third.md'
+    Expect-True ((Test-Path -LiteralPath $archivedFirst -PathType Leaf) -and (Test-Path -LiteralPath $archivedSecond -PathType Leaf)) `
+        'files the ticked receipts'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $recv '1-first.md'))) 'retires the first ticked receipt'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $dest '3-third.md'))) 'does not file the open receipt'
+    $firstLine = $indexLink + $sep + '[next item ' + $right + '](./2-second.md)' + $sep + '[Morning page](./' + $morning + ')'
+    $secondLine = $indexLink + $sep + '[' + $left + ' previous item](./1-first.md)' + $sep + '[Morning page](./' + $morning + ')'
+    $thirdLine = $indexLink + $sep + '[Morning page](./' + $morning + ')'
+    Expect-True ((Read-NavLine $archivedFirst) -ceq $firstLine) 'the first filed receipt links the next filed receipt'
+    Expect-True (-not (Read-NavLine $archivedFirst).Contains('3-third.md')) 'a filed receipt does not link the open one'
+    Expect-True ((Read-NavLine $archivedSecond) -ceq $secondLine) 'the last filed receipt links the one before it'
+    Expect-True (-not (Read-NavLine $archivedSecond).Contains($right)) 'the last filed receipt has no next item'
+    Expect-True ((Read-NavLine $liveThird) -ceq $thirdLine) 'the open receipt links the morning page that stayed'
+    Expect-True (-not (Read-NavLine $liveThird).Contains('1-first.md')) 'the open receipt does not link a filed receipt'
+    Expect-True (-not (Read-NavLine $liveThird).Contains('2-second.md')) 'the open receipt does not link the other filed receipt'
+    Expect-True ((Get-TextOrEmpty $archivedFirst).Contains('First stays.')) 'the filed receipt keeps its narrative'
+    Expect-True ((Get-TextOrEmpty $liveThird).Contains('Still going.')) 'the open receipt keeps its narrative'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $dest 'README.md') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $dest '2-second.md') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $dest $morning) -PathType Leaf)) `
+        'a filed receipt''s links name files in the archive'
+    Expect-True ((Test-Path -LiteralPath (Join-Path $recv 'README.md') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $recv $morning) -PathType Leaf) -and
+        (Test-Path -LiteralPath $liveThird -PathType Leaf)) `
+        'the open receipt''s links name files that stayed live'
+}
+finally {
+    Remove-Item -LiteralPath $navArchive -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if ($failures.Count -gt 0) {

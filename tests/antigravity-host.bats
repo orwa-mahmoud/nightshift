@@ -107,3 +107,49 @@ ag_payload() {
   [ "$(sed -n 1p "$p/.nightshift/.shift-session")" = ag-1 ]
   [ "$(sed -n 5p "$p/.nightshift/.shift-session")" = antigravity ]
 }
+
+@test "an Antigravity helper passed -- --model x runs agy with --model x before -p= and the prompt whole" {
+  w="$(runs_site ag-helper)"
+  (cd "$w" && env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PROJECT_DIR -u CODEX_PROJECT_DIR -u CURSOR_PROJECT_DIR \
+    -u ANTIGRAVITY_CONVERSATION_ID NIGHTSHIFT_PROJECT_DIR="$w" \
+    bash "$PLUGIN/runtime/start-run.sh" --project "$w" --plan "Export CSV" --host antigravity) >/dev/null
+  sed -i.bak 's/<!-- id: [a-z0-9]* -->/<!-- id: ab12 -->/' "$w/.nightshift/runs/export-csv/punch-list.md"
+  : >"$w/.nightshift/runs/export-csv/run/.shift-armed"
+
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  export FAKE_AGY_ARGV="$BATS_TEST_TMPDIR/agy-argv"
+  cat >"$bin/agy" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$FAKE_AGY_ARGV.tmp"
+mv -f "$FAKE_AGY_ARGV.tmp" "$FAKE_AGY_ARGV"
+sleep 30
+STUB
+  chmod +x "$bin/agy"
+
+  run env PATH="$bin:$PATH" NIGHTSHIFT_WORKER_SETTLE_SECONDS=1 bash -c '
+    cd "$1" && env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_PROJECT_DIR -u CODEX_PROJECT_DIR -u CURSOR_PROJECT_DIR \
+      -u ANTIGRAVITY_CONVERSATION_ID NIGHTSHIFT_RUN=export-csv NIGHTSHIFT_PROJECT_DIR="$1" \
+      bash "$2" --project "$1" --item ab12 --host antigravity -- --model x 3>&-' \
+    _ "$w" "$PLUGIN/runtime/start-helper.sh"
+  lease="$w/.nightshift/runs/export-csv/helpers/helper-ab12/run/.shift-lease"
+  if [ -f "$lease" ]; then
+    pid="$(sed -n 5p "$lease")"
+    case "$pid" in '' | *[!0-9]*) ;; *) pkill -P "$pid" 2>/dev/null || :; kill "$pid" 2>/dev/null || : ;; esac
+  fi
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -s "$FAKE_AGY_ARGV" ]
+  awk '
+    { c++; line[c] = $0 }
+    END {
+      if (c != 5) exit 1
+      if (line[1] != "--add-dir") exit 1
+      if (line[3] != "--model" || line[4] != "x") exit 1
+      if (substr(line[5], 1, 3) != "-p=") exit 1
+      prompt = substr(line[5], 4)
+      if (index(prompt, "export-csv-helper-ab12") == 0) exit 1
+      if (index(prompt, "ab12") == 0) exit 1
+      if (index(prompt, " ") == 0) exit 1
+    }
+  ' "$FAKE_AGY_ARGV"
+}

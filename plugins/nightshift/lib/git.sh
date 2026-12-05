@@ -138,6 +138,17 @@ ns_work_target() {
   ns_owner_work_target "$1"
 }
 
+# ns_git_user_name <workspace> — the Git user name of the work target.
+# The work target is where the shift commits. When that target cannot be resolved, the name is
+# read from the workspace. Empty when Git has no user name.
+ns_git_user_name() {
+  local ws="${1-}" target="" name=""
+  [ -n "$ws" ] || return 0
+  target="$(ns_work_target "$ws" 2>/dev/null)" || target="$ws"
+  name="$(git -C "$target" config user.name 2>/dev/null)" || name=""
+  printf '%s' "$name" | tr -d '\r\n'
+}
+
 # ns_owner_work_target <workspace>
 #
 # The owner's own work target, never a shift worktree. Setup persists the choice in

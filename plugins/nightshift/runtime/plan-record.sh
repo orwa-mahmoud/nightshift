@@ -77,8 +77,7 @@ if [ -z "$ACTION" ]; then
 fi
 
 if [ -z "$BY" ]; then
-  TARGET="$(ns_work_target "$WORKSPACE" 2>/dev/null)" || TARGET="$WORKSPACE"
-  BY="$(git -C "$TARGET" config user.name 2>/dev/null)" || BY=""
+  BY="$(ns_git_user_name "$WORKSPACE")"
 fi
 BY="$(printf '%s' "$BY" | tr -d '\r\n')"
 [ -n "${BY//[[:space:]]/}" ] || refuse "name no --by and no Git user name to record" "pass --by with the name to put on the record"

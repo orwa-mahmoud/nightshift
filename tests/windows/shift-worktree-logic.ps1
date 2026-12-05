@@ -665,6 +665,48 @@ try {
         Start-Sleep -Seconds 1
         Expect-True ($null -ne $lease -and $null -eq (Get-Process -Id ([int]$lease.ProcessId) -ErrorAction SilentlyContinue)) 'the raced helper worker is gone'
     }
+
+    # A helper whose stand-in CLI exits 0, with no stop event, is ended. One that exits 1 is not.
+    function Invoke-HelperClose {
+        param([string]$Name, [int]$Code)
+        $site = Join-Path $root $Name
+        $hns = Join-Path $site '.nightshift'
+        $run = Join-Path $hns 'runs/a/helpers/helper-ab12/run'
+        $null = New-Item -ItemType Directory -Path $run -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $hns 'runs/a/run') -Force
+        [IO.File]::WriteAllText((Join-Path $hns 'state-version'), "3`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $run 'helper'), "parent=a`nitem=ab12`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $run '.shift-armed'), '', $utf8)
+        [IO.File]::WriteAllText((Join-Path $hns 'runs/a/run/.shift-armed'), '', $utf8)
+        $result = Join-Path $run 'worker-result'
+        [IO.File]::WriteAllText($result, "host=claude`n", $utf8)
+        $cliArgs = New-Object Collections.Generic.List[string]
+        [void]$cliArgs.Add('-NoProfile')
+        [void]$cliArgs.Add('-NonInteractive')
+        [void]$cliArgs.Add('-Command')
+        [void]$cliArgs.Add("exit $Code")
+        $line = Get-NSAgentArgumentLine $hostExe $cliArgs -ResultPath $result -NightshiftDir $hns
+        $savedHelperRun = $env:NIGHTSHIFT_RUN
+        $env:NIGHTSHIFT_RUN = 'a-helper-ab12'
+        try {
+            $proc = Start-Process -FilePath $hostExe -ArgumentList $line -Wait -PassThru -NoNewWindow
+        }
+        finally {
+            if ($null -eq $savedHelperRun) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+            else { $env:NIGHTSHIFT_RUN = $savedHelperRun }
+        }
+        return [pscustomobject]@{ Run = $run; Result = $result; ExitCode = $proc.ExitCode; ParentArmed = (Join-Path $hns 'runs/a/run/.shift-armed') }
+    }
+    $closed = Invoke-HelperClose 'helper exit 0' 0
+    Expect-True ($closed.ExitCode -eq 0) "the stand-in that exits 0 passes that code through: $($closed.ExitCode)"
+    Expect-True ((Test-Path -LiteralPath (Join-Path $closed.Run '.ended') -PathType Leaf) -and -not (Test-NSReparsePoint (Join-Path $closed.Run '.ended'))) 'a helper whose stand-in exits 0 is ended'
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $closed.Run '.shift-armed'))) 'a helper whose stand-in exits 0 drops its armed marker'
+    Expect-True (Test-Path -LiteralPath $closed.ParentArmed) 'the parent shift stays armed'
+    $left = Invoke-HelperClose 'helper exit 1' 1
+    Expect-True ($left.ExitCode -eq 1) "the stand-in that exits 1 passes that code through: $($left.ExitCode)"
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $left.Run '.ended'))) 'a helper whose stand-in exits 1 is not ended'
+    Expect-True (Test-Path -LiteralPath (Join-Path $left.Run '.shift-armed')) 'a helper whose stand-in exits 1 stays armed'
+    Expect-True ([IO.File]::ReadAllText($left.Result).Contains('exit=1')) 'the failed stand-in exit is recorded'
 }
 finally {
     $env:PATH = $savedPath

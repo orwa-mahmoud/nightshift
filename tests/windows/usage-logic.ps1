@@ -488,13 +488,13 @@ try {
     Expect-True ($seg.StartsWith("cursor:w1`tcursor`tcomposer-2`tstop-payload`t")) "the worker segment names cursor and composer-2 (got $seg)"
     Expect-True ($seg.Contains("`tinput=120,cache_write=80,cache_read=500,output=34,reasoning=12`t")) "the worker segment keeps the exact tokens (got $seg)"
     $stopped = Join-Path $cw 'stopped.log'
-    [IO.File]::WriteAllText($stopped, '{"type":"system","subtype":"init","model":"composer-2"}' + "`n")
+    [IO.File]::WriteAllText($stopped, '{"type":"system","subtype":"init","model":"Grok 4.7 256K Extra High"}' + "`n")
     $sw = Join-Path $root 'cursor-stopped'
     $sns = New-Workspace $sw $punchText
     [IO.File]::WriteAllText((Join-Path $sns '.shift-worker'), "w1`n")
     $null = Invoke-NSHostBehaviour 'cursor' 'Add-NSHostWorkerUsage' @($sns, $stopped)
     $held = @(Get-NSUsageSegmentLines (Get-NSUsageStatePath $sns)) | Select-Object -Last 1
-    Expect-True ($held -ceq "cursor:w1`tcursor`tcomposer-2`tstop-payload`t0`t`tunmeasured`t") "a stopped worker keeps the model and no tokens (got $held)"
+    Expect-True ($held -ceq "cursor:w1`tcursor`tGrok-4.7-256K-Extra-High`tstop-payload`t0`t`tunmeasured`t") "a stopped worker keeps the model and no tokens (got $held)"
     $trust = Join-Path $cw 'trust.log'
     [IO.File]::WriteAllText($trust, '{"type":"result","result":"Workspace Trust Required\nPass --trust if you trust this directory"}' + "`n")
     $plain = Join-Path $cw 'plain.log'

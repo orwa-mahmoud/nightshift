@@ -97,9 +97,9 @@ not stop at the first that exists:
 
 - shift folders filed by Archive, laid out like the live site: `archive/<folder>/` and, in a
   workspace that keeps runs, `archive/<folder>/runs/<run>/` — punch list, `receipts/` (with the
-  morning page), `inbox/` (parking lot, snag log), `run/` (shift log, shift policy);
-- live runs: `runs/<run>/` — read their closed records only; open items, unanswered parking-lot
-  entries and open snags stay live and are not condensed;
+  morning page), `inbox/` (decision files, the parking lot, the snag log), `run/` (shift log, shift policy);
+- live runs: `runs/<run>/` — read their closed records only; open items, open decisions
+  and open snags stay live and are not condensed;
 - single-shift folders from older layouts: `archive/<YYYY-MM-DD>/` and `archive/<YYYY-MM-DD>/run/`,
   which may hold `shipped.md`, `shift-log.md`, `parking-lot.md`, `snag-log.md`, the opportunity map
   and product research;
@@ -143,11 +143,20 @@ with `Removed: none`.
 Writing changes and deletes no original record. Deleting what was condensed is the next step, and
 it waits for the owner.
 
+Then run `ns pages` so the table at the top of the index matches the entries. The
+`## Condensed history` section stays as written.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" pages
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
+
 ## Delete what was condensed — only on the owner's yes
 
 Once the two layers are written, propose the originals that can go. List each one by path with
 one line: why it can go, and where its useful facts now live (`history/<subject>.md`, or "nothing
-in it still applies"). Never propose a record of a live run, an unanswered parking-lot entry, a
+in it still applies"). Never propose a record of a live run, an open decision, a
 snag with no disposition, or a record the review did not read.
 
 Before asking, check whether each proposed record is tracked in Git (`git -C <its folder> ls-files
@@ -214,7 +223,8 @@ a new topic appears:
   they speak to.
 
 Touch only the subjects the new records speak to: every other block and detail file stays byte for
-byte as it was. Then propose deleting the newly condensed originals, as above.
+byte as it was. Then run `ns pages`, as Write says. Then propose deleting the newly condensed
+originals, as above.
 
 ## Sharing
 

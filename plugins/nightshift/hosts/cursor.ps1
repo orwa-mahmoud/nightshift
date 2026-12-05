@@ -95,7 +95,8 @@ function Get-NSCursorStreamReading {
         if ($null -ne $event.PSObject.Properties['type']) { $type = [string]$event.type }
         if ($null -ne $event.PSObject.Properties['subtype']) { $subtype = [string]$event.subtype }
         if ($model.Length -eq 0 -and ($type -ceq 'init' -or $subtype -ceq 'init')) {
-            $candidate = Get-NSCursorEventText $event 'model'
+            # Cursor names a model the way its picker does. A recorded name is one word.
+            $candidate = ([string](Get-NSCursorEventText $event 'model')).Replace(' ', '-')
             if ($candidate -cmatch '^[A-Za-z0-9._:+-]+$') { $model = $candidate }
         }
         if ($type -ceq 'result' -and $null -ne $event.PSObject.Properties['usage'] -and $null -ne $event.usage) {
