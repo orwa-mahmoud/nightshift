@@ -304,7 +304,7 @@ function Update-NSDecisionPage {
     $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
     if ($null -eq $mutex) { throw 'the decisions page was not written: the nightshift lock is held' }
     try {
-        $left = Read-NSDecisionLot $NightshiftDir 'open'
+        $left = Read-NSDecisionLot $NightshiftDir
         $rows = Get-NSDecisionRows (Split-Path -Parent (Split-Path -Parent $lot)) 'run' @('receipts', 'inbox/decisions')
         $text = "# Parking lot`n`n" + $script:NSDecisionsHead + " A bullet below the line becomes a decision.`n`n"
         if ($rows.Length -gt 0) { $text += "| Decision | Status | Item | By | Date |`n| --- | --- | --- | --- | --- |`n" + $rows + "`n" }

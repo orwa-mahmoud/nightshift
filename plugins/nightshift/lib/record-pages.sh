@@ -167,7 +167,7 @@ ns_decision_page() {
   ns_layout_run_set run "$ns" && ns_layout_set lot "$ns" parking-lot && ns_layout_set dir "$ns" parked || return 0
   [ ! -L "$lot" ] && { [ -f "$lot" ] || [ -d "$dir" ]; } || return 0
   ns_lock "$ns" || return 1
-  if left="$(_ns_decision_import "$ns" open)"; then
+  if left="$(_ns_decision_import "$ns")"; then
     rows="$(_ns_decision_rows "${lot%/inbox/*}" run receipts inbox/decisions)"
     {
       printf '# Parking lot\n\n%s A bullet below the line becomes a decision.\n\n' "$_NS_DECISIONS_HEAD"

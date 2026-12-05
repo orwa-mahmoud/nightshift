@@ -103,8 +103,8 @@ try {
     $lotText = ([string]::Join("`n", $lines)) + "`n"
     [IO.File]::WriteAllText($lot, $lotText, $utf8)
 
-    Import-NSDecisions $ns
-    Expect-True (([IO.File]::ReadAllText($lot, $utf8)) -ceq $lotText) 'the parking lot stays as it was'
+    Update-NSDecisionPage $ns
+    $lotText = [IO.File]::ReadAllText($lot, $utf8)
     $dirSlash = $dir.Replace('\', '/')
     Expect-True ($dirSlash.EndsWith('/runs/export-csv/inbox/decisions')) "decisions folder $dirSlash"
 
@@ -188,7 +188,7 @@ try {
     }
 
     $stamp = Get-DecisionStamp $dir
-    Import-NSDecisions $ns
+    Update-NSDecisionPage $ns
     Expect-True (([IO.File]::ReadAllText($lot, $utf8)) -ceq $lotText) 'a second import leaves the parking lot'
     Expect-True ((Get-DecisionStamp $dir) -ceq $stamp) 'a second import changes nothing'
     Expect-True ((@(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)).Count -eq 6) 'a second import adds no file'

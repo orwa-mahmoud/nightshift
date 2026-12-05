@@ -204,19 +204,13 @@ _ns_decision_parse() {
   '
 }
 
-# _ns_decision_stored <dir> <title> <open|any> — the file that title already has, or status 1.
-# open matches only a file whose status is still open.
+# _ns_decision_stored <dir> <title> — the file of an open decision with that title, or status 1.
 _ns_decision_stored() {
-  local dir="$1" title="$2" skip="$3" f heading status
-  [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
-  for f in "$dir"/*.md; do
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
+  local f heading
+  for f in "$1"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(ns_record_header_get "$f" status)" = open ] || continue
     heading="$(ns_record_header_body "$f" | awk 'NR == 1 { sub(/^# /, ""); print; exit }')"
-    [ "$heading" = "$title" ] || continue
-    if [ "$skip" = open ]; then
-      status="$(ns_record_header_get "$f" status)"
-      [ "$status" = open ] || continue
-    fi
+    [ "$heading" = "$2" ] || continue
     printf '%s\n' "$f"
     return 0
   done
@@ -236,11 +230,10 @@ _ns_decision_taken() {
   printf '%s' "${taken# }"
 }
 
-# _ns_decision_store <ns> <bullet> <open|any> — write one decision file. The caller holds the lock.
-# open skips a title that is already parked and open. any skips a title that already has a file. An
-# open decision takes the answer the bullet carries.
+# _ns_decision_store <ns> <bullet> — write one decision file. The caller holds the lock. An open
+# decision with that title keeps its file, and takes the answer the bullet carries.
 _ns_decision_store() {
-  local ns="$1" bullet="${2-}" skip="${3-}" parsed title="" status="open" by="" rest="" markers=""
+  local ns="$1" bullet="${2-}" parsed title="" status="open" by="" rest="" markers=""
   local row kind val dir run item created id taken slug base dest tmp tries=0 known
   [ -n "$bullet" ] || return 0
   parsed="$(_ns_decision_parse "$bullet")" || return 1
@@ -267,8 +260,8 @@ _ns_decision_store() {
   case "$title$by$rest" in *$'\n'*|*$'\r'*) return 1 ;; esac
   dir="$(ns_layout_path "$ns" parked)" || return 1
   if [ -L "$dir" ]; then return 1; fi
-  if known="$(_ns_decision_stored "$dir" "$title" "$skip")"; then
-    [ "$status" != open ] && [ "$(ns_record_header_get "$known" status)" = open ] || return 0
+  if known="$(_ns_decision_stored "$dir" "$title")"; then
+    [ "$status" != open ] || return 0
     [ -z "$rest" ] || printf '\n%s\n' "$rest" >>"$known" || return 1
     ns_record_header_set "$known" by "$by" && ns_record_header_set "$known" answered "$(ns_local_now)" &&
       ns_record_header_set "$known" status "$status"
@@ -358,13 +351,13 @@ ns_decision_park() {
   local ns="${1-}" bullet="${2-}" rc=0
   [ -n "$ns" ] && [ -n "$bullet" ] || return 1
   ns_lock "$ns" || return 1
-  _ns_decision_store "$ns" "$bullet" open || rc=$?
+  _ns_decision_store "$ns" "$bullet" || rc=$?
   ns_unlock "$ns" || :
   [ "$rc" -ne 0 ] || ns_decisions_build "$ns" || :
   return "$rc"
 }
 
-# _ns_decision_import <ns> <open|any> — write a file for every bullet below the parking lot's rule and
+# _ns_decision_import <ns> — write a file for every bullet below the parking lot's rule and
 # print the other text there. The caller holds the lock.
 _ns_decision_import() {
   local lot work entry rc=0
@@ -373,22 +366,10 @@ _ns_decision_import() {
   work="$(_ns_decision_entries "$lot")" || return 1
   while IFS= read -r -d '' entry || [ -n "$entry" ]; do
     [ -n "$entry" ] || continue
-    _ns_decision_store "$1" "$entry" "$2" || { rc=1; break; }
+    _ns_decision_store "$1" "$entry" || { rc=1; break; }
   done <"$work/entries"
   awk '/^\(empty/ { next } /^[[:space:]]*$/ { gap = 1; next } { if (gap && n) print ""; gap = 0; n = 1; print }' "$work/left"
   rm -rf "$work" || :
-  return "$rc"
-}
-
-# ns_decision_import <ns> — write a file for every bullet below the parking lot's rule, answered
-# ones included. A second import leaves the files as they are. The parking lot itself is not
-# changed, so a paragraph on the page stays there.
-ns_decision_import() {
-  local ns="${1-}" rc=0
-  [ -n "$ns" ] && ns_layout_path "$ns" parked >/dev/null || return 1
-  ns_lock "$ns" || return 1
-  _ns_decision_import "$ns" any >/dev/null || rc=1
-  ns_unlock "$ns" || :
   return "$rc"
 }
 

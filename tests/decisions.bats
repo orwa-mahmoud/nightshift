@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Each parked decision is one file. A parking-lot bullet below the rule, answered or still open,
-# is copied into that file, and a second copy leaves the files and the page as they are.
+# becomes that file, and a second build leaves the files and the page as they are.
 
 bats_require_minimum_version 1.5.0
 
@@ -72,10 +72,9 @@ file_titled() {
       '' \
       'Needs a human for the brand colour, written as a paragraph.'
   } >"$lot"
-  cp "$lot" "$BATS_TEST_TMPDIR/lot-before"
 
-  lib ns_decision_import "$ns"
-  cmp -s "$lot" "$BATS_TEST_TMPDIR/lot-before"
+  lib ns_decision_page "$ns"
+  cp "$lot" "$BATS_TEST_TMPDIR/lot-before"
   case "$dir" in
     */runs/export-csv/inbox/decisions) ;;
     *) echo "$dir"; return 1 ;;
@@ -156,7 +155,7 @@ file_titled() {
 
   mkdir -p "$BATS_TEST_TMPDIR/snap"
   cp "$dir"/*.md "$BATS_TEST_TMPDIR/snap/"
-  lib ns_decision_import "$ns"
+  lib ns_decision_page "$ns"
   cmp -s "$lot" "$BATS_TEST_TMPDIR/lot-before"
   n2=0
   for f in "$dir"/*.md; do
