@@ -3043,6 +3043,23 @@ function Test-NSClaudeLimitTurn {
     return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
 }
 
+# Test-NSLimitTurnEnded <host> <record> - true when that host's limit reader says the turn ended
+# at a usage limit and nothing has continued it. Claude reads Test-NSClaudeLimitTurn note and, when
+# the note is absent, the usage-limited API-error tail. Codex reads Get-NSCodexTurnError. Any other
+# host, Cursor included until its limit is seen in a record, is not a limit. Mirrors ns_limit_turn_ended.
+function Test-NSLimitTurnEnded {
+    param([AllowEmptyString()][string]$HostName, [AllowEmptyString()][string]$Record)
+    if ([string]::IsNullOrEmpty($Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf) -or (Test-NSReparsePoint $Record)) { return $false }
+    if ($HostName -ceq 'codex') { return (Get-NSCodexTurnError $Record) -ceq 'usage_limit_exceeded' }
+    if ($HostName -cne 'claude') { return $false }
+    if (Test-NSClaudeLimitTurn -Transcript $Record -Mode note) { return $true }
+    $last = ''
+    foreach ($line in @(Get-Content -LiteralPath $Record -Tail 400 -ErrorAction SilentlyContinue)) {
+        if ($line -match '[^\\]"isApiErrorMessage"\s*:\s*true') { $last = $line.ToLowerInvariant() }
+    }
+    return $last -match 'usage[ _-]?limit'
+}
+
 # Get-NSClaudeLimitReset <transcript> - when the usage limit resets, as epoch seconds from the last
 # resetsAt in the transcript's tail, or 0 when none is recorded. Mirrors ns_claude_limit_reset.
 function Get-NSClaudeLimitReset {

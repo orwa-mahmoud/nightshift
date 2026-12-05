@@ -832,6 +832,16 @@ function Set-NSWorkerRevivalHold {
     $null = Write-NSAtomicLines -Path $path -Lines @([string]$env:NIGHTSHIFT_LEASE_NONCE)
 }
 
+# Clear-NSWorkerRevivalHold <nightshift-dir> - drop the hold that stops revival. A turn that ended
+# at a usage limit is not a worker stuck on the owner. Mirrors ns_clear_worker_block.
+function Clear-NSWorkerRevivalHold {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $path = Get-NSLayoutPath $NightshiftDir 'worker-blocked'
+    if (Test-Path -LiteralPath $path) {
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # Test-NSWorkerReleaseDue <nightshift-dir> - true at the next stop of the worker the hold names.
 # Mirrors ns_gate_worker_release_due.
 function Test-NSWorkerReleaseDue {

@@ -1454,7 +1454,9 @@ WORKER
 }
 
 # Exit 0 from a revival child is not proof it worked — a denied claude -p still quits clean.
-# 0 = a box moved, the pulse is fresh, or the lease holder is still alive.
+# 0 = a box moved, the pulse is fresh, or the lease holder is still alive. A turn that ended at a
+# usage limit, with nothing moved, is not proof: that revival failed and is tried again after the
+# reset.
 ns_watchman_revival_proved() { # <ns> <sentinel> <interval_min> <open_before>
   local ns="$1" interval="${3:-0}" before="${4:-}"
   local now_open ended
@@ -1472,6 +1474,9 @@ ns_watchman_revival_proved() { # <ns> <sentinel> <interval_min> <open_before>
       esac
       ;;
   esac
+  if ns_limit_turn_ended "$(ns_session_host "$ns")" "$(ns_session_line "$ns" 2)"; then
+    return 1
+  fi
   if ns_pulse_fresh "$ns" "$interval"; then
     return 0
   fi
@@ -1653,6 +1658,24 @@ ns_claude_session_host() { # <transcript-path>
 ns_claude_limit_turn() {
   [ -n "$1" ] && [ -f "$1" ] && [ ! -L "$1" ] || return 1
   tail -n 400 "$1" | awk -v mode="$2" -f "$NS_STATE_LIB/claude-usage-limit-turn.awk"
+}
+
+# ns_limit_turn_ended <host> <record> — status 0 when that host's limit reader says the turn
+# ended at a usage limit and nothing has continued it. Claude reads ns_claude_limit_turn's note
+# and, when the note is absent, the usage-limited API-error tail. Codex reads ns_codex_turn_error.
+# Any other host, Cursor included until its limit is seen in a record, or a record that is not
+# there, is not a limit.
+ns_limit_turn_ended() {
+  local host="$1" record="$2"
+  [ -n "$record" ] && [ -f "$record" ] && [ ! -L "$record" ] || return 1
+  case "$host" in
+    codex) [ "$(ns_codex_turn_error "$record")" = usage_limit_exceeded ] ;;
+    claude)
+      ns_claude_limit_turn "$record" note && return 0
+      tail -n 400 "$record" | awk -f "$NS_STATE_LIB/claude-watchman-usage-limited-tail.awk"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 # ns_claude_limit_reset <transcript> — when the usage limit resets, as epoch seconds from the last

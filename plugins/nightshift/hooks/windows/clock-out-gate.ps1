@@ -364,16 +364,25 @@ try {
     }
 
     # A headless worker that was told to park what blocks it is let go at its next stop. The shift
-    # stays open; the watchman holds its revival until Start is run again.
+    # stays open; the watchman holds its revival until Start is run again. A turn that ended at a
+    # usage limit is not that worker: the hold is dropped and the stop is released so the watchman
+    # can retry after the reset. Mirrors clock-out-gate.sh.
     if (Test-NSWorkerReleaseDue $ns) {
-        Write-NSLogLine 'blocked worker released - it moved nothing since its launch; no revival until Start is run again'
-        Write-Release
+        if (Test-NSLimitTurnEnded $HostName $transcript) {
+            Clear-NSWorkerRevivalHold $ns
+        }
+        else {
+            Write-NSLogLine 'blocked worker released - it moved nothing since its launch; no revival until Start is run again'
+            Write-Release
+        }
     }
 
     # A usage limit the host says ends the turn whatever this gate answers: blocking would only spend
     # the grace on re-prompts. The stop is released with the shift still armed and its boxes open; the
-    # watchman resumes the conversation once the limit lets it. Mirrors clock-out-gate.sh.
-    if ((Get-Command Test-NSHostStopAtLimit -ErrorAction SilentlyContinue) -and (Test-NSHostStopAtLimit $transcript)) {
+    # watchman resumes the conversation once the limit lets it. The same release covers a limit the
+    # host's stop hook does not name itself. Mirrors clock-out-gate.sh.
+    $stopAtLimit = (Get-Command Test-NSHostStopAtLimit -ErrorAction SilentlyContinue) -and (Test-NSHostStopAtLimit $transcript)
+    if ($stopAtLimit -or (Test-NSLimitTurnEnded $HostName $transcript)) {
         $null = Write-NSUsagePause $ns 'usage limit'
         Write-NSLogLine "usage limit - stop released with $($counts.Open) open; the shift stays armed and the watchman resumes it after the reset"
         Write-Release

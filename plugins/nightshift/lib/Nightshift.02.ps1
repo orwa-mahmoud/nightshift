@@ -574,6 +574,11 @@ function Test-NSWatchmanRevivalProved {
     if ($OpenBefore -match '^[0-9]+$' -and $null -ne $nowOpen -and $nowOpen -lt [int]$OpenBefore) {
         return $true
     }
+    # A turn that ended at a usage limit, with nothing moved, is not proof: that revival failed.
+    $session = Read-NSSession $NightshiftDir
+    if ($null -ne $session -and (Test-NSLimitTurnEnded $session.HostName $session.Transcript)) {
+        return $false
+    }
     if (Test-NSPulseFresh $NightshiftDir $IntervalMinutes) { return $true }
     return (Test-NSLeasePidLive $NightshiftDir)
 }

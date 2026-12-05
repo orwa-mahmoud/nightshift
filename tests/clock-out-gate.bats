@@ -958,6 +958,73 @@ SH
   [ ! -e "$p/.nightshift/.worker-blocked" ]
 }
 
+# A revival that comes back at a usage limit is not a worker stuck on the owner. The hold is
+# dropped and the stop is released so the watchman can try again after the reset.
+@test "a blocked worker whose turn ended at a usage limit is released for a later retry" {
+  p="$(new_project)"
+  punch_open "$p"
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  claim="$(bash -c '. "$1"; ns_lease_takeover "$2/.nightshift" "" claude' nightshift "$lib" "$p")"
+  t="$BATS_TEST_TMPDIR/limit-again.jsonl"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    >"$t"
+  printf '%s\n' "${claim#* }" >"$p/.nightshift/.worker-blocked"
+  bind_session "$p"
+  run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
+    env CLAUDE_PROJECT_DIR="$p" NIGHTSHIFT_REVIVAL=1 \
+    NIGHTSHIFT_LEASE_GENERATION="${claim%% *}" NIGHTSHIFT_LEASE_NONCE="${claim#* }" \
+    bash "$HOOKS/run.sh" claude clock-out-gate
+  [ "$status" -eq 0 ]
+  is_release
+  [ ! -e "$p/.nightshift/.worker-blocked" ]
+  [ -f "$p/.nightshift/.shift-armed" ]
+  [ ! -f "$p/.nightshift/STOP" ]
+  grep -q 'usage limit — stop released with 1 open; the shift stays armed' "$p/.nightshift/shift-log.md"
+  if grep -q 'blocked worker released' "$p/.nightshift/shift-log.md"; then
+    echo "a usage-limit turn was released as a blocked worker"
+    return 1
+  fi
+}
+
+# The same release when the transcript has no limit note, only the usage-limited API error.
+# A 500 is still a block: the worker that moved nothing for another reason is held.
+@test "a usage-limited API error is not marked as a blocked worker" {
+  p="$(new_project)"
+  punch_open "$p"
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  claim="$(bash -c '. "$1"; ns_lease_takeover "$2/.nightshift" "" claude' nightshift "$lib" "$p")"
+  mark="$(bash -c '. "$1"; ns_worker_progress_mark "$2/.nightshift" "$2"' nightshift "$lib" "$p")"
+  t="$BATS_TEST_TMPDIR/api-limit.jsonl"
+  printf '%s\n' \
+    '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Claude usage limit reached"}]},"error":"usage_limit","isApiErrorMessage":true}' \
+    >"$t"
+  bind_session "$p"
+  run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
+    env CLAUDE_PROJECT_DIR="$p" NIGHTSHIFT_REVIVAL=1 NIGHTSHIFT_STALL_WARN=1 \
+    NIGHTSHIFT_LEASE_GENERATION="${claim%% *}" NIGHTSHIFT_LEASE_NONCE="${claim#* }" \
+    NIGHTSHIFT_WORKER_MARK="$mark" \
+    bash "$HOOKS/run.sh" claude clock-out-gate
+  [ "$status" -eq 0 ]
+  is_release
+  [ ! -e "$p/.nightshift/.worker-blocked" ]
+  grep -q 'usage limit — stop released' "$p/.nightshift/shift-log.md"
+  if grep -q 'blocked worker' "$p/.nightshift/shift-log.md"; then
+    echo "a usage-limited API error was treated as a blocked worker"
+    return 1
+  fi
+  printf '%s\n' \
+    '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: 500 Internal server error"}]},"error":"server_error","isApiErrorMessage":true,"apiErrorStatus":500}' \
+    >"$t"
+  run hook_payload "$(jq -nc --arg t "$t" '{hook_event_name:"Stop",session_id:"test-shift-session",transcript_path:$t}')" \
+    env CLAUDE_PROJECT_DIR="$p" NIGHTSHIFT_REVIVAL=1 NIGHTSHIFT_STALL_WARN=1 \
+    NIGHTSHIFT_LEASE_GENERATION="${claim%% *}" NIGHTSHIFT_LEASE_NONCE="${claim#* }" \
+    NIGHTSHIFT_WORKER_MARK="$mark" \
+    bash "$HOOKS/run.sh" claude clock-out-gate
+  is_block "$output"
+  [ -f "$p/.nightshift/.worker-blocked" ]
+}
+
 # ---- the site lock: two sessions may stop at once; the bookkeeping must not tear ----
 
 @test "a stale lock from a dead process never blocks the gate" {

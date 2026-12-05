@@ -220,16 +220,24 @@ if deadline_passed; then
 fi
 
 # A headless worker that was told to park what blocks it is let go at its next stop. The shift stays
-# open; the watchman holds its revival until Start is run again.
+# open; the watchman holds its revival until Start is run again. A turn that ended at a usage limit
+# is not that worker: the hold is dropped and the stop is released so the watchman can retry after
+# the reset.
 if ns_gate_worker_release_due; then
-  log_line "blocked worker released — it moved nothing since its launch; no revival until Start is run again"
-  release
+  if ns_limit_turn_ended "$NS_HOST" "$TPATH"; then
+    ns_clear_worker_block "$NS"
+  else
+    log_line "blocked worker released — it moved nothing since its launch; no revival until Start is run again"
+    release
+  fi
 fi
 
 # A usage limit the host says ends the turn whatever this gate answers: blocking would only spend
 # the grace on re-prompts. The stop is released with the shift still armed and its boxes open; the
-# watchman resumes the conversation once the limit lets it.
-if ns_host_has host_stop_at_limit && host_stop_at_limit "$TPATH"; then
+# watchman resumes the conversation once the limit lets it. The same release covers a limit the
+# host's stop hook does not name itself (Codex, Cursor, or Claude's usage-limit API error).
+if { ns_host_has host_stop_at_limit && host_stop_at_limit "$TPATH"; } ||
+  ns_limit_turn_ended "$NS_HOST" "$TPATH"; then
   ns_usage_pause "$NS" "usage limit" || :
   log_line "usage limit — stop released with $OPEN open; the shift stays armed and the watchman resumes it after the reset"
   release

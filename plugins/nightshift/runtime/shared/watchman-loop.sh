@@ -409,6 +409,7 @@ while :; do
       attempt=0
       revived=1
       aborted=""
+      LIMIT_HELD=0
       # shellcheck disable=SC2086  # RETRY_SPACING is a space-separated list; splitting is the point
       set -- $RETRY_SPACING ""
       total=$#
@@ -439,6 +440,12 @@ while :; do
             break
             ;;
         esac
+        # The child came back at the same usage limit and moved nothing. Another rung now would
+        # meet it again; the wake counts the revival as failed and the next one waits for the reset.
+        if ns_limit_turn_ended "$(ns_session_host "$NS")" "$(limit_record)"; then
+          LIMIT_HELD=1
+          break
+        fi
         [ "$RECOVERY_REFUSED" -eq 0 ] || break
         # Re-baseline: the failed attempt may have written its own error into the session's record.
         watch_rebaseline
@@ -486,7 +493,7 @@ while :; do
       elif [ -z "$aborted" ]; then
         ns_idle_after_revival "$NS" failed
         if [ "$?" -ne 2 ]; then
-          if [ "$verdict" = idle ]; then
+          if [ "${LIMIT_HELD:-0}" -eq 1 ] || [ "$verdict" = idle ]; then
             note idle-after-limit "revival failed; knocking again"
           else
             note exhausted-retry
@@ -498,14 +505,16 @@ while :; do
         [ -z "$child_line" ] || child_note=" (${child_line})"
         state_prefix=""
         [ "$verdict" != idle ] || state_prefix="idle-after-limit — "
-        if watch_backoff_due; then
+        if [ "${LIMIT_HELD:-0}" -eq 1 ]; then
+          log_line "watchman: the revival met the usage limit again — waiting for the reset, then trying again"
+        elif watch_backoff_due; then
           back_off
           ns_usage_pause "$NS" "usage limit" || true
           log_line "watchman: ${state_prefix}all $attempt attempts failed${child_note} — backing off, knocking again in ${WAIT_MIN}m"
         else
           log_line "watchman: ${state_prefix}all $attempt attempts failed${child_note} — knocking again in ${WAIT_MIN}m"
         fi
-        if [ -n "$NOTIFY" ] && [ "$down_notified" -eq 0 ]; then
+        if [ "${LIMIT_HELD:-0}" -eq 0 ] && [ -n "$NOTIFY" ] && [ "$down_notified" -eq 0 ]; then
           down_notified=1
           resume="$(watch_resume_command)"
           summary="nightshift: the shift session is down and revival failed — it needs you${resume:+: $resume}"

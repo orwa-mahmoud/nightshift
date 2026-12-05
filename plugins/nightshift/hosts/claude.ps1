@@ -282,6 +282,21 @@ function Test-NSWatchLimitStop {
         ($Verdict -eq 'idle' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'ended'))
 }
 
+# Get-NSDeadOrLimitVerdict - dead, or the usage-limit wait when that is why the process is gone.
+# A recorded reset still ahead stands by; otherwise the conversation is resumed. Mirrors
+# dead_limit_verdict.
+function Get-NSDeadOrLimitVerdict {
+    $transcript = Get-NSTranscript
+    if (-not (Test-NSLimitTurnEnded 'claude' $transcript)) { return 'dead' }
+    switch (Get-NSClaudeIdleAction $transcript $workspace) {
+        'auto-continue' { return 'auto-continue' }
+        'idle' { return 'idle' }
+    }
+    $reset = [long](Get-NSClaudeLimitReset $transcript)
+    if ($reset -gt 0 -and $reset -gt (Get-NSUnixTime)) { return 'auto-continue' }
+    return 'limited'
+}
+
 # What the session's Claude Code settings say for autoContinueAtUsageLimit: true, false, or ''.
 # Project local, then project, then the user file. The first file that names the key wins.
 function Get-NSClaudeAutoContinueSetting {
@@ -347,13 +362,13 @@ function Get-NSWatchVerdict {
         if ($processState -eq 'Alive') { return (Get-NSLiveVerdict) }
         $registry = Get-NSRegistryState
         if ($registry -eq 'Present') { return (Get-NSLiveVerdict) }
-        if ($processState -eq 'Dead' -or $registry -eq 'Absent') { return 'dead' }
+        if ($processState -eq 'Dead' -or $registry -eq 'Absent') { return (Get-NSDeadOrLimitVerdict) }
         return 'unavailable'
     }
     if ($null -ne $session) {
         $registry = Get-NSRegistryState
         if ($registry -eq 'Present') { return (Get-NSLiveVerdict) }
-        if ($registry -eq 'Absent') { return 'dead' }
+        if ($registry -eq 'Absent') { return (Get-NSDeadOrLimitVerdict) }
     }
     if (Test-NSErroredTail) { return 'wedge' }
     $hostProcesses = Get-NSHostProcessState

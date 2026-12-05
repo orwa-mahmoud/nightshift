@@ -16,12 +16,28 @@ stand_down_disarmed() {
   exit 0
 }
 
+# The record the limit readers use: the host's transcript when it has one, else the session's.
+limit_record() {
+  local record=""
+  if declare -F watch_transcript >/dev/null; then
+    record="$(watch_transcript)"
+  fi
+  [ -n "$record" ] || record="$(ns_session_line "$NS" 2)"
+  printf '%s' "$record"
+}
+
 # A worker the clock-out gate let go because nothing it could do moved the shift would only meet the
-# same refusal again, so nobody is revived until Start is run again; Start clears the record.
+# same refusal again, so nobody is revived until Start is run again; Start clears the record. A
+# turn that ended at a usage limit is not that worker: the hold is dropped and this wake goes on,
+# so the reset wait can retry it.
 stand_down_blocked_worker() {
   local f
   f="$(ns_layout_path "$NS" worker-blocked)"
   [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  if ns_limit_turn_ended "$(ns_session_host "$NS")" "$(limit_record)"; then
+    ns_clear_worker_block "$NS"
+    return 0
+  fi
   note stand-down "the last worker ended blocked"
   log_line "watchman: the last worker ended blocked and parked why — not reviving until Start is run again"
   exit 0
