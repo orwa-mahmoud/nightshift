@@ -1670,9 +1670,9 @@ _ns_archive_receipt_headings() {
 # previous receipt, the next receipt, and the morning page. An empty neighbour is left out.
 ns_receipt_nav_line() {
   local line='[Index](./README.md)' sep=' · '
-  [ -z "$1" ] || line="$line$sep[← previous item](./$1)"
-  [ -z "$2" ] || line="$line$sep[next item →](./$2)"
-  [ -z "$3" ] || line="$line$sep[Morning page](./$3)"
+  [ -z "$1" ] || line="$line${sep}[← previous item](./$1)"
+  [ -z "$2" ] || line="$line${sep}[next item →](./$2)"
+  [ -z "$3" ] || line="$line${sep}[Morning page](./$3)"
   printf '%s' "$line"
 }
 

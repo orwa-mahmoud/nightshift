@@ -24,7 +24,7 @@ ns_history_table() {
   [ -f "$f" ] && [ ! -L "$f" ] || return 0
   LC_ALL=C awk -f "$_ns_pages_dir/history-table.awk" "$f" | _ns_page_put "$f" || return 1
   while IFS= read -r index; do
-    [ -n "$index" ] && ! grep -qF 'history-index.md' "$index" || continue
+    if [ -z "$index" ] || grep -qF 'history-index.md' "$index"; then continue; fi
     link="[All shifts]($(ns_relative_path "${index%/*}" "$f"))"
     awk -v link="$link" 'NR == 1 { print; print ""; print link; next } { print }' "$index" | _ns_page_put "$index" || return 1
   done <<INDEXES
@@ -149,7 +149,7 @@ EOF
 }
 
 # What a decisions page opens with.
-_NS_DECISIONS_HEAD='Answer a decision in its own file, or with `ns decide`.'
+_NS_DECISIONS_HEAD="Answer a decision in its own file, or with \`ns decide\`."
 
 # _ns_decision_rows <folder> <run|project> <path>… — the table rows for the records under those paths.
 _ns_decision_rows() {

@@ -1046,7 +1046,7 @@ finally {
 }
 
 if ($failures.Count -gt 0) {
-    Write-Host "archive-receipts-logic failed ($($failures.Count)):")
+    Write-Host "archive-receipts-logic failed ($($failures.Count)):"
     foreach ($failure in $failures) {
         Write-Host " - $failure"
     }

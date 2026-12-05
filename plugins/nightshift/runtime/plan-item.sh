@@ -157,14 +157,8 @@ DST="$DIR/$TO_KEY.md"
 BLOCK=""
 PAD=""
 OUT=""
-cleanup() {
-  ns_unlock "$NS"
-  [ -z "$BLOCK" ] || rm -f "$BLOCK"
-  [ -z "$PAD" ] || rm -f "$PAD"
-  [ -z "$OUT" ] || rm -f "$OUT"
-}
 ns_lock "$NS" || die 1 "the lock is busy"
-trap cleanup EXIT
+trap 'ns_unlock "$NS"; rm -f "$BLOCK" "$PAD" "$OUT"' EXIT
 
 if [ -L "$SRC" ] || { [ -e "$SRC" ] && [ ! -f "$SRC" ]; }; then
   die 2 "$SRC_REL is not a plain file"

@@ -175,10 +175,11 @@ if [ "$ANSWER" = follow-up ]; then
   link="$(ns_decide_follow "$file" "$title" "$ID")" ||
     refuse "plan $PLAN did not take the item" "run ns plan-new --name and read the reason"
 fi
-ns_record_header_set "$file" status "$STATUS" && ns_record_header_set "$file" by "$BY" &&
+if ! { ns_record_header_set "$file" status "$STATUS" && ns_record_header_set "$file" by "$BY" &&
   ns_record_header_set "$file" answered "$(ns_local_now)" &&
-  ns_decide_append "$file" "$STATUS" "$BY" "$NOTE" "$link" ||
+  ns_decide_append "$file" "$STATUS" "$BY" "$NOTE" "$link"; }; then
   refuse "decision $ID was not updated" "check that .nightshift/ is writable, then run this again"
+fi
 cleanup
 run="${file#"$NS"/runs/}"
 NIGHTSHIFT_RUN="${run%%/*}" ns_decisions_build "$NS" ||
