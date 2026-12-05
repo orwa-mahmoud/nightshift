@@ -35,14 +35,15 @@ $env:PATH = $bin + [IO.Path]::PathSeparator + $savedPath
 
 function Write-Rules {
     param([string]$Path, [string]$FallbackHost, [long]$Wait)
-    $fallback = '[]'
+    # Built in PowerShell: Windows PowerShell strips the quotes from JSON passed to a native program.
+    $rules = [IO.File]::ReadAllText($template) | ConvertFrom-Json
+    $fallback = @()
     if (-not [string]::IsNullOrEmpty($FallbackHost)) {
-        $fallback = '[{"host":"' + $FallbackHost + '","model":"gpt-test","effort":"low"}]'
+        $fallback = @([pscustomobject]@{ host = $FallbackHost; model = 'gpt-test'; effort = 'low' })
     }
-    $rendered = & jq --argjson wait $Wait --argjson fallback $fallback `
-        '.workers.coordinator.waitMinutes = $wait | .workers.coordinator.fallback = $fallback' $template
-    if ($LASTEXITCODE -ne 0) { throw 'jq could not write rules' }
-    [IO.File]::WriteAllText($Path, (($rendered -join "`n") + "`n"), $utf8)
+    $rules.workers.coordinator.waitMinutes = $Wait
+    $rules.workers.coordinator.fallback = $fallback
+    [IO.File]::WriteAllText($Path, (($rules | ConvertTo-Json -Depth 20) + "`n"), $utf8)
 }
 
 function Write-Session {

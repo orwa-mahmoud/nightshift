@@ -65,11 +65,11 @@ them forward?" Saying yes sends the open items to a plan under `staging/plans/`,
 punch list's title, holding that run's contract, gates and open items. Those items leave the
 run's list. Stopped items are not copied into the plan. A plan that already has that name is
 kept, and the list is left as it is. Unanswered decision files move unchanged to
-`.nightshift/inbox/decisions/`, where `ns decide` answers them, and `decisions.md` lists them as
-live. A decision file already there with different contents stays in the run and is named. Open
+`.nightshift/inbox/decisions/`, where `ns decide` answers them, and `.nightshift/decisions.md` lists
+them as live. A decision file already there with different contents stays in the run and is named. Open
 snag entries move to `.nightshift/inbox/snag-log.md`. Saying no leaves that as it was: open
 items keep the run, and decisions and snags are filed only when nothing is open or stopped. An armed
-run is never asked. Clock-out with automatic filing carries them forward without asking you.
+run is never asked. Clock-out with automatic filing carries them forward on its own.
 
 An item ticked, a finding handled, or a decision answered after the shift was filed joins that
 shift's folder the next time Archive runs, and leaves the live files then. Each receipt keeps every

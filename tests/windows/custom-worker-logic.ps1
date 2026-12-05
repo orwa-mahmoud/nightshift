@@ -125,7 +125,9 @@ try {
         [IO.File]::WriteAllText((Join-Path $bin 'ns-custom-fake.cmd'), "@echo off`r`necho %*>>`"%FAKE_CUSTOM_LOG%`"`r`nset `"LAST=`"`r`nfor %%A in (%*) do set `"LAST=%%~A`"`r`necho custom edit>>`"%LAST%\app.txt`"`r`necho {`"usage`":{`"inputTokens`":11,`"outputTokens`":7}}`r`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $bin 'ns-custom-quiet.cmd'), "@echo off`r`necho {`"usage`":{`"inputTokens`":4,`"outputTokens`":1}}`r`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $bin 'watch-agent.cmd'), "@echo off`r`npowershell.exe -NoProfile -NonInteractive -Command Start-Sleep -Seconds 30`r`n", $utf8)
-        $env:PATH = $bin + ';' + $env:SystemRoot + '\System32'
+        # The fakes, Git for the test repositories, and Windows PowerShell for the watch agent.
+        $gitDir = Split-Path -Parent (Get-Command git -CommandType Application | Select-Object -First 1).Source
+        $env:PATH = $bin + ';' + $gitDir + ';' + $env:SystemRoot + '\System32;' + $env:SystemRoot + '\System32\WindowsPowerShell\v1.0'
     }
     else {
         [IO.File]::WriteAllText((Join-Path $bin 'ns-custom-fake'), "#!/bin/sh`nprintf '%s\n' `"`$1`" >>`"`$FAKE_CUSTOM_LOG`"`nprintf '%s\n' `"`$2`" >>`"`$FAKE_CUSTOM_LOG`"`nprintf 'custom edit\n' >>`"`$2/app.txt`"`nprintf '%s\n' '{`"usage`":{`"inputTokens`":11,`"outputTokens`":7}}'`n", $utf8)

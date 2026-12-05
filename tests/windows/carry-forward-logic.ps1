@@ -47,6 +47,9 @@ function Invoke-Native {
     }
 }
 
+# Fixtures are UTF-8: Windows PowerShell's Set-Content writes the ANSI code page.
+$utf8 = New-Object Text.UTF8Encoding($false)
+
 function New-CarrySite {
     param([Parameter(Mandatory = $true)][string]$Project, [Parameter(Mandatory = $true)][bool]$OpenItem)
     if (Test-Path -LiteralPath $Project) { Remove-Item -LiteralPath $Project -Recurse -Force }
@@ -56,20 +59,20 @@ function New-CarrySite {
     New-Item -ItemType Directory -Path (Join-Path $alpha 'run') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $ns 'runs/beta/run') -Force | Out-Null
     Copy-Item -LiteralPath $rules -Destination (Join-Path $ns 'rules.json')
-    Set-Content -LiteralPath (Join-Path $ns 'state-version') -Value "3`n" -NoNewline
+    [IO.File]::WriteAllText((Join-Path $ns 'state-version'), "3`n", $utf8)
     $items = "- [x] **1. alpha first.** <!-- id: a001 -->`n"
     if ($OpenItem) { $items += "- [ ] **2. alpha second.** <!-- id: a002 -->`n" }
     $list = "# Punch List${dash}alpha`n`n## Contract`n`nKeep the seam.`n`n## Gates`n`n- bats`n`n## Items`n$items"
-    Set-Content -LiteralPath (Join-Path $alpha 'punch-list.md') -Value $list -NoNewline
-    Set-Content -LiteralPath (Join-Path $ns 'runs/beta/punch-list.md') -Value "# Punch List${dash}beta`n`n## Items`n- [ ] **1. beta stays.** <!-- id: b001 -->`n" -NoNewline
+    [IO.File]::WriteAllText((Join-Path $alpha 'punch-list.md'), $list, $utf8)
+    [IO.File]::WriteAllText((Join-Path $ns 'runs/beta/punch-list.md'), "# Punch List${dash}beta`n`n## Items`n- [ ] **1. beta stays.** <!-- id: b001 -->`n", $utf8)
     $open = "---`nkind: decision`nid: kf01`nrun: alpha`nitem: a002`nstatus: open`nby:`ncreated: 2026-12-01 09:00`nanswered:`n---`n# Keep the flag`n"
     $flag = Join-Path $alpha 'inbox/decisions/keep-the-flag-kf01.md'
-    Set-Content -LiteralPath $flag -Value $open -NoNewline
+    [IO.File]::WriteAllText($flag, $open, $utf8)
     Copy-Item -LiteralPath $flag -Destination (Join-Path $project 'flag-before.md')
     $done = "---`nkind: decision`nid: dn01`nrun: alpha`nitem:`nstatus: approved`nby: ada`ncreated: 2026-12-01 08:00`nanswered: 2026-12-01 08:30`n---`n# Done already`n"
-    Set-Content -LiteralPath (Join-Path $alpha 'inbox/decisions/done-already-dn01.md') -Value $done -NoNewline
+    [IO.File]::WriteAllText((Join-Path $alpha 'inbox/decisions/done-already-dn01.md'), $done, $utf8)
     $snag = "# Snag Log`n`n---`n`n- the open seam is still loose`n- a seam${dot}records${dot}fixed${dot}2026-12-05`n"
-    Set-Content -LiteralPath (Join-Path $alpha 'inbox/snag-log.md') -Value $snag -NoNewline
+    [IO.File]::WriteAllText((Join-Path $alpha 'inbox/snag-log.md'), $snag, $utf8)
     New-Item -ItemType File -Path (Join-Path $alpha 'run/.ended') -Force | Out-Null
     return $Project
 }
@@ -154,7 +157,7 @@ try {
     }
 
     $pending = New-CarrySite -Project (Join-Path $root 'pending') -OpenItem $true
-    Set-Content -LiteralPath (Join-Path $pending '.nightshift/runs/alpha/run/.pending-filing') -Value "date=2026-12-05`n" -NoNewline
+    [IO.File]::WriteAllText((Join-Path $pending '.nightshift/runs/alpha/run/.pending-filing'), "date=2026-12-05`n", $utf8)
     $auto = Invoke-Native $archive @('-Project', $pending, '-Date', '2026-12-05', '-Run', 'alpha')
     Expect-True ($auto.ExitCode -eq 0) ("unattended archives: " + $auto.Stderr + $auto.Stdout)
     if ($auto.ExitCode -eq 0) { Assert-Carried $pending 'unattended' }
@@ -163,8 +166,8 @@ try {
     $v3ns = Join-Path $v3 '.nightshift'
     New-Item -ItemType Directory -Path (Join-Path $v3ns 'inbox') -Force | Out-Null
     Copy-Item -LiteralPath $rules -Destination (Join-Path $v3ns 'rules.json')
-    Set-Content -LiteralPath (Join-Path $v3ns 'state-version') -Value "3`n" -NoNewline
-    Set-Content -LiteralPath (Join-Path $v3ns 'inbox/snag-log.md') -Value "# Snag Log`n`n- carried already`n" -NoNewline
+    [IO.File]::WriteAllText((Join-Path $v3ns 'state-version'), "3`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $v3ns 'inbox/snag-log.md'), "# Snag Log`n`n- carried already`n", $utf8)
     $v3plan = Get-NSMigrationPlan $v3
     $v3text = $v3plan.Records -join "`n"
     Expect-True ($v3text -notmatch '(?m)^move\tinbox/snag-log\.md\t') 'layout 3 does not move the project snag log'
@@ -174,9 +177,9 @@ try {
     $v2ns = Join-Path $v2 '.nightshift'
     New-Item -ItemType Directory -Path (Join-Path $v2ns 'inbox') -Force | Out-Null
     Copy-Item -LiteralPath $rules -Destination (Join-Path $v2ns 'rules.json')
-    Set-Content -LiteralPath (Join-Path $v2ns 'state-version') -Value "2`n" -NoNewline
-    Set-Content -LiteralPath (Join-Path $v2ns 'inbox/snag-log.md') -Value "# Snag Log`n`n- still the old inbox`n" -NoNewline
-    Set-Content -LiteralPath (Join-Path $v2ns 'punch-list.md') -Value "# Punch List${dash}alpha`n`n## Items`n- [x] **1. done.**`n" -NoNewline
+    [IO.File]::WriteAllText((Join-Path $v2ns 'state-version'), "2`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $v2ns 'inbox/snag-log.md'), "# Snag Log`n`n- still the old inbox`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $v2ns 'punch-list.md'), "# Punch List${dash}alpha`n`n## Items`n- [x] **1. done.**`n", $utf8)
     $v2plan = Get-NSMigrationPlan $v2
     $v2text = $v2plan.Records -join "`n"
     Expect-True ($v2text -match '(?m)^move\tinbox\t') 'layout 2 still moves the old inbox'

@@ -61,6 +61,8 @@ signed-in yes
 model auto default
 model gpt-5.3-codex
 '@
+# A Windows checkout ends this file's lines with CRLF; the table is built with LF.
+$expected = $expected -replace "`r`n", "`n"
 
 function Set-FakePath {
     param([string]$Directory)
