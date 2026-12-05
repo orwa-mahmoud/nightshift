@@ -897,6 +897,31 @@ function Get-NSMigrationRunName {
     return (Get-NSNamedBase -Layout (Get-NSRunsLayout $Workspace) -Date (Get-Date -Format 'yyyy-MM-dd') -ShiftId $id -Name $title)
 }
 
+# Test-NSMigrationClaimed <path> <key> <version> - true when <path> is the current path of a
+# different key that this workspace's version already uses. A file there belongs to that key.
+# A workspace still on an older layout has not grown the key, so the same path is still an
+# earlier file of <key> and still moves. Mirrors _ns_migrate_claimed.
+function Test-NSMigrationClaimed {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Relative,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][int]$Version
+    )
+    foreach ($other in (Get-NSMigrationKeys)) {
+        if ($other -ceq $Key) { continue }
+        $cur = Get-NSMigrationCurrent $other
+        if ($cur -cne $Relative) { continue }
+        $since = -1
+        foreach ($row in $script:NSLayoutRows) {
+            if ($row.Key -ceq $other -and $row.Since -le $script:NSLayoutVersion -and $row.Since -gt $since) {
+                $since = $row.Since
+            }
+        }
+        if ($since -ge 0 -and $Version -ge $since) { return $true }
+    }
+    return $false
+}
+
 # Test-NSMigrationCarried <moves> <from> <to> - whether a folder move already planned takes <from> to
 # <to>: a file inside a folder that moves whole goes with it and needs no move of its own. Mirrors
 # _ns_migrate_carried.
@@ -1625,6 +1650,9 @@ function Get-NSMigrationPlan {
     # Every file found at an earlier path of its key, bound for its current one.
     $carry = Get-NSMigrationCarryMap
     $moves = New-Object Collections.Generic.List[string]
+    $stateVer = 0
+    $stateText = [string](Get-NSStateVersion $Workspace)
+    if ($stateText -cmatch '^[0-9]+$') { $stateVer = [int]$stateText }
     foreach ($key in (Get-NSMigrationKeys)) {
         $cur = Get-NSMigrationCurrent $key
         if ($cur.Length -eq 0) { continue }
@@ -1655,6 +1683,7 @@ function Get-NSMigrationPlan {
             foreach ($pair in $pairs) {
                 $from = $pair[0]
                 $to = $pair[1]
+                if (Test-NSMigrationClaimed $from $key $stateVer) { continue }
                 if (Test-NSMigrationCarried $moves $from $to) { continue }
                 # A destination an earlier planned move fills is judged against what will land there.
                 $land = Get-NSMigrationLanding $moves $to

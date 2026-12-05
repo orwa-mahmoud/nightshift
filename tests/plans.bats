@@ -304,7 +304,7 @@ EOF
     flat "$f" | grep -qF 'On a no, do not run'
     flat "$f" | grep -qF 'Filing goes on as usual'
   done
-  flat "$archive" | grep -qF 'does not offer and files as usual'
+  flat "$archive" | grep -qF 'carries them forward without asking'
   flat "$plan" | grep -qF 'the review continues'
 }
 

@@ -2,14 +2,17 @@ param(
     [string]$Project = [Environment]::CurrentDirectory,
     [string]$Date = '',
     [string[]]$Retire = @(),
-    [string]$Run = ''
+    [string]$Run = '',
+    [switch]$CarryForward
 )
 
 # archive-receipts.ps1 - file a shift into its archive folder, laid out the way it was live. The
 # native twin of runtime/archive-receipts.sh, with the same records, the same paths and the same
 # rules: only what is closed is filed, once. While an item is open the live side keeps it. When the
 # shift has ended and nothing is open or stopped, the contract is filed with the items and what is
-# left in runs/<run>/ moves into the archive; lease and lock files are dropped.
+# left in runs/<run>/ moves into the archive; lease and lock files are dropped. -CarryForward, or a
+# .pending-filing marker, first sends open items to a plan and moves unanswered decisions and open
+# snags to the project inbox. Neither is asked here: the owner was asked already.
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
@@ -624,6 +627,68 @@ try {
 catch {
     Write-NSArchiveReceiptsError 'archive-receipts: could not check the filed pointers'
     exit 2
+}
+
+# Carry runs after the handled entries are filed and before a finished run is decided, so the
+# open records leave the run and the list no longer counts the items that went to a plan.
+# A no (no flag, and no clock-out marker) files them as it always has.
+$pendingOn = $false
+try {
+    $pendingPath = Get-NSLayoutPath $ns 'pending-filing'
+    if ((Test-Path -LiteralPath $pendingPath -PathType Leaf) -and -not (Test-NSReparsePoint $pendingPath)) {
+        $pendingOn = $true
+    }
+}
+catch { $pendingOn = $false }
+if ($rotate -and ($CarryForward -or $pendingOn) -and (Test-NSLayoutPerRun $ns 'punch-list') -and
+    -not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) {
+    $punchForCarry = ''
+    try { $punchForCarry = Get-NSLayoutPath $ns 'punch-list' } catch { $punchForCarry = '' }
+    $openCount = 0
+    if (-not [string]::IsNullOrEmpty($punchForCarry) -and (Test-Path -LiteralPath $punchForCarry -PathType Leaf) -and
+        -not (Test-NSReparsePoint $punchForCarry)) {
+        $carryBox = Get-NSBoxCounts $punchForCarry
+        if (-not $carryBox.Readable) {
+            Write-NSArchiveReceiptsError 'archive-receipts: could not read the punch list'
+            exit 2
+        }
+        $openCount = $carryBox.Open
+    }
+    if ($openCount -gt 0) {
+        $planExe = (Get-Process -Id $PID).Path
+        $planNew = Join-Path $PSScriptRoot 'plan-new.ps1'
+        $savedPlan = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $planLines = @()
+        $planRc = 1
+        try {
+            $planLines = @(& $planExe -NoProfile -NonInteractive -File $planNew -Project $workspace -FromRun $env:NIGHTSHIFT_RUN 2>&1)
+            if ($null -ne $LASTEXITCODE) { $planRc = $LASTEXITCODE }
+        }
+        finally { $ErrorActionPreference = $savedPlan }
+        if ($planRc -ne 0) {
+            Write-NSArchiveReceiptsError 'archive-receipts: open items were not carried'
+            foreach ($planLine in $planLines) {
+                if ($null -ne $planLine -and ([string]$planLine).Length -gt 0) {
+                    Write-NSArchiveReceiptsError ([string]$planLine)
+                }
+            }
+            exit 2
+        }
+        $carried = ''
+        foreach ($planLine in $planLines) {
+            if ($null -ne $planLine -and ([string]$planLine).Length -gt 0) { $carried = [string]$planLine }
+        }
+        $filedLines.Add('archive-receipts: carried open items: ' + $carried)
+    }
+    try {
+        Move-NSOpenDecisions $ns
+        Move-NSOpenSnagEntries $ns
+    }
+    catch {
+        Write-NSArchiveReceiptsError ('archive-receipts: open records were not carried: ' + $_.Exception.Message)
+        exit 2
+    }
 }
 
 # A finished run has ended, and its list has no open item and no stopped item. An absent list has

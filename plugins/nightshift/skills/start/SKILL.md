@@ -271,8 +271,9 @@ that does not request an unattended shift remains unaffected.
 
 ## 5. Heads-up
 
-Surface any open decisions on the parking lot (read-only) so the owner sees what the
-last shift parked — printed, never waited on. Append a `shift started` line to `$NS/run/shift-log.md`.
+Surface any open decisions on the parking lot and in the project inbox at
+`.nightshift/inbox/decisions/` (read-only) so the owner sees what the last shift parked and what
+a finished run carried forward — printed, never waited on. Append a `shift started` line to `$NS/run/shift-log.md`.
 The preflight rotates that journal itself when it grows past ~500 KB, into the last ended shift's
 archive folder at `run/shift-log.md`, beside anything Archive already filed there, or into a folder
 claimed for today (`date +%Y-%m-%d` on POSIX, `Get-Date -Format yyyy-MM-dd` on native Windows)

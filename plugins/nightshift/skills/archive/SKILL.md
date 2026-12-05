@@ -111,25 +111,29 @@ Links between those records keep working as written. A link to a record that sta
 drafting table, a receipt of an open item still being worked — is repointed back to it in the filed
 page, which is the only copy. Do not hand-edit it.
 
-## Open items back to a plan
+## Open records carried forward
 
-When the owner is present, the run being filed is not armed, and its punch list still has open
-items, offer this once before anything is filed: send those open items back to staging as a plan,
-keeping their contract and gates. An armed run is never offered — the armed marker is present and
-the shift has not ended. Unattended filing, a `.pending-filing` from clock-out, does not offer and
-files as usual. Ask once in this sitting; do not ask a second time.
+When the owner is present, the run being filed is not armed, and it still has open items,
+unanswered decisions or open snags, offer this once before anything is filed: "This run has N
+open items, N unanswered decisions and N open snags. Carry them forward?" An armed run is never
+offered — the armed marker is present and the shift has not ended. Unattended filing, a
+`.pending-filing` from clock-out, carries them forward without asking. Ask once in this sitting;
+do not ask a second time.
 
 On a yes, run:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-run <run>
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" archive-receipts --carry-forward
 ```
 
-Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" plan-new --from-run <run>`.
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" archive-receipts --carry-forward`.
 
-The plan is named from the punch list's title and holds that run's contract, gates and open items.
-`plan-new` refuses an armed run and writes nothing. A plan that already has the key is kept. Then
-file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
+That runs `plan-new --from-run` for the open items, moves each unanswered decision file unchanged
+into `.nightshift/inbox/decisions/`, and moves each open snag entry onto
+`.nightshift/inbox/snag-log.md`. Then file the rest as usual. The plan is named from the punch
+list's title and holds that run's contract, gates and open items. `plan-new` refuses an armed run
+and writes nothing. A plan that already has the key is kept. On a no, do not run `plan-new` and
+do not pass `--carry-forward`. Filing goes on as usual.
 
 ## What moves, what stays
 
@@ -157,16 +161,20 @@ file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
  and appends one `Filed:` pointer to the filed copy (label: the folder's name, or the shift id in the `shift`
  layout; target: relative path to the filed file). A file with no entry files nothing. Do not
  hand-copy entries. Entries still awaiting the owner stay live: an open question is not history
- yet. When the shift has ended and no item is open or stopped, the remaining entries are filed too
- and the live file goes. Text written as a paragraph instead of a bullet is never filed; Doctor names it by file and
- line.
+ yet. When the owner carries the run forward, or clock-out left `.pending-filing`, each open
+ entry moves to `.nightshift/inbox/snag-log.md`. Otherwise, when the shift has ended and no item
+ is open or stopped, the remaining entries are filed too and the live file goes. Text written as
+ a paragraph instead of a bullet is never filed; Doctor names it by file and line.
 - **Decisions — a closed file is filed, an open one stays.** Archive moves each decision file whose
  `status` is not `open` into the shift folder and leaves an open one live. The owner answers in the
- file, or with `ns decide`. A closed file is filed, never deleted. When the shift has ended and no
- item is open or stopped, the remaining files go with the run folder. The parking-lot page is the
- table `ns pages` rebuilds. Read open decisions first;
- `$NS/decisions.md` links every one already filed. Historical decisions are evidence, not fresh
- authorization. A broken pointer is reported in the snag log; never guess, and keep history intact.
+ file, or with `ns decide`. A closed file is filed, never deleted. When the owner carries the run
+ forward, or clock-out left `.pending-filing`, each unanswered file moves unchanged to
+ `.nightshift/inbox/decisions/`, where `ns decide` still answers it. Otherwise, when the shift has
+ ended and no item is open or stopped, the remaining files go with the run folder. The parking-lot
+ page is the table `ns pages` rebuilds. Read open decisions first;
+ `$NS/decisions.md` links every one already filed and every one carried forward, under the shift
+ `live`. Historical decisions are evidence, not fresh authorization. A broken pointer is reported
+ in the snag log; never guess, and keep history intact.
 - **Work orders — only what's spent.** Pending orders are open boxes; they stay.
  A `## Work order` heading with no remaining box is leftover shell from a cut — delete it,
  do not file it. File only an order whose box was ticked in place, into the folder's

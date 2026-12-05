@@ -27,10 +27,10 @@ refuse() {
   exit 1
 }
 
-# ns_decide_file <id> — the decision file with that id, in any run.
+# ns_decide_file <id> — the decision file with that id, in any run or in the project inbox.
 ns_decide_file() {
   local f
-  for f in "$NS"/runs/*/inbox/decisions/*"$1".md; do
+  for f in "$NS"/runs/*/inbox/decisions/*"$1".md "$NS"/inbox/decisions/*"$1".md; do
     [ -f "$f" ] && [ ! -L "$f" ] && [ "$(ns_record_header_get "$f" id)" = "$1" ] || continue
     printf '%s\n' "$f"
     return 0
@@ -38,10 +38,11 @@ ns_decide_file() {
   return 1
 }
 
-# ns_decide_open — the ids of every run's open decisions.
+# ns_decide_open — the ids of every open decision, in the runs and in the project inbox.
 ns_decide_open() {
   local f
-  for f in "$NS"/runs/*/inbox/decisions/*.md; do
+  for f in "$NS"/runs/*/inbox/decisions/*.md "$NS"/inbox/decisions/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
     [ "$(ns_record_header_get "$f" status)" = open ] || continue
     printf ' %s' "$(ns_record_header_get "$f" id)"
   done
@@ -181,7 +182,13 @@ if ! { ns_record_header_set "$file" status "$STATUS" && ns_record_header_set "$f
   refuse "decision $ID was not updated" "check that .nightshift/ is writable, then run this again"
 fi
 cleanup
-run="${file#"$NS"/runs/}"
-NIGHTSHIFT_RUN="${run%%/*}" ns_decisions_build "$NS" ||
-  refuse "the answer is saved, but the decision pages were not rewritten" "run ns pages"
+# A project-inbox file is not under a run. Deriving the run from it would name the wrong folder.
+if [ "${file#"$NS"/runs/}" != "$file" ]; then
+  run="${file#"$NS"/runs/}"
+  NIGHTSHIFT_RUN="${run%%/*}" ns_decisions_build "$NS" ||
+    refuse "the answer is saved, but the decision pages were not rewritten" "run ns pages"
+else
+  ns_decisions_build "$NS" ||
+    refuse "the answer is saved, but the decision pages were not rewritten" "run ns pages"
+fi
 ok "answer $STATUS $ID by $BY"
