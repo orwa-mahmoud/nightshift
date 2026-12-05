@@ -7,10 +7,17 @@
 # Nothing is nested, listed or quoted. The prose after the closing fence is the body. A file
 # that does not open and close that way has no header, so every key is empty and so is the body.
 # The first field of a key is the one that is read and written.
+#
+# A parked decision is one file under the run's inbox/decisions folder. Its name is the title's
+# slug and a new id. The text before the first ` · ` is the title; the rest is the body, including
+# any Default or Rollback line. A title that is already parked and still open is left as it is.
 
 # The programs this module runs sit beside it.
 _ns_records_dir="${BASH_SOURCE[0]%/*}"
 [ "$_ns_records_dir" != "${BASH_SOURCE[0]}" ] || _ns_records_dir=.
+
+# Space, U+00B7, space: the separator between the parts of a parking-lot bullet.
+_NS_DECISION_SEP=" $(printf '\302\267') "
 
 # _ns_record_header_awk <op> <file> <key> <value> — run record-header.awk. The key and the value
 # are given to awk in the environment, so a backslash in them stays a backslash. Status 2 when a
@@ -66,4 +73,303 @@ ns_record_header_set() {
     return 1
   fi
   mv "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+}
+
+# _ns_decision_field <key> <value> — one header line. An empty value is `key:`.
+_ns_decision_field() {
+  if [ -n "${2-}" ]; then
+    printf '%s: %s\n' "$1" "$2"
+  else
+    printf '%s:\n' "$1"
+  fi
+}
+
+# _ns_decision_run_name <ns> — the run folder the decision file is written in.
+_ns_decision_run_name() {
+  local ns="$1" run="" parent=""
+  ns_layout_run_set run "$ns" 2>/dev/null || return 0
+  parent="$(ns_layout_helper_field "$ns" "$run" parent 2>/dev/null)" || parent=""
+  if [ -n "$parent" ] && ns_run_name_ok "$parent"; then
+    printf '%s' "$parent"
+  else
+    printf '%s' "$run"
+  fi
+}
+
+# _ns_decision_item_id <ns> — the item the decision belongs to: a helper's item, or the id of the
+# item being worked. Nothing when the shift has no item to name.
+_ns_decision_item_id() {
+  local ns="$1" project run="" mine="" label="" punch="" id=""
+  case "$ns" in
+    */.nightshift) project="${ns%/.nightshift}" ;;
+    *) return 0 ;;
+  esac
+  if ns_layout_run_set run "$ns" 2>/dev/null; then
+    mine="$(ns_layout_helper_field "$ns" "$run" item 2>/dev/null)" || mine=""
+    if [ -n "$mine" ]; then
+      printf '%s' "$mine"
+      return 0
+    fi
+  fi
+  label="$(ns_active_item "$project" 2>/dev/null)" || return 0
+  [ -n "$label" ] || return 0
+  ns_layout_set punch "$ns" punch-list 2>/dev/null || return 0
+  [ -f "$punch" ] && [ ! -L "$punch" ] || return 0
+  id="$(ns_item_id_for "$punch" "$label" 2>/dev/null)" || id=""
+  printf '%s' "$id"
+}
+
+# _ns_decision_parse <bullet> — title, status, by, the rest of the prose, and each Default or
+# Rollback line. A line break and the indentation after it read as one space, the way the inbox
+# reader joins a wrapped bullet. status is open when the bullet carries no disposition.
+# The last disposition is the one that counts.
+_ns_decision_parse() {
+  printf '%s\n' "$1" | LC_ALL=C awk -v sep="$_NS_DECISION_SEP" '
+    function marker(s) { return s ~ /^ *(- )?(\*\*)?(Default|Rollback):/ }
+    BEGIN {
+      nnames = split("rejected-because|accepted-tradeoff|answered|ignored|fixed", names, "|")
+      map["rejected-because"] = "rejected"
+      map["accepted-tradeoff"] = "approved"
+      map["answered"] = "approved"
+      map["ignored"] = "ignored"
+      map["fixed"] = "approved"
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (marker(line)) markers[++nm] = line
+      else raw[++np] = line
+    }
+    END {
+      prose = raw[1]
+      for (i = 2; i <= np; i++) prose = prose "\n" raw[i]
+      gsub(/[ \t]*\r?\n[ \t]*/, " ", prose)
+      sub(/^- /, "", prose)
+      sub(/^ +/, "", prose)
+      sub(/ +$/, "", prose)
+      at = index(prose, sep)
+      if (at > 0) {
+        title = substr(prose, 1, at - 1)
+        rest = substr(prose, at + length(sep))
+      } else {
+        title = prose
+        rest = ""
+      }
+      sub(/^ +/, "", title)
+      sub(/ +$/, "", title)
+      sub(/^ +/, "", rest)
+      sub(/ +$/, "", rest)
+      low = tolower(prose)
+      best = 0
+      which = ""
+      for (i = 1; i <= nnames; i++) {
+        needle = sep names[i]
+        from = 0
+        while (from < length(low)) {
+          found = index(substr(low, from + 1), needle)
+          if (found == 0) break
+          at = from + found
+          if (at > best) {
+            best = at
+            which = names[i]
+          }
+          from = at
+        }
+      }
+      status = "open"
+      by = ""
+      if (which != "") status = map[which]
+      if (which == "answered" && best > 0) {
+        after = substr(prose, best + length(sep) + length(which))
+        if (index(tolower(after), " by ") == 1) {
+          name = substr(after, 5)
+          colon = index(name, ":")
+          if (colon > 1) name = substr(name, 1, colon - 1)
+          sub(/^ +/, "", name)
+          sub(/ +$/, "", name)
+          by = name
+        }
+      }
+      printf "T\t%s\n", title
+      printf "S\t%s\n", status
+      printf "B\t%s\n", by
+      printf "R\t%s\n", rest
+      for (i = 1; i <= nm; i++) printf "M\t%s\n", markers[i]
+    }
+  '
+}
+
+# _ns_decision_stored <dir> <title> <open|any> — status 0 when that title already has a file.
+# open matches only a file whose status is still open.
+_ns_decision_stored() {
+  local dir="$1" title="$2" skip="$3" f heading status
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    heading="$(ns_record_header_body "$f" | awk 'NR == 1 { sub(/^# /, ""); print; exit }')"
+    [ "$heading" = "$title" ] || continue
+    if [ "$skip" = open ]; then
+      status="$(ns_record_header_get "$f" status)"
+      [ "$status" = open ] || continue
+    fi
+    return 0
+  done
+  return 1
+}
+
+# _ns_decision_taken <dir> — the ids already written there, separated by spaces.
+_ns_decision_taken() {
+  local dir="$1" f id taken=""
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    id="$(ns_record_header_get "$f" id)"
+    [ -n "$id" ] || continue
+    taken="$taken $id"
+  done
+  printf '%s' "${taken# }"
+}
+
+# _ns_decision_store <ns> <bullet> <open|any> — write one decision file. The caller holds the lock.
+# open skips a title that is already parked and open. any skips a title that already has a file.
+_ns_decision_store() {
+  local ns="$1" bullet="${2-}" skip="${3-}" parsed title="" status="open" by="" rest="" markers=""
+  local row kind val dir run item created id taken slug base dest tmp tries=0
+  [ -n "$bullet" ] || return 0
+  parsed="$(_ns_decision_parse "$bullet")" || return 1
+  while IFS= read -r row || [ -n "$row" ]; do
+    kind="${row%%$'\t'*}"
+    val="${row#*$'\t'}"
+    case "$kind" in
+      T) title="$val" ;;
+      S) status="$val" ;;
+      B) by="$val" ;;
+      R) rest="$val" ;;
+      M)
+        if [ -n "$markers" ]; then markers="$markers"$'\n'"$val"
+        else markers="$val"
+        fi
+        ;;
+    esac
+  done <<<"$parsed"
+  [ -n "$title" ] || return 0
+  case "$status" in
+    open | approved | rejected | ignored) ;;
+    *) status=open ;;
+  esac
+  case "$title$by$rest" in *$'\n'*|*$'\r'*) return 1 ;; esac
+  dir="$(ns_layout_path "$ns" parked)" || return 1
+  if [ -L "$dir" ]; then return 1; fi
+  if [ -d "$dir" ] && _ns_decision_stored "$dir" "$title" "$skip"; then
+    return 0
+  fi
+  mkdir -p "$dir" || return 1
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
+  run="$(_ns_decision_run_name "$ns")"
+  item="$(_ns_decision_item_id "$ns")"
+  created="$(ns_local_now 2>/dev/null || true)"
+  case "$run$item$created" in *$'\n'*|*$'\r'*) return 1 ;; esac
+  taken="$(_ns_decision_taken "$dir")"
+  dest=""
+  while [ "$tries" -lt 8 ]; do
+    tries=$((tries + 1))
+    id="$(ns_item_new_id "$ns" "$taken")" || return 1
+    taken="$taken $id"
+    slug="$(ns_receipt_slug "$title")"
+    if [ -n "$slug" ]; then base="${slug}-${id}.md"; else base="${id}.md"; fi
+    case "$base" in */* | *\\*) return 1 ;; esac
+    dest="$dir/$base"
+    [ -e "$dest" ] || break
+    dest=""
+  done
+  [ -n "$dest" ] || return 1
+  tmp="$dir/.$base.tmp.$$"
+  {
+    printf '%s\n' '---' 'kind: decision'
+    _ns_decision_field id "$id"
+    _ns_decision_field run "$run"
+    _ns_decision_field item "$item"
+    _ns_decision_field status "$status"
+    _ns_decision_field by "$by"
+    _ns_decision_field created "$created"
+    _ns_decision_field answered ""
+    printf '%s\n' '---'
+    printf '# %s\n' "$title"
+    if [ -n "$rest" ] || [ -n "$markers" ]; then printf '\n'; fi
+    if [ -n "$rest" ]; then printf '%s\n' "$rest"; fi
+    if [ -n "$rest" ] && [ -n "$markers" ]; then printf '\n'; fi
+    if [ -n "$markers" ]; then printf '%s\n' "$markers"; fi
+  } >"$tmp" || { rm -f "$tmp"; return 1; }
+  mv "$tmp" "$dest" || { rm -f "$tmp"; return 1; }
+}
+
+# _ns_decision_entries <parking-lot> — a work directory whose entries file holds each bullet below
+# the rule, separated by a NUL. The inbox reader finds the bullets. A paragraph is not one of them.
+# Prints the work directory. The caller removes it.
+_ns_decision_entries() {
+  local lot="$1" work filed
+  work="$(mktemp -d "${TMPDIR:-/tmp}/ns-decision.XXXXXX")" || return 1
+  filed="$work/filed"
+  : >"$filed"
+  if awk '{ line = $0; sub(/\r$/, "", line) } line ~ /^--- *$/ { found = 1; exit } END { if (found) exit 0; exit 1 }' "$lot"; then
+    awk '{ sub(/\r$/, "") } /^--- *$/ { seen = 1; next } seen { print }' "$lot" >"$work/below" || {
+      rm -rf "$work"
+      return 1
+    }
+  else
+    cp "$lot" "$work/below" || { rm -rf "$work"; return 1; }
+  fi
+  if ! awk -v op=file -v filed="$filed" -v dispositions='*' \
+    -f "$_ns_records_dir/inbox-entries.awk" "$work/below" >/dev/null; then
+    rm -rf "$work"
+    return 1
+  fi
+  awk '
+    function marker(s) { return s ~ /^ *(- )?(\*\*)?(Default|Rollback):/ }
+    function startp(s) { return s ~ /^- / && !marker(s) }
+    function emit() { if (entry != "") printf "%s%c", entry, 0 }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (startp(line) && entry != "") { emit(); entry = line; next }
+      if (entry == "") { if (startp(line)) entry = line; next }
+      entry = entry "\n" line
+    }
+    END { emit() }
+  ' "$filed" >"$work/entries" || { rm -rf "$work"; return 1; }
+  printf '%s\n' "$work"
+}
+
+# ns_decision_park <ns> <bullet> — write today's parking-lot bullet as its own file, under the lock.
+# A decision whose title is already parked and open is not written again.
+ns_decision_park() {
+  local ns="${1-}" bullet="${2-}" rc=0
+  [ -n "$ns" ] && [ -n "$bullet" ] || return 1
+  ns_lock "$ns" || return 1
+  _ns_decision_store "$ns" "$bullet" open || rc=$?
+  ns_unlock "$ns" || :
+  return "$rc"
+}
+
+# ns_decision_import <ns> — write a file for every bullet below the parking lot's rule, answered
+# ones included. A second import leaves the files as they are. The parking lot itself is not
+# changed, so a paragraph on the page stays there.
+ns_decision_import() {
+  local ns="${1-}" lot work entry rc=0
+  [ -n "$ns" ] || return 1
+  ns_layout_path "$ns" parked >/dev/null || return 1
+  lot="$(ns_layout_path "$ns" parking-lot)" || return 1
+  [ -f "$lot" ] && [ ! -L "$lot" ] || return 0
+  ns_lock "$ns" || return 1
+  work="$(_ns_decision_entries "$lot")" || { ns_unlock "$ns" || :; return 1; }
+  while IFS= read -r -d '' entry || [ -n "$entry" ]; do
+    [ -n "$entry" ] || continue
+    if ! _ns_decision_store "$ns" "$entry" any; then
+      rc=1
+      break
+    fi
+  done <"$work/entries"
+  rm -rf "$work" || :
+  ns_unlock "$ns" || :
+  return "$rc"
 }

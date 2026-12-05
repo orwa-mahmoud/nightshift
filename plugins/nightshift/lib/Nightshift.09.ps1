@@ -3,6 +3,10 @@
 # The value is everything after the first colon and space. A line key: has an empty value.
 # A file that does not open and close that way has no header. The first field of a key is the
 # one that is read and written. Other lines stay byte for byte, including a Windows line ending.
+# A parked decision is one file under the run's inbox/decisions folder. Its name is the title's
+# slug and a new id. The text before the first middle dot is the title; the rest is the body,
+# including any Default or Rollback line. A title that is already parked and still open is left
+# as it is.
 
 # One character per file byte, so a line can be put back without changing its bytes.
 $script:NSRecordLatin1 = [Text.Encoding]::GetEncoding(28591)
@@ -212,4 +216,284 @@ function Set-NSRecordHeaderField {
     $next = Join-NSRecordHeaderLines $map.Lines ([bool]$map.Ended)
     if ($null -eq $next -or $next.Length -eq 0) { throw "the record was not written: $Path" }
     Write-NSRecordHeaderBytes $Path $next
+}
+
+# Space, U+00B7, space: the separator between the parts of a parking-lot bullet.
+$script:NSDecisionSep = ' ' + $script:NSDot + ' '
+
+function Format-NSDecisionField {
+    param([string]$Key, [AllowEmptyString()][string]$Value)
+    if ([string]::IsNullOrEmpty($Value)) { return ($Key + ":`n") }
+    return ($Key + ': ' + $Value + "`n")
+}
+
+function Test-NSDecisionMarkerLine {
+    param([AllowEmptyString()][string]$Line)
+    return [bool]($Line -cmatch '^ *(- )?(\*\*)?(Default|Rollback):')
+}
+
+# Get-NSDecisionRunName <ns> - the run folder the decision file is written in.
+function Get-NSDecisionRunName {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $run = Get-NSLayoutRun $NightshiftDir
+    if ([string]::IsNullOrEmpty($run)) { return '' }
+    $parent = Get-NSLayoutHelperField $NightshiftDir $run 'parent'
+    if (Test-NSRunName $parent) { return $parent }
+    return $run
+}
+
+# Get-NSDecisionItemId <ns> - the item the decision belongs to: a helper's item, or the id of the
+# item being worked. '' when the shift has no item to name.
+function Get-NSDecisionItemId {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ((Split-Path -Leaf $NightshiftDir) -cne '.nightshift') { return '' }
+    $project = Split-Path -Parent $NightshiftDir
+    $run = [string]$env:NIGHTSHIFT_RUN
+    if ($run.Length -gt 0) {
+        $mine = Get-NSLayoutHelperField $NightshiftDir $run 'item'
+        if ($mine.Length -gt 0) { return $mine }
+    }
+    $label = Get-NSActiveItem $project
+    if ([string]::IsNullOrEmpty($label)) { return '' }
+    $punch = Get-NSLayoutPath $NightshiftDir 'punch-list'
+    if ((Test-NSReparsePoint $punch) -or -not (Test-Path -LiteralPath $punch -PathType Leaf)) { return '' }
+    return [string](Get-NSItemIdFor $punch $label)
+}
+
+# Get-NSDecisionParts <bullet> - the title, status, name, remaining prose and Default or Rollback
+# lines. A line break and the indentation after it read as one space. status is open when the
+# bullet carries no disposition. The last disposition is the one that counts.
+function Get-NSDecisionParts {
+    param([AllowEmptyString()][string]$Bullet)
+    $prose = New-Object Collections.Generic.List[string]
+    $markers = New-Object Collections.Generic.List[string]
+    foreach ($raw in @([regex]::Split([string]$Bullet, '\n'))) {
+        $line = $raw.TrimEnd([char]13)
+        if (Test-NSDecisionMarkerLine $line) { $markers.Add($line) }
+        else { $prose.Add($line) }
+    }
+    $joined = ''
+    if ($prose.Count -gt 0) {
+        $joined = [regex]::Replace(([string]::Join("`n", $prose.ToArray())), '[ \t]*\r?\n[ \t]*', ' ')
+    }
+    if ($joined.StartsWith('- ', [StringComparison]::Ordinal)) { $joined = $joined.Substring(2) }
+    $joined = $joined.Trim()
+    $cut = $joined.IndexOf($script:NSDecisionSep, [StringComparison]::Ordinal)
+    $title = $joined
+    $rest = ''
+    if ($cut -ge 0) {
+        $title = $joined.Substring(0, $cut).Trim()
+        $rest = $joined.Substring($cut + $script:NSDecisionSep.Length).Trim()
+    }
+    $names = @('rejected-because', 'accepted-tradeoff', 'answered', 'ignored', 'fixed')
+    $map = @{
+        'rejected-because' = 'rejected'
+        'accepted-tradeoff' = 'approved'
+        'answered' = 'approved'
+        'ignored' = 'ignored'
+        'fixed' = 'approved'
+    }
+    $best = -1
+    $which = ''
+    foreach ($name in $names) {
+        $needle = $script:NSDecisionSep + $name
+        $from = 0
+        while ($from -lt $joined.Length) {
+            $found = $joined.IndexOf($needle, $from, [StringComparison]::OrdinalIgnoreCase)
+            if ($found -lt 0) { break }
+            if ($found -gt $best) { $best = $found; $which = $name }
+            $from = $found + 1
+        }
+    }
+    $status = 'open'
+    $by = ''
+    if ($which.Length -gt 0) { $status = [string]$map[$which] }
+    if ($which -ceq 'answered' -and $best -ge 0) {
+        $after = $joined.Substring($best + $script:NSDecisionSep.Length + $which.Length)
+        if ($after.StartsWith(' by ', [StringComparison]::OrdinalIgnoreCase)) {
+            $name = $after.Substring(4)
+            $colon = $name.IndexOf(':')
+            if ($colon -gt 0) { $name = $name.Substring(0, $colon) }
+            $by = $name.Trim()
+        }
+    }
+    return [pscustomobject]@{
+        Title = $title
+        Status = $status
+        By = $by
+        Rest = $rest
+        Markers = $markers.ToArray()
+    }
+}
+
+function Get-NSDecisionTitleOf {
+    param([string]$Path)
+    $body = Get-NSRecordHeaderBody $Path
+    if ([string]::IsNullOrEmpty($body)) { return '' }
+    $line = ($body -split "`n", 2)[0].TrimEnd([char]13)
+    if ($line.StartsWith('# ', [StringComparison]::Ordinal)) { return $line.Substring(2) }
+    return ''
+}
+
+# Test-NSDecisionStored <dir> <title> <open|any> - true when that title already has a file.
+# open matches only a file whose status is still open.
+function Test-NSDecisionStored {
+    param([string]$Dir, [string]$Title, [string]$Skip)
+    if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ((Get-NSDecisionTitleOf $file.FullName) -cne $Title) { continue }
+        if ($Skip -ceq 'open' -and (Get-NSRecordHeaderField $file.FullName 'status') -cne 'open') { continue }
+        return $true
+    }
+    return $false
+}
+
+function Get-NSDecisionTaken {
+    param([string]$Dir)
+    $taken = New-Object Collections.Generic.List[string]
+    if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return ,$taken.ToArray() }
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $id = Get-NSRecordHeaderField $file.FullName 'id'
+        if ($id.Length -gt 0) { $taken.Add($id) }
+    }
+    return ,$taken.ToArray()
+}
+
+function Get-NSDecisionRuleLine {
+    param([AllowEmptyCollection()][string[]]$Lines)
+    for ($i = 0; $i -lt $Lines.Length; $i++) {
+        $text = [regex]::Replace([string]$Lines[$i], '[\x00-\x1f\x7f]', ' ').TrimEnd(' ')
+        if ($text -cmatch '^--- *$') { return ($i + 1) }
+    }
+    return 0
+}
+
+# Get-NSDecisionLotEntries <parking-lot> - each bullet below the rule. A paragraph is not one.
+# Mirrors the inbox reader.
+function Get-NSDecisionLotEntries {
+    param([string]$Path)
+    $list = New-Object Collections.Generic.List[string]
+    if ((Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return ,$list.ToArray() }
+    $lines = @([IO.File]::ReadAllLines($Path, $script:NSUtf8NoBom))
+    $rule = Get-NSDecisionRuleLine $lines
+    foreach ($block in @(Get-NSInboxBlocks $lines)) {
+        if ($null -eq $block -or [string]$block.Kind -cne 'entry') { continue }
+        if ($rule -gt 0 -and [int]$block.Line -le $rule) { continue }
+        $list.Add([string]($block.Lines -join "`n"))
+    }
+    return ,$list.ToArray()
+}
+
+# Save-NSDecisionFile <ns> <bullet> <open|any> - write one decision file. The caller holds the lock.
+# open skips a title that is already parked and open. any skips a title that already has a file.
+function Save-NSDecisionFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [AllowEmptyString()][string]$Bullet,
+        [Parameter(Mandatory = $true)][string]$Skip
+    )
+    if ([string]::IsNullOrEmpty($Bullet)) { return }
+    $parts = Get-NSDecisionParts $Bullet
+    if ([string]::IsNullOrEmpty($parts.Title)) { return }
+    $status = [string]$parts.Status
+    if (@('open', 'approved', 'rejected', 'ignored') -cnotcontains $status) { $status = 'open' }
+    foreach ($piece in @([string]$parts.Title, [string]$parts.By, [string]$parts.Rest)) {
+        if ($piece.IndexOf("`n") -ge 0 -or $piece.IndexOf("`r") -ge 0) {
+            throw "a decision field is one line: $NightshiftDir"
+        }
+    }
+    $dir = Get-NSLayoutPath $NightshiftDir 'parked'
+    if (Test-NSReparsePoint $dir) { throw "the decisions folder is a link: $dir" }
+    if ((Test-Path -LiteralPath $dir -PathType Container) -and (Test-NSDecisionStored $dir $parts.Title $Skip)) { return }
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $dir -Force
+    }
+    if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) {
+        throw "the decisions folder is not a directory: $dir"
+    }
+    $run = Get-NSDecisionRunName $NightshiftDir
+    $item = Get-NSDecisionItemId $NightshiftDir
+    $created = Get-NSLocalNow
+    $taken = New-Object Collections.Generic.List[string]
+    foreach ($known in @(Get-NSDecisionTaken $dir)) { if ($known) { $taken.Add([string]$known) } }
+    $dest = ''
+    $id = ''
+    $base = ''
+    for ($try = 0; $try -lt 8 -and $dest.Length -eq 0; $try++) {
+        $id = New-NSItemId $NightshiftDir $taken.ToArray()
+        if ([string]::IsNullOrEmpty($id)) { throw "no fresh id for a decision: $NightshiftDir" }
+        $taken.Add($id)
+        $slug = Get-NSReceiptSlug $parts.Title
+        if ($slug.Length -gt 0) { $base = $slug + '-' + $id + '.md' } else { $base = $id + '.md' }
+        if ($base.IndexOf('/') -ge 0 -or $base.IndexOf('\') -ge 0) { throw "a decision name is one path segment: $base" }
+        $candidate = Join-Path $dir $base
+        if (-not (Test-Path -LiteralPath $candidate)) { $dest = $candidate }
+    }
+    if ($dest.Length -eq 0) { throw "a decision file could not be named: $dir" }
+    $text = '---' + "`n" + 'kind: decision' + "`n"
+    $text += Format-NSDecisionField 'id' $id
+    $text += Format-NSDecisionField 'run' $run
+    $text += Format-NSDecisionField 'item' $item
+    $text += Format-NSDecisionField 'status' $status
+    $text += Format-NSDecisionField 'by' $parts.By
+    $text += Format-NSDecisionField 'created' $created
+    $text += Format-NSDecisionField 'answered' ''
+    $text += "---`n"
+    $markerLines = New-Object Collections.Generic.List[string]
+    if ($null -ne $parts.Markers) {
+        foreach ($marker in @($parts.Markers)) {
+            if (-not [string]::IsNullOrEmpty([string]$marker)) { $markerLines.Add([string]$marker) }
+        }
+    }
+    $text += '# ' + $parts.Title + "`n"
+    if ($parts.Rest.Length -gt 0 -or $markerLines.Count -gt 0) { $text += "`n" }
+    if ($parts.Rest.Length -gt 0) { $text += $parts.Rest + "`n" }
+    if ($parts.Rest.Length -gt 0 -and $markerLines.Count -gt 0) { $text += "`n" }
+    foreach ($marker in $markerLines) { $text += $marker + "`n" }
+    $tmp = Join-Path $dir ('.' + $base + '.tmp.' + $PID)
+    $utf8 = New-Object Text.UTF8Encoding $false
+    try {
+        [IO.File]::WriteAllText($tmp, $text, $utf8)
+        Move-Item -LiteralPath $tmp -Destination $dest
+    }
+    catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
+# Add-NSDecision <ns> <bullet> - write today's parking-lot bullet as its own file, under the lock.
+# A decision whose title is already parked and open is not written again. Mirrors ns_decision_park.
+function Add-NSDecision {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Bullet
+    )
+    if ([string]::IsNullOrEmpty($Bullet)) { throw "a decision needs its bullet: $NightshiftDir" }
+    $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
+    if ($null -eq $mutex) { throw "the decision was not written: the nightshift lock is held" }
+    try { Save-NSDecisionFile $NightshiftDir $Bullet 'open' }
+    finally { Exit-NSMutex $mutex }
+}
+
+# Import-NSDecisions <ns> - write a file for every bullet below the parking lot's rule, answered
+# ones included. A second import leaves the files as they are. The parking lot itself is not
+# changed, so a paragraph on the page stays there. Mirrors ns_decision_import.
+function Import-NSDecisions {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) {
+        throw "state layout $(Get-NSLayoutVersion $NightshiftDir) has no parked"
+    }
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if ((Test-NSReparsePoint $lot) -or -not (Test-Path -LiteralPath $lot -PathType Leaf)) { return }
+    $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
+    if ($null -eq $mutex) { throw "the decisions were not imported: the nightshift lock is held" }
+    try {
+        foreach ($entry in @(Get-NSDecisionLotEntries $lot)) {
+            if (-not [string]::IsNullOrEmpty($entry)) { Save-NSDecisionFile $NightshiftDir $entry 'any' }
+        }
+    }
+    finally { Exit-NSMutex $mutex }
 }

@@ -6,6 +6,7 @@ work points here.
 - `runs/<run>/punch-list.md` → owner-approved work active in this shift.
 - `staging/drafting-table.md` → known work the owner stages for a later shift.
 - `runs/<run>/inbox/parking-lot.md` → unresolved owner decisions plus the default chosen so work continues.
+- `runs/<run>/inbox/decisions/<slug>-<id>.md` → one parked decision, so answering one does not rewrite another.
 - `staging/work-orders.md` → timed catalog work composed only through Hunt.
 - `staging/plan-record.md` → the plan room's notebook: how each plan was reached.
 - `staging/plans/<key>.md` → one plan each: a complete punch list waiting its turn.
@@ -25,9 +26,9 @@ and `.git/`, and `support/` after an export. A run folder is named by `runs.layo
 choices as `archive.layout`; Setup creates the first one. Each folder names what it is for:
 
 - `runs/<run>/` — one shift: its `punch-list.md`, `STOP` while a stop-work order stands,
-  `receipts/` (what it delivered), `inbox/` (what waits for the owner's verdict: the parking lot and
-  the snag log) and `run/` (the runtime's files for that shift: markers, the lease and session, the
-  policy snapshot, usage accounting, the ledger and the shift log).
+  `receipts/` (what it delivered), `inbox/` (what waits for the owner's verdict: the parking lot,
+  one file per parked decision, and the snag log) and `run/` (the runtime's files for that shift:
+  markers, the lease and session, the policy snapshot, usage accounting, the ledger and the shift log).
 - `staging/` — work waiting for a later shift: the drafting table, the work orders, the plans and
   the plan record.
 - `product/` — the product-evolution notebook: the opportunity map and the research notes.
@@ -65,6 +66,7 @@ and refuses deleting or forging the control files: `STOP`, and in `run/` `.shift
 | `staging/records/<key>.md` | `ns plan-record` and `start-run` only: one attributed line per action on a plan | No | When a plan is proposed, approved, started or reviewed | Never filed: the record is the plan's history | `- <action> · <name> · <role> · <time> · revision <contract>.<gates>.<items>`, appended, never rewritten |
 | `staging/decisions/<thread>.md` | The planning conversation, on a site whose `.gitignore` shares its decisions: one file per independent question | No | The moment a question is raised or answered, so teammates read it before the plan is approved | Never filed: each thread is the team's record in Git | One entry in the plan record's shape under its header; ` · captured:` or ` · dropped:` closes it |
 | `runs/<run>/inbox/parking-lot.md` | The agent parks decisions, including a fix that would change behaviour users rely on. The runtime adds permission gaps (`park-needs`) and watchman revival notices. An ordinary session or another agent may add one for the owner to review. The owner answers. | No | During the shift; answered in the morning | Archive files answered entries into the shift's folder at `inbox/parking-lot.md` and keeps unanswered entries live, with a `Filed:` pointer. When the run has ended and nothing is open or stopped, the remaining entries are filed too and the live file goes | One `- ` bullet per decision; ` · answered by <name>: <decision>` closes it, and an older ` · answered: <decision>` still does |
+| `runs/<run>/inbox/decisions/<slug>-<id>.md` | The runtime, when a decision is parked and when each bullet below the parking lot's rule is copied into its own file, answered bullets included | No | When a decision is parked, and when the parking lot is imported | Stays in the run folder. A helper writes it in the parent's folder, where the item belongs. A paragraph on the parking lot stays on that page | A header (`kind`, `id`, `run`, `item`, `status`, `by`, `created`, `answered`), then a `#` title and the rest of the entry, including any `Default:` and `Rollback:` line. `status` is `open`, `approved`, `rejected` or `ignored` |
 | `runs/<run>/inbox/snag-log.md` | The agent, for every bug it finds: fixed on the shift, with the fix as the disposition. The runtime adds a broken archive-pointer entry. An ordinary session or another agent may add one for the owner to review. | No | As findings are made and dispositioned | Archive files handled entries into the shift's folder at `inbox/snag-log.md` and keeps open entries live, with a `Filed:` pointer. When the run has ended and nothing is open or stopped, the remaining entries are filed too and the live file goes | One `- ` bullet: `finding · evidence · disposition · date` |
 | `runs/<run>/run/shift-log.md` | The runtime (gates, watchman, Stop and Reset) and the agent | No | Every cycle and control event | Archive moves it whole into the shift's folder at `run/shift-log.md`; past about 500 KB Start moves it into the last ended shift's folder the same way | — |
 | `product/product-research.md` | The agent; `ns scaffold product` creates it when a product-evolution item is cut | No | Product-evolution cycles | Between shifts Archive appends its entries to the archive copy and restores the template | — |

@@ -1,0 +1,221 @@
+#!/usr/bin/env bats
+# Each parked decision is one file. A parking-lot bullet below the rule, answered or still open,
+# is copied into that file, and a second copy leaves the files and the page as they are.
+
+bats_require_minimum_version 1.5.0
+
+load helpers
+
+LIB="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+
+lib() { bash -c 'set -u; . "$1"; shift; "$@"' _ "$LIB" "$@"; }
+
+field() { lib ns_record_header_get "$1" "$2"; }
+
+title_of() {
+  lib ns_record_header_body "$1" | awk 'NR == 1 { sub(/^# /, ""); print; exit }'
+}
+
+# decision_dir <project> — layout 3 with one run, and the parking lot's path.
+decision_dir() {
+  local proj="$1" ns
+  ns="$proj/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/export-csv/inbox"
+  lib ns_layout_path "$ns" parking-lot
+}
+
+file_titled() {
+  local dir="$1" title="$2" cand
+  for cand in "$dir"/*.md; do
+    [ -f "$cand" ] && [ ! -L "$cand" ] || continue
+    [ "$(title_of "$cand")" = "$title" ] || continue
+    printf '%s\n' "$cand"
+    return 0
+  done
+  return 1
+}
+
+@test "a lot with open, answered, rejected and wrapped entries becomes one file each" {
+  proj="$(new_project decision-import)"
+  ns="$proj/.nightshift"
+  lot="$(decision_dir "$proj")"
+  dir="$(lib ns_layout_path "$ns" parked)"
+  sep="$(printf ' \302\267 ')"
+  open_title='Keep the old export format'
+  wrapped_title='Ship the parser behind a flag because the CLI cannot complete anywhere but a strict shell today'
+  rejected_title='Drop the legacy header'
+  ignored_title='Skip the rename'
+  fixed_title='The retry loop'
+  trade_title='Take the slower path'
+  {
+    printf '%s\n' \
+      "- Leave this above the rule${sep}default skip it${sep}the early one stays put" \
+      '' \
+      'A note above the rule stays on the page.' \
+      '' \
+      '---' \
+      '' \
+      "- ${open_title}${sep}default CSV${sep}existing files still open" \
+      '  Default: CSV, because existing files still open' \
+      '  Rollback: revert the export commit' \
+      '- Ship the parser behind a flag because the CLI cannot' \
+      "  complete anywhere but a strict shell today${sep}default flag off${sep}answered by ada: ship it dark" \
+      '  Default: flag off until the other path lands' \
+      '  Rollback: delete the flag' \
+      "- ${rejected_title}${sep}default keep${sep}rejected-because: callers still send it" \
+      '  Default: keep the header' \
+      '  Rollback: remove the header in one commit' \
+      "- ${ignored_title}${sep}default leave the name${sep}ignored the docs already moved" \
+      "- ${fixed_title}${sep}default leave it${sep}fixed in ab12cd" \
+      "- ${trade_title}${sep}default the slow path${sep}accepted-tradeoff: the fast one drops rows" \
+      '' \
+      'Needs a human for the brand colour, written as a paragraph.'
+  } >"$lot"
+  cp "$lot" "$BATS_TEST_TMPDIR/lot-before"
+
+  lib ns_decision_import "$ns"
+  cmp -s "$lot" "$BATS_TEST_TMPDIR/lot-before"
+  case "$dir" in
+    */runs/export-csv/inbox/decisions) ;;
+    *) echo "$dir"; return 1 ;;
+  esac
+
+  n=0
+  seen=' '
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n=$((n + 1))
+    [ "$(field "$f" kind)" = decision ]
+    [ "$(field "$f" run)" = export-csv ]
+    [ -z "$(field "$f" item)" ]
+    [ -z "$(field "$f" answered)" ]
+    [ -n "$(field "$f" created)" ]
+    id="$(field "$f" id)"
+    case "$id" in
+      [a-z][a-z0-9][a-z0-9][a-z0-9]) ;;
+      *) echo "$id"; return 1 ;;
+    esac
+    case " $seen " in
+      *" $id "*) echo "$id"; return 1 ;;
+    esac
+    seen="$seen$id "
+    base="$(basename "$f")"
+    case "$base" in
+      *-"$id".md) ;;
+      *) echo "$base"; return 1 ;;
+    esac
+  done
+  [ "$n" -eq 6 ] || { echo "files $n"; return 1; }
+
+  openf="$(file_titled "$dir" "$open_title" || true)"
+  [ -n "$openf" ]
+  [ "$(basename "$openf")" = "keep-the-old-export-format-$(field "$openf" id).md" ]
+  [ "$(field "$openf" status)" = open ]
+  [ -z "$(field "$openf" by)" ]
+  grep -qxF '  Default: CSV, because existing files still open' "$openf"
+  grep -qxF '  Rollback: revert the export commit' "$openf"
+  grep -qF 'default CSV' "$openf"
+  grep -qF 'existing files still open' "$openf"
+
+  wrapped="$(file_titled "$dir" "$wrapped_title" || true)"
+  [ -n "$wrapped" ]
+  [ "$(field "$wrapped" status)" = approved ]
+  [ "$(field "$wrapped" by)" = ada ]
+  grep -qF 'ship it dark' "$wrapped"
+  grep -qF 'default flag off' "$wrapped"
+  grep -qxF '  Default: flag off until the other path lands' "$wrapped"
+  grep -qxF '  Rollback: delete the flag' "$wrapped"
+
+  rejected="$(file_titled "$dir" "$rejected_title" || true)"
+  [ -n "$rejected" ]
+  [ "$(field "$rejected" status)" = rejected ]
+  [ -z "$(field "$rejected" by)" ]
+  grep -qF 'callers still send it' "$rejected"
+  grep -qxF '  Default: keep the header' "$rejected"
+  grep -qxF '  Rollback: remove the header in one commit' "$rejected"
+
+  ignored="$(file_titled "$dir" "$ignored_title" || true)"
+  [ -n "$ignored" ]
+  [ "$(field "$ignored" status)" = ignored ]
+  grep -qF 'the docs already moved' "$ignored"
+
+  fixed="$(file_titled "$dir" "$fixed_title" || true)"
+  [ -n "$fixed" ]
+  [ "$(field "$fixed" status)" = approved ]
+  grep -qF 'ab12cd' "$fixed"
+
+  trade="$(file_titled "$dir" "$trade_title" || true)"
+  [ -n "$trade" ]
+  [ "$(field "$trade" status)" = approved ]
+  grep -qF 'drops rows' "$trade"
+
+  ! grep -qF 'brand colour' "$dir"/*.md || false
+  ! grep -qF 'stays on the page' "$dir"/*.md || false
+  ! grep -qF 'the early one stays put' "$dir"/*.md || false
+
+  mkdir -p "$BATS_TEST_TMPDIR/snap"
+  cp "$dir"/*.md "$BATS_TEST_TMPDIR/snap/"
+  lib ns_decision_import "$ns"
+  cmp -s "$lot" "$BATS_TEST_TMPDIR/lot-before"
+  n2=0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n2=$((n2 + 1))
+    cmp -s "$f" "$BATS_TEST_TMPDIR/snap/$(basename "$f")"
+  done
+  [ "$n2" -eq 6 ] || { echo "files $n2"; return 1; }
+}
+
+@test "two decisions parked at the same moment both exist" {
+  proj="$(new_project decision-park)"
+  ns="$proj/.nightshift"
+  decision_dir "$proj" >/dev/null
+  dir="$(lib ns_layout_path "$ns" parked)"
+  sep="$(printf ' \302\267 ')"
+  b1="- Keep the flag name${sep}default keep it"
+  b2="- Drop the flag name${sep}default drop it"
+
+  bash -c 'set -u; . "$1"; ns_decision_park "$2" "$3"' _ "$LIB" "$ns" "$b1" &
+  p1=$!
+  bash -c 'set -u; . "$1"; ns_decision_park "$2" "$3"' _ "$LIB" "$ns" "$b2" &
+  p2=$!
+  s1=0
+  s2=0
+  wait "$p1" || s1=$?
+  wait "$p2" || s2=$?
+  [ "$s1" -eq 0 ]
+  [ "$s2" -eq 0 ]
+
+  keep="$(file_titled "$dir" 'Keep the flag name' || true)"
+  drop="$(file_titled "$dir" 'Drop the flag name' || true)"
+  [ -n "$keep" ]
+  [ -n "$drop" ]
+  [ "$keep" != "$drop" ]
+  [ "$(field "$keep" status)" = open ]
+  [ "$(field "$drop" status)" = open ]
+  grep -qF 'default keep it' "$keep"
+  grep -qF 'default drop it' "$drop"
+  id1="$(field "$keep" id)"
+  id2="$(field "$drop" id)"
+  [ "$id1" != "$id2" ]
+  [ "$(basename "$keep")" = "keep-the-flag-name-$id1.md" ]
+  [ "$(basename "$drop")" = "drop-the-flag-name-$id2.md" ]
+
+  cp "$keep" "$BATS_TEST_TMPDIR/keep-before"
+  n=0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n=$((n + 1))
+  done
+  [ "$n" -eq 2 ] || { echo "files $n"; return 1; }
+
+  lib ns_decision_park "$ns" "$b1"
+  n=0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n=$((n + 1))
+  done
+  [ "$n" -eq 2 ] || { echo "files $n"; return 1; }
+  cmp -s "$keep" "$BATS_TEST_TMPDIR/keep-before"
+}
