@@ -64,6 +64,7 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns link-workspace --host-root <path> --workspace <path>` | Points a task folder at the workspace that already holds `.nightshift/`. |
 | `ns export-support` | Writes a local support bundle, with known sensitive fields left out. Never uploaded. |
 | `ns archive-receipts [--run <name>]` | Files one finished shift into its archive folder. With several runs, files the run you name and no other. A run with nothing open or stopped leaves nothing in `runs/`. |
+| `ns pages` | Rewrites the table at the top of the history index, one row per filed shift, newest first, and links each filed shift's receipts index to that page. A missing field reads unavailable. The entries stay as written. |
 | `ns send-message --run <name> --text "<text>"` | Sends a running shift a question or an answer. Its worker sees it at its next tool call and replies in the run's messages file, which the command prints. Without `--text`, reads the message from stdin. |
 | `ns check-report --report <file> --manifest <file>` | Checks a cited research report against its source manifest. |
 

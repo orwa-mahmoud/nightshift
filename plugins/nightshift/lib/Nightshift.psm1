@@ -11,6 +11,7 @@ Set-StrictMode -Version 2.0
 . (Join-Path $PSScriptRoot 'Nightshift.07.ps1')
 . (Join-Path $PSScriptRoot 'Nightshift.08.ps1')
 . (Join-Path $PSScriptRoot 'Nightshift.09.ps1')
+. (Join-Path $PSScriptRoot 'Nightshift.10.ps1')
 . (Join-Path $PSScriptRoot 'evidence-check.ps1')
 
 Export-ModuleMember -Function *

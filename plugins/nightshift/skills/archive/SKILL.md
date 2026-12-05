@@ -303,6 +303,19 @@ skill: leave it, and these entries, as they are. Corrupt or missing fields are r
 invented. Compare prior shifts from that index to reuse evidence locators and plans only; never
 replay side effects. Render audience-specific handoffs from one evidence truth.
 
+The index opens with a table under that first paragraph, one row per `##` entry, newest first,
+including an entry headed by a shift id. The columns are the date, the objective, the working
+time, the tokens, the outcome and a link to the entry. A missing field reads unavailable. A
+`## Condensed history` section is not a row. After the entries are written, run `ns pages`. It
+writes the table and links each filed shift's receipts index to the history index. The entries
+stay as written. Do not hand-edit the table.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" pages
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
+
 ## Bring old records up to date
 
 `ns migrate-state --apply` (native Windows: `-Apply`) moves the files. It rewrites links that would
@@ -356,6 +369,14 @@ Under that block, add two lines the Index shape does not carry, because a person
 decided: <who decided, or unknown>
 ran: <who ran the shift, or unknown>
 ```
+
+After the entries are written, run `ns pages`, as the Index section says.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" pages
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
 
 ### Names
 

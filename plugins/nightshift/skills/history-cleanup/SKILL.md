@@ -143,6 +143,15 @@ with `Removed: none`.
 Writing changes and deletes no original record. Deleting what was condensed is the next step, and
 it waits for the owner.
 
+Then run `ns pages` so the table at the top of the index matches the entries. The
+`## Condensed history` section stays as written.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" pages
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
+
 ## Delete what was condensed — only on the owner's yes
 
 Once the two layers are written, propose the originals that can go. List each one by path with
@@ -214,7 +223,8 @@ a new topic appears:
   they speak to.
 
 Touch only the subjects the new records speak to: every other block and detail file stays byte for
-byte as it was. Then propose deleting the newly condensed originals, as above.
+byte as it was. Then run `ns pages`, as Write says. Then propose deleting the newly condensed
+originals, as above.
 
 ## Sharing
 
