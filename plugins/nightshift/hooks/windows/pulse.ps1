@@ -73,17 +73,25 @@ if ($env:NS_PULSE_DETACHED -ne '1' -and -not [string]::IsNullOrEmpty($PSCommandP
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
             $env:NS_PULSE_DETACHED = '1'
             $env:NS_PULSE_PAYLOAD = $held
-            # The child gets pipes of its own, so the host's pipes close when this process exits.
+            # The child holds none of the host's pipes, so they close when this process exits.
             $start = New-Object Diagnostics.ProcessStartInfo
             $start.FileName = (Get-Process -Id $PID).Path
             $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' + $encoded
-            $start.UseShellExecute = $false
-            $start.CreateNoWindow = $true
-            $start.RedirectStandardInput = $true
-            $start.RedirectStandardOutput = $true
-            $start.RedirectStandardError = $true
-            $child = [Diagnostics.Process]::Start($start)
-            $child.StandardInput.Close()
+            if (Test-NSWindows) {
+                # A shell launch inherits no handle on Windows.
+                $start.UseShellExecute = $true
+                $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+                $null = [Diagnostics.Process]::Start($start)
+            }
+            else {
+                $start.UseShellExecute = $false
+                $start.CreateNoWindow = $true
+                $start.RedirectStandardInput = $true
+                $start.RedirectStandardOutput = $true
+                $start.RedirectStandardError = $true
+                $child = [Diagnostics.Process]::Start($start)
+                $child.StandardInput.Close()
+            }
             exit 0
         }
         catch {

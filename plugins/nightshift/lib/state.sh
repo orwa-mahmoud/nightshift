@@ -1711,7 +1711,7 @@ ns_receipt_set_nav() {
 # the line.
 ns_receipts_stamp_nav() {
   local dir="$1" list="$2" morning="" i=0 n prev next f
-  local -a have
+  local -a have=()
   [ -f "$dir/README.md" ] && [ ! -L "$dir/README.md" ] || return 0
   morning="$(ns_receipts_morning_names "$dir" | tail -n 1)"
   while IFS= read -r f || [ -n "$f" ]; do

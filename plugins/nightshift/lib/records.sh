@@ -25,7 +25,8 @@ _ns_records_dir="${BASH_SOURCE[0]%/*}"
 _NS_DECISION_SEP=" $(printf '\302\267') "
 
 # _ns_record_header_awk <op> <file> <key> <value> — run record-header.awk. The key and the value
-# are given to awk in the environment, so a backslash in them stays a backslash. Status 2 when a
+# are given to awk in the environment, so a backslash in them stays a backslash. BINMODE keeps a
+# carriage return where gawk on Windows would drop it. Status 2 when a
 # write has no header.
 _ns_record_header_awk() {
   local op file key value ended mark nl
@@ -40,7 +41,7 @@ _ns_record_header_awk() {
     ended=1
   fi
   NS_RECORD_KEY="$key" NS_RECORD_VALUE="$value" \
-    LC_ALL=C awk -v op="$op" -v ended="$ended" -f "$_ns_records_dir/record-header.awk" "$file"
+    LC_ALL=C awk -v BINMODE=3 -v op="$op" -v ended="$ended" -f "$_ns_records_dir/record-header.awk" "$file"
 }
 
 # ns_record_header_get <file> <key> — the value of one header field, or nothing.

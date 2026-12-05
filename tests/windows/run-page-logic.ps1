@@ -161,10 +161,22 @@ function Set-RunName {
     }
 }
 
+# Invoke-BashLib <call> <args...> - one lib.sh function in Bash. The call is written to a file, because
+# Windows PowerShell 5.1 strips the quotes inside a native argument, and paths go with forward slashes.
+function Invoke-BashLib {
+    param([string]$Call, [string[]]$Arguments)
+    $file = Join-Path ([IO.Path]::GetTempPath()) ('ns-run-page-' + [guid]::NewGuid().ToString('N') + '.sh')
+    [IO.File]::WriteAllText($file, ('set -u; . "$1"; shift; ' + $Call + "`n"), $utf8)
+    try {
+        $text = @(& bash $file.Replace('\', '/') $script:Lib.Replace('\', '/') @($Arguments | ForEach-Object { $_.Replace('\', '/') }) 2>&1)
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($text -join "`n") }
+    }
+    finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+}
+
 function Invoke-BashPage {
     param([string]$Ns)
-    $text = & bash -c 'set -u; . "$1"; ns_run_page_write "$2"' _ $script:Lib $Ns 2>&1
-    return [pscustomobject]@{ Code = $LASTEXITCODE; Text = (@($text) -join "`n") }
+    return (Invoke-BashLib 'ns_run_page_write "$1"' @($Ns))
 }
 
 function Assert-SameBytes {
@@ -262,7 +274,7 @@ function Invoke-BashArchive {
     param([string]$Project)
     $saved = $env:NIGHTSHIFT_RUN
     Remove-Item Env:\NIGHTSHIFT_RUN -ErrorAction SilentlyContinue
-    $lines = @(& bash $script:ArchiveSh --project $Project --date 2026-12-05 --run $script:Run 2>&1)
+    $lines = @(& bash $script:ArchiveSh.Replace('\', '/') --project $Project.Replace('\', '/') --date 2026-12-05 --run $script:Run 2>&1)
     $code = $LASTEXITCODE
     if ($null -ne $saved) { $env:NIGHTSHIFT_RUN = $saved }
     return [pscustomobject]@{ Code = $code; Text = (@($lines) -join "`n") }
@@ -348,8 +360,8 @@ try {
     if ($script:HaveBash) {
         $bashIndex = New-Overview 'bash-index' 'index'
         Set-RunName $script:Run
-        $indexOut = @(& bash -c 'set -u; . "$1"; ns_receipts_write_index "$2"' _ $script:Lib $bashIndex 2>&1)
-        Expect-True ($LASTEXITCODE -eq 0) ("bash index status " + $LASTEXITCODE + ": " + ($indexOut -join "`n"))
+        $indexOut = Invoke-BashLib 'ns_receipts_write_index "$1"' @($bashIndex)
+        Expect-True ($indexOut.Code -eq 0) ("bash index status " + $indexOut.Code + ": " + $indexOut.Text)
         $bashIndexPage = Join-Path $bashIndex ('.nightshift/runs/' + $script:Run + '/README.md')
         Assert-SameBytes $psIndexPage $bashIndexPage 'index page'
     }
@@ -365,8 +377,8 @@ try {
     if ($script:HaveBash) {
         $bashLeft = New-Overview 'bash-remaining' 'remaining'
         Set-RunName $script:Run
-        $leftOut = @(& bash -c 'set -u; . "$1"; ns_receipts_write_index "$2" remaining' _ $script:Lib $bashLeft 2>&1)
-        Expect-True ($LASTEXITCODE -eq 0) ("bash remaining status " + $LASTEXITCODE + ": " + ($leftOut -join "`n"))
+        $leftOut = Invoke-BashLib 'ns_receipts_write_index "$1" remaining' @($bashLeft)
+        Expect-True ($leftOut.Code -eq 0) ("bash remaining status " + $leftOut.Code + ": " + $leftOut.Text)
         Assert-SameBytes $psLeftPage (Join-Path $bashLeft ('.nightshift/runs/' + $script:Run + '/README.md')) 'remaining page'
     }
 }

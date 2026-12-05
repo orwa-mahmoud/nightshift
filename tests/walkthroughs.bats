@@ -146,7 +146,7 @@ START="$PLUGIN/skills/start/SKILL.md"
   grep -qF 'Get-Date -Format yyyy-MM-dd' "$s"
   grep -qF 'date +%Y-%m-%d' "$START"
   grep -qF 'Get-Date -Format yyyy-MM-dd' "$START"
-  grep -qF 'unanswered stay' "$s"                  # open questions are not history
+  grep -qF 'leaves an open one live' "$s"           # open questions are not history
   grep -qF 'product-research.md' "$s"             # completed research is preserved
   grep -qF '`candidate`, `building`, and `parked`' "$s" # nonterminal opportunities stay live
   grep -qF 'offer each other ended run' "$s"
