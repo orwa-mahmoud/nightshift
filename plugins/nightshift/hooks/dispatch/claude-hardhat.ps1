@@ -11,7 +11,7 @@ esac
 exec "$CLAUDE_PLUGIN_ROOT/hooks/run.sh" claude hardhat
 exit #>
 $nsRoot = $env:CLAUDE_PLUGIN_ROOT
-if ([string]::IsNullOrEmpty($nsRoot)) { $nsRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath }
+if ([string]::IsNullOrEmpty($nsRoot)) { $nsRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
 Import-Module (Join-Path $nsRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
 if (-not (Test-NSCopyServesHost $nsRoot 'claude')) { exit 0 }
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$env:CLAUDE_PLUGIN_ROOT\hooks\windows\hardhat.ps1" -HostName claude
