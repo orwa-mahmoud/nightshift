@@ -1400,7 +1400,7 @@ STUB
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/limited.sh" --max-wakes 3
   [ "$status" -eq 7 ]
   [ "$(reason)" = "exhausted-retry" ]
-  [ "$(grep -cF 'watchman: all 3 attempts failed (api down?) — backing off, knocking again in 40m' \
+  [ "$(grep -cF 'watchman: all 3 attempts failed — backing off, knocking again in 40m' \
     "$P/.nightshift/shift-log.md")" -eq 2 ] # doubled on wake 1, reset by the pulse, doubled again
   if grep -qF 'knocking again in 80m' "$P/.nightshift/shift-log.md"; then
     return 1
@@ -2360,4 +2360,19 @@ STUB
   [ ! -f "$P/.nightshift/agent-calls" ]
   [ "$(reason)" = stand-down ]
   grep -q 'the last worker ended blocked' "$P/.nightshift/shift-log.md"
+}
+
+@test "a failed revival round quotes the revival's own last line" {
+  p="$(new_project child-last-line)"
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  printf '2\n' >"$p/.nightshift/state-version"
+  log="$(bash -c '. "$1"; ns_layout_path "$2" worker-output' _ "$lib" "$p/.nightshift")"
+  mkdir -p "${log%/*}"
+  printf '%s\r\n' 'Workspace Trust Required' '  Pass --trust, --yolo, or -f if you trust this directory' '' >"$log"
+  run bash -c '. "$1"; ns_watchman_child_last_line "$2"' _ "$lib" "$p/.nightshift"
+  [ "$status" -eq 0 ]
+  [ "$output" = "  Pass --trust, --yolo, or -f if you trust this directory" ]
+  rm -f "$log"
+  run bash -c '. "$1"; ns_watchman_child_last_line "$2"' _ "$lib" "$p/.nightshift"
+  [ -z "$output" ]
 }

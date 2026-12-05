@@ -2538,14 +2538,16 @@ function Get-NSCursorLaunchArguments {
         $extra.Add($launch.Model)
     }
     if ($launch.ForceKnown -and $launch.Force) { $extra.Add('--force') }
-    if ($launch.TrustKnown -and $launch.Trust) { $extra.Add('--trust') }
+    # A headless revival cannot answer the trust prompt, so an unrecorded trust flag is --trust.
+    if (-not $launch.TrustKnown -or $launch.Trust) { $extra.Add('--trust') }
     return $extra
 }
 
 function Get-NSCursorLaunchDefaultNote {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $launch = Get-NSCursorLaunch $NightshiftDir
-    if ($launch.ModelKnown -and $launch.ForceKnown -and $launch.TrustKnown) { return '' }
+    # Trust is not a CLI default: an unrecorded trust flag is --trust. Model and force still are.
+    if ($launch.ModelKnown -and $launch.ForceKnown) { return '' }
     return 'watchman: launch options that could not be read use the CLI default'
 }
 

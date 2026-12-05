@@ -472,12 +472,16 @@ while :; do
       elif [ -z "$aborted" ]; then
         ns_idle_after_revival "$NS" failed
         [ "$?" -eq 2 ] || note exhausted-retry
+        # The child's own last line, when this host kept its output. No guess that the API is down.
+        child_line="$(ns_watchman_child_last_line "$NS")"
+        child_note=""
+        [ -z "$child_line" ] || child_note=" (${child_line})"
         if watch_backoff_due; then
           back_off
           ns_usage_pause "$NS" "usage limit" || true
-          log_line "watchman: all $attempt attempts failed (api down?) — backing off, knocking again in ${WAIT_MIN}m"
+          log_line "watchman: all $attempt attempts failed${child_note} — backing off, knocking again in ${WAIT_MIN}m"
         else
-          log_line "watchman: all $attempt attempts failed (api down?) — knocking again in ${WAIT_MIN}m"
+          log_line "watchman: all $attempt attempts failed${child_note} — knocking again in ${WAIT_MIN}m"
         fi
         if [ -n "$NOTIFY" ] && [ "$down_notified" -eq 0 ]; then
           down_notified=1
