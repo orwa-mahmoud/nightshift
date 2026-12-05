@@ -390,6 +390,62 @@ setup_site() { # <name> [punch-body]
   [ ! -e "$p/.nightshift/usage" ]
 }
 
+# site_snapshot <dir> — checksum of every regular file, and every other path, so two reads
+# compare byte for byte.
+site_snapshot() {
+  (
+    cd "$1" || exit 1
+    find . -print | LC_ALL=C sort | while IFS= read -r entry; do
+      if [ -f "$entry" ] && [ ! -L "$entry" ]; then
+        cksum "$entry"
+      else
+        printf 'node %s\n' "$entry"
+      fi
+    done
+  )
+}
+
+@test "a preflight bound to a finished run leaves that run's files byte for byte the same" {
+  p="$(setup_site preflight-keep-finished '## Items
+- [x] **1. work.**
+')"
+  ns="$p/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/done/run/usage" "$ns/runs/other"
+  printf '## Items\n- [x] **1. work.**\n' >"$ns/runs/done/punch-list.md"
+  printf '## Items\n- [ ] **1. other.**\n' >"$ns/runs/other/punch-list.md"
+  printf 'shiftId=1111222233334444\n' >"$ns/runs/done/run/.ended"
+  printf 'sid-done\n/tmp/t.jsonl\n\nstart\nclaude\n' >"$ns/runs/done/run/.shift-session"
+  printf 'armed\n' >"$ns/runs/done/run/.shift-armed"
+  printf 'hold\n' >"$ns/runs/done/STOP"
+  printf 'arm\n' >"$ns/runs/done/run/usage/marks.tsv"
+  printf '1790380000 sid\n' >"$ns/runs/done/run/.shift-pulse"
+  before="$(site_snapshot "$ns")"
+  run env NIGHTSHIFT_RUN=done bash "$PREFLIGHT" --project "$p" --host claude
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF 'ok markers kept'
+  [ "$(site_snapshot "$ns")" = "$before" ]
+}
+
+@test "a preflight bound to an ended run with open items still clears its markers" {
+  p="$(setup_site preflight-clear-ended-open)"
+  ns="$p/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/open/run"
+  printf '## Items\n- [ ] **1. work.**\n' >"$ns/runs/open/punch-list.md"
+  printf 'shiftId=1111222233334444\n' >"$ns/runs/open/run/.ended"
+  printf 'armed\n' >"$ns/runs/open/run/.shift-armed"
+  printf 'hold\n' >"$ns/runs/open/STOP"
+  printf 'sid-open\n/tmp/t.jsonl\n\nstart\nclaude\n' >"$ns/runs/open/run/.shift-session"
+  run env NIGHTSHIFT_RUN=open bash "$PREFLIGHT" --project "$p" --host claude
+  [ "$status" -eq 0 ]
+  [ ! -e "$ns/runs/open/run/.ended" ]
+  [ ! -e "$ns/runs/open/run/.shift-armed" ]
+  [ ! -e "$ns/runs/open/run/.shift-session" ]
+  [ ! -e "$ns/runs/open/STOP" ]
+  ! printf '%s\n' "$output" | grep -qxF 'ok markers kept' || false
+}
+
 # Accounting follows the work: a shift that ended with items open is continued, and the open item
 # keeps what was already spent on it. The ended shift still gets its own copy.
 @test "Start after a shift that ended with items open keeps the readings and copies them for its archive" {

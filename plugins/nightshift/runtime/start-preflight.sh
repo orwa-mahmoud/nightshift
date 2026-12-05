@@ -715,7 +715,32 @@ if [ -n "$CONTROL_REASON" ]; then
   exit 1
 fi
 
-if [ "$DRY_RUN" -eq 0 ]; then
+# run_finished — status 0 when the preflight is bound to a run that has ended and whose list
+# has no open item and no stopped item. An absent list has neither. The run's ending marker
+# is what Archive files from, so the marker clean-up and the usage hand-over leave its files
+# as they are. A workspace that keeps a single shift is unchanged by this check.
+run_finished() {
+  local open=0 stopped=0 bound=""
+  [ "$DRY_RUN" -eq 0 ] || return 1
+  ns_layout_per_run "$NS" punch-list || return 1
+  ns_layout_run_set bound "$NS" || return 1
+  [ -n "$bound" ] || return 1
+  [ -f "$ENDED" ] && [ ! -L "$ENDED" ] || return 1
+  if [ -L "$PUNCH" ] || { [ -e "$PUNCH" ] && [ ! -f "$PUNCH" ]; }; then
+    return 1
+  fi
+  if [ -f "$PUNCH" ]; then
+    open="$(ns_open_boxes "$PUNCH" 2>/dev/null)" || return 1
+    stopped="$(ns_stopped_boxes "$PUNCH" 2>/dev/null)" || return 1
+  fi
+  [ "$open" -eq 0 ] && [ "$stopped" -eq 0 ]
+}
+
+KEEP_FINISHED=0
+if run_finished; then
+  KEEP_FINISHED=1
+fi
+if [ "$DRY_RUN" -eq 0 ] && [ "$KEEP_FINISHED" -eq 0 ]; then
   if ! ns_control_stop_watchman "$NS" >/dev/null; then
     refuse "watchman a recorded watchman pid could not be verified, so it was left running"
     repair "pause the shift with ns stop-shift, then start again"
@@ -822,6 +847,8 @@ if [ "$DRY_RUN" -eq 0 ]; then
   ns_layout_parent "$NS" armed || :
   ok "markers ${CLEARED:-none}"
   ok "lease reset"
+elif [ "$KEEP_FINISHED" -eq 1 ]; then
+  ok "markers kept"
 else
   ok "markers dry-run"
   ok "lease dry-run"
@@ -1085,7 +1112,7 @@ else
 fi
 
 # --------------------------------------------------------------- journal
-if [ "$DRY_RUN" -eq 0 ] && [ -f "$LOG" ] && [ ! -L "$LOG" ]; then
+if [ "$DRY_RUN" -eq 0 ] && [ "$KEEP_FINISHED" -eq 0 ] && [ -f "$LOG" ] && [ ! -L "$LOG" ]; then
   LOG_BYTES="$(wc -c <"$LOG" 2>/dev/null | tr -d '[:space:]')"
   case "$LOG_BYTES" in '' | *[!0-9]*) LOG_BYTES=0 ;; esac
   if [ "$LOG_BYTES" -gt 512000 ]; then

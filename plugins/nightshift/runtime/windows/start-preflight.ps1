@@ -749,8 +749,31 @@ if (-not [string]::IsNullOrEmpty((Get-NSControlStartRefuseReason $ns))) {
     exit 1
 }
 
+# A finished run has ended, and its list has no open item and no stopped item. An absent list
+# has neither. The run's ending marker is what Archive files from, so the marker clean-up and
+# the usage hand-over leave its files as they are. A workspace that keeps a single shift is
+# unchanged by this check. Mirrors start-preflight.sh.
+function Test-NSPreflightFinishedRun {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [switch]$Dry
+    )
+    if ($Dry) { return $false }
+    if (-not (Test-NSLayoutPerRun $NightshiftDir 'punch-list')) { return $false }
+    if ([string]::IsNullOrEmpty((Get-NSLayoutRun $NightshiftDir))) { return $false }
+    $endedPath = Get-NSLayoutPath $NightshiftDir 'ended'
+    if ((Test-NSReparsePoint $endedPath) -or -not (Test-Path -LiteralPath $endedPath -PathType Leaf)) { return $false }
+    $punchPath = Get-NSLayoutPath $NightshiftDir 'punch-list'
+    if (Test-NSReparsePoint $punchPath) { return $false }
+    if (-not (Test-NSPathEntry $punchPath)) { return $true }
+    if (-not (Test-Path -LiteralPath $punchPath -PathType Leaf)) { return $false }
+    $boxes = Get-NSBoxCounts $punchPath
+    if (-not $boxes.Readable) { return $false }
+    return (($boxes.Open -eq 0) -and ($boxes.Stopped -eq 0))
+}
+$keepFinished = Test-NSPreflightFinishedRun -NightshiftDir $ns -Dry:$DryRun
 $endedGroup = ''
-if (-not $DryRun) {
+if (-not $DryRun -and -not $keepFinished) {
     if ((Stop-NSWatchman $ns) -eq 'unverified') {
         Write-Refuse 'watchman a recorded watchman pid could not be verified, so it was left running'
         Write-Repair "pause the shift with ns stop-shift, then start again"
@@ -852,6 +875,9 @@ if (-not $DryRun) {
     New-NSLayoutParent $ns 'armed'
     if ($cleared.Count -eq 0) { Write-Ok 'markers none' } else { Write-Ok ('markers ' + ($cleared -join ' ')) }
     Write-Ok 'lease reset'
+}
+elseif ($keepFinished) {
+    Write-Ok 'markers kept'
 }
 else {
     Write-Ok 'markers dry-run'
@@ -1194,7 +1220,7 @@ else {
 
 # -------------------------------------------------------------- journal
 $logPath = Get-NSLayoutPath $ns 'shift-log'
-if (-not $DryRun -and (Test-Path -LiteralPath $logPath -PathType Leaf) -and -not (Test-NSReparsePoint $logPath)) {
+if (-not $DryRun -and -not $keepFinished -and (Test-Path -LiteralPath $logPath -PathType Leaf) -and -not (Test-NSReparsePoint $logPath)) {
     if ((Get-Item -LiteralPath $logPath).Length -gt 512000) {
         # The journal joins the folder of the shift that ended last, beside anything Archive filed
         # there already, or a folder claimed for today when no shift is on record.
