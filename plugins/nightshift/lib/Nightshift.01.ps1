@@ -285,8 +285,9 @@ function Test-NSLayoutLive {
 
 # Select-NSSessionRun <state-dir> <session-id> - which run a hook works on, set as NIGHTSHIFT_RUN
 # when it can be told: a run already named stays named; otherwise the run whose session record names
-# this session, else the one armed run no session has bound yet (the binding probe right after
-# Start). With none of those, the resolver's own rule stands. Mirrors ns_select_session_run.
+# this session, and only while that run is armed and has not ended, else the one armed run no
+# session has bound yet (the binding probe right after Start). A finished run's record is left as
+# it is. With none of those, the resolver's own rule stands. Mirrors ns_select_session_run.
 function Select-NSSessionRun {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -305,7 +306,17 @@ function Select-NSSessionRun {
         if ($SessionId.Length -gt 0 -and [IO.File]::Exists($session) -and
             -not ([IO.File]::GetAttributes($session) -band [IO.FileAttributes]::ReparsePoint)) {
             $lines = [IO.File]::ReadAllLines($session)
-            if ($lines.Count -gt 0 -and $lines[0].TrimEnd("`r") -ceq $SessionId) { $found = $run; break }
+            # A finished run keeps its session record. It counts only while it is still the live run.
+            if ($lines.Count -gt 0 -and $lines[0].TrimEnd("`r") -ceq $SessionId) {
+                $savedRun = $env:NIGHTSHIFT_RUN
+                $env:NIGHTSHIFT_RUN = $run
+                try { $live = Test-NSLayoutLive $NightshiftDir }
+                finally {
+                    if ([string]::IsNullOrEmpty($savedRun)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+                    else { $env:NIGHTSHIFT_RUN = $savedRun }
+                }
+                if ($live) { $found = $run; break }
+            }
         }
         if ([IO.File]::Exists($armed) -and -not [IO.File]::Exists($session)) { $unbound.Add($run) }
     }
