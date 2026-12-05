@@ -2829,7 +2829,7 @@ function Format-NSTimelineLegend {
 function Get-NSTimelineStep {
     param([long]$Span)
     foreach ($step in @(60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400)) {
-        if ($Span -le ([long]$step * 14)) { return [long]$step }
+        if ($Span -le ([long]$step * 10)) { return [long]$step }
     }
     return [long]86400
 }
@@ -3090,6 +3090,9 @@ function Get-NSReceiptsTimeline {
         $itemLanes.Add($lanes)
     }
     $plotLeft = [long]35000
+    $plotW = [long]60000
+    $span = $tmax - $tmin
+    if ($span -lt 1) { $span = [long]1 }
     $laneH = [long]1200
     $itemGap = [long]1200
     $legendW = [long]35000
@@ -3109,7 +3112,7 @@ function Get-NSReceiptsTimeline {
     $gridBottom = $y
     $axisY = $gridBottom + 1800
     $svgH = $axisY + 3200
-    $contentRight = $plotLeft + ($tmax - $tmin) * 4
+    $contentRight = $plotLeft + $plotW
     $svgW = $contentRight + 5200
     if ($svgW -lt 102000) { $svgW = [long]102000 }
     $legendX = $svgW - 2000 - $legendW
@@ -3121,8 +3124,6 @@ function Get-NSReceiptsTimeline {
     $lines.Add('<rect width="100%" height="100%" fill="#fff"/>')
     $lines.Add('<text x="20.00" y="30.00" font-size="16" font-weight="600">' + (ConvertTo-NSTimelineXml $title) + '</text>')
     $lines.Add('<text x="20.00" y="52.00" fill="#666">Work done one after another sits on one line; work done at the same time stacks.</text>')
-    $span = $tmax - $tmin
-    if ($span -lt 1) { $span = [long]1 }
     $step = Get-NSTimelineStep $span
     $localMin = $tmin + $TzOffset
     $localMax = $tmax + $TzOffset
@@ -3131,7 +3132,7 @@ function Get-NSReceiptsTimeline {
     for ($tick = $first; $tick -le $last; $tick += $step) {
         $epoch = $tick - $TzOffset
         if ($epoch -lt $tmin -or $epoch -gt $tmax) { continue }
-        $gx = $plotLeft + ($epoch - $tmin) * 4
+        $gx = $plotLeft + [long][Math]::Floor([decimal]($epoch - $tmin) * $plotW / $span)
         $lines.Add('<line x1="' + (Format-NSTimelinePx $gx) + '" y1="' + (Format-NSTimelinePx $gridTop) + '" x2="' + (Format-NSTimelinePx $gx) + '" y2="' + (Format-NSTimelinePx $gridBottom) + '" stroke="#e5e5e5"/><text x="' + (Format-NSTimelinePx $gx) + '" y="' + (Format-NSTimelinePx $axisY) + '" text-anchor="middle" fill="#777">' + (Format-NSTimelineClock $epoch $TzOffset) + '</text>')
     }
     for ($ix = 0; $ix -lt $envLabel.Count; $ix++) {
@@ -3144,8 +3145,8 @@ function Get-NSReceiptsTimeline {
         $maxx = $null
         for ($L = 0; $L -lt $lanes.Count; $L++) {
             foreach ($i in $lanes[$L]) {
-                $x = $plotLeft + ($ss[$i] - $tmin) * 4
-                $w = ($sd[$i] - $ss[$i]) * 4
+                $x = $plotLeft + [long][Math]::Floor([decimal]($ss[$i] - $tmin) * $plotW / $span)
+                $w = $plotLeft + [long][Math]::Floor([decimal]($sd[$i] - $tmin) * $plotW / $span) - $x
                 if ($w -lt 0) { $w = [long]0 }
                 $py = $row + [long]($L * $laneH)
                 if ($null -eq $minx -or $x -lt $minx) { $minx = $x }

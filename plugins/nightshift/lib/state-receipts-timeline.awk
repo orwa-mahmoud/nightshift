@@ -7,7 +7,8 @@
 # One row per item. Each session is a piece in its model's colour, from model-colours.tsv (-v colours).
 # Pieces that follow each other share a line and run on to the next start; pieces that overlap take
 # the next line. A coordinator tick recorded after a helper worked the item is not a piece.
-# Positions are integer hundredths of a pixel, four per second. -v tzoff is the local offset in
+# Positions are integer hundredths of a pixel. The shift's span fills a plot 600 pixels wide, and
+# the axis steps so its labels stay at least 60 pixels apart. -v tzoff is the local offset in
 # seconds. The shift name and date come from the environment (NS_TL_SHIFT, NS_TL_DATE).
 
 function dur(s) {
@@ -121,9 +122,12 @@ function hhmm(epoch,    local, sod, hh, mm) {
   return sprintf("%02d:%02d", hh, mm)
 }
 
+# xat <epoch> — where a moment sits on the plot.
+function xat(t) { return plot_left + int((t - tmin) * plot_w / span) }
+
 function step_of(span,    i, n, steps) {
   n = split("60 300 600 900 1800 3600 7200 10800 21600 43200 86400", steps, " ")
-  for (i = 1; i <= n; i++) if (span <= steps[i] * 14) return steps[i] + 0
+  for (i = 1; i <= n; i++) if (span <= steps[i] * 10) return steps[i] + 0
   return steps[n] + 0
 }
 
@@ -301,6 +305,9 @@ END {
   }
 
   plot_left = 35000
+  plot_w = 60000
+  span = tmax - tmin
+  if (span < 1) span = 1
   lane_h = 1200
   item_gap = 1200
   legend_w = 35000
@@ -319,7 +326,7 @@ END {
   grid_bottom = y
   axis_y = grid_bottom + 1800
   svg_h = axis_y + 3200
-  content_right = plot_left + (tmax - tmin) * 4
+  content_right = plot_left + plot_w
   svg_w = content_right + 5200
   if (svg_w < 102000) svg_w = 102000
   legend_x = svg_w - 2000 - legend_w
@@ -335,8 +342,6 @@ END {
   print "<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">" xml(title) "</text>"
   print "<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>"
 
-  span = tmax - tmin
-  if (span < 1) span = 1
   step = step_of(span)
   local_min = tmin + tzoff
   local_max = tmax + tzoff
@@ -345,7 +350,7 @@ END {
   for (tick = first; tick <= last; tick += step) {
     epoch = tick - tzoff
     if (epoch < tmin || epoch > tmax) continue
-    gx = plot_left + (epoch - tmin) * 4
+    gx = xat(epoch)
     print "<line x1=\"" px(gx) "\" y1=\"" px(grid_top) "\" x2=\"" px(gx) "\" y2=\"" px(grid_bottom) "\" stroke=\"#e5e5e5\"/><text x=\"" px(gx) "\" y=\"" px(axis_y) "\" text-anchor=\"middle\" fill=\"#777\">" hhmm(epoch) "</text>"
   }
 
@@ -360,8 +365,8 @@ END {
     for (L = 1; L <= nl; L++) {
       for (a = 1; a <= lane_n[ix, L]; a++) {
         i = lane_at[ix, L, a]
-        x = plot_left + (ss[i] - tmin) * 4
-        w = (sd[i] - ss[i]) * 4
+        x = xat(ss[i])
+        w = xat(sd[i]) - x
         if (w < 0) w = 0
         py = row + (L - 1) * lane_h
         if (minx == "" || x < minx) minx = x

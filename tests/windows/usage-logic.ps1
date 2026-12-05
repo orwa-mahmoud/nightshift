@@ -449,8 +449,8 @@ try {
     $seq = Get-NSReceiptsTimeline @(
         (& $note '1. One after another.' 1795880000 1795880600 'claude/claude-opus-5-5' 10 5 '' ''),
         (& $note '1. One after another.' 1795880900 1795881500 'codex/gpt-5.5' 10 5 '' '')) '' '' 0
-    Expect-True ($seq.Svg.Contains('x="350.00" y="96.00" width="36.00" height="12.00"')) 'sequential pieces share a line and the first runs on'
-    Expect-True ($seq.Svg.Contains('x="386.00" y="96.00"')) 'the next piece starts where the first one was extended'
+    Expect-True ($seq.Svg.Contains('x="350.00" y="96.00" width="360.00" height="12.00"')) 'sequential pieces share a line and the first runs on'
+    Expect-True ($seq.Svg.Contains('x="710.00" y="96.00"')) 'the next piece starts where the first one was extended'
     $stack = Get-NSReceiptsTimeline @(
         (& $note '2. At once.' 1795880000 1795882000 'claude/claude-opus-5-5' 10 5 '' ''),
         (& $note '2. At once.' 1795880500 1795882500 'codex/gpt-5.5' 10 5 '' '')) '' '' 0

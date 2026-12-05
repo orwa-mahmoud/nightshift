@@ -1314,13 +1314,14 @@ timeline_item() {
   timeline_item "$p" a '2. At once.' bb22 1795880500 1795882500 10 5 'host=codex/gpt-5.5'
   TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
   svg="$p/.nightshift/runs/a/receipts/timeline.svg"
-  # The first piece runs on to the next start: 900 seconds is 36px, so 350 + 36 is 386.
-  grep -qF 'x="350.00" y="96.00" width="36.00" height="12.00"' "$svg"
-  grep -qF 'x="386.00" y="96.00"' "$svg"
+  # The shift's 2500 seconds fill the 600px plot, so a second is 0.24px. The first piece runs on to
+  # the next start: 900 seconds is 216px, so the next piece starts at 350 + 216.
+  grep -qF 'x="350.00" y="96.00" width="216.00" height="12.00"' "$svg"
+  grep -qF 'x="566.00" y="96.00"' "$svg"
   # The second item's two sessions overlap, so the later one is 12px lower, inside a 24px border.
-  grep -qF 'x="350.00" y="120.00" width="80.00" height="12.00"' "$svg"
-  grep -qF 'x="370.00" y="132.00"' "$svg"
-  grep -qF 'y="120.00" width="100.00" height="24.00" rx="1" fill="none"' "$svg"
+  grep -qF 'x="350.00" y="120.00" width="480.00" height="12.00"' "$svg"
+  grep -qF 'x="470.00" y="132.00"' "$svg"
+  grep -qF 'y="120.00" width="600.00" height="24.00" rx="1" fill="none"' "$svg"
   ps_ready
   mv "$svg" "$p/bash-timeline.svg"
   TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
