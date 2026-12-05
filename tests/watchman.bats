@@ -2600,7 +2600,7 @@ STUB
   [ ! -e "$P/.nightshift/.worker-blocked" ]
 }
 
-@test "codex and cursor usage-limit turns are read the same way" {
+@test "a codex usage-limit turn is read from its error, and a cursor record's words are not" {
   lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
   roll="$BATS_TEST_TMPDIR/rollout.jsonl"
   printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}' >"$roll"
@@ -2608,9 +2608,6 @@ STUB
   [ "$status" -eq 0 ]
   cur="$BATS_TEST_TMPDIR/cursor.jsonl"
   printf '%s\n' '{"type":"result","is_error":true,"result":"You have hit your usage limit"}' >"$cur"
-  run bash -c '. "$1"; ns_limit_turn_ended cursor "$2"' _ "$lib" "$cur"
-  [ "$status" -eq 0 ]
-  printf '%s\n' '{"type":"user","message":{"role":"user","content":"continue"}}' >>"$cur"
   run bash -c '. "$1"; ns_limit_turn_ended cursor "$2"' _ "$lib" "$cur"
   [ "$status" -ne 0 ]
 }

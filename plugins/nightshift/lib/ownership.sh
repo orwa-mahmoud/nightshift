@@ -1395,14 +1395,13 @@ ns_claude_limit_turn() {
 # ns_limit_turn_ended <host> <record> — status 0 when that host's limit reader says the turn
 # ended at a usage limit and nothing has continued it. Claude reads ns_claude_limit_turn's note
 # and, when the note is absent, the usage-limited API-error tail. Codex reads ns_codex_turn_error.
-# Cursor reads cursor-usage-limit-turn.awk. Any other host, or a record that is not there, is not
-# a limit.
+# Any other host, Cursor included until its limit is seen in a record, or a record that is not
+# there, is not a limit.
 ns_limit_turn_ended() {
   local host="$1" record="$2"
   [ -n "$record" ] && [ -f "$record" ] && [ ! -L "$record" ] || return 1
   case "$host" in
     codex) [ "$(ns_codex_turn_error "$record")" = usage_limit_exceeded ] ;;
-    cursor) tail -n 80 "$record" | awk -f "$NS_STATE_LIB/cursor-usage-limit-turn.awk" ;;
     claude)
       ns_claude_limit_turn "$record" note && return 0
       tail -n 400 "$record" | awk -f "$NS_STATE_LIB/claude-watchman-usage-limited-tail.awk"

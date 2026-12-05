@@ -80,7 +80,6 @@ try {
     $plain = '{"type":"user","message":{"role":"user","content":"keep going"}}'
     $codexLine = '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}'
     $cursorLine = '{"type":"result","is_error":true,"result":"You have hit your usage limit"}'
-    $cursorUser = '{"type":"user","message":{"role":"user","content":"continue"}}'
     Set-Transcript @($note)
     Expect-True (Test-NSLimitTurnEnded 'claude' $t) 'the limit note is a limit turn'
     Set-Transcript @($api)
@@ -92,9 +91,7 @@ try {
     Expect-True (Test-NSLimitTurnEnded 'codex' $roll) 'a codex usage_limit_exceeded turn is a limit turn'
     $cursor = Join-Path $root 'cursor.jsonl'
     [IO.File]::WriteAllText($cursor, $cursorLine + "`n", $utf8)
-    Expect-True (Test-NSLimitTurnEnded 'cursor' $cursor) 'a cursor usage-limit result is a limit turn'
-    [IO.File]::WriteAllText($cursor, ($cursorLine + "`n" + $cursorUser + "`n"), $utf8)
-    Expect-True (-not (Test-NSLimitTurnEnded 'cursor' $cursor)) 'a user turn after a cursor limit clears it'
+    Expect-True (-not (Test-NSLimitTurnEnded 'cursor' $cursor)) 'a cursor record is not read as a limit: words in it are not the host saying so'
 
     # A hold that names this worker, and a transcript that ends at the limit: release for a later
     # retry, and drop the hold. The blocked-worker release is not this stop.
