@@ -75,6 +75,59 @@ try {
     try { $held = ($payload | & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $gate -HostName claude 2>&1) -join "`n" }
     finally { $env:CLAUDE_PROJECT_DIR = $saved }
     Expect-True ($held.Contains('"decision":"block"')) "without the note the stop is held: $held"
+
+    $api = '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Claude usage limit reached"}]},"error":"usage_limit","isApiErrorMessage":true}'
+    $plain = '{"type":"user","message":{"role":"user","content":"keep going"}}'
+    $codexLine = '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}'
+    $cursorLine = '{"type":"result","is_error":true,"result":"You have hit your usage limit"}'
+    $cursorUser = '{"type":"user","message":{"role":"user","content":"continue"}}'
+    Set-Transcript @($note)
+    Expect-True (Test-NSLimitTurnEnded 'claude' $t) 'the limit note is a limit turn'
+    Set-Transcript @($api)
+    Expect-True (Test-NSLimitTurnEnded 'claude' $t) 'a usage-limited API error is a limit turn'
+    Set-Transcript @($plain)
+    Expect-True (-not (Test-NSLimitTurnEnded 'claude' $t)) 'a plain prompt is not a limit turn'
+    $roll = Join-Path $root 'rollout.jsonl'
+    [IO.File]::WriteAllText($roll, $codexLine + "`n", $utf8)
+    Expect-True (Test-NSLimitTurnEnded 'codex' $roll) 'a codex usage_limit_exceeded turn is a limit turn'
+    $cursor = Join-Path $root 'cursor.jsonl'
+    [IO.File]::WriteAllText($cursor, $cursorLine + "`n", $utf8)
+    Expect-True (Test-NSLimitTurnEnded 'cursor' $cursor) 'a cursor usage-limit result is a limit turn'
+    [IO.File]::WriteAllText($cursor, ($cursorLine + "`n" + $cursorUser + "`n"), $utf8)
+    Expect-True (-not (Test-NSLimitTurnEnded 'cursor' $cursor)) 'a user turn after a cursor limit clears it'
+
+    # A hold that names this worker, and a transcript that ends at the limit: release for a later
+    # retry, and drop the hold. The blocked-worker release is not this stop.
+    $heldWs = Join-Path $root 'held-limit'
+    $heldNs = Join-Path $heldWs '.nightshift'
+    $null = New-Item -ItemType Directory -Path $heldNs -Force
+    Copy-Item -LiteralPath $template -Destination (Join-Path $heldNs 'rules.json')
+    [IO.File]::WriteAllText((Join-Path $heldNs 'punch-list.md'), "## Items`n- [ ] **1. first.**`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $heldNs '.shift-armed'), '', $utf8)
+    Set-Transcript @($note)
+    $null = Write-NSSession $heldNs 'limit-shift' $t '' '' claude
+    $lease = Takeover-NSLease $heldNs '' 'claude'
+    [IO.File]::WriteAllText((Get-NSLayoutPath $heldNs 'worker-blocked'), ([string]$lease.Nonce + "`n"), $utf8)
+    $heldPayload = '{"hook_event_name":"Stop","session_id":"limit-shift","transcript_path":' + (ConvertTo-Json $t) + '}'
+    $savedNonce = $env:NIGHTSHIFT_LEASE_NONCE
+    $savedGeneration = $env:NIGHTSHIFT_LEASE_GENERATION
+    $savedRevival = $env:NIGHTSHIFT_REVIVAL
+    $env:NIGHTSHIFT_LEASE_NONCE = [string]$lease.Nonce
+    $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
+    $env:NIGHTSHIFT_REVIVAL = '1'
+    $env:CLAUDE_PROJECT_DIR = $heldWs
+    try { $heldRelease = ($heldPayload | & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $gate -HostName claude 2>&1) -join "`n" }
+    finally {
+        $env:CLAUDE_PROJECT_DIR = $saved
+        $env:NIGHTSHIFT_LEASE_NONCE = $savedNonce
+        $env:NIGHTSHIFT_LEASE_GENERATION = $savedGeneration
+        $env:NIGHTSHIFT_REVIVAL = $savedRevival
+    }
+    Expect-True (-not $heldRelease.Contains('"decision":"block"')) "a limit turn with a revival hold is released: $heldRelease"
+    Expect-True (-not (Test-Path -LiteralPath (Get-NSLayoutPath $heldNs 'worker-blocked'))) 'the revival hold is cleared'
+    $heldLog = [IO.File]::ReadAllText((Join-Path $heldNs 'shift-log.md'))
+    Expect-True ($heldLog.Contains('usage limit - stop released')) "the usage-limit release is logged: $heldLog"
+    Expect-True (-not $heldLog.Contains('blocked worker released')) "the stop is not the blocked-worker release: $heldLog"
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

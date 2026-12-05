@@ -758,10 +758,15 @@ STUB
   run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/fail.sh" --max-wakes 2
   [ "$status" -eq 7 ]
-  [ "$(calls)" -ge 3 ]
-  [ "$(grep -c 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md")" -ge 2 ]
-  grep -q 'idle-after-limit — all' "$P/.nightshift/shift-log.md"
-  grep -q 'knocking again' "$P/.nightshift/shift-log.md"
+  # The transcript still ends at the limit, so the rest of this wake's ladder is not burned.
+  # The next wake tries the conversation again.
+  [ "$(calls)" -eq 2 ]
+  [ "$(grep -c 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md")" -eq 2 ]
+  [ "$(grep -c 'the revival met the usage limit again' "$P/.nightshift/shift-log.md")" -eq 2 ]
+  if grep -q 'idle-after-limit — all' "$P/.nightshift/shift-log.md"; then
+    echo "a usage-limit revival burned the rest of the ladder"
+    return 1
+  fi
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
 }
 
@@ -1537,8 +1542,9 @@ STUB
   [ "$(reason)" = "owner-disarm" ]
 }
 
-# An account that has hit a usage limit fails every attempt of every wake. The knock doubles its
-# wait instead of arriving every interval until morning, and life on the site puts it back.
+# An API error on every attempt fails the ladder. The knock doubles its wait instead of arriving
+# every interval until morning, and life on the site puts it back. A usage-limit line is not this
+# case: that revival waits for the reset instead of backing off.
 @test "an API-limited ladder doubles the wait and a pulse puts it back" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
@@ -1587,7 +1593,7 @@ STUB
   cat >"$BIN/limited.sh" <<STUB
 #!/usr/bin/env bash
 echo called >>.nightshift/agent-calls
-printf '%s\n' '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Claude usage limit reached"}]},"error":"usage_limit","isApiErrorMessage":true}' >>"$T/shift.jsonl"
+printf '%s\n' '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: 529 Overloaded"}]},"error":"overloaded","isApiErrorMessage":true,"apiErrorStatus":529}' >>"$T/shift.jsonl"
 exit 1
 STUB
   chmod +x "$BIN/limited.sh"
@@ -2530,6 +2536,83 @@ STUB
   [ ! -f "$P/.nightshift/agent-calls" ]
   [ "$(reason)" = stand-down ]
   grep -q 'the last worker ended blocked' "$P/.nightshift/shift-log.md"
+}
+
+# The hold is a worker stuck on the owner. A dead session whose transcript still ends at a usage
+# limit is not that worker: the hold is dropped and the watchman waits for the reset.
+@test "a blocked worker whose transcript ends at a usage limit waits for the reset" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    >"$T/shift.jsonl"
+  touch -t 202001010000 "$T/shift.jsonl"
+  printf 'sid-shift\n%s\n99999\nnever\nclaude\n' "$T/shift.jsonl" >"$P/.nightshift/.shift-session"
+  printf 'nonce\n' >"$P/.nightshift/.worker-blocked"
+  cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == agents* ]] && { echo "[]"; exit 0; }
+echo called >>.nightshift/agent-calls
+STUB
+  chmod +x "$BIN/claude"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  [ "$(reason)" = idle-after-limit ]
+  grep -q 'waiting for the usage limit to reset; standing by' "$P/.nightshift/shift-log.md"
+  if grep -q 'ended blocked' "$P/.nightshift/shift-log.md"; then
+    echo "a usage-limit revival was stood down"
+    return 1
+  fi
+  [ ! -e "$P/.nightshift/.worker-blocked" ]
+}
+
+# The reset has passed, so the same held worker is revived instead of stood down.
+@test "a blocked worker whose usage limit has reset is revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":1600000000}' \
+    >"$T/shift.jsonl"
+  touch -t 202001010000 "$T/shift.jsonl"
+  printf 'sid-shift\n%s\n99999\nnever\nclaude\n' "$T/shift.jsonl" >"$P/.nightshift/.shift-session"
+  printf 'nonce\n' >"$P/.nightshift/.worker-blocked"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+  cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == agents* ]] && { echo "[]"; exit 0; }
+echo called >>.nightshift/agent-calls
+STUB
+  chmod +x "$BIN/claude"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -ge 1 ]
+  [ "$(reason)" != stand-down ]
+  grep -q 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md"
+  if grep -q 'ended blocked' "$P/.nightshift/shift-log.md"; then
+    echo "a usage-limit revival was stood down after the reset"
+    return 1
+  fi
+  [ ! -e "$P/.nightshift/.worker-blocked" ]
+}
+
+@test "codex and cursor usage-limit turns are read the same way" {
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  roll="$BATS_TEST_TMPDIR/rollout.jsonl"
+  printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}' >"$roll"
+  run bash -c '. "$1"; ns_limit_turn_ended codex "$2"' _ "$lib" "$roll"
+  [ "$status" -eq 0 ]
+  cur="$BATS_TEST_TMPDIR/cursor.jsonl"
+  printf '%s\n' '{"type":"result","is_error":true,"result":"You have hit your usage limit"}' >"$cur"
+  run bash -c '. "$1"; ns_limit_turn_ended cursor "$2"' _ "$lib" "$cur"
+  [ "$status" -eq 0 ]
+  printf '%s\n' '{"type":"user","message":{"role":"user","content":"continue"}}' >>"$cur"
+  run bash -c '. "$1"; ns_limit_turn_ended cursor "$2"' _ "$lib" "$cur"
+  [ "$status" -ne 0 ]
 }
 
 @test "a failed revival round quotes the revival's own last line" {

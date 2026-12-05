@@ -53,6 +53,14 @@ ns_gate_hold_worker_revival() {
   printf '%s\n' "$NIGHTSHIFT_LEASE_NONCE" >"$f"
 }
 
+# ns_clear_worker_block <ns> — drop the hold that stops revival. A turn that ended at a usage
+# limit is not a worker stuck on the owner, and Start is not required before the next try.
+ns_clear_worker_block() {
+  local f
+  f="$(ns_layout_path "$1" worker-blocked)"
+  rm -f "$f"
+}
+
 # ns_gate_worker_release_due — true at the next stop of the worker the hold names.
 ns_gate_worker_release_due() {
   local f held=""

@@ -392,12 +392,28 @@ function Start-NSAgent {
     }
 }
 
+# Test-NSWatchLimitTurn - true when the session's own host says this turn ended at a usage limit.
+function Test-NSWatchLimitTurn {
+    $session = Read-NSSession $ns
+    $limitHost = $HostName
+    if ($null -ne $session -and -not [string]::IsNullOrEmpty([string]$session.HostName)) {
+        $limitHost = [string]$session.HostName
+    }
+    return (Test-NSLimitTurnEnded $limitHost (Get-NSTranscript))
+}
+
 function Get-NSHoldReason {
     if (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop') -PathType Leaf) {
         return 'stop-work order'
     }
     if (Test-NSWorkerRevivalHeld $ns) {
-        return 'blocked worker'
+        # A usage-limit turn is not a worker stuck on the owner. Drop the hold and keep going.
+        if (Test-NSWatchLimitTurn) {
+            Clear-NSWorkerRevivalHold $ns
+        }
+        else {
+            return 'blocked worker'
+        }
     }
     if ((Test-NSRealEnded) `
         -or -not (Test-Path -LiteralPath $punch -PathType Leaf)) {
@@ -574,11 +590,17 @@ try {
         }
 
         # A worker the clock-out gate let go because nothing it could do moved the shift would only
-        # meet the same refusal again; Start clears the record. Mirrors stand_down_blocked_worker.
+        # meet the same refusal again; Start clears the record. A turn that ended at a usage limit
+        # is not that worker: the hold is dropped and this wake goes on. Mirrors stand_down_blocked_worker.
         if (Test-NSWorkerRevivalHeld $ns) {
-            $null = Write-NSReason $ns 'stand-down' 'the last worker ended blocked'
-            Write-NSLogLine "watchman: the last worker ended blocked and parked why $([char]0x2014) not reviving until Start is run again"
-            exit 0
+            if (Test-NSWatchLimitTurn) {
+                Clear-NSWorkerRevivalHold $ns
+            }
+            else {
+                $null = Write-NSReason $ns 'stand-down' 'the last worker ended blocked'
+                Write-NSLogLine "watchman: the last worker ended blocked and parked why $([char]0x2014) not reviving until Start is run again"
+                exit 0
+            }
         }
         if (-not $script:NSWatchStopClocksOut -and (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop') -PathType Leaf)) {
             Write-NSReason $ns 'owner-stop'
@@ -810,6 +832,7 @@ try {
             $totalAttempts = $retryValues.Count + 1
             $revived = $false
             $aborted = ''
+            $limitHeld = $false
             for ($attempt = 1; $attempt -le $totalAttempts; $attempt++) {
                 if ($attempt -gt 1) {
                     $gap = $retryValues[$attempt - 2]
@@ -842,6 +865,12 @@ try {
                 }
                 if ($script:MintHeld) {
                     $aborted = 'session activity'
+                    break
+                }
+                # The child came back at the same usage limit and moved nothing. Another rung now
+                # would meet it again; the wake counts the revival as failed and waits for the reset.
+                if (Test-NSWatchLimitTurn) {
+                    $limitHeld = $true
                     break
                 }
                 Set-NSTranscriptBaseline
@@ -881,7 +910,7 @@ try {
             elseif ([string]::IsNullOrEmpty($aborted)) {
                 $idleAfter = Update-NSIdleAfterRevival -NightshiftDir $ns -Result 'failed'
                 if ($idleAfter -ne 'stuck') {
-                    if ($verdict -eq 'idle') {
+                    if ($limitHeld -or $verdict -eq 'idle') {
                         Write-NSReason $ns 'idle-after-limit' 'revival failed; knocking again'
                     }
                     else {
@@ -893,7 +922,10 @@ try {
                 $childNote = ''
                 if ($childLine.Length -gt 0) { $childNote = ' (' + $childLine + ')' }
                 $statePrefix = $(if ($verdict -eq 'idle') { 'idle-after-limit - ' } else { '' })
-                if (Test-NSApiFailureEvidence) {
+                if ($limitHeld) {
+                    Write-NSLogLine 'watchman: the revival met the usage limit again - waiting for the reset, then trying again'
+                }
+                elseif (Test-NSApiFailureEvidence) {
                     $currentIntervalMinutes = [Math]::Min($currentIntervalMinutes * 2, 60)
                     $null = Write-NSUsagePause $ns 'usage limit'
                     Write-NSLogLine "watchman: ${statePrefix}all $totalAttempts attempts failed$childNote $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
@@ -905,7 +937,7 @@ try {
                 # next hook call in the recorded conversation is allowed without waiting on the
                 # hardhat backstop.
                 $null = Restore-NSLeaseInteractive $ns
-                if (-not [string]::IsNullOrEmpty($notify) -and -not $downNotified) {
+                if (-not $limitHeld -and -not [string]::IsNullOrEmpty($notify) -and -not $downNotified) {
                     $downNotified = $true
                     $summary = 'nightshift: the shift session is down and revival failed - it needs you'
                     $resumeCommand = [string](Get-NSWatchResumeCommand $sessionId)

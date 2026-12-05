@@ -3043,6 +3043,40 @@ function Test-NSClaudeLimitTurn {
     return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
 }
 
+# Test-NSCursorLimitTurn <record> - true when a Cursor transcript or stream-json log ends at a
+# usage limit and no later user turn has continued it. Mirrors cursor-usage-limit-turn.awk.
+function Test-NSCursorLimitTurn {
+    param([AllowEmptyString()][string]$Record)
+    if ([string]::IsNullOrEmpty($Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf) -or (Test-NSReparsePoint $Record)) { return $false }
+    $mark = $false
+    foreach ($line in @(Get-Content -LiteralPath $Record -Tail 80 -ErrorAction SilentlyContinue)) {
+        $lower = $line.ToLowerInvariant()
+        $isLimit = $lower.Contains('usage limit') -or $lower.Contains('usage_limit') -or $lower.Contains('usage-limit')
+        $isUser = ($line -match '[^\\]"role"\s*:\s*"user"') -or ($line -match '[^\\]"type"\s*:\s*"user"')
+        if ($isUser -and -not $isLimit) { $mark = $false }
+        elseif ($isLimit) { $mark = $true }
+    }
+    return $mark
+}
+
+# Test-NSLimitTurnEnded <host> <record> - true when that host's limit reader says the turn ended
+# at a usage limit and nothing has continued it. Claude reads Test-NSClaudeLimitTurn note and, when
+# the note is absent, the usage-limited API-error tail. Codex reads Get-NSCodexTurnError. Cursor
+# reads Test-NSCursorLimitTurn. Mirrors ns_limit_turn_ended.
+function Test-NSLimitTurnEnded {
+    param([AllowEmptyString()][string]$HostName, [AllowEmptyString()][string]$Record)
+    if ([string]::IsNullOrEmpty($Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf) -or (Test-NSReparsePoint $Record)) { return $false }
+    if ($HostName -ceq 'codex') { return (Get-NSCodexTurnError $Record) -ceq 'usage_limit_exceeded' }
+    if ($HostName -ceq 'cursor') { return (Test-NSCursorLimitTurn $Record) }
+    if ($HostName -cne 'claude') { return $false }
+    if (Test-NSClaudeLimitTurn -Transcript $Record -Mode note) { return $true }
+    $last = ''
+    foreach ($line in @(Get-Content -LiteralPath $Record -Tail 400 -ErrorAction SilentlyContinue)) {
+        if ($line -match '[^\\]"isApiErrorMessage"\s*:\s*true') { $last = $line.ToLowerInvariant() }
+    }
+    return $last -match 'usage[ _-]?limit'
+}
+
 # Get-NSClaudeLimitReset <transcript> - when the usage limit resets, as epoch seconds from the last
 # resetsAt in the transcript's tail, or 0 when none is recorded. Mirrors ns_claude_limit_reset.
 function Get-NSClaudeLimitReset {
