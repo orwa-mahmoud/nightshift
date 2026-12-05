@@ -538,6 +538,43 @@ function Test-NSHookIdle {
     return $true
 }
 
+# Test-NSJsonDocumentComplete <text> - true when <text> is one JSON object or array
+# and nothing follows it. A host that writes the payload and leaves stdin open is done.
+function Test-NSJsonDocumentComplete {
+    param([AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return $false }
+    $i = 0
+    $n = $Text.Length
+    while ($i -lt $n -and [char]::IsWhiteSpace($Text[$i])) { $i++ }
+    if ($i -ge $n) { return $false }
+    $start = $Text[$i]
+    if ($start -ne '{' -and $start -ne '[') { return $false }
+    $depth = 0
+    $inString = $false
+    $escaped = $false
+    for (; $i -lt $n; $i++) {
+        $c = $Text[$i]
+        if ($inString) {
+            if ($escaped) { $escaped = $false; continue }
+            if ($c -eq '\') { $escaped = $true; continue }
+            if ($c -eq '"') { $inString = $false }
+            continue
+        }
+        if ($c -eq '"') { $inString = $true; continue }
+        if ($c -eq '{' -or $c -eq '[') { $depth++; continue }
+        if ($c -eq '}' -or $c -eq ']') {
+            $depth--
+            if ($depth -lt 0) { return $false }
+            if ($depth -eq 0) {
+                $i++
+                while ($i -lt $n -and [char]::IsWhiteSpace($Text[$i])) { $i++ }
+                return ($i -ge $n)
+            }
+        }
+    }
+    return $false
+}
+
 # Windows PowerShell 5.1's [Console]::In is the console host, not redirected
 # stdin. With -File the host often parks the pipe on $input instead. Read both.
 function Get-NSStdinText {
@@ -570,6 +607,7 @@ function Get-NSStdinText {
                     $n = $stream.EndRead($ar)
                     if ($n -le 0) { break }
                     [void]$chunks.Append($utf8.GetString($buf, 0, $n))
+                    if (Test-NSJsonDocumentComplete $chunks.ToString()) { break }
                 }
                 $text = $chunks.ToString()
             }
