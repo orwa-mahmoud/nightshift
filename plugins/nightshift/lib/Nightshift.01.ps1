@@ -971,6 +971,27 @@ function Resolve-NSWorkTarget {
     return (Resolve-NSOwnerWorkTarget $Workspace)
 }
 
+# Get-NSGitUserName <workspace> - the Git user name of the work target.
+# The work target is where the shift commits. When that target cannot be resolved, the name is
+# read from the workspace. Empty when Git has no user name. Mirrors ns_git_user_name.
+function Get-NSGitUserName {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $target = $Workspace
+    try {
+        $resolved = Resolve-NSWorkTarget $Workspace
+        if (-not [string]::IsNullOrEmpty($resolved)) { $target = $resolved }
+    }
+    catch { $target = $Workspace }
+    $name = ''
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $name = @(& git -C $target config user.name 2>$null) -join '' }
+    catch { $name = '' }
+    finally { $ErrorActionPreference = $saved }
+    if ($null -eq $name) { $name = '' }
+    return ([string]$name).Replace("`r", '').Replace("`n", '')
+}
+
 # Resolve-NSOwnerWorkTarget <workspace> - the owner's own work target, never a shift worktree.
 # Mirrors ns_owner_work_target.
 function Resolve-NSOwnerWorkTarget {
