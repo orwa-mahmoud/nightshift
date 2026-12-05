@@ -125,5 +125,25 @@
   "planRoom": {
     "blockedTools": [],
     "blockedCommands": "git (commit|push|tag)"
+  },
+  "workers": {
+    "coordinator": {
+      "host": "",
+      "model": "",
+      "effort": "",
+      "fallback": []
+    },
+    "helper": {
+      "host": "",
+      "model": "",
+      "effort": "",
+      "fallback": []
+    },
+    "reviewer": {
+      "host": "",
+      "model": "",
+      "effort": "",
+      "fallback": []
+    }
   }
 }

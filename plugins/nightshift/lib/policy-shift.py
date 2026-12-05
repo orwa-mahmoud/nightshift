@@ -14,7 +14,10 @@ PREF = [("shift", ["copyIn", "execution", "hours", "isolation", "itemBudget", "p
                     "evidence.default", "evidence.fileMap", "evidence.review", "evidence.unavailable",
                     "progressMinutes", "progressMode", "progressTokens", "templatePath", "usage"]),
         ("catalogs", ["edge-cases.paths", "edge-cases.template", "evidence.paths", "evidence.template",
-                      "gates.paths", "gates.template", "shifts.paths", "shifts.template"])]
+                      "gates.paths", "gates.template", "shifts.paths", "shifts.template"]),
+        ("workers", ["coordinator.effort", "coordinator.fallback", "coordinator.host", "coordinator.model",
+                     "helper.effort", "helper.fallback", "helper.host", "helper.model",
+                     "reviewer.effort", "reviewer.fallback", "reviewer.host", "reviewer.model"])]
 out = []
 
 

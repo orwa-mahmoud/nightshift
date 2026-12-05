@@ -115,7 +115,10 @@ try {
         @{ Name = 'unicode-letter'; Text = '{ "a": "\u0041" }' + "`n"; Reason = '' },
         @{ Name = 'crlf'; Text = "{ `"a`": 1 }`r`n"; Reason = '' },
         @{ Name = 'evidence'; Text = '{ "receipts": { "enabled": true, "evidence": { "fileMap": "off" } } }' + "`n"; Reason = '' },
-        @{ Name = 'catalogs'; Text = '{ "catalogs": { "shifts": { "paths": ["a"], "template": "" } } }' + "`n"; Reason = '' }
+        @{ Name = 'catalogs'; Text = '{ "catalogs": { "shifts": { "paths": ["a"], "template": "" } } }' + "`n"; Reason = '' },
+        @{ Name = 'workers'; Text = '{ "workers": { "helper": { "model": "sonnet", "effort": "high", "fallback": [{ "host": "codex", "model": "gpt" }] } } }' + "`n"; Reason = '' },
+        @{ Name = 'workers-string'; Text = '{ "workers": { "helper": { "fallback": ["codex"] } } }' + "`n"; Reason = 'unknown type' },
+        @{ Name = 'workers-nested'; Text = '{ "workers": { "helper": { "fallback": [{ "host": { "name": "codex" } }] } } }' + "`n"; Reason = 'unexpected nesting' }
     )
     foreach ($case in $cases) {
         $path = Join-Path $dir ($case.Name + '.json')

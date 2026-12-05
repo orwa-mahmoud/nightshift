@@ -52,3 +52,15 @@ g	shift.prepare	1	""
 g	shift.toolingPolicy	1	"auto-add"
 g	shift.verificationProfile	1	"fast"
 g	shift.worktreeRoot	1	".nightshift/worktrees"
+g	workers.coordinator.effort	0	null
+g	workers.coordinator.fallback	0	null
+g	workers.coordinator.host	0	null
+g	workers.coordinator.model	0	null
+g	workers.helper.effort	0	null
+g	workers.helper.fallback	0	null
+g	workers.helper.host	0	null
+g	workers.helper.model	0	null
+g	workers.reviewer.effort	0	null
+g	workers.reviewer.fallback	0	null
+g	workers.reviewer.host	0	null
+g	workers.reviewer.model	0	null

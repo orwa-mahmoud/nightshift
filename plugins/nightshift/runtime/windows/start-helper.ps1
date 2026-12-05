@@ -28,8 +28,10 @@
 
   -Model and -Effort are the common spelling. Each host puts them on its own command line.
   Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
-  that spelling. With nothing after -- and neither flag, the command is unchanged. A worker that
-  exits at once is cleared: its worktree goes,
+  that spelling. A flag the command omits comes from workers.helper, or from workers.reviewer
+  when -Review is set. An empty value there leaves that flag off. An explicit flag wins over
+  the role, and anything after -- wins over both.
+  A worker that exits at once is cleared: its worktree goes,
   and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
   own message and the command to retry with.
 
@@ -97,6 +99,18 @@ if (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop')) {
 $openIds = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | ForEach-Object { $_.Id })
 if ($openIds -cnotcontains $Item) {
     Stop-Refused ("item no open item with id $Item in " + (Get-NSLayoutName $ns 'punch-list')) 'pass the id of an open item, from its <!-- id: --> comment'
+}
+# A model or effort the command did not name comes from this role. Resolved while the parent run
+# is still current, so a member file selected for that shift still applies. -HostName stays required.
+$roleKey = 'helper'
+if ($Review) { $roleKey = 'reviewer' }
+if ($Model.Length -eq 0) {
+    $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.model")['value']
+    if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Model = "$picked" }
+}
+if ($Effort.Length -eq 0) {
+    $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.effort")['value']
+    if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Effort = "$picked" }
 }
 if ($Model.Length -gt 0 -or $Effort.Length -gt 0) {
     $launchChoice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort @($cliArgs)

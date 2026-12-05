@@ -75,7 +75,10 @@ def PREF: {
                "evidence.fileMap", "evidence.review", "evidence.unavailable",
                "progressMinutes", "progressMode", "progressTokens", "templatePath", "usage"],
   "catalogs": ["edge-cases.paths", "edge-cases.template", "evidence.paths", "evidence.template",
-               "gates.paths", "gates.template", "shifts.paths", "shifts.template"]
+               "gates.paths", "gates.template", "shifts.paths", "shifts.template"],
+  "workers": ["coordinator.effort", "coordinator.fallback", "coordinator.host", "coordinator.model",
+              "helper.effort", "helper.fallback", "helper.host", "helper.model",
+              "reviewer.effort", "reviewer.fallback", "reviewer.host", "reviewer.model"]
 };
 
 def shift_policy:
@@ -86,7 +89,7 @@ def shift_policy:
                    "verificationLevel", "toolingPolicy", "launchScope", "launchProvenance",
                    "completionMode", "gatesDigest",
                    "contractDigest", "itemsDigest"])),
-    (["shift", "recovery", "handoff", "archive", "receipts", "catalogs"][] as $b
+    (["shift", "recovery", "handoff", "archive", "receipts", "catalogs", "workers"][] as $b
      | ($P[$b] | ty($b)),
        (if ($P | has($b)) then ($P[$b] | obj | sc($b; PREF[$b])) else empty end)),
     ($P.budgets | ty("budgets")),

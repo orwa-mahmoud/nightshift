@@ -1,6 +1,7 @@
 # Strict-subset scanner for Nightshift rules.json. Not a general JSON parser.
 # Allowed: the template's objects, strings, bools, integers, and string arrays.
-# Anything else fails closed with a named reason.
+# The workers block also holds, under each role, a fallback array of objects whose
+# own fields are strings. Anything else fails closed with a named reason.
 #
 # Modes:
 #   rules    full rules.json shape
@@ -367,9 +368,10 @@ function emit_defaults(    parts, count, j, k) {
 
 # praw_pref(path) — one preference value as compact JSON. An array is rebuilt from its indexed
 # elements, because the reader keeps those and not the text they came from; every other type is
-# already raw. This is the awk half of the two canonical writers and has to match them byte for
-# byte, so a list of strings prints exactly as ["a","b"].
-function praw_pref(path,    n, i, out, kind) {
+# already raw. A string element stays raw, so a list of strings prints exactly as ["a","b"]. An
+# object or array element is rendered with canon, because an object has no raw text of its own.
+# This is the awk half of the two canonical writers and has to match them byte for byte.
+function praw_pref(path,    n, i, out, kind, child, ck) {
   kind = ptype(path)
   if (kind != "array") {
     return praw(path)
@@ -380,7 +382,13 @@ function praw_pref(path,    n, i, out, kind) {
     if (i > 0) {
       out = out ","
     }
-    out = out praw(path "[" i "]")
+    child = path "[" i "]"
+    ck = ptype(child)
+    if (ck == "object" || ck == "array") {
+      out = out canon(child)
+    } else {
+      out = out praw(child)
+    }
   }
   return "[" out "]"
 }
@@ -389,13 +397,14 @@ function praw_pref(path,    n, i, out, kind) {
 # emits its type and no fields, which is how a policy written before this feature is told apart
 # from one whose owner left a block empty.
 function emit_preferences(    blocks, fields, count, j, k, parts, fcount) {
-  count = split("shift recovery handoff archive receipts catalogs", blocks, " ")
+  count = split("shift recovery handoff archive receipts catalogs workers", blocks, " ")
   fields["shift"] = "copyIn execution hours isolation itemBudget prepare toolingPolicy verificationProfile worktreeRoot"
   fields["recovery"] = "launchScope"
   fields["handoff"] = "detail enabled language sections templatePath view"
   fields["archive"] = "automatic historyTemplatePath layout root templatePath"
   fields["receipts"] = "duration enabled evidence.architecture evidence.check evidence.default evidence.fileMap evidence.review evidence.unavailable progressMinutes progressMode progressTokens templatePath usage"
   fields["catalogs"] = "edge-cases.paths edge-cases.template evidence.paths evidence.template gates.paths gates.template shifts.paths shifts.template"
+  fields["workers"] = "coordinator.effort coordinator.fallback coordinator.host coordinator.model helper.effort helper.fallback helper.host helper.model reviewer.effort reviewer.fallback reviewer.host reviewer.model"
   for (j = 1; j <= count; j++) {
     put("ty\t" blocks[j] "\t" ptype(blocks[j]))
     if (!(blocks[j] in V_TYPE)) {
@@ -1146,7 +1155,7 @@ function emit_facts(    lines, count, j, f, key, names, nn, k, c, rest, present,
     val = "null"
     if (present) {
       typ = rtyp[key]
-      if (typ ~ /^[snbz]$/) val = rval[key]
+      if (typ ~ /^[snbzj]$/) val = rval[key]
       else if (typ == "a") val = fact_array(c, rest)
     }
     printf "g\t%s\t%s\t%s\n", k, present, val
@@ -1382,6 +1391,264 @@ function parse_rules_object(    c, key, first) {
   }
 }
 
+# choice_json — one fallback entry, {host, model, effort} strings, as compact JSON with
+# keys sorted. A nested value is not a string, so it fails closed. The parser index
+# is the global i; naming it here would hide that index.
+function choice_json(    c, key, first, n, ii, jj, tmp, name, out) {
+  WK_GEN++
+  n = 0
+  i++
+  skip_ws()
+  if (peek() == "}") {
+    i++
+    return "{}"
+  }
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "}") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      i++
+      break
+    }
+    if (c != "\"") {
+      fail("not a JSON object")
+    }
+    parse_string_raw()
+    key = decoded
+    if (index(key, "\t") || index(key, "\n")) {
+      fail("unexpected nesting")
+    }
+    skip_ws()
+    if (peek() != ":") {
+      fail("truncated JSON")
+    }
+    i++
+    skip_ws()
+    if (peek() != "\"") {
+      fail("unexpected nesting")
+    }
+    parse_string_raw()
+    if (WK_SEEN[key] == WK_GEN) {
+      WK_V[WK_AT[key]] = cenc(decoded)
+    } else {
+      n++
+      WK_N[n] = key
+      WK_V[n] = cenc(decoded)
+      WK_AT[key] = n
+      WK_SEEN[key] = WK_GEN
+    }
+    first = 0
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "}") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "}") {
+      i++
+      break
+    }
+    fail("truncated JSON")
+  }
+  for (ii = 2; ii <= n; ii++) {
+    tmp = WK_N[ii]
+    name = WK_V[ii]
+    jj = ii - 1
+    while (jj >= 1 && WK_N[jj] > tmp) {
+      WK_N[jj + 1] = WK_N[jj]
+      WK_V[jj + 1] = WK_V[jj]
+      jj--
+    }
+    WK_N[jj + 1] = tmp
+    WK_V[jj + 1] = name
+  }
+  out = "{"
+  for (ii = 1; ii <= n; ii++) {
+    if (ii > 1) {
+      out = out ","
+    }
+    out = out cenc(WK_N[ii]) ":" WK_V[ii]
+  }
+  return out "}"
+}
+
+# fallback_json — the ordered list of choice objects, as one compact JSON array.
+function fallback_json(    c, first, out, entry) {
+  i++
+  skip_ws()
+  if (peek() == "]") {
+    i++
+    return "[]"
+  }
+  out = ""
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "]") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      i++
+      return "[" out "]"
+    }
+    if (c != "{") {
+      fail("unknown type")
+    }
+    entry = choice_json()
+    if (first == 0) {
+      out = out ","
+    }
+    first = 0
+    out = out entry
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "]") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "]") {
+      i++
+      return "[" out "]"
+    }
+    fail("truncated JSON")
+  }
+}
+
+function parse_worker_role(role,    c, key, first) {
+  i++
+  skip_ws()
+  if (peek() == "}") {
+    i++
+    return
+  }
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "}") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      i++
+      return
+    }
+    if (c != "\"") {
+      fail("not a JSON object")
+    }
+    parse_string_raw()
+    key = decoded
+    if (index(key, "\t") || index(key, "\n") || index(key, ".")) {
+      fail("unexpected nesting")
+    }
+    skip_ws()
+    if (peek() != ":") {
+      fail("truncated JSON")
+    }
+    i++
+    skip_ws()
+    c = peek()
+    if (key == "fallback") {
+      if (c != "[") {
+        fail("unknown type")
+      }
+      emit("workers", role ".fallback", "", "j", fallback_json())
+    } else if (c == "\"") {
+      parse_string_raw()
+      emit("workers", role "." key, "", "s", jenc(decoded))
+    } else if (c == "n") {
+      parse_null()
+      emit("workers", role "." key, "", "z", "null")
+    } else {
+      fail("unexpected nesting")
+    }
+    first = 0
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "}") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "}") {
+      i++
+      return
+    }
+    fail("truncated JSON")
+  }
+}
+
+function parse_workers(    c, key, first) {
+  i++
+  skip_ws()
+  if (peek() == "}") {
+    i++
+    return
+  }
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "}") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      i++
+      return
+    }
+    if (c != "\"") {
+      fail("not a JSON object")
+    }
+    parse_string_raw()
+    key = decoded
+    if (index(key, "\t") || index(key, "\n") || index(key, ".")) {
+      fail("unexpected nesting")
+    }
+    skip_ws()
+    if (peek() != ":") {
+      fail("truncated JSON")
+    }
+    i++
+    skip_ws()
+    if (peek() != "{") {
+      fail("unexpected nesting")
+    }
+    emit("workers", key, "", "o", "")
+    parse_worker_role(key)
+    first = 0
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "}") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "}") {
+      i++
+      return
+    }
+    fail("truncated JSON")
+  }
+}
+
 function parse_top_value(key,    c) {
   c = peek()
   if (c == "\"") {
@@ -1415,6 +1682,11 @@ function parse_top_value(key,    c) {
     if (key == "retention") {
       emit(key, "", "", "o", "")
       parse_retention()
+      return
+    }
+    if (key == "workers") {
+      emit(key, "", "", "o", "")
+      parse_workers()
       return
     }
     if (key == "shift" || key == "handoff" || key == "archive" || key == "recovery" ||

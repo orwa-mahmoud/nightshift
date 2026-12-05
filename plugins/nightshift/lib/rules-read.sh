@@ -537,6 +537,7 @@ ns_rules_get_in() {
     s | n | b) ns_json_text "$val" ;;
     z) printf 'null' ;;
     a) _ns_rules_array "$2" "$3" ;;
+    j) printf '%s' "$val" ;;
   esac
 }
 
@@ -577,6 +578,7 @@ ns_rules_get() {
           s | n | b) ;;
           z) child_val=null ;;
           a) child_val="$(_ns_rules_array "$2" "$p2")" ;;
+          j) ;;
           *) continue ;;
         esac
         if [ "$typ" = a ]; then
@@ -802,7 +804,19 @@ shift.itemBudget
 shift.prepare
 shift.toolingPolicy
 shift.verificationProfile
-shift.worktreeRoot'
+shift.worktreeRoot
+workers.coordinator.effort
+workers.coordinator.fallback
+workers.coordinator.host
+workers.coordinator.model
+workers.helper.effort
+workers.helper.fallback
+workers.helper.host
+workers.helper.model
+workers.reviewer.effort
+workers.reviewer.fallback
+workers.reviewer.host
+workers.reviewer.model'
 
 # The top-level settings the fact stream carries as `r` rows.
 NS_RULES_TOP_FACT_KEYS='forbiddenCommands
