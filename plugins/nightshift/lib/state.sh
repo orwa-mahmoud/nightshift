@@ -2530,6 +2530,106 @@ ns_archive_pointer_line() {
   printf 'Filed: [%s](%s)' "$1" "$2"
 }
 
+# ns_carry_open_decisions <ns> — move each unanswered decision file, unchanged, into the project
+# inbox. A file already there with the same bytes is dropped from the run; a different file is
+# left in the run and named. Status 2 when a move fails.
+ns_carry_open_decisions() {
+  local ns="$1" src dest f base status
+  ns_layout_set src "$ns" parked || return 0
+  [ -d "$src" ] && [ ! -L "$src" ] || return 0
+  ns_layout_set dest "$ns" project-decisions || return 0
+  [ ! -L "$dest" ] || return 2
+  for f in "$src"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    status="$(ns_record_header_get "$f" status)"
+    case "$status" in '' | open) ;; *) continue ;; esac
+    base="${f##*/}"
+    if [ -L "$dest/$base" ]; then
+      printf 'archive-receipts: kept %s: inbox/decisions/%s is a symlink\n' "${f#"$ns"/}" "$base" >&2
+      continue
+    fi
+    if [ -e "$dest/$base" ]; then
+      if [ -f "$dest/$base" ] && cmp -s "$f" "$dest/$base"; then
+        rm -f "$f" || return 2
+      else
+        printf 'archive-receipts: kept %s: inbox/decisions/%s already holds a different file\n' \
+          "${f#"$ns"/}" "$base" >&2
+      fi
+      continue
+    fi
+    mkdir -p "$dest" || return 2
+    mv "$f" "$dest/$base" || return 2
+  done
+  return 0
+}
+
+# _ns_carry_snag_flush <block> <first> <dest> <out> — append one open entry unless its first line
+# is already on the project log.
+_ns_carry_snag_flush() {
+  [ -n "$1" ] || return 0
+  if [ -f "$3" ] && grep -qxF -- "$2" "$3"; then
+    return 0
+  fi
+  printf '%s\n' "$1" >>"$4"
+}
+
+# ns_carry_open_snags <ns> — move each open snag entry onto the project snag log and take it out
+# of the run's log. Handled entries stay. Status 2 when a write fails.
+ns_carry_open_snags() {
+  local ns="$1" live dest tmp open parent line block first out failed
+  ns_layout_set live "$ns" snag-log || return 0
+  [ -f "$live" ] && [ ! -L "$live" ] || return 0
+  ns_layout_set dest "$ns" project-snag-log || return 0
+  [ ! -L "$dest" ] || return 2
+  parent="${dest%/*}"
+  [ ! -L "$parent" ] || return 2
+  tmp="$(mktemp)" || return 2
+  open="$(mktemp)" || { rm -f "$tmp"; return 2; }
+  out="$(mktemp)" || { rm -f "$tmp" "$open"; return 2; }
+  if ! awk -v op=lift -v filed="$open" -v dispositions="$NS_REVIEW_DISPOSITIONS" \
+    -f "$_NS_INBOX_AWK" "$live" >"$tmp"; then
+    rm -f "$tmp" "$open" "$out"
+    return 2
+  fi
+  if [ ! -s "$open" ]; then
+    rm -f "$tmp" "$open" "$out"
+    return 0
+  fi
+  mkdir -p "$parent" || { rm -f "$tmp" "$open" "$out"; return 2; }
+  if [ ! -e "$dest" ]; then
+    printf '# Snag Log\n\n---\n\n' >"$dest" || { rm -f "$tmp" "$open" "$out"; return 2; }
+  fi
+  block=""
+  first=""
+  failed=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '- '*)
+        _ns_carry_snag_flush "$block" "$first" "$dest" "$out" || failed=1
+        [ "$failed" -eq 0 ] || break
+        block="$line"
+        first="$line"
+        ;;
+      *)
+        block="${block}
+${line}"
+        ;;
+    esac
+  done <"$open"
+  [ "$failed" -eq 0 ] || { rm -f "$tmp" "$open" "$out"; return 2; }
+  _ns_carry_snag_flush "$block" "$first" "$dest" "$out" || { rm -f "$tmp" "$open" "$out"; return 2; }
+  if [ -s "$out" ]; then
+    [ -z "$(tail -c 1 "$dest" 2>/dev/null)" ] || printf '\n' >>"$dest"
+    if [ -n "$(tail -n 1 "$dest" | tr -d '[:space:]')" ]; then
+      printf '\n' >>"$dest"
+    fi
+    cat "$out" >>"$dest" || { rm -f "$tmp" "$open" "$out"; return 2; }
+  fi
+  mv "$tmp" "$live" || { rm -f "$tmp" "$open" "$out"; return 2; }
+  rm -f "$open" "$out"
+  return 0
+}
+
 # _ns_archive_answered <ns> <folder> — move every answered decision file into the shift's folder, at
 # the path it has live. An open one stays.
 _ns_archive_answered() {

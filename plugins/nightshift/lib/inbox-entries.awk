@@ -10,6 +10,8 @@
 #   op=file    prints the file less each entry that carries a disposition, and appends those
 #              entries to the file named by -v filed. -v dispositions is the alternation Archive
 #              files (NS_REVIEW_DISPOSITIONS); a disposition follows a ` · ` separator.
+#   op=lift    the inverse: prints the file less each entry that carries none of those
+#              dispositions, and appends the open entries to the file named by -v filed.
 #   op=strays  prints <line> TAB <text> for the first line of each paragraph below the first `---`
 #              rule, or anywhere in a file that has none.
 #   op=open    prints the first line of each entry that carries none of -v dispositions, below the
@@ -77,6 +79,10 @@ function flush() {
     if (handled(buf)) printf "%s\n", buf >>filed
     else printf "%s\n", buf
   }
+  if (buf != "" && op == "lift") {
+    if (handled(buf)) printf "%s\n", buf
+    else printf "%s\n", buf >>filed
+  }
   if (buf != "" && (op == "open" || op == "openlines") && !handled(buf)) {
     first = buf
     sub(/\n.*/, "", first)
@@ -89,7 +95,7 @@ function flush() {
 }
 
 function keep(line) {
-  if (op == "file") print line
+  if (op == "file" || op == "lift") print line
 }
 
 {

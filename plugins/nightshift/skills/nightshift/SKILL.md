@@ -29,6 +29,7 @@ for what it holds:
 - `receipts/` — what the night delivered, one file per item, written as the work happens.
 - `inbox/decisions/` — one file per parked decision. `inbox/parking-lot.md` is the table `ns pages` builds from those files, and `$NS/decisions.md` lists every decision of the project.
 - `inbox/snag-log.md` — findings with dispositions, so a later pass never re-reports an earlier one.
+- `.nightshift/inbox/decisions/` and `.nightshift/inbox/snag-log.md` — open decisions and open snags carried forward when a finished run is filed. Read these with the run's own, so a later pass does not report them again.
 - `staging/drafting-table.md` — known work the owner stages for a later shift.
 - `staging/work-orders.md` — timed catalog work composed only through Hunt.
 - `run/shift-log.md` — the journal: one line per cycle, plus a handover line if the night ended
@@ -318,7 +319,8 @@ as the owner's decision; a question gets a short, direct reply. Then carry on wi
 ## Snag log discipline
 
 Before reporting findings in a review or walkthrough, read
-`$NS/inbox/snag-log.md` and the files in `$NS/inbox/decisions/` first. Dedupe against every entry, open
+`$NS/inbox/snag-log.md`, the files in `$NS/inbox/decisions/`, and the project inbox at
+`.nightshift/inbox/snag-log.md` and `.nightshift/inbox/decisions/` first. Dedupe against every entry, open
 and closed, so a later cycle never re-reports an earlier one. A finding already recorded is a
 duplicate: it links to the existing entry and carries that entry's disposition forward. A closed
 entry (`fixed`, `ignored`, `answered`, `rejected-because` or `accepted-tradeoff`) stays closed

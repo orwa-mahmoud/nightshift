@@ -26,11 +26,14 @@
 # success and creates no receipts folder.
 # Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 #
-#   archive-receipts.sh [--project DIR] [--date YYYY-MM-DD] [--retire NAME]...
+#   archive-receipts.sh [--project DIR] [--date YYYY-MM-DD] [--retire NAME]... [--carry-forward]
 #
 #   --retire NAME   a record established as closed, by file name. Repeatable. On an ended shift the
 #                   receipts of ticked items and the shift's own records leave without a name; an
 #                   open item's receipt never does.
+#   --carry-forward on an ended run, send its open items to a plan and move its unanswered
+#                   decisions and open snags to the project inbox. A .pending-filing marker does
+#                   the same without this flag. Neither is asked here: the owner was asked already.
 #
 # Exit: 0 filed or nothing to file · 1 usage · 2 refused
 set -u
@@ -43,6 +46,7 @@ PROJECT="${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-$PWD}}"
 RUN_NAME=""
 DATE=""
 RETIRE=""
+CARRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --project)
@@ -59,6 +63,10 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { printf 'archive-receipts: --date needs a value\n' >&2; exit 1; }
       DATE="$2"
       shift 2
+      ;;
+    --carry-forward)
+      CARRY=1
+      shift
       ;;
     --retire)
       [ $# -ge 2 ] || { printf 'archive-receipts: --retire needs a value\n' >&2; exit 1; }
@@ -650,6 +658,48 @@ ns_archive_check_review_pointers "$WORKSPACE" || {
   printf 'archive-receipts: could not check the filed pointers\n' >&2
   exit 2
 }
+
+# Carry runs after the handled entries are filed and before a finished run is decided, so the
+# open records leave the run and the list no longer counts the items that went to a plan.
+# A no (no flag, and no clock-out marker) files them as it always has.
+carry=0
+if [ "$ROTATE" -eq 1 ] && [ "$CARRY" -eq 1 ]; then
+  carry=1
+elif [ "$ROTATE" -eq 1 ]; then
+  _pending=""
+  ns_layout_set _pending "$NS" pending-filing || _pending=""
+  if [ -n "$_pending" ] && [ -f "$_pending" ] && [ ! -L "$_pending" ]; then
+    carry=1
+  fi
+fi
+if [ "$carry" -eq 1 ] && ns_layout_per_run "$NS" punch-list && [ -n "${NIGHTSHIFT_RUN:-}" ]; then
+  _punch=""
+  ns_layout_set _punch "$NS" punch-list || _punch=""
+  _open=0
+  if [ -e "$_punch" ] && [ ! -L "$_punch" ]; then
+    _open="$(ns_open_boxes "$_punch")" || {
+      printf 'archive-receipts: could not read the punch list\n' >&2
+      exit 2
+    }
+  fi
+  if [ "$_open" -gt 0 ]; then
+    plan_out="$(bash "$_here/plan-new.sh" --project "$WORKSPACE" --from-run "$NIGHTSHIFT_RUN" 2>&1)" || {
+      printf 'archive-receipts: open items were not carried\n%s\n' "$plan_out" >&2
+      exit 2
+    }
+    plan_line="$(printf '%s\n' "$plan_out" | awk 'NF { line = $0 } END { print line }')"
+    filed_lines="${filed_lines}archive-receipts: carried open items: ${plan_line}
+"
+  fi
+  ns_carry_open_decisions "$NS" || {
+    printf 'archive-receipts: open decisions were not carried\n' >&2
+    exit 2
+  }
+  ns_carry_open_snags "$NS" || {
+    printf 'archive-receipts: open snags were not carried\n' >&2
+    exit 2
+  }
+fi
 
 # A finished run has ended, and its list has no open item and no stopped item. An absent list
 # has no open work. The decision is taken before the punch list is filed, because a finished

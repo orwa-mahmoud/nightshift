@@ -949,6 +949,116 @@ function Move-NSAnsweredDecisions {
     }
 }
 
+# Move-NSOpenDecisions <ns> - move each unanswered decision file, unchanged, into the project
+# inbox. A file already there with the same bytes is dropped from the run; a different file is
+# left in the run and named. Mirrors ns_carry_open_decisions.
+function Move-NSOpenDecisions {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) { return }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'project-decisions')) { return }
+    $src = Get-NSLayoutPath $NightshiftDir 'parked'
+    if ((Test-NSReparsePoint $src) -or -not (Test-Path -LiteralPath $src -PathType Container)) { return }
+    $destDir = Get-NSLayoutPath $NightshiftDir 'project-decisions'
+    if (Test-NSReparsePoint $destDir) { throw 'inbox/decisions is a symlink' }
+    $made = $false
+    foreach ($file in @(Get-ChildItem -LiteralPath $src -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $status = [string](Get-NSRecordHeaderField $file.FullName 'status')
+        if (@('', 'open') -notcontains $status) { continue }
+        $target = Join-Path $destDir $file.Name
+        $rel = $file.FullName.Substring($NightshiftDir.TrimEnd('\', '/').Length + 1).Replace('\', '/')
+        if (Test-Path -LiteralPath $target) {
+            if (Test-NSReparsePoint $target) {
+                [Console]::Error.WriteLine("archive-receipts: kept ${rel}: inbox/decisions/$($file.Name) is a symlink")
+                continue
+            }
+            $same = $false
+            if (Test-Path -LiteralPath $target -PathType Leaf) {
+                $left = [IO.File]::ReadAllBytes($file.FullName)
+                $right = [IO.File]::ReadAllBytes($target)
+                if ($left.Length -eq $right.Length) {
+                    $same = $true
+                    for ($i = 0; $i -lt $left.Length; $i++) {
+                        if ($left[$i] -ne $right[$i]) { $same = $false; break }
+                    }
+                }
+            }
+            if ($same) { Remove-Item -LiteralPath $file.FullName -Force }
+            else { [Console]::Error.WriteLine("archive-receipts: kept ${rel}: inbox/decisions/$($file.Name) already holds a different file") }
+            continue
+        }
+        if (-not $made) {
+            $null = New-Item -ItemType Directory -Path $destDir -Force
+            $made = $true
+        }
+        Move-Item -LiteralPath $file.FullName -Destination $target
+    }
+}
+
+# Move-NSOpenSnagEntries <ns> - move each open snag entry onto the project snag log and take it
+# out of the run's log. Handled entries stay. Mirrors ns_carry_open_snags.
+function Move-NSOpenSnagEntries {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'snag-log')) { return }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'project-snag-log')) { return }
+    $live = Get-NSLayoutPath $NightshiftDir 'snag-log'
+    if ((Test-NSReparsePoint $live) -or -not (Test-Path -LiteralPath $live -PathType Leaf)) { return }
+    $dest = Get-NSLayoutPath $NightshiftDir 'project-snag-log'
+    if (Test-NSReparsePoint $dest) { throw 'inbox/snag-log.md is a symlink' }
+    $parent = Split-Path -Parent $dest
+    if (-not [string]::IsNullOrEmpty($parent) -and (Test-NSReparsePoint $parent)) { throw 'inbox is a symlink' }
+    $lines = @([IO.File]::ReadAllLines($live, $script:NSUtf8NoBom))
+    $drop = @{}
+    $openBlocks = New-Object Collections.Generic.List[object]
+    # The comma return is one array. Wrapping it again makes foreach see that array as a single
+    # value, so none of the entries are lifted.
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
+        if ($null -eq $block -or $block.Kind -cne 'entry') { continue }
+        $text = [string]::Join("`n", $block.Lines)
+        if (Test-NSReviewHandled $text) { continue }
+        $openBlocks.Add($block)
+        for ($i = 0; $i -lt $block.Lines.Count; $i++) { $drop[($block.Line + $i)] = $true }
+    }
+    if ($openBlocks.Count -eq 0) { return }
+    if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $parent -Force
+    }
+    $have = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $existing = @()
+    $destNew = -not (Test-Path -LiteralPath $dest -PathType Leaf)
+    if (-not $destNew) {
+        $existing = @([IO.File]::ReadAllLines($dest, $script:NSUtf8NoBom))
+        foreach ($line in $existing) { [void]$have.Add([string]$line) }
+    }
+    $append = New-Object Collections.Generic.List[string]
+    foreach ($block in $openBlocks) {
+        $first = [string]$block.Lines[0]
+        if ($have.Contains($first)) { continue }
+        if ($append.Count -gt 0 -and $append[$append.Count - 1] -cne '') { $append.Add('') }
+        foreach ($line in $block.Lines) { $append.Add([string]$line) }
+        [void]$have.Add($first)
+    }
+    if ($destNew) {
+        $written = New-Object Collections.Generic.List[string]
+        foreach ($line in @('# Snag Log', '', '---', '')) { $written.Add($line) }
+        foreach ($line in $append) { $written.Add($line) }
+        [IO.File]::WriteAllLines($dest, $written.ToArray(), $script:NSUtf8NoBom)
+    }
+    elseif ($append.Count -gt 0) {
+        $written = New-Object Collections.Generic.List[string]
+        foreach ($line in $existing) { $written.Add([string]$line) }
+        if ($written.Count -eq 0 -or $written[$written.Count - 1] -cne '') { $written.Add('') }
+        foreach ($line in $append) { $written.Add($line) }
+        [IO.File]::WriteAllLines($dest, $written.ToArray(), $script:NSUtf8NoBom)
+    }
+    $kept = New-Object Collections.Generic.List[string]
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ($drop.ContainsKey($i + 1)) { continue }
+        $kept.Add([string]$lines[$i])
+    }
+    [IO.File]::WriteAllLines($live, $kept.ToArray(), $script:NSUtf8NoBom)
+}
+
 # Test-NSArchiveLiveStub <path> - true when nothing of the owner's is left in the page: no entry,
 # and no paragraph below its rule (anywhere, when it has none). Headings, the template's text above
 # the rule, --- lines, Filed: pointers and (empty) markers are not the owner's. Mirrors

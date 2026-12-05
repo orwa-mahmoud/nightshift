@@ -280,7 +280,11 @@ function Get-NSDecisionRows {
                 $item = & $link ($first -creplace '^# ', '') $receipt[$id]
             }
             $shift = ''
-            if ($Page -cne 'run') { $shift = ($root.TrimEnd('/') -creplace '^.*/', '').Replace('|', '\|') + ' | ' }
+            if ($Page -cne 'run') {
+                $shiftName = ($root.TrimEnd('/') -creplace '^.*/', '')
+                if ($shiftName.Length -eq 0 -and $name.Contains('inbox/decisions/')) { $shiftName = 'live' }
+                $shift = $shiftName.Replace('|', '\|') + ' | '
+            }
             $row = '| ' + (& $link $one.Title $name) + ' | ' + $shift + $one.Status + ' | ' + $item + ' | ' +
                 $one.By.Replace('|', '\|') + ' | ' + $one.Day.Substring(0, [Math]::Min(10, $one.Day.Length)) + ' |'
             $key = $(if ($Page -ceq 'run' -and $one.Status -ceq 'open') { '1' } else { '0' }) + $one.Day
@@ -325,7 +329,12 @@ function Update-NSDecisionPages {
     Update-NSDecisionPage $ns
     $root = Get-NSArchiveRoot (Split-Path -Parent $ns)
     if ([string]::IsNullOrEmpty($root)) { throw 'archive.root must name a directory inside .nightshift/' }
-    $rows = Get-NSDecisionRows $ns 'project' @('runs', $root.Substring($ns.Length + 1).Replace('\', '/'))
+    $scan = New-Object Collections.Generic.List[string]
+    $scan.Add('runs')
+    $scan.Add($root.Substring($ns.Length + 1).Replace('\', '/'))
+    $inbox = Join-Path $ns 'inbox'
+    if ((Test-Path -LiteralPath $inbox -PathType Container) -and -not (Test-NSReparsePoint $inbox)) { $scan.Add('inbox') }
+    $rows = Get-NSDecisionRows $ns 'project' $scan.ToArray()
     if ($rows.Length -eq 0) { return }
     Write-NSPage $index ("# Decisions`n`n" + $script:NSDecisionsHead +
         "`n`n| Decision | Shift | Status | Item | By | Date |`n| --- | --- | --- | --- | --- | --- |`n" + $rows)

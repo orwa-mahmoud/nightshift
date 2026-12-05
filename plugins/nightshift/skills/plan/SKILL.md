@@ -85,15 +85,17 @@ through them, one at a time, in this order:
   it (draft the new version, section 6), or drop it. The punch list is the owner's to edit: a box to
   reopen, reword or remove is theirs to change, and the room cannot write it.
 - **Open items back to a plan, once.** When this room is reading one run that is not armed and that
-  run still has open items, offer this once before walking those items: send them back to staging as
-  a plan, with their contract and gates. An armed run is never offered — the armed marker is present
-  and the shift has not ended. Ask once in this sitting; do not ask a second time. On a yes, run
+  run still has open items, unanswered decisions or open snags, offer this once before walking
+  those items: "This run has N open items, N unanswered decisions and N open snags. Carry them
+  forward?" An armed run is never offered — the armed marker is present and the shift has not
+  ended. Ask once in this sitting; do not ask a second time. On a yes, run
 
   ```bash
   "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-run <run>
   ```
 
-  then file the rest as usual. `plan-new` refuses an armed run and writes nothing. A plan that
+  then file the rest as usual with `archive-receipts --carry-forward`, so the open decisions and
+  snags move to the project inbox. `plan-new` refuses an armed run and writes nothing. A plan that
   already has the key is kept. On a no, do not run `plan-new`. Filing goes on as usual, and
   the review continues.
 
