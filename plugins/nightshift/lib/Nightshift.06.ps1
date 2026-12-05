@@ -281,7 +281,7 @@ $script:NSReceiptViewSections['artifact'] = @('shift', 'usage', 'items', 'review
 $script:NSReceiptReviewArtifact = 'Does not apply: an artifact shift is reviewed through its receipts.'
 # What the runtime writes into the shift log when something interrupts the night, matched against
 # the lowercased line.
-$script:NSReceiptInterruptionPattern = 'resume attempt|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit'
+$script:NSReceiptInterruptionPattern = 'resume attempt|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit|moved the coordinator'
 $script:NSReceiptHandledPattern = ' ' + [char]0x00b7 + ' (' + $script:NSReviewDispositions + ')'
 
 $script:NSReceiptLabels = New-Object Collections.Specialized.OrderedDictionary([StringComparer]::Ordinal)
@@ -1392,6 +1392,8 @@ function Get-NSReceiptContext {
             if ($candidate.Length -gt 0) { $sessionHost = $candidate }
         }
     }
+    $ran = Get-NSReceiptsRanLine $workspacePath
+    if ($ran.Length -gt 0) { $sessionHost = $ran }
     $context['host'] = $sessionHost
 
     $resolution = $null

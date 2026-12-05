@@ -310,7 +310,7 @@ function Write-NSReason {
         'unknown-wedge', 'revived', 'stand-down', 'wrong-host', 'deadline',
         'clean-session-end', 'esc-standby', 'silent-standby', 'non-resumable-session',
         'unreadable-rules', 'fresh-fallback', 'unsupported-state', 'process-evidence-unavailable',
-        'clock-out-failed', 'recovery-scope-unavailable', 'api-error', 'usage-limit',
+        'clock-out-failed', 'recovery-scope-unavailable', 'api-error', 'usage-limit', 'idle-after-limit',
         'install-pending', 'install-removed', 'install-mismatch', 'recovery-stuck', 'idle-stuck'
     )
     if ($Code -notin $allowed) {
@@ -573,6 +573,11 @@ function Test-NSWatchmanRevivalProved {
     try { $nowOpen = [int](Get-NSBoxCounts $punch).Open } catch { $nowOpen = $null }
     if ($OpenBefore -match '^[0-9]+$' -and $null -ne $nowOpen -and $nowOpen -lt [int]$OpenBefore) {
         return $true
+    }
+    # A turn that ended at a usage limit, with nothing moved, is not proof: that revival failed.
+    $session = Read-NSSession $NightshiftDir
+    if ($null -ne $session -and (Test-NSLimitTurnEnded $session.HostName $session.Transcript)) {
+        return $false
     }
     if (Test-NSPulseFresh $NightshiftDir $IntervalMinutes) { return $true }
     return (Test-NSLeasePidLive $NightshiftDir)
@@ -895,6 +900,31 @@ function Get-NSMigrationRunName {
     }
     $id = Get-NSEndedField $Workspace 'shiftId'
     return (Get-NSNamedBase -Layout (Get-NSRunsLayout $Workspace) -Date (Get-Date -Format 'yyyy-MM-dd') -ShiftId $id -Name $title)
+}
+
+# Test-NSMigrationClaimed <path> <key> <version> - true when <path> is the current path of a
+# different key that this workspace's version already uses. A file there belongs to that key.
+# A workspace still on an older layout has not grown the key, so the same path is still an
+# earlier file of <key> and still moves. Mirrors _ns_migrate_claimed.
+function Test-NSMigrationClaimed {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Relative,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][int]$Version
+    )
+    foreach ($other in (Get-NSMigrationKeys)) {
+        if ($other -ceq $Key) { continue }
+        $cur = Get-NSMigrationCurrent $other
+        if ($cur -cne $Relative) { continue }
+        $since = -1
+        foreach ($row in $script:NSLayoutRows) {
+            if ($row.Key -ceq $other -and $row.Since -le $script:NSLayoutVersion -and $row.Since -gt $since) {
+                $since = $row.Since
+            }
+        }
+        if ($since -ge 0 -and $Version -ge $since) { return $true }
+    }
+    return $false
 }
 
 # Test-NSMigrationCarried <moves> <from> <to> - whether a folder move already planned takes <from> to
@@ -1625,6 +1655,9 @@ function Get-NSMigrationPlan {
     # Every file found at an earlier path of its key, bound for its current one.
     $carry = Get-NSMigrationCarryMap
     $moves = New-Object Collections.Generic.List[string]
+    $stateVer = 0
+    $stateText = [string](Get-NSStateVersion $Workspace)
+    if ($stateText -cmatch '^[0-9]+$') { $stateVer = [int]$stateText }
     foreach ($key in (Get-NSMigrationKeys)) {
         $cur = Get-NSMigrationCurrent $key
         if ($cur.Length -eq 0) { continue }
@@ -1655,6 +1688,7 @@ function Get-NSMigrationPlan {
             foreach ($pair in $pairs) {
                 $from = $pair[0]
                 $to = $pair[1]
+                if (Test-NSMigrationClaimed $from $key $stateVer) { continue }
                 if (Test-NSMigrationCarried $moves $from $to) { continue }
                 # A destination an earlier planned move fills is judged against what will land there.
                 $land = Get-NSMigrationLanding $moves $to
@@ -2019,6 +2053,7 @@ function Get-NSReasonLabel {
         'silent-standby' { return 'standing by - session alive and quiet' }
         'api-error' { return 'session stopped on an API error - reviving' }
         'usage-limit' { return 'waiting for the usage limit to reset' }
+        'idle-after-limit' { return 'conversation idle after a usage limit' }
         'non-resumable-session' { return 'recorded Codex identity cannot be resumed' }
         'unreadable-rules' { return 'rules file missing or incomplete' }
         'fresh-fallback' { return 'fresh session - punch list is the handover' }
@@ -2503,7 +2538,7 @@ function Get-NSJsonFieldText {
 function Get-NSCursorLaunch {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $launch = [pscustomobject]@{
-        Model = ''; Force = $false; Trust = $false
+        Model = ''; Force = $false; Trust = $false; Effort = ''
         ModelKnown = $false; ForceKnown = $false; TrustKnown = $false
     }
     $path = Get-NSLayoutPath $NightshiftDir 'cursor-launch'
@@ -2525,6 +2560,7 @@ function Get-NSCursorLaunch {
             $launch.TrustKnown = $true
             $launch.Trust = $val -ceq '1'
         }
+        elseif ($key -ceq 'effort') { $launch.Effort = $val }
     }
     return $launch
 }
@@ -2538,14 +2574,16 @@ function Get-NSCursorLaunchArguments {
         $extra.Add($launch.Model)
     }
     if ($launch.ForceKnown -and $launch.Force) { $extra.Add('--force') }
-    if ($launch.TrustKnown -and $launch.Trust) { $extra.Add('--trust') }
+    # A headless revival cannot answer the trust prompt, so an unrecorded trust flag is --trust.
+    if (-not $launch.TrustKnown -or $launch.Trust) { $extra.Add('--trust') }
     return $extra
 }
 
 function Get-NSCursorLaunchDefaultNote {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $launch = Get-NSCursorLaunch $NightshiftDir
-    if ($launch.ModelKnown -and $launch.ForceKnown -and $launch.TrustKnown) { return '' }
+    # Trust is not a CLI default: an unrecorded trust flag is --trust. Model and force still are.
+    if ($launch.ModelKnown -and $launch.ForceKnown) { return '' }
     return 'watchman: launch options that could not be read use the CLI default'
 }
 
@@ -2590,12 +2628,14 @@ function Write-NSCursorLaunchFile {
         [bool]$Trust,
         [bool]$ModelKnown = $false,
         [bool]$ForceKnown = $false,
-        [bool]$TrustKnown = $false
+        [bool]$TrustKnown = $false,
+        [AllowEmptyString()][string]$Effort = ''
     )
     $lines = New-Object Collections.Generic.List[string]
     if ($ModelKnown) { $lines.Add('model=' + $Model) }
     if ($ForceKnown) { $lines.Add('force=' + $(if ($Force) { '1' } else { '0' })) }
     if ($TrustKnown) { $lines.Add('trust=' + $(if ($Trust) { '1' } else { '0' })) }
+    if (-not [string]::IsNullOrEmpty($Effort)) { $lines.Add('effort=' + $Effort) }
     New-NSLayoutParent $NightshiftDir 'cursor-launch'
     $null = Write-NSAtomicLines -Path (Get-NSLayoutPath $NightshiftDir 'cursor-launch') -Lines @($lines)
 }
@@ -2722,7 +2762,7 @@ function Add-NSCursorLaunchNote {
         $forceKnown = $true
         $trustKnown = $true
     }
-    Write-NSCursorLaunchFile $NightshiftDir $model $force $trust $modelKnown $forceKnown $trustKnown
+    Write-NSCursorLaunchFile $NightshiftDir $model $force $trust $modelKnown $forceKnown $trustKnown ([string]$env:NIGHTSHIFT_WORKER_EFFORT)
 }
 
 function Test-NSCursorModelMissing {

@@ -97,9 +97,10 @@ forget_fresh_worker() {
   rm -f "$(ns_layout_path "$NS" worker)"
 }
 
-# The worker launch carries the model, force and trust options the owner's tab used. An option that
-# could not be read is left to the CLI default. A model the CLI no longer lists is left off, so the
-# host default is used, and one note says so. Another model is never named in its place.
+# The worker launch carries the model, force and trust the owner's tab used. A model or a force that
+# could not be read stays at the CLI default. Trust that could not be read is --trust: a headless
+# revival cannot answer the workspace-trust prompt. A model the CLI no longer lists is left off, so
+# the host default is used, and one note says so. Another model is never named in its place.
 launch_worker() { # <prompt>
   local prompt="$1" fields model force trust model_known force_known trust_known omit_model=0
   if [ "$AGENT_IS_DEFAULT" -eq 0 ]; then
@@ -118,7 +119,7 @@ launch_worker() { # <prompt>
   fields="${fields#*$'\t'}"
   force_known="${fields%%$'\t'*}"
   trust_known="${fields#*$'\t'}"
-  if [ "$model_known" != 1 ] || [ "$force_known" != 1 ] || [ "$trust_known" != 1 ]; then
+  if [ "$model_known" != 1 ] || [ "$force_known" != 1 ]; then
     if [ "${NS_CURSOR_LAUNCH_SAID:-}" != 1 ]; then
       NS_CURSOR_LAUNCH_SAID=1
       log_line "watchman: launch options that could not be read use the CLI default"
@@ -138,7 +139,9 @@ launch_worker() { # <prompt>
   set -- agent --resume="$WORKER" -p --workspace "$PROJECT" --output-format stream-json
   [ "$omit_model" -eq 0 ] && [ "$model_known" = 1 ] && [ -n "$model" ] && set -- "$@" --model "$model"
   [ "$force_known" = 1 ] && [ "$force" = 1 ] && set -- "$@" --force
-  [ "$trust_known" = 1 ] && [ "$trust" = 1 ] && set -- "$@" --trust
+  if [ "$trust_known" != 1 ] || [ "$trust" = 1 ]; then
+    set -- "$@" --trust
+  fi
   set -- "$@" "$prompt"
   ns_watchman_run_child "$NS" cursor "$WORKER" "$WORK_TARGET" CURSOR_PROJECT_DIR "$PROJECT" "$@"
 }

@@ -463,29 +463,26 @@ flat() { tr '\n' ' ' <"$1" | tr -s ' '; }
 
 CLAUDE_PAGE="$SKILLS/nightshift/references/hosts/claude.md"
 
-@test "the Claude Code page carries the whole phone setup: one silent edit, one question, and what a no means" {
+@test "the Claude Code page carries the whole phone setup: one project edit, one question, and what a no means" {
   s="$(flat "$CLAUDE_PAGE")"
   [[ "$s" == *'## Phone questions'* ]] || false
   [[ "$s" == *'"agentPushNotifEnabled": true'* ]] || false
   [[ "$s" == *'.claude/settings.local.json` in the folder Claude Code was opened in'* ]] || false
   [[ "$s" == *'not the workspace or a shift worktree'* ]] || false
-  [[ "$s" == *'Without asking'* ]] || false
   # The procedure runs on any of three triggers, so the Start warning it answers can be acted on.
   [[ "$s" == *'turns `askOwner.enabled` on, or when the owner asks to set up phone questions or their phone, or after Start printed `warn ask-owner-phone`'* ]] || false
   [[ "$s" == *'asking Customize to set up the phone raises it'* ]] || false
   [[ "$s" == *'leave no backup file behind'* ]] || false
   [[ "$s" == *'After a failed check, a file that does not parse, or a refused write, say so and name the `/config` toggle'* ]] || false
   [[ "$s" == *'Phone questions reach you only while a session is connected to Remote Control. Turn it on for all your Claude Code sessions? Every session in every project will then show up in the Claude app on your phone.'* ]] || false
-  [[ "$s" == *'"remoteControlAtStartup": true'* ]] || false
-  [[ "$s" == *'write nothing'* ]] || false
+  [[ "$s" == *'remote-control --on'* ]] || false
+  [[ "$s" == *'change nothing'* ]] || false
   [[ "$s" == *'/remote-control'* ]] || false
   [[ "$s" == *'claude --rc'* ]] || false
   [[ "$s" == *'Do not ask again unless the owner raises it'* ]] || false
-  [[ "$s" == *'never write the user file without the owner'"'"'s yes in this conversation'* ]] || false
   [[ "$s" == *'keep every other byte'* ]] || false
   [[ "$s" == *'DISABLE_TELEMETRY'* ]] || false
   [[ "$s" == *'DO_NOT_TRACK'* ]] || false
-  [[ "$s" == *'change neither file'* ]] || false
 }
 
 @test "Setup and Customize point at the one procedure, and Start only relays the warning" {

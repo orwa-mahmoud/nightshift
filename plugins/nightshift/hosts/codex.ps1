@@ -65,11 +65,27 @@ function Get-NSHostScheduleCheck {
 # A helper or background worker's command line at <scope>, before the prompt. A recorded sandbox is
 # passed as it was recorded. $null for a scope this host cannot launch at. Mirrors host_worker_command.
 function Get-NSHostWorkerCommand {
-    param([string]$Workspace, [string]$Scope, [bool]$Plan)
-    $arguments = if ($Scope -ceq 'host-default') { @('exec', '--add-dir', $Workspace) }
-        elseif ($Scope -clike 'recorded:*') { @('exec', '-s', $Scope.Substring('recorded:'.Length), '--add-dir', $Workspace) }
-        else { return $null }
-    return [pscustomobject]@{ Name = 'codex'; Session = ''; Error = ''; Planned = $false; Arguments = $arguments }
+    param(
+        [string]$Workspace,
+        [string]$Scope,
+        [bool]$Plan,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = ''
+    )
+    $base = $null
+    if ($Scope -ceq 'host-default') { $base = @('exec', '--add-dir', $Workspace) }
+    elseif ($Scope -clike 'recorded:*') { $base = @('exec', '-s', $Scope.Substring('recorded:'.Length), '--add-dir', $Workspace) }
+    else { return $null }
+    $choice = Resolve-NSWorkerLaunchChoice 'codex' $Model $Effort
+    $arguments = New-Object Collections.Generic.List[string]
+    foreach ($part in @($base)) { $arguments.Add([string]$part) }
+    if ([string]::IsNullOrEmpty($choice.Error)) {
+        foreach ($flag in @($choice.Flags)) { $arguments.Add([string]$flag) }
+    }
+    return [pscustomobject]@{
+        Name = 'codex'; Session = ''; Error = [string]$choice.Error; Planned = $false
+        Model = [string]$choice.Model; Effort = [string]$choice.Effort; Arguments = $arguments.ToArray()
+    }
 }
 
 # ------------------------------------------------------------------------------ the watchman

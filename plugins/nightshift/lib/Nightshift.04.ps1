@@ -949,12 +949,143 @@ function Move-NSAnsweredDecisions {
     }
 }
 
+# Move-NSOpenDecisions <ns> - move each unanswered decision file, unchanged, into the project
+# inbox. A file already there with the same bytes is dropped from the run; a different file is
+# left in the run and named. Mirrors ns_carry_open_decisions.
+function Move-NSOpenDecisions {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) { return }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'project-decisions')) { return }
+    $src = Get-NSLayoutPath $NightshiftDir 'parked'
+    if ((Test-NSReparsePoint $src) -or -not (Test-Path -LiteralPath $src -PathType Container)) { return }
+    $destDir = Get-NSLayoutPath $NightshiftDir 'project-decisions'
+    if (Test-NSReparsePoint $destDir) { throw 'inbox/decisions is a symlink' }
+    $made = $false
+    foreach ($file in @(Get-ChildItem -LiteralPath $src -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $status = [string](Get-NSRecordHeaderField $file.FullName 'status')
+        if (@('', 'open') -notcontains $status) { continue }
+        $target = Join-Path $destDir $file.Name
+        $rel = $file.FullName.Substring($NightshiftDir.TrimEnd('\', '/').Length + 1).Replace('\', '/')
+        if (Test-Path -LiteralPath $target) {
+            if (Test-NSReparsePoint $target) {
+                [Console]::Error.WriteLine("archive-receipts: kept ${rel}: inbox/decisions/$($file.Name) is a symlink")
+                continue
+            }
+            $same = $false
+            if (Test-Path -LiteralPath $target -PathType Leaf) {
+                $left = [IO.File]::ReadAllBytes($file.FullName)
+                $right = [IO.File]::ReadAllBytes($target)
+                if ($left.Length -eq $right.Length) {
+                    $same = $true
+                    for ($i = 0; $i -lt $left.Length; $i++) {
+                        if ($left[$i] -ne $right[$i]) { $same = $false; break }
+                    }
+                }
+            }
+            if ($same) { Remove-Item -LiteralPath $file.FullName -Force }
+            else { [Console]::Error.WriteLine("archive-receipts: kept ${rel}: inbox/decisions/$($file.Name) already holds a different file") }
+            continue
+        }
+        if (-not $made) {
+            $null = New-Item -ItemType Directory -Path $destDir -Force
+            $made = $true
+        }
+        Move-Item -LiteralPath $file.FullName -Destination $target
+    }
+}
+
+# Move-NSOpenSnagEntries <ns> - move each open snag entry onto the project snag log and take it
+# out of the run's log. Handled entries stay. Mirrors ns_carry_open_snags.
+function Move-NSOpenSnagEntries {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'snag-log')) { return }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'project-snag-log')) { return }
+    $live = Get-NSLayoutPath $NightshiftDir 'snag-log'
+    if ((Test-NSReparsePoint $live) -or -not (Test-Path -LiteralPath $live -PathType Leaf)) { return }
+    $dest = Get-NSLayoutPath $NightshiftDir 'project-snag-log'
+    if (Test-NSReparsePoint $dest) { throw 'inbox/snag-log.md is a symlink' }
+    $parent = Split-Path -Parent $dest
+    if (-not [string]::IsNullOrEmpty($parent) -and (Test-NSReparsePoint $parent)) { throw 'inbox is a symlink' }
+    $lines = @([IO.File]::ReadAllLines($live, $script:NSUtf8NoBom))
+    $drop = @{}
+    $openBlocks = New-Object Collections.Generic.List[object]
+    # The comma return is one array. Wrapping it again makes foreach see that array as a single
+    # value, so none of the entries are lifted.
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
+        if ($null -eq $block -or $block.Kind -cne 'entry') { continue }
+        $text = [string]::Join("`n", $block.Lines)
+        if (Test-NSReviewHandled $text) { continue }
+        $openBlocks.Add($block)
+        for ($i = 0; $i -lt $block.Lines.Count; $i++) { $drop[($block.Line + $i)] = $true }
+    }
+    if ($openBlocks.Count -eq 0) { return }
+    if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $parent -Force
+    }
+    $have = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $existing = @()
+    $destNew = -not (Test-Path -LiteralPath $dest -PathType Leaf)
+    if (-not $destNew) {
+        $existing = @([IO.File]::ReadAllLines($dest, $script:NSUtf8NoBom))
+        foreach ($line in $existing) { [void]$have.Add([string]$line) }
+    }
+    $append = New-Object Collections.Generic.List[string]
+    foreach ($block in $openBlocks) {
+        $first = [string]$block.Lines[0]
+        if ($have.Contains($first)) { continue }
+        if ($append.Count -gt 0 -and $append[$append.Count - 1] -cne '') { $append.Add('') }
+        foreach ($line in $block.Lines) { $append.Add([string]$line) }
+        [void]$have.Add($first)
+    }
+    if ($destNew) {
+        $written = New-Object Collections.Generic.List[string]
+        foreach ($line in @('# Snag Log', '', '---', '')) { $written.Add($line) }
+        foreach ($line in $append) { $written.Add($line) }
+        [IO.File]::WriteAllLines($dest, $written.ToArray(), $script:NSUtf8NoBom)
+    }
+    elseif ($append.Count -gt 0) {
+        $written = New-Object Collections.Generic.List[string]
+        foreach ($line in $existing) { $written.Add([string]$line) }
+        if ($written.Count -eq 0 -or $written[$written.Count - 1] -cne '') { $written.Add('') }
+        foreach ($line in $append) { $written.Add($line) }
+        [IO.File]::WriteAllLines($dest, $written.ToArray(), $script:NSUtf8NoBom)
+    }
+    $kept = New-Object Collections.Generic.List[string]
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ($drop.ContainsKey($i + 1)) { continue }
+        $kept.Add([string]$lines[$i])
+    }
+    [IO.File]::WriteAllLines($live, $kept.ToArray(), $script:NSUtf8NoBom)
+}
+
+# Test-NSArchiveLiveStub <path> - true when nothing of the owner's is left in the page: no entry,
+# and no paragraph below its rule (anywhere, when it has none). Headings, the template's text above
+# the rule, --- lines, Filed: pointers and (empty) markers are not the owner's. Mirrors
+# ns_archive_page_stub.
+function Test-NSArchiveLiveStub {
+    param([string]$Path)
+    if ([string]::IsNullOrEmpty($Path) -or (Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $lines = [IO.File]::ReadAllLines($Path)
+    $rule = 0
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ((($lines[$i] -creplace '[\x00-\x1f\x7f]', ' ').TrimEnd(' ')) -cmatch '^--- *$') { $rule = $i + 1; break }
+    }
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
+        if ($block.Kind -cne 'entry' -and $block.Kind -cne 'paragraph') { continue }
+        if ($rule -gt 0 -and $block.Line -le $rule) { continue }
+        return $false
+    }
+    return $true
+}
+
 # Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> [-AllEntries] -
 # file the handled entries of the live review file into the shift's folder, at the path it has live,
 # then take them out of the live file and leave one pointer to the filed copy, written relative to
 # the live file. Entries still open stay live, and only there: they wait for the owner. -AllEntries
 # files every entry and removes the live file; a finished run keeps neither an open snag nor an
-# unanswered decision. A file with no handled entry files nothing. A later filing of the same shift
+# unanswered decision. A page with no entry left is removed only when it is a stub. A paragraph a
+# person wrote stays. A file with no handled entry files nothing. A later filing of the same shift
 # adds the entries handled since. Returns 0; throws when filing fails. Mirrors ns_archive_file_review_source.
 function Save-NSArchiveReviewSource {
     param(
@@ -969,7 +1100,12 @@ function Save-NSArchiveReviewSource {
     if ($Key -ceq 'parking-lot') { Move-NSAnsweredDecisions $ns $Folder }
     if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Test-NSReparsePoint $live)) { return 0 }
     $lines = [IO.File]::ReadAllLines($live)
-    if (@($lines | Where-Object { $_.StartsWith('- ', [StringComparison]::Ordinal) -and -not $_.StartsWith('- Filed:', [StringComparison]::Ordinal) }).Count -eq 0) { return 0 }
+    if (@($lines | Where-Object { $_.StartsWith('- ', [StringComparison]::Ordinal) -and -not $_.StartsWith('- Filed:', [StringComparison]::Ordinal) }).Count -eq 0) {
+        if ($AllEntries -and $Key -cne 'plan-record' -and (Test-NSArchiveLiveStub $live)) {
+            Remove-Item -LiteralPath $live -Force
+        }
+        return 0
+    }
     $dest = Join-NSPath $Folder ((Get-NSLayoutRelativePath $ns $Key).Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not $dest.StartsWith($ns.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase)) {
         throw 'archive dest is outside .nightshift/'
@@ -1766,6 +1902,45 @@ function Get-NSSessionHostWords {
     return ($words -join ' + ')
 }
 
+# Format-NSSessionRanPiece <entry> <effort> - one host/model and the effort the launch recorded.
+# A missing model or effort reads unavailable. A model id is never parsed for an effort.
+function Format-NSSessionRanPiece {
+    param([AllowEmptyString()][string]$Entry, [AllowEmptyString()][string]$Effort)
+    $i = $Entry.IndexOf('/')
+    $h = $(if ($i -ge 0) { $Entry.Substring(0, $i) } else { $Entry })
+    $m = $(if ($i -ge 0) { $Entry.Substring($i + 1) } else { '' })
+    if ($m.Length -eq 0 -or $m -ceq '-') { $m = 'unavailable' }
+    if ([string]::IsNullOrEmpty($Effort)) { $Effort = 'unavailable' }
+    return ($h + ' ' + $script:NSDot + ' ' + $m + ' ' + $script:NSDot + ' ' + $Effort)
+}
+
+# Get-NSSessionRanWords <host/model+host/model> <effort> - host, model and effort for one session.
+# Mirrors ns_session_ran_words.
+function Get-NSSessionRanWords {
+    param([AllowEmptyString()][string]$Hosts, [AllowEmptyString()][string]$Effort = '')
+    $words = New-Object Collections.Generic.List[string]
+    foreach ($entry in $Hosts.Split('+')) {
+        if ($entry.Length -eq 0) { continue }
+        $words.Add((Format-NSSessionRanPiece $entry $Effort))
+    }
+    return ($words -join ' + ')
+}
+
+# Join-NSSessionRanLines <host<TAB>effort lines> - the total cell. Mirrors state-session-ran-words.awk
+# over several lines.
+function Join-NSSessionRanLines {
+    param([AllowEmptyCollection()][string[]]$Lines = @())
+    $words = New-Object Collections.Generic.List[string]
+    foreach ($line in $Lines) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        $tab = $line.IndexOf("`t")
+        if ($tab -ge 0) { $cell = Get-NSSessionRanWords $line.Substring(0, $tab) $line.Substring($tab + 1) }
+        else { $cell = Get-NSSessionRanWords $line '' }
+        if ($cell.Length -gt 0) { $words.Add($cell) }
+    }
+    return ($words -join ', ')
+}
+
 function Get-NSReceiptSessionFile {
     param([Parameter(Mandatory = $true)][string]$Receipt)
     $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Receipt)
@@ -2031,6 +2206,7 @@ function Get-NSReceiptUsageSection {
         $paused = Get-NSSessionExtra $line 'paused'
         $why = ConvertFrom-NSReceiptEncoded (Get-NSSessionExtra $line 'why')
         $hostKey = Get-NSSessionExtra $line 'host'
+        $effort = Get-NSSessionExtra $line 'effort'
         $commits = Get-NSSessionExtra $line 'commits'
         $note = ConvertFrom-NSReceiptEncoded (Get-NSSessionExtra $line 'note')
         $limitText = Get-NSSessionExtra $line 'limit'
@@ -2108,10 +2284,13 @@ function Get-NSReceiptUsageSection {
             if ($null -eq $last -or [long]$end -gt $last) { $last = [long]$end }
             if ($start -cmatch '^[0-9]+$') { $twall += [long]$end - [long]$start }
         }
-        if ($hostKey.Length -gt 0 -and -not $hostsSeen.Contains($hostKey)) { $hostsSeen.Add($hostKey) }
+        if ($hostKey.Length -gt 0) {
+            $seenKey = $hostKey + "`t" + $effort
+            if (-not $hostsSeen.Contains($seenKey)) { $hostsSeen.Add($seenKey) }
+        }
         $sidCell = $(if ($sid -ceq '-') { $dash } else { $sid.Substring(0, [math]::Min(8, $sid.Length)) })
         $from = Get-NSLocalTime $start; $to = Get-NSLocalTime $end
-        $hostCellRow = $(if ($hostKey.Length -gt 0) { Get-NSSessionHostWords $hostKey } else { $dash })
+        $hostCellRow = $(if ($hostKey.Length -gt 0) { Get-NSSessionRanWords $hostKey $effort } else { $dash })
         $startCell = $(if ($from) { $from } else { $dash })
         $endCell = $(if ($to) { $to } else { $dash })
         $endedCell = $ended.Replace('-', ' ')
@@ -2173,9 +2352,17 @@ function Get-NSReceiptUsageSection {
             }
             $comment += $(if ($have[$d[1]]) { [string]$tot[$d[1]] } else { '-' })
         }
+        # The pair is host/model<TAB>effort. This sentence names the host and the model.
         $hostline = (@($hostsSeen | ForEach-Object {
-                    $i = $_.IndexOf('/'); $h = $_.Substring(0, $i); $m = $_.Substring($i + 1)
-                    $(if ($m -ceq '-') { $h } else { $h + ' ' + $m })
+                    $pair = $_
+                    $tabAt = $pair.IndexOf("`t")
+                    if ($tabAt -ge 0) { $pair = $pair.Substring(0, $tabAt) }
+                    $i = $pair.IndexOf('/')
+                    if ($i -lt 0) { $pair }
+                    else {
+                        $h = $pair.Substring(0, $i); $m = $pair.Substring($i + 1)
+                        $(if ($m -ceq '-') { $h } else { $h + ' ' + $m })
+                    }
                 }) -join '; ')
         if ($hostline.Length -eq 0) { $hostline = 'unknown' }
         $word = $(if ($n -eq 1) { 'session' } else { 'sessions' })
@@ -2210,17 +2397,17 @@ function Get-NSReceiptUsageSection {
     $out.Add('')
     $out.Add('**Sessions**')
     $out.Add('')
-    $hostCell = (@($hostsSeen | ForEach-Object { Get-NSSessionHostWords $_ }) -join ', ')
+    $hostCell = Join-NSSessionRanLines $hostsSeen.ToArray()
     if ($hostCell.Length -eq 0) { $hostCell = $dash }
     $workTotal = $(if ($havework) { Get-NSUsageDuration ([string]$twork) } elseif ($offwork) { 'off' } else { 'unavailable' })
     $pauseTotal = $(if ($tpause -gt 0) { Get-NSUsageDuration ([string]$tpause) } elseif ($havepause) { $dash } elseif ($offpause) { 'off' } else { 'unavailable' })
     if ($noFigure) {
-        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model | Start | End | Working | Paused | Ended |')
+        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model ' + $script:NSDot + ' effort | Start | End | Working | Paused | Ended |')
         $out.Add('| --- | --- | --- | --- | --- | --- | --- | --- |')
         foreach ($r in $rowsPlain) { $out.Add($r) }
     }
     else {
-        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |')
+        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model ' + $script:NSDot + ' effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |')
         $out.Add('| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |')
         foreach ($r in $rows) { $out.Add($r) }
     }
@@ -2764,85 +2951,462 @@ function Get-NSReceiptSpanFacts {
     return $facts
 }
 
-# New-NSReceiptSpan <label> <facts> <cells> - one timeline entry for an item with a span, or nothing.
-function New-NSReceiptSpan {
-    param([string]$Label, $Facts, $Cells)
-    if ($Facts.Start -le 0) { return }
-    return [pscustomobject]@{
-        Label = $Label; Start = $Facts.Start; End = $Facts.End; Models = $Facts.Models
-        In = (Get-NSUsageScale ([long]$Cells['In'] + [long]$Cells['CacheWrite'] + [long]$Cells['CacheRead']))
-        Out = (Get-NSUsageScale ([long]$Cells['Out']))
+# Format-NSIndexWorker <workers> <models> - the index Worker cell: who worked the item, and the
+# model when one was recorded and is not already the host name in that cell. Mirrors _ns_index_workers.
+function Format-NSIndexWorker {
+    param([AllowEmptyString()][string]$Workers, [AllowEmptyString()][string]$Models)
+    if ([string]::IsNullOrEmpty($Workers)) { return ([string][char]0x2014) }
+    if (-not [string]::IsNullOrEmpty($Models) -and -not $Workers.Contains($Models)) {
+        return ($Workers + ' ' + $script:NSDot + ' ' + $Models)
     }
+    return $Workers
 }
 
-# Get-NSReceiptsTimeline <spans> - the lines that open an index page: a Mermaid gantt chart with one
-# bar per worked item, then how long the items took against how long they would have taken one after
-# another and, when more than one ran at once, the most that did. The index puts the table between
-# the chart and that summary. Nothing when no item has a span. Mirrors state-receipts-timeline.awk.
-function Get-NSReceiptsTimeline {
-    param([AllowEmptyCollection()][object[]]$Spans = @())
-    $lines = New-Object Collections.Generic.List[string]
-    $items = @($Spans | Where-Object { $null -ne $_ -and $_.Start -gt 0 })
-    if ($items.Count -eq 0) { return , $lines.ToArray() }
-    $dot = [string][char]0x00B7
-    $titles = New-Object Collections.Generic.List[string]
-    $starts = New-Object Collections.Generic.List[long]
-    $ends = New-Object Collections.Generic.List[long]
-    $lines.Add('```mermaid')
-    $lines.Add('gantt')
-    $lines.Add('  dateFormat YYYY-MM-DDTHH:mm:ss')
-    $lines.Add('  axisFormat %H:%M')
-    for ($i = 0; $i -lt $items.Count; $i++) {
-        $t = $items[$i].Label -creplace '^[A-Za-z]*[0-9]+\.\s+', ''
-        $t = $t -creplace '[:;#]', ''
-        $title = ((@($t -split ' ' | Where-Object { $_.Length -gt 0 }) | Select-Object -First 5) -join ' ') -creplace '[.,]+$', ''
-        $start = [long]$items[$i].Start
-        $end = [long]$items[$i].End
-        # The chart plots local date and time; a bar shorter than a minute is drawn a minute long.
-        $plotStart = Get-NSLocalIso $start
-        $plotEnd = $(if ($end -le $start) { '1m' } else { Get-NSLocalIso $end })
-        if ($end -le $start) { $end = $start + 60 }
-        $bar = $title
-        if ($items[$i].Models.Length -gt 0) { $bar += " $dot " + $items[$i].Models }
-        if ($items[$i].In.Length -gt 0 -and $items[$i].In -cne '0') { $bar += " $dot " + $items[$i].In + ' in' }
-        if ($items[$i].Out.Length -gt 0 -and $items[$i].Out -cne '0') { $bar += " $dot " + $items[$i].Out + ' out' }
-        $lines.Add(('  {0} :t{1}, {2}, {3}' -f $bar, ($i + 1), $plotStart, $plotEnd))
-        $titles.Add($title); $starts.Add($start); $ends.Add($end)
+# Get-NSReceiptsRanLine <workspace> - every receipt session's host, model and effort, first seen,
+# joined by ', '. Empty when no session names a host. Mirrors ns_receipts_ran_line.
+function Get-NSReceiptsRanLine {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $dir = ''
+    try { $dir = Get-NSReceiptsDir $Workspace } catch { return '' }
+    if ([string]::IsNullOrEmpty($dir) -or -not (Test-Path -LiteralPath $dir -PathType Container) -or (Test-NSReparsePoint $dir)) { return '' }
+    $seen = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File -Force -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $name = $file.Name
+        if ($name -ceq 'README.md' -or $name -ceq 'shift-map.md' -or $name -ceq 'architecture.md' -or
+            $name.StartsWith('morning-', [StringComparison]::Ordinal) -or
+            $name.StartsWith('x-', [StringComparison]::Ordinal) -or
+            $name.EndsWith('.original.md', [StringComparison]::Ordinal)) { continue }
+        # An unreadable receipt is skipped, as the Bash reader ignores a file it cannot open.
+        try { $rows = Get-NSReceiptSessionData $file.FullName } catch { continue }
+        foreach ($row in $rows) {
+            $hostKey = Get-NSSessionExtra $row 'host'
+            if ([string]::IsNullOrEmpty($hostKey)) { continue }
+            $piece = Get-NSSessionRanWords $hostKey (Get-NSSessionExtra $row 'effort')
+            if ($piece.Length -gt 0 -and -not $seen.Contains($piece)) { $seen.Add($piece) }
+        }
     }
-    $lines.Add('```')
-    $lines.Add('')
-    $total = [long]0
-    for ($i = 0; $i -lt $starts.Count; $i++) { $total += $ends[$i] - $starts[$i] }
-    $order = [int[]](0..($starts.Count - 1))
-    $keys = [long[]]$starts.ToArray()
-    [Array]::Sort($keys, $order)
-    $cs = $starts[$order[0]]; $ce = $ends[$order[0]]; $took = [long]0
+    return ($seen -join ', ')
+}
+
+$script:NSModelColours = Join-Path $PSScriptRoot 'model-colours.tsv'
+$script:NSModelColourKeys = $null
+
+# Format-NSTimelinePx <hundredths> - a coordinate as digits and two decimals. Mirrors px() in
+# state-receipts-timeline.awk.
+function Format-NSTimelinePx {
+    param([long]$Hundredths)
+    if ($Hundredths -lt 0) { $Hundredths = [long]0 }
+    $whole = [long][Math]::Truncate([decimal]$Hundredths / 100)
+    $frac = [int]([decimal]$Hundredths % 100)
+    return ('{0}.{1:d2}' -f $whole, $frac)
+}
+
+function ConvertTo-NSTimelineXml {
+    param([AllowEmptyString()][string]$Text)
+    if ($null -eq $Text) { $Text = '' }
+    return $Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;')
+}
+
+function Format-NSTimelineClock {
+    param([long]$Epoch, [long]$Offset)
+    $local = $Epoch + $Offset
+    $sod = $local % 86400
+    if ($sod -lt 0) { $sod += 86400 }
+    $hh = [int][Math]::Floor($sod / 3600)
+    $mm = [int][Math]::Floor(($sod % 3600) / 60)
+    return ('{0:d2}:{1:d2}' -f $hh, $mm)
+}
+
+function Format-NSTimelineLegend {
+    param([long]$Seconds)
+    $h = [long][Math]::Floor($Seconds / 3600)
+    $m = [int][Math]::Floor(($Seconds % 3600) / 60)
+    return ('{0}h {1:d2}m' -f $h, $m)
+}
+
+function Get-NSTimelineStep {
+    param([long]$Span)
+    foreach ($step in @(60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400)) {
+        if ($Span -le ([long]$step * 10)) { return [long]$step }
+    }
+    return [long]86400
+}
+
+function Get-NSTimeZoneOffset {
+    param([long]$Epoch)
+    $utc = [DateTimeOffset]::FromUnixTimeSeconds($Epoch).UtcDateTime
+    return [int][TimeZoneInfo]::Local.GetUtcOffset($utc).TotalSeconds
+}
+
+function Get-NSTimelineModelName {
+    param([AllowEmptyString()][string]$HostField, [bool]$Helper)
+    if ($HostField.Length -eq 0) { return '' }
+    $parts = @($HostField -split '\+' | Where-Object { $_.Length -gt 0 })
+    if ($parts.Count -eq 0) { return '' }
+    foreach ($part in $parts) {
+        $hm = @($part -split '/', 2)
+        $h = $(if ($hm.Count -gt 0) { [string]$hm[0] } else { '' })
+        $m = $(if ($hm.Count -gt 1) { [string]$hm[1] } else { '' })
+        if ($h -ceq '-' -or $h -ceq 'unknown') { $h = '' }
+        if ($m.Length -gt 0 -and $m -cne '-' -and $m -cne 'unknown') { return (Format-NSModelName $m) }
+    }
+    $hm = @($parts[0] -split '/', 2)
+    $h = $(if ($hm.Count -gt 0) { [string]$hm[0] } else { '' })
+    if ($h -ceq '-' -or $h -ceq 'unknown' -or -not $Helper) { return '' }
+    return $h
+}
+
+function Get-NSModelColour {
+    param([AllowEmptyString()][string]$Name)
+    if ($null -eq $script:NSModelColourKeys) {
+        $script:NSModelColourKeys = New-Object Collections.Generic.List[string]
+        $script:NSModelColourValues = New-Object Collections.Generic.List[string]
+        $script:NSModelColourFallback = '#6B7280'
+        if ((Test-Path -LiteralPath $script:NSModelColours -PathType Leaf) -and -not (Test-NSReparsePoint $script:NSModelColours)) {
+            foreach ($line in [IO.File]::ReadAllLines($script:NSModelColours)) {
+                if ($line.EndsWith("`r")) { $line = $line.Substring(0, $line.Length - 1) }
+                if ($line.Length -eq 0 -or $line.StartsWith('#')) { continue }
+                $bits = $line.Split("`t")
+                if ($bits.Count -lt 2 -or $bits[0].Length -eq 0) { continue }
+                if ($bits[0] -ceq 'default') { $script:NSModelColourFallback = $bits[1]; continue }
+                $script:NSModelColourKeys.Add($bits[0].ToLowerInvariant())
+                $script:NSModelColourValues.Add($bits[1])
+            }
+        }
+    }
+    $low = $Name.ToLowerInvariant()
+    $best = [string]$script:NSModelColourFallback
+    $bestl = 0
+    for ($i = 0; $i -lt $script:NSModelColourKeys.Count; $i++) {
+        $key = $script:NSModelColourKeys[$i]
+        if ($low.IndexOf($key, [StringComparison]::Ordinal) -ge 0 -and $key.Length -gt $bestl) {
+            $best = $script:NSModelColourValues[$i]
+            $bestl = $key.Length
+        }
+    }
+    return $best
+}
+
+function Add-NSTimelineTokens {
+    param([AllowEmptyString()][string]$A, [AllowEmptyString()][string]$B, [AllowEmptyString()][string]$C)
+    $sum = [long]0
+    $script:NSTimelineTokenAny = $false
+    foreach ($v in @($A, $B, $C)) {
+        if ($v -cmatch '^[0-9]+$') { $sum += [long]$v; $script:NSTimelineTokenAny = $true }
+    }
+    return $sum
+}
+
+# Get-NSReceiptsTimeline <sessions> - the SVG of one row per item, each session a piece in its
+# model's colour, and the summary of how long the items took. Svg is empty when nothing was drawn.
+# Mirrors state-receipts-timeline.awk.
+function Get-NSReceiptsTimeline {
+    param(
+        $Sessions,
+        [AllowEmptyString()][string]$ShiftName = '',
+        [AllowEmptyString()][string]$Date = '',
+        [long]$TzOffset = 0
+    )
+    $empty = [pscustomobject]@{ Svg = ''; Summary = [string[]]@() }
+    $dot = [string][char]0x00B7
+    $en = [string][char]0x2013
+    $gap = ' ' + $dot + ' '
+    $raw = New-Object Collections.Generic.List[object]
+    $hasOther = @{}
+    foreach ($session in (Get-NSIndexItems $Sessions)) {
+        if ($null -eq $session) { continue }
+        $start = [long]0
+        $end = [long]0
+        if (-not [long]::TryParse([string]$session.Start, [ref]$start)) { continue }
+        if (-not [long]::TryParse([string]$session.End, [ref]$end)) { continue }
+        $work = [long]0
+        [void][long]::TryParse([string]$session.Work, [ref]$work)
+        $role = [string]$session.Role
+        $label = [string]$session.Label
+        if ($role -ceq 'other') { $hasOther[$label] = $true }
+        $raw.Add([pscustomobject]@{
+                Label = $label; Start = $start; End = $end; Work = $work; Role = $role
+                Ended = [string]$session.Ended; Host = [string]$session.Host
+                In = [string]$session.In; Cw = [string]$session.Cw; Cr = [string]$session.Cr; Out = [string]$session.Out
+            })
+    }
+    if ($raw.Count -eq 0) { return $empty }
+    $envLabel = New-Object Collections.Generic.List[string]
+    $envS = New-Object Collections.Generic.List[long]
+    $envE = New-Object Collections.Generic.List[long]
+    $itemAt = New-Object Collections.Generic.List[object]
+    $itemOrd = @{}
+    $ss = New-Object Collections.Generic.List[long]
+    $se = New-Object Collections.Generic.List[long]
+    $sd = New-Object Collections.Generic.List[long]
+    $sw = New-Object Collections.Generic.List[long]
+    $sname = New-Object Collections.Generic.List[string]
+    $sinOk = New-Object Collections.Generic.List[bool]
+    $stin = New-Object Collections.Generic.List[long]
+    $soutOk = New-Object Collections.Generic.List[bool]
+    $stout = New-Object Collections.Generic.List[long]
+    $draw = New-Object Collections.Generic.List[int]
+    $mnames = New-Object Collections.Generic.List[string]
+    $mwork = @{}
+    $mtin = @{}
+    $mtout = @{}
+    $minOk = @{}
+    $moutOk = @{}
+    $seenModel = @{}
+    foreach ($row in $raw) {
+        if (-not $itemOrd.ContainsKey($row.Label)) {
+            $itemOrd[$row.Label] = $envLabel.Count
+            $envLabel.Add($row.Label)
+            $envS.Add($row.Start)
+            $envE.Add($row.End)
+            $itemAt.Add((New-Object Collections.Generic.List[int]))
+        }
+        else {
+            $ix = [int]$itemOrd[$row.Label]
+            if ($row.Start -lt $envS[$ix]) { $envS.set_Item($ix, [long]$row.Start) }
+            if ($row.End -gt $envE[$ix]) { $envE.set_Item($ix, [long]$row.End) }
+        }
+        $book = $hasOther.ContainsKey($row.Label) -and $row.Role -ceq 'owner' -and $row.Ended -ceq 'ticked'
+        if ($book) { continue }
+        $i = $ss.Count
+        $ss.Add($row.Start)
+        $se.Add($row.End)
+        if ($row.End -le $row.Start) { $sd.Add($row.Start + 60) } else { $sd.Add($row.End) }
+        $sw.Add($row.Work)
+        $name = Get-NSTimelineModelName $row.Host ($row.Role -ceq 'other')
+        if ($name.Length -eq 0) { $name = 'unknown' }
+        $sname.Add($name)
+        $tin = Add-NSTimelineTokens $row.In $row.Cw $row.Cr
+        $sinOk.Add([bool]$script:NSTimelineTokenAny)
+        $stin.Add($tin)
+        $outOk = $row.Out -cmatch '^[0-9]+$'
+        $soutOk.Add([bool]$outOk)
+        if ($outOk) { $stout.Add([long]$row.Out) } else { $stout.Add([long]0) }
+        $ix = [int]$itemOrd[$row.Label]
+        $itemAt[$ix].Add($i)
+        $draw.Add($i)
+        if (-not $seenModel.ContainsKey($name)) {
+            $seenModel[$name] = $true
+            $mnames.Add($name)
+            $mwork[$name] = [long]0
+            $mtin[$name] = [long]0
+            $mtout[$name] = [long]0
+            $minOk[$name] = $false
+            $moutOk[$name] = $false
+        }
+        $mwork[$name] = [long]$mwork[$name] + $sw[$i]
+        if ($sinOk[$i]) { $mtin[$name] = [long]$mtin[$name] + $stin[$i]; $minOk[$name] = $true }
+        if ($soutOk[$i]) { $mtout[$name] = [long]$mtout[$name] + $stout[$i]; $moutOk[$name] = $true }
+    }
+    for ($i = 0; $i -lt $envE.Count; $i++) {
+        if ($envE[$i] -le $envS[$i]) { $envE.set_Item($i, [long]($envS[$i] + 60)) }
+    }
+    $order = New-Object Collections.Generic.List[int]
+    for ($i = 0; $i -lt $envLabel.Count; $i++) { $order.Add($i) }
     for ($i = 1; $i -lt $order.Count; $i++) {
         $v = $order[$i]
-        if ($starts[$v] -le $ce) { if ($ends[$v] -gt $ce) { $ce = $ends[$v] } }
-        else { $took += $ce - $cs; $cs = $starts[$v]; $ce = $ends[$v] }
+        $j = $i - 1
+        while ($j -ge 0 -and $envS[$order[$j]] -gt $envS[$v]) {
+            $order.set_Item($j + 1, $order[$j])
+            $j--
+        }
+        $order.set_Item($j + 1, $v)
+    }
+    $total = [long]0
+    foreach ($ix in $order) { $total += $envE[$ix] - $envS[$ix] }
+    $cs = $envS[$order[0]]
+    $ce = $envE[$order[0]]
+    $took = [long]0
+    for ($i = 1; $i -lt $order.Count; $i++) {
+        $v = $order[$i]
+        if ($envS[$v] -le $ce) { if ($envE[$v] -gt $ce) { $ce = $envE[$v] } }
+        else { $took += $ce - $cs; $cs = $envS[$v]; $ce = $envE[$v] }
     }
     $took += $ce - $cs
-    # The most at once is how many spans cover one item's start. An item that ends as the next
-    # begins does not count.
     $peak = 1
-    for ($i = 0; $i -lt $starts.Count; $i++) {
+    for ($i = 0; $i -lt $envLabel.Count; $i++) {
         $c = 0
-        for ($j = 0; $j -lt $starts.Count; $j++) {
-            if ($starts[$j] -le $starts[$i] -and $ends[$j] -gt $starts[$i]) { $c++ }
+        for ($j = 0; $j -lt $envLabel.Count; $j++) {
+            if ($envS[$j] -le $envS[$i] -and $envE[$j] -gt $envS[$i]) { $c++ }
         }
         if ($c -gt $peak) { $peak = $c }
     }
     $tookLine = ('Took {0}. One after another it would have taken {1}.' -f (Get-NSUsageDuration ([string]$took)), (Get-NSUsageDuration ([string]$total)))
     if ($peak -gt 1) { $tookLine += (' At most {0} at once.' -f $peak) }
-    $lines.Add($tookLine)
-    $lines.Add('In includes cached context re-read on every turn.')
-    return , $lines.ToArray()
+    $summary = @($tookLine, 'In includes cached context re-read on every turn.')
+    if ($draw.Count -eq 0) { return [pscustomobject]@{ Svg = ''; Summary = [string[]]$summary } }
+    $mord = New-Object Collections.Generic.List[int]
+    for ($i = 0; $i -lt $mnames.Count; $i++) { $mord.Add($i) }
+    for ($i = 1; $i -lt $mord.Count; $i++) {
+        $v = $mord[$i]
+        $j = $i - 1
+        while ($j -ge 0 -and (Test-NSTimelineModelAfter $mnames $mtin $mord[$j] $v)) {
+            $mord.set_Item($j + 1, $mord[$j])
+            $j--
+        }
+        $mord.set_Item($j + 1, $v)
+    }
+    $tmin = $ss[$draw[0]]
+    $tmax = $sd[$draw[0]]
+    foreach ($i in $draw) {
+        if ($ss[$i] -lt $tmin) { $tmin = $ss[$i] }
+        if ($sd[$i] -gt $tmax) { $tmax = $sd[$i] }
+    }
+    $itemLanes = New-Object Collections.Generic.List[object]
+    for ($ix = 0; $ix -lt $envLabel.Count; $ix++) {
+        $sord = New-Object Collections.Generic.List[int]
+        foreach ($idx in $itemAt[$ix]) { $sord.Add($idx) }
+        for ($a = 1; $a -lt $sord.Count; $a++) {
+            $v = $sord[$a]
+            $b = $a - 1
+            while ($b -ge 0 -and (Test-NSTimelineSessionAfter $ss $sd $sname $sord[$b] $v)) {
+                $sord.set_Item($b + 1, $sord[$b])
+                $b--
+            }
+            $sord.set_Item($b + 1, $v)
+        }
+        $lanes = New-Object Collections.Generic.List[object]
+        foreach ($idx in $sord) {
+            $placed = $false
+            foreach ($lane in $lanes) {
+                $last = $lane[$lane.Count - 1]
+                if ($ss[$idx] -ge $sd[$last]) { $lane.Add($idx); $placed = $true; break }
+            }
+            if (-not $placed) {
+                $lane = New-Object Collections.Generic.List[int]
+                $lane.Add($idx)
+                $lanes.Add($lane)
+            }
+        }
+        foreach ($lane in $lanes) {
+            for ($a = 0; $a -lt $lane.Count - 1; $a++) {
+                $i = $lane[$a]
+                $nxt = $lane[$a + 1]
+                if ($sd[$i] -lt $ss[$nxt]) { $sd.set_Item($i, $ss[$nxt]) }
+            }
+        }
+        $itemLanes.Add($lanes)
+    }
+    $plotLeft = [long]35000
+    $plotW = [long]60000
+    $span = $tmax - $tmin
+    if ($span -lt 1) { $span = [long]1 }
+    $laneH = [long]1200
+    $itemGap = [long]1200
+    $legendW = [long]35000
+    $legendY = [long]1400
+    $legendH = [long](1600 + $mnames.Count * 2200)
+    $legendBottom = $legendY + $legendH
+    $firstBar = $legendBottom
+    if ($firstBar -lt 9600) { $firstBar = [long]9600 }
+    $y = $firstBar
+    $itemY = New-Object Collections.Generic.List[long]
+    foreach ($lanes in $itemLanes) {
+        if ($lanes.Count -lt 1) { $itemY.Add([long]-1); continue }
+        $itemY.Add($y)
+        $y += [long]($lanes.Count * $laneH + $itemGap)
+    }
+    $gridTop = $firstBar - 800
+    $gridBottom = $y
+    $axisY = $gridBottom + 1800
+    $svgH = $axisY + 3200
+    $contentRight = $plotLeft + $plotW
+    $svgW = $contentRight + 5200
+    if ($svgW -lt 102000) { $svgW = [long]102000 }
+    $legendX = $svgW - 2000 - $legendW
+    if ($ShiftName.Length -gt 0 -and $Date.Length -gt 0) { $title = $ShiftName + $gap + $Date }
+    elseif ($ShiftName.Length -gt 0) { $title = $ShiftName }
+    else { $title = $Date }
+    $lines = New-Object Collections.Generic.List[string]
+    $lines.Add('<svg xmlns="http://www.w3.org/2000/svg" width="' + (Format-NSTimelinePx $svgW) + '" height="' + (Format-NSTimelinePx $svgH) + '" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">')
+    $lines.Add('<rect width="100%" height="100%" fill="#fff"/>')
+    $lines.Add('<text x="20.00" y="30.00" font-size="16" font-weight="600">' + (ConvertTo-NSTimelineXml $title) + '</text>')
+    $lines.Add('<text x="20.00" y="52.00" fill="#666">Work done one after another sits on one line; work done at the same time stacks.</text>')
+    $step = Get-NSTimelineStep $span
+    $localMin = $tmin + $TzOffset
+    $localMax = $tmax + $TzOffset
+    $first = [long]([Math]::Truncate(([decimal]$localMin + [decimal]$step - 1) / [decimal]$step) * [decimal]$step)
+    $last = [long]([Math]::Truncate([decimal]$localMax / [decimal]$step) * [decimal]$step)
+    for ($tick = $first; $tick -le $last; $tick += $step) {
+        $epoch = $tick - $TzOffset
+        if ($epoch -lt $tmin -or $epoch -gt $tmax) { continue }
+        $gx = $plotLeft + [long][Math]::Floor([decimal]($epoch - $tmin) * $plotW / $span)
+        $lines.Add('<line x1="' + (Format-NSTimelinePx $gx) + '" y1="' + (Format-NSTimelinePx $gridTop) + '" x2="' + (Format-NSTimelinePx $gx) + '" y2="' + (Format-NSTimelinePx $gridBottom) + '" stroke="#e5e5e5"/><text x="' + (Format-NSTimelinePx $gx) + '" y="' + (Format-NSTimelinePx $axisY) + '" text-anchor="middle" fill="#777">' + (Format-NSTimelineClock $epoch $TzOffset) + '</text>')
+    }
+    for ($ix = 0; $ix -lt $envLabel.Count; $ix++) {
+        $lanes = $itemLanes[$ix]
+        if ($lanes.Count -lt 1) { continue }
+        $row = $itemY[$ix]
+        $labelY = $row + [long]($lanes.Count * 600 + 400)
+        $lines.Add('<text x="318.00" y="' + (Format-NSTimelinePx $labelY) + '" text-anchor="end" fill="#222">' + (ConvertTo-NSTimelineXml $envLabel[$ix]) + '</text>')
+        $minx = $null
+        $maxx = $null
+        for ($L = 0; $L -lt $lanes.Count; $L++) {
+            foreach ($i in $lanes[$L]) {
+                $x = $plotLeft + [long][Math]::Floor([decimal]($ss[$i] - $tmin) * $plotW / $span)
+                $w = $plotLeft + [long][Math]::Floor([decimal]($sd[$i] - $tmin) * $plotW / $span) - $x
+                if ($w -lt 0) { $w = [long]0 }
+                $py = $row + [long]($L * $laneH)
+                if ($null -eq $minx -or $x -lt $minx) { $minx = $x }
+                if ($null -eq $maxx -or ($x + $w) -gt $maxx) { $maxx = $x + $w }
+                $endClock = $se[$i]
+                if ($endClock -le $ss[$i]) { $endClock = $ss[$i] }
+                $tip = $envLabel[$ix] + $gap + $sname[$i] + $gap + (Format-NSTimelineClock $ss[$i] $TzOffset) + $en + (Format-NSTimelineClock $endClock $TzOffset)
+                if ($sinOk[$i]) { $tip += $gap + (Get-NSUsageScale ([string]$stin[$i])) + ' in' }
+                if ($soutOk[$i]) { $tip += $gap + (Get-NSUsageScale ([string]$stout[$i])) + ' out' }
+                $lines.Add('<rect x="' + (Format-NSTimelinePx $x) + '" y="' + (Format-NSTimelinePx $py) + '" width="' + (Format-NSTimelinePx $w) + '" height="' + (Format-NSTimelinePx $laneH) + '" fill="' + (Get-NSModelColour $sname[$i]) + '"><title>' + (ConvertTo-NSTimelineXml $tip) + '</title></rect>')
+            }
+        }
+        if ($null -eq $minx) { continue }
+        $lines.Add('<rect x="' + (Format-NSTimelinePx $minx) + '" y="' + (Format-NSTimelinePx $row) + '" width="' + (Format-NSTimelinePx ($maxx - $minx)) + '" height="' + (Format-NSTimelinePx ([long]($lanes.Count * $laneH))) + '" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>')
+    }
+    $lines.Add('<rect x="' + (Format-NSTimelinePx $legendX) + '" y="' + (Format-NSTimelinePx $legendY) + '" width="' + (Format-NSTimelinePx $legendW) + '" height="' + (Format-NSTimelinePx $legendH) + '" rx="6" fill="#fafafa" stroke="#ddd"/>')
+    for ($i = 0; $i -lt $mord.Count; $i++) {
+        $name = $mnames[$mord[$i]]
+        $sy = $legendY + 1000 + [long]($i * 2200)
+        $totals = Format-NSTimelineLegend ([long]$mwork[$name])
+        if ($minOk[$name]) { $totals += $gap + (Get-NSUsageScale ([string]$mtin[$name])) + ' in' }
+        if ($moutOk[$name]) { $totals += $gap + (Get-NSUsageScale ([string]$mtout[$name])) + ' out' }
+        $lines.Add('<rect x="' + (Format-NSTimelinePx ($legendX + 1200)) + '" y="' + (Format-NSTimelinePx $sy) + '" width="12.00" height="12.00" rx="2" fill="' + (Get-NSModelColour $name) + '"/><text x="' + (Format-NSTimelinePx ($legendX + 3000)) + '" y="' + (Format-NSTimelinePx ($sy + 1000)) + '" font-weight="600">' + (ConvertTo-NSTimelineXml $name) + '</text><text x="' + (Format-NSTimelinePx ($legendX + $legendW - 1000)) + '" y="' + (Format-NSTimelinePx ($sy + 1000)) + '" text-anchor="end" fill="#444">' + (ConvertTo-NSTimelineXml $totals) + '</text>')
+    }
+    $lines.Add('</svg>')
+    return [pscustomobject]@{ Svg = (($lines -join "`n") + "`n"); Summary = [string[]]$summary }
+}
+
+function Test-NSTimelineModelAfter {
+    param($Names, $Tin, [int]$A, [int]$B)
+    $na = [string]$Names[$A]
+    $nb = [string]$Names[$B]
+    if ([long]$Tin[$na] -ne [long]$Tin[$nb]) { return ([long]$Tin[$na] -lt [long]$Tin[$nb]) }
+    return ([StringComparer]::Ordinal.Compare($na, $nb) -gt 0)
+}
+
+function Test-NSTimelineSessionAfter {
+    param($Starts, $Ends, $Names, [int]$A, [int]$B)
+    if ([long]$Starts[$A] -ne [long]$Starts[$B]) { return ([long]$Starts[$A] -gt [long]$Starts[$B]) }
+    if ([long]$Ends[$A] -ne [long]$Ends[$B]) { return ([long]$Ends[$A] -gt [long]$Ends[$B]) }
+    if ([StringComparer]::Ordinal.Compare([string]$Names[$A], [string]$Names[$B]) -ne 0) {
+        return ([StringComparer]::Ordinal.Compare([string]$Names[$A], [string]$Names[$B]) -gt 0)
+    }
+    return ($A -gt $B)
 }
 
 # Add-NSIndexSessionNotes <notes> <label> <owner> <receipt> - one interval per session, for the
 # coordination total. A run other than the owner is a helper or a reviewer. Mirrors
 # _ns_index_note_sessions.
+# Get-NSIndexFoldedFigure <current> <fields> <dimension> - a chart figure. off stays off. A blank
+# or a dash takes the turn's reading; a number adds it. Mirrors _ns_index_fold_dim.
+function Get-NSIndexFoldedFigure {
+    param([AllowEmptyString()][string]$Current, [AllowEmptyString()][string]$Fields, [string]$Dimension)
+    if ($Current -ceq 'off') { return $Current }
+    $d = Get-NSUsageField $Fields $Dimension
+    if ([string]::IsNullOrEmpty($d)) { return $Current }
+    $n = [long]0
+    if ([long]::TryParse($Current, [ref]$n)) { return [string]($n + [long]$d) }
+    return $d
+}
+
 function Add-NSIndexSessionNotes {
     param(
         [Parameter(Mandatory = $true)]$Notes,
@@ -2862,8 +3426,32 @@ function Add-NSIndexSessionNotes {
         if (-not [long]::TryParse($f[3], [ref]$work)) { $work = [long]0 }
         $run = Get-NSSessionExtra $line 'run'
         $role = $(if ($run.Length -eq 0 -or $run -ceq $Owner) { 'owner' } else { 'other' })
+        $inn = $(if ($f.Count -gt 4) { $f[4] } else { '' })
+        $outt = $(if ($f.Count -gt 5) { $f[5] } else { '' })
+        $ended = $(if ($f.Count -gt 6) { $f[6] } else { '' })
+        $cw = Get-NSSessionExtra $line 'cw'
+        $cr = Get-NSSessionExtra $line 'cr'
+        # Cursor keeps a turn's reading on the session. A turn that covered only this item
+        # belongs on its bar; one that covered several does not.
+        $own = ''
+        foreach ($t in (Get-NSSessionTurns $line)) {
+            if ($t -isnot [string] -or $t.Length -eq 0) { continue }
+            $tp = $t.Split('/')
+            if ($tp.Count -lt 3) { continue }
+            $titems = ($tp[2..($tp.Count - 1)] -join '/')
+            if ($titems.Contains(';')) { continue }
+            $own = Add-NSUsageFields $own $tp[1]
+        }
+        if ($own.Length -gt 0) {
+            $inn = Get-NSIndexFoldedFigure $inn $own 'input'
+            $cw = Get-NSIndexFoldedFigure $cw $own 'cache_write'
+            $cr = Get-NSIndexFoldedFigure $cr $own 'cache_read'
+            $outt = Get-NSIndexFoldedFigure $outt $own 'output'
+        }
         $Notes.Add([pscustomobject]@{
                 Label = $Label; Start = $start; End = $end; Work = $work; Role = $role
+                Ended = $ended; Host = (Get-NSSessionExtra $line 'host')
+                In = $inn; Cw = $cw; Cr = $cr; Out = $outt
             })
     }
 }
@@ -2958,7 +3546,9 @@ function Get-NSReceiptsIndexPage {
         [long]$TokenTotal = 0,
         [AllowEmptyCollection()][string[]]$Morning = @(),
         [switch]$ShiftMap,
-        [AllowEmptyCollection()][object[]]$Spans = @()
+        $Sessions = $null,
+        [AllowEmptyString()][string]$Directory = '',
+        [AllowEmptyString()][string]$ShiftName = ''
     )
     $dash = [string][char]0x2014
     $tokCell = $(if (-not [string]::IsNullOrEmpty($UsageTotal)) { $UsageTotal }
@@ -2976,34 +3566,49 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('Shift file map: [shift-map.md](./shift-map.md)')
         $lines.Add('')
     }
-    # The chart, then the table, then the one summary line. The blank line after the chart stays
-    # with the chart; everything after it is the summary. Assign the returned array: @() does not
-    # unwrap it, and an empty timeline would become one blank line the shell page does not write.
-    $timeline = Get-NSReceiptsTimeline $Spans
-    if ($null -eq $timeline) { $timeline = @() }
-    $chart = New-Object Collections.Generic.List[string]
-    $summary = New-Object Collections.Generic.List[string]
-    $fences = 0
-    $closed = $false
-    $summarising = $false
-    foreach ($line in $timeline) {
-        if ($summarising) { $summary.Add($line); continue }
-        $chart.Add($line)
-        if ($closed) { $summarising = $true; continue }
-        # The opening fence is ```mermaid, so a line of backticks alone is only the close.
-        if ($line.StartsWith('```')) {
-            $fences++
-            if ($fences -ge 2) { $closed = $true }
+    # The image, then the table, then the summary. The chart file is written beside the index.
+    # An empty drawing removes a chart left from an earlier index.
+    $tz = [long]0
+    $minStart = $null
+    foreach ($session in (Get-NSIndexItems $Sessions)) {
+        if ($null -eq $session) { continue }
+        $start = [long]0
+        if (-not [long]::TryParse([string]$session.Start, [ref]$start)) { continue }
+        if ($null -eq $minStart -or $start -lt $minStart) { $minStart = $start }
+    }
+    if ($null -ne $minStart) { $tz = [long](Get-NSTimeZoneOffset $minStart) }
+    $drawn = Get-NSReceiptsTimeline $Sessions $ShiftName $Date $tz
+    $linked = $false
+    if ($Directory.Length -gt 0) {
+        $svgPath = Join-Path $Directory 'timeline.svg'
+        if ([string]::IsNullOrEmpty([string]$drawn.Svg)) {
+            Remove-Item -LiteralPath $svgPath -Force -ErrorAction SilentlyContinue
+        }
+        else {
+            $aside = $svgPath + '.' + [string]$PID
+            try {
+                [IO.File]::WriteAllText($aside, [string]$drawn.Svg, (New-Object Text.UTF8Encoding($false)))
+                Move-Item -LiteralPath $aside -Destination $svgPath -Force
+                $linked = $true
+            }
+            finally { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
         }
     }
-    foreach ($line in $chart) { $lines.Add($line) }
+    if ($linked) {
+        $lines.Add('![Timeline](./timeline.svg)')
+        $lines.Add('')
+    }
     $lines.Add('| Item | State | Worker | **Usage** | **Time** | Receipt |')
     $lines.Add('| --- | --- | --- | --- | --- | --- |')
     foreach ($row in $Rows) { $lines.Add($row) }
     $lines.Add(('| **Totals** |  |  | **{0}** | **{1}** |  |' -f $tokCell, $timeCell))
-    if ($summary.Count -gt 0) {
+    $summaryLines = New-Object Collections.Generic.List[string]
+    foreach ($line in @($drawn.Summary)) {
+        if ($line -is [string] -and $line.Length -gt 0) { $summaryLines.Add($line) }
+    }
+    if ($summaryLines.Count -gt 0) {
         $lines.Add('')
-        foreach ($line in $summary) { $lines.Add($line) }
+        foreach ($line in $summaryLines) { $lines.Add($line) }
     }
     return (($lines -join "`n") + "`n")
 }
@@ -3243,7 +3848,6 @@ function Write-NSArchiveReceiptsIndex {
     }
     $metas = New-Object Collections.Generic.List[object]
     $sessions = New-Object Collections.Generic.List[object]
-    $spans = New-Object Collections.Generic.List[object]
     $navPaths = New-Object Collections.Generic.List[string]
     $owner = Get-NSReceiptsOwnerRun $Directory
     $twork = [long]0; $tpause = [long]0
@@ -3261,9 +3865,7 @@ function Write-NSArchiveReceiptsIndex {
         if ($cells['Time'] -ceq 'off') { $offTime = $true }
         $state = $(if ($OpenNames -ccontains $name) { 'open' } else { 'ticked' })
         $facts = Get-NSReceiptSpanFacts $path $owner
-        $span = New-NSReceiptSpan $label $facts $cells
-        if ($null -ne $span) { $spans.Add($span) }
-        $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
+        $worker = Format-NSIndexWorker $facts.Workers $facts.Models
         Add-NSIndexSessionNotes $sessions $label $owner $path
         $metas.Add([pscustomobject]@{
                 Label = $label; State = $state; Worker = $worker; Usage = [string]$cells['Tokens']
@@ -3271,14 +3873,17 @@ function Write-NSArchiveReceiptsIndex {
                 Link = (Get-NSReceiptCell $Directory $name); Time = [string]$cells['Time']
             })
     }
-    if ($metas.Count -eq 0) { return }
+    if ($metas.Count -eq 0) {
+        Remove-Item -LiteralPath (Join-Path $Directory 'timeline.svg') -Force -ErrorAction SilentlyContinue
+        return
+    }
     $utf8 = New-Object Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($index,
         (Get-NSReceiptsIndexPage -Date $Date -Rows (Get-NSIndexCoordinatedRows $metas $sessions) `
             -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
             -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
             -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory) `
-            -Spans $spans.ToArray()), $utf8)
+            -Sessions $sessions -Directory $Directory -ShiftName ''), $utf8)
     if ((Test-Path -LiteralPath $index -PathType Leaf) -and -not (Test-NSReparsePoint $index)) {
         Set-NSReceiptNavigation $Directory $navPaths.ToArray()
     }

@@ -50,13 +50,16 @@ function Stop-Usage {
     exit 2
 }
 
-# Every run's decision files.
+# Every run's decision files, then the project inbox.
 function Get-NSDecideFiles {
     foreach ($run in @(Get-ChildItem -LiteralPath (Join-Path $ns 'runs') -Directory -ErrorAction SilentlyContinue)) {
         $folder = Join-NSPath $run.FullName (Join-Path 'inbox' 'decisions')
         Get-ChildItem -LiteralPath $folder -Filter '*.md' -File -ErrorAction SilentlyContinue |
             Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { $_.FullName }
     }
+    $project = Join-NSPath $ns (Join-Path 'inbox' 'decisions')
+    Get-ChildItem -LiteralPath $project -Filter '*.md' -File -ErrorAction SilentlyContinue |
+        Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { $_.FullName }
 }
 
 function Add-NSDecideAnswer {
@@ -186,7 +189,12 @@ finally {
 if ($failed.Length -gt 0) {
     Stop-Refused $failed $script:DecideRepair
 }
-$env:NIGHTSHIFT_RUN = Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $file)))
+# A project-inbox file is not under a run. Deriving the run from it would name the wrong folder.
+$runsRoot = Join-Path $ns 'runs'
+if ($file.StartsWith($runsRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::Ordinal) -or
+    $file.StartsWith($runsRoot + '/', [StringComparison]::Ordinal)) {
+    $env:NIGHTSHIFT_RUN = Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $file)))
+}
 try { Update-NSDecisionPages $ns }
 catch { Stop-Refused ('the answer is saved, but the decision pages were not rewritten: ' + $_.Exception.Message) 'run ns pages' }
 Write-Verdict 'ok' "answer $status $Id by $By"

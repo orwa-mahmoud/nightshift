@@ -191,6 +191,28 @@ $1
 MOVES
 }
 
+# _ns_migrate_claimed <path> <key> <version> — status 0 when <path> is the current path of a
+# different key that this workspace's version already uses. A file there belongs to that key.
+# A workspace still on an older layout has not grown the key, so the same path is still an
+# earlier file of <key> and still moves.
+_ns_migrate_claimed() {
+  local path="$1" key="$2" ver="$3" other cur since
+  case "$ver" in '' | *[!0-9]*) return 1 ;; esac
+  while IFS= read -r other; do
+    [ -n "$other" ] && [ "$other" != "$key" ] || continue
+    _ns_migrate_cur cur "$other" || continue
+    [ "$cur" = "$path" ] || continue
+    since="$(printf '%s' "$NS_LAYOUT_ROWS" | awk -F '\t' -v k="$other" -v lim="$NS_LAYOUT_VERSION" '
+      $1 == k && $2 + 0 <= lim + 0 && $2 + 0 >= best { best = $2 + 0 }
+      END { if (best != "") print best + 0 }
+    ')"
+    [ -n "$since" ] && [ "$ver" -ge "$since" ] && return 0
+  done <<KEYS
+$(_ns_migrate_keys)
+KEYS
+  return 1
+}
+
 # _ns_migrate_judge <ns> <from> <to> <carry> — how one earlier path meets its current path: move,
 # same (its content is already there, a Markdown file's links read from where each copy sits),
 # empty (an empty directory is left behind), or conflict.
@@ -376,6 +398,7 @@ EOF
             [ -n "$inst" ] || continue
             rel="${parent:+$parent/}$name"
             to="${cur%%\**}$inst${cur#*\*}"
+            _ns_migrate_claimed "$rel" "$key" "$ver" && continue
             _ns_migrate_carried "$moves" "$rel" "$to" && continue
             # A destination an earlier planned move fills is judged against what will land there.
             land="$(_ns_migrate_landing "$moves" "$to")"
@@ -392,6 +415,7 @@ NAMES
           ;;
         *)
           _ns_migrate_entry "$ns" "$p" || continue
+          _ns_migrate_claimed "$p" "$key" "$ver" && continue
           _ns_migrate_carried "$moves" "$p" "$cur" && continue
           # A destination an earlier planned move fills is judged against what will land there.
           land="$(_ns_migrate_landing "$moves" "$cur")"

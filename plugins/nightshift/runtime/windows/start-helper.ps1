@@ -3,7 +3,9 @@
   Hand one item of a running shift to a helper worker. Mirrors runtime/start-helper.sh.
 
 .DESCRIPTION
-    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review] [-- CLI-arg...]
+    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review]
+                     [-Model NAME] [-Effort LEVEL] [-- CLI-arg...]
+    start-helper.ps1 -Project DIR -Item ID -WorkerName NAME [-Run PARENT] [-Review]
 
   The run NIGHTSHIFT_RUN (or -Run) names is the parent: the shift whose coordinator hands the item
   out. The helper is a run of its own, named <parent>-helper-<id>, living in
@@ -25,8 +27,18 @@
   launcher stops the helper itself when an order has appeared by the time the worker is running. A
   parent with a stop-work order starts no helper.
 
-  Anything after -- is passed to the host CLI as written, just before its prompt. With nothing
-  after --, the command is unchanged. A worker that exits at once is cleared: its worktree goes,
+  -Model and -Effort are the common spelling. Each host puts them on its own command line.
+  Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
+  that spelling. A flag the command omits comes from workers.helper, or from workers.reviewer
+  when -Review is set. An empty value there leaves that flag off. An explicit flag wins over
+  the role, and anything after -- wins over both.
+  -WorkerName runs the agent CLI that workers.custom.NAME names in rules.json. The command is
+  that template, with {prompt} and {workdir} filled in. It is a helper or a reviewer, never the
+  coordinator: no Nightshift hooks, lease, gate or revival. -Model, -Effort and arguments after
+  -- are not added. A command written on an item line is never read. A custom worker that finishes
+  at once keeps its worktree; its worker-result records the exit.
+
+  A host worker that exits at once is cleared: its worktree goes,
   and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
   own message and the command to retry with.
 
@@ -40,6 +52,9 @@ param(
     [string]$HostName = '',
     [string]$Run = '',
     [switch]$Review,
+    [AllowEmptyString()][string]$Model = '',
+    [AllowEmptyString()][string]$Effort = '',
+    [AllowEmptyString()][string]$WorkerName = '',
     [Parameter(ValueFromRemainingArguments = $true)]
     [AllowEmptyCollection()]
     [string[]]$CliRest = @()
@@ -65,10 +80,21 @@ function Stop-Refused {
 if ($Item -cnotmatch '^[a-z0-9]+$') {
     [Console]::Error.WriteLine('start-helper: -Item needs the item id, the letters and digits of its <!-- id: --> comment'); exit 2
 }
-if (@('claude', 'codex', 'cursor') -notcontains $HostName) {
+$cliArgs = Get-NSCliArguments $CliRest
+if ($WorkerName.Length -gt 0) {
+    if ($HostName.Length -gt 0) {
+        [Console]::Error.WriteLine('start-helper: --worker and --host cannot both be set'); exit 2
+    }
+    if ($WorkerName -cnotmatch '^[a-z0-9][a-z0-9-]*$') {
+        [Console]::Error.WriteLine('start-helper: --worker needs the name from workers.custom'); exit 2
+    }
+    if ($Model.Length -gt 0 -or $Effort.Length -gt 0 -or $cliArgs.Count -gt 0) {
+        [Console]::Error.WriteLine('start-helper: a custom worker runs the command in rules.json; --model, --effort and extra arguments are not added'); exit 2
+    }
+}
+elseif (@('claude', 'codex', 'cursor') -notcontains $HostName) {
     [Console]::Error.WriteLine('start-helper: -HostName must be claude, codex or cursor'); exit 2
 }
-$cliArgs = Get-NSCliArguments $CliRest
 
 try { $workspace = Resolve-NSWorkspaceRoot $Project }
 catch { Stop-Refused "workspace no workspace at $Project" 'run Setup in the project first' }
@@ -93,6 +119,34 @@ $openIds = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | ForEach
 if ($openIds -cnotcontains $Item) {
     Stop-Refused ("item no open item with id $Item in " + (Get-NSLayoutName $ns 'punch-list')) 'pass the id of an open item, from its <!-- id: --> comment'
 }
+# A model or effort the command did not name comes from this role. Resolved while the parent run
+# is still current, so a member file selected for that shift still applies. -HostName stays required.
+# A custom worker's command is the template in rules.json; the role's model and effort are not added.
+$custom = $null
+if ($WorkerName.Length -gt 0) {
+    $custom = Resolve-NSCustomWorker -Workspace $workspace -Name $WorkerName
+    if ($custom.Error.Length -gt 0) {
+        Stop-Refused ('worker ' + $custom.Error) 'define it under workers.custom in rules.json, or work the item in the shift itself'
+    }
+}
+else {
+    $roleKey = 'helper'
+    if ($Review) { $roleKey = 'reviewer' }
+    if ($Model.Length -eq 0) {
+        $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.model")['value']
+        if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Model = "$picked" }
+    }
+    if ($Effort.Length -eq 0) {
+        $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.effort")['value']
+        if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Effort = "$picked" }
+    }
+    if ($Model.Length -gt 0 -or $Effort.Length -gt 0) {
+        $launchChoice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort @($cliArgs)
+        if ($launchChoice.Error.Length -gt 0) {
+            Stop-Refused ('worker ' + $launchChoice.Error) 'change the model or the effort, then run this again'
+        }
+    }
+}
 
 # ---------------------------------------------------------------- the helper's run
 $role = $(if ($Review) { 'review' } else { 'helper' })
@@ -103,25 +157,6 @@ if ($parentRel.Length -eq 0) { Stop-Refused "run $parent has no folder" 'start t
 $dirRel = $parentRel + '/helpers/' + $role + '-' + $Item
 $dir = Join-NSPath $ns ($dirRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
 $legacy = [IO.Path]::Combine($ns, 'runs', $helper)
-$claimMutex = Enter-NSMutex $ns "start-helper:$helper"
-if ($null -eq $claimMutex) {
-    Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
-}
-try {
-    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
-        Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
-    }
-    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
-    $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
-}
-catch {
-    Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
-}
-finally {
-    Exit-NSMutex $claimMutex
-}
-$env:NIGHTSHIFT_RUN = $helper
-$record = Get-NSLayoutPath $ns 'helper'
 # Undo-NSHelperRun - take back the run folder. Once the helper has a worktree, take that back too,
 # and its branch when that branch has no commit of its own. KeptHelperBranch names a branch that was
 # left because it has a commit, or because it is the checkout's current branch.
@@ -164,12 +199,76 @@ function Undo-NSHelperRun {
         Remove-Item -LiteralPath $helpersDir -Force -ErrorAction SilentlyContinue
     }
 }
+# Test-NSSpentHelper - the helper already at $dir has ended and left no work: it is not live, its
+# worktree is gone or holds no change, and its branch is gone or has no commit of its own.
+function Test-NSSpentHelper {
+    if (-not (Test-Path -LiteralPath $dir -PathType Container) -or (Test-NSReparsePoint $dir)) { return $false }
+    try { if (Test-NSLayoutLive $ns) { return $false } } catch { return $false }
+    $wt = ''
+    $branch = ''
+    $base = ''
+    $checkout = ''
+    try {
+        $wt = [string](Get-NSShiftWorktreeField $workspace 'path')
+        $branch = [string](Get-NSShiftWorktreeField $workspace 'branch')
+        $base = [string](Get-NSShiftWorktreeField $workspace 'base')
+        $checkout = [string](Get-NSShiftWorktreeField $workspace 'checkout')
+    }
+    catch { return $false }
+    if ($wt.Length -gt 0 -and (Test-Path -LiteralPath $wt -PathType Container) -and -not (Test-NSReparsePoint $wt)) {
+        $status = Invoke-NSGitCommand $wt @('status', '--porcelain')
+        if ($status.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace([string]$status.Text)) { return $false }
+    }
+    if ($branch.Length -eq 0 -or $checkout.Length -eq 0 -or -not (Test-Path -LiteralPath $checkout -PathType Container)) { return $true }
+    $tip = Invoke-NSGitCommand $checkout @('rev-parse', '--verify', '--quiet', "refs/heads/$branch")
+    $tipText = ([string]$tip.Text).Trim()
+    if ($tip.ExitCode -ne 0 -or $tipText.Length -eq 0) { return $true }
+    return ($tipText -ceq $base)
+}
+$claimMutex = Enter-NSMutex $ns "start-helper:$helper"
+if ($null -eq $claimMutex) {
+    Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
+}
+try {
+    $savedRun = [string]$env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $helper
+    try {
+        if (Test-NSSpentHelper) {
+            Undo-NSHelperRun
+            Write-Verdict 'ok' "helper $helper already done - it had ended with no work; cleared it to start again"
+        }
+    }
+    finally {
+        if ([string]::IsNullOrEmpty($savedRun)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+        else { $env:NIGHTSHIFT_RUN = $savedRun }
+    }
+    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
+        Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
+    }
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
+    $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
+}
+catch {
+    Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
+}
+finally {
+    Exit-NSMutex $claimMutex
+}
+$env:NIGHTSHIFT_RUN = $helper
+$record = Get-NSLayoutPath $ns 'helper'
 function Get-HelperRetryCommand {
     $parts = New-Object Collections.Generic.List[string]
     $parts.Add('ns'); $parts.Add('start-helper'); $parts.Add('--item'); $parts.Add((Format-NSRetryArgument $Item))
-    $parts.Add('--host'); $parts.Add((Format-NSRetryArgument $HostName))
+    if ($WorkerName.Length -gt 0) {
+        $parts.Add('--worker'); $parts.Add((Format-NSRetryArgument $WorkerName))
+    }
+    else {
+        $parts.Add('--host'); $parts.Add((Format-NSRetryArgument $HostName))
+    }
     if ($Review) { $parts.Add('--review') }
-    $parts.Add('--')
+    if ($WorkerName.Length -eq 0 -and $Model.Length -gt 0) { $parts.Add('--model'); $parts.Add((Format-NSRetryArgument $Model)) }
+    if ($WorkerName.Length -eq 0 -and $Effort.Length -gt 0) { $parts.Add('--effort'); $parts.Add((Format-NSRetryArgument $Effort)) }
+    if ($WorkerName.Length -eq 0) { $parts.Add('--') }
     foreach ($extra in $cliArgs) { $parts.Add((Format-NSRetryArgument $extra)) }
     return ($parts -join ' ')
 }
@@ -177,6 +276,7 @@ try {
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $record) -Force
     $lines = @("parent=$parent", "item=$Item")
     if ($Review) { $lines += 'role=review' }
+    if ($WorkerName.Length -gt 0) { $lines += "worker=$WorkerName" }
     $null = Write-NSAtomicLines -Path $record -Lines $lines
 }
 catch {
@@ -185,19 +285,24 @@ catch {
 }
 
 # Resolve the host with the helper's inherited policy before preparing a worktree.
+# A custom worker was resolved from rules.json above; it has no host program and no scope.
 $prompt = "Nightshift helper: you are run $helper, a helper of the shift $parent. Work only item $Item of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $Item, commit on this branch, write the item's receipt, never tick it, then stop."
 if ($Review) {
     $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
 }
-$scope = Get-NSRecoveryEffectiveScope $workspace $HostName
-$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -DeferCursorChat
-if ($worker.Error.Length -gt 0) {
-    Undo-NSHelperRun
-    Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself'
-}
-if ($null -eq (Get-Command $worker.Name -ErrorAction SilentlyContinue)) {
-    Undo-NSHelperRun
-    Stop-Refused ('worker ' + $worker.Name + ' is not installed or not on PATH') "install and sign in to the $HostName CLI, or work the item in the shift itself"
+$worker = $null
+$scope = ''
+if ($WorkerName.Length -eq 0) {
+    $scope = Get-NSRecoveryEffectiveScope $workspace $HostName
+    $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -DeferCursorChat -Model $Model -Effort $Effort -ExtraArguments @($cliArgs)
+    if ($worker.Error.Length -gt 0) {
+        Undo-NSHelperRun
+        Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself'
+    }
+    if ($null -eq (Get-Command $worker.Name -ErrorAction SilentlyContinue)) {
+        Undo-NSHelperRun
+        Stop-Refused ('worker ' + $worker.Name + ' is not installed or not on PATH') "install and sign in to the $HostName CLI, or work the item in the shift itself"
+    }
 }
 Write-Verdict 'ok' "helper $helper"
 
@@ -225,18 +330,29 @@ if ($workTarget -ceq $parentTarget) {
 
 # ---------------------------------------------------------------- the helper's worker
 # The native Cursor command has no arguments until the launcher creates its CLI chat.
-if ($worker.Arguments.Count -eq 0) {
-    $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt
+if ($WorkerName.Length -eq 0 -and $worker.Arguments.Count -eq 0) {
+    $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -Model $Model -Effort $Effort -ExtraArguments @($cliArgs)
     if ($worker.Error.Length -gt 0) { Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself' }
 }
 $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
-$workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
-    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -ExtraArguments $cliArgs.ToArray()
-if ($workerPid -le 0) {
-    Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
-    Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + " is installed and signed in; the helper's worktree $workTarget is left as it is")
+if ($WorkerName.Length -gt 0) {
+    $workerPid = Start-NSCustomWorker -NightshiftDir $ns -Name $WorkerName -Work $workTarget -Prompt $prompt `
+        -Parent $parent -Helper $helper -Command $custom.Command -Format $custom.Format `
+        -InputField $custom.InputField -OutputField $custom.OutputField
+    if ($workerPid -le 0) {
+        Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
+        Stop-Refused 'worker the custom worker could not be started' "check that $($custom.Bin) is on PATH; the helper's worktree $workTarget is left as it is"
+    }
+}
+else {
+    $workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
+        -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -Model $worker.Model -Effort $worker.Effort -ExtraArguments $cliArgs.ToArray()
+    if ($workerPid -le 0) {
+        Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
+        Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + " is installed and signed in; the helper's worktree $workTarget is left as it is")
+    }
 }
 # A stop-work order that arrived while the worker was being started reaches it now.
 $env:NIGHTSHIFT_RUN = $parent
@@ -245,9 +361,9 @@ if ((Test-Path -LiteralPath $parentStop) -or (Test-Path -LiteralPath (Get-NSLayo
     $null = Stop-NSHelper $ns $helper 'stopped with its shift'
     Stop-Refused "stop a stop-work order arrived while $helper was starting, so it was stopped" 'start the shift again before handing items out'
 }
-# A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
-# never worked the item. Clear it so a retry starts at once, and show the CLI's whole message.
-# Mirrors start-helper.sh.
+# A host CLI that exits at once never worked the item. A custom worker's whole job may finish
+# in that same moment, so its worktree stays and its worker-result records the exit.
+if ($WorkerName.Length -eq 0) {
 $settle = $(if ([string]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS -match '^[0-9]+$') { [int]$env:NIGHTSHIFT_WORKER_SETTLE_SECONDS } else { Get-NSWorkerSettleSeconds })
 if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid $settle)) {
     $last = Get-NSWorkerCliText (Get-NSLayoutPath $ns 'worker-output')
@@ -258,6 +374,7 @@ if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid
         Stop-Refused "worker the $HostName CLI exited at once: $last" "its branch $($script:KeptHelperBranch) has a commit of its own and was kept; the worktree was removed"
     }
     Stop-Refused "worker the $HostName CLI exited at once: $last" "read the message and the CLI's --help, add the option after --, and retry: $(Get-HelperRetryCommand)"
+}
 }
 $env:NIGHTSHIFT_RUN = $parent
 try { Write-NSControlLog $ns "helper $helper started on item $Item (pid $workerPid, worktree $workTarget)" }

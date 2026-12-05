@@ -687,3 +687,88 @@ STUB
   [ ! -f "$P/.nightshift/agent-calls" ]
   [ "$(reason)" = stand-down ]
 }
+
+codex_stop() {
+  local pid=""
+  if [ -f "$P/.nightshift/claude.pid" ]; then
+    kill "$(cat "$P/.nightshift/claude.pid")" 2>/dev/null || true
+  fi
+  pid="$(sed -n '3p' "$P/.nightshift/.shift-session" 2>/dev/null || true)"
+  if [ -n "$pid" ] && [ "$pid" != "99999" ]; then
+    kill "$pid" 2>/dev/null || true
+  fi
+  if [ -f "$P/.nightshift/.watchman" ]; then
+    kill "$(sed -n '1p' "$P/.nightshift/.watchman")" 2>/dev/null || true
+  fi
+}
+
+codex_reap() {
+  local i
+  for i in $(seq 1 25); do
+    if [ -f "$P/.nightshift/.watchman" ] && [ -n "$(sed -n '1p' "$P/.nightshift/.watchman")" ]; then
+      break
+    fi
+    sleep 0.2
+  done
+  codex_stop
+}
+
+codex_limit() { # <resets_at or empty>
+  if [ -n "${1:-}" ]; then
+    jq -nc --argjson reset "$1" \
+      '{type:"event_msg",payload:{type:"task_complete",turn_id:"synthetic",completed_at:1,error:{message:"usage limit",codex_error_info:"usage_limit_exceeded",resets_at:$reset}}}' \
+      >"$ROLLOUT"
+  else
+    jq -nc '{type:"event_msg",payload:{type:"task_complete",turn_id:"synthetic",completed_at:1,error:{message:"usage limit",codex_error_info:"usage_limit_exceeded"}}}' \
+      >"$ROLLOUT"
+  fi
+}
+
+@test "a Codex reset inside the wait stays on Codex" {
+  jq '.workers.coordinator.fallback = [{"host":"claude","model":"sonnet","effort":"low"}]' \
+    "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+  codex_limit "$(($(date +%s) + 60))"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
+  grep -q 'standing by' "$P/.nightshift/shift-log.md"
+}
+
+@test "a Codex reset later than the wait moves the coordinator to the next host" {
+  trap codex_stop EXIT
+  jq '.workers.coordinator.fallback = [{"host":"claude","model":"sonnet","effort":"low"}]' \
+    "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+  cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+echo $$ >"${CLAUDE_PROJECT_DIR}/.nightshift/claude.pid"
+exec sleep 60
+STUB
+  chmod +x "$BIN/claude"
+  codex_limit 2000000000
+  printf '%s\n' old-sid codex 4 oldnonce '' '' >"$P/.nightshift/.shift-lease"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from codex to claude (sonnet, low) — the reset is later than the 20 minute wait — reset 2000000000' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 5p "$P/.nightshift/.shift-session")" = claude ]
+  [ "$(sed -n 2p "$P/.nightshift/.shift-lease")" = claude ]
+  [ "$(sed -n 4p "$P/.nightshift/.shift-lease")" != oldnonce ]
+  local i
+  for i in $(seq 1 25); do
+    [ -s "$P/.nightshift/claude.pid" ] && break
+    sleep 0.2
+  done
+  [ -s "$P/.nightshift/claude.pid" ]
+  codex_reap
+}
+
+@test "with no fallback a Codex limit never switches hosts" {
+  codex_limit 2000000000
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
+}

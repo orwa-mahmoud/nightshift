@@ -31,7 +31,7 @@ Copy-Item $template (Join-Path $workspace '.nightshift/rules.json')
 $ns = Join-Path $workspace '.nightshift'
 try {
     $empty = @(Get-NSCursorLaunchArguments $ns)
-    Expect-Equal 0 $empty.Count 'a shift with no record adds no arguments'
+    Expect-Equal '--trust' ($empty -join ' ') 'a shift with no record is started with --trust, the one option a headless revival needs'
 
     $document = ConvertFrom-NSJsonText ([IO.File]::ReadAllText((Join-Path $ns 'rules.json'), $utf8))
     $document['recovery']['cursorFlags'] = @('--force', '--yolo', '--trust', '--sandbox')

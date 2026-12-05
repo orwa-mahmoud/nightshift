@@ -374,17 +374,27 @@ _ns_decision_import() {
   return "$rc"
 }
 
-# _ns_parking_fresh <dir> <cache> <parking-lot> — status 0 when the bullet copy is a regular file
-# newer than the parking lot, the decisions folder and every decision file in it.
-_ns_parking_fresh() {
+# _ns_parking_dir_fresh <dir> <cache> — status 0 when <dir> is absent or the cache is newer than
+# the folder and every decision file in it.
+_ns_parking_dir_fresh() {
   local dir="$1" cache="$2" f
-  [ ! "$3" -nt "$cache" ] || return 1
-  [ -f "$cache" ] && [ ! -L "$cache" ] || return 1
+  [ -n "$dir" ] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
   [ "$cache" -nt "$dir" ] || return 1
   for f in "$dir"/*.md; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     [ "$cache" -nt "$f" ] || return 1
   done
+  return 0
+}
+
+# _ns_parking_fresh <run-dir> <project-dir> <cache> <parking-lot> — status 0 when the bullet copy
+# is a regular file newer than the parking lot and both decision folders.
+_ns_parking_fresh() {
+  local cache="$3"
+  [ ! "$4" -nt "$cache" ] || return 1
+  [ -f "$cache" ] && [ ! -L "$cache" ] || return 1
+  _ns_parking_dir_fresh "$1" "$cache" || return 1
+  _ns_parking_dir_fresh "$2" "$cache" || return 1
   return 0
 }
 
@@ -476,18 +486,20 @@ _ns_parking_bullets() {
   return 0
 }
 
-# _ns_parking_write <dir> <cache> <parking-lot> — write the bullet copy beside the cache and move it
-# into place. A bullet on the parking lot that has no file yet is in it too.
+# _ns_parking_write <run-dir> <project-dir> <cache> <parking-lot> — write the bullet copy beside
+# the cache and move it into place. A bullet on the parking lot that has no file yet is in it too.
+# Either directory may be empty: the project inbox is read with the run's.
 _ns_parking_write() {
-  local dir="$1" cache="$2" tmp parent work
+  local cache="$3" tmp parent work
   parent="${cache%/*}"
   [ -n "$parent" ] && [ "$parent" != "$cache" ] || return 1
   mkdir -p "$parent" || return 1
   tmp="$cache.tmp.$$"
   {
     printf '%s\n' '# Decisions' '' '---' ''
-    _ns_parking_bullets "$dir"
-    if [ -f "$3" ] && [ ! -L "$3" ] && work="$(_ns_decision_entries "$3")"; then
+    [ -z "$1" ] || _ns_parking_bullets "$1"
+    [ -z "$2" ] || _ns_parking_bullets "$2"
+    if [ -f "$4" ] && [ ! -L "$4" ] && work="$(_ns_decision_entries "$4")"; then
       cat "$work/filed"
       rm -rf "$work"
     fi
@@ -496,13 +508,24 @@ _ns_parking_write() {
 }
 
 # ns_parking_entries <var> <ns> — the path of the bullets the parking-lot readers use.
-# Decision files are written out as those bullets, into run/.parking-entries, unless that copy
-# is newer than the decisions folder and every decision file. With no decisions folder the path
-# is the parking lot. This does not take the site lock: a reader may already hold it.
+# Decision files, the run's and the project inbox's, are written out as those bullets, into
+# run/.parking-entries, unless that copy is newer than both folders and every decision file.
+# With neither folder the path is the parking lot. This does not take the site lock: a reader
+# may already hold it.
 ns_parking_entries() {
-  local pe_var="$1" pe_ns="$2" pe_dir pe_cache pe_lot
+  local pe_var="$1" pe_ns="$2" pe_dir="" pe_proj="" pe_cache pe_lot
   ns_layout_set pe_lot "$pe_ns" parking-lot || return 1
-  if ! ns_layout_set pe_dir "$pe_ns" parked || [ ! -d "$pe_dir" ] || [ -L "$pe_dir" ]; then
+  if ns_layout_set pe_dir "$pe_ns" parked && [ -d "$pe_dir" ] && [ ! -L "$pe_dir" ]; then
+    :
+  else
+    pe_dir=""
+  fi
+  if ns_layout_set pe_proj "$pe_ns" project-decisions && [ -d "$pe_proj" ] && [ ! -L "$pe_proj" ]; then
+    :
+  else
+    pe_proj=""
+  fi
+  if [ -z "$pe_dir" ] && [ -z "$pe_proj" ]; then
     printf -v "$pe_var" '%s' "$pe_lot"
     return 0
   fi
@@ -510,8 +533,8 @@ ns_parking_entries() {
     printf -v "$pe_var" '%s' "$pe_lot"
     return 0
   fi
-  if ! _ns_parking_fresh "$pe_dir" "$pe_cache" "$pe_lot"; then
-    if ! _ns_parking_write "$pe_dir" "$pe_cache" "$pe_lot"; then
+  if ! _ns_parking_fresh "$pe_dir" "$pe_proj" "$pe_cache" "$pe_lot"; then
+    if ! _ns_parking_write "$pe_dir" "$pe_proj" "$pe_cache" "$pe_lot"; then
       if [ ! -f "$pe_cache" ] || [ -L "$pe_cache" ]; then
         printf -v "$pe_var" '%s' "$pe_lot"
         return 0

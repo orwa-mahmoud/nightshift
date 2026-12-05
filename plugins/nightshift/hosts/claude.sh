@@ -56,6 +56,11 @@ NS_HOST_USAGE_OVERLAP='Cache reads and cache writes are separate from the input 
 NS_HOST_SCOPE_FROM_ARGS='CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CURSOR_PLUGIN_ROOT'
 # The host's name as the owner reads it, and the headless command a scheduled entry runs.
 NS_HOST_TITLE='Claude Code'
+# What `ns hosts` runs. Version and sign-in only — never a prompt. This CLI lists no models.
+NS_HOST_BIN='claude'
+NS_HOST_VERSION_ARGS='--version'
+NS_HOST_AUTH_ARGS='auth status'
+NS_HOST_MODELS_ARGS=''
 NS_HOST_SCHEDULE_AGENT='claude -p'
 # What the watchman tells the owner when this host has been working and no Nightshift hook has run.
 NS_HOST_HOOKS_TRUST='Restart Claude Code so the installed plugin hooks load.'
@@ -100,7 +105,7 @@ host_stop_at_limit() { # <transcript>
 # folder's project settings and the owner's user settings. A worktree Start has yet to make holds
 # the checkout's committed files only, so its project settings are the committed settings.json.
 host_check_permissions() {
-  USER_SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+  USER_SETTINGS="$(ns_claude_user_settings)"
   READS="$WORK_TARGET/.claude"
   GRANT_AT=""
   CHOSEN_BRANCH=""
@@ -153,7 +158,8 @@ _host_claude_setting() { # <file> <key>
 # Managed settings, the account's saved value and a session connected by hand are out of sight, so
 # each sentence says what a file says. Reads only.
 host_owner_ping_gaps() { # <project>
-  local u="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" p="$1" f v
+  local u p="$1" f v
+  u="$(ns_claude_user_settings)"
   if [ "$(_host_claude_setting "$u" remoteControlAtStartup)" != true ]; then
     printf '%s\n' "Remote Control is not set to connect at startup in $u, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc"
   else
@@ -210,8 +216,9 @@ host_usage_read() { # <ns> <sid> <transcript>
 }
 
 # A helper or background worker's command line at <scope>, in NS_WORKER_ARGV, with the session id
-# it is started under in NS_WORKER_SESSION. Status 1 for a scope this host cannot launch at.
-host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
+# it is started under in NS_WORKER_SESSION. Optional model and effort become --model and --effort.
+# Status 1 for a scope this host cannot launch at, or for a model or effort that is not one word.
+host_worker_command() { # <ns> <scope> <project> <prompt> [plan] [model] [effort]
   NS_WORKER_SESSION=""
   [ "$2" = host-default ] || return 1
   [ "${5:-}" = plan ] || NS_WORKER_SESSION="$(ns_new_uuid)"
@@ -220,4 +227,6 @@ host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
   else
     NS_WORKER_ARGV=(claude --add-dir "$3" -p "$4")
   fi
+  ns_worker_launch_choice claude "${6:-}" "${7:-}" || return 1
+  ns_worker_choice_insert
 }

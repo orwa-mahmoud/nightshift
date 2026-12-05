@@ -40,7 +40,7 @@ $NSWritingVerbs = @('scaffold', 'archive-receipts', 'stop-shift', 'link-workspac
     'evidence-archive', 'migrate-state', 'apply-profile', 'plan-enter', 'plan-exit', 'plan-new', 'plan-item',
     'evidence-unavailable', 'catalog-new', 'start-run', 'start-helper', 'send-message', 'pages', 'decide')
 # Verbs that answer from any copy. Identical in the POSIX dispatcher.
-$NSReadOnlyVerbs = @('help', 'bind', 'path', 'status', 'doctor')
+$NSReadOnlyVerbs = @('help', 'bind', 'path', 'status', 'doctor', 'hosts')
 
 # Every verb this host can run, derived from what is on disk so it cannot drift.
 function Get-NSDispatchVerbs {

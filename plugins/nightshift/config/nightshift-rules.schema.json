@@ -750,6 +750,179 @@
           }
         }
       }
+    },
+    "workers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Host, model and effort recorded for the coordinator, a helper and a reviewer, and an ordered fallback list for each role. workers.custom names agent CLIs the owner added; a plan names one by its key, and the command is that entry's template only. An empty string records nothing for that field. A member settings file overrides these the same way it overrides any other key. An explicit flag on the command wins over the file.",
+      "properties": {
+        "coordinator": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Recorded for the coordinator and shown with the other roles.",
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "Host recorded for this role. Empty records none."
+            },
+            "model": {
+              "type": "string",
+              "description": "Model recorded for this role. Empty records none."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort recorded for this role, in the host's own spelling. Empty records none."
+            },
+            "fallback": {
+              "type": "array",
+              "description": "Ordered alternatives recorded for this role. Each entry records its own host, model and effort. Empty records none.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "Host recorded for this alternative. Empty records none."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model recorded for this alternative. Empty records none."
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "Effort recorded for this alternative. Empty records none."
+                  }
+                }
+              }
+            },
+            "waitMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How long the watchman waits for this host to clear a usage limit before the coordinator starts on the next fallback entry. A missing value means 20. The run's own rules file overrides the shared one."
+            }
+          }
+        },
+        "helper": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Read by start-helper when the command names no model or effort.",
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "Host recorded for this role. Empty records none."
+            },
+            "model": {
+              "type": "string",
+              "description": "Model recorded for this role. Empty records none."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort recorded for this role, in the host's own spelling. Empty records none."
+            },
+            "fallback": {
+              "type": "array",
+              "description": "Ordered alternatives recorded for this role. Each entry records its own host, model and effort. Empty records none.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "Host recorded for this alternative. Empty records none."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model recorded for this alternative. Empty records none."
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "Effort recorded for this alternative. Empty records none."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "reviewer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Read by start-helper --review when the command names no model or effort.",
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "Host recorded for this role. Empty records none."
+            },
+            "model": {
+              "type": "string",
+              "description": "Model recorded for this role. Empty records none."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort recorded for this role, in the host's own spelling. Empty records none."
+            },
+            "fallback": {
+              "type": "array",
+              "description": "Ordered alternatives recorded for this role. Each entry records its own host, model and effort. Empty records none.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "description": "Host recorded for this alternative. Empty records none."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model recorded for this alternative. Empty records none."
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "Effort recorded for this alternative. Empty records none."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "custom": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Agent CLIs the owner added. A plan names one by its key. The command is this template only.",
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["command"],
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Command template. {prompt} and {workdir} are replaced as text. The first word is the program on PATH."
+                },
+                "usage": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Where this worker prints token counts. Without it, a receipt says tokens are unavailable.",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "description": "How tokens are read. json-line reads the last JSON line of the worker's output."
+                    },
+                    "inputTokens": {
+                      "type": "string",
+                      "description": "Dotted field of that line that holds input tokens."
+                    },
+                    "outputTokens": {
+                      "type": "string",
+                      "description": "Dotted field of that line that holds output tokens."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

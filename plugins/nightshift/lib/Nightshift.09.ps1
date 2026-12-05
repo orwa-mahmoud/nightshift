@@ -597,11 +597,12 @@ function Get-NSParkingEntryFiles {
     return $paths.ToArray()
 }
 
-# Test-NSParkingEntriesCurrent <dir> <cache> - true when the bullet copy is a regular file newer
-# than the decisions folder and newer than every decision file in it.
-function Test-NSParkingEntriesCurrent {
-    param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache)
-    if ((Test-NSReparsePoint $Cache) -or -not (Test-Path -LiteralPath $Cache -PathType Leaf)) { return $false }
+# Test-NSParkingDirCurrent <dir> <cache> - true when <dir> is absent or the cache is newer than
+# the folder and every decision file in it.
+function Test-NSParkingDirCurrent {
+    param([AllowEmptyString()][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache)
+    if ([string]::IsNullOrEmpty($Dir)) { return $true }
+    if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $true }
     $cacheTime = [IO.File]::GetLastWriteTimeUtc($Cache)
     $dirItem = Get-Item -LiteralPath $Dir
     if ($cacheTime -le $dirItem.LastWriteTimeUtc) { return $false }
@@ -612,17 +613,39 @@ function Test-NSParkingEntriesCurrent {
     return $true
 }
 
+# Test-NSParkingEntriesCurrent <dir> <project-dir> <cache> - true when the bullet copy is a regular
+# file newer than both decision folders and every decision file in them.
+function Test-NSParkingEntriesCurrent {
+    param(
+        [AllowEmptyString()][string]$Dir,
+        [AllowEmptyString()][string]$ProjectDir,
+        [Parameter(Mandatory = $true)][string]$Cache
+    )
+    if ((Test-NSReparsePoint $Cache) -or -not (Test-Path -LiteralPath $Cache -PathType Leaf)) { return $false }
+    if (-not (Test-NSParkingDirCurrent $Dir $Cache)) { return $false }
+    if (-not (Test-NSParkingDirCurrent $ProjectDir $Cache)) { return $false }
+    return $true
+}
+
 function Write-NSParkingEntries {
-    param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache, [string]$Lot)
+    param(
+        [AllowEmptyString()][string]$Dir,
+        [AllowEmptyString()][string]$ProjectDir,
+        [Parameter(Mandatory = $true)][string]$Cache,
+        [string]$Lot
+    )
     $parent = Split-Path -Parent $Cache
     if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
         $null = New-Item -ItemType Directory -Path $parent -Force
     }
     $text = "# Decisions`n`n---`n`n"
-    foreach ($path in @(Get-NSParkingEntryFiles $Dir)) {
-        $block = Format-NSParkingBullet $path
-        if ($block.Length -eq 0) { continue }
-        $text += $block + "`n"
+    foreach ($folder in @($Dir, $ProjectDir)) {
+        if ([string]::IsNullOrEmpty($folder)) { continue }
+        foreach ($path in @(Get-NSParkingEntryFiles $folder)) {
+            $block = Format-NSParkingBullet $path
+            if ($block.Length -eq 0) { continue }
+            $text += $block + "`n"
+        }
     }
     # A bullet on the parking lot that has no file yet is in the copy too.
     foreach ($entry in (Get-NSDecisionLotEntries $Lot)) { $text += $entry + "`n" }
@@ -630,26 +653,33 @@ function Write-NSParkingEntries {
 }
 
 # Get-NSParkingEntries <ns> - the path of the bullets the parking-lot readers use.
-# Decision files are written out as those bullets, into run/.parking-entries, unless that copy
-# is newer than the decisions folder and every decision file. With no decisions folder the path
-# is the parking lot. This does not take the site lock: a reader may already hold it.
-# Mirrors ns_parking_entries.
+# Decision files, the run's and the project inbox's, are written out as those bullets, into
+# run/.parking-entries, unless that copy is newer than both folders and every decision file.
+# With neither folder the path is the parking lot. This does not take the site lock: a reader
+# may already hold it. Mirrors ns_parking_entries.
 function Get-NSParkingEntries {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $lot = ''
     try { $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot' } catch { return '' }
-    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) { return $lot }
     $dir = ''
-    try { $dir = Get-NSLayoutPath $NightshiftDir 'parked' } catch { return $lot }
-    if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $lot }
+    if (Test-NSLayoutKey $NightshiftDir 'parked') {
+        try { $dir = Get-NSLayoutPath $NightshiftDir 'parked' } catch { $dir = '' }
+        if ([string]::IsNullOrEmpty($dir) -or (Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) { $dir = '' }
+    }
+    $proj = ''
+    if (Test-NSLayoutKey $NightshiftDir 'project-decisions') {
+        try { $proj = Get-NSLayoutPath $NightshiftDir 'project-decisions' } catch { $proj = '' }
+        if ([string]::IsNullOrEmpty($proj) -or (Test-NSReparsePoint $proj) -or -not (Test-Path -LiteralPath $proj -PathType Container)) { $proj = '' }
+    }
+    if ([string]::IsNullOrEmpty($dir) -and [string]::IsNullOrEmpty($proj)) { return $lot }
     if (-not (Test-NSLayoutKey $NightshiftDir 'parking-entries')) { return $lot }
     $cache = ''
     try { $cache = Get-NSLayoutPath $NightshiftDir 'parking-entries' } catch { return $lot }
-    if (Test-NSReparsePoint $cache) { return $lot }
+    if ([string]::IsNullOrEmpty($cache) -or (Test-NSReparsePoint $cache)) { return $lot }
     $newer = (Test-Path -LiteralPath $lot -PathType Leaf) -and (Test-Path -LiteralPath $cache -PathType Leaf) -and
         [IO.File]::GetLastWriteTimeUtc($lot) -gt [IO.File]::GetLastWriteTimeUtc($cache)
-    if ($newer -or -not (Test-NSParkingEntriesCurrent $dir $cache)) {
-        try { Write-NSParkingEntries $dir $cache $lot } catch {
+    if ($newer -or -not (Test-NSParkingEntriesCurrent $dir $proj $cache)) {
+        try { Write-NSParkingEntries $dir $proj $cache $lot } catch {
             if ((Test-NSReparsePoint $cache) -or -not (Test-Path -LiteralPath $cache -PathType Leaf)) { return $lot }
         }
     }

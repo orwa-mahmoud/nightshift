@@ -287,6 +287,27 @@ finally {
 # New-HelperRun <state-dir> <parent> <item> <pid> - a helper run of <parent> working <item>: its record,
 # its armed marker, a lease naming <pid> as its worker, and a worktree record pointing at a folder
 # holding the helper's uncommitted work.wip. Returns the helper's name.
+function Invoke-StopHelper {
+    param([string]$ProjectPath, [string]$RunName)
+    $outFile = Join-Path ([IO.Path]::GetTempPath()) (([guid]::NewGuid().ToString('N')) + '.stop-out')
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $null
+    try {
+        & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/stop-shift.ps1') -Project $ProjectPath -Run $RunName -Reason 'helper finished' > $outFile 2>&1
+        $text = ''
+        if (Test-Path -LiteralPath $outFile) { $text = [IO.File]::ReadAllText($outFile) }
+        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = $text }
+    }
+    finally {
+        $ErrorActionPreference = $previous
+        if ([string]::IsNullOrEmpty($saved)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+        else { $env:NIGHTSHIFT_RUN = $saved }
+        Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function New-HelperRun {
     param([string]$NightshiftDir, [string]$Parent, [string]$Item, [string]$WorkerId)
     $helper = "$Parent-helper-$Item"
@@ -375,6 +396,11 @@ try {
         Expect-True ((Test-Path -LiteralPath (Join-Path $runsNs "runs/$direct/run/.ended")) -and -not (Test-Path -LiteralPath (Join-Path $runsNs "runs/$direct/run/.shift-armed"))) 'the helper run is closed'
         Expect-True (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/run/.shift-armed')) 'stopping a helper leaves the shift armed'
         Expect-True (-not (Test-Path -LiteralPath (Join-Path $runsNs 'runs/a/STOP'))) 'stopping a helper writes no stop order on the shift'
+        Expect-True (-not $stopOut.Contains('integer expression')) "the first stop does not fail the wait: $stopOut"
+        $again = Invoke-StopHelper $runsRoot $direct
+        Expect-True ($again.ExitCode -eq 0) "stopping a helper that is already stopped exits 0: $($again.Text)"
+        Expect-True ($again.Text.Contains('already done')) "the second stop says the work was already done: $($again.Text)"
+        Expect-True (-not $again.Text.Contains('integer expression')) "the second stop does not fail the wait: $($again.Text)"
     }
     finally {
         if ($null -ne $stubborn) {
@@ -384,6 +410,13 @@ try {
             catch { Stop-Process -Id $stubborn.Id -Force -ErrorAction SilentlyContinue }
         }
     }
+
+    $absent = New-HelperRun $runsNs 'a' 'yy98' ''
+    $firstGone = Invoke-StopHelper $runsRoot $absent
+    Expect-True ($firstGone.ExitCode -eq 0 -and $firstGone.Text.Contains('already done')) "stopping a helper whose worker is already gone says so: $($firstGone.Text)"
+    Expect-True (-not $firstGone.Text.Contains('integer expression')) "a gone worker is not an integer error: $($firstGone.Text)"
+    $secondGone = Invoke-StopHelper $runsRoot $absent
+    Expect-True ($secondGone.ExitCode -eq 0 -and $secondGone.Text.Contains('already done')) "stopping that helper again says so: $($secondGone.Text)"
 
     $env:NIGHTSHIFT_RUN = $null
     $stopped = (@(Stop-NSShift -Project $runsRoot -Run a)) -join "`n"

@@ -61,6 +61,12 @@ parking-entries	3	runs/*/run/.parking-entries	file	parent
 snag-log	0	snag-log.md	file
 snag-log	2	inbox/snag-log.md	file
 snag-log	3	runs/*/inbox/snag-log.md	file	parent
+# Open decisions and open snags carried forward from a finished run. On layout 3 these paths are
+# also where layout 2 kept the inbox; a workspace already on layout 3 leaves a file here in place,
+# and one still moving up treats it as the old inbox and moves it.
+project-inbox	3	inbox	group
+project-decisions	3	inbox/decisions	dir
+project-snag-log	3	inbox/snag-log.md	file
 messages	2	inbox/messages.md	file
 messages	3	runs/*/inbox/messages.md	file
 staging	2	staging	group
@@ -188,8 +194,10 @@ settings	3	settings	dir
 member-settings	3	runs/*/run/member-settings	file
 run-branch	3	runs/*/run/branch	file
 helper	3	runs/*/run/helper	file
+worker-output	0	worker-output.log	file
 worker-output	2	run/worker-output.log	file
 worker-output	3	runs/*/run/worker-output.log	file
+worker-result	0	worker-result	file
 worker-result	2	run/worker-result	file
 worker-result	3	runs/*/run/worker-result	file
 pulse	0	.shift-pulse	file
@@ -215,6 +223,9 @@ watchman-log	3	runs/*/run/watchman.log	file
 watch-reason	0	.watch-reason	file
 watch-reason	2	run/.watch-reason	file
 watch-reason	3	runs/*/run/.watch-reason	file
+coordinator-stall	0	.coordinator-stall	file
+coordinator-stall	2	run/.coordinator-stall	file
+coordinator-stall	3	runs/*/run/.coordinator-stall	file
 mint-failed	0	.mint-failed	file
 mint-failed	2	run/.mint-failed	file
 mint-failed	3	runs/*/run/.mint-failed	file

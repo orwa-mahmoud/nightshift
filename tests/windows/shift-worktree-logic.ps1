@@ -76,6 +76,31 @@ function Invoke-Worktree {
     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Lines = $out; Text = ($out -join "`n") }
 }
 
+function Invoke-HelperPhase {
+    param([string]$Path)
+    $saved = $env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = 'export-csv-helper-ab12'
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = @(& $hostExe -NoProfile -NonInteractive -File $preflight -Project $Path -Phase worktree 2>&1 | ForEach-Object { [string]$_ })
+        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
+    }
+    finally {
+        $ErrorActionPreference = $previous
+        if ([string]::IsNullOrEmpty($saved)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+        else { $env:NIGHTSHIFT_RUN = $saved }
+    }
+}
+
+function New-HelperRecord {
+    param([string]$Site)
+    $recordDir = Join-Path $Site '.nightshift/runs/export-csv/helpers/helper-ab12/run'
+    $null = New-Item -ItemType Directory -Path $recordDir -Force
+    [IO.File]::WriteAllText((Join-Path $recordDir 'helper'), "parent=export-csv`nitem=ab12`n", $utf8)
+    return $recordDir
+}
+
 # New-RunsSite <path> - a version-3 workspace with no run yet, its code repo beside it holding a commit
 # and the owner's uncommitted work, and two plans waiting in staging: "Export CSV" and "Dark mode".
 function New-RunsSite {
@@ -707,6 +732,74 @@ try {
     Expect-True (-not (Test-Path -LiteralPath (Join-Path $left.Run '.ended'))) 'a helper whose stand-in exits 1 is not ended'
     Expect-True (Test-Path -LiteralPath (Join-Path $left.Run '.shift-armed')) 'a helper whose stand-in exits 1 stays armed'
     Expect-True ([IO.File]::ReadAllText($left.Result).Contains('exit=1')) 'the failed stand-in exit is recorded'
+
+    # A helper worktree already on its branch is reused, and the second run says so. A path that
+    # is not that branch is still refused. A branch with no worktree is kept and checked out.
+    $again = New-HelperParent (Join-Path $root 'helper worktree again')
+    $null = New-HelperRecord $again
+    $againParent = Get-RunValue 'export-csv' { Get-NSShiftWorktreeField $again 'path' }
+    $againBranch = (& git -C $againParent symbolic-ref --short HEAD) + '-helper-ab12'
+    $againTree = $againParent + '-ab12'
+    & git -C $againParent worktree add -q -b $againBranch $againTree HEAD
+    $againFirst = Invoke-HelperPhase $again
+    Expect-True ($againFirst.ExitCode -eq 0 -and $againFirst.Text.Contains('already done') -and $againFirst.Text.Contains($againTree)) "a helper worktree already on its branch is kept: $($againFirst.Text)"
+    $againCount = @(& git -C (Join-Path $again 'repo') worktree list).Count
+    $againSecond = Invoke-HelperPhase $again
+    Expect-True ($againSecond.ExitCode -eq 0 -and $againSecond.Text.Contains('already done')) "the second worktree phase says it was already done: $($againSecond.Text)"
+    Expect-True (@(& git -C (Join-Path $again 'repo') worktree list).Count -eq $againCount) 'the second phase adds no worktree'
+    Expect-True ((& git -C $againTree symbolic-ref --short HEAD) -ceq $againBranch) 'the helper checkout stays on its branch'
+
+    $branchOnly = New-HelperParent (Join-Path $root 'helper branch again')
+    $null = New-HelperRecord $branchOnly
+    $branchParent = Get-RunValue 'export-csv' { Get-NSShiftWorktreeField $branchOnly 'path' }
+    $branchName = (& git -C $branchParent symbolic-ref --short HEAD) + '-helper-ab12'
+    & git -C $branchParent branch $branchName HEAD
+    $branchFirst = Invoke-HelperPhase $branchOnly
+    Expect-True ($branchFirst.ExitCode -eq 0 -and $branchFirst.Text.Contains('already done')) "an existing helper branch is kept: $($branchFirst.Text)"
+    & git -C (Join-Path $branchOnly 'repo') show-ref --verify --quiet "refs/heads/$branchName"
+    Expect-True ($LASTEXITCODE -eq 0) "the helper branch is still there: $branchName"
+    $branchSecond = Invoke-HelperPhase $branchOnly
+    Expect-True ($branchSecond.ExitCode -eq 0 -and $branchSecond.Text.Contains('already done')) "the second phase on that branch says it was already done: $($branchSecond.Text)"
+
+    $wrong = New-HelperParent (Join-Path $root 'helper wrong path')
+    $null = New-HelperRecord $wrong
+    $wrongParent = Get-RunValue 'export-csv' { Get-NSShiftWorktreeField $wrong 'path' }
+    $null = New-Item -ItemType Directory -Path ($wrongParent + '-ab12') -Force
+    $wrongPhase = Invoke-HelperPhase $wrong
+    Expect-True ($wrongPhase.ExitCode -eq 1 -and $wrongPhase.Text.Contains('refuse worktree')) "a path that is not the helper branch is refused: $($wrongPhase.Text)"
+
+    # An ended helper that left no work is cleared and the start says so. One that is still
+    # running, or that left a commit, is still refused. The launch needs powershell.exe.
+    $spent = New-HelperParent (Join-Path $root 'helper spent')
+    $spentRun = Join-Path $spent '.nightshift/runs/export-csv/helpers/helper-ab12/run'
+    $null = New-Item -ItemType Directory -Path $spentRun -Force
+    [IO.File]::WriteAllText((Join-Path $spentRun 'helper'), "parent=export-csv`nitem=ab12`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $spentRun '.ended'), '', $utf8)
+    $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+    try { $spentStart = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+    Expect-True ($spentStart.Text.Contains('already done')) "an ended helper with no work is cleared: $($spentStart.Text)"
+    if ($spentStart.ExitCode -eq 0) {
+        $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+        try { $spentLive = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        Expect-True ($spentLive.ExitCode -eq 1 -and $spentLive.Text.Contains('already exists')) "a helper that is still running is refused: $($spentLive.Text)"
+        $null = Stop-NSHelper (Join-Path $spent '.nightshift') 'export-csv-helper-ab12' 'test over'
+        [IO.File]::WriteAllText((Join-Path $spentRun '.ended'), '', $utf8)
+        if (Test-Path -LiteralPath (Join-Path $spentRun '.shift-armed')) { Remove-Item -LiteralPath (Join-Path $spentRun '.shift-armed') -Force }
+        $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+        try { $spentAgain = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        Expect-True ($spentAgain.ExitCode -eq 0 -and $spentAgain.Text.Contains('already done')) "starting that helper again says it was already done: $($spentAgain.Text)"
+        $spentTree = Get-RunValue 'export-csv-helper-ab12' { Resolve-NSWorkTarget $spent }
+        [IO.File]::WriteAllText((Join-Path $spentTree 'left.txt'), "left`n", $utf8)
+        $null = Invoke-NSGitCommand $spentTree @('add', 'left.txt')
+        $committed = Invoke-NSGitCommand $spentTree @('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'feat: left')
+        Expect-True ($committed.ExitCode -eq 0) "the helper's own commit is written: $($committed.Text)"
+        $null = Stop-NSHelper (Join-Path $spent '.nightshift') 'export-csv-helper-ab12' 'test over'
+        [IO.File]::WriteAllText((Join-Path $spentRun '.ended'), '', $utf8)
+        if (Test-Path -LiteralPath (Join-Path $spentRun '.shift-armed')) { Remove-Item -LiteralPath (Join-Path $spentRun '.shift-armed') -Force }
+        $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+        try { $spentLeft = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        Expect-True ($spentLeft.ExitCode -eq 1 -and $spentLeft.Text.Contains('already exists')) "a helper that left a commit is refused: $($spentLeft.Text)"
+    }
 }
 finally {
     $env:PATH = $savedPath

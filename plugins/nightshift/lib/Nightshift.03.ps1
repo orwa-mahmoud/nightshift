@@ -279,6 +279,16 @@ function Write-NSCanonicalJsonValue {
         $null = $Builder.Append('}')
         return
     }
+    # ConvertFrom-Json builds a PSCustomObject, which is not a dictionary. Without this, a fallback
+    # entry would be written as its type name.
+    if ($Value -is [Management.Automation.PSCustomObject]) {
+        $mapped = New-NSOrdinalMap
+        foreach ($property in @($Value.PSObject.Properties)) {
+            $mapped[$property.Name] = $property.Value
+        }
+        Write-NSCanonicalJsonValue $Builder $mapped $Level -Compact:$Compact -Readable:$Readable
+        return
+    }
     if ($Value -is [Collections.IEnumerable]) {
         $items = @($Value)
         if ($items.Count -eq 0) {
@@ -1066,6 +1076,18 @@ $script:NSPolicyGroupDefaults['shift.prepare'] = ''
 $script:NSPolicyGroupDefaults['shift.toolingPolicy'] = 'auto-add'
 $script:NSPolicyGroupDefaults['shift.verificationProfile'] = 'fast'
 $script:NSPolicyGroupDefaults['shift.worktreeRoot'] = '.nightshift/worktrees'
+$script:NSPolicyGroupDefaults['workers.coordinator.effort'] = ''
+$script:NSPolicyGroupDefaults['workers.coordinator.fallback'] = @()
+$script:NSPolicyGroupDefaults['workers.coordinator.host'] = ''
+$script:NSPolicyGroupDefaults['workers.coordinator.model'] = ''
+$script:NSPolicyGroupDefaults['workers.helper.effort'] = ''
+$script:NSPolicyGroupDefaults['workers.helper.fallback'] = @()
+$script:NSPolicyGroupDefaults['workers.helper.host'] = ''
+$script:NSPolicyGroupDefaults['workers.helper.model'] = ''
+$script:NSPolicyGroupDefaults['workers.reviewer.effort'] = ''
+$script:NSPolicyGroupDefaults['workers.reviewer.fallback'] = @()
+$script:NSPolicyGroupDefaults['workers.reviewer.host'] = ''
+$script:NSPolicyGroupDefaults['workers.reviewer.model'] = ''
 
 # The built-in shift settings outside the preference blocks, the same as ns_policy_builtin in
 # lib/policy.sh. elevation is the policy of every category the owner has not set.
@@ -1130,7 +1152,19 @@ $script:NSPolicySettingNames = @(
     'stallMax',
     'toolingPolicy',
     'verificationLevel',
-    'watchMinutes'
+    'watchMinutes',
+    'workers.coordinator.effort',
+    'workers.coordinator.fallback',
+    'workers.coordinator.host',
+    'workers.coordinator.model',
+    'workers.helper.effort',
+    'workers.helper.fallback',
+    'workers.helper.host',
+    'workers.helper.model',
+    'workers.reviewer.effort',
+    'workers.reviewer.fallback',
+    'workers.reviewer.host',
+    'workers.reviewer.model'
 )
 
 function Write-NSPolicyOut {
@@ -1267,7 +1301,7 @@ function Test-NSShiftPolicyDocument {
     $known = @('schemaVersion', 'shiftId', 'createdAt', 'source', 'deadlineEpoch',
         'verificationLevel', 'toolingPolicy', 'launchScope', 'launchProvenance', 'budgets',
         'allowances', 'gatesDigest', 'completionMode', 'selectedDebt', 'contractDigest', 'itemsDigest',
-        'shift', 'recovery', 'handoff', 'archive', 'receipts', 'catalogs')
+        'shift', 'recovery', 'handoff', 'archive', 'receipts', 'catalogs', 'workers')
     foreach ($key in @($Document.Keys)) {
         if (-not ($known -ccontains [string]$key)) {
             $errors.Add(([string]$key) + ': unknown field')
@@ -1749,7 +1783,7 @@ function Set-NSShiftPolicy {
     # Freeze the owner's preference blocks into tonight's policy. From here the shift reads them
     # here, so an edit to rules.json lands on the next shift rather than moving the ground under
     # this one. A candidate that already states a block is left exactly as it was written.
-    foreach ($block in @('shift', 'recovery', 'handoff', 'archive', 'receipts', 'catalogs')) {
+    foreach ($block in @('shift', 'recovery', 'handoff', 'archive', 'receipts', 'catalogs', 'workers')) {
         if ($document.Contains($block)) { continue }
         $frozen = New-NSOrdinalMap
         foreach ($name in $script:NSPolicyGroupDefaults.Keys) {

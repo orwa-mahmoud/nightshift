@@ -2356,6 +2356,9 @@ function Invoke-NSGateSessionRow {
     if ($why.Length -gt 0) { $extras += ('why=' + (ConvertTo-NSReceiptEncoded $why)) }
     if ($hosts.Length -eq 0) { $hosts = (Get-NSUsageHosts $NightshiftDir).Replace('; ', '+').Replace(' ', '/') }
     if ($hosts.Length -gt 0) { $extras += ('host=' + $hosts) }
+    # The transcript names the model and not the effort. The launch record does.
+    $launchEffort = Get-NSSessionLaunchEffort $NightshiftDir
+    if ($launchEffort.Length -gt 0) { $extras += ('effort=' + $launchEffort) }
     $commits = ''
     try {
         if ((Get-NSWorkMode $Project) -ceq 'repository') {

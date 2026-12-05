@@ -768,11 +768,16 @@ LINES
 }
 
 _lines_shift() {
-  local i mode ticked open stopped level chosen tooling target gates files
+  local i mode ticked open stopped level chosen tooling target gates files ran
   SEC=""
   sec_field Shift "$P_SHIFTID"
   _session_host
-  sec_field Host "$SESSION_HOST"
+  ran="$(ns_receipts_ran_line "$WORKSPACE" 2>/dev/null || true)"
+  if [ -n "$ran" ]; then
+    sec_field Host "$ran"
+  else
+    sec_field Host "$SESSION_HOST"
+  fi
   target="$(ns_work_target "$WORKSPACE" 2>/dev/null)" || target=""
   target="$(ns_native_display_path "$target")"
   sec_field 'Work target' "$target"

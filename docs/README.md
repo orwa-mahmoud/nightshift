@@ -20,7 +20,7 @@ The [website](https://nightshift.orwamahmoud.com/) also offers guides organized 
 ## Run and control a shift
 
 - [Command reference](commands.md#command-reference) — every skill, scheduling, and terminal controls that need no model.
-- [Owner knobs](knobs.md#owner-knobs) — guards, verification cadence, tooling, receipts, recovery, and retention.
+- [Owner knobs](knobs.md#owner-knobs) — guards, verification cadence, tooling, receipts, workers, recovery, and retention.
 - [Item budgets](item-budgets.md#item-budgets) — soft and hard limits that keep one stuck item from taking the shift.
 - [How Nightshift works](how-it-works.md#how-nightshift-works) — the contract, arming, session ownership, policy, and recovery.
 - [Troubleshooting](troubleshooting.md#troubleshooting) — diagnose the workspace, then choose the appropriate repair.

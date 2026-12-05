@@ -17,6 +17,9 @@ setup() {
   # scope a revival may use. These tests are about reviving, so they say it.
   jq '.recovery.launchScope = "host-default"' "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
   mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+  # The owner's Claude settings must not decide whether a fixture stands by.
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/claude-config"
+  mkdir -p "$CLAUDE_CONFIG_DIR"
 
   BIN="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$BIN"
@@ -603,6 +606,7 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(calls)" -eq 2 ]
   grep -q "turn ended at a usage limit and nothing continued it" "$P/.nightshift/shift-log.md"
+  grep -q 'idle-after-limit' "$P/.nightshift/shift-log.md"
   grep -rq --include=parking-lot.md 'stopped at a usage limit and the watchman revived it' "$P/.nightshift"
 }
 
@@ -622,6 +626,7 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(calls)" -eq 2 ]
   grep -q "turn ended at a usage limit and nothing continued it" "$P/.nightshift/shift-log.md"
+  grep -q 'idle-after-limit' "$P/.nightshift/shift-log.md"
 }
 
 # Somebody acted after the limit: the owner typed, or Claude Code continued the task after the
@@ -643,6 +648,176 @@ STUB
   [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
   grep -q 'long silent work; standing by' "$P/.nightshift/shift-log.md"
+  if grep -q 'idle-after-limit' "$P/.nightshift/shift-log.md"; then
+    echo "a continued conversation was treated as idle"
+    return 1
+  fi
+}
+
+# Claude Code's own continue goes first: with the reset still ahead, the watchman stands by.
+@test "a transcript showing Claude Code's wait in progress is left alone" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    '{"type":"system","content":"Usage limit reached - set to continue automatically at 3:43 PM"}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  grep -q 'idle-after-limit — Claude Code is waiting for the usage limit to reset; standing by' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
+  [ "$(grep -c 'standing by' "$P/.nightshift/shift-log.md")" -eq 1 ]
+}
+
+# The reset has passed and the conversation is still idle, so the watchman revives.
+@test "a usage-limit wait whose reset has passed is revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":1600000000}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 1 ]
+  grep -q 'idle-after-limit — resume attempt 1' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
+}
+
+# Automatic continue turned off in the settings: nothing will continue the turn, so revive at once.
+@test "a usage limit with automatic continue turned off is revived at once" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    >"$T/shift.jsonl"
+  mkdir -p "$P/.claude"
+  printf '%s\n' '{"autoContinueAtUsageLimit": false}' >"$P/.claude/settings.local.json"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 1 ]
+  grep -q 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md"
+}
+
+@test "a usage limit with no reset time is revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 1 ]
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
+}
+
+# The setting is on and the reset is still ahead: stand by, since a revival would meet the same limit.
+@test "autoContinueAtUsageLimit on stands by until the reset" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    >"$T/shift.jsonl"
+  mkdir -p "$P/.claude"
+  printf '%s\n' '{"autoContinueAtUsageLimit": true}' >"$P/.claude/settings.local.json"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  grep -q 'Claude Code is waiting for the usage limit to reset; standing by' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
+}
+
+
+# A failed revival does not finish the shift. The next wake tries the same idle conversation again.
+@test "a revival that fails is retried at the next wake" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/fail.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  # The transcript still ends at the limit, so the rest of this wake's ladder is not burned.
+  # The next wake tries the conversation again.
+  [ "$(calls)" -eq 2 ]
+  [ "$(grep -c 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md")" -eq 2 ]
+  [ "$(grep -c 'the revival met the usage limit again' "$P/.nightshift/shift-log.md")" -eq 2 ]
+  if grep -q 'idle-after-limit — all' "$P/.nightshift/shift-log.md"; then
+    echo "a usage-limit revival burned the rest of the ladder"
+    return 1
+  fi
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
+}
+
+# A finished shift and a stop-work order are never revived, even when the transcript is idle.
+@test "a finished or stopped shift is never revived from an idle usage limit" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
+    >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  touch "$P/.nightshift/STOP"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 0 ]
+  grep -q 'stop-work order — standing down' "$P/.nightshift/shift-log.md"
+
+  rm -f "$P/.nightshift/STOP"
+  touch "$P/.nightshift/.ended"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 0 ]
+}
+
+# Recent transcript movement is work, even when an earlier line is the usage-limit note.
+@test "a conversation that is working is still left alone" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
+    >"$T/shift.jsonl"
+  printf 'sid-shift\n%s\n' "$T/shift.jsonl" >"$P/.nightshift/.shift-session"
+  RDY="$BATS_TEST_TMPDIR/.pulse-ready"
+  ( printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"still working"}]}}' >>"$T/shift.jsonl"
+    : >"$RDY"
+    while :; do sleep 0.15; printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"still working"}]}}' >>"$T/shift.jsonl"; done ) &
+  toucher=$!
+  wait_writer "$RDY"
+  run env NIGHTSHIFT_WATCH_SLEEP=2 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  kill "$toucher" 2>/dev/null || true
+  wait "$toucher" 2>/dev/null || true
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  if grep -q 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md"; then
+    echo "a live transcript was revived"
+    return 1
+  fi
 }
 
 # A 500 can land before the first tool call records the shift's identity: no pid on file, the
@@ -1367,8 +1542,9 @@ STUB
   [ "$(reason)" = "owner-disarm" ]
 }
 
-# An account that has hit a usage limit fails every attempt of every wake. The knock doubles its
-# wait instead of arriving every interval until morning, and life on the site puts it back.
+# An API error on every attempt fails the ladder. The knock doubles its wait instead of arriving
+# every interval until morning, and life on the site puts it back. A usage-limit line is not this
+# case: that revival waits for the reset instead of backing off.
 @test "an API-limited ladder doubles the wait and a pulse puts it back" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
@@ -1400,7 +1576,7 @@ STUB
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/limited.sh" --max-wakes 3
   [ "$status" -eq 7 ]
   [ "$(reason)" = "exhausted-retry" ]
-  [ "$(grep -cF 'watchman: all 3 attempts failed (api down?) — backing off, knocking again in 40m' \
+  [ "$(grep -cF 'watchman: all 3 attempts failed — backing off, knocking again in 40m' \
     "$P/.nightshift/shift-log.md")" -eq 2 ] # doubled on wake 1, reset by the pulse, doubled again
   if grep -qF 'knocking again in 80m' "$P/.nightshift/shift-log.md"; then
     return 1
@@ -1417,7 +1593,7 @@ STUB
   cat >"$BIN/limited.sh" <<STUB
 #!/usr/bin/env bash
 echo called >>.nightshift/agent-calls
-printf '%s\n' '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Claude usage limit reached"}]},"error":"usage_limit","isApiErrorMessage":true}' >>"$T/shift.jsonl"
+printf '%s\n' '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: 529 Overloaded"}]},"error":"overloaded","isApiErrorMessage":true,"apiErrorStatus":529}' >>"$T/shift.jsonl"
 exit 1
 STUB
   chmod +x "$BIN/limited.sh"
@@ -1431,8 +1607,8 @@ STUB
   fi
 }
 
-# A failure with no limit behind it is not an outage: the knock keeps its interval, in the
-# wording the morning already knows.
+# A failure with no limit behind it is not an outage: the knock keeps its interval.
+# The line names the child's last output when there is any, and does not guess the API is down.
 @test "a failure without API evidence keeps the interval and the existing line" {
   empty_roster
   printf 'sid-shift\n\n\n\nclaude\n' >"$P/.nightshift/.shift-session"
@@ -1440,7 +1616,7 @@ STUB
     NIGHTSHIFT_WATCH_TRANSCRIPTS=/tmp/nowhere \
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/fail.sh" --max-wakes 2
   [ "$status" -eq 7 ]
-  [ "$(grep -cF 'watchman: all 3 attempts failed (api down?) — knocking again in 20m' \
+  [ "$(grep -cF 'watchman: all 3 attempts failed — knocking again in 20m' \
     "$P/.nightshift/shift-log.md")" -eq 2 ]
   if grep -q 'backing off' "$P/.nightshift/shift-log.md"; then
     return 1
@@ -2360,4 +2536,288 @@ STUB
   [ ! -f "$P/.nightshift/agent-calls" ]
   [ "$(reason)" = stand-down ]
   grep -q 'the last worker ended blocked' "$P/.nightshift/shift-log.md"
+}
+
+# The hold is a worker stuck on the owner. A dead session whose transcript still ends at a usage
+# limit is not that worker: the hold is dropped and the watchman waits for the reset.
+@test "a blocked worker whose transcript ends at a usage limit waits for the reset" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    >"$T/shift.jsonl"
+  touch -t 202001010000 "$T/shift.jsonl"
+  printf 'sid-shift\n%s\n99999\nnever\nclaude\n' "$T/shift.jsonl" >"$P/.nightshift/.shift-session"
+  printf 'nonce\n' >"$P/.nightshift/.worker-blocked"
+  cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == agents* ]] && { echo "[]"; exit 0; }
+echo called >>.nightshift/agent-calls
+STUB
+  chmod +x "$BIN/claude"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  [ "$(reason)" = idle-after-limit ]
+  grep -q 'waiting for the usage limit to reset; standing by' "$P/.nightshift/shift-log.md"
+  if grep -q 'ended blocked' "$P/.nightshift/shift-log.md"; then
+    echo "a usage-limit revival was stood down"
+    return 1
+  fi
+  [ ! -e "$P/.nightshift/.worker-blocked" ]
+}
+
+# The reset has passed, so the same held worker is revived instead of stood down.
+@test "a blocked worker whose usage limit has reset is revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  printf '%s\n' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":1600000000}' \
+    >"$T/shift.jsonl"
+  touch -t 202001010000 "$T/shift.jsonl"
+  printf 'sid-shift\n%s\n99999\nnever\nclaude\n' "$T/shift.jsonl" >"$P/.nightshift/.shift-session"
+  printf 'nonce\n' >"$P/.nightshift/.worker-blocked"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+  cat >"$BIN/claude" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == agents* ]] && { echo "[]"; exit 0; }
+echo called >>.nightshift/agent-calls
+STUB
+  chmod +x "$BIN/claude"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -ge 1 ]
+  [ "$(reason)" != stand-down ]
+  grep -q 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md"
+  if grep -q 'ended blocked' "$P/.nightshift/shift-log.md"; then
+    echo "a usage-limit revival was stood down after the reset"
+    return 1
+  fi
+  [ ! -e "$P/.nightshift/.worker-blocked" ]
+}
+
+@test "a codex usage-limit turn is read from its error, and a cursor record's words are not" {
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  roll="$BATS_TEST_TMPDIR/rollout.jsonl"
+  printf '%s\n' '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"synthetic","completed_at":2000000000,"error":{"message":"Try again at 3:43 PM.","codex_error_info":"usage_limit_exceeded"}}}' >"$roll"
+  run bash -c '. "$1"; ns_limit_turn_ended codex "$2"' _ "$lib" "$roll"
+  [ "$status" -eq 0 ]
+  cur="$BATS_TEST_TMPDIR/cursor.jsonl"
+  printf '%s\n' '{"type":"result","is_error":true,"result":"You have hit your usage limit"}' >"$cur"
+  run bash -c '. "$1"; ns_limit_turn_ended cursor "$2"' _ "$lib" "$cur"
+  [ "$status" -ne 0 ]
+}
+
+@test "a failed revival round quotes the revival's own last line" {
+  p="$(new_project child-last-line)"
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  printf '2\n' >"$p/.nightshift/state-version"
+  log="$(bash -c '. "$1"; ns_layout_path "$2" worker-output' _ "$lib" "$p/.nightshift")"
+  mkdir -p "${log%/*}"
+  printf '%s\r\n' 'Workspace Trust Required' '  Pass --trust, --yolo, or -f if you trust this directory' '' >"$log"
+  run bash -c '. "$1"; ns_watchman_child_last_line "$2"' _ "$lib" "$p/.nightshift"
+  [ "$status" -eq 0 ]
+  [ "$output" = "  Pass --trust, --yolo, or -f if you trust this directory" ]
+  rm -f "$log"
+  run bash -c '. "$1"; ns_watchman_child_last_line "$2"' _ "$lib" "$p/.nightshift"
+  [ -z "$output" ]
+}
+
+coord_stop() {
+  local pid=""
+  if [ -f "$P/.nightshift/codex.pid" ]; then
+    kill "$(cat "$P/.nightshift/codex.pid")" 2>/dev/null || true
+  fi
+  pid="$(sed -n '3p' "$P/.nightshift/.shift-session" 2>/dev/null || true)"
+  if [ -n "$pid" ] && [ "$pid" != "$$" ]; then
+    kill "$pid" 2>/dev/null || true
+  fi
+  if [ -f "$P/.nightshift/.watchman" ]; then
+    kill "$(sed -n '1p' "$P/.nightshift/.watchman")" 2>/dev/null || true
+  fi
+}
+
+coord_reap() {
+  local i
+  for i in $(seq 1 25); do
+    if [ -f "$P/.nightshift/.watchman" ] && [ -n "$(sed -n '1p' "$P/.nightshift/.watchman")" ]; then
+      break
+    fi
+    sleep 0.2
+  done
+  coord_stop
+}
+
+# The next host's stub writes this after the watchman has already exited.
+coord_seen() { # <file>
+  local i
+  for i in $(seq 1 25); do
+    [ -s "$1" ] && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+coord_rules() { # <host> <model> <effort> [wait]
+  jq --arg host "$1" --arg model "$2" --arg effort "$3" --argjson wait "${4:-20}" \
+    '.workers.coordinator.waitMinutes = $wait | .workers.coordinator.fallback = (if $host == "" then [] else [{"host":$host,"model":$model,"effort":$effort}] end)' \
+    "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+}
+
+coord_stub() {
+  cat >"$BIN/codex" <<'STUB'
+#!/usr/bin/env bash
+echo $$ >"${CODEX_PROJECT_DIR}/.nightshift/codex.pid"
+exec sleep 60
+STUB
+  chmod +x "$BIN/codex"
+}
+
+coord_limit() { # [resetsAt]
+  local start
+  T="$BATS_TEST_TMPDIR/coord-transcripts-$BATS_TEST_NAME"
+  mkdir -p "$T"
+  if [ -n "${1:-}" ]; then
+    printf '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":%s}\n' "$1" >"$T/shift.jsonl"
+  else
+    printf '%s\n' '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' >"$T/shift.jsonl"
+  fi
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\nclaude\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+}
+
+@test "a coordinator reset inside the wait stays on the same host" {
+  coord_rules codex gpt-test low 20
+  coord_limit "$(($(date +%s) + 60))"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
+  grep -q 'standing by' "$P/.nightshift/shift-log.md"
+}
+
+@test "a coordinator reset later than the wait moves to the next fallback host" {
+  trap coord_stop EXIT
+  coord_rules codex gpt-test low 20
+  coord_stub
+  coord_limit 2000000000
+  printf '%s\n' old-sid claude 4 oldnonce '' '' >"$P/.nightshift/.shift-lease"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low) — the reset is later than the 20 minute wait — reset 2000000000' "$P/.nightshift/shift-log.md"
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low)' "$P/.nightshift/parking-lot.md"
+  [ "$(sed -n 5p "$P/.nightshift/.shift-session")" = codex ]
+  [ "$(sed -n 2p "$P/.nightshift/.shift-lease")" = codex ]
+  [ "$(sed -n 3p "$P/.nightshift/.shift-lease")" -gt 4 ]
+  [ "$(sed -n 4p "$P/.nightshift/.shift-lease")" != oldnonce ]
+  coord_seen "$P/.nightshift/codex.pid"
+  coord_reap
+}
+
+@test "an unreported coordinator limit moves once the wait has passed" {
+  trap coord_stop EXIT
+  coord_rules codex gpt-test low 20
+  coord_stub
+  coord_limit
+  printf 'unreported=1\nrefused=0\n' >"$P/.nightshift/.coordinator-stall"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low) — no reset in the record and the limit had not cleared after 20 minutes — reset none' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 5p "$P/.nightshift/.shift-session")" = codex ]
+  coord_reap
+}
+
+@test "an unreported coordinator limit waits out the wait before it moves" {
+  coord_rules codex gpt-test low 20
+  coord_limit
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
+  grep -q 'no reset reported for claude' "$P/.nightshift/shift-log.md"
+}
+
+@test "two refused revivals move the coordinator to the next fallback host" {
+  trap coord_stop EXIT
+  coord_rules codex gpt-test low 20
+  coord_stub
+  printf '%s\n' old-sid claude 4 oldnonce '' '' >"$P/.nightshift/.shift-lease"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/fail.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 2 ]
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low) — the host refused the revival twice — reset none' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 2p "$P/.nightshift/.shift-lease")" = codex ]
+  [ "$(sed -n 4p "$P/.nightshift/.shift-lease")" != oldnonce ]
+  coord_reap
+}
+
+@test "a run's coordinator wait beats the shared one" {
+  mkdir -p "$P/.nightshift/runs/plan-a/run"
+  printf '3\n' >"$P/.nightshift/state-version"
+  mv "$P/.nightshift/punch-list.md" "$P/.nightshift/runs/plan-a/punch-list.md"
+  mv "$P/.nightshift/.shift-armed" "$P/.nightshift/runs/plan-a/run/.shift-armed"
+  coord_rules codex gpt-test low 5
+  printf '%s\n' '{ "workers": { "coordinator": { "waitMinutes": 120 } } }' >"$P/.nightshift/runs/plan-a/rules.json"
+  coord_limit "$(($(date +%s) + 600))"
+  mv "$P/.nightshift/.shift-session" "$P/.nightshift/runs/plan-a/run/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --run plan-a --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/runs/plan-a/run/shift-log.md" || false
+  [ "$(sed -n 5p "$P/.nightshift/runs/plan-a/run/.shift-session")" = claude ]
+}
+
+@test "with no fallback a far coordinator reset never switches" {
+  coord_rules '' '' '' 20
+  coord_limit 2000000000
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
+  grep -q 'standing by' "$P/.nightshift/shift-log.md"
+}
+
+@test "cursor and antigravity resets are read from the record, and the fallback list only moves forward" {
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  cur="$BATS_TEST_TMPDIR/cursor.jsonl"
+  agy="$BATS_TEST_TMPDIR/agy.jsonl"
+  printf '%s\n' '{"resetsAt":2000000000000}' >"$cur"
+  printf '%s\n' 'Try again at Dec 4th, 2033 3:43 PM' >"$agy"
+  run bash -c '. "$1"; ns_coordinator_limit_reset cursor "$2"; printf "\n"; ns_coordinator_limit_reset antigravity "$3"' _ "$lib" "$cur" "$agy"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = 2000000000 ]
+  [ -n "$(printf '%s\n' "$output" | sed -n 2p)" ]
+  [ "$(printf '%s\n' "$output" | sed -n 2p)" != 0 ]
+  jq '.workers.coordinator.fallback = [{"host":"codex","model":"gpt-test","effort":"low"},{"host":"cursor","model":"","effort":""}]' \
+    "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+  printf 'sid\n\n\n\ncodex\n' >"$P/.nightshift/.shift-session"
+  run bash -c '. "$1"; ns_coordinator_next "$2" "$3"' _ "$lib" "$P/.nightshift" "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'cursor\t\t' ]
+  printf 'sid\n\n\n\ncursor\n' >"$P/.nightshift/.shift-session"
+  run bash -c '. "$1"; ns_coordinator_next "$2" "$3"' _ "$lib" "$P/.nightshift" "$P"
+  [ "$status" -ne 0 ]
+}
+
+@test "the morning page lists a coordinator move that is not a usage-limit line" {
+  awkf="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/morning-receipt-read.awk"
+  run awk -v op=interruptions -f "$awkf" <<'EOF'
+shift started
+2026-12-05 18:40 · watchman: moved the coordinator from claude to codex — the host refused the revival twice — reset none
+EOF
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from claude to codex' <<<"$output"
 }

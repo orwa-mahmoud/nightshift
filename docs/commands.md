@@ -59,7 +59,10 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns plan-exit` | Leaves the plan room. |
 | `ns plan-record --plan <name> [--action proposed\|approved\|reviewed] [--by <name>]` | Prints who proposed, approved, started and reviewed a plan, and at which revision; with `--action`, adds one line under your name at the plan's current revision. The record gates nothing. |
 | `ns decide <id> approve\|reject\|follow-up\|ignore [--by <name>] [--note <text>] [--plan <name>]` | Records an answer on one parked decision and rebuilds the pages that list it. `follow-up` adds one open item to the named plan, creating the plan when it is missing, and links the item and the decision to each other. |
-| `ns start-run --plan <name> --host <host> [--background] [--settings <name>] [--branch <name>]` | Starts a waiting plan as a run of its own, in its own folder and git worktree. With `--background`, a headless worker and the run's watchman work it while your conversation stays free. With `--settings <name>`, the run reads your settings file of that name in `.nightshift/settings/` over the team's rules, for that run alone. `--branch` names the branch the run works on: your current one, an existing work branch, or a new one from the remote's default branch. Running it again finishes a run that stopped part way and never starts a second worker. |
+| `ns start-run --plan <name> --host <host> [--background] [--settings <name>] [--branch <name>] [--model <name>] [--effort <level>]` | Starts a waiting plan as a run of its own, in its own folder and git worktree. With `--background`, a headless worker and the run's watchman work it while your conversation stays free. `--model` and `--effort` are that headless worker's model and effort. Without `--background`, Start continues in the conversation already open, on the model that conversation already has. With `--settings <name>`, the run reads your settings file of that name in `.nightshift/settings/` over the team's rules, for that run alone. `--branch` names the branch the run works on: your current one, an existing work branch, or a new one from the remote's default branch. Running it again finishes a run that stopped part way and never starts a second worker. |
+| `ns hosts` | Prints every supported host, in name order: whether its CLI is installed, its version, whether it is signed in where the CLI can say so, and the model ids it offers. Custom workers follow the hosts. Writes nothing. A probe that has not finished in ten seconds is ended. |
+| `ns start-helper --item <id> --host <host> [--run <name>] [--review] [--model <name>] [--effort <level>]` | Hands one open item of a running shift to a headless helper on that host. `--review` starts a reviewer instead: it reads the item and appends what it finds, and it does not edit. A model or effort the command omits comes from `workers.helper`, or from `workers.reviewer` when `--review` is set. |
+| `ns start-helper --item <id> --worker <name> [--run <name>] [--review]` | Hands the item to the custom worker named under `workers.custom`. The command in that entry is the whole launch. |
 | `ns start-preflight` | Prints the checks Start runs before it arms. |
 | `ns shift-estimate --items 5` | Estimates time and tokens per item from your past receipts, with a suggested deadline and budget. Needs at least three readings. |
 | `ns check-items` | Names drafted items with a missing `Verify:` or `Commit:`, an `Evidence:` that names nothing, or a `Budget:` that does not parse. Refuses nothing. |
@@ -68,6 +71,7 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns archive-receipts [--run <name>]` | Files one finished shift into its archive folder. With several runs, files the run you name and no other. A run with nothing open or stopped leaves nothing in `runs/`. |
 | `ns pages` | Rebuilds the pages that are views of the records. The history index gets a table of one row per filed shift, newest first, and each filed shift's receipts index links to that page. A missing field reads unavailable. The history entries stay as written. Each run's parking lot becomes a table of its decision files: a bullet below the `---` line becomes a decision file, and any other text there stays. `.nightshift/decisions.md` lists every decision of the project. |
 | `ns send-message --run <name> --text "<text>"` | Sends a running shift a question or an answer. Its worker sees it at its next tool call and replies in the run's messages file, which the command prints. Without `--text`, reads the message from stdin. |
+| `ns remote-control [--on]` | Prints whether Claude Code connects every session to Remote Control at startup. `--on` turns it on in your Claude Code user settings, changing that one key and keeping the rest of the file; a file it cannot use is left as it was. |
 | `ns check-report --report <file> --manifest <file>` | Checks a cited research report against its source manifest. |
 
 Use `stop-shift --run <name>` to target a named run. With several runs and no selection, the
@@ -78,6 +82,34 @@ an expired deadline, run Reset before Start to clear it.
 
 When a shift is not where you expect, run `/nightshift:doctor`, then follow
 [Troubleshooting](troubleshooting.md#troubleshooting). Doctor reports; it never repairs.
+
+### Models, effort and which hosts are installed
+
+`--model` and `--effort` are the common spelling on `ns start-run` and `ns start-helper`. Each host
+puts them on its own command line. Claude Code and Antigravity take `--model` and `--effort`. Codex
+takes `-m` and `-c model_reasoning_effort=<level>`. Cursor takes one `--model`. An effort is joined
+onto that id (`<model>-<effort>`) unless the id already carries the same effort; an effort with no
+model is refused, and a model id that already carries a different effort is refused. A name is one
+word of at most 120 characters. Arguments after `--` are passed to that CLI as written, just before
+its prompt, and they win: a model or effort they already set is not passed a second time. On
+Cursor, a model in those arguments also drops the effort, so the id you pass is the one the CLI
+receives.
+
+`ns hosts` prints one block per host. `installed` is `yes` or `not installed`. `signed-in` is
+`yes`, `no`, or `unknown` where the CLI cannot say. Each model the CLI lists is a `model <id>`
+line, and `model <id> default` marks the CLI's own default. A CLI with no model list, or an empty
+one, is a single `model default` line, and a launch then passes no model flag. A host that is not
+installed leaves `version`, `signed-in` and `model` empty. Custom workers come after the hosts:
+
+```text
+custom local
+command my-agent
+installed yes
+```
+
+`command` is the template's first word. `installed` is whether that program is on `PATH`. The
+model ids and the custom names are yours; `local` and `my-agent` above are the shape, not a
+shipped worker. [Owner knobs](knobs.md#workers) is the `workers` block those commands read.
 
 ## Permissions
 

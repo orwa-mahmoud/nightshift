@@ -191,7 +191,12 @@ ns_decisions_build() {
   ns_layout_set index "$ns" decision-index && [ ! -L "$index" ] || return 0
   ns_decision_page "$ns" || return 1
   root="$(ns_archive_root "${ns%/.nightshift}")" || return 1
-  rows="$(_ns_decision_rows "$ns" project runs "${root#"$ns"/}")"
+  # The project inbox holds decisions a finished run carried forward. It is absent until one does.
+  set -- runs "${root#"$ns"/}"
+  if [ -d "$ns/inbox" ] && [ ! -L "$ns/inbox" ]; then
+    set -- "$@" inbox
+  fi
+  rows="$(_ns_decision_rows "$ns" project "$@")"
   [ -n "$rows" ] || return 0
   {
     printf '# Decisions\n\n%s\n\n' "$_NS_DECISIONS_HEAD"

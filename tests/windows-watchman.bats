@@ -28,7 +28,8 @@ PSM1="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1"
     return 1
   fi
   grep -qF '[ "$force" = 1 ] && set -- "$@" --force' "$cursor"
-  grep -qF '[ "$trust" = 1 ] && set -- "$@" --trust' "$cursor"
+  grep -qF 'if [ "$trust_known" != 1 ] || [ "$trust" = 1 ]; then' "$cursor"
+  grep -qF 'set -- "$@" --trust' "$cursor"
 }
 
 @test "watchmen skip a symlink deadline" {
@@ -88,6 +89,16 @@ PSM1="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1"
   logic="$BATS_TEST_DIRNAME/windows/clock-out-logic.ps1"
   [ -f "$logic" ]
   grep -qF 'Invoke-NSWatchmanDirectClockOut' "$BATS_TEST_DIRNAME/../plugins/nightshift/hosts/cursor.ps1"
+  if ! command -v pwsh >/dev/null 2>&1; then
+    return 0
+  fi
+  run pwsh -NoProfile -NonInteractive -File "$logic"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "Windows reads an idle usage-limit conversation the same way" {
+  logic="$BATS_TEST_DIRNAME/windows/idle-after-limit-logic.ps1"
+  [ -f "$logic" ]
   if ! command -v pwsh >/dev/null 2>&1; then
     return 0
   fi

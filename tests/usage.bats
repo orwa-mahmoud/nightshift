@@ -436,9 +436,13 @@ EOF
   grep -qF '| output | 34 |' "$r"
   grep -qF '| reasoning | 12 |' "$r"
   grep -qF 'cursor · composer-2' "$r"
-  grep -qF '| P01 | ticked | main worker | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
+  grep -qF '| P01 | ticked | main worker · composer-2 | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
     "$p/.nightshift/receipts/README.md"
-  grep -qF 'composer-2 · 700 in · 34 out' "$p/.nightshift/receipts/README.md"
+  svg="$p/.nightshift/receipts/timeline.svg"
+  [ -s "$svg" ]
+  grep -qF 'composer-2' "$svg"
+  grep -qF '700 in' "$svg"
+  grep -qF '34 out' "$svg"
   run grep -qF '| reasoning | 0 |' "$r"
   [ "$status" -ne 0 ]
 }
@@ -457,7 +461,7 @@ EOF
   grep -qF '<!-- tokens - - - - - -->' "$r"
   run grep -qE '\| (input|output|reasoning) \| 0 \|' "$r"
   [ "$status" -ne 0 ]
-  grep -qF '| P01 | ticked | main worker | **unavailable** |' "$p/.nightshift/receipts/README.md"
+  grep -qF '| P01 | ticked | main worker · Grok-4.7-256K-Extra-High | **unavailable** |' "$p/.nightshift/receipts/README.md"
   grep -qF 'Grok-4.7-256K-Extra-High' "$p/.nightshift/receipts/README.md"
 }
 
@@ -1271,25 +1275,62 @@ timeline_item() {
   timeline_item "$p" a-helper-cc33 '3. Add search.' cc33 1795882100 1795884200 400 30 'host=codex/gpt-5.5'
   TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
   idx="$p/.nightshift/runs/a/receipts/README.md"
-  grep -qxF '```mermaid' "$idx"
-  # The chart plots local date and time, which every Mermaid renderer reads.
-  grep -qxF '  dateFormat YYYY-MM-DDTHH:mm:ss' "$idx"
-  grep -qxF '  Add auth to the login · Opus 5.5 · 19.4k in · 50 out :t1, 2026-11-28T15:33:20, 2026-11-28T16:08:20' "$idx" || { cat "$idx"; return 1; }
-  grep -qxF '  Add comments · Opus 5.5 · 300 in · 40 out :t2, 2026-11-28T16:08:20, 2026-11-28T16:58:20' "$idx"
-  grep -qxF '  Add search · gpt-5.5 · 400 in · 30 out :t3, 2026-11-28T16:08:20, 2026-11-28T16:43:20' "$idx"
+  svg="$p/.nightshift/runs/a/receipts/timeline.svg"
+  grep -qxF '![Timeline](./timeline.svg)' "$idx"
+  ! grep -q '```mermaid' "$idx" || false
+  ! grep -q 'dateFormat' "$idx" || false
+  [ -s "$svg" ]
+  grep -qF 'Opus 5.5' "$svg"
+  grep -qF '1h 25m' "$svg"
+  grep -qF '19.7k in' "$svg"
+  grep -qF '90 out' "$svg"
+  grep -qF 'gpt-5.5' "$svg"
+  grep -qF '0h 35m' "$svg"
+  opus="$(awk -F '\t' '$1 == "opus" { print $2 }' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/model-colours.tsv")"
+  gpt="$(awk -F '\t' '$1 == "gpt" { print $2 }' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/model-colours.tsv")"
+  grep -qF "fill=\"$opus\"" "$svg"
+  grep -qF "fill=\"$gpt\"" "$svg"
   grep -qxF 'Took 1h 25m. One after another it would have taken 2h 0m. At most 2 at once.' "$idx"
   ! grep -q '^Side by side' "$idx" || false
   grep -qxF 'In includes cached context re-read on every turn.' "$idx"
-  grep -qF '| 1. Add auth to the login page. | ticked | main worker | **' "$idx"
-  grep -qF '| 3. Add search. | ticked | helper · codex | **' "$idx"
+  grep -qF '| 1. Add auth to the login page. | ticked | main worker · Opus 5.5 | **' "$idx"
+  grep -qF '| 3. Add search. | ticked | helper · codex · gpt-5.5 | **' "$idx"
   # The chart, then the table, then the one summary line.
-  [ "$(grep -n '^```mermaid$' "$idx" | cut -d: -f1)" -lt "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" ]
+  [ "$(grep -n '^!\[Timeline\](./timeline.svg)$' "$idx" | cut -d: -f1)" -lt "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" ]
   [ "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" -lt "$(grep -n '^Took ' "$idx" | cut -d: -f1)" ]
   ps_ready
   mv "$idx" "$p/bash-index.md"
+  mv "$svg" "$p/bash-timeline.svg"
   TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
     "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
   diff -u "$p/bash-index.md" "$idx"
+  diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
+}
+
+@test "timeline pieces in sequence share a line and pieces at the same time stack" {
+  p="$(two_runs index-timeline-lanes)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. One after another.** <!-- id: aa11 -->\n- [x] **2. At once.** <!-- id: bb22 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a '1. One after another.' aa11 1795880000 1795880600 10 5 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a '1. One after another.' aa11 1795880900 1795881500 10 5 'host=codex/gpt-5.5'
+  timeline_item "$p" a '2. At once.' bb22 1795880000 1795882000 10 5 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a '2. At once.' bb22 1795880500 1795882500 10 5 'host=codex/gpt-5.5'
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  svg="$p/.nightshift/runs/a/receipts/timeline.svg"
+  # The shift's 2500 seconds fill the 600px plot, so a second is 0.24px. The first piece runs on to
+  # the next start: 900 seconds is 216px, so the next piece starts at 350 + 216.
+  grep -qF 'x="350.00" y="96.00" width="216.00" height="12.00"' "$svg"
+  grep -qF 'x="566.00" y="96.00"' "$svg"
+  # The second item's two sessions overlap, so the later one is 12px lower, inside a 24px border.
+  grep -qF 'x="350.00" y="120.00" width="480.00" height="12.00"' "$svg"
+  grep -qF 'x="470.00" y="132.00"' "$svg"
+  grep -qF 'y="120.00" width="600.00" height="24.00" rx="1" fill="none"' "$svg"
+  ps_ready
+  mv "$svg" "$p/bash-timeline.svg"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
 }
 
 @test "with nothing side by side, the index says the items took as long as one after another" {
@@ -1330,9 +1371,11 @@ timeline_item() {
   [ "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" -lt "$(grep -n '^Took ' "$idx" | cut -d: -f1)" ]
   ps_ready
   mv "$idx" "$p/bash-index.md"
+  mv "$p/.nightshift/runs/a/receipts/timeline.svg" "$p/bash-timeline.svg"
   TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
     "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
   diff -u "$p/bash-index.md" "$idx"
+  diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
 }
 
 @test "an item a helper built names the helper, and a tick that recorded only zeros is unavailable" {
@@ -1346,15 +1389,20 @@ timeline_item() {
   idx="$p/.nightshift/runs/a/receipts/README.md"
   grep -F '· cursor' "$idx" >/dev/null || { cat "$idx"; return 1; }
   ! grep -q 'Opus' "$idx" || { cat "$idx"; return 1; }
+  svg="$p/.nightshift/runs/a/receipts/timeline.svg"
+  grep -F 'cursor' "$svg" >/dev/null || { cat "$svg"; return 1; }
+  ! grep -q 'Opus' "$svg" || { cat "$svg"; return 1; }
   grep -qF '| 1. Built by the helper. | ticked | helper · cursor, main worker | **unavailable** |' "$idx"
   ! grep -q 'input 0' "$idx" || false
   grep -qF '**Tokens:** unavailable' "$p/.nightshift/runs/a/receipts/"*.md
   ! grep -qE '\| input \| 0 \|' "$p/.nightshift/runs/a/receipts/"*.md || false
   ps_ready
   mv "$idx" "$p/bash-index.md"
+  mv "$p/.nightshift/runs/a/receipts/timeline.svg" "$p/bash-timeline.svg"
   TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
     "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
   diff -u "$p/bash-index.md" "$idx"
+  diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
 }
 
 @test "time a coordinator spends waiting on another item's helper is one Coordination row" {
@@ -1367,16 +1415,18 @@ timeline_item() {
   TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
   idx="$p/.nightshift/runs/a/receipts/README.md"
   dash="$(printf '\342\200\224')"
-  grep -qF "| 1. Helper work. | ticked | helper · cursor | **input 10 · cache_write unavailable · cache_read unavailable · output 5 · reasoning unavailable** | **33m 20s working** |" "$idx" \
+  grep -qF "| 1. Helper work. | ticked | helper · cursor · composer-2 | **input 10 · cache_write unavailable · cache_read unavailable · output 5 · reasoning unavailable** | **33m 20s working** |" "$idx" \
     || { cat "$idx"; return 1; }
-  grep -qF "| 2. Waited. | ticked | main worker | **input 8 · cache_write unavailable · cache_read unavailable · output 2 · reasoning unavailable** | **${dash}** |" "$idx" \
+  grep -qF "| 2. Waited. | ticked | main worker · Opus 5.5 | **input 8 · cache_write unavailable · cache_read unavailable · output 2 · reasoning unavailable** | **${dash}** |" "$idx" \
     || { cat "$idx"; return 1; }
   grep -qxF "| Coordination |  |  | **${dash}** | **16m 40s working** |  |" "$idx" || { cat "$idx"; return 1; }
   grep -qF "| **Totals** |  |  | **input 18 · cache_write unavailable · cache_read unavailable · output 7 · reasoning unavailable** | **50m 0s working** |" "$idx" \
     || { cat "$idx"; return 1; }
   ps_ready
   mv "$idx" "$p/bash-index.md"
+  mv "$p/.nightshift/runs/a/receipts/timeline.svg" "$p/bash-timeline.svg"
   TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
     "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
   diff -u "$p/bash-index.md" "$idx"
+  diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
 }

@@ -1151,7 +1151,7 @@ exit 1
             '' @{ NIGHTSHIFT_WATCH_SLEEP = '0'; NIGHTSHIFT_WATCH_RETRY = '0'; NIGHTSHIFT_WATCH_TRANSCRIPTS = $apiTranscript }
         Assert-Equal 7 $backoffWatch.ExitCode "backoff fixture reaches its test cap: $($backoffWatch.Stderr)"
         $backoffLog = Get-Content -LiteralPath (Get-NSLayoutPath (Join-Path $backoffWorkspace '.nightshift') 'shift-log') -Raw
-        Assert-True ($backoffLog -match [regex]::Escape('(api down?)') -and $backoffLog -match 'backing off, knocking again in 2m') `
+        Assert-True ($backoffLog -notmatch 'api down\?' -and $backoffLog -match 'backing off, knocking again in 2m') `
             "an exhausted ladder with API evidence backs off and logs the doubled interval: $backoffLog"
         $backoffLease = [IO.File]::ReadAllLines((Get-NSLayoutPath (Join-Path $backoffWorkspace '.nightshift') 'lease'))
         Assert-True ([string]::IsNullOrEmpty($backoffLease[3])) `

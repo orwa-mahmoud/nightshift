@@ -263,6 +263,9 @@ if [ "$PHASE" = worktree ]; then
       repair "check that $(ns_layout_name "$NS" shift-worktree) is writable, then run Start again"
       exit 1
     fi
+    if [ -n "${NIGHTSHIFT_RUN-}" ] && ns_layout_helper_field "$NS" "$NIGHTSHIFT_RUN" item >/dev/null; then
+      ok "worktree already done - $KEPT was already this helper's worktree"
+    fi
     ok "worktree $KEPT branch $(ns_shift_worktree_field "$WORKSPACE" branch) - this shift's worktree, kept"
     exit 0
   fi
@@ -340,7 +343,21 @@ if [ "$PHASE" = worktree ]; then
       BRANCH="$PARENT_BRANCH-helper-$HELPER_ITEM"
       WT="$WT-$HELPER_ITEM"
     fi
-    if git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH" || [ -e "$WT" ]; then
+    # The branch or the checkout is already the one this step would make. A path that
+    # exists and is not that branch is a different checkout, so it still fails.
+    if worktree_on_branch "$WT" "$BRANCH"; then
+      REUSE=1
+      NEW_BRANCH=0
+      ok "worktree already done - $WT is already on $BRANCH"
+    elif git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+      if [ -e "$WT" ] || [ -L "$WT" ]; then
+        refuse "worktree $BRANCH or $WT already exists"
+        repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+        exit 1
+      fi
+      NEW_BRANCH=0
+      ok "worktree already done - branch $BRANCH already exists"
+    elif [ -e "$WT" ] || [ -L "$WT" ]; then
       refuse "worktree $BRANCH or $WT already exists"
       repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
       exit 1

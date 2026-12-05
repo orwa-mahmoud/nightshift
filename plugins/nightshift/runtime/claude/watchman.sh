@@ -16,11 +16,14 @@
 #   2. the shift's transcript moved since last wake  -> alive; a fresh .shift-pulse is the same tell
 #   3. recorded pid alive (start time verified)      -> transcript's last word an API error: the 500
 #                                                       wedge, revive. Its turn ended at a usage limit
-#                                                       with nothing since: revive the same way.
+#                                                       or a Stop-hook override, with nothing since:
+#                                                       idle, revive the same way, unless Claude Code
+#                                                       is still waiting out the reset itself.
 #                                                       Otherwise long silent work: stand by
 #   4. `claude agents --json` (the host's roster)    -> id present: alive, wedge rule as above;
 #                                                       a clean roster without it: dead; revive
-#   5. pid provably dead, or roster without the id   -> dead; revive
+#   5. pid provably dead, or roster without the id   -> dead; revive. A turn that ended
+#                                                       at a usage limit waits for the reset.
 #   6. neither oracle answered                       -> a claude process working in the project
 #                                                       stands it by; else dead; revive
 #   7. no identity recorded at all                   -> transcript ends in the error: the wedge
@@ -231,14 +234,31 @@ registry_state() {
   return 1
 }
 
-# A live session that stopped: an errored turn, or a turn that ended at a usage limit.
-stopped_turn() { # prints wedge | usage-limited | silent
+# A dead process whose turn ended at a usage limit is not a crash to revive at once. The same
+# wait as a live idle conversation: stand by while the reset is ahead, then resume. An API-error
+# limit with no note still waits when the transcript records a reset that has not arrived.
+dead_limit_verdict() { # prints dead | auto-continue | idle | limited
+  local record action reset now
+  record="$(resolve_transcript)"
+  ns_limit_turn_ended claude "$record" || { printf dead; return; }
+  action="$(ns_claude_idle_action "$record" "$PROJECT")"
+  case "$action" in
+    auto-continue | idle) printf '%s' "$action"; return ;;
+  esac
+  reset="$(ns_claude_limit_reset "$record")"
+  now="$(date +%s)"
+  if [ "$reset" -gt 0 ] && [ "$now" -lt "$reset" ]; then printf auto-continue
+  else printf limited
+  fi
+}
+
+# A live session that stopped: an errored turn, or a turn left idle after a usage limit.
+# auto-continue means Claude Code is waiting out the reset and this wake stands aside.
+stopped_turn() { # prints wedge | usage-limited | idle | auto-continue | silent
   if errored_tail; then
     if usage_limited_tail; then printf 'usage-limited'; else printf 'wedge'; fi
-  elif limit_ended_tail; then
-    printf 'usage-limited'
   else
-    printf 'silent'
+    ns_claude_idle_action "$(resolve_transcript)" "$PROJECT"
   fi
 }
 
@@ -255,12 +275,12 @@ site_verdict() {
     registry_state
     rg=$?
     if [ "$rg" -eq 0 ]; then stopped_turn; return; fi
-    if [ "$ps" -eq 1 ] || [ "$rg" -eq 1 ]; then printf 'dead'; return; fi
+    if [ "$ps" -eq 1 ] || [ "$rg" -eq 1 ]; then dead_limit_verdict; return; fi
     project_has_claude
     ph=$?
     if [ "$ph" -eq 0 ]; then printf 'tabs'; return; fi
     if [ "$ps" -eq 3 ] || [ "$ph" -eq 2 ]; then printf 'unavailable'; return; fi
-    printf 'dead'
+    dead_limit_verdict
     return
   fi
   if errored_tail; then printf 'wedge'; return; fi
@@ -276,6 +296,13 @@ site_verdict() {
 watch_verdict() { # [peek]
   local pids="" pulse_state=fresh
   WATCH_VERDICT="$(site_verdict)"
+  if [ "$WATCH_VERDICT" = auto-continue ]; then
+    # shellcheck disable=SC2034 # read by watchman-loop.sh
+    WATCH_LIMIT_RESET="$(ns_claude_limit_reset "$(resolve_transcript)")"
+    case "$WATCH_LIMIT_RESET" in
+      '' | 0 | *[!0-9]*) WATCH_LIMIT_RESET="" ;;
+    esac
+  fi
   [ "$WATCH_VERDICT" = silent ] && [ "${1:-}" != peek ] || return 0
   if shift_process_alive; then
     pids="$(shift_pid)"

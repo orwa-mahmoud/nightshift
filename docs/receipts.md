@@ -7,6 +7,33 @@ without waiting for the whole shift to end.
 
 ## Read the work item by item
 
+The index, `receipts/README.md`, opens with the timeline, then the item table, then one line on
+how long the work took. The chart is `timeline.svg`, beside the index, and the page links it as
+an image. It is drawn from the same sessions each item receipt lists: one bar per session, not
+one bar from the item's first start to its last end. When no session has a span, there is no
+chart.
+
+Each item is a row. Each session is a bar in that model's colour. Sessions that follow each other
+sit on one line and meet: a bar runs on to the next session's start. Sessions at the same time
+stack on the next line. A thin grey border wraps the item, on the edge of the fill. The bars do not name
+the model. Point at a bar to see the item, the model, the clock times, and the tokens. A
+coordinator's closing tick, recorded after a helper worked the item, is not drawn as its own bar.
+The caption under the title says the same rule the chart follows: work done one after another
+sits on one line; work done at the same time stacks. The axis is local time.
+
+The legend sits in the top-right corner. It lists every model that worked, a swatch of its
+colour, and that model's total working time and tokens. Working time reads as hours and minutes
+(`1h 25m`). Input and output are shown when the host reported them (`19.7k in`, `90 out`). Input
+includes cached context that was re-read on every turn. The line under the table says so:
+"In includes cached context re-read on every turn." The model that read the most is listed
+first; a tie goes by name. Colours are fixed by model family:
+Opus, Sonnet, Haiku, Grok, Gemini, GPT and Composer, and a grey for any other name. The longest
+family name found in the model id wins, so two Claude models of the same family share a colour
+and a Claude id is shown under a short name (`Opus 4.8`). Any other id is shown as recorded.
+
+Under the table: how long the items took, how long they would have taken one after another, and,
+when more than one ran at once, the most that did.
+
 Each item has its own file: what was delivered, why, what was tried and rejected, verification,
 outputs, and related snags or decisions. While it runs, a short progress paragraph records what is
 done and what remains. The closing paragraph replaces that when the item finishes.
@@ -124,8 +151,8 @@ the evidence ledger and the archive are kept.
 ## Keep the receipts useful after the shift
 
 Review the actual outputs and checks alongside the receipts. When you [archive the shift](archive.md#archive-and-continue),
-the receipt of every ticked item is filed with the shift's records, links are adjusted for the new
-location, and an untouched original is preserved. An item that is still open keeps its receipt
+the receipt of every ticked item is filed with the shift's records, the timeline with the index,
+links are adjusted for the new location, and an untouched original is preserved. An item that is still open keeps its receipt
 live, so the next shift extends the same file.
 
 [Review the underlying evidence](evidence-capabilities.md#reviewing-a-shift) ·

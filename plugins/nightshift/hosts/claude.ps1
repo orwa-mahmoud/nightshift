@@ -64,8 +64,7 @@ function Get-NSHostPermissionsVerdicts {
     # A headless worker or revival starts in the work target and reads that folder's project settings
     # and the owner's user settings. A worktree Start has yet to make holds the checkout's committed
     # files only, so its project settings are the committed settings.json. Mirrors start-preflight.sh.
-    $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-    $userSettings = Join-Path $configDir 'settings.json'
+    $userSettings = Get-NSClaudeUserSettings
     $reads = "$ReadsFrom/.claude"
     $grantAt = ''
     $chosenBranch = ''
@@ -134,8 +133,7 @@ function Get-NSHostClaudeSetting {
 function Get-NSHostOwnerPingGaps {
     param([string]$Project)
     try {
-        $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-        $userSettings = "$configDir/settings.json"
+        $userSettings = Get-NSClaudeUserSettings
         $projectFiles = @("$Project/.claude/settings.local.json", "$Project/.claude/settings.json")
         $gaps = @()
         if ((Get-NSHostClaudeSetting $userSettings 'remoteControlAtStartup') -cne 'true') {
@@ -185,11 +183,27 @@ function Get-NSHostScheduleCheck {
 # A helper or background worker's command line at <scope>, before the prompt, under a session id of
 # its own. $null for a scope this host cannot launch at. Mirrors host_worker_command.
 function Get-NSHostWorkerCommand {
-    param([string]$Workspace, [string]$Scope, [bool]$Plan)
+    param(
+        [string]$Workspace,
+        [string]$Scope,
+        [bool]$Plan,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = ''
+    )
     if ($Scope -cne 'host-default') { return $null }
+    $choice = Resolve-NSWorkerLaunchChoice 'claude' $Model $Effort
+    $command = [pscustomobject]@{
+        Name = 'claude'; Session = ''; Error = [string]$choice.Error; Planned = $false
+        Model = [string]$choice.Model; Effort = [string]$choice.Effort; Arguments = @()
+    }
+    if (-not [string]::IsNullOrEmpty($choice.Error)) { return $command }
     $session = [guid]::NewGuid().ToString()
-    return [pscustomobject]@{ Name = 'claude'; Session = $session; Error = ''; Planned = $false
-        Arguments = @('--add-dir', $Workspace, '--session-id', $session, '-p') }
+    $command.Session = $session
+    $arguments = New-Object Collections.Generic.List[string]
+    foreach ($part in @('--add-dir', $Workspace, '--session-id', $session, '-p')) { $arguments.Add([string]$part) }
+    foreach ($flag in @($choice.Flags)) { $arguments.Add([string]$flag) }
+    $command.Arguments = $arguments.ToArray()
+    return $command
 }
 
 # ------------------------------------------------------------------------------ the watchman
@@ -262,7 +276,56 @@ function Test-NSUsageLimitedTail {
 function Test-NSWatchLimitStop {
     param([string]$Verdict)
     return ($Verdict -eq 'wedge' -and (Test-NSUsageLimitedTail)) -or
-        ($Verdict -eq 'limited' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'note'))
+        ($Verdict -eq 'limited' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'note')) -or
+        ($Verdict -eq 'idle' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'ended'))
+}
+
+# Get-NSDeadOrLimitVerdict - dead, or the usage-limit wait when that is why the process is gone.
+# A recorded reset still ahead stands by; otherwise the conversation is resumed. Mirrors
+# dead_limit_verdict.
+function Get-NSDeadOrLimitVerdict {
+    $transcript = Get-NSTranscript
+    if (-not (Test-NSLimitTurnEnded 'claude' $transcript)) { return 'dead' }
+    switch (Get-NSClaudeIdleAction $transcript $workspace) {
+        'auto-continue' { return 'auto-continue' }
+        'idle' { return 'idle' }
+    }
+    $reset = [long](Get-NSClaudeLimitReset $transcript)
+    if ($reset -gt 0 -and $reset -gt (Get-NSUnixTime)) { return 'auto-continue' }
+    return 'limited'
+}
+
+# What the session's Claude Code settings say for autoContinueAtUsageLimit: true, false, or ''.
+# Project local, then project, then the user file. The first file that names the key wins.
+function Get-NSClaudeAutoContinueSetting {
+    param([AllowEmptyString()][string]$Project)
+    $files = @(
+        "$Project/.claude/settings.local.json",
+        "$Project/.claude/settings.json",
+        (Get-NSClaudeUserSettings)
+    )
+    foreach ($file in $files) {
+        $value = Get-NSHostClaudeSetting $file 'autoContinueAtUsageLimit'
+        if ($value.Length -gt 0) { return $value }
+    }
+    return ''
+}
+
+# Get-NSClaudeIdleAction <transcript> <project> [now] - idle, auto-continue, or silent. silent: the last
+# turn did not end at a usage limit or a Stop-hook override. auto-continue: Claude Code continues on
+# its own once the limit resets (autoContinueAtUsageLimit is not off), and the reset, plus five
+# minutes for that continue to start, is still ahead. idle: otherwise. Mirrors ns_claude_idle_action.
+function Get-NSClaudeIdleAction {
+    param(
+        [AllowEmptyString()][string]$Transcript,
+        [AllowEmptyString()][string]$Project,
+        [long]$Now = 0
+    )
+    if ($Now -le 0) { $Now = [long](Get-NSUnixTime) }
+    if (-not (Test-NSClaudeLimitTurn -Transcript $Transcript -Mode ended)) { return 'silent' }
+    $reset = [long](Get-NSClaudeLimitReset $Transcript)
+    if ((Get-NSClaudeAutoContinueSetting $Project) -cne 'false' -and $reset -gt 0 -and $Now -lt ($reset + 300)) { return 'auto-continue' }
+    return 'idle'
 }
 
 # Whether Claude Code's agent registry lists the recorded conversation.
@@ -280,11 +343,11 @@ function Get-NSRegistryState {
     }
 }
 
-# A live conversation is quiet work unless its last turn errored or ended at a usage limit.
+# A live conversation is quiet work unless its last turn errored, or it is idle after a usage
+# limit. auto-continue means Claude Code is still waiting out the reset.
 function Get-NSLiveVerdict {
     if (Test-NSErroredTail) { return 'wedge' }
-    if (Test-NSLimitEndedTail) { return 'limited' }
-    return 'silent'
+    return (Get-NSClaudeIdleAction (Get-NSTranscript) $workspace)
 }
 
 function Get-NSWatchVerdict {
@@ -296,13 +359,13 @@ function Get-NSWatchVerdict {
         if ($processState -eq 'Alive') { return (Get-NSLiveVerdict) }
         $registry = Get-NSRegistryState
         if ($registry -eq 'Present') { return (Get-NSLiveVerdict) }
-        if ($processState -eq 'Dead' -or $registry -eq 'Absent') { return 'dead' }
+        if ($processState -eq 'Dead' -or $registry -eq 'Absent') { return (Get-NSDeadOrLimitVerdict) }
         return 'unavailable'
     }
     if ($null -ne $session) {
         $registry = Get-NSRegistryState
         if ($registry -eq 'Present') { return (Get-NSLiveVerdict) }
-        if ($registry -eq 'Absent') { return 'dead' }
+        if ($registry -eq 'Absent') { return (Get-NSDeadOrLimitVerdict) }
     }
     if (Test-NSErroredTail) { return 'wedge' }
     $hostProcesses = Get-NSHostProcessState

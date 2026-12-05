@@ -84,7 +84,7 @@ write_policy() { # <project> [extra JSON]
   # Everything the candidate stated comes back exactly as it was written. What the snapshot adds
   # is what the shift needs fixed: the scope this session runs under, and the owner preferences
   # tonight was composed with.
-  [ "$(printf '%s' "$output" | jq -cS 'del(.launchScope, .launchProvenance, .shift, .recovery, .handoff, .archive, .receipts, .catalogs, .contractDigest, .itemsDigest)')" \
+  [ "$(printf '%s' "$output" | jq -cS 'del(.launchScope, .launchProvenance, .shift, .recovery, .handoff, .archive, .receipts, .catalogs, .workers, .contractDigest, .itemsDigest)')" \
     = "$(jq -caS . "$p/candidate.json")" ]
   # And the contract as it stood at arming, so the gate can tell later whether it moved.
   printf '%s' "$output" | jq -e '
@@ -101,7 +101,10 @@ write_policy() { # <project> [extra JSON]
     and (.archive | has("root") and has("layout") and has("automatic"))
     and (.handoff | has("view") and has("sections") and has("enabled"))
     and (.recovery | has("launchScope"))
-    and (.shift | has("verificationProfile") and has("hours"))' >/dev/null
+    and (.shift | has("verificationProfile") and has("hours"))
+    and (.workers.helper | has("host") and has("model") and has("effort") and has("fallback"))
+    and (.workers.coordinator | has("model") and has("fallback"))
+    and (.workers.reviewer | has("model") and has("effort"))' >/dev/null
   # The file on disk stays readable for the owner who opens it.
   grep -q '"shiftId": "9f2c40ab77e51d63"' "$p/.nightshift/shift-policy.json"
 }
@@ -114,7 +117,7 @@ write_policy() { # <project> [extra JSON]
   [ "$status" -eq 0 ]
   run sp "$p" get
   [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | jq -cS 'del(.shift, .recovery, .handoff, .archive, .receipts, .catalogs, .contractDigest, .itemsDigest)')" \
+  [ "$(printf '%s' "$output" | jq -cS 'del(.shift, .recovery, .handoff, .archive, .receipts, .catalogs, .workers, .contractDigest, .itemsDigest)')" \
     = "$(jq -caS . "$p/candidate.json")" ]
 }
 

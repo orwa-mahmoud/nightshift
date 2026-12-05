@@ -35,6 +35,45 @@ function Write-NSLogLine {
     }
 }
 
+function Complete-NSCoordinatorMove {
+    param($Choice)
+    $moved = Start-NSCoordinatorHost -NightshiftDir $ns -Workspace $workspace -HostName $Choice.HostName -Model $Choice.Model -Effort $Choice.Effort -Why $Choice.Why -Reset $Choice.Reset
+    if (-not $moved.Ok) {
+        Write-NSLogLine ('watchman: ' + $moved.Message)
+        return $false
+    }
+    Write-NSLogLine ('watchman: ' + $moved.Message)
+    $script:NSWatchmanHandoff = $true
+    $env:NIGHTSHIFT_WATCH_HANDOFF = '1'
+    $env:NIGHTSHIFT_WATCH_HANDOFF_PID = [string]$PID
+    $env:NIGHTSHIFT_WATCH_IMMEDIATE = '1'
+    $arguments = New-Object Collections.Generic.List[string]
+    foreach ($argument in @(
+            '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $script:NSWatchmanScript,
+            '-Project', $workspace, '-HostName', $Choice.HostName,
+            '-IntervalMinutes', [string]$IntervalMinutes, '-MaxWakes', [string]$MaxWakes
+        )) { $arguments.Add([string]$argument) }
+    if (-not [string]::IsNullOrEmpty($Run)) {
+        $arguments.Add('-Run')
+        $arguments.Add($Run)
+    }
+    $argumentLine = (($arguments | ForEach-Object { Quote-NSWindowsArgument $_ }) -join ' ')
+    try {
+        $child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $argumentLine -WorkingDirectory $workspace -WindowStyle Hidden -PassThru
+        $deadline = [DateTime]::UtcNow.AddSeconds(8)
+        do {
+            Start-Sleep -Milliseconds 100
+            try {
+                $owner = @([IO.File]::ReadAllLines($pidFile))
+                if ($owner.Count -gt 0 -and [string]$owner[0] -eq [string]$child.Id) { break }
+            }
+            catch { continue }
+        } while ([DateTime]::UtcNow -lt $deadline)
+    }
+    catch { }
+    return $true
+}
+
 function Get-NSSessionValue {
     param([Parameter(Mandatory = $true)][string]$Name)
     $session = Read-NSSession $ns
@@ -327,6 +366,7 @@ function Start-NSAgent {
         $commandName = [string]$revival.Name
         foreach ($argument in @($revival.Arguments)) { $commandArguments.Add([string]$argument) }
     }
+    $revivalChoice = Add-NSRevivalWorkerChoice $ns $HostName $commandName $commandArguments
     $fileName = 'powershell.exe'
 
     # The revival names the workspace in the variable the host's processes read it from.
@@ -336,12 +376,16 @@ function Start-NSAgent {
     $oldGeneration = $env:NIGHTSHIFT_LEASE_GENERATION
     $oldNonce = $env:NIGHTSHIFT_LEASE_NONCE
     $oldMark = $env:NIGHTSHIFT_WORKER_MARK
+    $oldModel = $env:NIGHTSHIFT_WORKER_MODEL
+    $oldEffort = $env:NIGHTSHIFT_WORKER_EFFORT
     try {
         [Environment]::SetEnvironmentVariable($projectVariable, $workspace)
         $env:NIGHTSHIFT_REVIVAL = '1'
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
         $env:NIGHTSHIFT_WORKER_MARK = Get-NSWorkerProgressMark $ns $workspace
+        $env:NIGHTSHIFT_WORKER_MODEL = [string]$revivalChoice.Model
+        $env:NIGHTSHIFT_WORKER_EFFORT = [string]$revivalChoice.Effort
         $workerLog = ''
         $descriptor = Get-NSHostDescriptor "$pluginRoot" $HostName
         if ([string]$descriptor['CLI_WORKER'] -eq '1') { $workerLog = Get-NSLayoutPath $ns 'worker-output' }
@@ -389,7 +433,19 @@ function Start-NSAgent {
         $env:NIGHTSHIFT_LEASE_GENERATION = $oldGeneration
         $env:NIGHTSHIFT_LEASE_NONCE = $oldNonce
         $env:NIGHTSHIFT_WORKER_MARK = $oldMark
+        $env:NIGHTSHIFT_WORKER_MODEL = $oldModel
+        $env:NIGHTSHIFT_WORKER_EFFORT = $oldEffort
     }
+}
+
+# Test-NSWatchLimitTurn - true when the session's own host says this turn ended at a usage limit.
+function Test-NSWatchLimitTurn {
+    $session = Read-NSSession $ns
+    $limitHost = $HostName
+    if ($null -ne $session -and -not [string]::IsNullOrEmpty([string]$session.HostName)) {
+        $limitHost = [string]$session.HostName
+    }
+    return (Test-NSLimitTurnEnded $limitHost (Get-NSTranscript))
 }
 
 function Get-NSHoldReason {
@@ -397,7 +453,13 @@ function Get-NSHoldReason {
         return 'stop-work order'
     }
     if (Test-NSWorkerRevivalHeld $ns) {
-        return 'blocked worker'
+        # A usage-limit turn is not a worker stuck on the owner. Drop the hold and keep going.
+        if (Test-NSWatchLimitTurn) {
+            Clear-NSWorkerRevivalHold $ns
+        }
+        else {
+            return 'blocked worker'
+        }
     }
     if ((Test-NSRealEnded) `
         -or -not (Test-Path -LiteralPath $punch -PathType Leaf)) {
@@ -417,7 +479,8 @@ function Get-NSHoldReason {
     $verdict = Get-NSSiteVerdict
     if ($verdict -eq 'alive') { return 'session activity' }
     if ($verdict -eq 'esc') { return 'owner Esc' }
-    if ($verdict -eq 'silent' -or $verdict -eq 'limited') { return '' }
+    if ($verdict -eq 'silent' -or $verdict -eq 'limited' -or $verdict -eq 'idle') { return '' }
+    if ($verdict -eq 'auto-continue') { return 'Claude Code waiting for the usage limit to reset' }
     if ($verdict -eq 'tabs') { return "a live $HostName process" }
     if ($verdict -eq 'unavailable') { return 'process evidence unavailable' }
     return ''
@@ -573,11 +636,17 @@ try {
         }
 
         # A worker the clock-out gate let go because nothing it could do moved the shift would only
-        # meet the same refusal again; Start clears the record. Mirrors stand_down_blocked_worker.
+        # meet the same refusal again; Start clears the record. A turn that ended at a usage limit
+        # is not that worker: the hold is dropped and this wake goes on. Mirrors stand_down_blocked_worker.
         if (Test-NSWorkerRevivalHeld $ns) {
-            $null = Write-NSReason $ns 'stand-down' 'the last worker ended blocked'
-            Write-NSLogLine "watchman: the last worker ended blocked and parked why $([char]0x2014) not reviving until Start is run again"
-            exit 0
+            if (Test-NSWatchLimitTurn) {
+                Clear-NSWorkerRevivalHold $ns
+            }
+            else {
+                $null = Write-NSReason $ns 'stand-down' 'the last worker ended blocked'
+                Write-NSLogLine "watchman: the last worker ended blocked and parked why $([char]0x2014) not reviving until Start is run again"
+                exit 0
+            }
         }
         if (-not $script:NSWatchStopClocksOut -and (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop') -PathType Leaf)) {
             Write-NSReason $ns 'owner-stop'
@@ -718,6 +787,22 @@ try {
             }
             $verdict = 'usage-limit'
         }
+        if ($verdict -eq 'alive') { Clear-NSCoordinatorStall $ns }
+        $coord = Invoke-NSCoordinatorDecide -NightshiftDir $ns -Workspace $workspace -Verdict $verdict -Record (Get-NSTranscript)
+        if ($coord.Action -eq 'switch') {
+            if (Complete-NSCoordinatorMove $coord) { exit 0 }
+        }
+        elseif ($coord.Action -eq 'hold') {
+            if (-not [string]::IsNullOrEmpty($coord.Notice) -and $previousStandby -ne 'coordinator-hold') {
+                Write-NSLogLine ('watchman: ' + $coord.Notice)
+            }
+            $previousStandby = 'coordinator-hold'
+            Update-NSWatchHooksGrowth
+            Set-NSTranscriptBaseline
+            [IO.File]::WriteAllText($tick, '', $utf8)
+            if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
+            continue
+        }
         if ($verdict -in @('alive', 'esc', 'tabs')) {
             Clear-NSIdleWatch $ns
         }
@@ -745,6 +830,13 @@ try {
         }
         elseif ($verdict -eq 'usage-limit') {
             $previousStandby = 'usage-limit'
+        }
+        elseif ($verdict -eq 'auto-continue') {
+            Write-NSReason $ns 'idle-after-limit' 'Claude Code is waiting for the usage limit to reset'
+            if ($previousStandby -ne 'auto-continue') {
+                Write-NSLogLine 'watchman: idle-after-limit - Claude Code is waiting for the usage limit to reset; standing by'
+            }
+            $previousStandby = 'auto-continue'
         }
         elseif ($verdict -eq 'silent' -or $verdict -eq 'tabs') {
             Write-NSReason $ns 'silent-standby' $verdict
@@ -788,6 +880,9 @@ try {
             if ($verdict -eq 'limited') {
                 Write-NSLogLine "watchman: the session's turn ended at a usage limit and nothing continued it - reviving its conversation"
             }
+            if ($verdict -eq 'idle') {
+                Write-NSLogLine 'watchman: idle-after-limit - the conversation''s turn ended at a usage limit and nothing continued it - reviving'
+            }
 
             if (Test-NSIdleRevivalBlocked $ns) {
                 Write-NSReason $ns 'idle-stuck' 'two recoveries failed'
@@ -799,6 +894,7 @@ try {
             $totalAttempts = $retryValues.Count + 1
             $revived = $false
             $aborted = ''
+            $limitHeld = $false
             for ($attempt = 1; $attempt -le $totalAttempts; $attempt++) {
                 if ($attempt -gt 1) {
                     $gap = $retryValues[$attempt - 2]
@@ -819,14 +915,31 @@ try {
                         break
                     }
                 }
-                Write-NSLogLine "watchman: site dead quiet with open boxes - resume attempt $attempt"
+                if ($verdict -eq 'idle') {
+                    Write-NSLogLine "watchman: idle-after-limit - resume attempt $attempt"
+                }
+                else {
+                    Write-NSLogLine "watchman: site dead quiet with open boxes - resume attempt $attempt"
+                }
                 if (Start-NSAgent $attempt $totalAttempts) {
                     $revived = $true
+                    Clear-NSCoordinatorStall $ns
                     break
                 }
                 if ($script:MintHeld) {
                     $aborted = 'session activity'
                     break
+                }
+                # A usage-limit verdict that is still at the limit has not moved, so the rest of this
+                # wake's ladder would meet it again. A wedge keeps climbing: an unknown Codex reset
+                # is a wedge, and that ladder is its retry.
+                if (($verdict -eq 'idle' -or $verdict -eq 'limited') -and (Test-NSWatchLimitTurn)) {
+                    $limitHeld = $true
+                    break
+                }
+                $refused = Register-NSCoordinatorRefusal $ns $workspace
+                if ($refused.Action -eq 'switch') {
+                    if (Complete-NSCoordinatorMove $refused) { exit 0 }
                 }
                 Set-NSTranscriptBaseline
             }
@@ -839,13 +952,16 @@ try {
                 elseif ([string]::IsNullOrEmpty($sessionId)) {
                     Write-NSReason $ns 'fresh-fallback'
                 }
+                elseif ($verdict -eq 'idle') {
+                    Write-NSReason $ns 'idle-after-limit'
+                }
                 else {
                     Write-NSReason $ns 'revived'
                 }
                 $downNotified = $false
                 $stamp = Get-NSLocalNow -Seconds
                 # A wedge is a live session stopped at an errored prompt, not a dead one.
-                $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } elseif ($verdict -eq 'limited') { 'stopped at a usage limit' } else { 'died' }
+                $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } elseif ($verdict -eq 'limited' -or $verdict -eq 'idle') { 'stopped at a usage limit' } else { 'died' }
                 $notice = [string](Get-NSWatchRevivedNotice -How $how -Stamp $stamp -SessionId $sessionId)
                 if ($notice.Length -eq 0) {
                     $notice = "- [notice] $stamp - the shift session $how and the watchman revived it (details in shift-log.md)."
@@ -862,21 +978,34 @@ try {
             elseif ([string]::IsNullOrEmpty($aborted)) {
                 $idleAfter = Update-NSIdleAfterRevival -NightshiftDir $ns -Result 'failed'
                 if ($idleAfter -ne 'stuck') {
-                    Write-NSReason $ns 'exhausted-retry'
+                    if ($limitHeld -or $verdict -eq 'idle') {
+                        Write-NSReason $ns 'idle-after-limit' 'revival failed; knocking again'
+                    }
+                    else {
+                        Write-NSReason $ns 'exhausted-retry'
+                    }
                 }
-                if (Test-NSApiFailureEvidence) {
+                # The child's own last line, when this host kept its output. No guess that the API is down.
+                $childLine = [string](Get-NSWatchmanChildLastLine $ns)
+                $childNote = ''
+                if ($childLine.Length -gt 0) { $childNote = ' (' + $childLine + ')' }
+                $statePrefix = $(if ($verdict -eq 'idle') { 'idle-after-limit - ' } else { '' })
+                if ($limitHeld) {
+                    Write-NSLogLine 'watchman: the revival met the usage limit again - waiting for the reset, then trying again'
+                }
+                elseif (Test-NSApiFailureEvidence) {
                     $currentIntervalMinutes = [Math]::Min($currentIntervalMinutes * 2, 60)
                     $null = Write-NSUsagePause $ns 'usage limit'
-                    Write-NSLogLine "watchman: all $totalAttempts attempts failed (api down?) $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
+                    Write-NSLogLine "watchman: ${statePrefix}all $totalAttempts attempts failed$childNote $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
                 }
                 else {
-                    Write-NSLogLine "watchman: all $totalAttempts attempts failed - retrying next wake"
+                    Write-NSLogLine "watchman: ${statePrefix}all $totalAttempts attempts failed$childNote - retrying next wake"
                 }
                 # A failed ladder must not leave the origin fenced: hand the lease back so the
                 # next hook call in the recorded conversation is allowed without waiting on the
                 # hardhat backstop.
                 $null = Restore-NSLeaseInteractive $ns
-                if (-not [string]::IsNullOrEmpty($notify) -and -not $downNotified) {
+                if (-not $limitHeld -and -not [string]::IsNullOrEmpty($notify) -and -not $downNotified) {
                     $downNotified = $true
                     $summary = 'nightshift: the shift session is down and revival failed - it needs you'
                     $resumeCommand = [string](Get-NSWatchResumeCommand $sessionId)

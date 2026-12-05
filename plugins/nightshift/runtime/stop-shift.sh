@@ -69,13 +69,18 @@ ns_worker_exited() {
 # after a short grace, so the command does not return while that process is still running.
 # 0 when it is gone. Never signals pid 0 or 1.
 ns_wait_recorded_worker() {
-  local pid="$1" _ pgid=""
+  local pid="$1" n=0 pgid=""
   case "$pid" in '' | *[!0-9]* | 0 | 1) return 0 ;; esac
-  _=0
-  while [ "$_" -lt 20 ]; do
+  # $_ is the last argument of the previous command, not a counter. A worker that has
+  # already exited is the end state of this wait.
+  if ns_worker_exited "$pid"; then
+    printf 'already done: worker %s was already gone\n' "$pid"
+    return 0
+  fi
+  while [ "$n" -lt 20 ]; do
     ns_worker_exited "$pid" && return 0
     sleep 0.1
-    _=$((_ + 1))
+    n=$((n + 1))
   done
   pgid="$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d '[:space:]' || true)"
   if [ -n "$pgid" ] && [ "$pgid" = "$pid" ]; then
@@ -83,11 +88,11 @@ ns_wait_recorded_worker() {
   else
     kill -KILL "$pid" 2>/dev/null || :
   fi
-  _=0
-  while [ "$_" -lt 20 ]; do
+  n=0
+  while [ "$n" -lt 20 ]; do
     ns_worker_exited "$pid" && return 0
     sleep 0.1
-    _=$((_ + 1))
+    n=$((n + 1))
   done
   return 1
 }
@@ -111,7 +116,10 @@ ns_stop_named_helper() {
   case "$state" in
     stopped | absent) ns_helper_close "$ns" "$run" || return 2 ;;
   esac
-  [ "$state" = stopped ] || return 0
+  if [ "$state" != stopped ]; then
+    printf 'already done: helper %s was already stopped\n' "$run"
+    return 0
+  fi
   ns_wait_recorded_worker "$pid"
 }
 

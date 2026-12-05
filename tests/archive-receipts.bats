@@ -2047,3 +2047,195 @@ two_finished_runs() {
   ( cd "$d" && [ -f README.md ] && [ -f 2-second.md ] && [ -f "$morning" ] )
   ( cd "$r" && [ -f README.md ] && [ -f "$morning" ] && [ -f 3-third.md ] )
 }
+
+@test "a finished run whose inbox holds only template text leaves no folder, and one with a paragraph keeps it" {
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-stub-$shell")"
+    n="$p/.nightshift"
+    for r in a b; do
+      mkdir -p "$n/runs/$r/inbox" "$n/runs/$r/receipts"
+      printf '# Punch List — %s\n\n## Items\n- [x] **1. done.** <!-- id: %s001 -->\n' "$r" "$r" >"$n/runs/$r/punch-list.md"
+      printf '# Snag Log\n\n> Findings ledger. Read this before reporting findings.\n\n**Each entry** is one bullet.\n\n---\n\n- a seam · a test · fixed in ab12 · 2026-12-05\n' \
+        >"$n/runs/$r/inbox/snag-log.md"
+      printf '# Parking Lot\n\n> Decisions for the owner.\n\n---\n\n(empty)\n' >"$n/runs/$r/inbox/parking-lot.md"
+      rm -f "$n/runs/$r/run/.shift-armed"
+      : >"$n/runs/$r/run/.ended"
+    done
+    printf '\nThe owner wrote this paragraph below the rule.\n' >>"$n/runs/b/inbox/snag-log.md"
+    for r in a b; do
+      if [ "$shell" = posix ]; then
+        run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-12-05 --run "$r"
+      else
+        run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-12-05 -Run "$r"
+      fi
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    done
+    [ ! -e "$n/runs/a" ] || { find "$n/runs/a"; return 1; }
+    grep -rqF 'a seam' "$n/archive"
+    grep -qF 'The owner wrote this paragraph below the rule.' "$n/runs/b/inbox/snag-log.md"
+  done
+}
+
+# linked_note <repo> <branch> <worktree> <file> — a linked worktree on <branch> with one commit.
+linked_note() {
+  git -C "$1" worktree add -q -b "$2" "$3"
+  printf '%s\n' "$4" >"$3/$4"
+  git -C "$3" add "$4"
+  git -C "$3" commit -q -m "$4"
+}
+
+# worktree_record <file> <path> <branch> <checkout> <shift>
+worktree_record() {
+  mkdir -p "${1%/*}"
+  printf 'path=%s\nbranch=%s\nbase=base\ncheckout=%s\nshift=%s\n' "$2" "$3" "$4" "$5" >"$1"
+}
+
+# A finished run's own worktree and each helper's are removed once the branch is in the owner's
+# checkout. The branch stays. An unmerged helper stays and is named. Another run's helper is left
+# alone. One helper still sits beside the run, so it has to be brought in before its record is read.
+@test "archive removes a finished run's merged helper worktrees and names the unmerged one, on both hosts" {
+  local shell p root n repo sid trees br_shift br_mrg1 br_mrg2 br_stay br_oth
+  local wt_shift wt_mrg1 wt_mrg2 wt_stay wt_oth arc
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-helper-wt-$shell")"
+    root="$(cd -P "$p" && pwd)"
+    n="$root/.nightshift"
+    repo="$root"
+    sid=sidwt01
+    trees="$n/worktrees"
+    mkdir -p "$trees"
+    br_shift=shift/trial
+    br_mrg1=shift/trial-helper-mrg1
+    br_mrg2=shift/trial-helper-mrg2
+    br_stay=shift/trial-helper-stay
+    br_oth=shift/other-helper-oth1
+    wt_shift="$trees/$sid"
+    wt_mrg1="$trees/$sid-mrg1"
+    wt_mrg2="$trees/$sid-mrg2"
+    wt_stay="$trees/$sid-stay"
+    wt_oth="$trees/other-oth1"
+    linked_note "$repo" "$br_shift" "$wt_shift" shift.txt
+    linked_note "$repo" "$br_mrg1" "$wt_mrg1" mrg1.txt
+    linked_note "$repo" "$br_mrg2" "$wt_mrg2" mrg2.txt
+    linked_note "$repo" "$br_stay" "$wt_stay" stay.txt
+    linked_note "$repo" "$br_oth" "$wt_oth" oth.txt
+    git -C "$repo" merge -q --no-ff --no-edit "$br_shift"
+    git -C "$repo" merge -q --no-ff --no-edit "$br_mrg1"
+    git -C "$repo" merge -q --no-ff --no-edit "$br_mrg2"
+    worktree_record "$n/runs/a/run/shift-worktree" "$wt_shift" "$br_shift" "$repo" "$sid"
+    mkdir -p "$n/runs/a-helper-mrg1/run" "$n/runs/a/helpers/helper-mrg2/run" \
+      "$n/runs/a/helpers/helper-stay/run" "$n/runs/b-helper-oth1/run"
+    printf 'parent=a\nitem=mrg1\n' >"$n/runs/a-helper-mrg1/run/helper"
+    printf 'legacy mrg1\n' >"$n/runs/a-helper-mrg1/run/worker-output.log"
+    worktree_record "$n/runs/a-helper-mrg1/run/shift-worktree" "$wt_mrg1" "$br_mrg1" "$repo" "$sid"
+    printf 'parent=a\nitem=mrg2\n' >"$n/runs/a/helpers/helper-mrg2/run/helper"
+    printf 'nested mrg2\n' >"$n/runs/a/helpers/helper-mrg2/run/worker-output.log"
+    worktree_record "$n/runs/a/helpers/helper-mrg2/run/shift-worktree" "$wt_mrg2" "$br_mrg2" "$repo" "$sid"
+    printf 'parent=a\nitem=stay\n' >"$n/runs/a/helpers/helper-stay/run/helper"
+    printf 'nested stay\n' >"$n/runs/a/helpers/helper-stay/run/worker-output.log"
+    worktree_record "$n/runs/a/helpers/helper-stay/run/shift-worktree" "$wt_stay" "$br_stay" "$repo" "$sid"
+    printf 'parent=b\nitem=oth1\n' >"$n/runs/b-helper-oth1/run/helper"
+    worktree_record "$n/runs/b-helper-oth1/run/shift-worktree" "$wt_oth" "$br_oth" "$repo" other
+    printf '# Punch List — a\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' >"$n/runs/a/punch-list.md"
+    rm -f "$n/runs/a/run/.shift-armed"
+    printf 'shiftId=%s\n' "$sid" >"$n/runs/a/run/.ended"
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$root" --date 2026-12-05 --run a
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$root" -Date 2026-12-05 -Run a
+    fi
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    [ ! -e "$wt_shift" ]
+    [ ! -e "$wt_mrg1" ]
+    [ ! -e "$wt_mrg2" ]
+    [ -d "$wt_stay" ]
+    [ -d "$wt_oth" ]
+    git -C "$repo" show-ref --verify --quiet "refs/heads/$br_shift"
+    git -C "$repo" show-ref --verify --quiet "refs/heads/$br_mrg1"
+    git -C "$repo" show-ref --verify --quiet "refs/heads/$br_mrg2"
+    git -C "$repo" show-ref --verify --quiet "refs/heads/$br_stay"
+    git -C "$repo" show-ref --verify --quiet "refs/heads/$br_oth"
+    printf '%s\n' "$output" | grep -qF "removed the shift worktree $wt_shift; branch $br_shift is merged and kept" || { printf '%s\n' "$output"; return 1; }
+    printf '%s\n' "$output" | grep -qF "removed the helper worktree $wt_mrg1; branch $br_mrg1 is merged and kept" || { printf '%s\n' "$output"; return 1; }
+    printf '%s\n' "$output" | grep -qF "removed the helper worktree $wt_mrg2; branch $br_mrg2 is merged and kept" || { printf '%s\n' "$output"; return 1; }
+    printf '%s\n' "$output" | grep -qF "kept the helper worktree $wt_stay: branch $br_stay is not merged into $repo" || { printf '%s\n' "$output"; return 1; }
+    ! printf '%s\n' "$output" | grep -qF "$wt_oth" || { printf '%s\n' "$output"; return 1; }
+    arc="$n/archive/2026-12-05"
+    [ ! -e "$n/runs/a" ]
+    [ ! -e "$n/runs/a-helper-mrg1" ]
+    grep -qF 'legacy mrg1' "$arc/runs/a/helpers/helper-mrg1/run/worker-output.log"
+    grep -qF 'nested mrg2' "$arc/runs/a/helpers/helper-mrg2/run/worker-output.log"
+    grep -qF 'nested stay' "$arc/runs/a/helpers/helper-stay/run/worker-output.log"
+    [ ! -e "$arc/runs/a/run/shift-worktree" ]
+    [ ! -e "$arc/runs/a/helpers/helper-mrg1/run/shift-worktree" ]
+    [ ! -e "$arc/runs/a/helpers/helper-mrg2/run/shift-worktree" ]
+    grep -qF "path=$wt_stay" "$arc/runs/a/helpers/helper-stay/run/shift-worktree"
+    [ -f "$n/runs/b-helper-oth1/run/shift-worktree" ]
+  done
+}
+
+# The folders and the branches were removed before Archive ran. That is not a refusal: each one is
+# reported as already removed, the records are cleared, and the run still files. A branch that is
+# gone while its folder remains is the same report, and the folder is left where it is.
+@test "archive reports worktrees already removed when a finished run's folders and branches were deleted by hand, on both hosts" {
+  local shell p root n repo sid trees br_shift br_gone br_left wt_shift wt_gone wt_left arc
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-helper-gone-$shell")"
+    root="$(cd -P "$p" && pwd)"
+    n="$root/.nightshift"
+    repo="$root"
+    sid=sidgone1
+    trees="$n/worktrees"
+    mkdir -p "$trees"
+    br_shift=shift/gone-shift
+    br_gone=shift/gone-helper-gone
+    br_left=shift/gone-helper-left
+    wt_shift="$trees/$sid"
+    wt_gone="$trees/$sid-gone"
+    wt_left="$trees/$sid-left"
+    linked_note "$repo" "$br_shift" "$wt_shift" shift.txt
+    linked_note "$repo" "$br_gone" "$wt_gone" gone.txt
+    linked_note "$repo" "$br_left" "$wt_left" left.txt
+    rm -rf "$wt_shift" "$wt_gone"
+    git -C "$repo" worktree prune
+    git -C "$repo" branch -D "$br_shift" "$br_gone"
+    git -C "$repo" update-ref -d "refs/heads/$br_left"
+    worktree_record "$n/runs/a/run/shift-worktree" "$wt_shift" "$br_shift" "$repo" "$sid"
+    mkdir -p "$n/runs/a/helpers/helper-gone/run" "$n/runs/a/helpers/helper-left/run"
+    printf 'parent=a\nitem=gone\n' >"$n/runs/a/helpers/helper-gone/run/helper"
+    printf 'gone log\n' >"$n/runs/a/helpers/helper-gone/run/worker-output.log"
+    worktree_record "$n/runs/a/helpers/helper-gone/run/shift-worktree" "$wt_gone" "$br_gone" "$repo" "$sid"
+    printf 'parent=a\nitem=left\n' >"$n/runs/a/helpers/helper-left/run/helper"
+    printf 'left log\n' >"$n/runs/a/helpers/helper-left/run/worker-output.log"
+    worktree_record "$n/runs/a/helpers/helper-left/run/shift-worktree" "$wt_left" "$br_left" "$repo" "$sid"
+    printf '# Punch List — a\n\n## Items\n- [x] **1. a first.** <!-- id: a001 -->\n' >"$n/runs/a/punch-list.md"
+    rm -f "$n/runs/a/run/.shift-armed"
+    printf 'shiftId=%s\n' "$sid" >"$n/runs/a/run/.ended"
+    if [ "$shell" = posix ]; then
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$root" --date 2026-12-05 --run a
+    else
+      run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$root" -Date 2026-12-05 -Run a
+    fi
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    printf '%s\n' "$output" | grep -qF "the shift worktree $wt_shift was already removed" || { printf '%s\n' "$output"; return 1; }
+    printf '%s\n' "$output" | grep -qF "the helper worktree $wt_gone was already removed" || { printf '%s\n' "$output"; return 1; }
+    printf '%s\n' "$output" | grep -qF "the helper worktree $wt_left was already removed" || { printf '%s\n' "$output"; return 1; }
+    ! printf '%s\n' "$output" | grep -qF 'kept the ' || { printf '%s\n' "$output"; return 1; }
+    [ ! -e "$wt_shift" ]
+    [ ! -e "$wt_gone" ]
+    [ -d "$wt_left" ]
+    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_shift" || false
+    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_gone" || false
+    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_left" || false
+    arc="$n/archive/2026-12-05"
+    [ ! -e "$n/runs/a" ] || { find "$n/runs/a"; printf '%s\n' "$output"; return 1; }
+    [ -f "$arc/runs/a/punch-list.md" ]
+    [ ! -e "$arc/runs/a/run/shift-worktree" ]
+    [ ! -e "$arc/runs/a/helpers/helper-gone/run/shift-worktree" ]
+    [ ! -e "$arc/runs/a/helpers/helper-left/run/shift-worktree" ]
+    grep -qF 'left log' "$arc/runs/a/helpers/helper-left/run/worker-output.log"
+  done
+}

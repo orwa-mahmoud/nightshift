@@ -17,6 +17,7 @@ function add(title, status, item, by, day, path, root,    key, row, shift, i) {
   shift = root
   sub(/\/$/, "", shift)
   sub(/.*\//, "", shift)
+  if (shift == "" && index(path, "inbox/decisions/") > 0) shift = "live"
   row = "| " link(title, path) " | " (page == "run" ? "" : cell(shift) " | ") cell(status) " | "
   row = row (item != "" && ((root, item) in receipt) ? link(label[root, item], receipt[root, item]) : "")
   row = row " | " cell(by) " | " substr(day, 1, 10) " |"

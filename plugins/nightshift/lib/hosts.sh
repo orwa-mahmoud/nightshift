@@ -141,3 +141,197 @@ ns_env_host() {
   done
   printf '%s' "${named[0]}"
 }
+
+# ns_hosts_report — one block per supported host, in name order, for `ns hosts`.
+# The probes are that host's BIN, VERSION_ARGS, AUTH_ARGS and MODELS_ARGS. stdin is closed and no
+# prompt is passed, so a probe never spends tokens. A missing CLI reads "not installed". A CLI with
+# no model list, or an empty one, is one line: model default. Sign-in is unknown where the CLI
+# cannot say.
+ns_hosts_split() { # <words> — sets NS_HOSTS_ARGV
+  NS_HOSTS_ARGV=()
+  local rest="${1:-}" word
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  while [ -n "$rest" ]; do
+    word="${rest%%[[:space:]]*}"
+    NS_HOSTS_ARGV+=("$word")
+    if [ "$rest" = "$word" ]; then
+      rest=""
+    else
+      rest="${rest#"$word"}"
+      rest="${rest#"${rest%%[![:space:]]*}"}"
+    fi
+  done
+}
+
+# ns_hosts_capture <merge-stderr:0|1> <bin> [arg...] — the probe's text. A failing probe still
+# returns what it printed.
+# ns_hosts_capture <merge> <bin> [args...] — what the probe prints. A probe that has not finished
+# after NS_HOSTS_PROBE_SECONDS (10) is ended, so a CLI waiting on the network cannot hold the list.
+ns_hosts_capture() {
+  local merge="$1" bin="$2" out pid ticks=0 limit
+  shift 2
+  limit=$(( ${NS_HOSTS_PROBE_SECONDS:-10} * 10 ))
+  out="$(mktemp "${TMPDIR:-/tmp}/ns-hosts.XXXXXX")" || return 0
+  if [ "$merge" = 1 ]; then
+    "$bin" "$@" </dev/null >"$out" 2>&1 &
+  else
+    "$bin" "$@" </dev/null >"$out" 2>/dev/null &
+  fi
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$ticks" -lt "$limit" ]; do
+    sleep 0.1
+    ticks=$((ticks + 1))
+  done
+  kill "$pid" 2>/dev/null || :
+  wait "$pid" 2>/dev/null || :
+  cat "$out"
+  rm -f "$out"
+}
+
+ns_hosts_probe_text() { # <merge> <bin> <args>
+  ns_hosts_split "${3:-}"
+  if [ ${#NS_HOSTS_ARGV[@]} -eq 0 ]; then
+    ns_hosts_capture "$1" "$2"
+  else
+    ns_hosts_capture "$1" "$2" "${NS_HOSTS_ARGV[@]}"
+  fi
+}
+
+ns_hosts_line_trim() {
+  local line="${1:-}"
+  line="${line%$'\r'}"
+  line="${line#"${line%%[![:space:]]*}"}"
+  line="${line%"${line##*[![:space:]]}"}"
+  printf '%s' "$line"
+}
+
+ns_hosts_version_token() {
+  local line="" tok rest="${1:-}"
+  while IFS= read -r line || [ -n "${line:-}" ]; do
+    line="$(ns_hosts_line_trim "$line")"
+    [ -n "$line" ] || continue
+    break
+  done <<< "$rest"
+  line="$(ns_hosts_line_trim "$line")"
+  for tok in $line; do
+    case "$tok" in
+      [0-9]*) printf '%s' "$tok"; return 0 ;;
+    esac
+  done
+  printf '%s' "$line"
+}
+
+# ns_hosts_signed_in <text> <probed 0|1>
+ns_hosts_signed_in() {
+  local text="$1"
+  if [ "${2:-0}" != 1 ]; then
+    printf 'unknown'
+    return 0
+  fi
+  if printf '%s' "$text" | tr -d '\r' | grep -q -i -E 'not logged in|not signed in'; then
+    printf 'no'
+    return 0
+  fi
+  if printf '%s' "$text" | tr -d '\r' | grep -q -E '"loggedIn"[[:space:]]*:[[:space:]]*false'; then
+    printf 'no'
+    return 0
+  fi
+  if printf '%s' "$text" | tr -d '\r' | grep -q -i 'logged in'; then
+    printf 'yes'
+    return 0
+  fi
+  if printf '%s' "$text" | tr -d '\r' | grep -q -E '"loggedIn"[[:space:]]*:[[:space:]]*true'; then
+    printf 'yes'
+    return 0
+  fi
+  printf 'unknown'
+}
+
+ns_hosts_seen() {
+  local id="$1" one
+  # The seen list is space-separated ids. An id cannot contain a space.
+  # shellcheck disable=SC2086
+  for one in ${NS_HOSTS_SEEN:-}; do
+    [ "$one" = "$id" ] && return 0
+  done
+  return 1
+}
+
+ns_hosts_models() { # <bin> <args>
+  local bin="$1" args="${2:-}" text="" line id label count=0
+  NS_HOSTS_SEEN=""
+  if [ -z "$args" ]; then
+    printf 'model default\n'
+    return 0
+  fi
+  text="$(ns_hosts_probe_text 0 "$bin" "$args")"
+  while IFS= read -r line || [ -n "${line:-}" ]; do
+    line="$(ns_hosts_line_trim "$line")"
+    [ -n "$line" ] || continue
+    id=""
+    label=""
+    case "$line" in
+      *$'\t'*)
+        id="${line%%$'\t'*}"
+        label="${line#*$'\t'}"
+        ;;
+      *" - "*)
+        id="${line%%" - "*}"
+        label="${line#*" - "}"
+        ;;
+      *) continue ;;
+    esac
+    ns_worker_name_ok "$id" || continue
+    ns_hosts_seen "$id" && continue
+    NS_HOSTS_SEEN="${NS_HOSTS_SEEN:+$NS_HOSTS_SEEN }$id"
+    count=$((count + 1))
+    case "$label" in
+      *'(default)'*) printf 'model %s default\n' "$id" ;;
+      *) printf 'model %s\n' "$id" ;;
+    esac
+  done <<< "$text"
+  if [ "$count" -eq 0 ]; then
+    printf 'model default\n'
+  fi
+}
+
+ns_hosts_one() {
+  local host="$1" bin ver_args auth_args model_args text ver probed=0
+  bin="$(ns_host_field "$host" BIN 2>/dev/null || true)"
+  ver_args="$(ns_host_field "$host" VERSION_ARGS 2>/dev/null || true)"
+  auth_args="$(ns_host_field "$host" AUTH_ARGS 2>/dev/null || true)"
+  model_args="$(ns_host_field "$host" MODELS_ARGS 2>/dev/null || true)"
+  printf 'host %s\n' "$host"
+  printf 'cli %s\n' "$bin"
+  if [ -z "$bin" ] || ! command -v "$bin" >/dev/null 2>&1; then
+    printf 'installed not installed\nversion\nsigned-in\nmodel\n'
+    return 0
+  fi
+  printf 'installed yes\n'
+  text="$(ns_hosts_probe_text 1 "$bin" "$ver_args")"
+  ver="$(ns_hosts_version_token "$text")"
+  if [ -n "$ver" ]; then printf 'version %s\n' "$ver"; else printf 'version\n'; fi
+  if [ -n "$auth_args" ]; then probed=1; fi
+  if [ "$probed" -eq 1 ]; then
+    text="$(ns_hosts_probe_text 1 "$bin" "$auth_args")"
+  else
+    text=""
+  fi
+  printf 'signed-in %s\n' "$(ns_hosts_signed_in "$text" "$probed")"
+  ns_hosts_models "$bin" "$model_args"
+}
+
+ns_hosts_report() {
+  local host first=1 ws=""
+  while IFS= read -r host; do
+    [ -n "$host" ] || continue
+    if [ "$first" -eq 0 ]; then printf '\n'; fi
+    first=0
+    ns_hosts_one "$host"
+  done <<EOF
+$(ns_host_names | LC_ALL=C sort)
+EOF
+  ws="$(ns_workspace_root "${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-${CURSOR_PROJECT_DIR:-$PWD}}}" 2>/dev/null || true)"
+  [ -n "$ws" ] || return 0
+  ns_custom_hosts_report "$ws"
+}

@@ -26,11 +26,14 @@
 # success and creates no receipts folder.
 # Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 #
-#   archive-receipts.sh [--project DIR] [--date YYYY-MM-DD] [--retire NAME]...
+#   archive-receipts.sh [--project DIR] [--date YYYY-MM-DD] [--retire NAME]... [--carry-forward]
 #
 #   --retire NAME   a record established as closed, by file name. Repeatable. On an ended shift the
 #                   receipts of ticked items and the shift's own records leave without a name; an
 #                   open item's receipt never does.
+#   --carry-forward on an ended run, send its open items to a plan and move its unanswered
+#                   decisions and open snags to the project inbox. A .pending-filing marker does
+#                   the same without this flag. Neither is asked here: the owner was asked already.
 #
 # Exit: 0 filed or nothing to file · 1 usage · 2 refused
 set -u
@@ -43,6 +46,7 @@ PROJECT="${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-$PWD}}"
 RUN_NAME=""
 DATE=""
 RETIRE=""
+CARRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --project)
@@ -59,6 +63,10 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { printf 'archive-receipts: --date needs a value\n' >&2; exit 1; }
       DATE="$2"
       shift 2
+      ;;
+    --carry-forward)
+      CARRY=1
+      shift
       ;;
     --retire)
       [ $# -ge 2 ] || { printf 'archive-receipts: --retire needs a value\n' >&2; exit 1; }
@@ -414,18 +422,11 @@ file_receipt_evidence() {
   file_evidence "$live" "$dest/$folder" "$f"
 }
 
-# live_stub <file> — status 0 when the file holds no entry: a restarted shift log, or an inbox
-# file whose entries were filed and left a heading and a Filed: pointer.
+# live_stub <file> — status 0 when nothing of the owner's is left: a restarted shift log, or an
+# inbox file whose entries were filed and left the template, a heading and a Filed: pointer.
+# A paragraph a person wrote is not a stub.
 live_stub() {
-  awk '
-    { sub(/\r$/, "") }
-    /^[[:space:]]*$/ { next }
-    /^#/ { next }
-    /^---[[:space:]]*$/ { next }
-    /^Filed: / { next }
-    { bad = 1; exit }
-    END { exit (bad ? 1 : 0) }
-  ' "$1"
+  ns_archive_page_stub "$1"
 }
 
 # ordinary_run_files <run-dir> — the run's ordinary files, one per line. Hidden files, lock
@@ -437,7 +438,7 @@ ordinary_run_files() {
 # file_finished_run_files <run-dir> — copy what is left in a finished run into the archive, through
 # file_one, at the path it has live. The snag log and the parking lot stay for the pass that files
 # every remaining entry. A receipts index is a view, so the live one is removed and the archive
-# writes its own. A heading-only file whose archived copy is already there is removed.
+# writes its own. A stub whose archived copy is already there is removed.
 file_finished_run_files() {
   local run_dir="$1" f rel dest_dir snag_live="" park_live=""
   ns_layout_set snag_live "$NS" snag-log || snag_live=""
@@ -470,7 +471,7 @@ $(ordinary_run_files "$run_dir")
 FIND
 }
 
-# clear_finished_run <run-dir> — drop a heading-only leftover, then lease, lock and every other
+# clear_finished_run <run-dir> — drop a stub, then lease, lock and every other
 # hidden file, and remove the empty folder. A real file that could not be filed keeps the folder.
 clear_finished_run() {
   local run_dir="$1" f
@@ -495,6 +496,73 @@ FIND
   else
     printf 'archive-receipts: filed the run folder %s\n' "${run_dir#"$NS"/}"
   fi
+}
+
+# release_recorded_worktree <record> <kind> — remove one recorded worktree once its branch is in
+# the owner's checkout, and keep the branch. <kind> is shift, helper or reviewer, and is only how
+# the line names it. An unmerged branch, or a worktree with changes that are not committed, stays
+# and is named. A folder or branch that is already gone is not an error: the record is cleared and
+# the line says it was already removed. A link is never followed. A folder that is not a checkout,
+# whose branch is still there, is left alone.
+release_recorded_worktree() {
+  local record="$1" kind="$2" path branch checkout
+  [ -f "$record" ] && [ ! -L "$record" ] || return 0
+  path="$(ns_record_get "$record" path || true)"
+  path="${path%$'\r'}"
+  [ -n "$path" ] || return 0
+  [ ! -L "$path" ] || return 0
+  if [ ! -d "$path" ]; then
+    rm -f "$record"
+    printf 'archive-receipts: the %s worktree %s was already removed\n' "$kind" "$path"
+    return 0
+  fi
+  branch="$(ns_record_get "$record" branch || true)"
+  branch="${branch%$'\r'}"
+  checkout="$(ns_record_get "$record" checkout || true)"
+  checkout="${checkout%$'\r'}"
+  if [ -n "$branch" ] && [ -d "$checkout" ] &&
+    git -C "$checkout" rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
+    ! git -C "$checkout" show-ref --verify --quiet "refs/heads/$branch"; then
+    rm -f "$record"
+    printf 'archive-receipts: the %s worktree %s was already removed\n' "$kind" "$path"
+    return 0
+  fi
+  git -C "$path" rev-parse --show-toplevel >/dev/null 2>&1 || return 0
+  if git -C "$checkout" merge-base --is-ancestor "$branch" HEAD 2>/dev/null; then
+    if git -C "$checkout" worktree remove "$path" >/dev/null 2>&1; then
+      rm -f "$record"
+      printf 'archive-receipts: removed the %s worktree %s; branch %s is merged and kept\n' "$kind" "$path" "$branch"
+    else
+      printf 'archive-receipts: kept the %s worktree %s: it holds changes or files that are not committed\n' "$kind" "$path" >&2
+    fi
+  else
+    printf 'archive-receipts: kept the %s worktree %s: branch %s is not merged into %s\n' "$kind" "$path" "$branch" "$checkout" >&2
+  fi
+}
+
+# release_helper_worktrees <run-dir> — each helper folder of a finished run, after it has been
+# brought into the run. A reviewer is named as one. A folder with no worktree record is skipped.
+release_helper_worktrees() {
+  local helpers="$1/helpers" base dir record kind
+  [ -d "$helpers" ] && [ ! -L "$helpers" ] || return 0
+  while IFS= read -r base; do
+    [ -n "$base" ] || continue
+    dir="$helpers/$base"
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    kind=helper
+    case "$base" in
+      review-*) kind=reviewer ;;
+    esac
+    record="$dir/run/shift-worktree"
+    release_recorded_worktree "$record" "$kind"
+  done <<NAMES
+$(
+  for entry in "$helpers"/*; do
+    [ -d "$entry" ] && [ ! -L "$entry" ] || continue
+    printf '%s\n' "${entry##*/}"
+  done | sort
+)
+NAMES
 }
 
 if [ -d "$src" ]; then
@@ -591,6 +659,48 @@ ns_archive_check_review_pointers "$WORKSPACE" || {
   exit 2
 }
 
+# Carry runs after the handled entries are filed and before a finished run is decided, so the
+# open records leave the run and the list no longer counts the items that went to a plan.
+# A no (no flag, and no clock-out marker) files them as it always has.
+carry=0
+if [ "$ROTATE" -eq 1 ] && [ "$CARRY" -eq 1 ]; then
+  carry=1
+elif [ "$ROTATE" -eq 1 ]; then
+  _pending=""
+  ns_layout_set _pending "$NS" pending-filing || _pending=""
+  if [ -n "$_pending" ] && [ -f "$_pending" ] && [ ! -L "$_pending" ]; then
+    carry=1
+  fi
+fi
+if [ "$carry" -eq 1 ] && ns_layout_per_run "$NS" punch-list && [ -n "${NIGHTSHIFT_RUN:-}" ]; then
+  _punch=""
+  ns_layout_set _punch "$NS" punch-list || _punch=""
+  _open=0
+  if [ -e "$_punch" ] && [ ! -L "$_punch" ]; then
+    _open="$(ns_open_boxes "$_punch")" || {
+      printf 'archive-receipts: could not read the punch list\n' >&2
+      exit 2
+    }
+  fi
+  if [ "$_open" -gt 0 ]; then
+    plan_out="$(bash "$_here/plan-new.sh" --project "$WORKSPACE" --from-run "$NIGHTSHIFT_RUN" 2>&1)" || {
+      printf 'archive-receipts: open items were not carried\n%s\n' "$plan_out" >&2
+      exit 2
+    }
+    plan_line="$(printf '%s\n' "$plan_out" | awk 'NF { line = $0 } END { print line }')"
+    filed_lines="${filed_lines}archive-receipts: carried open items: ${plan_line}
+"
+  fi
+  ns_carry_open_decisions "$NS" || {
+    printf 'archive-receipts: open decisions were not carried\n' >&2
+    exit 2
+  }
+  ns_carry_open_snags "$NS" || {
+    printf 'archive-receipts: open snags were not carried\n' >&2
+    exit 2
+  }
+fi
+
 # A finished run has ended, and its list has no open item and no stopped item. An absent list
 # has no open work. The decision is taken before the punch list is filed, because a finished
 # list is removed.
@@ -634,19 +744,20 @@ fi
 
 # A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
 # The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
-# This runs before a finished run's folder is removed, so the record is still there to read.
-if [ "$ROTATE" -eq 1 ] && WT_PATH="$(ns_shift_worktree_current "$WORKSPACE")"; then
-  WT_BRANCH="$(ns_shift_worktree_field "$WORKSPACE" branch)"
-  WT_CHECKOUT="$(ns_shift_worktree_field "$WORKSPACE" checkout)"
-  if git -C "$WT_CHECKOUT" merge-base --is-ancestor "$WT_BRANCH" HEAD 2>/dev/null; then
-    if git -C "$WT_CHECKOUT" worktree remove "$WT_PATH" >/dev/null 2>&1; then
-      rm -f "$(ns_layout_path "$NS" shift-worktree)"
-      printf 'archive-receipts: removed the shift worktree %s; branch %s is merged and kept\n' "$WT_PATH" "$WT_BRANCH"
-    else
-      printf 'archive-receipts: kept the shift worktree %s: it holds changes or files that are not committed\n' "$WT_PATH" >&2
+# A folder or branch already gone is not an error. This runs before a finished run's folder is
+# removed, so the record is still there to read. A record left by an earlier shift is never followed.
+if [ "$ROTATE" -eq 1 ]; then
+  wt_shift="$(ns_shift_worktree_field "$WORKSPACE" shift 2>/dev/null || true)"
+  wt_current="$(ns_policy_shift_id "$WORKSPACE" 2>/dev/null || true)"
+  wt_ended="$(ns_ended_field "$WORKSPACE" shiftId 2>/dev/null || true)"
+  wt_shift="${wt_shift%$'\r'}"
+  wt_current="${wt_current%$'\r'}"
+  wt_ended="${wt_ended%$'\r'}"
+  if [ -n "$wt_shift" ] && { [ "$wt_shift" = "$wt_current" ] || [ "$wt_shift" = "$wt_ended" ] ||
+    [ "$wt_shift" = "$NS_SHIFT_CONTINUED" ]; }; then
+    if wt_record="$(ns_layout_path "$NS" shift-worktree)"; then
+      release_recorded_worktree "$wt_record" shift
     fi
-  else
-    printf 'archive-receipts: kept the shift worktree %s: branch %s is not merged into %s\n' "$WT_PATH" "$WT_BRANCH" "$WT_CHECKOUT" >&2
   fi
 fi
 
@@ -660,6 +771,9 @@ if [ "$finish_run" -eq 1 ]; then
     printf 'archive-receipts: could not move helpers into %s\n' "$NIGHTSHIFT_RUN" >&2
     exit 2
   fi
+  # Helpers sit inside the run now, including one that was still beside it. Each worktree is
+  # removed the same way the shift's was, and the record is still here to read.
+  release_helper_worktrees "$run_dir"
   file_finished_run_files "$run_dir"
   for key in snag-log parking-lot; do
     ns_archive_file_review_source "$WORKSPACE" "$key" "$group" "$label" all || {

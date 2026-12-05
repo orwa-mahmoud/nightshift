@@ -285,8 +285,9 @@ function Test-NSLayoutLive {
 
 # Select-NSSessionRun <state-dir> <session-id> - which run a hook works on, set as NIGHTSHIFT_RUN
 # when it can be told: a run already named stays named; otherwise the run whose session record names
-# this session, else the one armed run no session has bound yet (the binding probe right after
-# Start). With none of those, the resolver's own rule stands. Mirrors ns_select_session_run.
+# this session, and only while that run is armed and has not ended, else the one armed run no
+# session has bound yet (the binding probe right after Start). A finished run's record is left as
+# it is. With none of those, the resolver's own rule stands. Mirrors ns_select_session_run.
 function Select-NSSessionRun {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -305,7 +306,17 @@ function Select-NSSessionRun {
         if ($SessionId.Length -gt 0 -and [IO.File]::Exists($session) -and
             -not ([IO.File]::GetAttributes($session) -band [IO.FileAttributes]::ReparsePoint)) {
             $lines = [IO.File]::ReadAllLines($session)
-            if ($lines.Count -gt 0 -and $lines[0].TrimEnd("`r") -ceq $SessionId) { $found = $run; break }
+            # A finished run keeps its session record. It counts only while it is still the live run.
+            if ($lines.Count -gt 0 -and $lines[0].TrimEnd("`r") -ceq $SessionId) {
+                $savedRun = $env:NIGHTSHIFT_RUN
+                $env:NIGHTSHIFT_RUN = $run
+                try { $live = Test-NSLayoutLive $NightshiftDir }
+                finally {
+                    if ([string]::IsNullOrEmpty($savedRun)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+                    else { $env:NIGHTSHIFT_RUN = $savedRun }
+                }
+                if ($live) { $found = $run; break }
+            }
         }
         if ([IO.File]::Exists($armed) -and -not [IO.File]::Exists($session)) { $unbound.Add($run) }
     }
@@ -538,6 +549,43 @@ function Test-NSHookIdle {
     return $true
 }
 
+# Test-NSJsonDocumentComplete <text> - true when <text> is one JSON object or array
+# and nothing follows it. A host that writes the payload and leaves stdin open is done.
+function Test-NSJsonDocumentComplete {
+    param([AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return $false }
+    $i = 0
+    $n = $Text.Length
+    while ($i -lt $n -and [char]::IsWhiteSpace($Text[$i])) { $i++ }
+    if ($i -ge $n) { return $false }
+    $start = $Text[$i]
+    if ($start -ne '{' -and $start -ne '[') { return $false }
+    $depth = 0
+    $inString = $false
+    $escaped = $false
+    for (; $i -lt $n; $i++) {
+        $c = $Text[$i]
+        if ($inString) {
+            if ($escaped) { $escaped = $false; continue }
+            if ($c -eq '\') { $escaped = $true; continue }
+            if ($c -eq '"') { $inString = $false }
+            continue
+        }
+        if ($c -eq '"') { $inString = $true; continue }
+        if ($c -eq '{' -or $c -eq '[') { $depth++; continue }
+        if ($c -eq '}' -or $c -eq ']') {
+            $depth--
+            if ($depth -lt 0) { return $false }
+            if ($depth -eq 0) {
+                $i++
+                while ($i -lt $n -and [char]::IsWhiteSpace($Text[$i])) { $i++ }
+                return ($i -ge $n)
+            }
+        }
+    }
+    return $false
+}
+
 # Windows PowerShell 5.1's [Console]::In is the console host, not redirected
 # stdin. With -File the host often parks the pipe on $input instead. Read both.
 function Get-NSStdinText {
@@ -570,6 +618,7 @@ function Get-NSStdinText {
                     $n = $stream.EndRead($ar)
                     if ($n -le 0) { break }
                     [void]$chunks.Append($utf8.GetString($buf, 0, $n))
+                    if (Test-NSJsonDocumentComplete $chunks.ToString()) { break }
                 }
                 $text = $chunks.ToString()
             }
@@ -1945,6 +1994,224 @@ function Get-NSRulesTextProblem {
             if ((Step-Separator '}') -ceq 'done') { return }
         }
     }
+    function Parse-WorkerChoice {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            Test-FlatKey $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-WorkerFallback {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq ']') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq ']') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '{') { Fail 'unknown type' }
+            Parse-WorkerChoice
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator ']') -ceq 'done') { return }
+        }
+    }
+    function Parse-WorkerRole {
+        param([string]$RoleName = '')
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            if ($key.IndexOf('.') -ge 0) { Fail 'unexpected nesting' }
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            $c = Peek
+            if ($key -ceq 'fallback') {
+                if ($c -cne '[') { Fail 'unknown type' }
+                Parse-WorkerFallback
+            }
+            elseif ($key -ceq 'waitMinutes' -and $RoleName -ceq 'coordinator') {
+                if (-not (Test-Digit $c)) { Fail 'unknown type' }
+                Parse-Number
+            }
+            elseif ($c -ceq '"') { Parse-String }
+            elseif ($c -ceq 'n') { Parse-Null }
+            else { Fail 'unexpected nesting' }
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-CustomUsage {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            if ($key -cne 'format' -and $key -cne 'inputTokens' -and $key -cne 'outputTokens') { Fail 'unexpected nesting' }
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-CustomOne {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { Fail 'unknown type' }
+        $got = $false
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                if (-not $got) { Fail 'unknown type' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ($key -ceq 'command') {
+                if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+                Parse-String
+                if ($state.Decoded.Length -eq 0) { Fail 'unknown type' }
+                $got = $true
+            }
+            elseif ($key -ceq 'usage') {
+                if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+                Parse-CustomUsage
+            }
+            else { Fail 'unexpected nesting' }
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') {
+                if (-not $got) { Fail 'unknown type' }
+                return
+            }
+        }
+    }
+    function Parse-CustomMap {
+        $state.I += 1
+        Skip-Ws
+        $state.CustomSeen = @{}
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            if ($key -cnotmatch '^[a-z0-9][a-z0-9-]*$') { Fail 'unexpected nesting' }
+            if ($state.CustomSeen.ContainsKey($key)) { Fail 'unexpected nesting' }
+            $state.CustomSeen[$key] = $true
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+            Parse-CustomOne
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-Workers {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $role = $state.Decoded
+            Test-FlatKey $role
+            if ($role.IndexOf('.') -ge 0) { Fail 'unexpected nesting' }
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+            if ($role -ceq 'custom') { Parse-CustomMap }
+            else { Parse-WorkerRole $state.Decoded }
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
     function Parse-Top {
         param([string]$Key)
         $c = Peek
@@ -1960,6 +2227,7 @@ function Get-NSRulesTextProblem {
                 Parse-Settings $Key ''
                 return
             }
+            if ($Key -ceq 'workers') { Parse-Workers; return }
             Fail 'unexpected nesting'
         }
         Fail 'unknown type'
@@ -2992,6 +3260,38 @@ function Test-NSClaudeLimitTurn {
         if ($line -match '[^\\]"type"\s*:\s*"system"' -and $line.Contains('A hook blocked the turn from ending') -and $mark -eq 0) { $mark = 1 }
     }
     return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
+}
+
+# Test-NSLimitTurnEnded <host> <record> - true when that host's limit reader says the turn ended
+# at a usage limit and nothing has continued it. Claude reads Test-NSClaudeLimitTurn note and, when
+# the note is absent, the usage-limited API-error tail. Codex reads Get-NSCodexTurnError. Any other
+# host, Cursor included until its limit is seen in a record, is not a limit. Mirrors ns_limit_turn_ended.
+function Test-NSLimitTurnEnded {
+    param([AllowEmptyString()][string]$HostName, [AllowEmptyString()][string]$Record)
+    if ([string]::IsNullOrEmpty($Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf) -or (Test-NSReparsePoint $Record)) { return $false }
+    if ($HostName -ceq 'codex') { return (Get-NSCodexTurnError $Record) -ceq 'usage_limit_exceeded' }
+    if ($HostName -cne 'claude') { return $false }
+    if (Test-NSClaudeLimitTurn -Transcript $Record -Mode note) { return $true }
+    $last = ''
+    foreach ($line in @(Get-Content -LiteralPath $Record -Tail 400 -ErrorAction SilentlyContinue)) {
+        if ($line -match '[^\\]"isApiErrorMessage"\s*:\s*true') { $last = $line.ToLowerInvariant() }
+    }
+    return $last -match 'usage[ _-]?limit'
+}
+
+# Get-NSClaudeLimitReset <transcript> - when the usage limit resets, as epoch seconds from the last
+# resetsAt in the transcript's tail, or 0 when none is recorded. Mirrors ns_claude_limit_reset.
+function Get-NSClaudeLimitReset {
+    param([AllowEmptyString()][string]$Transcript = '')
+    if ([string]::IsNullOrEmpty($Transcript) -or -not (Test-Path -LiteralPath $Transcript -PathType Leaf) -or (Test-NSReparsePoint $Transcript)) {
+        return [long]0
+    }
+    $reset = [long]0
+    foreach ($line in @(Get-Content -LiteralPath $Transcript -Tail 400 -ErrorAction SilentlyContinue)) {
+        foreach ($m in [regex]::Matches([string]$line, '"resetsAt"\s*:\s*([0-9]+)')) { $reset = [long]$m.Groups[1].Value }
+    }
+    if ($reset -gt 99999999999) { $reset = [long][Math]::Floor($reset / 1000) }
+    return $reset
 }
 
 # Get-NSHostDescriptor <plugin-root> <host> - the host's data from hosts/<host>.sh, the one file
@@ -4701,6 +5001,19 @@ function Get-NSWatchmanRemovedSentence {
 }
 
 
+# Get-NSClaudeConfigDir - the folder Claude Code keeps its user files in: CLAUDE_CONFIG_DIR when
+# set, else ~/.claude. Mirrors ns_claude_config_dir.
+function Get-NSClaudeConfigDir {
+    if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { return (Join-Path $HOME '.claude') }
+    return $env:CLAUDE_CONFIG_DIR
+}
+
+# Get-NSClaudeUserSettings - the owner's Claude Code user settings file. Mirrors
+# ns_claude_user_settings.
+function Get-NSClaudeUserSettings {
+    return (Join-Path (Get-NSClaudeConfigDir) 'settings.json')
+}
+
 # Get-NSClaudeProjectDir - the folder Claude Code keeps the project's transcripts in. Mirrors
 # ns_claude_project_dir: the path with each UTF-16 unit outside A-Z, a-z and 0-9 turned into "-",
 # under $env:CLAUDE_CONFIG_DIR or ~/.claude. A name over 200 characters is cut to 200 and given a
@@ -4708,8 +5021,7 @@ function Get-NSWatchmanRemovedSentence {
 $script:NSClaudeProjectNameMax = 200
 function Get-NSClaudeProjectDir {
     param([Parameter(Mandatory = $true)][string]$Project)
-    $base = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-    $root = Join-Path $base 'projects'
+    $root = Join-Path (Get-NSClaudeConfigDir) 'projects'
     $slug = $Project -creplace '[^A-Za-z0-9]', '-'
     if ($slug.Length -le $script:NSClaudeProjectNameMax) { return (Join-Path $root $slug) }
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { return '' }

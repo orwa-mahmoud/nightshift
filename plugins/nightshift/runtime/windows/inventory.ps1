@@ -329,9 +329,8 @@ foreach ($directory in $packageDirs) {
         }
         $workspaces = 'no'
         if ($parsed.Contains('workspaces') -and $null -ne $parsed['workspaces']) { $workspaces = 'yes' }
-        if ($workspaces -ceq 'no' -and (Test-NVFile $directory 'pnpm-workspace.yaml')) {
-            $workspaces = 'yes'
-        }
+        $hasPnpmWorkspace = Test-NVFile $directory 'pnpm-workspace.yaml'
+        if ($hasPnpmWorkspace) { $workspaces = 'yes' }
     }
     elseif (Test-NVFile $directory 'Cargo.toml') {
         if (Test-NVSection $directory 'Cargo.toml' '^\[workspace\]') { $workspaces = 'yes' }

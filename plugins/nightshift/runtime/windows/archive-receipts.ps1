@@ -2,14 +2,17 @@ param(
     [string]$Project = [Environment]::CurrentDirectory,
     [string]$Date = '',
     [string[]]$Retire = @(),
-    [string]$Run = ''
+    [string]$Run = '',
+    [switch]$CarryForward
 )
 
 # archive-receipts.ps1 - file a shift into its archive folder, laid out the way it was live. The
 # native twin of runtime/archive-receipts.sh, with the same records, the same paths and the same
 # rules: only what is closed is filed, once. While an item is open the live side keeps it. When the
 # shift has ended and nothing is open or stopped, the contract is filed with the items and what is
-# left in runs/<run>/ moves into the archive; lease and lock files are dropped.
+# left in runs/<run>/ moves into the archive; lease and lock files are dropped. -CarryForward, or a
+# .pending-filing marker, first sends open items to a plan and moves unanswered decisions and open
+# snags to the project inbox. Neither is asked here: the owner was asked already.
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
@@ -403,21 +406,6 @@ function Copy-NSLinkedEvidence {
     Copy-NSArchiveEvidence $live (Join-Path $dest $Folder) $ReceiptPath
 }
 
-# Test-NSArchiveLiveStub <path> - true when the file holds no entry: a restarted shift log, or an
-# inbox file whose entries were filed and left a heading and a Filed: pointer.
-function Test-NSArchiveLiveStub {
-    param([string]$Path)
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
-        $text = $line.TrimEnd([char]"`r")
-        if ($text -match '^\s*$') { continue }
-        if ($text.StartsWith('#')) { continue }
-        if ($text -match '^---\s*$') { continue }
-        if ($text.StartsWith('Filed: ')) { continue }
-        return $false
-    }
-    return $true
-}
-
 # Get-NSOrdinaryRunFiles <run-dir> - the run's ordinary files. Hidden files, lock directories and
 # *.tmp.* staging are not records; the clear step drops them.
 function Get-NSOrdinaryRunFiles {
@@ -441,7 +429,7 @@ function Get-NSOrdinaryRunFiles {
 # Copy-NSFinishedRunFiles <run-dir> - copy what is left in a finished run into the archive, through
 # Copy-NSArchiveRecord, at the path it has live. The snag log and the parking lot stay for the pass
 # that files every remaining entry. A receipts index is a view: the live one is removed and the
-# archive writes its own. A heading-only file whose archived copy is already there is removed.
+# archive writes its own. A stub whose archived copy is already there is removed.
 function Copy-NSFinishedRunFiles {
     param([string]$RunDir)
     $nsFull = (Get-Item -LiteralPath $ns -Force).FullName.TrimEnd([char]'\', [char]'/')
@@ -475,7 +463,7 @@ function Copy-NSFinishedRunFiles {
     }
 }
 
-# Remove-NSFinishedRun <run-dir> - drop a heading-only leftover, then lease, lock and every other
+# Remove-NSFinishedRun <run-dir> - drop a stub, then lease, lock and every other
 # hidden file, and remove the empty folder. A real file that could not be filed keeps the folder.
 function Remove-NSFinishedRun {
     param([string]$RunDir)
@@ -641,6 +629,68 @@ catch {
     exit 2
 }
 
+# Carry runs after the handled entries are filed and before a finished run is decided, so the
+# open records leave the run and the list no longer counts the items that went to a plan.
+# A no (no flag, and no clock-out marker) files them as it always has.
+$pendingOn = $false
+try {
+    $pendingPath = Get-NSLayoutPath $ns 'pending-filing'
+    if ((Test-Path -LiteralPath $pendingPath -PathType Leaf) -and -not (Test-NSReparsePoint $pendingPath)) {
+        $pendingOn = $true
+    }
+}
+catch { $pendingOn = $false }
+if ($rotate -and ($CarryForward -or $pendingOn) -and (Test-NSLayoutPerRun $ns 'punch-list') -and
+    -not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) {
+    $punchForCarry = ''
+    try { $punchForCarry = Get-NSLayoutPath $ns 'punch-list' } catch { $punchForCarry = '' }
+    $openCount = 0
+    if (-not [string]::IsNullOrEmpty($punchForCarry) -and (Test-Path -LiteralPath $punchForCarry -PathType Leaf) -and
+        -not (Test-NSReparsePoint $punchForCarry)) {
+        $carryBox = Get-NSBoxCounts $punchForCarry
+        if (-not $carryBox.Readable) {
+            Write-NSArchiveReceiptsError 'archive-receipts: could not read the punch list'
+            exit 2
+        }
+        $openCount = $carryBox.Open
+    }
+    if ($openCount -gt 0) {
+        $planExe = (Get-Process -Id $PID).Path
+        $planNew = Join-Path $PSScriptRoot 'plan-new.ps1'
+        $savedPlan = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $planLines = @()
+        $planRc = 1
+        try {
+            $planLines = @(& $planExe -NoProfile -NonInteractive -File $planNew -Project $workspace -FromRun $env:NIGHTSHIFT_RUN 2>&1)
+            if ($null -ne $LASTEXITCODE) { $planRc = $LASTEXITCODE }
+        }
+        finally { $ErrorActionPreference = $savedPlan }
+        if ($planRc -ne 0) {
+            Write-NSArchiveReceiptsError 'archive-receipts: open items were not carried'
+            foreach ($planLine in $planLines) {
+                if ($null -ne $planLine -and ([string]$planLine).Length -gt 0) {
+                    Write-NSArchiveReceiptsError ([string]$planLine)
+                }
+            }
+            exit 2
+        }
+        $carried = ''
+        foreach ($planLine in $planLines) {
+            if ($null -ne $planLine -and ([string]$planLine).Length -gt 0) { $carried = [string]$planLine }
+        }
+        $filedLines.Add('archive-receipts: carried open items: ' + $carried)
+    }
+    try {
+        Move-NSOpenDecisions $ns
+        Move-NSOpenSnagEntries $ns
+    }
+    catch {
+        Write-NSArchiveReceiptsError ('archive-receipts: open records were not carried: ' + $_.Exception.Message)
+        exit 2
+    }
+}
+
 # A finished run has ended, and its list has no open item and no stopped item. An absent list has
 # no open work. The decision is taken before the punch list is filed, because a finished list is removed.
 $finishRun = $false
@@ -682,24 +732,95 @@ if ($finishRun -and $punchLive -ne '' -and (Test-Path -LiteralPath $punchLive -P
     $finishRun = $false
 }
 
-# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
-# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
-# This runs before a finished run's folder is removed, so the record is still there to read.
-$worktreePath = if ($rotate) { Get-NSShiftWorktreeCurrent $workspace } else { '' }
-if ($worktreePath.Length -gt 0) {
-    $worktreeBranch = Get-NSShiftWorktreeField $workspace 'branch'
-    $worktreeCheckout = Get-NSShiftWorktreeField $workspace 'checkout'
-    if ((Invoke-NSGitCommand $worktreeCheckout @('merge-base', '--is-ancestor', $worktreeBranch, 'HEAD')).ExitCode -eq 0) {
-        if ((Invoke-NSGitCommand $worktreeCheckout @('worktree', 'remove', $worktreePath)).ExitCode -eq 0) {
-            Remove-Item -LiteralPath (Get-NSLayoutPath $ns 'shift-worktree') -Force -ErrorAction SilentlyContinue
-            Write-Output "archive-receipts: removed the shift worktree $worktreePath; branch $worktreeBranch is merged and kept"
+# Get-NSArchiveWorktreeField <record> <key> - one key=value line of a shift-worktree record, or ''.
+# A link is not read.
+function Get-NSArchiveWorktreeField {
+    param([string]$Record, [string]$Key)
+    if ((Test-NSReparsePoint $Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf)) { return '' }
+    foreach ($line in [IO.File]::ReadAllLines($Record)) {
+        if ($line.StartsWith($Key + '=', [StringComparison]::Ordinal)) {
+            return $line.Substring($Key.Length + 1).TrimEnd([char]"`r")
+        }
+    }
+    return ''
+}
+
+# Remove-NSArchiveRecordedWorktree <record> <kind> - remove one recorded worktree once its branch
+# is in the owner's checkout, and keep the branch. Kind is shift, helper or reviewer, and is only
+# how the line names it. An unmerged branch, or a worktree with changes that are not committed,
+# stays and is named. A folder or branch that is already gone is not an error: the record is
+# cleared and the line says it was already removed. A link is never followed. A folder that is not
+# a checkout, whose branch is still there, is left alone. Mirrors release_recorded_worktree.
+function Remove-NSArchiveRecordedWorktree {
+    param([string]$Record, [string]$Kind)
+    if ((Test-NSReparsePoint $Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf)) { return }
+    $path = Get-NSArchiveWorktreeField $Record 'path'
+    if ($path.Length -eq 0 -or (Test-NSReparsePoint $path)) { return }
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+        Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue
+        Write-Output "archive-receipts: the $Kind worktree $path was already removed"
+        return
+    }
+    $branch = Get-NSArchiveWorktreeField $Record 'branch'
+    $checkout = Get-NSArchiveWorktreeField $Record 'checkout'
+    $checkoutOk = ($checkout.Length -gt 0) -and (Test-Path -LiteralPath $checkout -PathType Container)
+    if ($branch.Length -gt 0 -and $checkoutOk) {
+        $inside = Invoke-NSGitCommand $checkout @('rev-parse', '--is-inside-work-tree')
+        $ref = Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")
+        if ($inside.ExitCode -eq 0 -and $ref.ExitCode -ne 0) {
+            Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue
+            Write-Output "archive-receipts: the $Kind worktree $path was already removed"
+            return
+        }
+    }
+    if ((Invoke-NSGitCommand $path @('rev-parse', '--show-toplevel')).ExitCode -ne 0) { return }
+    if ($checkoutOk -and (Invoke-NSGitCommand $checkout @('merge-base', '--is-ancestor', $branch, 'HEAD')).ExitCode -eq 0) {
+        if ((Invoke-NSGitCommand $checkout @('worktree', 'remove', $path)).ExitCode -eq 0) {
+            Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue
+            Write-Output "archive-receipts: removed the $Kind worktree $path; branch $branch is merged and kept"
         }
         else {
-            Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: it holds changes or files that are not committed"
+            Write-NSArchiveReceiptsError "archive-receipts: kept the $Kind worktree ${path}: it holds changes or files that are not committed"
         }
     }
     else {
-        Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: branch $worktreeBranch is not merged into $worktreeCheckout"
+        Write-NSArchiveReceiptsError "archive-receipts: kept the $Kind worktree ${path}: branch $branch is not merged into $checkout"
+    }
+}
+
+# Remove-NSArchiveHelperWorktrees <run-dir> - each helper folder of a finished run, after it has
+# been brought into the run. A reviewer is named as one. A folder with no worktree record is
+# skipped. Mirrors release_helper_worktrees.
+function Remove-NSArchiveHelperWorktrees {
+    param([string]$RunDirectory)
+    $helpers = Join-Path $RunDirectory 'helpers'
+    if ((Test-NSReparsePoint $helpers) -or -not (Test-Path -LiteralPath $helpers -PathType Container)) { return }
+    $names = @(Get-ChildItem -LiteralPath $helpers -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSIsContainer -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+            ForEach-Object { $_.Name })
+    foreach ($name in (Sort-NSOrdinal $names)) {
+        $kind = if ($name.StartsWith('review-', [StringComparison]::Ordinal)) { 'reviewer' } else { 'helper' }
+        $record = Join-Path (Join-Path (Join-Path $helpers $name) 'run') 'shift-worktree'
+        Remove-NSArchiveRecordedWorktree $record $kind
+    }
+}
+
+# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
+# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
+# A folder or branch already gone is not an error. This runs before a finished run's folder is
+# removed, so the record is still there to read. A record left by an earlier shift is never followed.
+if ($rotate) {
+    $wtShift = Get-NSShiftWorktreeField $workspace 'shift'
+    if ($wtShift.Length -gt 0) {
+        $wtCurrent = ''
+        $wtState = Get-NSShiftPolicyState $workspace
+        if ([string]$wtState['state'] -ceq 'valid') {
+            $wtCurrent = [string](Get-NSRecordText $wtState['policy'] 'shiftId')
+        }
+        $wtEnded = Get-NSEndedField $workspace 'shiftId'
+        if ($wtShift -ceq $wtCurrent -or $wtShift -ceq $wtEnded -or (Test-NSShiftWorktreeContinued $workspace)) {
+            Remove-NSArchiveRecordedWorktree (Get-NSLayoutPath $ns 'shift-worktree') 'shift'
+        }
     }
 }
 
@@ -714,6 +835,9 @@ if ($finishRun) {
         Write-NSArchiveReceiptsError ('archive-receipts: could not move helpers into ' + $env:NIGHTSHIFT_RUN)
         exit 2
     }
+    # Helpers sit inside the run now, including one that was still beside it. Each worktree is
+    # removed the same way the shift's was, and the record is still here to read.
+    Remove-NSArchiveHelperWorktrees $runDir
     Copy-NSFinishedRunFiles $runDir
     foreach ($key in @('snag-log', 'parking-lot')) {
         try {

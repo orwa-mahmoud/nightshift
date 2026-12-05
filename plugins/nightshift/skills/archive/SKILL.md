@@ -6,8 +6,11 @@ metadata:
   internal: true
 ---
 
-Archive the finished paperwork for the host-opened project. This files records — it never does
-shift work and never ticks a box. The runtime files the contract; do not edit it by hand.
+Archive the finished paperwork for the host-opened project. A finished run leaves nothing behind
+in `runs/` or in its worktrees: the folder is filed and removed, and each worktree goes once its
+branch is merged. What still needs the owner is carried forward, not filed out of reach. This
+files records — it never does shift work and never ticks a box. The runtime files the contract;
+do not edit it by hand.
 
 The four state files and what each holds are in
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Archive each by its own lifecycle; never reclassify one as another.
@@ -65,10 +68,10 @@ receipt.
 
 Before naming anything, read `$NS/punch-list.md` and the records themselves. A shift can end with
 items still open — `STOP` and the deadline both do that — so `.ended` is not a reason to leave a
-ticked receipt live, and it is not a reason to pull an open one. Keep a record live when an open
-item, an unanswered parking decision or work carried into the next shift still needs it, and when
-you cannot tell who owns it. Rejected work is filed with its rejection, never erased. A name the
-helper did not file is refused and told back to you.
+ticked receipt live, and it is not a reason to pull an open item's receipt. What still needs the
+owner is carried forward, as the next section says, or stays with the run when the owner declines.
+When you cannot tell who owns a record, leave it live. Rejected work is filed with its rejection,
+never erased. A name the helper did not file is refused and told back to you.
 
 ## Where it goes
 
@@ -111,37 +114,58 @@ Links between those records keep working as written. A link to a record that sta
 drafting table, a receipt of an open item still being worked — is repointed back to it in the filed
 page, which is the only copy. Do not hand-edit it.
 
-## Open items back to a plan
+## Open records carried forward
 
-When the owner is present, the run being filed is not armed, and its punch list still has open
-items, offer this once before anything is filed: send those open items back to staging as a plan,
-keeping their contract and gates. An armed run is never offered — the armed marker is present and
-the shift has not ended. Unattended filing, a `.pending-filing` from clock-out, does not offer and
-files as usual. Ask once in this sitting; do not ask a second time.
+What still needs the owner is not filed with the run.
+
+When the owner is present, the run being filed is not armed, and it still has open items,
+unanswered decisions or open snags, offer this once before anything is filed: "This run has N
+open items, N unanswered decisions and N open snags. Carry them forward?" An armed run is never
+offered — the armed marker is present and the shift has not ended. Unattended filing, a
+`.pending-filing` from clock-out, carries them forward on its own, since nobody is there to
+answer, even when the flag below is left off. Ask once in this sitting; do not ask a second time.
 
 On a yes, run:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-run <run>
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" archive-receipts --carry-forward
 ```
 
-Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" plan-new --from-run <run>`.
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" archive-receipts --carry-forward`.
 
-The plan is named from the punch list's title and holds that run's contract, gates and open items.
-`plan-new` refuses an armed run and writes nothing. A plan that already has the key is kept. Then
-file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
+That one command carries the open records and then files the rest:
+
+- Open items go to a plan, through `plan-new --from-run`. The plan is named from the punch list's
+  title and holds that run's contract, gates and open items, under `staging/plans/`. Those items
+  leave the run's list. Stopped items (`- [-]`) are not copied into the plan; they stay on the
+  list and keep the run folder. `plan-new` refuses an armed run and writes nothing. A plan that
+  already has the key is kept, and the run's list is left as it is.
+- Each unanswered decision file moves unchanged to `.nightshift/inbox/decisions/`, where
+  `ns decide` still answers it and `.nightshift/decisions.md` lists it under the shift `live`.
+  A file already there with the same bytes is dropped from the run. A different file already
+  there is left in the run and named.
+- Each open snag entry moves onto `.nightshift/inbox/snag-log.md` and leaves the run's log. An
+  entry whose first line is already on that log is not written again; it still leaves the run.
+
+On a no, do not run `plan-new` and do not pass `--carry-forward`. Filing goes on as usual: open
+items keep the run folder, and when the shift has ended with nothing open or stopped, the
+remaining decisions and snags are filed with the run.
 
 ## What moves, what stays
 
-- **Punch list → filed by the runtime.** Once the shift has ended, `archive-receipts` files the
- contract and the ticked items, then takes the ticked items out of the live punch list.
- Open items, the contract and the gates stay live; an item ticked later joins the same filed list
- on the next Archive. A stopped item (`- [-]`) counts as open work and keeps the run folder. Do not
- move items by hand. When the shift has ended and no item is open or stopped, the contract is filed
- with the items and does not stay live. What is left in `runs/<run>/` moves to the same paths under
- the shift's archive folder, and the empty folder is removed. Lease and lock files are dropped, not
- filed. A layout with no run folder still drops the live contract when nothing is open, and does
- not move `.nightshift/` itself.
+- **Punch list → filed by the runtime. A finished run leaves no folder.** Once the shift has
+ ended, `archive-receipts` files the contract and the ticked items, then takes the ticked items
+ out of the live punch list. Open items, the contract and the gates stay live until they are
+ carried forward or the run finishes; an item ticked later joins the same filed list on the next
+ Archive. A stopped item (`- [-]`) counts as open work and keeps the run folder. Do not move
+ items by hand. When the shift has ended and no item is open or stopped, the contract is filed
+ with the items and does not stay live. What is left in `runs/<run>/` moves to the same paths
+ under the shift's archive folder, lease and lock files are dropped, not filed, and the empty
+ folder is removed. A page that holds only the shipped template — headings, `---` lines,
+ `Filed:` pointers, `(empty)` — does not keep the folder. A paragraph a person wrote is not part
+ of the template: it stays, and Archive names it. A file that could not be filed keeps the folder
+ and is named. A layout with no run folder still drops the live contract when nothing is open,
+ and does not move `.nightshift/` itself.
 - **Receipts — the ticked ones filed and retired.** For each ticked item, pass `--retire <receipt-name>`;
  receipts of open items stay live and are not filed.
  `archive-receipts` rebuilds `receipts/README.md` on both sides of the move so each index lists
@@ -157,16 +181,20 @@ file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
  and appends one `Filed:` pointer to the filed copy (label: the folder's name, or the shift id in the `shift`
  layout; target: relative path to the filed file). A file with no entry files nothing. Do not
  hand-copy entries. Entries still awaiting the owner stay live: an open question is not history
- yet. When the shift has ended and no item is open or stopped, the remaining entries are filed too
- and the live file goes. Text written as a paragraph instead of a bullet is never filed; Doctor names it by file and
- line.
+ yet. When the owner carries the run forward, or clock-out left `.pending-filing`, each open
+ entry moves to `.nightshift/inbox/snag-log.md`. Otherwise, when the shift has ended and no item
+ is open or stopped, the remaining entries are filed too and the live file goes. Text written as
+ a paragraph instead of a bullet is never filed; Doctor names it by file and line.
 - **Decisions — a closed file is filed, an open one stays.** Archive moves each decision file whose
  `status` is not `open` into the shift folder and leaves an open one live. The owner answers in the
- file, or with `ns decide`. A closed file is filed, never deleted. When the shift has ended and no
- item is open or stopped, the remaining files go with the run folder. The parking-lot page is the
- table `ns pages` rebuilds. Read open decisions first;
- `$NS/decisions.md` links every one already filed. Historical decisions are evidence, not fresh
- authorization. A broken pointer is reported in the snag log; never guess, and keep history intact.
+ file, or with `ns decide`. A closed file is filed, never deleted. When the owner carries the run
+ forward, or clock-out left `.pending-filing`, each unanswered file moves unchanged to
+ `.nightshift/inbox/decisions/`, where `ns decide` still answers it. Otherwise, when the shift has
+ ended and no item is open or stopped, the remaining files go with the run folder. The parking-lot
+ page is the table `ns pages` rebuilds. Read open decisions first;
+ `$NS/decisions.md` links every one already filed and every one carried forward, under the shift
+ `live`. Historical decisions are evidence, not fresh authorization. A broken pointer is reported
+ in the snag log; never guess, and keep history intact.
 - **Work orders — only what's spent.** Pending orders are open boxes; they stay.
  A `## Work order` heading with no remaining box is leftover shell from a cut — delete it,
  do not file it. File only an order whose box was ticked in place, into the folder's
@@ -181,11 +209,17 @@ file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
  evidence links and reasons. Keep `candidate`, `building`, and `parked` entries live: they can still
  affect a future cycle or need the owner. Restore the shipped headings if moving the last terminal
  entry leaves an empty section. Never renumber or silently change a status during archive.
-- **Shift worktree — removed once merged, by the runtime.** When the ended shift ran in its own
+- **Worktrees — a finished run leaves none that are merged.** When the ended shift ran in its own
  worktree, `archive-receipts` removes that worktree folder once its branch is merged into the
- owner's checkout, and says so. It never deletes the branch. An unmerged branch keeps its worktree,
- and the helper names both; tell the owner, with the merge command from the morning page. Never
- remove a worktree or a branch by hand.
+ owner's checkout, and says so. It never deletes the branch. An unmerged branch, or a worktree
+ that holds changes that are not committed, keeps its folder, and the helper names it; tell the
+ owner, with the merge command from the morning page. Never remove a worktree or a branch by
+ hand. A finished run's helper and reviewer worktrees are removed the same way, after each
+ helper folder has been brought into the run: a merged one goes, an unmerged or uncommitted one
+ stays and is named, and the branch is kept. A worktree folder or branch that is already gone
+is not an error; archive says it was already removed. What remains of a finished run is only
+what was named: a worktree kept for that reason, a page a person wrote, or a file that could
+not be filed.
 
 ## Timing
 

@@ -56,7 +56,8 @@ recovery
 handoff
 archive
 receipts
-catalogs"
+catalogs
+workers"
 
 NS_POLICY_RULES_STATE=""
 NS_POLICY_RULES_VALS=""
@@ -182,6 +183,8 @@ ns_policy_builtin() {
     shift.worktreeRoot) printf '".nightshift/worktrees"' ;;
     shift.toolingPolicy) printf '"auto-add"' ;;
     shift.verificationProfile) printf '"fast"' ;;
+    workers.*.host | workers.*.model | workers.*.effort) printf '""' ;;
+    workers.*.fallback) printf '[]' ;;
     archive.historyTemplatePath | archive.templatePath | handoff.templatePath | receipts.templatePath) printf '""' ;;
     *) return 1 ;;
   esac
@@ -1475,7 +1478,7 @@ _ns_policy_setting() {
       if [ "$NS_POLICY_SHIFT_STATE" = ok ]; then
         category="${name%%.*}"
         case "$category" in
-          shift | recovery | handoff | archive | receipts | catalogs)
+          shift | recovery | handoff | archive | receipts | catalogs | workers)
             if [ "$(_ns_policy_pick "$NS_POLICY_SHIFT_TYPES" "$category")" = object ]; then
               val="$(_ns_policy_pick "$NS_POLICY_SHIFT_VALS" "$name")" || val=""
               if [ -n "$val" ] && [ "$val" != null ]; then

@@ -42,6 +42,10 @@ function Test-NSWorkerExited {
 function Wait-NSRecordedWorker {
     param([Parameter(Mandatory = $true)][int]$ProcessId)
     if ($ProcessId -le 1) { return $true }
+    if (Test-NSWorkerExited $ProcessId) {
+        [Console]::Out.WriteLine("already done: worker $ProcessId was already gone")
+        return $true
+    }
     $i = 0
     while ($i -lt 20) {
         if (Test-NSWorkerExited $ProcessId) { return $true }
@@ -106,13 +110,15 @@ catch {
     exit 1
 }
 $workerState = ''
+$helperRun = ''
 try {
     # A workspace that keeps one shift has no helper run to end. A name in the environment is not one.
     if (-not [string]::IsNullOrEmpty([string]$env:NIGHTSHIFT_RUN)) {
         $ctx = Resolve-NSControlWorkspace $Project
         if ((Test-NSLayoutPerRun $ctx.NightshiftDir 'punch-list') -and
             (Get-NSLayoutHelperField $ctx.NightshiftDir ([string]$env:NIGHTSHIFT_RUN) 'parent').Length -gt 0) {
-            $workerState = Stop-NamedHelperWorker $ctx.NightshiftDir ([string]$env:NIGHTSHIFT_RUN) $Reason
+            $helperRun = [string]$env:NIGHTSHIFT_RUN
+            $workerState = Stop-NamedHelperWorker $ctx.NightshiftDir $helperRun $Reason
         }
     }
 }
@@ -121,5 +127,8 @@ catch {
     exit 1
 }
 $lines | ForEach-Object { Write-Output $_ }
+if ($workerState -ceq 'absent' -and $helperRun.Length -gt 0) {
+    [Console]::Out.WriteLine("already done: helper $helperRun was already stopped")
+}
 if ($lines -contains 'watchman unverified' -or $workerState -ceq 'unverified') { exit 2 }
 exit 0

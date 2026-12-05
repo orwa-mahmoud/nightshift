@@ -500,6 +500,76 @@
         }
       }
     },
+    "workers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The coordinator, helper and reviewer defaults this shift was composed with, frozen so a later edit to rules.json applies to the next shift. Every supported field is present: the owner's value where their file states one, the shipped default where it does not.",
+      "properties": {
+        "coordinator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "host": { "type": "string" },
+            "model": { "type": "string" },
+            "effort": { "type": "string" },
+            "fallback": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "host": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "helper": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "host": { "type": "string" },
+            "model": { "type": "string" },
+            "effort": { "type": "string" },
+            "fallback": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "host": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "reviewer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "host": { "type": "string" },
+            "model": { "type": "string" },
+            "effort": { "type": "string" },
+            "fallback": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "host": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "contractDigest": {
       "type": "string",
       "pattern": "^([0-9a-f]{64})?$",

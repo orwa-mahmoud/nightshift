@@ -289,7 +289,7 @@ This needs a host that reaches your phone and carries the reply back, which toda
 
 #### Setting up your phone on Claude Code
 
-Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` without asking in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before it sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
+Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before `ns remote-control --on` sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
 
 | `/config` toggle | Setting | Notes |
 |---|---|---|
@@ -338,7 +338,9 @@ With `isolation` set to `worktree`, Start adds `<worktreeRoot>/<shift-id>` on a 
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
 work target, as a host-made worktree does, is used as it is. The morning page names the branch, what
 it changed, and the command that merges it; merging stays yours. Archive removes the worktree folder
-once the branch is merged and never deletes the branch. Hunt and Start can set `isolation` for one
+once the branch is merged and never deletes the branch. A finished run's helper worktrees go the
+same way; one whose branch is not merged stays and is named. A folder or branch already gone is
+reported as already removed. Hunt and Start can set `isolation` for one
 shift through its policy.
 
 ### Item budgets
@@ -403,6 +405,62 @@ plus a runtime-written index. It never reaches a public commit message.
 
 With every `evidence` setting off and no `Evidence:` line on an item, receipts are exactly as they
 would be without these settings. A shift policy can turn any of them on for one shift.
+
+## Workers
+
+`workers` records the coordinator, the helper and the reviewer: a host, a model, an effort, and an
+ordered fallback for each. An empty string records nothing for that field, and a launch that reads
+the role and finds an empty model or effort passes no flag for it, so the CLI keeps its own default.
+The run's own `rules.json` is read first, then a member file selected with `--settings`, then the
+team's `rules.json`. `start-helper` uses an explicit `--model` or `--effort` in place of the model
+and effort this block records.
+[Commands](commands.md#models-effort-and-which-hosts-are-installed) is the flag spelling, and
+[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
+is a filled example.
+
+| Key | Default | What it records |
+|---|---|---|
+| `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity` |
+| `model` | `""` | A model id from `ns hosts` for that host |
+| `effort` | `""` | An effort, in that host's own spelling |
+| `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |
+
+`workers.coordinator` is the role the resolved table shows for the shift. `ns start-run` starts the
+host its own `--host` names; `--model` and `--effort` there apply to the headless worker
+`--background` starts. The watchman reads `workers.coordinator.fallback` when that host cannot
+continue, walks it forward, and starts the next entry. An entry with an empty host, or a host other
+than the four names, is skipped. When the host that owns the shift is absent from the list, the
+first remaining entry is next. When that host is the last remaining entry, revival stays on it.
+[Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
+revivals, and the notice the move leaves.
+
+`workers.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
+value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a run file
+that sets only this integer replaces the team's wait for that run.
+
+`start-helper` reads `workers.helper` for a model or effort the command omitted. `start-helper
+--review` reads `workers.reviewer`. The command still names `--host`. The recorded host is what the
+coordinator uses when the item and the contract name none. The coordinator starts the next helper
+or reviewer from that role's `fallback`. The watchman walks only the coordinator's list.
+
+`workers.custom` names agent CLIs you added. The name is the key: it starts with a letter or a
+digit, and the rest is letters, digits and hyphens. A plan, a contract or a `Worker:` line may say
+that name and nothing else. A `Worker:` line that is only the name hands the item to that CLI. The
+launch is the entry's `command` template alone, split on whitespace, with `{prompt}` and
+`{workdir}` replaced as text inside each word afterwards, so a prompt that contains spaces stays
+one argument when `{prompt}` is its own word. Both placeholders have to be present. The first word
+is the program on `PATH`. The template is not passed to a shell. `--model`, `--effort` and extra
+arguments are refused on that launch.
+
+`usage` is optional. With it unset, a receipt says tokens were unavailable. `usage.format` is
+`json-line`: the last JSON line of the worker's output. `usage.inputTokens` and
+`usage.outputTokens` are dotted fields of that line, such as `usage.input`. A field that is missing
+is left unread. It is never stored as zero.
+
+A custom worker runs as a helper or a reviewer. It is started with `ns start-helper --item <id>
+--worker <name>`, plus `--review` when it should review. It gets no Nightshift hooks, no lease, no
+gate and no revival, and it works in its own worktree. `ns hosts` lists each one after the built-in
+hosts, with the command's first word and whether that program is on `PATH`.
 
 ## Catalogs
 
