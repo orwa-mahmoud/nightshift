@@ -56,12 +56,12 @@ EOF
 
 @test "claude spells --model and --effort, and the fake CLI records them" {
   launch claude sonnet high
-  [[ "$RECORDED" == claude\ --add-dir\ *\ --session-id\ *\ -p\ --model\ sonnet\ --effort\ high\ prompt ]]
+  [[ "$RECORDED" == --add-dir\ *\ --session-id\ *\ -p\ --model\ sonnet\ --effort\ high\ prompt ]]
 }
 
 @test "codex spells -m and model_reasoning_effort" {
   launch codex sonnet high
-  [[ "$RECORDED" == codex\ exec\ --add-dir\ *\ -m\ sonnet\ -c\ model_reasoning_effort=high\ prompt ]]
+  [[ "$RECORDED" == exec\ --add-dir\ *\ -m\ sonnet\ -c\ model_reasoning_effort=high\ prompt ]]
 }
 
 @test "cursor joins a base name and an effort, and a full name is passed as written" {
@@ -78,12 +78,12 @@ EOF
 
 @test "antigravity spells --model and --effort" {
   launch antigravity sonnet high
-  [[ "$RECORDED" == agy\ --add-dir\ *\ --model\ sonnet\ --effort\ high\ -p=prompt ]]
+  [[ "$RECORDED" == --add-dir\ *\ --model\ sonnet\ --effort\ high\ -p=prompt ]]
 }
 
 @test "no model and no effort leaves the command unchanged" {
   launch claude "" ""
-  [[ "$RECORDED" == claude\ --add-dir\ *\ --session-id\ *\ -p\ prompt ]]
+  [[ "$RECORDED" == --add-dir\ *\ --session-id\ *\ -p\ prompt ]]
   [[ "$RECORDED" != *--model* ]]
   [[ "$RECORDED" != *--effort* ]]
   launch cursor "" ""

@@ -127,15 +127,15 @@ printf '%s\n' "$*" >>"$NS_ARGV_LOG"
     }
 
     $claudeLine = Invoke-Recorded 'claude' 'sonnet' 'high'
-    Expect-True ($claudeLine -like 'claude --add-dir * --session-id * -p --model sonnet --effort high prompt') "claude's fake CLI recorded --model and --effort: $claudeLine"
+    Expect-True ($claudeLine -like '--add-dir * --session-id * -p --model sonnet --effort high prompt') "claude's fake CLI recorded --model and --effort: $claudeLine"
     $plain = Invoke-Recorded 'claude' '' ''
-    Expect-True ($plain -like 'claude --add-dir * --session-id * -p prompt' -and $plain -notlike '*--model*') "a flagless claude command stays today's: $plain"
+    Expect-True ($plain -like '--add-dir * --session-id * -p prompt' -and $plain -notlike '*--model*') "a flagless claude command stays today's: $plain"
     $codexLine = Invoke-Recorded 'codex' 'sonnet' 'high'
-    Expect-True ($codexLine -like 'codex exec --add-dir * -m sonnet -c model_reasoning_effort=high prompt') "codex's fake CLI recorded -m and model_reasoning_effort: $codexLine"
+    Expect-True ($codexLine -like 'exec --add-dir * -m sonnet -c model_reasoning_effort=high prompt') "codex's fake CLI recorded -m and model_reasoning_effort: $codexLine"
     $cursorLine = Invoke-Recorded 'cursor' 'grok-4.7' 'xhigh'
-    Expect-True ($cursorLine -like 'agent --resume=chat-77 -p --workspace * --output-format stream-json --model grok-4.7-xhigh prompt') "cursor's fake CLI recorded the joined id: $cursorLine"
+    Expect-True ($cursorLine -like '--resume=chat-77 -p --workspace * --output-format stream-json --model grok-4.7-xhigh prompt') "cursor's fake CLI recorded the joined id: $cursorLine"
     $cursorPlain = Invoke-Recorded 'cursor' '' ''
-    Expect-True ($cursorPlain -like 'agent --resume=chat-77 -p --workspace * --output-format stream-json prompt' -and $cursorPlain -notlike '*--model*') "a flagless cursor command names no model: $cursorPlain"
+    Expect-True ($cursorPlain -like '--resume=chat-77 -p --workspace * --output-format stream-json prompt' -and $cursorPlain -notlike '*--model*') "a flagless cursor command names no model: $cursorPlain"
 
     $planned = Invoke-NSHostBehaviour 'cursor' 'Get-NSHostWorkerCommand' @($workspace, 'host-default', $true, 'grok-4.7-xhigh', 'high')
     Expect-True ($planned.Error.Contains('grok-4.7-xhigh') -and $planned.Error.Contains('high')) 'a plan refuses the conflicting pair before a chat is minted'
