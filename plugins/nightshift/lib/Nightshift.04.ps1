@@ -871,8 +871,9 @@ function Get-NSInboxBlocks {
 function Get-NSInboxKeys {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Kind)
     $keys = New-Object Collections.Generic.List[string]
-    $path = Get-NSLayoutPath $NightshiftDir $Kind
-    if ((Test-NSReparsePoint $path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return , $keys.ToArray() }
+    if ($Kind -ceq 'parking-lot') { $path = Get-NSParkingEntries $NightshiftDir }
+    else { $path = Get-NSLayoutPath $NightshiftDir $Kind }
+    if ([string]::IsNullOrEmpty($path) -or (Test-NSReparsePoint $path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return , $keys.ToArray() }
     $lines = @([IO.File]::ReadAllLines($path, $script:NSUtf8NoBom))
     $rule = 0
     for ($i = 0; $i -lt $lines.Length; $i++) {

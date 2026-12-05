@@ -598,6 +598,8 @@ function Test-NSWriteTargetReachesRules {
     return $false
 }
 
+# True when the target is the live parking lot, or a file under its decisions folder, and no
+# intermediate reaches the rules file.
 function Test-NSRealParkingLot {
     param([AllowEmptyString()][string]$Target)
     if ([string]::IsNullOrWhiteSpace($Target)) {
@@ -606,9 +608,17 @@ function Test-NSRealParkingLot {
     if (Test-NSWriteTargetReachesRules $Target) {
         return $false
     }
-    $parking = Resolve-NSWriteTarget (Get-NSLayoutPath $script:ns 'parking-lot')
     $canon = Resolve-NSWriteTarget $Target
-    return ($null -ne $parking -and $null -ne $canon -and $canon -ceq $parking)
+    if ($null -eq $canon) { return $false }
+    $parking = $null
+    try { $parking = Resolve-NSWriteTarget (Get-NSLayoutPath $script:ns 'parking-lot') } catch { $parking = $null }
+    if ($null -ne $parking -and $canon -ceq $parking) { return $true }
+    if (-not (Test-NSLayoutKey $script:ns 'parked')) { return $false }
+    $parked = $null
+    try { $parked = Resolve-NSWriteTarget (Get-NSLayoutPath $script:ns 'parked') } catch { return $false }
+    if ($null -eq $parked) { return $false }
+    $sep = [IO.Path]::DirectorySeparatorChar
+    return ($canon -ceq $parked -or $canon.StartsWith($parked + $sep))
 }
 
 function Get-NSLiteralAppendTarget {
@@ -1738,10 +1748,16 @@ function Test-NSRestrictedAllows {
     if ($Tool -in @('Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'TodoWrite', 'WebFetch', 'WebSearch', 'ToolSearch', 'Skill')) { return $true }
     if ($Tool -in @('Bash', 'PowerShell', 'Shell')) { return (Test-NSRestrictedCommand (Remove-NSCommitMessage $Command) $Mode) }
     if ($Tool -notin @('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch')) { return $false }
-    $keys = $(switch ($Mode) { 'wrapup' { @('receipts', 'punch-list', 'parking-lot', 'snag-log') } default { @() } })
-    $paths = @(foreach ($key in $keys) { Get-NSLayoutPath $script:ns $key })
+    $keys = $(switch ($Mode) { 'wrapup' { @('receipts', 'punch-list', 'parking-lot', 'parked', 'snag-log') } default { @() } })
+    $paths = @(foreach ($key in $keys) {
+            if (-not (Test-NSLayoutKey $script:ns $key)) { continue }
+            Get-NSLayoutPath $script:ns $key
+        })
     if ($Mode -ceq 'plan') {
-        $paths = @((Get-NSPlanRoomPlace $script:ns)) + @(foreach ($key in @('plan-record', 'parking-lot', 'snag-log')) { Get-NSLayoutPath $script:ns $key })
+        $paths = @((Get-NSPlanRoomPlace $script:ns)) + @(foreach ($key in @('plan-record', 'parking-lot', 'parked', 'snag-log')) {
+                if (-not (Test-NSLayoutKey $script:ns $key)) { continue }
+                Get-NSLayoutPath $script:ns $key
+            })
     }
     $places = @(foreach ($path in $paths) {
             $canon = Resolve-NSWriteTarget $path

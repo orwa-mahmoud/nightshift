@@ -1138,13 +1138,22 @@ ns_hardhat_write_target_reaches_rules() {
   return 1
 }
 
-# Sole target is the live parking lot, and no intermediate reaches the rules file.
+# Sole target is the live parking lot, or a file under its decisions folder, and no
+# intermediate reaches the rules file.
 ns_hardhat_is_real_parking_lot() {
-  local raw="$1" canon parking
+  local raw="$1" canon parking parked
   ns_hardhat_write_target_reaches_rules "$raw" && return 1
-  parking="$(ns_hardhat_parking_expected)" || return 1
   canon="$(ns_hardhat_canon_write_target "$raw")" || return 1
-  [ "$canon" = "$parking" ]
+  parking="$(ns_hardhat_parking_expected)" || parking=""
+  if [ -n "$parking" ] && [ "$canon" = "$parking" ]; then
+    return 0
+  fi
+  parked="$(ns_layout_path "$NS" parked 2>/dev/null)" || return 1
+  parked="$(ns_hardhat_canon_write_target "$parked")" || return 1
+  case "$canon" in
+    "$parked" | "$parked"/*) return 0 ;;
+  esac
+  return 1
 }
 
 # Print the >> target of a sole literal append. Anything else fails.
@@ -2260,14 +2269,14 @@ ns_hardhat_file_write_tool() {
 ns_hardhat_restricted_places() {
   local key p
   case "$1" in
-    wrapup) set -- receipts punch-list parking-lot snag-log ;;
+    wrapup) set -- receipts punch-list parking-lot parked snag-log ;;
     plan)
       # The place the plan goes, the room's own notebook beside it, and the owner's review decisions:
       # the answer to a parked decision and the disposition of a snag.
       p="$(ns_plan_room_place "$NS")" || return 1
       ns_hardhat_canon_write_target "$p" || printf '%s' "$p"
       printf '\n'
-      set -- plan-record parking-lot snag-log
+      set -- plan-record parking-lot parked snag-log
       ;;
     *) return 1 ;;
   esac

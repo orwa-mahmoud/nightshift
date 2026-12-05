@@ -1056,44 +1056,36 @@ function Get-NSPreflightNeeds {
     return ($lines -join "`n")
 }
 
-# One parking-lot entry per item and category, idempotent: Start may run twice
-# over the same punch list and the owner still reads one entry per gap. Each entry is
-# a `- ` bullet, the shape Archive files once the owner answers it; an entry an
-# earlier release wrote as a bare line is still recognised as already parked.
+# One parking entry per item and category, idempotent: Start may run twice
+# over the same punch list and the owner still reads one entry per gap. A workspace
+# that keeps decision files gets one file each; an older workspace gets a `- ` bullet
+# on the parking lot, and a bare line an earlier release wrote is still recognised.
 function Add-NSParkedNeeds {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $paths = Get-NSPolicyPaths $Workspace
     $report = Get-NSPreflightReport $Workspace
     $added = New-Object Collections.Generic.List[string]
     if (@($report['gaps']).Count -eq 0) { return , $added.ToArray() }
-    $path = $paths['parking']
+    $ns = [string]$paths['ns']
+    $path = Get-NSParkingEntries $ns
+    if ([string]::IsNullOrEmpty($path)) { $path = [string]$paths['parking'] }
     if (Test-NSReparsePoint $path) {
         throw 'parking-lot.md is not a usable file'
     }
     $existing = ''
-    if (Test-Path -LiteralPath $path -PathType Leaf) {
+    if (-not [string]::IsNullOrEmpty($path) -and (Test-Path -LiteralPath $path -PathType Leaf)) {
         $existing = [IO.File]::ReadAllText($path, $script:NSUtf8NoBom)
     }
-    else {
-        $existing = "# Parking Lot`n"
-    }
     $dash = [string][char]0x2014
-    $builder = New-Object Text.StringBuilder
-    $null = $builder.Append($existing)
-    if (-not $existing.EndsWith("`n")) { $null = $builder.Append("`n") }
     foreach ($gap in $report['gaps']) {
         $category = [string]$gap['category']
         $title = [string]$gap['title']
         $marker = '**needs allowance: {0}** {1} item "{2}"' -f $category, $dash, $title
-        if ($builder.ToString().Contains($marker)) { continue }
-        $null = $builder.Append("`n- ")
-        $null = $builder.Append($marker)
-        $null = $builder.Append((' needs the {0} elevation category, which is denied for this shift. Default: parked, worked last if the owner allows it before then.' -f $category))
-        $null = $builder.Append("`n")
+        if ($existing.Contains($marker)) { continue }
+        $bullet = '- ' + $marker + (' needs the {0} elevation category, which is denied for this shift. Default: parked, worked last if the owner allows it before then.' -f $category)
+        Add-NSParkingBullet $ns $bullet
+        $existing += "`n" + $bullet
         $added.Add(('{0}: {1}' -f $category, $title))
-    }
-    if ($added.Count -gt 0) {
-        Write-NSEvidenceFileAtomic -Path $path -Text $builder.ToString()
     }
     return , $added.ToArray()
 }

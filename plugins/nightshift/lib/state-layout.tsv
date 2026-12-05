@@ -54,6 +54,8 @@ parking-lot	0	parking-lot.md	file
 parking-lot	2	inbox/parking-lot.md	file
 parking-lot	3	runs/*/inbox/parking-lot.md	file	parent
 parked	3	runs/*/inbox/decisions	dir	parent
+# Bullet copy of the decision files. Rewritten when a decision file, or the folder, is newer.
+parking-entries	3	runs/*/run/.parking-entries	file	parent
 snag-log	0	snag-log.md	file
 snag-log	2	inbox/snag-log.md	file
 snag-log	3	runs/*/inbox/snag-log.md	file	parent

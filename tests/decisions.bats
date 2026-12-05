@@ -219,3 +219,58 @@ file_titled() {
   [ "$n" -eq 2 ] || { echo "files $n"; return 1; }
   cmp -s "$keep" "$BATS_TEST_TMPDIR/keep-before"
 }
+
+@test "a workspace with no decisions folder still reads the parking lot" {
+  proj="$(new_project decisions-lot)"
+  ns="$proj/.nightshift"
+  lot="$(lib ns_layout_path "$ns" parking-lot)"
+  run bash -c 'set -u; . "$1"; ns_parking_entries got "$2"; printf "%s\n" "$got"' _ "$LIB" "$ns"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$lot" ]
+}
+
+@test "status, the morning page, the plan room and the phone questions list the same open decision" {
+  proj="$(new_project decision-readers)"
+  ns="$proj/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/export-csv/inbox" "$ns/runs/export-csv/run"
+  : >"$ns/runs/export-csv/run/.shift-armed"
+  sep="$(printf ' \302\267 ')"
+  lib ns_decision_park "$ns" "- Keep the export${sep}default CSV${sep}waiting for owner"
+  lib ns_decision_park "$ns" "- Drop the header${sep}waiting for owner${sep}answered by ada: no"
+
+  cache="$(lib ns_layout_path "$ns" parking-entries)"
+  run bash -c 'set -u; . "$1"; ns_parking_entries got "$2"; printf "%s\n" "$got"' _ "$LIB" "$ns"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$cache" ]
+  [ -f "$cache" ]
+  grep -qF 'Keep the export' "$cache"
+  grep -qF 'Drop the header' "$cache"
+
+  run "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/status.sh" --project "$proj"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'Keep the export'
+  printf '%s\n' "$output" | grep -qF 'parked 1'
+  ! printf '%s\n' "$output" | grep -qF 'Drop the header' || false
+
+  run "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/morning-receipt.sh" --project "$proj" --view owner
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'Keep the export'
+  ! printf '%s\n' "$output" | grep -qF 'Drop the header' || false
+
+  run lib ns_plan_review "$ns"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'review parked'
+  printf '%s\n' "$output" | grep -qF 'Keep the export'
+  ! printf '%s\n' "$output" | grep -qF 'Drop the header' || false
+
+  NIGHTSHIFT_ASK_OWNER=1 NIGHTSHIFT_ASK_OWNER_WAIT=1 lib ns_ask_owner_notice "$ns" "$proj"
+  seen="$(lib ns_layout_path "$ns" ask-owner-seen)"
+  [ -f "$seen" ]
+  awk -F '\t' -v OFS='\t' 'NF { $1 = $1 - 120; print }' "$seen" >"$seen.aged"
+  mv "$seen.aged" "$seen"
+  NIGHTSHIFT_ASK_OWNER=1 NIGHTSHIFT_ASK_OWNER_WAIT=1 run lib ns_ask_owner_notice "$ns" "$proj"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'Keep the export'
+  ! printf '%s\n' "$output" | grep -qF 'Drop the header' || false
+}

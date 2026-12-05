@@ -2436,10 +2436,15 @@ ns_inbox_strays() {
 }
 
 # ns_inbox_keys <nightshift-dir> <parking-lot|snag-log> — the key of every entry, one per line.
-# Nothing when the file is missing or is a symlink.
+# Nothing when the file is missing or is a symlink. The parking lot is the decision files when
+# the workspace keeps them, and the parking-lot page otherwise.
 ns_inbox_keys() {
   local file
-  file="$(ns_layout_path "$1" "$2")" || return 0
+  if [ "$2" = parking-lot ]; then
+    ns_parking_entries file "$1" || return 0
+  else
+    file="$(ns_layout_path "$1" "$2")" || return 0
+  fi
   [ -f "$file" ] && [ ! -L "$file" ] || return 0
   awk -v op=keys -f "$_NS_INBOX_AWK" "$file"
 }

@@ -850,7 +850,7 @@ try {
                 if ($notice.Length -eq 0) {
                     $notice = "- [notice] $stamp - the shift session $how and the watchman revived it (details in shift-log.md)."
                 }
-                [IO.File]::AppendAllText((Get-NSLayoutPath $ns 'parking-lot'), $notice + [Environment]::NewLine, $utf8)
+                try { Add-NSParkingBullet $ns $notice } catch { }
                 $resumeCommand = [string](Get-NSWatchResumeCommand $sessionId)
                 if ($resumeCommand.Length -gt 0) {
                     Write-NSLogLine "watchman: revival returned - the night is one thread: $resumeCommand"

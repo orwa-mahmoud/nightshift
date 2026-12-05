@@ -134,7 +134,7 @@ NS="$WORKSPACE/.nightshift"
 JSONL="$(ns_layout_path "$NS" evidence)/findings.jsonl"
 declare PUNCH LOT SNAGS LOG MAP STOP SESSION_REC LIVE_POLICY USAGE ENDED_MARKER
 ns_layout_set PUNCH "$NS" punch-list
-ns_layout_set LOT "$NS" parking-lot
+ns_parking_entries LOT "$NS" || ns_layout_set LOT "$NS" parking-lot
 ns_layout_set SNAGS "$NS" snag-log
 ns_layout_set LOG "$NS" shift-log
 ns_layout_set MAP "$NS" opportunity-map

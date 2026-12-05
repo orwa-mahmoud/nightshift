@@ -497,3 +497,196 @@ function Import-NSDecisions {
     }
     finally { Exit-NSMutex $mutex }
 }
+
+# Test-NSParkingDisposed <text> - true when the prose already carries a review disposition
+# after the decision separator.
+function Test-NSParkingDisposed {
+    param([AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return $false }
+    $low = $Text.ToLowerInvariant()
+    foreach ($name in ($script:NSReviewDispositions -split '\|')) {
+        if ([string]::IsNullOrEmpty($name)) { continue }
+        $needle = ($script:NSDecisionSep + $name).ToLowerInvariant()
+        if ($low.IndexOf($needle, [StringComparison]::Ordinal) -ge 0) { return $true }
+    }
+    return $false
+}
+
+# Format-NSParkingBullet <file> - one decision file as the bullet a parking-lot reader expects.
+# An open decision has no disposition. An approved or follow-up one ends
+# "answered by <by>:", a rejected one "rejected-because", an ignored one "ignored",
+# each after the decision separator. A disposition already in the prose is left as it is.
+function Format-NSParkingBullet {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $body = [string](Get-NSRecordHeaderBody $Path)
+    if ($body.Length -eq 0) { return '' }
+    $title = ''
+    $prose = New-Object Collections.Generic.List[string]
+    $markers = New-Object Collections.Generic.List[string]
+    $first = $true
+    foreach ($raw in @($body -split "`n")) {
+        $line = $raw.TrimEnd([char]13)
+        if ($first) {
+            $first = $false
+            if ($line.StartsWith('# ', [StringComparison]::Ordinal)) { $title = $line.Substring(2).Trim() }
+            else { $title = $line.Trim() }
+            continue
+        }
+        if (Test-NSDecisionMarkerLine $line) { $markers.Add($line); continue }
+        if ($line.Length -eq 0) { continue }
+        $prose.Add($line)
+    }
+    if ($title.Length -eq 0) { return '' }
+    $rest = [string]::Join(' ', $prose.ToArray())
+    $status = [string](Get-NSRecordHeaderField $Path 'status')
+    $by = [string](Get-NSRecordHeaderField $Path 'by')
+    $answered = [string](Get-NSRecordHeaderField $Path 'answered')
+    if (@('approved', 'follow-up', 'rejected', 'ignored') -cnotcontains $status) { $status = 'open' }
+    $suffix = ''
+    if ($status -cne 'open' -and -not (Test-NSParkingDisposed $rest)) {
+        if ($status -ceq 'approved' -or $status -ceq 'follow-up') {
+            $suffix = $script:NSDecisionSep + 'answered by'
+            if ($by.Length -gt 0) { $suffix += ' ' + $by }
+            $suffix += ':'
+            if ($answered.Length -gt 0) { $suffix += ' ' + $answered }
+        }
+        elseif ($status -ceq 'rejected') {
+            $suffix = $script:NSDecisionSep + 'rejected-because'
+            if ($answered.Length -gt 0) { $suffix += ' ' + $answered }
+        }
+        else { $suffix = $script:NSDecisionSep + 'ignored' }
+    }
+    $text = '- ' + $title
+    if ($rest.Length -gt 0) { $text += $script:NSDecisionSep + $rest }
+    if ($suffix.Length -gt 0) { $text += $suffix }
+    $text += "`n"
+    foreach ($marker in $markers) { $text += $marker + "`n" }
+    return $text
+}
+
+function Get-NSParkingEntryFiles {
+    param([Parameter(Mandatory = $true)][string]$Dir)
+    $rows = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $created = [string](Get-NSRecordHeaderField $file.FullName 'created')
+        $rows.Add([pscustomobject]@{ Created = $created; Path = $file.FullName })
+    }
+    if ($rows.Count -eq 0) { return @() }
+    $rows.Sort([Comparison[object]] {
+            param($left, $right)
+            $cmp = [string]::CompareOrdinal([string]$left.Created, [string]$right.Created)
+            if ($cmp -ne 0) { return $cmp }
+            return [string]::CompareOrdinal([string]$left.Path, [string]$right.Path)
+        })
+    $paths = New-Object Collections.Generic.List[string]
+    foreach ($row in $rows) { $paths.Add([string]$row.Path) }
+    return $paths.ToArray()
+}
+
+# Test-NSParkingEntriesCurrent <dir> <cache> - true when the bullet copy is a regular file newer
+# than the decisions folder and newer than every decision file in it.
+function Test-NSParkingEntriesCurrent {
+    param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache)
+    if ((Test-NSReparsePoint $Cache) -or -not (Test-Path -LiteralPath $Cache -PathType Leaf)) { return $false }
+    $cacheTime = (Get-Item -LiteralPath $Cache).LastWriteTimeUtc
+    $dirItem = Get-Item -LiteralPath $Dir
+    if ($cacheTime -le $dirItem.LastWriteTimeUtc) { return $false }
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($cacheTime -le $file.LastWriteTimeUtc) { return $false }
+    }
+    return $true
+}
+
+function Write-NSParkingEntries {
+    param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache)
+    $parent = Split-Path -Parent $Cache
+    if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $parent -Force
+    }
+    $text = "# Decisions`n`n---`n`n"
+    foreach ($path in @(Get-NSParkingEntryFiles $Dir)) {
+        $block = Format-NSParkingBullet $path
+        if ($block.Length -eq 0) { continue }
+        $text += $block + "`n"
+    }
+    Write-NSEvidenceFileAtomic -Path $Cache -Text $text
+}
+
+# Get-NSParkingEntries <ns> - the path of the bullets the parking-lot readers use.
+# Decision files are written out as those bullets, into run/.parking-entries, unless that copy
+# is newer than the decisions folder and every decision file. With no decisions folder the path
+# is the parking lot. This does not take the site lock: a reader may already hold it.
+# Mirrors ns_parking_entries.
+function Get-NSParkingEntries {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $lot = ''
+    try { $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot' } catch { return '' }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) { return $lot }
+    $dir = ''
+    try { $dir = Get-NSLayoutPath $NightshiftDir 'parked' } catch { return $lot }
+    if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $lot }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parking-entries')) { return $lot }
+    $cache = ''
+    try { $cache = Get-NSLayoutPath $NightshiftDir 'parking-entries' } catch { return $lot }
+    if (Test-NSReparsePoint $cache) { return $lot }
+    if (-not (Test-NSParkingEntriesCurrent $dir $cache)) {
+        try { Write-NSParkingEntries $dir $cache } catch {
+            if ((Test-NSReparsePoint $cache) -or -not (Test-Path -LiteralPath $cache -PathType Leaf)) { return $lot }
+        }
+    }
+    return $cache
+}
+
+# Add-NSParkingBullet <ns> <bullet> - park one bullet. A layout with no parked path appends it
+# to the parking lot. Otherwise it is a decision file, and the first time that folder is missing
+# the parking lot's bullets are copied in first, so they stay visible to the readers.
+# Mirrors ns_parking_add.
+function Add-NSParkingBullet {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Bullet
+    )
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) {
+        $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+        if (Test-NSReparsePoint $lot) { throw 'parking-lot.md is not a usable file' }
+        $parent = Split-Path -Parent $lot
+        if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+            $null = New-Item -ItemType Directory -Path $parent -Force
+        }
+        $text = $Bullet
+        if (-not $text.EndsWith("`n")) { $text += "`n" }
+        [IO.File]::AppendAllText($lot, $text, (New-Object Text.UTF8Encoding $false))
+        return
+    }
+    $dir = Get-NSLayoutPath $NightshiftDir 'parked'
+    if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) {
+        try { Import-NSDecisions $NightshiftDir } catch { }
+    }
+    Add-NSDecision $NightshiftDir $Bullet
+}
+
+# Set-NSOpenDecisionsIgnored <ns> <text> - set status to ignored on every open decision whose
+# body contains the text. A missing decisions folder is nothing to do. A lock that is already
+# held leaves the files as they are. Mirrors ns_decision_ignore_open.
+function Set-NSOpenDecisionsIgnored {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) { return }
+    $dir = ''
+    try { $dir = Get-NSLayoutPath $NightshiftDir 'parked' } catch { return }
+    if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return }
+    $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
+    if ($null -eq $mutex) { return }
+    try {
+        foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ((Get-NSRecordHeaderField $file.FullName 'status') -cne 'open') { continue }
+            $body = [string](Get-NSRecordHeaderBody $file.FullName)
+            if ($body.IndexOf($Text, [StringComparison]::Ordinal) -lt 0) { continue }
+            try { Set-NSRecordHeaderField $file.FullName 'status' 'ignored' } catch { }
+        }
+    }
+    finally { Exit-NSMutex $mutex }
+}

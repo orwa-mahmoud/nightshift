@@ -231,6 +231,76 @@ try {
         Expect-True ($parkFiles.Count -eq 2) "an open decision is not written again ($($parkFiles.Count))"
         Expect-True ((Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash -ceq $keepHash) 'the open file is left as it is'
     }
+
+    $plainNs = Join-Path (Join-Path $root 'plain') '.nightshift'
+    $null = New-Item -ItemType Directory -Path $plainNs -Force
+    $plainLot = Get-NSLayoutPath $plainNs 'parking-lot'
+    Expect-True ((Get-NSParkingEntries $plainNs) -ceq $plainLot) 'a workspace with no decisions folder reads the parking lot'
+
+    $readNs = New-DecisionWorkspace 'readers'
+    $readProject = Split-Path -Parent $readNs
+    $armed = Get-NSLayoutPath $readNs 'armed'
+    $armedDir = Split-Path -Parent $armed
+    if (-not (Test-Path -LiteralPath $armedDir -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $armedDir -Force
+    }
+    [IO.File]::WriteAllText($armed, '', $utf8)
+    $openBullet = '- Keep the export' + $sep + 'default CSV' + $sep + 'waiting for owner'
+    $answeredBullet = '- Drop the header' + $sep + 'waiting for owner' + $sep + 'answered by ada: no'
+    Add-NSDecision $readNs $openBullet
+    Add-NSDecision $readNs $answeredBullet
+    $cache = Get-NSParkingEntries $readNs
+    Expect-True ($cache.EndsWith([IO.Path]::DirectorySeparatorChar + '.parking-entries') -or $cache.EndsWith('/.parking-entries')) 'readers use the decision bullet file'
+    $cacheText = [IO.File]::ReadAllText($cache, $utf8)
+    Expect-True ($cacheText.Contains('Keep the export')) 'the bullet file lists the open decision'
+    Expect-True ($cacheText.Contains('Drop the header')) 'the bullet file lists the answered decision'
+
+    $oldOut = $null
+    try {
+        $writer = New-Object IO.StringWriter
+        $oldOut = [Console]::Out
+        [Console]::SetOut($writer)
+        Write-NSStatusReport $readProject | Out-Null
+        [Console]::SetOut($oldOut)
+        $oldOut = $null
+        $statusText = $writer.ToString()
+        Expect-True ($statusText.Contains('Keep the export')) 'status lists the open decision'
+        Expect-True ($statusText.Contains('parked 1')) 'status counts the open decision'
+        Expect-True (-not $statusText.Contains('Drop the header')) 'status leaves out the answered decision'
+
+        $morning = [string](Get-NSMorningReceipt -Workspace $readProject -View owner)
+        Expect-True ($morning.Contains('Keep the export')) 'the morning page lists the open decision'
+        Expect-True (-not $morning.Contains('Drop the header')) 'the morning page leaves out the answered decision'
+
+        $review = [string]::Join("`n", @(Get-NSPlanReview $readNs))
+        Expect-True ($review.Contains('review parked')) 'the plan room names a parked decision'
+        Expect-True ($review.Contains('Keep the export')) 'the plan room lists the open decision'
+        Expect-True (-not $review.Contains('Drop the header')) 'the plan room leaves out the answered decision'
+
+        $env:NIGHTSHIFT_ASK_OWNER = '1'
+        $env:NIGHTSHIFT_ASK_OWNER_WAIT = '1'
+        $null = Get-NSAskOwnerNotice $readNs $readProject
+        $seen = Get-NSLayoutPath $readNs 'ask-owner-seen'
+        Expect-True (Test-Path -LiteralPath $seen -PathType Leaf) 'the phone questions start a wait'
+        if (Test-Path -LiteralPath $seen -PathType Leaf) {
+            $aged = New-Object Collections.Generic.List[string]
+            foreach ($line in @([IO.File]::ReadAllLines($seen))) {
+                $tab = $line.IndexOf("`t")
+                if ($tab -lt 1) { continue }
+                $epoch = [int64]$line.Substring(0, $tab) - 120
+                $aged.Add($epoch.ToString() + $line.Substring($tab))
+            }
+            [IO.File]::WriteAllLines($seen, $aged.ToArray(), $utf8)
+        }
+        $notice = [string](Get-NSAskOwnerNotice $readNs $readProject)
+        Expect-True ($notice.Contains('Keep the export')) 'the phone questions list the open decision'
+        Expect-True (-not $notice.Contains('Drop the header')) 'the phone questions leave out the answered decision'
+    }
+    finally {
+        if ($null -ne $oldOut) { [Console]::SetOut($oldOut) }
+        Remove-Item Env:\NIGHTSHIFT_ASK_OWNER -ErrorAction SilentlyContinue
+        Remove-Item Env:\NIGHTSHIFT_ASK_OWNER_WAIT -ErrorAction SilentlyContinue
+    }
 }
 catch {
     $failures.Add([string]$_)

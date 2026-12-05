@@ -292,7 +292,7 @@ ns_plan_review() {
     printf 'review receipts %s\n' "$(ns_layout_name "$ns" receipts-index)"
     any=1
   fi
-  ns_layout_set f "$ns" parking-lot
+  ns_parking_entries f "$ns" || f=""
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     printf 'review parked %s\n' "${line#- }"

@@ -141,7 +141,7 @@ ns_ask_owner_notice() {
   if ns_layout_helper_field "$ns" "${NIGHTSHIFT_RUN-}" parent >/dev/null 2>&1; then return 0; fi
   ns_ask_owner_enabled "$project" || return 0
   ns_layout_set f "$ns" ask-owner-seen || return 0
-  ns_layout_set lot "$ns" parking-lot || return 0
+  ns_parking_entries lot "$ns" || return 0
   ns_lock "$ns" || return 0
   _ns_ask_owner_tick "$f" "$lot" "$(ns_ask_owner_wait "$project")" 2>/dev/null || :
   ns_unlock "$ns"

@@ -1214,7 +1214,7 @@ function Get-NSAskOwnerNotice {
         if ($run.Length -gt 0 -and (Get-NSLayoutHelperField $NightshiftDir $run 'parent').Length -gt 0) { return '' }
         if (-not (Test-NSAskOwnerEnabled -Workspace $Workspace)) { return '' }
         $f = Get-NSLayoutPath $NightshiftDir 'ask-owner-seen'
-        $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+        $lot = Get-NSParkingEntries $NightshiftDir
         $wait = Get-NSAskOwnerWaitMinutes -Workspace $Workspace
         $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
         if ($null -eq $mutex) { return '' }

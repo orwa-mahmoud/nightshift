@@ -662,10 +662,22 @@ function Write-NSStatusReport {
     }
 
     Fact 'open item' (Get-NSStatusOpenTitle $punch)
-    Fact 'parked' ([string](Get-NSStatusEntryCount (Get-NSLayoutPath $ns 'parking-lot')))
-    foreach ($entry in (Get-NSStatusEntryTitles (Get-NSLayoutPath $ns 'parking-lot') 0)) {
-        if (-not [string]::IsNullOrEmpty($entry)) { Fact 'parked entry' $entry }
+    $parking = Get-NSParkingEntries $ns
+    if ([string]::IsNullOrEmpty($parking)) {
+        try { $parking = Get-NSLayoutPath $ns 'parking-lot' } catch { $parking = '' }
     }
+    $openParked = New-Object 'System.Collections.Generic.List[string]'
+    if (-not [string]::IsNullOrEmpty($parking)) {
+        foreach ($line in (Get-NSOpenEntries $parking $script:NSReviewDispositions)) {
+            if ($line.StartsWith('- ')) { $line = $line.Substring(2) }
+            $line = ($line -creplace '\*\*', '').TrimEnd()
+            if ([string]::IsNullOrEmpty($line)) { continue }
+            if ($line.Length -gt 100) { $line = $line.Substring(0, 97) + '...' }
+            $openParked.Add($line)
+        }
+    }
+    Fact 'parked' ([string]$openParked.Count)
+    foreach ($entry in $openParked) { Fact 'parked entry' $entry }
 
     $drafts = 0
     try { $drafts = [int](Get-NSOpenDrafts (Get-NSLayoutPath $ns 'drafting-table')) } catch { $drafts = 0 }
@@ -2445,11 +2457,11 @@ function Test-NSGateItemOpen {
 }
 
 # Get-NSGateSessionEnd <nightshift-dir> <label> - how a session that is not a tick ended: blocked when
-# the parking lot records the item as stalled, switched away otherwise.
+# a parked decision records the item as stalled, switched away otherwise.
 function Get-NSGateSessionEnd {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Label)
-    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
-    if ((Test-Path -LiteralPath $lot -PathType Leaf) -and -not (Test-NSReparsePoint $lot)) {
+    $lot = Get-NSParkingEntries $NightshiftDir
+    if ((-not [string]::IsNullOrEmpty($lot)) -and (Test-Path -LiteralPath $lot -PathType Leaf) -and -not (Test-NSReparsePoint $lot)) {
         foreach ($line in [IO.File]::ReadAllLines($lot)) {
             if ($line.Contains($Label) -and $line -match 'stalled') { return 'blocked' }
         }
@@ -3864,7 +3876,10 @@ function Get-NSPlanReview {
         $out.Add('review receipts ' + (Get-NSLayoutName $NightshiftDir 'receipts-index'))
     }
     foreach ($pair in @(@('parking-lot', 'parked'), @('snag-log', 'snag'))) {
-        foreach ($line in (Get-NSOpenEntries (Get-NSLayoutPath $NightshiftDir $pair[0]) $script:NSReviewDispositions)) {
+        $reviewPath = Get-NSLayoutPath $NightshiftDir $pair[0]
+        if ($pair[0] -ceq 'parking-lot') { $reviewPath = Get-NSParkingEntries $NightshiftDir }
+        if ([string]::IsNullOrEmpty($reviewPath)) { continue }
+        foreach ($line in (Get-NSOpenEntries $reviewPath $script:NSReviewDispositions)) {
             $out.Add('review ' + $pair[1] + ' ' + ($line -creplace '^- ', ''))
         }
     }

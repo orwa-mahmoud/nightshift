@@ -4559,13 +4559,8 @@ function Add-NSWatchmanNotice {
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [Parameter(Mandatory = $true)][string]$Message
     )
-    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
-    $parent = Split-Path -Parent $lot
-    if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
-        $null = New-Item -ItemType Directory -Path $parent -Force
-    }
     $line = '- [notice] ' + (Get-NSLocalNow -Seconds) + ' - ' + $Message
-    [IO.File]::AppendAllText($lot, $line + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
+    try { Add-NSParkingBullet $NightshiftDir $line } catch { }
 }
 
 # Get-NSWatchmanInstallPlan - stay, reexec, pending, or stand-down.

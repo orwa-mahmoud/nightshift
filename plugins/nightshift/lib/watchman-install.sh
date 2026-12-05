@@ -387,10 +387,7 @@ ns_watchman_install_plan() {
 }
 
 ns_watchman_park() { # ns message
-  local lot
-  ns_layout_set lot "$1" parking-lot || return 0
-  mkdir -p "${lot%/*}" 2>/dev/null || return 0
-  printf -- '- [notice] %s — %s\n' "$(ns_local_now second)" "$2" >>"$lot"
+  ns_parking_add "$1" "$(printf -- '- [notice] %s — %s' "$(ns_local_now second)" "$2")" || return 0
 }
 
 # ns_watchman_growth_span <base-bytes> <base-epoch> <bytes> <now>
@@ -425,7 +422,12 @@ ns_watchman_hooks_trust() { # <host>
 }
 
 ns_watchman_hooks_notice_clear() { # <ns>
-  local lot tmp
+  local lot tmp dir
+  dir="$(ns_layout_path "$1" parked 2>/dev/null || true)"
+  if [ -n "$dir" ] && [ -d "$dir" ] && [ ! -L "$dir" ]; then
+    ns_decision_ignore_open "$1" "$NS_HOOKS_SILENT_MARK" || return 0
+    return 0
+  fi
   ns_layout_set lot "$1" parking-lot || return 0
   [ -f "$lot" ] && [ ! -L "$lot" ] || return 0
   grep -qF "$NS_HOOKS_SILENT_MARK" "$lot" 2>/dev/null || return 0
@@ -451,8 +453,9 @@ ns_watchman_hooks_notice() {
     return 0
   fi
   ns_watchman_hooks_silent "$ns" "$host" "$since" "$growth" || return 0
-  ns_layout_set lot "$ns" parking-lot || return 0
-  if [ -f "$lot" ] && [ ! -L "$lot" ] && grep -qF "$NS_HOOKS_SILENT_MARK" "$lot" 2>/dev/null; then
+  ns_parking_entries lot "$ns" || return 0
+  # A notice that was cleared stays on record and does not count.
+  if ns_open_entries "$lot" "$NS_REVIEW_DISPOSITIONS" | grep -qF "$NS_HOOKS_SILENT_MARK"; then
     return 0
   fi
   trust="$(ns_watchman_hooks_trust "$host")"

@@ -11,6 +11,10 @@
 # A parked decision is one file under the run's inbox/decisions folder. Its name is the title's
 # slug and a new id. The text before the first ` · ` is the title; the rest is the body, including
 # any Default or Rollback line. A title that is already parked and still open is left as it is.
+# Readers that expect parking-lot bullets read ns_parking_entries, which writes those bullets from
+# the decision files into run/.parking-entries when a decision file or the folder is newer. With no
+# decisions folder the path is the parking lot, so a workspace that has not started keeping
+# decision files reads as before.
 
 # The programs this module runs sit beside it.
 _ns_records_dir="${BASH_SOURCE[0]%/*}"
@@ -372,4 +376,184 @@ ns_decision_import() {
   rm -rf "$work" || :
   ns_unlock "$ns" || :
   return "$rc"
+}
+
+# _ns_parking_fresh <dir> <cache> — status 0 when the bullet copy is a regular file newer than
+# the decisions folder and newer than every decision file in it.
+_ns_parking_fresh() {
+  local dir="$1" cache="$2" f
+  [ -f "$cache" ] && [ ! -L "$cache" ] || return 1
+  [ "$cache" -nt "$dir" ] || return 1
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    [ "$cache" -nt "$f" ] || return 1
+  done
+  return 0
+}
+
+# _ns_parking_bullet <file> — one decision file as the bullet a parking-lot reader expects.
+# An open decision has no disposition. An approved or follow-up one ends
+# ` · answered by <by>: …`, a rejected one ` · rejected-because …`, an ignored one ` · ignored`.
+# A disposition already in the prose is left as it is.
+_ns_parking_bullet() {
+  local file="$1" status by answered body
+  status="$(ns_record_header_get "$file" status)"
+  by="$(ns_record_header_get "$file" by)"
+  answered="$(ns_record_header_get "$file" answered)"
+  body="$(ns_record_header_body "$file")"
+  [ -n "$body" ] || return 0
+  printf '%s\n' "$body" | NS_PARK_STATUS="$status" NS_PARK_BY="$by" \
+    NS_PARK_ANSWERED="$answered" NS_PARK_SEP="$_NS_DECISION_SEP" \
+    NS_PARK_NAMES="${NS_REVIEW_DISPOSITIONS-}" awk '
+    function marker(s) { return s ~ /^ *(- )?(\*\*)?(Default|Rollback):/ }
+    function disposed(s,    low, i, parts, name) {
+      low = tolower(s)
+      parts = split(ENVIRON["NS_PARK_NAMES"], name, "|")
+      for (i = 1; i <= parts; i++)
+        if (name[i] != "" && index(low, tolower(ENVIRON["NS_PARK_SEP"] name[i])) > 0) return 1
+      return 0
+    }
+    BEGIN {
+      sep = ENVIRON["NS_PARK_SEP"]
+      status = ENVIRON["NS_PARK_STATUS"]
+      by = ENVIRON["NS_PARK_BY"]
+      answered = ENVIRON["NS_PARK_ANSWERED"]
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (NR == 1) {
+        if (line ~ /^# /) sub(/^# /, "", line)
+        sub(/^ +/, "", line)
+        sub(/ +$/, "", line)
+        title = line
+        next
+      }
+      if (marker(line)) { markers[++nm] = line; next }
+      if (line == "") next
+      if (prose == "") prose = line
+      else prose = prose " " line
+    }
+    END {
+      if (title == "") exit
+      if (status != "approved" && status != "follow-up" && status != "rejected" && status != "ignored")
+        status = "open"
+      suffix = ""
+      if (status != "open" && !disposed(prose)) {
+        if (status == "approved" || status == "follow-up") {
+          suffix = sep "answered by"
+          if (by != "") suffix = suffix " " by
+          suffix = suffix ":"
+          if (answered != "") suffix = suffix " " answered
+        } else if (status == "rejected") {
+          suffix = sep "rejected-because"
+          if (answered != "") suffix = suffix " " answered
+        } else suffix = sep "ignored"
+      }
+      printf "- %s", title
+      if (prose != "") printf "%s%s", sep, prose
+      if (suffix != "") printf "%s", suffix
+      printf "\n"
+      for (i = 1; i <= nm; i++) printf "%s\n", markers[i]
+    }
+  '
+}
+
+# _ns_parking_bullets <dir> — every decision file as a bullet, created time then path.
+_ns_parking_bullets() {
+  local dir="$1" f created row path
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  {
+    for f in "$dir"/*.md; do
+      [ -f "$f" ] && [ ! -L "$f" ] || continue
+      created="$(ns_record_header_get "$f" created 2>/dev/null || true)"
+      created="${created//$'\t'/ }"
+      printf '%s\t%s\n' "$created" "$f"
+    done
+  } | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 | while IFS= read -r row; do
+    path="${row#*$'\t'}"
+    [ -n "$path" ] || continue
+    _ns_parking_bullet "$path" || true
+    printf '\n'
+  done
+  return 0
+}
+
+# _ns_parking_write <dir> <cache> — write the bullet copy beside the cache and move it into place.
+_ns_parking_write() {
+  local dir="$1" cache="$2" tmp parent
+  parent="${cache%/*}"
+  [ -n "$parent" ] && [ "$parent" != "$cache" ] || return 1
+  mkdir -p "$parent" || return 1
+  tmp="$cache.tmp.$$"
+  {
+    printf '%s\n' '# Decisions' '' '---' ''
+    _ns_parking_bullets "$dir"
+  } >"$tmp" || { rm -f "$tmp"; return 1; }
+  mv "$tmp" "$cache" || { rm -f "$tmp"; return 1; }
+}
+
+# ns_parking_entries <var> <ns> — the path of the bullets the parking-lot readers use.
+# Decision files are written out as those bullets, into run/.parking-entries, unless that copy
+# is newer than the decisions folder and every decision file. With no decisions folder the path
+# is the parking lot. This does not take the site lock: a reader may already hold it.
+ns_parking_entries() {
+  local pe_var="$1" pe_ns="$2" pe_dir pe_cache pe_lot
+  ns_layout_set pe_lot "$pe_ns" parking-lot || return 1
+  if ! ns_layout_set pe_dir "$pe_ns" parked || [ ! -d "$pe_dir" ] || [ -L "$pe_dir" ]; then
+    printf -v "$pe_var" '%s' "$pe_lot"
+    return 0
+  fi
+  if ! ns_layout_set pe_cache "$pe_ns" parking-entries || [ -L "$pe_cache" ]; then
+    printf -v "$pe_var" '%s' "$pe_lot"
+    return 0
+  fi
+  if ! _ns_parking_fresh "$pe_dir" "$pe_cache"; then
+    if ! _ns_parking_write "$pe_dir" "$pe_cache"; then
+      if [ ! -f "$pe_cache" ] || [ -L "$pe_cache" ]; then
+        printf -v "$pe_var" '%s' "$pe_lot"
+        return 0
+      fi
+    fi
+  fi
+  printf -v "$pe_var" '%s' "$pe_cache"
+}
+
+# ns_parking_add <ns> <bullet> — park one bullet. A layout with no parked path appends it to the
+# parking lot. Otherwise it is a decision file, and the first time that folder is missing the
+# parking lot's bullets are copied in first, so they stay visible to the readers.
+ns_parking_add() {
+  local ns="${1-}" bullet="${2-}" lot dir
+  [ -n "$ns" ] && [ -n "$bullet" ] || return 1
+  dir="$(ns_layout_path "$ns" parked 2>/dev/null)" || dir=""
+  if [ -z "$dir" ]; then
+    ns_layout_set lot "$ns" parking-lot || return 1
+    mkdir -p "${lot%/*}" || return 1
+    [ ! -L "$lot" ] || return 1
+    printf '%s\n' "$bullet" >>"$lot"
+    return 0
+  fi
+  if [ ! -d "$dir" ] || [ -L "$dir" ]; then
+    ns_decision_import "$ns" || true
+  fi
+  ns_decision_park "$ns" "$bullet"
+}
+
+# ns_decision_ignore_open <ns> <text> — set status to ignored on every open decision whose body
+# contains the text. A missing decisions folder is nothing to do. Best effort: a lock that is
+# already held leaves the files as they are.
+ns_decision_ignore_open() {
+  local ns="${1-}" text="${2-}" dir f
+  [ -n "$text" ] || return 0
+  dir="$(ns_layout_path "$ns" parked 2>/dev/null)" || return 0
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  ns_lock "$ns" || return 0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    [ "$(ns_record_header_get "$f" status)" = open ] || continue
+    ns_record_header_body "$f" | grep -qF -- "$text" || continue
+    ns_record_header_set "$f" status ignored || true
+  done
+  ns_unlock "$ns" || :
+  return 0
 }

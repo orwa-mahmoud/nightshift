@@ -228,17 +228,15 @@ _ns_evidence_read_error() {
   printf '%s' "${reason:-the item receipt could not be read}"
 }
 
-# _ns_evidence_park <nightshift-dir> <marker> <action> <reason> — one parking-lot entry per marker.
+# _ns_evidence_park <nightshift-dir> <marker> <action> <reason> — one parking entry per marker.
 _ns_evidence_park() {
-  local lot
-  ns_layout_set lot "$1" parking-lot
-  mkdir -p "${lot%/*}" || return 1
-  [ ! -L "$lot" ] || return 1
-  if [ ! -f "$lot" ]; then
-    printf '# Parking Lot\n\n' >"$lot" || return 1
+  local lot bullet
+  bullet="$(printf -- '- %s · %s · %s' "$2" "$3" "$4")"
+  ns_parking_entries lot "$1" || return 1
+  if [ -f "$lot" ] && [ ! -L "$lot" ] && grep -qF -- "$2" "$lot"; then
+    return 0
   fi
-  grep -qF -- "$2" "$lot" && return 0
-  printf -- '- %s · %s · %s\n' "$2" "$3" "$4" >>"$lot"
+  ns_parking_add "$1" "$bullet"
 }
 
 # ns_evidence_park_unreadable <nightshift-dir> <project> <punch-list> — park each ticked block item

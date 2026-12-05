@@ -5,12 +5,13 @@
 #
 # Start asks nothing. It arms, parks every item the permission preflight found a gap for, and
 # works the rest. This helper is that parking step, so it is mechanical rather than remembered:
-# one entry per item and category, appended to parking-lot.md, and running it again adds nothing.
+# one entry per item and category. A workspace that keeps decision files gets one file each; an
+# older workspace gets a bullet on the parking lot. Running it again adds nothing.
 # It reads the preflight's own report, so the guard, the preflight and the parking entry can
 # never name different categories.
 #
 # Prints one `parked <category>: <title>` line per entry added, then `park-needs: added N`.
-# Exit: 0 ok · 1 usage · 2 no JSON parser, or the parking lot cannot be written
+# Exit: 0 ok · 1 usage · 2 no JSON parser, or the parking entry cannot be written
 set -u
 
 _here="${BASH_SOURCE[0]%/*}"
@@ -21,7 +22,6 @@ PROGRAMS="$_here/../lib"
 . "$_here/../lib/lib.sh"
 
 PREFLIGHT="$_here/preflight-needs.sh"
-TEMPLATE="$_here/../skills/nightshift/references/templates/parking-lot.md"
 
 usage() {
   awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0" >&2
@@ -58,7 +58,7 @@ if [ -e "$HOST/.nightshift-link" ] || [ -L "$HOST/.nightshift-link" ]; then
 fi
 NS="$WORKSPACE/.nightshift"
 declare LOT
-ns_layout_set LOT "$NS" parking-lot
+ns_parking_entries LOT "$NS" || ns_layout_set LOT "$NS" parking-lot || LOT=""
 
 no_parser() {
   printf 'park-needs: JSON parser unavailable; write the parking-lot row in the skill\n' >&2
@@ -117,27 +117,10 @@ while IFS="$TAB" read -r category title; do
 done <"$TMPD/gaps"
 
 if [ "$ADDED" -gt 0 ]; then
-  if [ ! -f "$LOT" ]; then
-    if [ -f "$TEMPLATE" ]; then
-      cp "$TEMPLATE" "$LOT" || cannot_write
-    else
-      printf '# Parking Lot\n\n---\n\n(empty)\n' >"$LOT" || cannot_write
-    fi
-  fi
-  {
-    cat "$LOT"
-    while IFS= read -r line; do
-      [ -n "$line" ] || continue
-      printf '\n%s\n' "$line"
-    done <"$TMPD/new"
-  } >"$LOT.tmp.$$" || {
-    rm -f "$LOT.tmp.$$"
-    cannot_write
-  }
-  mv "$LOT.tmp.$$" "$LOT" || {
-    rm -f "$LOT.tmp.$$"
-    cannot_write
-  }
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    ns_parking_add "$NS" "$line" || cannot_write
+  done <"$TMPD/new"
   cat "$TMPD/said"
 fi
 printf 'park-needs: added %s\n' "$ADDED"

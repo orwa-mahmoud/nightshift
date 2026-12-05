@@ -362,10 +362,10 @@ ns_gate_item_is_open() {
 }
 
 # ns_gate_session_end <nightshift-dir> <item-label> — how a session that is not a tick ended: blocked
-# when the parking lot records the item as stalled, switched away otherwise.
+# when a parked decision records the item as stalled, switched away otherwise.
 ns_gate_session_end() {
   local lot
-  ns_layout_set lot "$1" parking-lot
+  ns_parking_entries lot "$1" || lot=""
   if [ -f "$lot" ] && grep -F -- "$2" "$lot" 2>/dev/null | grep -qi 'stalled'; then
     printf 'blocked'
   else
