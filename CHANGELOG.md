@@ -3,6 +3,29 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.52.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.51.0...v0.52.0) (2026-12-05)
+
+
+### Features
+
+* answer a parked decision with one command ([f6dff97](https://github.com/orwa-mahmoud/nightshift/commit/f6dff976a8157815baf982b230990a2dd4974562))
+* give every run an overview page ([772374a](https://github.com/orwa-mahmoud/nightshift/commit/772374a11d23af079a5839e8400b650acb234283))
+* keep each parked decision in its own file ([d3afc0c](https://github.com/orwa-mahmoud/nightshift/commit/d3afc0c510a4a5fbcdccbe89e1559156679ae0c5))
+* link each receipt to the items around it ([9cc2900](https://github.com/orwa-mahmoud/nightshift/commit/9cc29001c98de8c5ac4b3cba0b21261bc4776961))
+* list decisions in tables for each shift and the whole project ([b0f15ea](https://github.com/orwa-mahmoud/nightshift/commit/b0f15ea3ae4d4d9be93d033a5a89c7fb0a047480))
+* move an item from one plan to another ([86855dd](https://github.com/orwa-mahmoud/nightshift/commit/86855ddfb08b559faf4193a0caec79fb73cb7ee7))
+* open the history index with a table of shifts ([46231eb](https://github.com/orwa-mahmoud/nightshift/commit/46231ebe237ce5e40741f6cef8edc7d4688c3784))
+* read and write a record's header ([5d8e869](https://github.com/orwa-mahmoud/nightshift/commit/5d8e86942224dbd1d1df57203a8b73df77daf560))
+* read parked decisions from their own files ([310922f](https://github.com/orwa-mahmoud/nightshift/commit/310922f8f2caaf543f39c93cada9c48bef2a4bdc))
+
+
+### Bug Fixes
+
+* keep a Cursor model name that has spaces ([a0051ac](https://github.com/orwa-mahmoud/nightshift/commit/a0051acfe695f85c01c1f812110e2afbc86f13b9))
+* keep a finished run's end record when another plan starts ([29c90da](https://github.com/orwa-mahmoud/nightshift/commit/29c90dadeb6006eaad3b58ffe3c58ea185ca3e7f))
+* let a headless Cursor helper finish and close its run ([301a7bb](https://github.com/orwa-mahmoud/nightshift/commit/301a7bb095d882a8281f24a5fc09a506ad22a555))
+* pass extra options to Antigravity before the prompt ([4e1429f](https://github.com/orwa-mahmoud/nightshift/commit/4e1429f9cf96d2392ed7f1a1986e283572715853))
+
 ## [0.51.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.50.0...v0.51.0) (2026-12-04)
 
 
