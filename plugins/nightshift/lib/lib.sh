@@ -9,6 +9,7 @@
 #   git.sh        Git inspection and commit-safety
 #   rules-read.sh strict-subset reader for rules.json
 #   state.sh      runtime files (rules, punch list, schema, retention)
+#   records.sh    a record file's header, and the prose after it
 #   policy.sh     the shift-policy resolver (rules, defaults, tonight's snapshot)
 #   usage.sh      what a shift cost, read from the records each host already keeps
 #   process.sh    process evidence
@@ -55,6 +56,8 @@ esac
 . "$_ns_lib_dir/rules-read.sh"
 # shellcheck source=plugins/nightshift/lib/state.sh
 . "$_ns_lib_dir/state.sh"
+# shellcheck source=plugins/nightshift/lib/records.sh
+. "$_ns_lib_dir/records.sh"
 # shellcheck source=plugins/nightshift/lib/policy.sh
 . "$_ns_lib_dir/policy.sh"
 # shellcheck source=plugins/nightshift/lib/usage.sh
