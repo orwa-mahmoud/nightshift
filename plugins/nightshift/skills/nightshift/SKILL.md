@@ -168,7 +168,8 @@ You work alone unless the contract above `## Items` allows helpers in so many wo
 the prompt names you as a helper or a reviewer, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/helpers.md` before the first item: it covers handing items out, the
 hosts a helper may use, watching and merging helpers, reviewers, and what a helper may and may not
-touch.
+touch. When you are the coordinator and an item can go to a helper, run `ns hosts` before you choose
+the host or the model, and follow what that reference says the table means.
 
 ## The receipts
 

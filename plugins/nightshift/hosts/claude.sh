@@ -56,6 +56,11 @@ NS_HOST_USAGE_OVERLAP='Cache reads and cache writes are separate from the input 
 NS_HOST_SCOPE_FROM_ARGS='CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CURSOR_PLUGIN_ROOT'
 # The host's name as the owner reads it, and the headless command a scheduled entry runs.
 NS_HOST_TITLE='Claude Code'
+# What `ns hosts` runs. Version and sign-in only — never a prompt. This CLI lists no models.
+NS_HOST_BIN='claude'
+NS_HOST_VERSION_ARGS='--version'
+NS_HOST_AUTH_ARGS='auth status'
+NS_HOST_MODELS_ARGS=''
 NS_HOST_SCHEDULE_AGENT='claude -p'
 # What the watchman tells the owner when this host has been working and no Nightshift hook has run.
 NS_HOST_HOOKS_TRUST='Restart Claude Code so the installed plugin hooks load.'

@@ -114,7 +114,12 @@ want to brainstorm it (an edge-case pass, a pre-mortem, an ordering and risk che
 whether to suggest evidence lines for each item, and if so whether a missing evidence file is
 hard-checked (`block`), only reported (`report`) or not checked (`off`); and whether each finished
 item gets a review before it is ticked, and if so by whom (another host or model, or the same model in
-a separate session) and whether after the evidence or without it. The default is none of them. For a new plan, create its file:
+a separate session) and whether after the evidence or without it. The default is none of them.
+When a choice names a host or a model — who reviews, who builds, what it falls back to — run
+`ns hosts` first and offer only what it shows. A host that reads `not installed` is not offered.
+Offer a model only when that host lists it. A host whose only model line is `model default` is
+offered with no model name, so the CLI keeps its own default. Sign-in `unknown` means the CLI
+cannot say; say so when you offer that host. For a new plan, create its file:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>"
