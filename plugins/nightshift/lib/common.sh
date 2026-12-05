@@ -164,7 +164,8 @@ ns_conversation_session_id() {
 # continues, so an armed clock-out is not cut off mid-archive.
 #
 # A terminal is a manual run and carries no payload. Bytes already received when the alarm
-# fires are kept.
+# fires are kept. A complete JSON document is the whole payload: Cursor writes it and then
+# leaves the descriptor open, and waiting out the alarm holds the end of the turn.
 ns_read_stdin_bounded() {
   local seconds="${1:-2}" line buf="" begun left dog=""
   [ ! -t 0 ] || return 0
@@ -173,6 +174,40 @@ ns_read_stdin_bounded() {
     NS_STDIN_BOUND="$seconds" perl -e '
       my $seconds = $ENV{NS_STDIN_BOUND};
       $seconds = 2 unless defined $seconds && $seconds =~ /^[0-9]+$/;
+      sub json_document_complete {
+        my ($s) = @_;
+        return 0 unless defined $s && $s =~ /\S/;
+        my $i = 0;
+        my $n = length $s;
+        while ($i < $n && substr($s, $i, 1) =~ /\s/) { $i++ }
+        return 0 if $i >= $n;
+        my $start = substr($s, $i, 1);
+        return 0 unless $start eq "{" || $start eq "[";
+        my $depth = 0;
+        my $in = 0;
+        my $esc = 0;
+        for (; $i < $n; $i++) {
+          my $c = substr($s, $i, 1);
+          if ($in) {
+            if ($esc) { $esc = 0; next }
+            if ($c eq "\\") { $esc = 1; next }
+            if ($c eq "\"") { $in = 0 }
+            next;
+          }
+          if ($c eq "\"") { $in = 1; next }
+          if ($c eq "{" || $c eq "[") { $depth++; next }
+          if ($c eq "}" || $c eq "]") {
+            $depth--;
+            return 0 if $depth < 0;
+            if ($depth == 0) {
+              $i++;
+              while ($i < $n && substr($s, $i, 1) =~ /\s/) { $i++ }
+              return $i == $n ? 1 : 0;
+            }
+          }
+        }
+        return 0;
+      }
       my $buf = "";
       eval {
         local $SIG{ALRM} = sub { die "timeout\n" };
@@ -182,6 +217,7 @@ ns_read_stdin_bounded() {
           my $n = sysread(STDIN, my $chunk, 8192);
           last if !defined $n || $n == 0;
           $buf .= $chunk;
+          last if json_document_complete($buf);
         }
         alarm 0;
       };
