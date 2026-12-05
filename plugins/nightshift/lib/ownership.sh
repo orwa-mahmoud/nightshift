@@ -1387,6 +1387,51 @@ ns_claude_limit_turn() {
   tail -n 400 "$1" | awk -v mode="$2" -f "$NS_STATE_LIB/claude-usage-limit-turn.awk"
 }
 
+# ns_claude_limit_reset <transcript> — when the usage limit resets, as epoch seconds from the last
+# `resetsAt` in the transcript's tail, or 0 when none is recorded.
+ns_claude_limit_reset() {
+  local n
+  [ -n "$1" ] && [ -f "$1" ] && [ ! -L "$1" ] || { printf 0; return 0; }
+  n="$(tail -n 400 "$1" 2>/dev/null | grep -oE '"resetsAt"[[:space:]]*:[[:space:]]*[0-9]+' | tail -n 1 | grep -oE '[0-9]+$')"
+  case "$n" in '' | *[!0-9]*) n=0 ;; esac
+  [ "${#n}" -le 11 ] || n=$((n / 1000))
+  printf '%s' "$n"
+}
+
+# What the session's Claude Code settings say for autoContinueAtUsageLimit: true, false, or empty
+# when no file sets it. Project local, then project, then the user file. The first one that names
+# the key wins, which is how a project's false overrides the user's true.
+ns_claude_auto_continue_setting() { # <project>
+  local f v
+  for f in "$1/.claude/settings.local.json" "$1/.claude/settings.json" \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; do
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    v="$(grep -oE '"autoContinueAtUsageLimit"[[:space:]]*:[[:space:]]*(true|false)' "$f" 2>/dev/null | head -n 1)"
+    case "$v" in
+      *true) printf true; return 0 ;;
+      *false) printf false; return 0 ;;
+    esac
+  done
+}
+
+# ns_claude_idle_action <transcript> <project> — idle, auto-continue, or silent.
+# silent: the conversation's last turn did not end at a usage limit or a Stop-hook override, or
+# something has gone on since. auto-continue: Claude Code continues on its own once the limit
+# resets (autoContinueAtUsageLimit is not off), and the reset, plus five minutes for that continue
+# to start, is still ahead; a revival before then would meet the same limit. idle: otherwise, so
+# the watchman resumes the conversation.
+ns_claude_idle_action() {
+  local reset now
+  ns_claude_limit_turn "$1" ended || { printf 'silent'; return 0; }
+  reset="$(ns_claude_limit_reset "$1")"
+  now="$(date +%s)"
+  if [ "$(ns_claude_auto_continue_setting "$2")" != false ] && [ "$reset" -gt 0 ] && [ "$now" -lt $((reset + 300)) ]; then
+    printf 'auto-continue'
+  else
+    printf 'idle'
+  fi
+}
+
 # ns_plugin_version <plugin-root> [host] — the version a plugin copy's own manifest declares, or
 # `unknown`. The named host's manifest is read first, then every other host's, in name order.
 ns_plugin_version() {

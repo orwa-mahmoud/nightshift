@@ -417,7 +417,8 @@ function Get-NSHoldReason {
     $verdict = Get-NSSiteVerdict
     if ($verdict -eq 'alive') { return 'session activity' }
     if ($verdict -eq 'esc') { return 'owner Esc' }
-    if ($verdict -eq 'silent' -or $verdict -eq 'limited') { return '' }
+    if ($verdict -eq 'silent' -or $verdict -eq 'limited' -or $verdict -eq 'idle') { return '' }
+    if ($verdict -eq 'auto-continue') { return 'Claude Code waiting for the usage limit to reset' }
     if ($verdict -eq 'tabs') { return "a live $HostName process" }
     if ($verdict -eq 'unavailable') { return 'process evidence unavailable' }
     return ''
@@ -746,6 +747,13 @@ try {
         elseif ($verdict -eq 'usage-limit') {
             $previousStandby = 'usage-limit'
         }
+        elseif ($verdict -eq 'auto-continue') {
+            Write-NSReason $ns 'idle-after-limit' 'Claude Code is waiting for the usage limit to reset'
+            if ($previousStandby -ne 'auto-continue') {
+                Write-NSLogLine 'watchman: idle-after-limit - Claude Code is waiting for the usage limit to reset; standing by'
+            }
+            $previousStandby = 'auto-continue'
+        }
         elseif ($verdict -eq 'silent' -or $verdict -eq 'tabs') {
             Write-NSReason $ns 'silent-standby' $verdict
             if ($previousStandby -ne $verdict) {
@@ -788,6 +796,9 @@ try {
             if ($verdict -eq 'limited') {
                 Write-NSLogLine "watchman: the session's turn ended at a usage limit and nothing continued it - reviving its conversation"
             }
+            if ($verdict -eq 'idle') {
+                Write-NSLogLine 'watchman: idle-after-limit - the conversation''s turn ended at a usage limit and nothing continued it - reviving'
+            }
 
             if (Test-NSIdleRevivalBlocked $ns) {
                 Write-NSReason $ns 'idle-stuck' 'two recoveries failed'
@@ -819,7 +830,12 @@ try {
                         break
                     }
                 }
-                Write-NSLogLine "watchman: site dead quiet with open boxes - resume attempt $attempt"
+                if ($verdict -eq 'idle') {
+                    Write-NSLogLine "watchman: idle-after-limit - resume attempt $attempt"
+                }
+                else {
+                    Write-NSLogLine "watchman: site dead quiet with open boxes - resume attempt $attempt"
+                }
                 if (Start-NSAgent $attempt $totalAttempts) {
                     $revived = $true
                     break
@@ -839,13 +855,16 @@ try {
                 elseif ([string]::IsNullOrEmpty($sessionId)) {
                     Write-NSReason $ns 'fresh-fallback'
                 }
+                elseif ($verdict -eq 'idle') {
+                    Write-NSReason $ns 'idle-after-limit'
+                }
                 else {
                     Write-NSReason $ns 'revived'
                 }
                 $downNotified = $false
                 $stamp = Get-NSLocalNow -Seconds
                 # A wedge is a live session stopped at an errored prompt, not a dead one.
-                $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } elseif ($verdict -eq 'limited') { 'stopped at a usage limit' } else { 'died' }
+                $how = if ($verdict -eq 'wedge') { 'stopped at an errored prompt' } elseif ($verdict -eq 'limited' -or $verdict -eq 'idle') { 'stopped at a usage limit' } else { 'died' }
                 $notice = [string](Get-NSWatchRevivedNotice -How $how -Stamp $stamp -SessionId $sessionId)
                 if ($notice.Length -eq 0) {
                     $notice = "- [notice] $stamp - the shift session $how and the watchman revived it (details in shift-log.md)."
@@ -862,19 +881,25 @@ try {
             elseif ([string]::IsNullOrEmpty($aborted)) {
                 $idleAfter = Update-NSIdleAfterRevival -NightshiftDir $ns -Result 'failed'
                 if ($idleAfter -ne 'stuck') {
-                    Write-NSReason $ns 'exhausted-retry'
+                    if ($verdict -eq 'idle') {
+                        Write-NSReason $ns 'idle-after-limit' 'revival failed; knocking again'
+                    }
+                    else {
+                        Write-NSReason $ns 'exhausted-retry'
+                    }
                 }
                 # The child's own last line, when this host kept its output. No guess that the API is down.
                 $childLine = [string](Get-NSWatchmanChildLastLine $ns)
                 $childNote = ''
                 if ($childLine.Length -gt 0) { $childNote = ' (' + $childLine + ')' }
+                $statePrefix = $(if ($verdict -eq 'idle') { 'idle-after-limit - ' } else { '' })
                 if (Test-NSApiFailureEvidence) {
                     $currentIntervalMinutes = [Math]::Min($currentIntervalMinutes * 2, 60)
                     $null = Write-NSUsagePause $ns 'usage limit'
-                    Write-NSLogLine "watchman: all $totalAttempts attempts failed$childNote $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
+                    Write-NSLogLine "watchman: ${statePrefix}all $totalAttempts attempts failed$childNote $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
                 }
                 else {
-                    Write-NSLogLine "watchman: all $totalAttempts attempts failed$childNote - retrying next wake"
+                    Write-NSLogLine "watchman: ${statePrefix}all $totalAttempts attempts failed$childNote - retrying next wake"
                 }
                 # A failed ladder must not leave the origin fenced: hand the lease back so the
                 # next hook call in the recorded conversation is allowed without waiting on the

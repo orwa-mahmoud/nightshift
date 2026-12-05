@@ -16,9 +16,14 @@
 #   watch_verdict [peek]           sets WATCH_VERDICT to the liveness verdict, one word. With
 #                                  `peek` it only reads: no idle process is stopped and nothing is
 #                                  recorded.
-#       alive | esc | silent | tabs | unavailable | stuck | wait  stand by
+#       alive | esc | silent | tabs | unavailable | stuck | wait | auto-continue
+#                                    stand by. auto-continue is Claude Code waiting out its own
+#                                    usage-limit reset; the reason recorded is idle-after-limit
 #       usage-limited                a turn that ended at a usage limit: revived unless the owner
 #                                    turned that off (watchAfterUsageLimit)
+#       idle                         the same turn, or Claude Code's Stop-hook override, with
+#                                    nothing since and no automatic continue still waiting: revived
+#                                    the same way, and the reason recorded is idle-after-limit
 #       wedge | limited | dead       revive
 #       gone                         stand down for good (the adapter logged why)
 #                                  For wait and usage-limited it may also set WATCH_LIMIT_RESET to
@@ -239,6 +244,7 @@ hold_reason() {
     tabs) printf 'a live %s session in the project' "$WATCH_HOST" ;;
     unavailable) printf 'process evidence unavailable' ;;
     wait) printf 'a usage limit that has not reset' ;;
+    auto-continue) printf 'Claude Code waiting for the usage limit to reset' ;;
   esac
 }
 
@@ -348,10 +354,10 @@ while :; do
   WATCH_LIMIT_RESET=""
   watch_verdict
   verdict="$WATCH_VERDICT"
-  if [ "$verdict" = usage-limited ]; then
+  if [ "$verdict" = usage-limited ] || [ "$verdict" = idle ]; then
     if [ "$(rule "$PROJECT" watchAfterUsageLimit "${NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT:-}")" = false ]; then
       verdict='usage-limit'
-    else
+    elif [ "$verdict" = usage-limited ]; then
       verdict=limited
     fi
   fi
@@ -377,6 +383,7 @@ while :; do
     silent) standby silent silent-standby "the shift session is alive with a quiet transcript — long silent work; standing by" ;;
     tabs) standby tabs silent-standby "a $WATCH_HOST session is live in this project — standing by" ;;
     wait) standby wait usage-limit "the session stopped on a usage limit that has not reset — standing by until it does" "$WATCH_LIMIT_RESET" ;;
+    auto-continue) standby auto-continue idle-after-limit "idle-after-limit — Claude Code is waiting for the usage limit to reset; standing by" "$WATCH_LIMIT_RESET" ;;
     usage-limit)
       if [ "$standby_prev" != usage-limit ]; then
         ns_usage_pause "$NS" "usage limit" || true
@@ -386,7 +393,7 @@ while :; do
       ;;
     unavailable) standby unavailable process-evidence-unavailable "process evidence unavailable — standing down, not reviving" ;;
     stuck) standby stuck idle-stuck "idle recovery failed twice — not reviving again" ;;
-    wedge | limited | dead)
+    wedge | limited | dead | idle)
       if ns_idle_revival_blocked "$NS"; then
         note idle-stuck
         standby_prev=stuck
@@ -398,6 +405,7 @@ while :; do
       sid="$(sid)"
       [ "$verdict" != wedge ] || log_line "watchman: probable wedge — the session sits at an errored turn with nobody there; reviving its conversation"
       [ "$verdict" != limited ] || log_line "watchman: the session's turn ended at a usage limit and nothing continued it — reviving its conversation"
+      [ "$verdict" != idle ] || log_line "watchman: idle-after-limit — the conversation's turn ended at a usage limit and nothing continued it — reviving"
       attempt=0
       revived=1
       aborted=""
@@ -417,7 +425,11 @@ while :; do
             break
           fi
         fi
-        log_line "watchman: site quiet ${INTERVAL_MIN}m+ with open boxes — resume attempt $attempt ($(watch_rung_label "$attempt" "$total"))"
+        if [ "$verdict" = idle ]; then
+          log_line "watchman: idle-after-limit — resume attempt $attempt ($(watch_rung_label "$attempt" "$total"))"
+        else
+          log_line "watchman: site quiet ${INTERVAL_MIN}m+ with open boxes — resume attempt $attempt ($(watch_rung_label "$attempt" "$total"))"
+        fi
         watch_spawn "$attempt" "$total"
         case "$?" in
           0) revived=0; break ;;
@@ -455,12 +467,14 @@ while :; do
           note fresh-fallback
         elif [ -z "$sid" ]; then
           note fresh-fallback
+        elif [ "$verdict" = idle ]; then
+          note idle-after-limit
         else
           note revived
         fi
         how="died"
         [ "$verdict" != wedge ] || how="stopped at an errored turn"
-        [ "$verdict" != limited ] || how="stopped at a usage limit"
+        [ "$verdict" != limited ] && [ "$verdict" != idle ] || how="stopped at a usage limit"
         line="$(watch_revived_notice "$how")"
         if [ -n "$line" ]; then
           ns_parking_add "$NS" "$(printf -- '- [notice] %s — %s' "$(ts)" "$line")" || true
@@ -471,17 +485,25 @@ while :; do
         :
       elif [ -z "$aborted" ]; then
         ns_idle_after_revival "$NS" failed
-        [ "$?" -eq 2 ] || note exhausted-retry
+        if [ "$?" -ne 2 ]; then
+          if [ "$verdict" = idle ]; then
+            note idle-after-limit "revival failed; knocking again"
+          else
+            note exhausted-retry
+          fi
+        fi
         # The child's own last line, when this host kept its output. No guess that the API is down.
         child_line="$(ns_watchman_child_last_line "$NS")"
         child_note=""
         [ -z "$child_line" ] || child_note=" (${child_line})"
+        state_prefix=""
+        [ "$verdict" != idle ] || state_prefix="idle-after-limit — "
         if watch_backoff_due; then
           back_off
           ns_usage_pause "$NS" "usage limit" || true
-          log_line "watchman: all $attempt attempts failed${child_note} — backing off, knocking again in ${WAIT_MIN}m"
+          log_line "watchman: ${state_prefix}all $attempt attempts failed${child_note} — backing off, knocking again in ${WAIT_MIN}m"
         else
-          log_line "watchman: all $attempt attempts failed${child_note} — knocking again in ${WAIT_MIN}m"
+          log_line "watchman: ${state_prefix}all $attempt attempts failed${child_note} — knocking again in ${WAIT_MIN}m"
         fi
         if [ -n "$NOTIFY" ] && [ "$down_notified" -eq 0 ]; then
           down_notified=1

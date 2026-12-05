@@ -3043,6 +3043,21 @@ function Test-NSClaudeLimitTurn {
     return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
 }
 
+# Get-NSClaudeLimitReset <transcript> - when the usage limit resets, as epoch seconds from the last
+# resetsAt in the transcript's tail, or 0 when none is recorded. Mirrors ns_claude_limit_reset.
+function Get-NSClaudeLimitReset {
+    param([AllowEmptyString()][string]$Transcript = '')
+    if ([string]::IsNullOrEmpty($Transcript) -or -not (Test-Path -LiteralPath $Transcript -PathType Leaf) -or (Test-NSReparsePoint $Transcript)) {
+        return [long]0
+    }
+    $reset = [long]0
+    foreach ($line in @(Get-Content -LiteralPath $Transcript -Tail 400 -ErrorAction SilentlyContinue)) {
+        foreach ($m in [regex]::Matches([string]$line, '"resetsAt"\s*:\s*([0-9]+)')) { $reset = [long]$m.Groups[1].Value }
+    }
+    if ($reset -gt 99999999999) { $reset = [long][Math]::Floor($reset / 1000) }
+    return $reset
+}
+
 # Get-NSHostDescriptor <plugin-root> <host> - the host's data from hosts/<host>.sh, the one file
 # that writes it and the one Bash sources. Keys drop the NS_HOST_ prefix (NS_HOST itself is Name).
 # The behaviours only that host has are in hosts/<host>.ps1, which the caller dot-sources into its
