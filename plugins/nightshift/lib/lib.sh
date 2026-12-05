@@ -63,6 +63,8 @@ esac
 . "$_ns_lib_dir/record-pages.sh"
 # shellcheck source=plugins/nightshift/lib/policy.sh
 . "$_ns_lib_dir/policy.sh"
+# shellcheck source=plugins/nightshift/lib/item-workers.sh
+. "$_ns_lib_dir/item-workers.sh"
 # shellcheck source=plugins/nightshift/lib/usage.sh
 . "$_ns_lib_dir/usage.sh"
 # shellcheck source=plugins/nightshift/lib/budget.sh

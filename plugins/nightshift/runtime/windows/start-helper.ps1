@@ -31,6 +31,9 @@
   that spelling. A flag the command omits comes from workers.helper, or from workers.reviewer
   when -Review is set. An empty value there leaves that flag off. An explicit flag wins over
   the role, and anything after -- wins over both.
+  A helper that exits at once on a usage limit is started again on the next Fallback entry:
+  the item's line, then the contract's, then workers.helper.fallback. The receipt names both.
+  A branch that already has a commit is kept, and that launch is not replaced.
   A worker that exits at once is cleared: its worktree goes,
   and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
   own message and the command to retry with.
@@ -102,15 +105,18 @@ if ($openIds -cnotcontains $Item) {
 }
 # A model or effort the command did not name comes from this role. Resolved while the parent run
 # is still current, so a member file selected for that shift still applies. -HostName stays required.
+# A relaunch from a fallback entry already carries that entry's model and effort.
 $roleKey = 'helper'
 if ($Review) { $roleKey = 'reviewer' }
-if ($Model.Length -eq 0) {
-    $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.model")['value']
-    if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Model = "$picked" }
-}
-if ($Effort.Length -eq 0) {
-    $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.effort")['value']
-    if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Effort = "$picked" }
+if ([string]::IsNullOrEmpty($env:NIGHTSHIFT_FALLBACK_TRIED)) {
+    if ($Model.Length -eq 0) {
+        $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.model")['value']
+        if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Model = "$picked" }
+    }
+    if ($Effort.Length -eq 0) {
+        $picked = (Get-NSPolicyGroupSetting $workspace "workers.$roleKey.effort")['value']
+        if ($null -ne $picked -and "$picked".Length -gt 0 -and "$picked" -cne 'null') { $Effort = "$picked" }
+    }
 }
 if ($Model.Length -gt 0 -or $Effort.Length -gt 0) {
     $launchChoice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort @($cliArgs)
@@ -280,7 +286,39 @@ if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid
     $last = Get-NSWorkerCliText (Get-NSLayoutPath $ns 'worker-output')
     $env:NIGHTSHIFT_RUN = $parent
     try { Write-NSControlLog $ns "helper $helper exited at once: $last" } finally { $env:NIGHTSHIFT_RUN = $helper }
+    $nextHost = ''
+    $nextModel = ''
+    $nextEffort = ''
+    $tried = [string]$env:NIGHTSHIFT_FALLBACK_TRIED
+    if (-not $Review -and (Test-NSWorkerUsageLimit $last)) {
+        $piece = $HostName + "`t" + $Model + "`t" + $Effort
+        if ($tried.Length -eq 0) { $tried = $piece } else { $tried = $tried + ';' + $piece }
+        $env:NIGHTSHIFT_RUN = $parent
+        try { $next = [string](Get-NSItemFallbackNext $workspace $Item $tried) }
+        finally { $env:NIGHTSHIFT_RUN = $helper }
+        if ($next.Length -gt 0) {
+            $bits = $next.Split([char]9)
+            $nextHost = $bits[0]
+            if ($bits.Length -gt 1) { $nextModel = $bits[1] }
+            if ($bits.Length -gt 2) { $nextEffort = $bits[2] }
+        }
+    }
     Undo-NSHelperRun
+    if ((@('claude', 'codex', 'cursor') -contains $nextHost) -and $script:KeptHelperBranch.Length -eq 0) {
+        $env:NIGHTSHIFT_RUN = $parent
+        try {
+            Write-NSItemFallbackNote $workspace $Item $HostName $Model $Effort $nextHost $nextModel $nextEffort
+            Write-NSControlLog $ns "helper $helper left $HostName on a usage limit; $nextHost took over"
+        }
+        finally { $env:NIGHTSHIFT_RUN = $helper }
+        $env:NIGHTSHIFT_RUN = $parent
+        $env:NIGHTSHIFT_FALLBACK_TRIED = $tried
+        $relaunch = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-Project', $workspace, '-Item', $Item, '-HostName', $nextHost)
+        if ($nextModel.Length -gt 0) { $relaunch += @('-Model', $nextModel) }
+        if ($nextEffort.Length -gt 0) { $relaunch += @('-Effort', $nextEffort) }
+        & (Get-Process -Id $PID).Path @relaunch
+        exit $LASTEXITCODE
+    }
     if ($script:KeptHelperBranch.Length -gt 0) {
         Stop-Refused "worker the $HostName CLI exited at once: $last" "its branch $($script:KeptHelperBranch) has a commit of its own and was kept; the worktree was removed"
     }

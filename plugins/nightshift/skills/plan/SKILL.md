@@ -133,9 +133,19 @@ punch list only when the owner asks to reuse a decision from it. Everything this
 goes into that one file, so plans never mix. When `plan-new` says the workspace keeps plans in its
 drafting table, write the plan there under a `## Plan: <title>` heading instead.
 
+That same question also asks who builds an item, who reviews it, and what takes over when that
+worker gets stuck, errors or runs out of usage. Offer only a host `ns hosts` shows as installed.
+A host that reads `not installed` is not offered, and a model is offered only when that host lists
+it. On a yes, write three lines into the contract: `Worker: <host> model <name> effort <level>`,
+leaving model and effort off when they named none; `Review: none`, or the same shape; `Fallback:
+<entry>; <entry>`. Write those lines only when the owner says yes. On a no, write no such line.
+An item's own lines, later, only when the owner asks for them on that item.
+
 Take one answer and do not follow up. Record it in the plan record as
-`Decided: planning depth — none` or one `Decided:` line per option picked. Skip the question when
-resuming an open plan whose record already holds that line.
+`Decided: planning depth — none` or one `Decided:` line per option picked, and
+`Decided: workers — <the lines, or none>`. Skip the question when resuming an open plan whose
+record already holds the planning-depth line. Skip the workers part when the record already holds
+`Decided: workers`.
 
 With none, never raise these options again for that plan; the owner may still ask for any of them
 at any time. With some picked, read
@@ -144,9 +154,10 @@ takes shape: evidence and edge-case lines on each item as it is drafted, researc
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
 the item list is nearly complete. The owner keeps, edits or drops every line they propose. Evidence
 shows the work. check off leaves the tick alone, report names a missing file, and block keeps the
-stop open. A review the owner picks becomes one contract line, for example "Review each finished
-item with Codex, after its evidence, before ticking it"; the shift starts the reviewer, reads what it
-finds, and still decides the tick itself.
+stop open. A review the owner picks becomes the `Review:` line, and still one contract sentence when they
+asked for evidence before the tick, for example "Review each finished item with Codex, after its
+evidence, before ticking it"; the shift starts the reviewer, reads what it finds, and still
+decides the tick itself.
 
 ## 4. Think with the owner
 
