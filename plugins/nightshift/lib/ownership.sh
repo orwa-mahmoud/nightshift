@@ -1095,7 +1095,10 @@ ns_worker_name_ok() {
   local v="${1:-}"
   [ -n "$v" ] && [ "${#v}" -le 120 ] || return 1
   case "$v" in -*) return 1 ;; esac
-  v="${v//[][=,]/}"
+  v="${v//\[/}"
+  v="${v//\]/}"
+  v="${v//=/}"
+  v="${v//,/}"
   ns_ascii_only "$v" lower upper digit '._:+-'
 }
 
@@ -1340,7 +1343,7 @@ ns_start_background_worker() {
     }
     if [ ${#NS_WORKER_FLAGS[@]} -gt 0 ]; then
       n=$(($# - 1))
-      prompt="${@:$#:1}"
+      prompt="${*:$#:1}"
       if [ "$n" -eq 0 ]; then
         set -- "${NS_WORKER_FLAGS[@]}" "$prompt"
       else
