@@ -1596,18 +1596,22 @@ function Invoke-NSHostProbe {
         $native = $PSNativeCommandUseErrorActionPreference
         $PSNativeCommandUseErrorActionPreference = $false
     }
+    # A probe that has not finished after ten seconds is ended, so a CLI waiting on the network cannot
+    # hold the list. Mirrors ns_hosts_capture.
+    $job = $null
     try {
-        if ($MergeError) {
-            $lines = @(& $Path @Arguments 2>&1 | ForEach-Object { "$_" })
-        }
-        else {
-            $lines = @(& $Path @Arguments 2>$null | ForEach-Object { "$_" })
-        }
+        $job = Start-Job -ScriptBlock {
+            param($P, $A, $M)
+            if ($M) { & $P @A 2>&1 | ForEach-Object { "$_" } } else { & $P @A 2>$null | ForEach-Object { "$_" } }
+        } -ArgumentList $Path, $Arguments, $MergeError
+        if (Wait-Job -Job $job -Timeout 10) { $lines = @(Receive-Job -Job $job -ErrorAction SilentlyContinue | ForEach-Object { "$_" }) }
+        else { $lines = @() }
     }
     catch {
         $lines = @()
     }
     finally {
+        if ($null -ne $job) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
         $ErrorActionPreference = $previous
         if ($null -ne $native) { $PSNativeCommandUseErrorActionPreference = $native }
     }

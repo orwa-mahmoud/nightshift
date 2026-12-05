@@ -165,18 +165,27 @@ ns_hosts_split() { # <words> — sets NS_HOSTS_ARGV
 
 # ns_hosts_capture <merge-stderr:0|1> <bin> [arg...] — the probe's text. A failing probe still
 # returns what it printed.
+# ns_hosts_capture <merge> <bin> [args...] — what the probe prints. A probe that has not finished
+# after NS_HOSTS_PROBE_SECONDS (10) is ended, so a CLI waiting on the network cannot hold the list.
 ns_hosts_capture() {
-  local merge="$1" bin="$2"
+  local merge="$1" bin="$2" out pid ticks=0 limit
   shift 2
+  limit=$(( ${NS_HOSTS_PROBE_SECONDS:-10} * 10 ))
+  out="$(mktemp "${TMPDIR:-/tmp}/ns-hosts.XXXXXX")" || return 0
   if [ "$merge" = 1 ]; then
-    if [ "$#" -eq 0 ]; then "$bin" </dev/null 2>&1 || true
-    else "$bin" "$@" </dev/null 2>&1 || true
-    fi
+    "$bin" "$@" </dev/null >"$out" 2>&1 &
   else
-    if [ "$#" -eq 0 ]; then "$bin" </dev/null 2>/dev/null || true
-    else "$bin" "$@" </dev/null 2>/dev/null || true
-    fi
+    "$bin" "$@" </dev/null >"$out" 2>/dev/null &
   fi
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$ticks" -lt "$limit" ]; do
+    sleep 0.1
+    ticks=$((ticks + 1))
+  done
+  kill "$pid" 2>/dev/null || :
+  wait "$pid" 2>/dev/null || :
+  cat "$out"
+  rm -f "$out"
 }
 
 ns_hosts_probe_text() { # <merge> <bin> <args>
