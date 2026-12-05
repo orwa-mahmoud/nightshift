@@ -791,6 +791,18 @@ ns_lease_hand_back() {
 ns_detach() {
   local out="$1"
   shift
+  # Close inherited descriptors past stderr before the command runs. A caller
+  # waiting on a pipe (a harness, a host session) must not stay blocked by a
+  # process that has already left. exec keeps the pid the caller's own.
+  # shellcheck disable=SC2016 # the closer runs in the child; nothing here expands
+  set -- bash -c '
+    i=3
+    while [ "$i" -le 31 ]; do
+      eval "exec $i>&-" 2>/dev/null || true
+      i=$((i + 1))
+    done
+    exec "$@"
+  ' ns-detach "$@"
   if command -v setsid >/dev/null 2>&1; then
     set -- setsid "$@"
   elif command -v perl >/dev/null 2>&1; then
@@ -2483,4 +2495,366 @@ ns_fence_check() { # <ns>
   fi
   ns_fence_print refuse "$duplicate" "$prior_fenced" "$prior_active" 0
   return 1
+}
+
+# A coordinator that cannot continue walks workers.coordinator.fallback forward, never back.
+# The wait is read live, so a run's own rules file beats the shared one. An empty fallback, or
+# no entry after the host that owns the shift, leaves today's revival untouched.
+
+ns_coordinator_fallback_rows() {
+  printf '%s' "$1" | LC_ALL=C awk '
+    function skip() { while (i <= n && substr(s, i, 1) ~ /[[:space:]]/) i++ }
+    function parse_string(    c, out) {
+      if (substr(s, i, 1) != "\"") return ""
+      i++
+      out = ""
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (c == "\\") { i += 2; out = out substr(s, i - 1, 1); continue }
+        if (c == "\"") { i++; return out }
+        out = out c
+        i++
+      }
+      return out
+    }
+    { s = s $0 }
+    END {
+      n = length(s)
+      i = 1
+      skip()
+      if (substr(s, i, 1) != "[") exit
+      i++
+      while (i <= n) {
+        skip()
+        if (substr(s, i, 1) == "]") exit
+        if (substr(s, i, 1) != "{") exit
+        i++
+        host = ""
+        model = ""
+        effort = ""
+        while (i <= n) {
+          skip()
+          if (substr(s, i, 1) == "}") { i++; break }
+          key = parse_string()
+          skip()
+          if (substr(s, i, 1) == ":") i++
+          skip()
+          val = parse_string()
+          if (key == "host") host = val
+          else if (key == "model") model = val
+          else if (key == "effort") effort = val
+          skip()
+          if (substr(s, i, 1) == ",") i++
+        }
+        printf "%s\t%s\t%s\n", host, model, effort
+        skip()
+        if (substr(s, i, 1) == ",") i++
+      }
+    }
+  '
+}
+
+# The next fallback entry after the host that owns the shift. The first entry when this host
+# is not in the list. Nothing when the list is empty or this host is its last entry.
+ns_coordinator_next() { # <ns> <project>
+  local ns="$1" project="$2" file="" json="" current="" host="" model="" effort=""
+  local -a hosts=() models=() efforts=()
+  local i=0 pos=-1 next=0
+  file="$(ns_layout_path "$ns" rules 2>/dev/null || true)"
+  [ -n "$file" ] || return 1
+  json="$(ns_rules_get_in "$file" workers coordinator.fallback 2>/dev/null || true)"
+  case "$json" in '' | null | '[]') return 1 ;; esac
+  current="$(ns_session_host "$ns")"
+  while IFS=$'\t' read -r host model effort; do
+    [ -n "$host" ] || continue
+    ns_host_known "$host" || continue
+    hosts+=("$host")
+    models+=("$model")
+    efforts+=("$effort")
+  done <<EOF
+$(ns_coordinator_fallback_rows "$json")
+EOF
+  [ "${#hosts[@]}" -gt 0 ] || return 1
+  for i in "${!hosts[@]}"; do
+    if [ "${hosts[$i]}" = "$current" ]; then
+      pos=$i
+      break
+    fi
+  done
+  if [ "$pos" -lt 0 ]; then
+    printf '%s\t%s\t%s' "${hosts[0]}" "${models[0]}" "${efforts[0]}"
+    return 0
+  fi
+  next=$((pos + 1))
+  [ "$next" -lt "${#hosts[@]}" ] || return 1
+  printf '%s\t%s\t%s' "${hosts[$next]}" "${models[$next]}" "${efforts[$next]}"
+}
+
+ns_coordinator_wait_minutes() { # <project>
+  local file="" value=""
+  file="$(ns_layout_path "$1/.nightshift" rules 2>/dev/null || true)"
+  [ -n "$file" ] || { printf '20'; return 0; }
+  value="$(ns_rules_get_in "$file" workers coordinator.waitMinutes 2>/dev/null || true)"
+  case "$value" in
+    '' | *[!0-9]*) printf '20' ;;
+    *) printf '%s' "$((10#$value))" ;;
+  esac
+}
+
+ns_coordinator_stall_read() { # <ns>
+  local file="" line=""
+  NS_COORD_UNREPORTED=0
+  NS_COORD_REFUSED=0
+  file="$(ns_layout_path "$1" coordinator-stall 2>/dev/null || true)"
+  [ -n "$file" ] && [ -f "$file" ] && [ ! -L "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      unreported=*[!0-9]*) ;;
+      unreported=*) NS_COORD_UNREPORTED="${line#unreported=}" ;;
+      refused=*[!0-9]*) ;;
+      refused=*) NS_COORD_REFUSED="${line#refused=}" ;;
+    esac
+  done <"$file"
+}
+
+ns_coordinator_stall_write() { # <ns> <unreported> <refused>
+  local file="" tmp=""
+  file="$(ns_layout_path "$1" coordinator-stall 2>/dev/null || true)"
+  [ -n "$file" ] || return 1
+  mkdir -p "${file%/*}" 2>/dev/null || :
+  tmp="$file.tmp.$$.$RANDOM"
+  printf 'unreported=%s\nrefused=%s\n' "$2" "$3" >"$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$file"
+}
+
+ns_coordinator_clear() { # <ns>
+  local file=""
+  file="$(ns_layout_path "$1" coordinator-stall 2>/dev/null || true)"
+  [ -n "$file" ] || return 0
+  rm -f "$file"
+}
+
+# A reset a host wrote into its own record. Codex and Claude use the readers that already
+# know their records. Cursor and Antigravity are read where they report the same fields.
+ns_coordinator_reported_reset() { # <record>
+  local record="$1" best="" line="" failed=""
+  [ -n "$record" ] && [ -f "$record" ] && [ ! -L "$record" ] || { printf '0'; return 0; }
+  best="$(tail -c 1048576 "$record" 2>/dev/null | LC_ALL=C awk '
+    {
+      s = $0
+      while (match(s, /"resetsAt"[[:space:]]*:[[:space:]]*[0-9]+/) || match(s, /"resets_at"[[:space:]]*:[[:space:]]*[0-9]+/)) {
+        n = substr(s, RSTART, RLENGTH)
+        sub(/^[^0-9]*/, "", n)
+        if (length(n) > 11) n = substr(n, 1, length(n) - 3)
+        if (n + 0 > best) best = n + 0
+        s = substr(s, RSTART + RLENGTH)
+      }
+    }
+    END { print best + 0 }
+  ')"
+  case "$best" in '' | *[!0-9]*) best=0 ;; esac
+  if [ "$best" != 0 ]; then
+    printf '%s' "$best"
+    return 0
+  fi
+  # tolower, not IGNORECASE: the system awk on macOS has no IGNORECASE variable.
+  line="$(tail -c 1048576 "$record" 2>/dev/null | LC_ALL=C awk 'tolower($0) ~ /try again at/ { kept = $0 } END { print kept }')"
+  [ -n "$line" ] || { printf '0'; return 0; }
+  failed="$(stat -c %Y "$record" 2>/dev/null || stat -f %m "$record" 2>/dev/null || printf '0')"
+  best="$(ns_codex_limit_message_reset "$line" "$failed" 2>/dev/null || true)"
+  case "$best" in '' | *[!0-9]*) printf '0' ;; *) printf '%s' "$best" ;; esac
+}
+
+ns_coordinator_limit_reset() { # <host> <record>
+  local reset=""
+  case "$1" in
+    codex) reset="$(ns_codex_limit_reset "$2" 2>/dev/null || true)" ;;
+    claude) reset="$(ns_claude_limit_reset "$2" 2>/dev/null || true)" ;;
+    cursor | antigravity) reset="$(ns_coordinator_reported_reset "$2")" ;;
+    *) reset=0 ;;
+  esac
+  case "$reset" in '' | *[!0-9]*) printf '0' ;; *) printf '%s' "$reset" ;; esac
+}
+
+ns_coordinator_record() { # <ns> [record]
+  local record="${2-}"
+  if [ -z "$record" ] && declare -F limit_record >/dev/null 2>&1; then
+    record="$(limit_record)"
+  fi
+  if [ -z "$record" ]; then
+    record="$(ns_session_line "$1" 2)"
+  fi
+  printf '%s' "${record%$'\r'}"
+}
+
+# stay — the wake goes on as it does today.
+# hold<TAB>line — stand by this wake; the line is logged once.
+# switch<TAB>host<TAB>model<TAB>effort<TAB>why<TAB>reset — start the next host.
+ns_coordinator_decide() { # <ns> <project> <verdict> [record]
+  local ns="$1" project="$2" verdict="$3" record="" host="" reset="" now="" wait="" since="" next=""
+  record="$(ns_coordinator_record "$ns" "${4-}")"
+  host="$(ns_session_host "$ns")"
+  case "$verdict" in
+    auto-continue | usage-limit | limited | idle) ;;
+    wait | wedge)
+      if ! ns_limit_turn_ended "$host" "$record"; then
+        reset="$(ns_coordinator_limit_reset "$host" "$record")"
+        [ "$reset" != 0 ] || { printf 'stay'; return 0; }
+      fi
+      ;;
+    *) printf 'stay'; return 0 ;;
+  esac
+  next="$(ns_coordinator_next "$ns" "$project" || true)"
+  [ -n "$next" ] || { printf 'stay'; return 0; }
+  reset="$(ns_coordinator_limit_reset "$host" "$record")"
+  now="$(date +%s)"
+  wait="$(ns_coordinator_wait_minutes "$project")"
+  ns_coordinator_stall_read "$ns"
+  if [ "$reset" -gt "$now" ]; then
+    ns_coordinator_stall_write "$ns" 0 "$NS_COORD_REFUSED" || true
+    if [ $((reset - now)) -le $((wait * 60)) ]; then
+      case "$verdict" in
+        wait | auto-continue | usage-limit) printf 'stay' ;;
+        *) printf 'hold\ta usage limit on %s resets inside the %s minute wait — standing by\n' "$host" "$wait" ;;
+      esac
+      return 0
+    fi
+    printf 'switch\t%s\tlater\t%s\n' "$next" "$reset"
+    return 0
+  fi
+  if [ "$reset" -gt 0 ]; then
+    ns_coordinator_stall_write "$ns" 0 "$NS_COORD_REFUSED" || true
+    printf 'stay'
+    return 0
+  fi
+  since="$NS_COORD_UNREPORTED"
+  if [ "$since" -eq 0 ]; then
+    since="$now"
+    ns_coordinator_stall_write "$ns" "$since" "$NS_COORD_REFUSED" || true
+  fi
+  if [ "$now" -ge $((since + wait * 60)) ]; then
+    printf 'switch\t%s\tunreported\tnone\n' "$next"
+    return 0
+  fi
+  printf 'hold\tno reset reported for %s — waiting %s minutes before moving the coordinator\n' "$host" "$wait"
+}
+
+ns_coordinator_dest() { # <host> <model> <effort>
+  if [ -n "$2" ] && [ -n "$3" ]; then
+    printf '%s (%s, %s)' "$1" "$2" "$3"
+  elif [ -n "$2" ]; then
+    printf '%s (%s)' "$1" "$2"
+  elif [ -n "$3" ]; then
+    printf '%s (%s)' "$1" "$3"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+ns_coordinator_because() { # <why> <wait>
+  case "$1" in
+    later) printf 'the reset is later than the %s minute wait' "$2" ;;
+    unreported) printf 'no reset in the record and the limit had not cleared after %s minutes' "$2" ;;
+    refused) printf 'the host refused the revival twice' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# Start the next host's worker, take the lease, and hand the watch to that host.
+# Status 0 exits the watchman. Status 1 leaves this wake on today's path.
+ns_coordinator_switch() { # <ns> <project> <switch-line>
+  local ns="$1" project="$2" line="$3"
+  local _tag="" host="" model="" effort="" why="" reset="" left="" dest="" because="" message=""
+  local wait="" scope="" env_name="" out="" prompt="" work="" pid="" sid="" start="" result=""
+  local -a args=()
+  IFS=$'\t' read -r _tag host model effort why reset <<EOF
+$line
+EOF
+  [ -n "$host" ] || return 1
+  left="$(ns_session_host "$ns")"
+  wait="$(ns_coordinator_wait_minutes "$project")"
+  scope="$(ns_recovery_effective_scope "$project" "$host")"
+  env_name="$(ns_host_field "$host" PROJECT_ENV 2>/dev/null || true)"
+  env_name="${env_name%% *}"
+  [ -n "$env_name" ] || env_name="NIGHTSHIFT_PROJECT_DIR"
+  out="$(ns_layout_path "$ns" worker-output 2>/dev/null || true)"
+  [ -n "$out" ] || out="$ns/worker-output.log"
+  prompt="${PROMPT_FRESH:-}"
+  if [ -z "$prompt" ]; then
+    prompt="$(ns_expand_injected_paths "$project" "$(rule "$project" freshRevivalPrompt "")")"
+  fi
+  work="${WORK_TARGET:-}"
+  if [ -z "$work" ]; then
+    work="$(ns_work_target "$project" 2>/dev/null || true)"
+  fi
+  [ -n "$work" ] || work="$project"
+  [ -z "$model" ] || args+=(--model "$model")
+  [ -z "$effort" ] || args+=(--effort "$effort")
+  pid="$(ns_start_background_worker "$ns" "$host" "$work" "$env_name" "$project" "$out" "$scope" "$prompt" ${args[@]+"${args[@]}"})" || {
+    ns_lease_restore_interactive "$ns" || true
+    log_line "watchman: could not start the coordinator on $host"
+    return 1
+  }
+  result="$(ns_layout_path "$ns" worker-result 2>/dev/null || true)"
+  sid=""
+  if [ -n "$result" ] && [ -f "$result" ] && [ ! -L "$result" ]; then
+    sid="$(sed -n 's/^session=//p' "$result" | tail -n 1)"
+  fi
+  [ -n "$sid" ] || sid="switched"
+  ns_lease_load "$ns" || true
+  start="${NS_LEASE_START:-}"
+  if ! ns_session_replace "$ns" "$sid" "" "$pid" "$start" "$host"; then
+    kill "$pid" 2>/dev/null || true
+    ns_lease_restore_interactive "$ns" || true
+    log_line "watchman: could not start the coordinator on $host"
+    return 1
+  fi
+  dest="$(ns_coordinator_dest "$host" "$model" "$effort")"
+  because="$(ns_coordinator_because "$why" "$wait")"
+  case "$reset" in '' | 0) reset="none" ;; esac
+  message="moved the coordinator from $left to $dest — $because — reset $reset"
+  log_line "watchman: $message"
+  ns_parking_add "$ns" "$(printf -- '- [notice] %s — %s' "$(ts)" "$message")" || true
+  ns_coordinator_clear "$ns" || true
+  ns_coordinator_release_watch "$ns" "$project" "$host"
+  exit 0
+}
+
+ns_coordinator_release_watch() { # <ns> <project> <host>
+  local runtime="" starter=""
+  [ -n "${NS_WATCHMAN_SCRIPT:-}" ] || return 0
+  runtime="${NS_WATCHMAN_SCRIPT%/*/*}"
+  starter="$runtime/start-watchman.sh"
+  [ -f "$starter" ] || return 0
+  # start-watchman will not arm while this process still holds the pid file, so a
+  # detached waiter starts the new host's watchman once this process is gone.
+  # shellcheck disable=SC2016 # the waiter runs in the child; nothing here expands
+  ns_detach /dev/null bash -c '
+    old="$1"; project="$2"; host="$3"; starter="$4"; run="$5"
+    while kill -0 "$old" 2>/dev/null; do sleep 0.2; done
+    if [ -n "$run" ]; then export NIGHTSHIFT_RUN="$run"; else unset NIGHTSHIFT_RUN; fi
+    unset NIGHTSHIFT_WATCH_AGENT
+    exec "$starter" --project "$project" --host "$host"
+  ' ns-coordinator-watch "$$" "$2" "$3" "$starter" "${NIGHTSHIFT_RUN-}"
+  if [ -n "${PIDFILE:-}" ]; then
+    rm -f "$PIDFILE"
+  fi
+  trap - EXIT
+}
+
+# One failed revival. The second in a row, with a host left to try, switches.
+ns_coordinator_refuse() { # <ns> <project>
+  local ns="$1" project="$2" next="" count="" reset="" record="" host=""
+  next="$(ns_coordinator_next "$ns" "$project" || true)"
+  [ -n "$next" ] || return 1
+  ns_coordinator_stall_read "$ns"
+  count=$((NS_COORD_REFUSED + 1))
+  ns_coordinator_stall_write "$ns" "$NS_COORD_UNREPORTED" "$count" || true
+  [ "$count" -ge 2 ] || return 1
+  host="$(ns_session_host "$ns")"
+  record="$(ns_coordinator_record "$ns")"
+  reset="$(ns_coordinator_limit_reset "$host" "$record")"
+  [ "$reset" != 0 ] || reset="none"
+  ns_coordinator_switch "$ns" "$project" "$(printf 'switch\t%s\trefused\t%s' "$next" "$reset")"
 }

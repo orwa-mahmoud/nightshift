@@ -54,9 +54,11 @@ line of meaning. Nothing is asked line by line.
   (run the gates once before arming).
 - **Workers** — `workers.coordinator`, `workers.helper` and `workers.reviewer`: the host, model,
   effort and ordered fallback recorded for that role. Empty means a launch that reads the role
-  passes no model or effort. `start-helper` reads `workers.helper`; `start-helper --review` reads
-  `workers.reviewer`. An explicit `--model` or `--effort` wins, and a member settings file overrides
-  the team file.
+  passes no model or effort. `workers.coordinator.waitMinutes` (default 20) is how long a usage
+  limit is waited out before the coordinator moves to the next fallback host; the run's own rules
+  file overrides the shared one. `start-helper` reads `workers.helper`; `start-helper --review`
+  reads `workers.reviewer`. An explicit `--model` or `--effort` wins, and a member settings file
+  overrides the team file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
 - **Receipts, handoff and archive** — the `receipts`, `handoff` and `archive` blocks, including
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and

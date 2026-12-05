@@ -35,6 +35,45 @@ function Write-NSLogLine {
     }
 }
 
+function Complete-NSCoordinatorMove {
+    param($Choice)
+    $moved = Start-NSCoordinatorHost -NightshiftDir $ns -Workspace $workspace -HostName $Choice.HostName -Model $Choice.Model -Effort $Choice.Effort -Why $Choice.Why -Reset $Choice.Reset
+    if (-not $moved.Ok) {
+        Write-NSLogLine ('watchman: ' + $moved.Message)
+        return $false
+    }
+    Write-NSLogLine ('watchman: ' + $moved.Message)
+    $script:NSWatchmanHandoff = $true
+    $env:NIGHTSHIFT_WATCH_HANDOFF = '1'
+    $env:NIGHTSHIFT_WATCH_HANDOFF_PID = [string]$PID
+    $env:NIGHTSHIFT_WATCH_IMMEDIATE = '1'
+    $arguments = New-Object Collections.Generic.List[string]
+    foreach ($argument in @(
+            '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $script:NSWatchmanScript,
+            '-Project', $workspace, '-HostName', $Choice.HostName,
+            '-IntervalMinutes', [string]$IntervalMinutes, '-MaxWakes', [string]$MaxWakes
+        )) { $arguments.Add([string]$argument) }
+    if (-not [string]::IsNullOrEmpty($Run)) {
+        $arguments.Add('-Run')
+        $arguments.Add($Run)
+    }
+    $argumentLine = (($arguments | ForEach-Object { Quote-NSWindowsArgument $_ }) -join ' ')
+    try {
+        $child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $argumentLine -WorkingDirectory $workspace -WindowStyle Hidden -PassThru
+        $deadline = [DateTime]::UtcNow.AddSeconds(8)
+        do {
+            Start-Sleep -Milliseconds 100
+            try {
+                $owner = @([IO.File]::ReadAllLines($pidFile))
+                if ($owner.Count -gt 0 -and [string]$owner[0] -eq [string]$child.Id) { break }
+            }
+            catch { continue }
+        } while ([DateTime]::UtcNow -lt $deadline)
+    }
+    catch { }
+    return $true
+}
+
 function Get-NSSessionValue {
     param([Parameter(Mandatory = $true)][string]$Name)
     $session = Read-NSSession $ns
@@ -748,6 +787,22 @@ try {
             }
             $verdict = 'usage-limit'
         }
+        if ($verdict -eq 'alive') { Clear-NSCoordinatorStall $ns }
+        $coord = Invoke-NSCoordinatorDecide -NightshiftDir $ns -Workspace $workspace -Verdict $verdict -Record (Get-NSTranscript)
+        if ($coord.Action -eq 'switch') {
+            if (Complete-NSCoordinatorMove $coord) { exit 0 }
+        }
+        elseif ($coord.Action -eq 'hold') {
+            if (-not [string]::IsNullOrEmpty($coord.Notice) -and $previousStandby -ne 'coordinator-hold') {
+                Write-NSLogLine ('watchman: ' + $coord.Notice)
+            }
+            $previousStandby = 'coordinator-hold'
+            Update-NSWatchHooksGrowth
+            Set-NSTranscriptBaseline
+            [IO.File]::WriteAllText($tick, '', $utf8)
+            if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
+            continue
+        }
         if ($verdict -in @('alive', 'esc', 'tabs')) {
             Clear-NSIdleWatch $ns
         }
@@ -868,6 +923,7 @@ try {
                 }
                 if (Start-NSAgent $attempt $totalAttempts) {
                     $revived = $true
+                    Clear-NSCoordinatorStall $ns
                     break
                 }
                 if ($script:MintHeld) {
@@ -879,6 +935,10 @@ try {
                 if (Test-NSWatchLimitTurn) {
                     $limitHeld = $true
                     break
+                }
+                $refused = Register-NSCoordinatorRefusal $ns $workspace
+                if ($refused.Action -eq 'switch') {
+                    if (Complete-NSCoordinatorMove $refused) { exit 0 }
                 }
                 Set-NSTranscriptBaseline
             }

@@ -2042,6 +2042,7 @@ function Get-NSRulesTextProblem {
         }
     }
     function Parse-WorkerRole {
+        param([string]$RoleName = '')
         $state.I += 1
         Skip-Ws
         if ((Peek) -ceq '}') { $state.I += 1; return }
@@ -2067,6 +2068,10 @@ function Get-NSRulesTextProblem {
             if ($key -ceq 'fallback') {
                 if ($c -cne '[') { Fail 'unknown type' }
                 Parse-WorkerFallback
+            }
+            elseif ($key -ceq 'waitMinutes' -and $RoleName -ceq 'coordinator') {
+                if (-not (Test-Digit $c)) { Fail 'unknown type' }
+                Parse-Number
             }
             elseif ($c -ceq '"') { Parse-String }
             elseif ($c -ceq 'n') { Parse-Null }
@@ -2098,7 +2103,7 @@ function Get-NSRulesTextProblem {
             $state.I += 1
             Skip-Ws
             if ((Peek) -cne '{') { Fail 'unexpected nesting' }
-            Parse-WorkerRole
+            Parse-WorkerRole $state.Decoded
             $first = $false
             Skip-Ws
             if ((Step-Separator '}') -ceq 'done') { return }

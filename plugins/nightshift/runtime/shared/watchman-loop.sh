@@ -365,6 +365,23 @@ while :; do
     alive | esc | tabs) ns_idle_note_busy "$NS" ;;
   esac
   case "$verdict" in
+    alive) ns_coordinator_clear "$NS" || true ;;
+  esac
+  coord="$(ns_coordinator_decide "$NS" "$PROJECT" "$verdict" "$(limit_record)" 2>/dev/null || printf 'stay')"
+  case "$coord" in
+    switch*)
+      ns_coordinator_switch "$NS" "$PROJECT" "$coord" || true
+      ;;
+    hold*)
+      hold_line="${coord#hold}"
+      hold_line="${hold_line#$'\t'}"
+      [ -n "$hold_line" ] || hold_line="waiting out a usage limit before moving the coordinator"
+      standby hold usage-limit "$hold_line"
+      end_wake
+      continue
+      ;;
+  esac
+  case "$verdict" in
     gone) exit 0 ;;
     alive)
       standby_prev=""
@@ -433,7 +450,7 @@ while :; do
         fi
         watch_spawn "$attempt" "$total"
         case "$?" in
-          0) revived=0; break ;;
+          0) revived=0; ns_coordinator_clear "$NS" || true; break ;;
           2)
             aborted="session activity while the revival was prepared"
             log_line "watchman: $aborted — holding the remaining attempts"
@@ -446,6 +463,7 @@ while :; do
           LIMIT_HELD=1
           break
         fi
+        ns_coordinator_refuse "$NS" "$PROJECT" || true
         [ "$RECOVERY_REFUSED" -eq 0 ] || break
         # Re-baseline: the failed attempt may have written its own error into the session's record.
         watch_rebaseline

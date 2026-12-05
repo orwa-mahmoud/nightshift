@@ -2626,3 +2626,198 @@ STUB
   run bash -c '. "$1"; ns_watchman_child_last_line "$2"' _ "$lib" "$p/.nightshift"
   [ -z "$output" ]
 }
+
+coord_stop() {
+  local pid=""
+  if [ -f "$P/.nightshift/codex.pid" ]; then
+    kill "$(cat "$P/.nightshift/codex.pid")" 2>/dev/null || true
+  fi
+  pid="$(sed -n '3p' "$P/.nightshift/.shift-session" 2>/dev/null || true)"
+  if [ -n "$pid" ] && [ "$pid" != "$$" ]; then
+    kill "$pid" 2>/dev/null || true
+  fi
+  if [ -f "$P/.nightshift/.watchman" ]; then
+    kill "$(sed -n '1p' "$P/.nightshift/.watchman")" 2>/dev/null || true
+  fi
+}
+
+coord_reap() {
+  local i
+  for i in $(seq 1 25); do
+    if [ -f "$P/.nightshift/.watchman" ] && [ -n "$(sed -n '1p' "$P/.nightshift/.watchman")" ]; then
+      break
+    fi
+    sleep 0.2
+  done
+  coord_stop
+}
+
+# The next host's stub writes this after the watchman has already exited.
+coord_seen() { # <file>
+  local i
+  for i in $(seq 1 25); do
+    [ -s "$1" ] && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+coord_rules() { # <host> <model> <effort> [wait]
+  jq --arg host "$1" --arg model "$2" --arg effort "$3" --argjson wait "${4:-20}" \
+    '.workers.coordinator.waitMinutes = $wait | .workers.coordinator.fallback = (if $host == "" then [] else [{"host":$host,"model":$model,"effort":$effort}] end)' \
+    "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+}
+
+coord_stub() {
+  cat >"$BIN/codex" <<'STUB'
+#!/usr/bin/env bash
+echo $$ >"${CODEX_PROJECT_DIR}/.nightshift/codex.pid"
+exec sleep 60
+STUB
+  chmod +x "$BIN/codex"
+}
+
+coord_limit() { # [resetsAt]
+  local start
+  T="$BATS_TEST_TMPDIR/coord-transcripts-$BATS_TEST_NAME"
+  mkdir -p "$T"
+  if [ -n "${1:-}" ]; then
+    printf '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":%s}\n' "$1" >"$T/shift.jsonl"
+  else
+    printf '%s\n' '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' >"$T/shift.jsonl"
+  fi
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\nclaude\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
+}
+
+@test "a coordinator reset inside the wait stays on the same host" {
+  coord_rules codex gpt-test low 20
+  coord_limit "$(($(date +%s) + 60))"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  grep -q 'standing by' "$P/.nightshift/shift-log.md"
+}
+
+@test "a coordinator reset later than the wait moves to the next fallback host" {
+  trap coord_stop EXIT
+  coord_rules codex gpt-test low 20
+  coord_stub
+  coord_limit 2000000000
+  printf '%s\n' old-sid claude 4 oldnonce '' '' >"$P/.nightshift/.shift-lease"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low) — the reset is later than the 20 minute wait — reset 2000000000' "$P/.nightshift/shift-log.md"
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low)' "$P/.nightshift/parking-lot.md"
+  [ "$(sed -n 5p "$P/.nightshift/.shift-session")" = codex ]
+  [ "$(sed -n 2p "$P/.nightshift/.shift-lease")" = codex ]
+  [ "$(sed -n 3p "$P/.nightshift/.shift-lease")" -gt 4 ]
+  [ "$(sed -n 4p "$P/.nightshift/.shift-lease")" != oldnonce ]
+  coord_seen "$P/.nightshift/codex.pid"
+  coord_reap
+}
+
+@test "an unreported coordinator limit moves once the wait has passed" {
+  trap coord_stop EXIT
+  coord_rules codex gpt-test low 20
+  coord_stub
+  coord_limit
+  printf 'unreported=1\nrefused=0\n' >"$P/.nightshift/.coordinator-stall"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low) — no reset in the record and the limit had not cleared after 20 minutes — reset none' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 5p "$P/.nightshift/.shift-session")" = codex ]
+  coord_reap
+}
+
+@test "an unreported coordinator limit waits out the wait before it moves" {
+  coord_rules codex gpt-test low 20
+  coord_limit
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  grep -q 'no reset reported for claude' "$P/.nightshift/shift-log.md"
+}
+
+@test "two refused revivals move the coordinator to the next fallback host" {
+  trap coord_stop EXIT
+  coord_rules codex gpt-test low 20
+  coord_stub
+  printf '%s\n' old-sid claude 4 oldnonce '' '' >"$P/.nightshift/.shift-lease"
+  run env PATH="$BIN:$PATH" NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/fail.sh" --max-wakes 1
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 2 ]
+  grep -q 'moved the coordinator from claude to codex (gpt-test, low) — the host refused the revival twice — reset none' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 2p "$P/.nightshift/.shift-lease")" = codex ]
+  [ "$(sed -n 4p "$P/.nightshift/.shift-lease")" != oldnonce ]
+  coord_reap
+}
+
+@test "a run's coordinator wait beats the shared one" {
+  mkdir -p "$P/.nightshift/runs/plan-a/run"
+  printf '3\n' >"$P/.nightshift/state-version"
+  mv "$P/.nightshift/punch-list.md" "$P/.nightshift/runs/plan-a/punch-list.md"
+  mv "$P/.nightshift/.shift-armed" "$P/.nightshift/runs/plan-a/run/.shift-armed"
+  coord_rules codex gpt-test low 5
+  printf '%s\n' '{ "workers": { "coordinator": { "waitMinutes": 120 } } }' >"$P/.nightshift/runs/plan-a/rules.json"
+  coord_limit "$(($(date +%s) + 600))"
+  mv "$P/.nightshift/.shift-session" "$P/.nightshift/runs/plan-a/run/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --run plan-a --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/runs/plan-a/run/shift-log.md"
+  [ "$(sed -n 5p "$P/.nightshift/runs/plan-a/run/.shift-session")" = claude ]
+}
+
+@test "with no fallback a far coordinator reset never switches" {
+  coord_rules '' '' '' 20
+  coord_limit 2000000000
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  grep -q 'standing by' "$P/.nightshift/shift-log.md"
+}
+
+@test "cursor and antigravity resets are read from the record, and the fallback list only moves forward" {
+  lib="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/lib.sh"
+  cur="$BATS_TEST_TMPDIR/cursor.jsonl"
+  agy="$BATS_TEST_TMPDIR/agy.jsonl"
+  printf '%s\n' '{"resetsAt":2000000000000}' >"$cur"
+  printf '%s\n' 'Try again at Dec 4th, 2033 3:43 PM' >"$agy"
+  run bash -c '. "$1"; ns_coordinator_limit_reset cursor "$2"; printf "\n"; ns_coordinator_limit_reset antigravity "$3"' _ "$lib" "$cur" "$agy"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = 2000000000 ]
+  [ -n "$(printf '%s\n' "$output" | sed -n 2p)" ]
+  [ "$(printf '%s\n' "$output" | sed -n 2p)" != 0 ]
+  jq '.workers.coordinator.fallback = [{"host":"codex","model":"gpt-test","effort":"low"},{"host":"cursor","model":"","effort":""}]' \
+    "$P/.nightshift/rules.json" >"$P/.nightshift/r.json"
+  mv "$P/.nightshift/r.json" "$P/.nightshift/rules.json"
+  printf 'sid\n\n\n\ncodex\n' >"$P/.nightshift/.shift-session"
+  run bash -c '. "$1"; ns_coordinator_next "$2" "$3"' _ "$lib" "$P/.nightshift" "$P"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'cursor\t\t' ]
+  printf 'sid\n\n\n\ncursor\n' >"$P/.nightshift/.shift-session"
+  run bash -c '. "$1"; ns_coordinator_next "$2" "$3"' _ "$lib" "$P/.nightshift" "$P"
+  [ "$status" -ne 0 ]
+}
+
+@test "the morning page lists a coordinator move that is not a usage-limit line" {
+  awkf="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/morning-receipt-read.awk"
+  run awk -v op=interruptions -f "$awkf" <<'EOF'
+shift started
+2026-12-05 18:40 · watchman: moved the coordinator from claude to codex — the host refused the revival twice — reset none
+EOF
+  [ "$status" -eq 0 ]
+  grep -q 'moved the coordinator from claude to codex' <<<"$output"
+}

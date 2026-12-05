@@ -1292,8 +1292,17 @@ function Start-NSBackgroundWorker {
         }
         $argumentLine = Get-NSAgentArgumentLine $CommandName $CommandArguments -OutputPath $output -ResultPath $resultPath -NightshiftDir $NightshiftDir
         try {
-            $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentLine `
-                -WorkingDirectory $WorkTarget -WindowStyle Hidden -PassThru -ErrorAction Stop
+            # WindowStyle is a Windows console flag. The logic tests run this same
+            # launcher on Unix, where the parameter is refused.
+            $start = @{
+                FilePath         = 'powershell.exe'
+                ArgumentList     = $argumentLine
+                WorkingDirectory = $WorkTarget
+                PassThru         = $true
+                ErrorAction      = 'Stop'
+            }
+            if (Test-NSWindows) { $start.WindowStyle = 'Hidden' }
+            $process = Start-Process @start
         }
         catch {
             return 0
@@ -1307,6 +1316,278 @@ function Start-NSBackgroundWorker {
     finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     }
+}
+
+# A coordinator that cannot continue walks workers.coordinator.fallback forward, never back.
+# The wait is read live, so a run's own rules file beats the shared one. An empty fallback, or
+# no entry after the host that owns the shift, leaves today's revival untouched.
+
+function Get-NSCoordinatorField {
+    param($Object, [Parameter(Mandatory = $true)][string]$Name)
+    if ($null -eq $Object) { return '' }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($null -eq $property -or $null -eq $property.Value) { return '' }
+    return [string]$property.Value
+}
+
+function Get-NSCoordinatorWaitMinutes {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $rules = Get-NSRulesObject $Workspace
+    $text = Get-NSCoordinatorField (Get-NSCoordinatorFieldObject $rules) 'waitMinutes'
+    if ($text -notmatch '^[0-9]+$') { return [long]20 }
+    return [long]$text
+}
+
+function Get-NSCoordinatorFieldObject {
+    param($Rules)
+    if ($null -eq $Rules) { return $null }
+    $workers = $Rules.PSObject.Properties['workers']
+    if ($null -eq $workers -or $workers.Value -isnot [pscustomobject]) { return $null }
+    $coordinator = $workers.Value.PSObject.Properties['coordinator']
+    if ($null -eq $coordinator -or $coordinator.Value -isnot [pscustomobject]) { return $null }
+    return $coordinator.Value
+}
+
+function Get-NSCoordinatorNext {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Workspace
+    )
+    $coordinator = Get-NSCoordinatorFieldObject (Get-NSRulesObject $Workspace)
+    if ($null -eq $coordinator) { return $null }
+    $fallbackProperty = $coordinator.PSObject.Properties['fallback']
+    if ($null -eq $fallbackProperty -or $null -eq $fallbackProperty.Value) { return $null }
+    $current = Get-NSShiftHost $NightshiftDir
+    $known = @(Get-NSHostNames)
+    $entries = New-Object Collections.Generic.List[object]
+    foreach ($entry in @($fallbackProperty.Value)) {
+        if ($null -eq $entry) { continue }
+        $hostName = Get-NSCoordinatorField $entry 'host'
+        if ([string]::IsNullOrEmpty($hostName) -or ($hostName -cnotin $known)) { continue }
+        $entries.Add([pscustomobject]@{
+                HostName = $hostName
+                Model    = (Get-NSCoordinatorField $entry 'model')
+                Effort   = (Get-NSCoordinatorField $entry 'effort')
+            })
+    }
+    if ($entries.Count -eq 0) { return $null }
+    $pos = -1
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        if ($entries[$i].HostName -ceq $current) { $pos = $i; break }
+    }
+    if ($pos -lt 0) { return $entries[0] }
+    if (($pos + 1) -ge $entries.Count) { return $null }
+    return $entries[$pos + 1]
+}
+
+function Read-NSCoordinatorStall {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $result = [pscustomobject]@{ Unreported = [long]0; Refused = 0 }
+    $path = Get-NSLayoutPath $NightshiftDir 'coordinator-stall'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-NSReparsePoint $path)) { return $result }
+    foreach ($line in @([IO.File]::ReadAllLines($path))) {
+        if ($line -match '^unreported=([0-9]+)$') { $result.Unreported = [long]$Matches[1] }
+        elseif ($line -match '^refused=([0-9]+)$') { $result.Refused = [int]$Matches[1] }
+    }
+    return $result
+}
+
+function Write-NSCoordinatorStall {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][long]$Unreported,
+        [Parameter(Mandatory = $true)][int]$Refused
+    )
+    $path = Get-NSLayoutPath $NightshiftDir 'coordinator-stall'
+    $parent = Split-Path -Parent $path
+    if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $parent -Force
+    }
+    [IO.File]::WriteAllText($path, "unreported=$Unreported`nrefused=$Refused`n", (New-Object Text.UTF8Encoding $false))
+}
+
+function Clear-NSCoordinatorStall {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $path = Get-NSLayoutPath $NightshiftDir 'coordinator-stall'
+    if (Test-Path -LiteralPath $path) {
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-NSCoordinatorReportedReset {
+    param([AllowEmptyString()][string]$Record)
+    if ([string]::IsNullOrEmpty($Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf) -or (Test-NSReparsePoint $Record)) {
+        return [long]0
+    }
+    $best = [long]0
+    $kept = ''
+    foreach ($line in @(Get-Content -LiteralPath $Record -Tail 400 -ErrorAction SilentlyContinue)) {
+        foreach ($m in [regex]::Matches([string]$line, '"resetsAt"\s*:\s*([0-9]+)')) {
+            $n = [long]$m.Groups[1].Value
+            if ($n -gt 99999999999) { $n = [long][Math]::Floor($n / 1000) }
+            if ($n -gt $best) { $best = $n }
+        }
+        foreach ($m in [regex]::Matches([string]$line, '"resets_at"\s*:\s*([0-9]+)')) {
+            $n = [long]$m.Groups[1].Value
+            if ($n -gt 99999999999) { $n = [long][Math]::Floor($n / 1000) }
+            if ($n -gt $best) { $best = $n }
+        }
+        if ([string]$line -match '(?i)try again at') { $kept = [string]$line }
+    }
+    if ($best -gt 0) { return $best }
+    if ([string]::IsNullOrEmpty($kept)) { return [long]0 }
+    $failed = [DateTimeOffset]::new((Get-Item -LiteralPath $Record).LastWriteTimeUtc).ToUnixTimeSeconds()
+    return [long](Get-NSCodexLimitMessageReset $kept $failed)
+}
+
+function Get-NSCoordinatorLimitReset {
+    param([AllowEmptyString()][string]$HostName, [AllowEmptyString()][string]$Record)
+    if ($HostName -ceq 'codex') { return [long](Get-NSCodexLimitReset $Record) }
+    if ($HostName -ceq 'claude') { return [long](Get-NSClaudeLimitReset $Record) }
+    if ($HostName -ceq 'cursor' -or $HostName -ceq 'antigravity') { return (Get-NSCoordinatorReportedReset $Record) }
+    return [long]0
+}
+
+function New-NSCoordinatorChoice {
+    param(
+        [Parameter(Mandatory = $true)][string]$Action,
+        [AllowEmptyString()][string]$HostName = '',
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = '',
+        [AllowEmptyString()][string]$Why = '',
+        [AllowEmptyString()][string]$Reset = '',
+        [AllowEmptyString()][string]$Notice = ''
+    )
+    [pscustomobject]@{
+        Action   = $Action
+        HostName = $HostName
+        Model    = $Model
+        Effort   = $Effort
+        Why      = $Why
+        Reset    = $Reset
+        Notice   = $Notice
+    }
+}
+
+function Invoke-NSCoordinatorDecide {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Workspace,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Verdict,
+        [AllowEmptyString()][string]$Record = ''
+    )
+    $stay = New-NSCoordinatorChoice 'stay'
+    if ([string]::IsNullOrEmpty($Record)) {
+        $session = Read-NSSession $NightshiftDir
+        if ($null -ne $session) { $Record = [string]$session.Transcript }
+    }
+    $hostNow = Get-NSShiftHost $NightshiftDir
+    $onLimit = $Verdict -in @('auto-continue', 'usage-limit', 'limited', 'idle')
+    if (-not $onLimit -and $Verdict -in @('wait', 'wedge')) {
+        if ((Test-NSLimitTurnEnded $hostNow $Record) -or ((Get-NSCoordinatorLimitReset $hostNow $Record) -gt 0)) {
+            $onLimit = $true
+        }
+    }
+    if (-not $onLimit) { return $stay }
+    $next = Get-NSCoordinatorNext $NightshiftDir $Workspace
+    if ($null -eq $next) { return $stay }
+    $reset = Get-NSCoordinatorLimitReset $hostNow $Record
+    $now = Get-NSUnixTime
+    $wait = Get-NSCoordinatorWaitMinutes $Workspace
+    $stall = Read-NSCoordinatorStall $NightshiftDir
+    if ($reset -gt $now) {
+        Write-NSCoordinatorStall $NightshiftDir 0 $stall.Refused
+        if (($reset - $now) -le ($wait * 60)) {
+            if ($Verdict -in @('wait', 'auto-continue', 'usage-limit')) { return $stay }
+            return (New-NSCoordinatorChoice 'hold' -Notice "a usage limit on $hostNow resets inside the $wait minute wait — standing by")
+        }
+        return (New-NSCoordinatorChoice 'switch' $next.HostName $next.Model $next.Effort 'later' ([string]$reset))
+    }
+    if ($reset -gt 0) {
+        Write-NSCoordinatorStall $NightshiftDir 0 $stall.Refused
+        return $stay
+    }
+    $since = $stall.Unreported
+    if ($since -eq 0) {
+        $since = $now
+        Write-NSCoordinatorStall $NightshiftDir $since $stall.Refused
+    }
+    if ($now -ge ($since + ($wait * 60))) {
+        return (New-NSCoordinatorChoice 'switch' $next.HostName $next.Model $next.Effort 'unreported' 'none')
+    }
+    return (New-NSCoordinatorChoice 'hold' -Notice "no reset reported for $hostNow — waiting $wait minutes before moving the coordinator")
+}
+
+function Register-NSCoordinatorRefusal {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Workspace
+    )
+    $next = Get-NSCoordinatorNext $NightshiftDir $Workspace
+    if ($null -eq $next) { return (New-NSCoordinatorChoice 'stay') }
+    $stall = Read-NSCoordinatorStall $NightshiftDir
+    $count = $stall.Refused + 1
+    Write-NSCoordinatorStall $NightshiftDir $stall.Unreported $count
+    if ($count -lt 2) { return (New-NSCoordinatorChoice 'stay') }
+    $session = Read-NSSession $NightshiftDir
+    $record = ''
+    if ($null -ne $session) { $record = [string]$session.Transcript }
+    $reset = [string](Get-NSCoordinatorLimitReset (Get-NSShiftHost $NightshiftDir) $record)
+    if ($reset -eq '0' -or [string]::IsNullOrEmpty($reset)) { $reset = 'none' }
+    return (New-NSCoordinatorChoice 'switch' $next.HostName $next.Model $next.Effort 'refused' $reset)
+}
+
+function Start-NSCoordinatorHost {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Workspace,
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = '',
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Why,
+        [AllowEmptyString()][string]$Reset = ''
+    )
+    $left = Get-NSShiftHost $NightshiftDir
+    $fail = [pscustomobject]@{ Ok = $false; Message = "could not start the coordinator on $HostName"; HostName = $HostName }
+    if ($HostName -cnotin @('claude', 'codex', 'cursor')) { return $fail }
+    $scope = Get-NSRecoveryEffectiveScope $Workspace $HostName
+    $prompt = Expand-NSInjectedPaths $Workspace (Get-NSRule $Workspace 'freshRevivalPrompt' ([string]$env:NIGHTSHIFT_FRESH_PROMPT))
+    try { $work = Resolve-NSWorkTarget $Workspace } catch { $work = $Workspace }
+    $command = Get-NSBackgroundWorkerCommand -Workspace $Workspace -HostName $HostName -Scope $scope -Prompt $prompt -Model $Model -Effort $Effort
+    if (-not [string]::IsNullOrEmpty([string]$command.Error) -or [string]::IsNullOrEmpty([string]$command.Name)) { return $fail }
+    $workerPid = Start-NSBackgroundWorker -NightshiftDir $NightshiftDir -HostName $HostName -WorkTarget $work -Workspace $Workspace `
+        -CommandName $command.Name -CommandArguments $command.Arguments -Session ([string]$command.Session) -Model $Model -Effort $Effort
+    if ($workerPid -le 0) {
+        $null = Restore-NSLeaseInteractive $NightshiftDir
+        return $fail
+    }
+    $sid = [string]$command.Session
+    if ([string]::IsNullOrEmpty($sid)) { $sid = 'switched' }
+    $lease = Read-NSLease $NightshiftDir
+    $start = ''
+    if ($null -ne $lease -and -not [string]::IsNullOrEmpty([string]$lease.Start)) { $start = [string]$lease.Start }
+    if (-not (Write-NSSession -NightshiftDir $NightshiftDir -SessionId $sid -Transcript '' -ProcessId ([string]$workerPid) -Start $start -HostName $HostName)) {
+        try { Stop-Process -Id $workerPid -Force -ErrorAction SilentlyContinue } catch { }
+        $null = Restore-NSLeaseInteractive $NightshiftDir
+        return $fail
+    }
+    $wait = Get-NSCoordinatorWaitMinutes $Workspace
+    $dest = $HostName
+    if (-not [string]::IsNullOrEmpty($Model) -and -not [string]::IsNullOrEmpty($Effort)) { $dest = "$HostName ($Model, $Effort)" }
+    elseif (-not [string]::IsNullOrEmpty($Model)) { $dest = "$HostName ($Model)" }
+    elseif (-not [string]::IsNullOrEmpty($Effort)) { $dest = "$HostName ($Effort)" }
+    $because = switch ($Why) {
+        'later' { "the reset is later than the $wait minute wait" }
+        'unreported' { "no reset in the record and the limit had not cleared after $wait minutes" }
+        'refused' { 'the host refused the revival twice' }
+        default { $Why }
+    }
+    $resetText = $Reset
+    if ([string]::IsNullOrEmpty($resetText) -or $resetText -eq '0') { $resetText = 'none' }
+    $message = "moved the coordinator from $left to $dest — $because — reset $resetText"
+    try { Add-NSParkingBullet $NightshiftDir ("- [notice] " + (Get-NSLocalNow) + " — " + $message) } catch { }
+    Clear-NSCoordinatorStall $NightshiftDir
+    [pscustomobject]@{ Ok = $true; Message = $message; HostName = $HostName }
 }
 
 # Messages between the owner and a running shift: one file per run, inbox/messages.md, that both sides

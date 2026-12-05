@@ -131,7 +131,8 @@
       "host": "",
       "model": "",
       "effort": "",
-      "fallback": []
+      "fallback": [],
+      "waitMinutes": 20
     },
     "helper": {
       "host": "",

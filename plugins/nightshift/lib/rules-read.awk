@@ -1565,6 +1565,11 @@ function parse_worker_role(role,    c, key, first) {
         fail("unknown type")
       }
       emit("workers", role ".fallback", "", "j", fallback_json())
+    } else if (key == "waitMinutes" && role == "coordinator") {
+      if (c !~ /^[0-9]$/) {
+        fail("unknown type")
+      }
+      emit("workers", role ".waitMinutes", "", "n", parse_number())
     } else if (c == "\"") {
       parse_string_raw()
       emit("workers", role "." key, "", "s", jenc(decoded))
