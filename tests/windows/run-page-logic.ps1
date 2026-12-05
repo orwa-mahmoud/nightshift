@@ -167,11 +167,17 @@ function Invoke-BashLib {
     param([string]$Call, [string[]]$Arguments)
     $file = Join-Path ([IO.Path]::GetTempPath()) ('ns-run-page-' + [guid]::NewGuid().ToString('N') + '.sh')
     [IO.File]::WriteAllText($file, ('set -u; . "$1"; shift; ' + $Call + "`n"), $utf8)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     try {
-        $text = @(& bash $file.Replace('\', '/') $script:Lib.Replace('\', '/') @($Arguments | ForEach-Object { $_.Replace('\', '/') }) 2>&1)
+        $text = @(& bash $file.Replace('\', '/') $script:Lib.Replace('\', '/') @($Arguments | ForEach-Object { $_.Replace('\', '/') }) 2>&1 |
+                ForEach-Object { [string]$_ })
         return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($text -join "`n") }
     }
-    finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    finally {
+        $ErrorActionPreference = $previous
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Invoke-BashPage {
@@ -264,8 +270,14 @@ function Invoke-PsArchive {
     )
     $saved = $env:NIGHTSHIFT_RUN
     Remove-Item Env:\NIGHTSHIFT_RUN -ErrorAction SilentlyContinue
-    $lines = @(& $script:HostExe @argList 2>&1)
-    $code = $LASTEXITCODE
+    # Its progress lines go to stderr, which Windows PowerShell 5.1 would raise as errors.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = @(& $script:HostExe @argList 2>&1 | ForEach-Object { [string]$_ })
+        $code = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = $previous }
     if ($null -ne $saved) { $env:NIGHTSHIFT_RUN = $saved }
     return [pscustomobject]@{ Code = $code; Text = (@($lines) -join "`n") }
 }
@@ -274,8 +286,14 @@ function Invoke-BashArchive {
     param([string]$Project)
     $saved = $env:NIGHTSHIFT_RUN
     Remove-Item Env:\NIGHTSHIFT_RUN -ErrorAction SilentlyContinue
-    $lines = @(& bash $script:ArchiveSh.Replace('\', '/') --project $Project.Replace('\', '/') --date 2026-12-05 --run $script:Run 2>&1)
-    $code = $LASTEXITCODE
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = @(& bash $script:ArchiveSh.Replace('\', '/') --project $Project.Replace('\', '/') --date 2026-12-05 --run $script:Run 2>&1 |
+                ForEach-Object { [string]$_ })
+        $code = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = $previous }
     if ($null -ne $saved) { $env:NIGHTSHIFT_RUN = $saved }
     return [pscustomobject]@{ Code = $code; Text = (@($lines) -join "`n") }
 }

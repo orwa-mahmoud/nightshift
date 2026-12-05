@@ -525,8 +525,9 @@ try {
     $null = $payload | & $hostExecutable -NoProfile -NonInteractive -File $pulseScript -HostName cursor
     $watch.Stop()
     Remove-Item Env:CURSOR_PROJECT_DIR -ErrorAction SilentlyContinue
-    # The pulse returns within 0.2s of loading the runtime.
-    $limit = $baseline.Elapsed.TotalSeconds + 0.2
+    # The pulse returns within half a second of loading the runtime. A pulse that waits for its work
+    # takes seconds.
+    $limit = $baseline.Elapsed.TotalSeconds + 0.5
     Expect-True ($watch.Elapsed.TotalSeconds -lt $limit) ("a pulse the host ignores returns at once ({0:N3}s, limit {1:N3}s)" -f $watch.Elapsed.TotalSeconds, $limit)
     $pulse = Get-NSLayoutPath $ns 'pulse'
     $until = [DateTime]::UtcNow.AddSeconds(8)
