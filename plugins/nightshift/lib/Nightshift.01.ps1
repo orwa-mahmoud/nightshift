@@ -5001,6 +5001,19 @@ function Get-NSWatchmanRemovedSentence {
 }
 
 
+# Get-NSClaudeConfigDir - the folder Claude Code keeps its user files in: CLAUDE_CONFIG_DIR when
+# set, else ~/.claude. Mirrors ns_claude_config_dir.
+function Get-NSClaudeConfigDir {
+    if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { return (Join-Path $HOME '.claude') }
+    return $env:CLAUDE_CONFIG_DIR
+}
+
+# Get-NSClaudeUserSettings - the owner's Claude Code user settings file. Mirrors
+# ns_claude_user_settings.
+function Get-NSClaudeUserSettings {
+    return (Join-Path (Get-NSClaudeConfigDir) 'settings.json')
+}
+
 # Get-NSClaudeProjectDir - the folder Claude Code keeps the project's transcripts in. Mirrors
 # ns_claude_project_dir: the path with each UTF-16 unit outside A-Z, a-z and 0-9 turned into "-",
 # under $env:CLAUDE_CONFIG_DIR or ~/.claude. A name over 200 characters is cut to 200 and given a
@@ -5008,8 +5021,7 @@ function Get-NSWatchmanRemovedSentence {
 $script:NSClaudeProjectNameMax = 200
 function Get-NSClaudeProjectDir {
     param([Parameter(Mandatory = $true)][string]$Project)
-    $base = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-    $root = Join-Path $base 'projects'
+    $root = Join-Path (Get-NSClaudeConfigDir) 'projects'
     $slug = $Project -creplace '[^A-Za-z0-9]', '-'
     if ($slug.Length -le $script:NSClaudeProjectNameMax) { return (Join-Path $root $slug) }
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { return '' }

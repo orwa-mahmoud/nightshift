@@ -64,8 +64,7 @@ function Get-NSHostPermissionsVerdicts {
     # A headless worker or revival starts in the work target and reads that folder's project settings
     # and the owner's user settings. A worktree Start has yet to make holds the checkout's committed
     # files only, so its project settings are the committed settings.json. Mirrors start-preflight.sh.
-    $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-    $userSettings = Join-Path $configDir 'settings.json'
+    $userSettings = Get-NSClaudeUserSettings
     $reads = "$ReadsFrom/.claude"
     $grantAt = ''
     $chosenBranch = ''
@@ -134,8 +133,7 @@ function Get-NSHostClaudeSetting {
 function Get-NSHostOwnerPingGaps {
     param([string]$Project)
     try {
-        $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
-        $userSettings = "$configDir/settings.json"
+        $userSettings = Get-NSClaudeUserSettings
         $projectFiles = @("$Project/.claude/settings.local.json", "$Project/.claude/settings.json")
         $gaps = @()
         if ((Get-NSHostClaudeSetting $userSettings 'remoteControlAtStartup') -cne 'true') {
@@ -301,11 +299,10 @@ function Get-NSDeadOrLimitVerdict {
 # Project local, then project, then the user file. The first file that names the key wins.
 function Get-NSClaudeAutoContinueSetting {
     param([AllowEmptyString()][string]$Project)
-    $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
     $files = @(
         "$Project/.claude/settings.local.json",
         "$Project/.claude/settings.json",
-        "$configDir/settings.json"
+        (Get-NSClaudeUserSettings)
     )
     foreach ($file in $files) {
         $value = Get-NSHostClaudeSetting $file 'autoContinueAtUsageLimit'

@@ -71,6 +71,7 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns archive-receipts [--run <name>]` | Files one finished shift into its archive folder. With several runs, files the run you name and no other. A run with nothing open or stopped leaves nothing in `runs/`. |
 | `ns pages` | Rebuilds the pages that are views of the records. The history index gets a table of one row per filed shift, newest first, and each filed shift's receipts index links to that page. A missing field reads unavailable. The history entries stay as written. Each run's parking lot becomes a table of its decision files: a bullet below the `---` line becomes a decision file, and any other text there stays. `.nightshift/decisions.md` lists every decision of the project. |
 | `ns send-message --run <name> --text "<text>"` | Sends a running shift a question or an answer. Its worker sees it at its next tool call and replies in the run's messages file, which the command prints. Without `--text`, reads the message from stdin. |
+| `ns remote-control [--on]` | Prints whether Claude Code connects every session to Remote Control at startup. `--on` turns it on in your Claude Code user settings, changing that one key and keeping the rest of the file; a file it cannot use is left as it was. |
 | `ns check-report --report <file> --manifest <file>` | Checks a cited research report against its source manifest. |
 
 Use `stop-shift --run <name>` to target a named run. With several runs and no selection, the

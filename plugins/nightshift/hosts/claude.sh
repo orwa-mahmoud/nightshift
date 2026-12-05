@@ -105,7 +105,7 @@ host_stop_at_limit() { # <transcript>
 # folder's project settings and the owner's user settings. A worktree Start has yet to make holds
 # the checkout's committed files only, so its project settings are the committed settings.json.
 host_check_permissions() {
-  USER_SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+  USER_SETTINGS="$(ns_claude_user_settings)"
   READS="$WORK_TARGET/.claude"
   GRANT_AT=""
   CHOSEN_BRANCH=""
@@ -158,7 +158,8 @@ _host_claude_setting() { # <file> <key>
 # Managed settings, the account's saved value and a session connected by hand are out of sight, so
 # each sentence says what a file says. Reads only.
 host_owner_ping_gaps() { # <project>
-  local u="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" p="$1" f v
+  local u p="$1" f v
+  u="$(ns_claude_user_settings)"
   if [ "$(_host_claude_setting "$u" remoteControlAtStartup)" != true ]; then
     printf '%s\n' "Remote Control is not set to connect at startup in $u, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc"
   else

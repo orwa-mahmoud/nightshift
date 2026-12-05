@@ -1745,7 +1745,7 @@ ns_claude_limit_reset() {
 ns_claude_auto_continue_setting() { # <project>
   local f v
   for f in "$1/.claude/settings.local.json" "$1/.claude/settings.json" \
-    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; do
+    "$(ns_claude_user_settings)"; do
     [ -f "$f" ] && [ -r "$f" ] || continue
     v="$(grep -oE '"autoContinueAtUsageLimit"[[:space:]]*:[[:space:]]*(true|false)' "$f" 2>/dev/null | head -n 1)"
     case "$v" in

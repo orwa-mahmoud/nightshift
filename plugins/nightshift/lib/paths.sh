@@ -382,6 +382,17 @@ ns_layout_parent() {
   mkdir -p "${_nsl_out%/*}" 2>/dev/null
 }
 
+# ns_claude_config_dir — the folder Claude Code keeps its user files in: CLAUDE_CONFIG_DIR when set,
+# else ~/.claude.
+ns_claude_config_dir() {
+  printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+}
+
+# ns_claude_user_settings — the owner's Claude Code user settings file.
+ns_claude_user_settings() {
+  printf '%s/settings.json' "$(ns_claude_config_dir)"
+}
+
 # ns_claude_project_dir <project> — the folder Claude Code keeps the project's transcripts in:
 # ${CLAUDE_CONFIG_DIR:-~/.claude}/projects/ and the path with each UTF-16 unit outside A-Z, a-z
 # and 0-9 turned into "-". A name over 200 characters is cut to 200 and given a hash suffix, so
@@ -389,7 +400,7 @@ ns_layout_parent() {
 NS_CLAUDE_PROJECT_NAME_MAX=200
 ns_claude_project_dir() {
   local root slug d found="" alnum
-  root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
+  root="$(ns_claude_config_dir)/projects"
   if ns_have_cmd perl; then
     slug="$(perl -CA -e '
       my $s = shift;
