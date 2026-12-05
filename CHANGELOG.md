@@ -3,6 +3,37 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.53.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.52.0...v0.53.0) (2026-12-05)
+
+
+### Features
+
+* add any agent CLI as a custom helper with its own usage reader ([3db987d](https://github.com/orwa-mahmoud/nightshift/commit/3db987d44809ec5f7e2729c4e90712ed33dbfe1e))
+* add dependency compatibility evidence kind ([83312a3](https://github.com/orwa-mahmoud/nightshift/commit/83312a377005dde88818430110c7b089c44475bb))
+* add dependency compatibility evidence kind ([#358](https://github.com/orwa-mahmoud/nightshift/issues/358)) ([11788d3](https://github.com/orwa-mahmoud/nightshift/commit/11788d34c34b4fb8186b420e144e92d4f6f37ee6))
+* carry a finished run's open decisions and snags forward ([1ac08da](https://github.com/orwa-mahmoud/nightshift/commit/1ac08dab6b05048bc52b4d8d633d18c22a4f35b7))
+* colour each model's work on the receipts timeline ([f918e21](https://github.com/orwa-mahmoud/nightshift/commit/f918e21db7a672eadd8714e0f3553080fa6f48e5))
+* list the hosts, versions and models available for workers ([7f44731](https://github.com/orwa-mahmoud/nightshift/commit/7f447310dca3094d62704e9697be2bbf4d36990f))
+* move a stalled shift's coordinator to the next host in its fallback order ([c37e1d7](https://github.com/orwa-mahmoud/nightshift/commit/c37e1d7449515d3ab258112a1e9a90eb4701cdac))
+* name the worker, reviewer and fallback order per item ([8667bb5](https://github.com/orwa-mahmoud/nightshift/commit/8667bb5db518ad6f73d1c70eee20a6d5e6fd5902))
+* set default hosts, models and fallbacks for coordinators, helpers and reviewers ([169bc3a](https://github.com/orwa-mahmoud/nightshift/commit/169bc3a2ff4b6aa271c67b3f65b83a622957e0d6))
+* show the model and effort each session ran with ([0763f3b](https://github.com/orwa-mahmoud/nightshift/commit/0763f3bd30310cb411529570e660f321b8b11211))
+* start every worker with the model and effort it was given ([ad9bfaa](https://github.com/orwa-mahmoud/nightshift/commit/ad9bfaaf366ae3095f3da75f2ad25eac0110a146))
+* turn on Remote Control for every session with ns remote-control ([edd597f](https://github.com/orwa-mahmoud/nightshift/commit/edd597fb1782ba0925a269f882b5f59091cead84))
+
+
+### Bug Fixes
+
+* bind a conversation to the next run once its last run has ended ([9effbe4](https://github.com/orwa-mahmoud/nightshift/commit/9effbe438b8d692b0377c0a5049e6f83fff28f4d))
+* end a headless Cursor turn without waiting on its open stdin ([c420cee](https://github.com/orwa-mahmoud/nightshift/commit/c420ceee67253ce5ac26f58682351cb2bfada0d8))
+* hand out again an item whose helper ended with no work ([4673112](https://github.com/orwa-mahmoud/nightshift/commit/4673112a59d871b04af3c52eabc3e55544f243d0))
+* remove a finished run's folder when its inbox holds only the template ([eab3287](https://github.com/orwa-mahmoud/nightshift/commit/eab32875d788740cf9595b2463420ee23aa220ee))
+* remove a finished run's merged helper worktrees ([71fd238](https://github.com/orwa-mahmoud/nightshift/commit/71fd23886c6f1ca906400edc8c62255692a6d984))
+* retry a revival that meets the usage limit instead of standing down ([52e8f0e](https://github.com/orwa-mahmoud/nightshift/commit/52e8f0e36145adfce5cc064084e3e7b4cd5ff7e9))
+* revive a Cursor shift headless when its launch options were not recorded ([26a9784](https://github.com/orwa-mahmoud/nightshift/commit/26a97846780de77f3e66d232a0a70997322677fe))
+* revive a shift left idle after a usage limit ([8f71394](https://github.com/orwa-mahmoud/nightshift/commit/8f713948ea96e3d827e1fe357889038e956bc9c4))
+* treat work that is already done as done, not as a failure ([508ea02](https://github.com/orwa-mahmoud/nightshift/commit/508ea02c5dc4d1e5b220f71dccf612f8ac79de8a))
+
 ## [0.52.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.51.0...v0.52.0) (2026-12-05)
 
 
