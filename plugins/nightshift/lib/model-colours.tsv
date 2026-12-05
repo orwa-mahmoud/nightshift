@@ -1,0 +1,9 @@
+# Family, then colour. The first longest match on the model name wins; default is the fallback.
+opus	#D97757
+sonnet	#C47B5A
+haiku	#D4A017
+grok	#3B82C4
+gemini	#2E9E6B
+gpt	#10A37F
+composer	#7C3AED
+default	#6B7280
