@@ -490,6 +490,73 @@ FIND
   fi
 }
 
+# release_recorded_worktree <record> <kind> — remove one recorded worktree once its branch is in
+# the owner's checkout, and keep the branch. <kind> is shift, helper or reviewer, and is only how
+# the line names it. An unmerged branch, or a worktree with changes that are not committed, stays
+# and is named. A folder or branch that is already gone is not an error: the record is cleared and
+# the line says it was already removed. A link is never followed. A folder that is not a checkout,
+# whose branch is still there, is left alone.
+release_recorded_worktree() {
+  local record="$1" kind="$2" path branch checkout
+  [ -f "$record" ] && [ ! -L "$record" ] || return 0
+  path="$(ns_record_get "$record" path || true)"
+  path="${path%$'\r'}"
+  [ -n "$path" ] || return 0
+  [ ! -L "$path" ] || return 0
+  if [ ! -d "$path" ]; then
+    rm -f "$record"
+    printf 'archive-receipts: the %s worktree %s was already removed\n' "$kind" "$path"
+    return 0
+  fi
+  branch="$(ns_record_get "$record" branch || true)"
+  branch="${branch%$'\r'}"
+  checkout="$(ns_record_get "$record" checkout || true)"
+  checkout="${checkout%$'\r'}"
+  if [ -n "$branch" ] && [ -d "$checkout" ] &&
+    git -C "$checkout" rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
+    ! git -C "$checkout" show-ref --verify --quiet "refs/heads/$branch"; then
+    rm -f "$record"
+    printf 'archive-receipts: the %s worktree %s was already removed\n' "$kind" "$path"
+    return 0
+  fi
+  git -C "$path" rev-parse --show-toplevel >/dev/null 2>&1 || return 0
+  if git -C "$checkout" merge-base --is-ancestor "$branch" HEAD 2>/dev/null; then
+    if git -C "$checkout" worktree remove "$path" >/dev/null 2>&1; then
+      rm -f "$record"
+      printf 'archive-receipts: removed the %s worktree %s; branch %s is merged and kept\n' "$kind" "$path" "$branch"
+    else
+      printf 'archive-receipts: kept the %s worktree %s: it holds changes or files that are not committed\n' "$kind" "$path" >&2
+    fi
+  else
+    printf 'archive-receipts: kept the %s worktree %s: branch %s is not merged into %s\n' "$kind" "$path" "$branch" "$checkout" >&2
+  fi
+}
+
+# release_helper_worktrees <run-dir> — each helper folder of a finished run, after it has been
+# brought into the run. A reviewer is named as one. A folder with no worktree record is skipped.
+release_helper_worktrees() {
+  local helpers="$1/helpers" base dir record kind
+  [ -d "$helpers" ] && [ ! -L "$helpers" ] || return 0
+  while IFS= read -r base; do
+    [ -n "$base" ] || continue
+    dir="$helpers/$base"
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    kind=helper
+    case "$base" in
+      review-*) kind=reviewer ;;
+    esac
+    record="$dir/run/shift-worktree"
+    release_recorded_worktree "$record" "$kind"
+  done <<NAMES
+$(
+  for entry in "$helpers"/*; do
+    [ -d "$entry" ] && [ ! -L "$entry" ] || continue
+    printf '%s\n' "${entry##*/}"
+  done | sort
+)
+NAMES
+}
+
 if [ -d "$src" ]; then
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -627,19 +694,20 @@ fi
 
 # A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
 # The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
-# This runs before a finished run's folder is removed, so the record is still there to read.
-if [ "$ROTATE" -eq 1 ] && WT_PATH="$(ns_shift_worktree_current "$WORKSPACE")"; then
-  WT_BRANCH="$(ns_shift_worktree_field "$WORKSPACE" branch)"
-  WT_CHECKOUT="$(ns_shift_worktree_field "$WORKSPACE" checkout)"
-  if git -C "$WT_CHECKOUT" merge-base --is-ancestor "$WT_BRANCH" HEAD 2>/dev/null; then
-    if git -C "$WT_CHECKOUT" worktree remove "$WT_PATH" >/dev/null 2>&1; then
-      rm -f "$(ns_layout_path "$NS" shift-worktree)"
-      printf 'archive-receipts: removed the shift worktree %s; branch %s is merged and kept\n' "$WT_PATH" "$WT_BRANCH"
-    else
-      printf 'archive-receipts: kept the shift worktree %s: it holds changes or files that are not committed\n' "$WT_PATH" >&2
+# A folder or branch already gone is not an error. This runs before a finished run's folder is
+# removed, so the record is still there to read. A record left by an earlier shift is never followed.
+if [ "$ROTATE" -eq 1 ]; then
+  wt_shift="$(ns_shift_worktree_field "$WORKSPACE" shift 2>/dev/null || true)"
+  wt_current="$(ns_policy_shift_id "$WORKSPACE" 2>/dev/null || true)"
+  wt_ended="$(ns_ended_field "$WORKSPACE" shiftId 2>/dev/null || true)"
+  wt_shift="${wt_shift%$'\r'}"
+  wt_current="${wt_current%$'\r'}"
+  wt_ended="${wt_ended%$'\r'}"
+  if [ -n "$wt_shift" ] && { [ "$wt_shift" = "$wt_current" ] || [ "$wt_shift" = "$wt_ended" ] ||
+    [ "$wt_shift" = "$NS_SHIFT_CONTINUED" ]; }; then
+    if wt_record="$(ns_layout_path "$NS" shift-worktree)"; then
+      release_recorded_worktree "$wt_record" shift
     fi
-  else
-    printf 'archive-receipts: kept the shift worktree %s: branch %s is not merged into %s\n' "$WT_PATH" "$WT_BRANCH" "$WT_CHECKOUT" >&2
   fi
 fi
 
@@ -653,6 +721,9 @@ if [ "$finish_run" -eq 1 ]; then
     printf 'archive-receipts: could not move helpers into %s\n' "$NIGHTSHIFT_RUN" >&2
     exit 2
   fi
+  # Helpers sit inside the run now, including one that was still beside it. Each worktree is
+  # removed the same way the shift's was, and the record is still here to read.
+  release_helper_worktrees "$run_dir"
   file_finished_run_files "$run_dir"
   for key in snag-log parking-lot; do
     ns_archive_file_review_source "$WORKSPACE" "$key" "$group" "$label" all || {
