@@ -36,6 +36,15 @@ function Expect-True {
     }
 }
 
+# Runs a runtime script in a child PowerShell. A refusal on stderr is output to check, not an
+# error: Windows PowerShell raises native stderr as a terminating error under Stop.
+function Invoke-NSHostScript {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $hostExe -NoProfile -NonInteractive -File @args 2>&1 }
+    finally { $ErrorActionPreference = $previous }
+}
+
 function Invoke-Git { param([string]$Directory, [string[]]$Arguments) $null = Invoke-NSGitCommand $Directory $Arguments }
 
 function Stop-RecordedPid {
@@ -155,17 +164,17 @@ try {
 
     $refused = Join-Path $root 'refuse'
     $null = New-Item -ItemType Directory -Path $refused -Force
-    $refuseOut = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $refused -Item ab12 -WorkerName 'touch x' 2>&1 | ForEach-Object { [string]$_ })
+    $refuseOut = @(Invoke-NSHostScript (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $refused -Item ab12 -WorkerName 'touch x' 2>&1 | ForEach-Object { [string]$_ })
     Expect-True ($LASTEXITCODE -eq 2) "a worker name with a space is refused: $($refuseOut -join ' | ')"
     Expect-True (-not (Test-Path -LiteralPath $marker)) 'a refused worker name is not executed'
-    $hostOut = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-run.ps1') -Project $refused -Plan 'Export CSV' -HostName 'ns-custom-fake' 2>&1 | ForEach-Object { [string]$_ })
+    $hostOut = @(Invoke-NSHostScript (Join-Path $plugin 'runtime/windows/start-run.ps1') -Project $refused -Plan 'Export CSV' -HostName 'ns-custom-fake' 2>&1 | ForEach-Object { [string]$_ })
     Expect-True ($LASTEXITCODE -eq 2) "start-run refuses a custom worker as coordinator: $($hostOut -join ' | ')"
     Expect-True (-not (Test-Path -LiteralPath $fakeLog) -or ([IO.File]::ReadAllText($fakeLog)).Length -eq 0) 'the refused host did not run the program'
 
     $site = New-RunsSite (Join-Path $root 'launch')
     $env:NIGHTSHIFT_WATCH_AGENT = $(if ($env:OS -eq 'Windows_NT') { Join-Path $bin 'watch-agent.cmd' } else { Join-Path $bin 'watch-agent' })
     $env:NIGHTSHIFT_RUN = $null
-    $started = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-run.ps1') -Project $site -Plan 'Export CSV' -HostName claude 2>&1 | ForEach-Object { [string]$_ })
+    $started = @(Invoke-NSHostScript (Join-Path $plugin 'runtime/windows/start-run.ps1') -Project $site -Plan 'Export CSV' -HostName claude 2>&1 | ForEach-Object { [string]$_ })
     Expect-True ($LASTEXITCODE -eq 0) "the parent shift starts: $($started -join ' | ')"
     $punch = Join-Path $site '.nightshift/runs/export-csv/punch-list.md'
     $punchText = [IO.File]::ReadAllText($punch)
@@ -183,7 +192,7 @@ try {
     Set-CustomWorkers (Join-Path $site '.nightshift/rules.json') '{"edit":{"command":"ns-custom-fake {prompt} {workdir}","usage":{"format":"json-line","inputTokens":"usage.inputTokens","outputTokens":"usage.outputTokens"}},"quiet":{"command":"ns-custom-quiet {prompt} {workdir}"}}'
     [IO.File]::WriteAllText($fakeLog, '', $utf8)
     $env:NIGHTSHIFT_RUN = 'export-csv'
-    $edit = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $site -Item ab12 -WorkerName edit 2>&1 | ForEach-Object { [string]$_ })
+    $edit = @(Invoke-NSHostScript (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $site -Item ab12 -WorkerName edit 2>&1 | ForEach-Object { [string]$_ })
     Expect-True ($LASTEXITCODE -eq 0) "custom helper starts: $($edit -join ' | ')"
     $editResult = Join-Path $site '.nightshift/runs/export-csv/helpers/helper-ab12/run/worker-result'
     $sawEnd = $false
@@ -227,7 +236,7 @@ try {
     $grep = & git -C $parentTree grep -q -e 'custom edit' -- app.txt
     Expect-True ($LASTEXITCODE -eq 0) 'the gate matches the merged tree'
     $env:NIGHTSHIFT_RUN = 'export-csv'
-    $quiet = @(& $hostExe -NoProfile -NonInteractive -File (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $site -Item cd34 -WorkerName quiet 2>&1 | ForEach-Object { [string]$_ })
+    $quiet = @(Invoke-NSHostScript (Join-Path $plugin 'runtime/windows/start-helper.ps1') -Project $site -Item cd34 -WorkerName quiet 2>&1 | ForEach-Object { [string]$_ })
     Expect-True ($LASTEXITCODE -eq 0) "a worker that edits nothing still starts: $($quiet -join ' | ')"
     $quietResult = Join-Path $site '.nightshift/runs/export-csv/helpers/helper-cd34/run/worker-result'
     $quietEnd = $false
