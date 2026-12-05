@@ -1121,16 +1121,8 @@ ns_start_background_worker() {
   # here. A command that exits with an error leaves the run open, so its status names that exit.
   lib="${BASH_SOURCE[0]%/*}/lib.sh"
   worker_script="$(cat <<'WORKER'
-result="$1"; nsdir="$2"; host="$3"; log="$4"; lib="$5"; shift 5
+result="$1"; nsdir="$2"; host="$3"; log="$4"; lib="$5"; _ns_run="$6"; shift 6
 trap : TERM INT HUP
-_ns_run=""
-for _ns_arg in "$@"; do
-  case "$_ns_arg" in
-    NIGHTSHIFT_RUN=?*)
-      [ -n "$_ns_run" ] || _ns_run="${_ns_arg#NIGHTSHIFT_RUN=}"
-      ;;
-  esac
-done
 "$@"; rc=$?
 if [ -f "$lib" ]; then
   # shellcheck disable=SC1090
@@ -1157,7 +1149,7 @@ WORKER
 )" || return 1
   pid="$(
     cd "$work" || exit 1
-    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" "$ns" "$host" "$out" "$lib" env "${env_name}=${project}" \
+    ns_detach "$out" bash -c "$worker_script" ns-worker "$result" "$ns" "$host" "$out" "$lib" "${NIGHTSHIFT_RUN-}" env "${env_name}=${project}" \
       NIGHTSHIFT_RUN="${NIGHTSHIFT_RUN-}" \
       NIGHTSHIFT_REVIVAL=1 \
       NIGHTSHIFT_LEASE_GENERATION="$generation" \
