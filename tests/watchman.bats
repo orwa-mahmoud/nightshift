@@ -654,7 +654,7 @@ STUB
   fi
 }
 
-# Claude Code's own wait goes first. A future reset on the wait line, and the watchman stands by.
+# Claude Code's own continue goes first: with the reset still ahead, the watchman stands by.
 @test "a transcript showing Claude Code's wait in progress is left alone" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
@@ -673,13 +673,12 @@ STUB
   [ "$(grep -c 'standing by' "$P/.nightshift/shift-log.md")" -eq 1 ]
 }
 
-# The reset named on the wait has passed and the conversation is still idle, so the watchman revives.
+# The reset has passed and the conversation is still idle, so the watchman revives.
 @test "a usage-limit wait whose reset has passed is revived" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
     '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":1600000000}' \
-    '{"type":"system","content":"Continuing automatically at 3:43 PM - Esc to cancel"}' \
     >"$T/shift.jsonl"
   start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
   printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
@@ -692,16 +691,15 @@ STUB
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
 }
 
-# Automatic continue was cancelled, or it stopped after its three continuations: revive.
-@test "a cancelled automatic continue is revived" {
+# Automatic continue turned off in the settings: nothing will continue the turn, so revive at once.
+@test "a usage limit with automatic continue turned off is revived at once" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
     '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
-    '{"type":"system","content":"Automatic continue cancelled - /rate-limit-options to wait again"}' \
     >"$T/shift.jsonl"
   mkdir -p "$P/.claude"
-  printf '%s\n' '{"autoContinueAtUsageLimit": true}' >"$P/.claude/settings.local.json"
+  printf '%s\n' '{"autoContinueAtUsageLimit": false}' >"$P/.claude/settings.local.json"
   start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
   printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
   printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
@@ -712,14 +710,11 @@ STUB
   grep -q 'idle-after-limit — resume attempt' "$P/.nightshift/shift-log.md"
 }
 
-@test "automatic continue stopped after three continuations is revived" {
+@test "a usage limit with no reset time is revived" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
     '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"}}' \
-    '{"type":"system","content":"Usage limit reset - Continuing automatically"}' \
-    '{"type":"system","content":"Usage limit reset - Continuing automatically"}' \
-    '{"type":"system","content":"Usage limit reset - Continuing automatically"}' \
     >"$T/shift.jsonl"
   start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
   printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
@@ -731,8 +726,7 @@ STUB
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
 }
 
-# The setting is on and the reset is still ahead, with no continue line yet: stand by.
-# The same transcript with the setting off never started a continue, and is revived.
+# The setting is on and the reset is still ahead: stand by, since a revival would meet the same limit.
 @test "autoContinueAtUsageLimit on stands by until the reset" {
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
@@ -751,21 +745,6 @@ STUB
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
 }
 
-@test "a usage limit whose automatic continue never started is revived" {
-  T="$BATS_TEST_TMPDIR/transcripts"
-  mkdir -p "$T"
-  printf '%s\n' \
-    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
-    >"$T/shift.jsonl"
-  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
-  printf '## Items\n- [ ] **1. first.**\n- [ ] **2. second.**\n' >"$P/.nightshift/punch-list.md"
-  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
-    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
-  [ "$status" -eq 7 ]
-  [ "$(calls)" -eq 1 ]
-  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
-}
 
 # A failed revival does not finish the shift. The next wake tries the same idle conversation again.
 @test "a revival that fails is retried at the next wake" {

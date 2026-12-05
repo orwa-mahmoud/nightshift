@@ -2994,53 +2994,19 @@ function Test-NSClaudeLimitTurn {
     return ($mark -eq 2 -or ($Mode -ceq 'ended' -and $mark -eq 1))
 }
 
-# Get-NSClaudeAutoContinue <transcript> - decision, reason and reset epoch from the tail.
-# Decision is wait or revive. Reason is waiting, gave-up, cap or none. Reset is epoch seconds, or 0.
-# A later line replaces an earlier one. Mirrors claude-auto-continue.awk. A missing transcript is
-# revive, none, 0.
-function Get-NSClaudeAutoContinue {
+# Get-NSClaudeLimitReset <transcript> - when the usage limit resets, as epoch seconds from the last
+# resetsAt in the transcript's tail, or 0 when none is recorded. Mirrors ns_claude_limit_reset.
+function Get-NSClaudeLimitReset {
     param([AllowEmptyString()][string]$Transcript = '')
-    $read = [pscustomobject]@{ Decision = 'revive'; Reason = 'none'; Reset = [long]0 }
     if ([string]::IsNullOrEmpty($Transcript) -or -not (Test-Path -LiteralPath $Transcript -PathType Leaf) -or (Test-NSReparsePoint $Transcript)) {
-        return $read
+        return [long]0
     }
-    $gaveUp = $false
-    $waiting = $false
-    $fires = 0
     $reset = [long]0
-    $resetPattern = [regex]'"((?:resetsAtSeconds|resetsAt|resets_at))"\s*:\s*([0-9]+)'
     foreach ($line in @(Get-Content -LiteralPath $Transcript -Tail 400 -ErrorAction SilentlyContinue)) {
-        $found = $resetPattern.Matches($line)
-        if ($found.Count -gt 0) {
-            $n = [long]$found[$found.Count - 1].Groups[2].Value
-            if ($n -gt 100000000000) { $n = [long]($n / 1000) }
-            if ($n -gt 0) { $reset = $n }
-        }
-        if ($line -cmatch 'Automatic continue cancelled|Automatic continue was turned off|Automatic continue stopped|Automatic continue did not run|will not resume on its own') {
-            $gaveUp = $true
-            $waiting = $false
-            continue
-        }
-        if ($line -cmatch 'Continuing shortly|set to continue automatically|when it resets' -or ($line.Contains('Continuing automatically') -and $line.Contains('Esc to cancel'))) {
-            $waiting = $true
-            $gaveUp = $false
-            continue
-        }
-        if ($line.Contains('Continuing automatically') -or $line.Contains('continuing now') -or $line.Contains('continuing your task')) {
-            $fires++
-            $waiting = $false
-            $gaveUp = $false
-        }
+        foreach ($m in [regex]::Matches([string]$line, '"resetsAt"\s*:\s*([0-9]+)')) { $reset = [long]$m.Groups[1].Value }
     }
-    $reason = 'none'
-    $decision = 'revive'
-    if ($gaveUp) { $reason = 'gave-up' }
-    elseif ($fires -ge 3 -and -not $waiting) { $reason = 'cap' }
-    elseif ($waiting) { $reason = 'waiting'; $decision = 'wait' }
-    $read.Decision = $decision
-    $read.Reason = $reason
-    $read.Reset = $reset
-    return $read
+    if ($reset -gt 99999999999) { $reset = [long][Math]::Floor($reset / 1000) }
+    return $reset
 }
 
 # Get-NSHostDescriptor <plugin-root> <host> - the host's data from hosts/<host>.sh, the one file

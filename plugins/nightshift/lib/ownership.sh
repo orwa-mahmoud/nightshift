@@ -1387,15 +1387,15 @@ ns_claude_limit_turn() {
   tail -n 400 "$1" | awk -v mode="$2" -f "$NS_STATE_LIB/claude-usage-limit-turn.awk"
 }
 
-# ns_claude_auto_continue <transcript> — one line, decision<TAB>reason<TAB>reset, from the tail.
-# decision is wait or revive; reason is waiting, gave-up, cap or none; reset is epoch seconds or 0.
-# claude-auto-continue.awk says how the lines are read. A missing transcript is revive, none, 0.
-ns_claude_auto_continue() {
-  local out
-  [ -n "$1" ] && [ -f "$1" ] && [ ! -L "$1" ] || { printf 'revive\tnone\t0\n'; return 0; }
-  out="$(tail -n 400 "$1" 2>/dev/null | awk -f "$NS_STATE_LIB/claude-auto-continue.awk")"
-  [ -n "$out" ] || out="$(printf 'revive\tnone\t0')"
-  printf '%s\n' "$out"
+# ns_claude_limit_reset <transcript> — when the usage limit resets, as epoch seconds from the last
+# `resetsAt` in the transcript's tail, or 0 when none is recorded.
+ns_claude_limit_reset() {
+  local n
+  [ -n "$1" ] && [ -f "$1" ] && [ ! -L "$1" ] || { printf 0; return 0; }
+  n="$(tail -n 400 "$1" 2>/dev/null | grep -oE '"resetsAt"[[:space:]]*:[[:space:]]*[0-9]+' | tail -n 1 | grep -oE '[0-9]+$')"
+  case "$n" in '' | *[!0-9]*) n=0 ;; esac
+  [ "${#n}" -le 11 ] || n=$((n / 1000))
+  printf '%s' "$n"
 }
 
 # What the session's Claude Code settings say for autoContinueAtUsageLimit: true, false, or empty
@@ -1415,42 +1415,21 @@ ns_claude_auto_continue_setting() { # <project>
 }
 
 # ns_claude_idle_action <transcript> <project> — idle, auto-continue, or silent.
-# idle: the turn ended at a usage limit or a Stop-hook override and nothing has continued it, so
-# the watchman resumes the conversation. auto-continue: Claude Code is still waiting out the reset
-# (its wait or "Continuing automatically" lines, or autoContinueAtUsageLimit is on and the reset
-# has not passed). silent: the conversation is not in that idle state. A wait whose reset has
-# passed, a cancellation, three continuations, or a continue that never started is idle when the
-# turn is still ended, and silent when somebody has already gone on.
+# silent: the conversation's last turn did not end at a usage limit or a Stop-hook override, or
+# something has gone on since. auto-continue: Claude Code continues on its own once the limit
+# resets (autoContinueAtUsageLimit is not off), and the reset, plus five minutes for that continue
+# to start, is still ahead; a revival before then would meet the same limit. idle: otherwise, so
+# the watchman resumes the conversation.
 ns_claude_idle_action() {
-  local decision="" reason="" reset="0" now setting ended=1
-  IFS=$'\t' read -r decision reason reset <<EOF
-$(ns_claude_auto_continue "$1")
-EOF
-  case "$reset" in
-    '' | *[!0-9]*) reset=0 ;;
-  esac
-  ns_claude_limit_turn "$1" ended || ended=0
+  local reset now
+  ns_claude_limit_turn "$1" ended || { printf 'silent'; return 0; }
+  reset="$(ns_claude_limit_reset "$1")"
   now="$(date +%s)"
-  if [ "$decision" = wait ]; then
-    if [ "$reset" -gt 0 ] && [ "$now" -ge "$reset" ]; then
-      if [ "$ended" -eq 1 ]; then printf 'idle'; else printf 'silent'; fi
-      return 0
-    fi
+  if [ "$(ns_claude_auto_continue_setting "$2")" != false ] && [ "$reset" -gt 0 ] && [ "$now" -lt $((reset + 300)) ]; then
     printf 'auto-continue'
-    return 0
+  else
+    printf 'idle'
   fi
-  if [ "$ended" -ne 1 ]; then
-    printf 'silent'
-    return 0
-  fi
-  if [ "$reason" = none ] && [ "$reset" -gt 0 ] && [ "$now" -lt "$reset" ]; then
-    setting="$(ns_claude_auto_continue_setting "$2")"
-    if [ "$setting" = true ]; then
-      printf 'auto-continue'
-      return 0
-    fi
-  fi
-  printf 'idle'
 }
 
 # ns_plugin_version <plugin-root> [host] — the version a plugin copy's own manifest declares, or

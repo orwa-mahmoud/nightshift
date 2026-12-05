@@ -283,9 +283,10 @@ function Get-NSClaudeAutoContinueSetting {
     return ''
 }
 
-# Get-NSClaudeIdleAction <transcript> <project> [now] - idle, auto-continue, or silent.
-# idle resumes the conversation. auto-continue means Claude Code is waiting out the reset.
-# silent means this is not that idle state. Mirrors ns_claude_idle_action.
+# Get-NSClaudeIdleAction <transcript> <project> [now] - idle, auto-continue, or silent. silent: the last
+# turn did not end at a usage limit or a Stop-hook override. auto-continue: Claude Code continues on
+# its own once the limit resets (autoContinueAtUsageLimit is not off), and the reset, plus five
+# minutes for that continue to start, is still ahead. idle: otherwise. Mirrors ns_claude_idle_action.
 function Get-NSClaudeIdleAction {
     param(
         [AllowEmptyString()][string]$Transcript,
@@ -293,19 +294,9 @@ function Get-NSClaudeIdleAction {
         [long]$Now = 0
     )
     if ($Now -le 0) { $Now = [long](Get-NSUnixTime) }
-    $read = Get-NSClaudeAutoContinue $Transcript
-    $ended = Test-NSClaudeLimitTurn -Transcript $Transcript -Mode ended
-    if ($read.Decision -eq 'wait') {
-        if ($read.Reset -gt 0 -and $Now -ge $read.Reset) {
-            if ($ended) { return 'idle' }
-            return 'silent'
-        }
-        return 'auto-continue'
-    }
-    if (-not $ended) { return 'silent' }
-    if ($read.Reason -eq 'none' -and $read.Reset -gt 0 -and $Now -lt $read.Reset -and (Get-NSClaudeAutoContinueSetting $Project) -ceq 'true') {
-        return 'auto-continue'
-    }
+    if (-not (Test-NSClaudeLimitTurn -Transcript $Transcript -Mode ended)) { return 'silent' }
+    $reset = [long](Get-NSClaudeLimitReset $Transcript)
+    if ((Get-NSClaudeAutoContinueSetting $Project) -cne 'false' -and $reset -gt 0 -and $Now -lt ($reset + 300)) { return 'auto-continue' }
     return 'idle'
 }
 

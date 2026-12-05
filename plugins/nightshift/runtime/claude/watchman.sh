@@ -279,7 +279,7 @@ watch_verdict() { # [peek]
   WATCH_VERDICT="$(site_verdict)"
   if [ "$WATCH_VERDICT" = auto-continue ]; then
     # shellcheck disable=SC2034 # read by watchman-loop.sh
-    WATCH_LIMIT_RESET="$(ns_claude_auto_continue "$(resolve_transcript)" | awk -F '\t' 'NR == 1 { print $3 }')"
+    WATCH_LIMIT_RESET="$(ns_claude_limit_reset "$(resolve_transcript)")"
     case "$WATCH_LIMIT_RESET" in
       '' | 0 | *[!0-9]*) WATCH_LIMIT_RESET="" ;;
     esac
