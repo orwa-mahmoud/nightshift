@@ -2,7 +2,7 @@
 # start-helper.sh — hand one item of a running shift to a helper worker.
 #
 #   start-helper.sh --project DIR --item ID --host claude|codex|cursor [--run PARENT] [--review]
-#                    [-- CLI-arg...]
+#                    [--model NAME] [--effort LEVEL] [-- CLI-arg...]
 #
 # The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
 # out. The helper is a run of its own, named <parent>-helper-<id>, living in
@@ -24,8 +24,10 @@
 # launcher stops the helper itself when an order has appeared by the time the worker is running.
 # A parent with a stop-work order starts no helper.
 #
-# Anything after -- is passed to the host CLI as written, just before its prompt. With nothing
-# after --, the command is unchanged. A worker that exits at once is cleared: its worktree goes,
+# --model and --effort are the common spelling. Each host puts them on its own command line.
+# Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
+# that spelling. With nothing after -- and neither flag, the command is unchanged. A worker that
+# exits at once is cleared: its worktree goes,
 # and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
 # own message and the command to retry with.
 #
@@ -44,16 +46,20 @@ ITEM=""
 HOST_NAME=""
 PARENT_ARG=""
 ROLE=helper
+MODEL=""
+EFFORT=""
 EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --project | --item | --host | --run)
+    --project | --item | --host | --run | --model | --effort)
       [ $# -ge 2 ] || { printf 'start-helper: %s needs a value\n' "$1" >&2; exit 2; }
       case "$1" in
         --project) PROJECT="$2" ;;
         --item) ITEM="$2" ;;
         --host) HOST_NAME="$2" ;;
         --run) PARENT_ARG="$2" ;;
+        --model) MODEL="$2" ;;
+        --effort) EFFORT="$2" ;;
       esac
       shift 2
       ;;
@@ -96,6 +102,15 @@ ns_layout_live "$NS" || refuse "run $PARENT is not on shift" "start the shift fi
   refuse "stop a stop-work order is in place for $PARENT, so no helper starts" "start the shift again first"
 ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$ITEM" ||
   refuse "item no open item with id $ITEM in $(ns_layout_name "$NS" punch-list)" "pass the id of an open item, from its <!-- id: --> comment"
+if [ -n "$MODEL" ] || [ -n "$EFFORT" ]; then
+  if [ ${#EXTRA[@]} -gt 0 ]; then
+    ns_worker_launch_choice "$HOST_NAME" "$MODEL" "$EFFORT" "${EXTRA[@]}" ||
+      refuse "worker $NS_WORKER_ERR" "change the model or the effort, then run this again"
+  else
+    ns_worker_launch_choice "$HOST_NAME" "$MODEL" "$EFFORT" ||
+      refuse "worker $NS_WORKER_ERR" "change the model or the effort, then run this again"
+  fi
+fi
 
 # ---------------------------------------------------------------- the helper's run
 HELPER="$PARENT-$ROLE-$ITEM"
@@ -178,6 +193,8 @@ retry_command() {
   local cmd arg
   cmd="ns start-helper --item $(printf '%q' "$ITEM") --host $(printf '%q' "$HOST_NAME")"
   [ "$ROLE" = helper ] || cmd="$cmd --review"
+  [ -z "$MODEL" ] || cmd="$cmd --model $(printf '%q' "$MODEL")"
+  [ -z "$EFFORT" ] || cmd="$cmd --effort $(printf '%q' "$EFFORT")"
   cmd="$cmd --"
   if [ "${#EXTRA[@]}" -gt 0 ]; then
     for arg in "${EXTRA[@]}"; do
@@ -231,9 +248,21 @@ PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. W
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
 OUT="$(ns_layout_path "$NS" worker-output)"
-if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT" "${EXTRA[@]+"${EXTRA[@]}"}")"; then
+set -- "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT"
+[ -z "$MODEL" ] || set -- "$@" --model "$MODEL"
+[ -z "$EFFORT" ] || set -- "$@" --effort "$EFFORT"
+if [ ${#EXTRA[@]} -gt 0 ]; then
+  set -- "$@" -- "${EXTRA[@]}"
+elif [ -n "$MODEL" ] || [ -n "$EFFORT" ]; then
+  set -- "$@" --
+fi
+if ! PID="$(ns_start_background_worker "$@")"; then
   rm -f "$ARMED"
-  refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in; the helper's worktree $WORK is left as it is"
+  case "$PID" in
+    '' | *[!0-9]*) msg="${PID:-the $HOST_NAME CLI could not be started headless}" ;;
+    *) msg="the $HOST_NAME CLI could not be started headless" ;;
+  esac
+  refuse "worker $msg" "check that $PROGRAM is installed and signed in; the helper's worktree $WORK is left as it is"
 fi
 # A stop-work order that arrived while the worker was being started reaches it now.
 PARENT_STOP="$(NIGHTSHIFT_RUN="$PARENT" ns_layout_path "$NS" stop)"

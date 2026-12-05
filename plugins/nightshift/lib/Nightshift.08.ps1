@@ -530,6 +530,195 @@ function Get-NSAgentArgumentLine {
     return (($arguments | ForEach-Object { Quote-NSWindowsArgument $_ }) -join ' ')
 }
 
+# Test-NSWorkerNameOk <value> - a model or effort that can be one argument. Mirrors ns_worker_name_ok.
+function Test-NSWorkerNameOk {
+    param([AllowEmptyString()][string]$Value)
+    if ([string]::IsNullOrEmpty($Value) -or $Value.Length -gt 120 -or $Value.StartsWith('-')) { return $false }
+    $stripped = $Value.Replace('[', '').Replace(']', '').Replace('=', '').Replace(',', '')
+    return $stripped -cmatch '^[A-Za-z0-9._:+-]+$'
+}
+
+# Get-NSWorkerCarriedEffort <model> - the effort a Cursor model id already names, or empty.
+function Get-NSWorkerCarriedEffort {
+    param([AllowEmptyString()][string]$Model)
+    $mark = '[effort='
+    $at = $Model.IndexOf($mark)
+    if ($at -ge 0) {
+        $rest = $Model.Substring($at + $mark.Length)
+        $end = $rest.IndexOf(']')
+        if ($end -ge 0) { $rest = $rest.Substring(0, $end) }
+        $comma = $rest.IndexOf(',')
+        if ($comma -ge 0) { $rest = $rest.Substring(0, $comma) }
+        return $rest
+    }
+    foreach ($suffix in @('xhigh-fast', 'high-fast', 'medium-fast', 'low-fast', 'max-fast', 'xhigh', 'high', 'medium', 'low', 'max')) {
+        if ($Model.EndsWith('-' + $suffix, [StringComparison]::Ordinal)) { return $suffix }
+    }
+    return ''
+}
+
+# Get-NSWorkerExtraValue <model|effort> <host> <args> - the passthrough value, or $null when unset.
+# Mirrors ns_worker_extra_value.
+function Get-NSWorkerExtraValue {
+    param(
+        [Parameter(Mandatory = $true)][string]$Kind,
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [AllowEmptyCollection()][string[]]$Extra = @()
+    )
+    $want = ''
+    foreach ($tok in @($Extra)) {
+        if ($want -ceq 'model' -or $want -ceq 'effort') {
+            if ($want -ceq $Kind) { return $tok }
+            $want = ''
+            continue
+        }
+        if ($want -ceq 'config') {
+            $want = ''
+            if ($tok.StartsWith('model_reasoning_effort=', [StringComparison]::Ordinal) -and $Kind -ceq 'effort') {
+                return $tok.Substring('model_reasoning_effort='.Length)
+            }
+            continue
+        }
+        if ($tok -ceq '--') { return $null }
+        if ($tok.StartsWith('--model=', [StringComparison]::Ordinal)) {
+            if ($Kind -ceq 'model') { return $tok.Substring('--model='.Length) }
+            continue
+        }
+        if ($tok -ceq '--model') { $want = 'model'; continue }
+        if ($tok.StartsWith('--effort=', [StringComparison]::Ordinal)) {
+            if ($Kind -ceq 'effort') { return $tok.Substring('--effort='.Length) }
+            continue
+        }
+        if ($tok -ceq '--effort') { $want = 'effort'; continue }
+        if ($HostName -ceq 'codex' -and $tok -ceq '-m' -and $Kind -ceq 'model') { $want = 'model'; continue }
+        if ($HostName -ceq 'codex' -and $tok -ceq '-c' -and $Kind -ceq 'effort') { $want = 'config'; continue }
+    }
+    return $null
+}
+
+# Resolve-NSWorkerLaunchChoice <host> <model> <effort> [extra] - the host's flags for --model and
+# --effort, and the values to record. A passthrough option wins. Cursor joins a base name and an
+# effort; a name that already carries a different effort sets Error and names both. Mirrors
+# ns_worker_launch_choice.
+function Resolve-NSWorkerLaunchChoice {
+    param(
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = '',
+        [AllowEmptyCollection()][string[]]$Extra = @()
+    )
+    $flags = New-Object Collections.Generic.List[string]
+    $result = [pscustomobject]@{ Flags = @(); Model = ''; Effort = ''; Error = '' }
+    if (@($Extra).Count -gt 0) {
+        if ($null -ne (Get-NSWorkerExtraValue 'model' $HostName $Extra)) { $Model = '' }
+        if ($null -ne (Get-NSWorkerExtraValue 'effort' $HostName $Extra)) { $Effort = '' }
+        if ($HostName -ceq 'cursor' -and $null -ne (Get-NSWorkerExtraValue 'model' 'cursor' $Extra)) { $Effort = '' }
+    }
+    if ([string]::IsNullOrEmpty($Model) -and [string]::IsNullOrEmpty($Effort)) { return $result }
+    if (-not [string]::IsNullOrEmpty($Model) -and -not (Test-NSWorkerNameOk $Model)) {
+        $result.Error = "$HostName model $Model is not a model name"
+        return $result
+    }
+    if (-not [string]::IsNullOrEmpty($Effort) -and -not (Test-NSWorkerNameOk $Effort)) {
+        $result.Error = "$HostName effort $Effort is not an effort name"
+        return $result
+    }
+    if ($HostName -ceq 'cursor') {
+        if ([string]::IsNullOrEmpty($Model)) {
+            $result.Error = "cursor needs a model to carry --effort $Effort"
+            return $result
+        }
+        if (-not [string]::IsNullOrEmpty($Effort)) {
+            $carried = Get-NSWorkerCarriedEffort $Model
+            if (-not [string]::IsNullOrEmpty($carried) -and $carried -cne $Effort) {
+                $result.Error = "cursor model $Model already carries $carried, and --effort is $Effort"
+                return $result
+            }
+            if ([string]::IsNullOrEmpty($carried)) {
+                $joined = "$Model-$Effort"
+                if (-not (Test-NSWorkerNameOk $joined)) {
+                    $result.Error = "cursor model $joined is not a model name"
+                    return $result
+                }
+                $Model = $joined
+            }
+        }
+        $flags.Add('--model')
+        $flags.Add($Model)
+    }
+    elseif ($HostName -ceq 'codex') {
+        if (-not [string]::IsNullOrEmpty($Model)) { $flags.Add('-m'); $flags.Add($Model) }
+        if (-not [string]::IsNullOrEmpty($Effort)) { $flags.Add('-c'); $flags.Add("model_reasoning_effort=$Effort") }
+    }
+    else {
+        if (-not [string]::IsNullOrEmpty($Model)) { $flags.Add('--model'); $flags.Add($Model) }
+        if (-not [string]::IsNullOrEmpty($Effort)) { $flags.Add('--effort'); $flags.Add($Effort) }
+    }
+    $result.Flags = $flags.ToArray()
+    $result.Model = $Model
+    $result.Effort = $Effort
+    return $result
+}
+
+# Add-NSWorkerChoiceBeforePrompt <arguments> <flags> - insert flag words before the last argument.
+function Add-NSWorkerChoiceBeforePrompt {
+    param(
+        [Parameter(Mandatory = $true)][Collections.Generic.List[string]]$Arguments,
+        [AllowEmptyCollection()][string[]]$Flags = @()
+    )
+    if (@($Flags).Count -eq 0 -or $Arguments.Count -eq 0) { return }
+    $held = $Arguments[$Arguments.Count - 1]
+    $Arguments.RemoveAt($Arguments.Count - 1)
+    foreach ($flag in $Flags) { $Arguments.Add([string]$flag) }
+    $Arguments.Add($held)
+}
+
+# Add-NSRevivalWorkerChoice <ns> <host> <command> <arguments> - repeat the recorded model and effort
+# on a host CLI revival. Returns the recorded model and effort. Mirrors ns_worker_revival_flags.
+function Add-NSRevivalWorkerChoice {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$CommandName,
+        [Parameter(Mandatory = $true)][Collections.Generic.List[string]]$Arguments
+    )
+    $recorded = [pscustomobject]@{ Model = ''; Effort = '' }
+    $base = [IO.Path]::GetFileName($CommandName)
+    if (@('claude', 'codex', 'agent', 'cursor-agent', 'agy', 'antigravity') -notcontains $base) { return $recorded }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'worker-result')) { return $recorded }
+    $path = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    if ((Test-NSReparsePoint $path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return $recorded }
+    foreach ($line in [IO.File]::ReadAllLines($path)) {
+        if ($line.StartsWith('model=', [StringComparison]::Ordinal)) { $recorded.Model = $line.Substring(6) }
+        elseif ($line.StartsWith('effort=', [StringComparison]::Ordinal)) { $recorded.Effort = $line.Substring(7) }
+    }
+    if ([string]::IsNullOrEmpty($recorded.Model) -and [string]::IsNullOrEmpty($recorded.Effort)) { return $recorded }
+    if ($null -ne (Get-NSWorkerExtraValue 'model' $HostName $Arguments.ToArray())) { return $recorded }
+    if ($HostName -ceq 'cursor' -and (Get-NSCursorLaunch $NightshiftDir).ModelKnown) { return $recorded }
+    $choice = Resolve-NSWorkerLaunchChoice $HostName $recorded.Model $recorded.Effort
+    if ([string]::IsNullOrEmpty($choice.Error)) { Add-NSWorkerChoiceBeforePrompt $Arguments $choice.Flags }
+    return $recorded
+}
+
+# Set-NSWorkerPassthroughChoice <result> <host> <extra> - record a model or effort the passthrough
+# set. A Cursor --model is the whole choice, so an effort beside it is not recorded.
+function Set-NSWorkerPassthroughChoice {
+    param(
+        [Parameter(Mandatory = $true)]$Result,
+        [Parameter(Mandatory = $true)][string]$HostName,
+        [AllowEmptyCollection()][string[]]$Extra = @()
+    )
+    if (@($Extra).Count -eq 0) { return }
+    $passModel = Get-NSWorkerExtraValue 'model' $HostName $Extra
+    if ($null -ne $passModel) { $Result.Model = [string]$passModel }
+    if ($HostName -ceq 'cursor' -and $null -ne $passModel) {
+        $Result.Effort = ''
+        return
+    }
+    $passEffort = Get-NSWorkerExtraValue 'effort' $HostName $Extra
+    if ($null -ne $passEffort) { $Result.Effort = [string]$passEffort }
+}
+
 # Get-NSBackgroundWorkerCommand <workspace> <host> <scope> <prompt> - the headless command that starts
 # a fresh worker on <host> with <prompt>: the command each host's watchman uses for a fresh revival,
 # at the same launch scope. An owner's watchAgent replaces it, as it does for the watchman. Cursor
@@ -544,10 +733,13 @@ function Get-NSBackgroundWorkerCommand {
         [Parameter(Mandatory = $true)][string]$Scope,
         [Parameter(Mandatory = $true)][string]$Prompt,
         # Plan the command without starting anything: no chat is minted for a host that needs one.
-        [switch]$DeferCursorChat
+        [switch]$DeferCursorChat,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = '',
+        [AllowEmptyCollection()][string[]]$ExtraArguments = @()
     )
     $arguments = New-Object Collections.Generic.List[string]
-    $result = [pscustomobject]@{ Name = ''; Arguments = $arguments; Error = ''; Session = '' }
+    $result = [pscustomobject]@{ Name = ''; Arguments = $arguments; Error = ''; Session = ''; Model = ''; Effort = '' }
     if ($Scope -clike 'unavailable:*') {
         $result.Error = Get-NSRecoveryRefusal $Scope
         return $result
@@ -559,11 +751,19 @@ function Get-NSBackgroundWorkerCommand {
         $result.Name = $tokens[0].Trim("'`"")
         foreach ($token in @($tokens | Select-Object -Skip 1)) { $arguments.Add($token.Trim("'`"")) }
         $arguments.Add($Prompt)
+        $choice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort $ExtraArguments
+        if (-not [string]::IsNullOrEmpty($choice.Error)) { $result.Error = $choice.Error; return $result }
+        Add-NSWorkerChoiceBeforePrompt $arguments $choice.Flags
+        $result.Model = [string]$choice.Model
+        $result.Effort = [string]$choice.Effort
+        Set-NSWorkerPassthroughChoice $result $HostName $ExtraArguments
         return $result
     }
-    # The host's own command line at this scope: Name, Arguments before the prompt, the Session it
-    # names, or an Error. A plan starts nothing (Cursor mints its chat only for a real launch).
-    $command = Invoke-NSHostBehaviour $HostName 'Get-NSHostWorkerCommand' @($Workspace, $Scope, [bool]$DeferCursorChat)
+    # The host's own command line. A model and effort the passthrough already sets are left off
+    # here; the caller's arguments carry them. A disagreement is refused before Cursor mints a chat.
+    $choice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort $ExtraArguments
+    if (-not [string]::IsNullOrEmpty($choice.Error)) { $result.Error = $choice.Error; return $result }
+    $command = Invoke-NSHostBehaviour $HostName 'Get-NSHostWorkerCommand' @($Workspace, $Scope, [bool]$DeferCursorChat, [string]$choice.Model, [string]$choice.Effort)
     if ($null -eq $command) {
         $result.Error = "$HostName has no headless launch at launch scope $Scope"
         return $result
@@ -574,6 +774,9 @@ function Get-NSBackgroundWorkerCommand {
         $result.Error = [string]$command.Error
         return $result
     }
+    $result.Model = [string]$command.Model
+    $result.Effort = [string]$command.Effort
+    Set-NSWorkerPassthroughChoice $result $HostName $ExtraArguments
     if ($DeferCursorChat -and $command.Planned) { return $result }
     foreach ($argument in @($command.Arguments)) { $arguments.Add([string]$argument) }
     $arguments.Add($Prompt)
@@ -1004,6 +1207,8 @@ function Start-NSBackgroundWorker {
         [Parameter(Mandatory = $true)][string]$CommandName,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
         [AllowEmptyString()][string]$Session = '',
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = '',
         [AllowEmptyCollection()][string[]]$ExtraArguments = @()
     )
     # Just before the prompt. Nothing here when the caller passed nothing, so the command is unchanged.
@@ -1020,7 +1225,7 @@ function Start-NSBackgroundWorker {
     if ($null -eq $lease) { return 0 }
     $projectVariable = @{ claude = 'CLAUDE_PROJECT_DIR'; codex = 'CODEX_PROJECT_DIR'; cursor = 'CURSOR_PROJECT_DIR' }[$HostName]
     $saved = @{}
-    foreach ($name in @($projectVariable, 'NIGHTSHIFT_REVIVAL', 'NIGHTSHIFT_LEASE_GENERATION', 'NIGHTSHIFT_LEASE_NONCE', 'NIGHTSHIFT_WORKER_MARK')) {
+    foreach ($name in @($projectVariable, 'NIGHTSHIFT_REVIVAL', 'NIGHTSHIFT_LEASE_GENERATION', 'NIGHTSHIFT_LEASE_NONCE', 'NIGHTSHIFT_WORKER_MARK', 'NIGHTSHIFT_WORKER_MODEL', 'NIGHTSHIFT_WORKER_EFFORT')) {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name)
     }
     try {
@@ -1029,16 +1234,29 @@ function Start-NSBackgroundWorker {
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
         $env:NIGHTSHIFT_WORKER_MARK = Get-NSWorkerProgressMark $NightshiftDir $Workspace
+        $env:NIGHTSHIFT_WORKER_MODEL = $Model
+        $env:NIGHTSHIFT_WORKER_EFFORT = $Effort
         $output = Get-NSLayoutPath $NightshiftDir 'worker-output'
         $resultPath = Get-NSLayoutPath $NightshiftDir 'worker-result'
         $record = New-Object Collections.Generic.List[string]
         $record.Add("host=$HostName")
         if ($Session.Length -gt 0) { $record.Add("session=$Session") }
+        if ($Model.Length -gt 0) { $record.Add("model=$Model") }
+        if ($Effort.Length -gt 0) { $record.Add("effort=$Effort") }
         $record.Add("output=$output")
         $record.Add('started=' + (Get-NSLocalNow -Seconds))
         try {
             $null = New-Item -ItemType Directory -Path (Split-Path -Parent $resultPath) -Force -ErrorAction Stop
             [IO.File]::WriteAllLines($resultPath, $record.ToArray(), (New-Object Text.UTF8Encoding($false)))
+            if (($Model.Length -gt 0 -or $Effort.Length -gt 0) -and (Test-NSLayoutKey $NightshiftDir 'helper')) {
+                $helperPath = Get-NSLayoutPath $NightshiftDir 'helper'
+                if ((Test-Path -LiteralPath $helperPath -PathType Leaf) -and -not (Test-NSReparsePoint $helperPath)) {
+                    $choiceLines = New-Object Collections.Generic.List[string]
+                    if ($Model.Length -gt 0) { $choiceLines.Add("model=$Model") }
+                    if ($Effort.Length -gt 0) { $choiceLines.Add("effort=$Effort") }
+                    [IO.File]::AppendAllText($helperPath, (($choiceLines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+                }
+            }
         }
         catch {
             [Console]::Error.WriteLine("worker record ${resultPath} could not be written: $($_.Exception.Message)")

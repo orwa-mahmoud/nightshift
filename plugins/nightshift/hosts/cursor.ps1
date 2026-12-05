@@ -54,10 +54,20 @@ function Get-NSHostPermissionsVerdicts {
 # chat minted for it and recorded where the watchman resumes it; a plan mints nothing. $null for a
 # scope this host cannot launch at. Mirrors host_worker_command.
 function Get-NSHostWorkerCommand {
-    param([string]$Workspace, [string]$Scope, [bool]$Plan)
+    param(
+        [string]$Workspace,
+        [string]$Scope,
+        [bool]$Plan,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = ''
+    )
     if ($Scope -cne 'host-default') { return $null }
-    $command = [pscustomobject]@{ Name = 'agent'; Session = ''; Error = ''; Planned = $Plan; Arguments = @() }
-    if ($Plan) { return $command }
+    $choice = Resolve-NSWorkerLaunchChoice 'cursor' $Model $Effort
+    $command = [pscustomobject]@{
+        Name = 'agent'; Session = ''; Error = [string]$choice.Error; Planned = $Plan
+        Model = [string]$choice.Model; Effort = [string]$choice.Effort; Arguments = @()
+    }
+    if (-not [string]::IsNullOrEmpty($choice.Error) -or $Plan) { return $command }
     $minted = ''
     try { $minted = ([string](& agent create-chat 2>$null)).Trim() } catch { $minted = '' }
     $record = Get-NSLayoutPath (Join-Path $Workspace '.nightshift') 'worker'
@@ -66,7 +76,12 @@ function Get-NSHostWorkerCommand {
         return $command
     }
     $command.Session = $minted
-    $command.Arguments = @("--resume=$minted", '-p', '--workspace', $Workspace, '--output-format', 'stream-json')
+    $arguments = New-Object Collections.Generic.List[string]
+    foreach ($part in @("--resume=$minted", '-p', '--workspace', $Workspace, '--output-format', 'stream-json')) {
+        $arguments.Add([string]$part)
+    }
+    foreach ($flag in @($choice.Flags)) { $arguments.Add([string]$flag) }
+    $command.Arguments = $arguments.ToArray()
     return $command
 }
 

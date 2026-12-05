@@ -210,8 +210,9 @@ host_usage_read() { # <ns> <sid> <transcript>
 }
 
 # A helper or background worker's command line at <scope>, in NS_WORKER_ARGV, with the session id
-# it is started under in NS_WORKER_SESSION. Status 1 for a scope this host cannot launch at.
-host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
+# it is started under in NS_WORKER_SESSION. Optional model and effort become --model and --effort.
+# Status 1 for a scope this host cannot launch at, or for a model or effort that is not one word.
+host_worker_command() { # <ns> <scope> <project> <prompt> [plan] [model] [effort]
   NS_WORKER_SESSION=""
   [ "$2" = host-default ] || return 1
   [ "${5:-}" = plan ] || NS_WORKER_SESSION="$(ns_new_uuid)"
@@ -220,4 +221,6 @@ host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
   else
     NS_WORKER_ARGV=(claude --add-dir "$3" -p "$4")
   fi
+  ns_worker_launch_choice claude "${6:-}" "${7:-}" || return 1
+  ns_worker_choice_insert
 }

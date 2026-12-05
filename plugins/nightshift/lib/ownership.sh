@@ -702,8 +702,17 @@ ns_shift_ownership() { # <host> <pid> <start> <mode:hardhat|gate>
 # Remaining arguments are the command line. Returns 3 when takeover fails.
 ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <project> <cmd...>
   local ns="$1" host="$2" sid="$3" work="$4" env_name="$5" project="$6"
-  local lease generation nonce child start rc child_log mark
+  local lease generation nonce child start rc child_log mark n
   shift 6
+  ns_worker_revival_flags "$ns" "$host" "$@"
+  if [ ${#NS_WORKER_FLAGS[@]} -gt 0 ]; then
+    n=$(($# - 1))
+    if [ "$n" -eq 0 ]; then
+      set -- "${NS_WORKER_FLAGS[@]}" "$1"
+    else
+      set -- "${@:1:$n}" "${NS_WORKER_FLAGS[@]}" "${@:$#:1}"
+    fi
+  fi
   lease="$(ns_lease_takeover "$ns" "$sid" "$host")" || return 3
   generation="${lease%% *}"
   nonce="${lease#* }"
@@ -721,6 +730,8 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
         NIGHTSHIFT_LEASE_GENERATION="$generation" \
         NIGHTSHIFT_LEASE_NONCE="$nonce" \
         NIGHTSHIFT_WORKER_MARK="$mark" \
+        NIGHTSHIFT_WORKER_MODEL="${NS_WORKER_CHOICE_MODEL:-}" \
+        NIGHTSHIFT_WORKER_EFFORT="${NS_WORKER_CHOICE_EFFORT:-}" \
         "$@" >>"$child_log" 2>&1
     else
       env "${env_name}=${project}" \
@@ -728,6 +739,8 @@ ns_watchman_run_child() { # <ns> <host> <sid> <work_target> <project_env> <proje
         NIGHTSHIFT_LEASE_GENERATION="$generation" \
         NIGHTSHIFT_LEASE_NONCE="$nonce" \
         NIGHTSHIFT_WORKER_MARK="$mark" \
+        NIGHTSHIFT_WORKER_MODEL="${NS_WORKER_CHOICE_MODEL:-}" \
+        NIGHTSHIFT_WORKER_EFFORT="${NS_WORKER_CHOICE_EFFORT:-}" \
         "$@" >/dev/null 2>&1
     fi
   ) &
@@ -1076,12 +1089,211 @@ ns_worker_usage_record() {
   ns_host_call "$host" host_worker_usage "$ns" "$log" || true
 }
 
+# ns_worker_name_ok <value> — a model or effort name that can be one argv word. Empty, a leading
+# dash, or anything outside the host CLIs' token alphabet fails.
+ns_worker_name_ok() {
+  local v="${1:-}"
+  [ -n "$v" ] && [ "${#v}" -le 120 ] || return 1
+  case "$v" in -*) return 1 ;; esac
+  v="${v//[][=,]/}"
+  ns_ascii_only "$v" lower upper digit '._:+-'
+}
+
+# ns_worker_extra_value <model|effort> <host> [arg...] — the value of that option in the passthrough
+# arguments, or status 1 when they do not set it. Codex spells them -m and -c model_reasoning_effort=.
+ns_worker_extra_value() {
+  local kind="$1" host="$2" tok="" want=""
+  shift 2
+  for tok in "$@"; do
+    if [ "$want" = model ] || [ "$want" = effort ]; then
+      if [ "$want" = "$kind" ]; then printf '%s' "$tok"; return 0; fi
+      want=""
+      continue
+    fi
+    if [ "$want" = config ]; then
+      want=""
+      case "$tok" in
+        model_reasoning_effort=*)
+          [ "$kind" = effort ] && { printf '%s' "${tok#model_reasoning_effort=}"; return 0; }
+          ;;
+      esac
+    fi
+    case "$tok" in
+      --) return 1 ;;
+      --model=*) [ "$kind" = model ] && { printf '%s' "${tok#--model=}"; return 0; } ;;
+      --model) want=model ;;
+      --effort=*) [ "$kind" = effort ] && { printf '%s' "${tok#--effort=}"; return 0; } ;;
+      --effort) want=effort ;;
+      -m) [ "$host" = codex ] && [ "$kind" = model ] && want=model ;;
+      -c) [ "$host" = codex ] && [ "$kind" = effort ] && want=config ;;
+    esac
+  done
+  return 1
+}
+
+# ns_worker_carried_effort <model> — the effort a Cursor model id already names, or empty.
+# A bracket override wins; otherwise the longest known suffix, so -xhigh is not read as -high.
+ns_worker_carried_effort() {
+  local name="$1" rest=""
+  case "$name" in
+    *'[effort='*)
+      rest="${name#*\[effort=}"
+      rest="${rest%%]*}"
+      printf '%s' "${rest%%,*}"
+      return 0
+      ;;
+  esac
+  case "$name" in
+    *-xhigh-fast) printf 'xhigh-fast' ;;
+    *-high-fast) printf 'high-fast' ;;
+    *-medium-fast) printf 'medium-fast' ;;
+    *-low-fast) printf 'low-fast' ;;
+    *-max-fast) printf 'max-fast' ;;
+    *-xhigh) printf 'xhigh' ;;
+    *-high) printf 'high' ;;
+    *-medium) printf 'medium' ;;
+    *-low) printf 'low' ;;
+    *-max) printf 'max' ;;
+  esac
+}
+
+# ns_worker_note_passthrough <host> [arg...] — record a model or effort the passthrough set, when
+# the common spelling was not placed on the command.
+ns_worker_note_passthrough() {
+  local host="$1" val=""
+  shift
+  val="$(ns_worker_extra_value model "$host" "$@")" || val=""
+  [ -z "$val" ] || NS_WORKER_CHOICE_MODEL="$val"
+  val="$(ns_worker_extra_value effort "$host" "$@")" || val=""
+  [ -z "$val" ] || NS_WORKER_CHOICE_EFFORT="$val"
+}
+
+# ns_worker_launch_choice <host> <model> <effort> [passthrough...]
+# — the host's own spelling of --model and --effort, in NS_WORKER_FLAGS, and the values to record
+# in NS_WORKER_CHOICE_MODEL and NS_WORKER_CHOICE_EFFORT. A passthrough option wins, so that flag is
+# left out. Cursor joins a base name and an effort into the id its CLI lists; a name that already
+# carries a different effort fails with both values in NS_WORKER_ERR. Status 1 on that refusal or
+# on a name that is not one argv word. With neither value, the flags stay empty.
+ns_worker_launch_choice() {
+  local host="$1" model="${2:-}" effort="${3:-}" carried="" joined=""
+  shift 3
+  NS_WORKER_FLAGS=()
+  NS_WORKER_CHOICE_MODEL=""
+  NS_WORKER_CHOICE_EFFORT=""
+  NS_WORKER_ERR=""
+  if [ $# -gt 0 ]; then
+    ns_worker_extra_value model "$host" "$@" >/dev/null && model=""
+    ns_worker_extra_value effort "$host" "$@" >/dev/null && effort=""
+    if [ "$host" = cursor ]; then
+      ns_worker_extra_value model cursor "$@" >/dev/null && effort=""
+    fi
+  fi
+  [ -n "$model" ] || [ -n "$effort" ] || return 0
+  if [ -n "$model" ] && ! ns_worker_name_ok "$model"; then
+    NS_WORKER_ERR="$host model $model is not a model name"
+    return 1
+  fi
+  if [ -n "$effort" ] && ! ns_worker_name_ok "$effort"; then
+    NS_WORKER_ERR="$host effort $effort is not an effort name"
+    return 1
+  fi
+  case "$host" in
+    cursor)
+      if [ -z "$model" ]; then
+        NS_WORKER_ERR="cursor needs a model to carry --effort $effort"
+        return 1
+      fi
+      if [ -n "$effort" ]; then
+        carried="$(ns_worker_carried_effort "$model")"
+        if [ -n "$carried" ] && [ "$carried" != "$effort" ]; then
+          NS_WORKER_ERR="cursor model $model already carries $carried, and --effort is $effort"
+          return 1
+        fi
+        if [ -z "$carried" ]; then
+          joined="${model}-${effort}"
+          if ! ns_worker_name_ok "$joined"; then
+            NS_WORKER_ERR="cursor model $joined is not a model name"
+            return 1
+          fi
+          model="$joined"
+        fi
+      fi
+      NS_WORKER_FLAGS=(--model "$model")
+      NS_WORKER_CHOICE_MODEL="$model"
+      NS_WORKER_CHOICE_EFFORT="$effort"
+      ;;
+    codex)
+      [ -z "$model" ] || NS_WORKER_FLAGS+=(-m "$model")
+      [ -z "$effort" ] || NS_WORKER_FLAGS+=(-c "model_reasoning_effort=$effort")
+      NS_WORKER_CHOICE_MODEL="$model"
+      NS_WORKER_CHOICE_EFFORT="$effort"
+      ;;
+    *)
+      [ -z "$model" ] || NS_WORKER_FLAGS+=(--model "$model")
+      [ -z "$effort" ] || NS_WORKER_FLAGS+=(--effort "$effort")
+      NS_WORKER_CHOICE_MODEL="$model"
+      NS_WORKER_CHOICE_EFFORT="$effort"
+      ;;
+  esac
+}
+
+# ns_worker_choice_insert — put NS_WORKER_FLAGS just before the prompt, the last word of
+# NS_WORKER_ARGV. Nothing changes when there are no flags.
+ns_worker_choice_insert() {
+  local n prompt
+  [ ${#NS_WORKER_FLAGS[@]} -gt 0 ] || return 0
+  n=$((${#NS_WORKER_ARGV[@]} - 1))
+  prompt="${NS_WORKER_ARGV[$n]}"
+  if [ "$n" -eq 0 ]; then
+    NS_WORKER_ARGV=("${NS_WORKER_FLAGS[@]}" "$prompt")
+  else
+    NS_WORKER_ARGV=("${NS_WORKER_ARGV[@]:0:$n}" "${NS_WORKER_FLAGS[@]}" "$prompt")
+  fi
+}
+
+# ns_worker_revival_flags <ns> <host> <command...> — flags that repeat the model and effort in
+# the run's worker-result, in NS_WORKER_FLAGS. Empty when the command is not that host's CLI,
+# when it already carries a model, or when Cursor's launch record already decided the model.
+ns_worker_revival_flags() {
+  local ns="$1" host="$2" f="" model="" effort="" known="" base=""
+  shift 2
+  NS_WORKER_FLAGS=()
+  NS_WORKER_ERR=""
+  NS_WORKER_CHOICE_MODEL=""
+  NS_WORKER_CHOICE_EFFORT=""
+  [ $# -gt 0 ] || return 0
+  base="${1##*/}"
+  case "$base" in
+    claude | codex | agent | cursor-agent | agy | antigravity) ;;
+    *) return 0 ;;
+  esac
+  f="$(ns_layout_path "$ns" worker-result 2>/dev/null || true)"
+  [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  model="$(sed -n 's/^model=//p' "$f" | tail -n 1)"
+  effort="$(sed -n 's/^effort=//p' "$f" | tail -n 1)"
+  NS_WORKER_CHOICE_MODEL="$model"
+  NS_WORKER_CHOICE_EFFORT="$effort"
+  [ -n "$model" ] || [ -n "$effort" ] || return 0
+  ns_worker_extra_value model "$host" "$@" >/dev/null && return 0
+  if [ "$host" = cursor ]; then
+    known="$(ns_cursor_launch_read "$ns" | awk -F '\t' '{ print $4 }')"
+    [ "$known" = 1 ] && return 0
+  fi
+  if ! ns_worker_launch_choice "$host" "$model" "$effort"; then
+    NS_WORKER_FLAGS=()
+    NS_WORKER_CHOICE_MODEL="$model"
+    NS_WORKER_CHOICE_EFFORT="$effort"
+  fi
+}
+
 # ns_start_background_worker <ns> <host> <work_target> <project_env> <project> <output> <scope> <prompt> [arg...]
 # — start a headless worker on a run nobody works yet, the way a revival starts one: the command each
 # host's watchman uses for a fresh revival at the same launch scope (or the owner's watchAgent), with
 # the lease taken for it first and its pid attached, so the worker's hooks bind it to the run and
-# anything that asks finds it alive. Arguments after the prompt are the caller's own, placed just
-# before the prompt, so no host file changes; with none, the command is the one the host wrote.
+# anything that asks finds it alive. --model and --effort before a -- are the common spelling, put
+# on the command in the host's own flags. Arguments after -- are the caller's own, placed just
+# before the prompt, and they win over that spelling. With none of either, the command is the one
+# the host wrote.
 # Cursor gets a CLI chat minted first, recorded where its watchman
 # resumes it. A run working in its own worktree gets the link there that leads the worker's hooks
 # back to the workspace, and the workspace that holds the run folder is added as a working folder of
@@ -1089,25 +1301,67 @@ ns_worker_usage_record() {
 # Detached, so it outlives the conversation that started it. The run's worker-result record says
 # which host worked it and its session when the host lets one be named, and gets the worker's exit
 # status, the signal that ended it, and when, once it ends. Prints the pid. Status 4
-# when there is no command to run (ns_background_worker_program says why, or Cursor minted no chat),
-# 3 when the lease cannot be taken, 1 when the worker does not start.
+# when there is no command to run (ns_background_worker_program says why, Cursor minted no chat,
+# or the model and effort disagree), 3 when the lease cannot be taken, 1 when the worker does not
+# start. A model refusal prints its reason on stdout and returns 4.
 ns_start_background_worker() {
   local ns="$1" host="$2" work="$3" env_name="$4" project="$5" out="$6" scope="$7" prompt="$8"
   local agent lease generation nonce pid start mark result worker_script session="" lib
+  local model="" effort="" mod_pass="" eff_pass="" n="" hrec=""
   local -a extra=()
   shift 8
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --model) [ $# -ge 2 ] || break; model="$2"; shift 2 ;;
+      --effort) [ $# -ge 2 ] || break; effort="$2"; shift 2 ;;
+      --) shift; break ;;
+      *) break ;;
+    esac
+  done
   if [ $# -gt 0 ]; then extra=("$@"); fi
+  mod_pass="$model"
+  eff_pass="$effort"
+  if [ ${#extra[@]} -gt 0 ]; then
+    ns_worker_extra_value model "$host" "${extra[@]}" >/dev/null && mod_pass=""
+    ns_worker_extra_value effort "$host" "${extra[@]}" >/dev/null && eff_pass=""
+    if [ "$host" = cursor ]; then
+      ns_worker_extra_value model cursor "${extra[@]}" >/dev/null && eff_pass=""
+    fi
+  fi
   ns_background_worker_program "$project" "$host" "$scope" >/dev/null || return 4
   agent="$(rule "$project" watchAgent "${NIGHTSHIFT_WATCH_AGENT:-}")"
   if [ -n "$agent" ]; then
     # The owner's command line is word-split, exactly as the watchman splits it.
     # shellcheck disable=SC2086
     set -- $agent "$prompt"
+    ns_worker_launch_choice "$host" "$mod_pass" "$eff_pass" || {
+      printf '%s' "$NS_WORKER_ERR"
+      return 4
+    }
+    if [ ${#NS_WORKER_FLAGS[@]} -gt 0 ]; then
+      n=$(($# - 1))
+      prompt="${@:$#:1}"
+      if [ "$n" -eq 0 ]; then
+        set -- "${NS_WORKER_FLAGS[@]}" "$prompt"
+      else
+        set -- "${@:1:$n}" "${NS_WORKER_FLAGS[@]}" "$prompt"
+      fi
+    fi
   else
     # The host's own command line: NS_WORKER_ARGV, and NS_WORKER_SESSION when it names the session.
-    ns_host_call "$host" host_worker_command "$ns" "$scope" "$project" "$prompt" || return 4
+    NS_WORKER_ERR=""
+    if ! ns_host_call "$host" host_worker_command "$ns" "$scope" "$project" "$prompt" "" "$mod_pass" "$eff_pass"; then
+      if [ -n "${NS_WORKER_ERR:-}" ]; then printf '%s' "$NS_WORKER_ERR"; fi
+      return 4
+    fi
     set -- "${NS_WORKER_ARGV[@]}"
     session="${NS_WORKER_SESSION:-}"
+  fi
+  if [ ${#extra[@]} -gt 0 ]; then
+    ns_worker_note_passthrough "$host" "${extra[@]}"
+    if [ "$host" = cursor ]; then
+      ns_worker_extra_value model cursor "${extra[@]}" >/dev/null && NS_WORKER_CHOICE_EFFORT=""
+    fi
   fi
   # Just before the prompt. Nothing here when the caller passed nothing, so the command is unchanged.
   if [ "${#extra[@]}" -gt 0 ]; then
@@ -1132,9 +1386,18 @@ ns_start_background_worker() {
   {
     printf 'host=%s\n' "$host"
     [ -z "$session" ] || printf 'session=%s\n' "$session"
+    [ -z "${NS_WORKER_CHOICE_MODEL:-}" ] || printf 'model=%s\n' "$NS_WORKER_CHOICE_MODEL"
+    [ -z "${NS_WORKER_CHOICE_EFFORT:-}" ] || printf 'effort=%s\n' "$NS_WORKER_CHOICE_EFFORT"
     printf 'output=%s\n' "$out"
     printf 'started=%s\n' "$(ns_local_now second)"
   } >"$result" || return 1
+  hrec="$(ns_layout_path "$ns" helper 2>/dev/null || true)"
+  if [ -n "$hrec" ] && [ -f "$hrec" ] && [ ! -L "$hrec" ]; then
+    {
+      [ -z "${NS_WORKER_CHOICE_MODEL:-}" ] || printf 'model=%s\n' "$NS_WORKER_CHOICE_MODEL"
+      [ -z "${NS_WORKER_CHOICE_EFFORT:-}" ] || printf 'effort=%s\n' "$NS_WORKER_CHOICE_EFFORT"
+    } >>"$hrec" || return 1
+  fi
   # Keep the wrapper local to launches. It records the foreground command's result even when
   # a stop signal reaches the whole process group, and a host that can read the worker's stream
   # records it before this process exits, so the log is complete and the watchman has not yet
@@ -1176,6 +1439,8 @@ WORKER
       NIGHTSHIFT_LEASE_GENERATION="$generation" \
       NIGHTSHIFT_LEASE_NONCE="$nonce" \
       NIGHTSHIFT_WORKER_MARK="$mark" \
+      NIGHTSHIFT_WORKER_MODEL="${NS_WORKER_CHOICE_MODEL:-}" \
+      NIGHTSHIFT_WORKER_EFFORT="${NS_WORKER_CHOICE_EFFORT:-}" \
       "$@"
     printf '%s' "$NS_DETACHED_PID"
   )" || return 1
@@ -1940,6 +2205,9 @@ ns_cursor_launch_note() {
   fi
   if [ "$trust_known" = 1 ]; then
     body="${body}trust=${trust}"$'\n'
+  fi
+  if [ -n "${NIGHTSHIFT_WORKER_EFFORT:-}" ]; then
+    body="${body}effort=${NIGHTSHIFT_WORKER_EFFORT}"$'\n'
   fi
   _ns_cursor_launch_write_body "$ns" "$body" || return 0
 }

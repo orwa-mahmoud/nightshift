@@ -185,11 +185,27 @@ function Get-NSHostScheduleCheck {
 # A helper or background worker's command line at <scope>, before the prompt, under a session id of
 # its own. $null for a scope this host cannot launch at. Mirrors host_worker_command.
 function Get-NSHostWorkerCommand {
-    param([string]$Workspace, [string]$Scope, [bool]$Plan)
+    param(
+        [string]$Workspace,
+        [string]$Scope,
+        [bool]$Plan,
+        [AllowEmptyString()][string]$Model = '',
+        [AllowEmptyString()][string]$Effort = ''
+    )
     if ($Scope -cne 'host-default') { return $null }
+    $choice = Resolve-NSWorkerLaunchChoice 'claude' $Model $Effort
+    $command = [pscustomobject]@{
+        Name = 'claude'; Session = ''; Error = [string]$choice.Error; Planned = $false
+        Model = [string]$choice.Model; Effort = [string]$choice.Effort; Arguments = @()
+    }
+    if (-not [string]::IsNullOrEmpty($choice.Error)) { return $command }
     $session = [guid]::NewGuid().ToString()
-    return [pscustomobject]@{ Name = 'claude'; Session = $session; Error = ''; Planned = $false
-        Arguments = @('--add-dir', $Workspace, '--session-id', $session, '-p') }
+    $command.Session = $session
+    $arguments = New-Object Collections.Generic.List[string]
+    foreach ($part in @('--add-dir', $Workspace, '--session-id', $session, '-p')) { $arguments.Add([string]$part) }
+    foreach ($flag in @($choice.Flags)) { $arguments.Add([string]$flag) }
+    $command.Arguments = $arguments.ToArray()
+    return $command
 }
 
 # ------------------------------------------------------------------------------ the watchman
