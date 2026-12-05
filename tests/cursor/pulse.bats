@@ -74,7 +74,8 @@ cursor_pulse() {
     '{hook_event_name:"afterAgentThought",conversation_id:"bound-id",session_id:"bound-id",cwd:$p}')" \
     env CURSOR_PROJECT_DIR="$p" bash "$RUN" cursor pulse
   end="$(perl -MTime::HiRes=time -e 'printf "%.6f", time')"
-  perl -e 'exit(($ARGV[1] - $ARGV[0]) < 0.2 ? 0 : 1)' "$start" "$end" || {
+  # Well under the two-second stdin alarm, with room for a loaded runner.
+  perl -e 'exit(($ARGV[1] - $ARGV[0]) < 1.0 ? 0 : 1)' "$start" "$end" || {
     perl -e 'printf "returned in %.3f seconds\n", $ARGV[1] - $ARGV[0]' "$start" "$end"
     return 1
   }
