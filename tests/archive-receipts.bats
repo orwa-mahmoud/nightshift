@@ -2227,9 +2227,9 @@ worktree_record() {
     [ ! -e "$wt_shift" ]
     [ ! -e "$wt_gone" ]
     [ -d "$wt_left" ]
-    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_shift"
-    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_gone"
-    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_left"
+    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_shift" || false
+    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_gone" || false
+    ! git -C "$repo" show-ref --verify --quiet "refs/heads/$br_left" || false
     arc="$n/archive/2026-12-05"
     [ ! -e "$n/runs/a" ] || { find "$n/runs/a"; printf '%s\n' "$output"; return 1; }
     [ -f "$arc/runs/a/punch-list.md" ]

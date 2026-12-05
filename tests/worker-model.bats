@@ -56,64 +56,64 @@ EOF
 
 @test "claude spells --model and --effort, and the fake CLI records them" {
   launch claude sonnet high
-  [[ "$RECORDED" == --add-dir\ *\ --session-id\ *\ -p\ --model\ sonnet\ --effort\ high\ prompt ]]
+  [[ "$RECORDED" == --add-dir\ *\ --session-id\ *\ -p\ --model\ sonnet\ --effort\ high\ prompt ]] || false
 }
 
 @test "codex spells -m and model_reasoning_effort" {
   launch codex sonnet high
-  [[ "$RECORDED" == exec\ --add-dir\ *\ -m\ sonnet\ -c\ model_reasoning_effort=high\ prompt ]]
+  [[ "$RECORDED" == exec\ --add-dir\ *\ -m\ sonnet\ -c\ model_reasoning_effort=high\ prompt ]] || false
 }
 
 @test "cursor joins a base name and an effort, and a full name is passed as written" {
   launch cursor grok-4.7 xhigh
-  [[ "$RECORDED" == agent\ --resume=chat-77\ -p\ --workspace\ *\ --output-format\ stream-json\ --model\ grok-4.7-xhigh\ prompt ]]
+  [[ "$RECORDED" == --resume=chat-77\ -p\ --workspace\ *\ --output-format\ stream-json\ --model\ grok-4.7-xhigh\ prompt ]] || false
   run choice cursor grok-4.7-xhigh ""
   [ "$status" -eq 0 ]
-  [[ "$output" == *"flags=--model grok-4.7-xhigh"* ]]
+  [[ "$output" == *"flags=--model grok-4.7-xhigh"* ]] || false
   run choice cursor grok-4.7-xhigh xhigh
   [ "$status" -eq 0 ]
-  [[ "$output" == *"flags=--model grok-4.7-xhigh"* ]]
-  [[ "$output" == *"effort=xhigh"* ]]
+  [[ "$output" == *"flags=--model grok-4.7-xhigh"* ]] || false
+  [[ "$output" == *"effort=xhigh"* ]] || false
 }
 
 @test "antigravity spells --model and --effort" {
   launch antigravity sonnet high
-  [[ "$RECORDED" == --add-dir\ *\ --model\ sonnet\ --effort\ high\ -p=prompt ]]
+  [[ "$RECORDED" == --add-dir\ *\ --model\ sonnet\ --effort\ high\ -p=prompt ]] || false
 }
 
 @test "no model and no effort leaves the command unchanged" {
   launch claude "" ""
-  [[ "$RECORDED" == --add-dir\ *\ --session-id\ *\ -p\ prompt ]]
-  [[ "$RECORDED" != *--model* ]]
-  [[ "$RECORDED" != *--effort* ]]
+  [[ "$RECORDED" == --add-dir\ *\ --session-id\ *\ -p\ prompt ]] || false
+  [[ "$RECORDED" != *--model* ]] || false
+  [[ "$RECORDED" != *--effort* ]] || false
   launch cursor "" ""
-  [[ "$RECORDED" == agent\ --resume=chat-77\ -p\ --workspace\ *\ --output-format\ stream-json\ prompt ]]
-  [[ "$RECORDED" != *--model* ]]
+  [[ "$RECORDED" == --resume=chat-77\ -p\ --workspace\ *\ --output-format\ stream-json\ prompt ]] || false
+  [[ "$RECORDED" != *--model* ]] || false
 }
 
 @test "cursor refuses a model that already carries a different effort" {
   run choice cursor grok-4.7-xhigh high
   [ "$status" -eq 1 ]
-  [[ "$output" == *"err=cursor model grok-4.7-xhigh already carries xhigh, and --effort is high"* ]]
+  [[ "$output" == *"err=cursor model grok-4.7-xhigh already carries xhigh, and --effort is high"* ]] || false
   run choice cursor 'claude-opus-4-8[effort=high,fast=false]' xhigh
   [ "$status" -eq 1 ]
-  [[ "$output" == *"already carries high, and --effort is xhigh"* ]]
+  [[ "$output" == *"already carries high, and --effort is xhigh"* ]] || false
   run choice cursor 'claude-opus-4-8[effort=high,fast=false]' high
   [ "$status" -eq 0 ]
-  [[ "$output" == *'flags=--model claude-opus-4-8[effort=high,fast=false]'* ]]
+  [[ "$output" == *'flags=--model claude-opus-4-8[effort=high,fast=false]'* ]] || false
   run choice cursor "" high
   [ "$status" -eq 1 ]
-  [[ "$output" == *"err=cursor needs a model to carry --effort high"* ]]
+  [[ "$output" == *"err=cursor needs a model to carry --effort high"* ]] || false
   run choice cursor foo-xhigh-fast xhigh
   [ "$status" -eq 1 ]
-  [[ "$output" == *"already carries xhigh-fast, and --effort is xhigh"* ]]
+  [[ "$output" == *"already carries xhigh-fast, and --effort is xhigh"* ]] || false
 }
 
 @test "a passthrough option wins over the common spelling" {
   run choice claude sonnet high --model other
   [ "$status" -eq 0 ]
-  [[ "$output" == *"flags=--effort high"* ]]
-  [[ "$output" != *"sonnet"* ]]
+  [[ "$output" == *"flags=--effort high"* ]] || false
+  [[ "$output" != *"sonnet"* ]] || false
   run bash -c '
     . "$1"; set -u
     ns_worker_launch_choice claude sonnet high --model other
@@ -123,8 +123,8 @@ EOF
   [ "$output" = other ]
   run choice codex sonnet high -m other
   [ "$status" -eq 0 ]
-  [[ "$output" == *"flags=-c model_reasoning_effort=high"* ]]
-  [[ "$output" != *"-m sonnet"* ]]
+  [[ "$output" == *"flags=-c model_reasoning_effort=high"* ]] || false
+  [[ "$output" != *"-m sonnet"* ]] || false
 }
 
 @test "a revival repeats the recorded model and effort" {

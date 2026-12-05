@@ -14,6 +14,7 @@ $hostExecutable = (Get-Process -Id $PID).Path
 Import-Module (Join-Path $repository 'plugins/nightshift/lib/Nightshift.psm1') -Force -DisableNameChecking
 $failures = New-Object 'System.Collections.Generic.List[string]'
 $dot = ' ' + [string][char]0x00B7 + ' '
+$dash = ' ' + [string][char]0x2014 + ' '
 
 function Expect-True {
     param([bool]$Condition, [string]$Message)
@@ -58,9 +59,9 @@ function New-CarrySite {
     Set-Content -LiteralPath (Join-Path $ns 'state-version') -Value "3`n" -NoNewline
     $items = "- [x] **1. alpha first.** <!-- id: a001 -->`n"
     if ($OpenItem) { $items += "- [ ] **2. alpha second.** <!-- id: a002 -->`n" }
-    $list = "# Punch List — alpha`n`n## Contract`n`nKeep the seam.`n`n## Gates`n`n- bats`n`n## Items`n$items"
+    $list = "# Punch List${dash}alpha`n`n## Contract`n`nKeep the seam.`n`n## Gates`n`n- bats`n`n## Items`n$items"
     Set-Content -LiteralPath (Join-Path $alpha 'punch-list.md') -Value $list -NoNewline
-    Set-Content -LiteralPath (Join-Path $ns 'runs/beta/punch-list.md') -Value "# Punch List — beta`n`n## Items`n- [ ] **1. beta stays.** <!-- id: b001 -->`n" -NoNewline
+    Set-Content -LiteralPath (Join-Path $ns 'runs/beta/punch-list.md') -Value "# Punch List${dash}beta`n`n## Items`n- [ ] **1. beta stays.** <!-- id: b001 -->`n" -NoNewline
     $open = "---`nkind: decision`nid: kf01`nrun: alpha`nitem: a002`nstatus: open`nby:`ncreated: 2026-12-01 09:00`nanswered:`n---`n# Keep the flag`n"
     $flag = Join-Path $alpha 'inbox/decisions/keep-the-flag-kf01.md'
     Set-Content -LiteralPath $flag -Value $open -NoNewline
@@ -175,7 +176,7 @@ try {
     Copy-Item -LiteralPath $rules -Destination (Join-Path $v2ns 'rules.json')
     Set-Content -LiteralPath (Join-Path $v2ns 'state-version') -Value "2`n" -NoNewline
     Set-Content -LiteralPath (Join-Path $v2ns 'inbox/snag-log.md') -Value "# Snag Log`n`n- still the old inbox`n" -NoNewline
-    Set-Content -LiteralPath (Join-Path $v2ns 'punch-list.md') -Value "# Punch List — alpha`n`n## Items`n- [x] **1. done.**`n" -NoNewline
+    Set-Content -LiteralPath (Join-Path $v2ns 'punch-list.md') -Value "# Punch List${dash}alpha`n`n## Items`n- [x] **1. done.**`n" -NoNewline
     $v2plan = Get-NSMigrationPlan $v2
     $v2text = $v2plan.Records -join "`n"
     Expect-True ($v2text -match '(?m)^move\tinbox\t') 'layout 2 still moves the old inbox'

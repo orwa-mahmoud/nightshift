@@ -159,7 +159,7 @@ host_env() {
     bash "$claude_root/runtime/ns" help | awk 'NR>2 && $1 ~ /^[a-z0-9-]+$/ && $1 != "ns" {print $1}')"
   [ -n "$verbs" ]
   for verb in $verbs; do
-    case " help bind path status doctor " in
+    case " help bind path status doctor hosts " in
       *" $verb "*)
         run host_env "$home" env CURSOR_AGENT=1 CLAUDE_PROJECT_DIR="$p" \
           bash "$claude_root/runtime/ns" "$verb"

@@ -791,22 +791,26 @@ ns_lease_hand_back() {
 ns_detach() {
   local out="$1"
   shift
-  # Close inherited descriptors past stderr before the command runs. A caller
-  # waiting on a pipe (a harness, a host session) must not stay blocked by a
-  # process that has already left. exec keeps the pid the caller's own.
-  # shellcheck disable=SC2016 # the closer runs in the child; nothing here expands
-  set -- bash -c '
-    i=3
-    while [ "$i" -le 31 ]; do
-      eval "exec $i>&-" 2>/dev/null || true
-      i=$((i + 1))
-    done
-    exec "$@"
-  ' ns-detach "$@"
-  if command -v setsid >/dev/null 2>&1; then
-    set -- setsid "$@"
-  elif command -v perl >/dev/null 2>&1; then
-    set -- perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec: $!\n"' "$@"
+  # Close inherited descriptors past stderr before the command runs, and start a new
+  # session so a caller waiting on a pipe, or a host tearing its session down, cannot
+  # keep or kill the child. A bash that has closed those descriptors cannot then exec
+  # a script: bash 3.2 exits 1 and the script never runs. Perl closes them and execs.
+  if command -v perl >/dev/null 2>&1; then
+    # shellcheck disable=SC2016 # the one-liner runs in perl; nothing here expands
+    set -- perl -MPOSIX -e 'POSIX::setsid(); for my $fd (3..31) { POSIX::close($fd); } exec @ARGV or die "exec: $!\n"' "$@"
+  else
+    # shellcheck disable=SC2016 # the closer runs in the child; nothing here expands
+    set -- bash -c '
+      i=3
+      while [ "$i" -le 31 ]; do
+        eval "exec $i>&-" 2>/dev/null || true
+        i=$((i + 1))
+      done
+      exec "$@"
+    ' ns-detach "$@"
+    if command -v setsid >/dev/null 2>&1; then
+      set -- setsid "$@"
+    fi
   fi
   nohup "$@" >>"$out" 2>&1 </dev/null &
   NS_DETACHED_PID=$!

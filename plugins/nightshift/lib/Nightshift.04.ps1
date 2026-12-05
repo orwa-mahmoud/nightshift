@@ -2977,7 +2977,9 @@ function Get-NSReceiptsRanLine {
             $name.StartsWith('morning-', [StringComparison]::Ordinal) -or
             $name.StartsWith('x-', [StringComparison]::Ordinal) -or
             $name.EndsWith('.original.md', [StringComparison]::Ordinal)) { continue }
-        foreach ($row in (Get-NSReceiptSessionData $file.FullName)) {
+        # An unreadable receipt is skipped, as the Bash reader ignores a file it cannot open.
+        try { $rows = Get-NSReceiptSessionData $file.FullName } catch { continue }
+        foreach ($row in $rows) {
             $hostKey = Get-NSSessionExtra $row 'host'
             if ([string]::IsNullOrEmpty($hostKey)) { continue }
             $piece = Get-NSSessionRanWords $hostKey (Get-NSSessionExtra $row 'effort')
@@ -3393,6 +3395,18 @@ function Test-NSTimelineSessionAfter {
 # Add-NSIndexSessionNotes <notes> <label> <owner> <receipt> - one interval per session, for the
 # coordination total. A run other than the owner is a helper or a reviewer. Mirrors
 # _ns_index_note_sessions.
+# Get-NSIndexFoldedFigure <current> <fields> <dimension> - a chart figure. off stays off. A blank
+# or a dash takes the turn's reading; a number adds it. Mirrors _ns_index_fold_dim.
+function Get-NSIndexFoldedFigure {
+    param([AllowEmptyString()][string]$Current, [AllowEmptyString()][string]$Fields, [string]$Dimension)
+    if ($Current -ceq 'off') { return $Current }
+    $d = Get-NSUsageField $Fields $Dimension
+    if ([string]::IsNullOrEmpty($d)) { return $Current }
+    $n = [long]0
+    if ([long]::TryParse($Current, [ref]$n)) { return [string]($n + [long]$d) }
+    return $d
+}
+
 function Add-NSIndexSessionNotes {
     param(
         [Parameter(Mandatory = $true)]$Notes,
@@ -3415,10 +3429,29 @@ function Add-NSIndexSessionNotes {
         $inn = $(if ($f.Count -gt 4) { $f[4] } else { '' })
         $outt = $(if ($f.Count -gt 5) { $f[5] } else { '' })
         $ended = $(if ($f.Count -gt 6) { $f[6] } else { '' })
+        $cw = Get-NSSessionExtra $line 'cw'
+        $cr = Get-NSSessionExtra $line 'cr'
+        # Cursor keeps a turn's reading on the session. A turn that covered only this item
+        # belongs on its bar; one that covered several does not.
+        $own = ''
+        foreach ($t in (Get-NSSessionTurns $line)) {
+            if ($t -isnot [string] -or $t.Length -eq 0) { continue }
+            $tp = $t.Split('/')
+            if ($tp.Count -lt 3) { continue }
+            $titems = ($tp[2..($tp.Count - 1)] -join '/')
+            if ($titems.Contains(';')) { continue }
+            $own = Add-NSUsageFields $own $tp[1]
+        }
+        if ($own.Length -gt 0) {
+            $inn = Get-NSIndexFoldedFigure $inn $own 'input'
+            $cw = Get-NSIndexFoldedFigure $cw $own 'cache_write'
+            $cr = Get-NSIndexFoldedFigure $cr $own 'cache_read'
+            $outt = Get-NSIndexFoldedFigure $outt $own 'output'
+        }
         $Notes.Add([pscustomobject]@{
                 Label = $Label; Start = $start; End = $end; Work = $work; Role = $role
                 Ended = $ended; Host = (Get-NSSessionExtra $line 'host')
-                In = $inn; Cw = (Get-NSSessionExtra $line 'cw'); Cr = (Get-NSSessionExtra $line 'cr'); Out = $outt
+                In = $inn; Cw = $cw; Cr = $cr; Out = $outt
             })
     }
 }

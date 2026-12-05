@@ -20,7 +20,7 @@ unknown · 5 sessions. Overlap between the dimensions is unknown for this host.
 
 **Sessions**
 
-| # | Shift | Host · model | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |
+| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |
 | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | 1 | 11112222 | — | 2026-09-24 00:33 (UTC+00:00) | 2026-09-24 01:03 (UTC+00:00) | 29m 0s | — | 12.3k | 1.2k | — | — | — | switched away |
 | 2 | — | — | 2026-09-24 22:46 (UTC+00:00) | 2026-09-24 22:47 (UTC+00:00) | 45s | — | unavailable | unavailable | — | — | — | blocked |

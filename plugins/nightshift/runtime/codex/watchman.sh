@@ -160,7 +160,9 @@ watch_clock_out() {
 
 # A turn that ended on an API error is a wedge whatever the process evidence says, until the rollout
 # moves again. The gap is recorded once, from the moment the turn failed. Sets TURN_VERDICT to
-# wedge, usage-limited or wait, or empty.
+# wedge, usage-limited or wait, or empty. A usage limit waits only while its reset is still ahead.
+# One the owner turned revival off for stays usage-limited. A reset that has passed, or was never
+# reported, is a wedge: the bounded ladder is its retry.
 turn_verdict() { # [peek]
   local path error failed_at reset_at=""
   TURN_VERDICT=""
@@ -180,10 +182,18 @@ turn_verdict() { # [peek]
     fi
   fi
   if [ "$error" = usage_limit_exceeded ]; then
-    TURN_VERDICT='usage-limited'
     # shellcheck disable=SC2034 # read by watchman-loop.sh
     WATCH_LIMIT_RESET="$reset_at"
-    if [ -n "$reset_at" ] && [ "$(date +%s)" -lt "$reset_at" ]; then TURN_VERDICT='wait'; fi
+    if [ -n "$reset_at" ] && [ "$(date +%s)" -lt "$reset_at" ]; then
+      TURN_VERDICT='wait'
+      return 0
+    fi
+    if [ "$(rule "$PROJECT" watchAfterUsageLimit "${NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT:-}")" = false ]; then
+      TURN_VERDICT='usage-limited'
+      return 0
+    fi
+    [ "${1:-}" = peek ] || note api-error "$error"
+    TURN_VERDICT=wedge
     return 0
   fi
   [ "${1:-}" = peek ] || note api-error "$error"

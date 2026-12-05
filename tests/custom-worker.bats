@@ -120,7 +120,7 @@ wait_ended() { # <worker-result>
   q="$(new_project custom-hosts-empty)"
   run bash -c 'cd "$1" && CLAUDE_PROJECT_DIR="$1" . "$2" && ns_hosts_report' _ "$q" "$LIB"
   [ "$status" -eq 0 ]
-  ! printf '%s\n' "$output" | grep -q '^custom '
+  ! printf '%s\n' "$output" | grep -q '^custom ' || false
 }
 
 @test "tokens are read from the last JSON line only when the definition names them" {
@@ -135,7 +135,7 @@ wait_ended() { # <worker-result>
   printf '%s\n' '{"usage":{"inputTokens":11}}' >"$log"
   run lib ns_custom_usage_text "$log" json-line usage.inputTokens usage.outputTokens
   [ "$output" = "unavailable" ]
-  [[ "$output" != *"=0"* ]]
+  [[ "$output" != *"=0"* ]] || false
   printf '%s\n' '{"usage":{"inputTokens":"11","outputTokens":7}}' >"$log"
   run lib ns_custom_usage_text "$log" json-line usage.inputTokens usage.outputTokens
   [ "$output" = "unavailable" ]
@@ -181,12 +181,12 @@ printf "%s\n" "{\"usage\":{\"inputTokens\":4,\"outputTokens\":1}}"
   segments="$PARENT_SITE/.nightshift/runs/export-csv/helpers/helper-ab12/run/usage/segments.tsv"
   grep -q 'input=11' "$segments"
   grep -q 'output=7' "$segments"
-  run bash -c 'NIGHTSHIFT_RUN=export-csv-helper-ab12 . "$1"; ns_custom_worker_verdict "$2"' _ "$LIB" "$PARENT_SITE"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=export-csv-helper-ab12 ns_custom_worker_verdict "$2"' _ "$LIB" "$PARENT_SITE"
   [ "$output" = "edits" ]
   git -C "$workdir" add app.txt
   git -C "$workdir" -c user.name=tester -c user.email=tester@example.com commit -q -m "feat: custom edit"
-  parent_wt="$(bash -c 'NIGHTSHIFT_RUN=export-csv . "$1"; ns_shift_worktree_field "$2" path' _ "$LIB" "$PARENT_SITE")"
-  branch="$(bash -c 'NIGHTSHIFT_RUN=export-csv-helper-ab12 . "$1"; ns_shift_worktree_field "$2" branch' _ "$LIB" "$PARENT_SITE")"
+  parent_wt="$(bash -c '. "$1"; NIGHTSHIFT_RUN=export-csv ns_shift_worktree_field "$2" path' _ "$LIB" "$PARENT_SITE")"
+  branch="$(bash -c '. "$1"; NIGHTSHIFT_RUN=export-csv-helper-ab12 ns_shift_worktree_field "$2" branch' _ "$LIB" "$PARENT_SITE")"
   git -C "$parent_wt" merge --no-edit "$branch"
   gate="$(awk '/^## Gates/{g=1; next} /^## /{g=0} g && /`/{s=$0; while (match(s, /`[^`]+`/)) { cmd=substr(s, RSTART+1, RLENGTH-2); if (cmd ~ /[[:space:]]/) print cmd; s=substr(s, RSTART+RLENGTH) }}' "$punch")"
   [ "$gate" = "grep -q 'custom edit' app.txt" ]
@@ -196,7 +196,7 @@ printf "%s\n" "{\"usage\":{\"inputTokens\":4,\"outputTokens\":1}}"
   quiet_result="$PARENT_SITE/.nightshift/runs/export-csv/helpers/helper-cd34/run/worker-result"
   wait_ended "$quiet_result" || { printf '%s\n' "$(cat "$quiet_result" 2>/dev/null)"; return 1; }
   [ ! -f "$PARENT_SITE/.nightshift/runs/export-csv/helpers/helper-cd34/run/usage/segments.tsv" ]
-  run bash -c 'NIGHTSHIFT_RUN=export-csv-helper-cd34 . "$1"; ns_custom_worker_verdict "$2"' _ "$LIB" "$PARENT_SITE"
+  run bash -c '. "$1"; NIGHTSHIFT_RUN=export-csv-helper-cd34 ns_custom_worker_verdict "$2"' _ "$LIB" "$PARENT_SITE"
   [ "$output" = "unusable" ]
 }
 
@@ -207,7 +207,7 @@ printf "%s\n" "{\"usage\":{\"inputTokens\":4,\"outputTokens\":1}}"
   run start_helper "$PARENT_SITE" --item ab12 --worker "touch $marker"
   [ "$status" -eq 2 ]
   [ ! -e "$marker" ]
-  [[ "$output" == *"needs the name"* ]]
+  [[ "$output" == *"needs the name"* ]] || false
 }
 
 @test "start-run will not launch a custom worker as the coordinator" {
