@@ -322,7 +322,7 @@ ns_hosts_one() {
 }
 
 ns_hosts_report() {
-  local host first=1
+  local host first=1 ws=""
   while IFS= read -r host; do
     [ -n "$host" ] || continue
     if [ "$first" -eq 0 ]; then printf '\n'; fi
@@ -331,4 +331,7 @@ ns_hosts_report() {
   done <<EOF
 $(ns_host_names | LC_ALL=C sort)
 EOF
+  ws="$(ns_workspace_root "${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-${CURSOR_PROJECT_DIR:-$PWD}}}" 2>/dev/null || true)"
+  [ -n "$ws" ] || return 0
+  ns_custom_hosts_report "$ws"
 }

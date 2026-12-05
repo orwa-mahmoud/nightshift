@@ -1,7 +1,9 @@
 # Strict-subset scanner for Nightshift rules.json. Not a general JSON parser.
 # Allowed: the template's objects, strings, bools, integers, and string arrays.
 # The workers block also holds, under each role, a fallback array of objects whose
-# own fields are strings. Anything else fails closed with a named reason.
+# own fields are strings, and workers.custom: a map of worker name to a command
+# string and an optional usage object of strings. Anything else fails closed with
+# a named reason.
 #
 # Modes:
 #   rules    full rules.json shape
@@ -1593,6 +1595,196 @@ function parse_worker_role(role,    c, key, first) {
   }
 }
 
+# workers.custom — names an owner-defined agent CLI. The command is a string. usage,
+# when present, is format, inputTokens and outputTokens, each a string. A name is
+# one token, [a-z0-9] then [a-z0-9-], so a command cannot be written as the name.
+function parse_custom_usage(name,    c, key, first) {
+  i++
+  skip_ws()
+  if (peek() == "}") {
+    i++
+    return
+  }
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "}") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      i++
+      return
+    }
+    if (c != "\"") {
+      fail("not a JSON object")
+    }
+    parse_string_raw()
+    key = decoded
+    if (key != "format" && key != "inputTokens" && key != "outputTokens") {
+      fail("unexpected nesting")
+    }
+    skip_ws()
+    if (peek() != ":") {
+      fail("truncated JSON")
+    }
+    i++
+    skip_ws()
+    if (peek() != "\"") {
+      fail("unexpected nesting")
+    }
+    parse_string_raw()
+    emit("workers", "custom." name ".usage." key, "", "s", jenc(decoded))
+    first = 0
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "}") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "}") {
+      i++
+      return
+    }
+    fail("truncated JSON")
+  }
+}
+
+function parse_custom_one(name,    c, key, first, got) {
+  i++
+  skip_ws()
+  got = 0
+  if (peek() == "}") {
+    fail("unknown type")
+  }
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "}") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      if (got != 1) {
+        fail("unknown type")
+      }
+      i++
+      return
+    }
+    if (c != "\"") {
+      fail("not a JSON object")
+    }
+    parse_string_raw()
+    key = decoded
+    skip_ws()
+    if (peek() != ":") {
+      fail("truncated JSON")
+    }
+    i++
+    skip_ws()
+    if (key == "command") {
+      if (peek() != "\"") {
+        fail("unexpected nesting")
+      }
+      parse_string_raw()
+      if (decoded == "") {
+        fail("unknown type")
+      }
+      emit("workers", "custom." name ".command", "", "s", jenc(decoded))
+      got = 1
+    } else if (key == "usage") {
+      if (peek() != "{") {
+        fail("unexpected nesting")
+      }
+      parse_custom_usage(name)
+    } else {
+      fail("unexpected nesting")
+    }
+    first = 0
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "}") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "}") {
+      if (got != 1) {
+        fail("unknown type")
+      }
+      i++
+      return
+    }
+    fail("truncated JSON")
+  }
+}
+
+function parse_custom_map(    c, key, first) {
+  i++
+  skip_ws()
+  if (peek() == "}") {
+    i++
+    return
+  }
+  first = 1
+  while (1) {
+    skip_ws()
+    c = peek()
+    if (c == "}") {
+      if (first == 0) {
+        fail("trailing comma")
+      }
+      i++
+      return
+    }
+    if (c != "\"") {
+      fail("not a JSON object")
+    }
+    parse_string_raw()
+    key = decoded
+    if (key !~ /^[a-z0-9][a-z0-9-]*$/) {
+      fail("unexpected nesting")
+    }
+    if (CUSTOM_SEEN[key] == 1) {
+      fail("unexpected nesting")
+    }
+    CUSTOM_SEEN[key] = 1
+    skip_ws()
+    if (peek() != ":") {
+      fail("truncated JSON")
+    }
+    i++
+    skip_ws()
+    if (peek() != "{") {
+      fail("unexpected nesting")
+    }
+    parse_custom_one(key)
+    first = 0
+    skip_ws()
+    c = peek()
+    if (c == ",") {
+      i++
+      skip_ws()
+      if (peek() == "}") {
+        fail("trailing comma")
+      }
+      continue
+    }
+    if (c == "}") {
+      i++
+      return
+    }
+    fail("truncated JSON")
+  }
+}
+
 function parse_workers(    c, key, first) {
   i++
   skip_ws()
@@ -1629,7 +1821,11 @@ function parse_workers(    c, key, first) {
       fail("unexpected nesting")
     }
     emit("workers", key, "", "o", "")
-    parse_worker_role(key)
+    if (key == "custom") {
+      parse_custom_map()
+    } else {
+      parse_worker_role(key)
+    }
     first = 0
     skip_ws()
     c = peek()

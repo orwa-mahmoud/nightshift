@@ -2076,6 +2076,107 @@ function Get-NSRulesTextProblem {
             if ((Step-Separator '}') -ceq 'done') { return }
         }
     }
+    function Parse-CustomUsage {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            if ($key -cne 'format' -and $key -cne 'inputTokens' -and $key -cne 'outputTokens') { Fail 'unexpected nesting' }
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+            Parse-String
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
+    function Parse-CustomOne {
+        $state.I += 1
+        Skip-Ws
+        if ((Peek) -ceq '}') { Fail 'unknown type' }
+        $got = $false
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                if (-not $got) { Fail 'unknown type' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ($key -ceq 'command') {
+                if ((Peek) -cne '"') { Fail 'unexpected nesting' }
+                Parse-String
+                if ($state.Decoded.Length -eq 0) { Fail 'unknown type' }
+                $got = $true
+            }
+            elseif ($key -ceq 'usage') {
+                if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+                Parse-CustomUsage
+            }
+            else { Fail 'unexpected nesting' }
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') {
+                if (-not $got) { Fail 'unknown type' }
+                return
+            }
+        }
+    }
+    function Parse-CustomMap {
+        $state.I += 1
+        Skip-Ws
+        $state.CustomSeen = @{}
+        if ((Peek) -ceq '}') { $state.I += 1; return }
+        $first = $true
+        while ($true) {
+            Skip-Ws
+            $c = Peek
+            if ($c -ceq '}') {
+                if (-not $first) { Fail 'trailing comma' }
+                $state.I += 1
+                return
+            }
+            if ($c -cne '"') { Fail 'not a JSON object' }
+            Parse-String
+            $key = $state.Decoded
+            Test-FlatKey $key
+            if ($key -cnotmatch '^[a-z0-9][a-z0-9-]*$') { Fail 'unexpected nesting' }
+            if ($state.CustomSeen.ContainsKey($key)) { Fail 'unexpected nesting' }
+            $state.CustomSeen[$key] = $true
+            Skip-Ws
+            if ((Peek) -cne ':') { Fail 'truncated JSON' }
+            $state.I += 1
+            Skip-Ws
+            if ((Peek) -cne '{') { Fail 'unexpected nesting' }
+            Parse-CustomOne
+            $first = $false
+            Skip-Ws
+            if ((Step-Separator '}') -ceq 'done') { return }
+        }
+    }
     function Parse-Workers {
         $state.I += 1
         Skip-Ws
@@ -2091,14 +2192,16 @@ function Get-NSRulesTextProblem {
             }
             if ($c -cne '"') { Fail 'not a JSON object' }
             Parse-String
-            Test-FlatKey $state.Decoded
-            if ($state.Decoded.IndexOf('.') -ge 0) { Fail 'unexpected nesting' }
+            $role = $state.Decoded
+            Test-FlatKey $role
+            if ($role.IndexOf('.') -ge 0) { Fail 'unexpected nesting' }
             Skip-Ws
             if ((Peek) -cne ':') { Fail 'truncated JSON' }
             $state.I += 1
             Skip-Ws
             if ((Peek) -cne '{') { Fail 'unexpected nesting' }
-            Parse-WorkerRole
+            if ($role -ceq 'custom') { Parse-CustomMap }
+            else { Parse-WorkerRole }
             $first = $false
             Skip-Ws
             if ((Step-Separator '}') -ceq 'done') { return }
