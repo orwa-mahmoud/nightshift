@@ -403,21 +403,6 @@ function Copy-NSLinkedEvidence {
     Copy-NSArchiveEvidence $live (Join-Path $dest $Folder) $ReceiptPath
 }
 
-# Test-NSArchiveLiveStub <path> - true when the file holds no entry: a restarted shift log, or an
-# inbox file whose entries were filed and left a heading and a Filed: pointer.
-function Test-NSArchiveLiveStub {
-    param([string]$Path)
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
-        $text = $line.TrimEnd([char]"`r")
-        if ($text -match '^\s*$') { continue }
-        if ($text.StartsWith('#')) { continue }
-        if ($text -match '^---\s*$') { continue }
-        if ($text.StartsWith('Filed: ')) { continue }
-        return $false
-    }
-    return $true
-}
-
 # Get-NSOrdinaryRunFiles <run-dir> - the run's ordinary files. Hidden files, lock directories and
 # *.tmp.* staging are not records; the clear step drops them.
 function Get-NSOrdinaryRunFiles {
@@ -441,7 +426,7 @@ function Get-NSOrdinaryRunFiles {
 # Copy-NSFinishedRunFiles <run-dir> - copy what is left in a finished run into the archive, through
 # Copy-NSArchiveRecord, at the path it has live. The snag log and the parking lot stay for the pass
 # that files every remaining entry. A receipts index is a view: the live one is removed and the
-# archive writes its own. A heading-only file whose archived copy is already there is removed.
+# archive writes its own. A stub whose archived copy is already there is removed.
 function Copy-NSFinishedRunFiles {
     param([string]$RunDir)
     $nsFull = (Get-Item -LiteralPath $ns -Force).FullName.TrimEnd([char]'\', [char]'/')
@@ -475,7 +460,7 @@ function Copy-NSFinishedRunFiles {
     }
 }
 
-# Remove-NSFinishedRun <run-dir> - drop a heading-only leftover, then lease, lock and every other
+# Remove-NSFinishedRun <run-dir> - drop a stub, then lease, lock and every other
 # hidden file, and remove the empty folder. A real file that could not be filed keeps the folder.
 function Remove-NSFinishedRun {
     param([string]$RunDir)

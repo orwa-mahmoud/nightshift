@@ -949,12 +949,33 @@ function Move-NSAnsweredDecisions {
     }
 }
 
+# Test-NSArchiveLiveStub <path> - true when nothing of the owner's is left in the page: no entry,
+# and no paragraph below its rule (anywhere, when it has none). Headings, the template's text above
+# the rule, --- lines, Filed: pointers and (empty) markers are not the owner's. Mirrors
+# ns_archive_page_stub.
+function Test-NSArchiveLiveStub {
+    param([string]$Path)
+    if ([string]::IsNullOrEmpty($Path) -or (Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $lines = [IO.File]::ReadAllLines($Path)
+    $rule = 0
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        if ((($lines[$i] -creplace '[\x00-\x1f\x7f]', ' ').TrimEnd(' ')) -cmatch '^--- *$') { $rule = $i + 1; break }
+    }
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
+        if ($block.Kind -cne 'entry' -and $block.Kind -cne 'paragraph') { continue }
+        if ($rule -gt 0 -and $block.Line -le $rule) { continue }
+        return $false
+    }
+    return $true
+}
+
 # Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> [-AllEntries] -
 # file the handled entries of the live review file into the shift's folder, at the path it has live,
 # then take them out of the live file and leave one pointer to the filed copy, written relative to
 # the live file. Entries still open stay live, and only there: they wait for the owner. -AllEntries
 # files every entry and removes the live file; a finished run keeps neither an open snag nor an
-# unanswered decision. A file with no handled entry files nothing. A later filing of the same shift
+# unanswered decision. A page with no entry left is removed only when it is a stub. A paragraph a
+# person wrote stays. A file with no handled entry files nothing. A later filing of the same shift
 # adds the entries handled since. Returns 0; throws when filing fails. Mirrors ns_archive_file_review_source.
 function Save-NSArchiveReviewSource {
     param(
@@ -969,7 +990,12 @@ function Save-NSArchiveReviewSource {
     if ($Key -ceq 'parking-lot') { Move-NSAnsweredDecisions $ns $Folder }
     if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Test-NSReparsePoint $live)) { return 0 }
     $lines = [IO.File]::ReadAllLines($live)
-    if (@($lines | Where-Object { $_.StartsWith('- ', [StringComparison]::Ordinal) -and -not $_.StartsWith('- Filed:', [StringComparison]::Ordinal) }).Count -eq 0) { return 0 }
+    if (@($lines | Where-Object { $_.StartsWith('- ', [StringComparison]::Ordinal) -and -not $_.StartsWith('- Filed:', [StringComparison]::Ordinal) }).Count -eq 0) {
+        if ($AllEntries -and $Key -cne 'plan-record' -and (Test-NSArchiveLiveStub $live)) {
+            Remove-Item -LiteralPath $live -Force
+        }
+        return 0
+    }
     $dest = Join-NSPath $Folder ((Get-NSLayoutRelativePath $ns $Key).Replace('/', [IO.Path]::DirectorySeparatorChar))
     if (-not $dest.StartsWith($ns.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase)) {
         throw 'archive dest is outside .nightshift/'

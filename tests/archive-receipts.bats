@@ -2047,3 +2047,32 @@ two_finished_runs() {
   ( cd "$d" && [ -f README.md ] && [ -f 2-second.md ] && [ -f "$morning" ] )
   ( cd "$r" && [ -f README.md ] && [ -f "$morning" ] && [ -f 3-third.md ] )
 }
+
+@test "a finished run whose inbox holds only template text leaves no folder, and one with a paragraph keeps it" {
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(two_runs "archive-stub-$shell")"
+    n="$p/.nightshift"
+    for r in a b; do
+      mkdir -p "$n/runs/$r/inbox" "$n/runs/$r/receipts"
+      printf '# Punch List — %s\n\n## Items\n- [x] **1. done.** <!-- id: %s001 -->\n' "$r" "$r" >"$n/runs/$r/punch-list.md"
+      printf '# Snag Log\n\n> Findings ledger. Read this before reporting findings.\n\n**Each entry** is one bullet.\n\n---\n\n- a seam · a test · fixed in ab12 · 2026-12-05\n' \
+        >"$n/runs/$r/inbox/snag-log.md"
+      printf '# Parking Lot\n\n> Decisions for the owner.\n\n---\n\n(empty)\n' >"$n/runs/$r/inbox/parking-lot.md"
+      rm -f "$n/runs/$r/run/.shift-armed"
+      : >"$n/runs/$r/run/.ended"
+    done
+    printf '\nThe owner wrote this paragraph below the rule.\n' >>"$n/runs/b/inbox/snag-log.md"
+    for r in a b; do
+      if [ "$shell" = posix ]; then
+        run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$ARCHIVE_SH" --project "$p" --date 2026-12-05 --run "$r"
+      else
+        run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID pwsh -NoProfile -NonInteractive -File "$ARCHIVE_PS1" -Project "$p" -Date 2026-12-05 -Run "$r"
+      fi
+      [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    done
+    [ ! -e "$n/runs/a" ] || { find "$n/runs/a"; return 1; }
+    grep -rqF 'a seam' "$n/archive"
+    grep -qF 'The owner wrote this paragraph below the rule.' "$n/runs/b/inbox/snag-log.md"
+  done
+}

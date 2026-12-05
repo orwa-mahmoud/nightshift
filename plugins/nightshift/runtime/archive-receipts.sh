@@ -414,18 +414,11 @@ file_receipt_evidence() {
   file_evidence "$live" "$dest/$folder" "$f"
 }
 
-# live_stub <file> — status 0 when the file holds no entry: a restarted shift log, or an inbox
-# file whose entries were filed and left a heading and a Filed: pointer.
+# live_stub <file> — status 0 when nothing of the owner's is left: a restarted shift log, or an
+# inbox file whose entries were filed and left the template, a heading and a Filed: pointer.
+# A paragraph a person wrote is not a stub.
 live_stub() {
-  awk '
-    { sub(/\r$/, "") }
-    /^[[:space:]]*$/ { next }
-    /^#/ { next }
-    /^---[[:space:]]*$/ { next }
-    /^Filed: / { next }
-    { bad = 1; exit }
-    END { exit (bad ? 1 : 0) }
-  ' "$1"
+  ns_archive_page_stub "$1"
 }
 
 # ordinary_run_files <run-dir> — the run's ordinary files, one per line. Hidden files, lock
@@ -437,7 +430,7 @@ ordinary_run_files() {
 # file_finished_run_files <run-dir> — copy what is left in a finished run into the archive, through
 # file_one, at the path it has live. The snag log and the parking lot stay for the pass that files
 # every remaining entry. A receipts index is a view, so the live one is removed and the archive
-# writes its own. A heading-only file whose archived copy is already there is removed.
+# writes its own. A stub whose archived copy is already there is removed.
 file_finished_run_files() {
   local run_dir="$1" f rel dest_dir snag_live="" park_live=""
   ns_layout_set snag_live "$NS" snag-log || snag_live=""
@@ -470,7 +463,7 @@ $(ordinary_run_files "$run_dir")
 FIND
 }
 
-# clear_finished_run <run-dir> — drop a heading-only leftover, then lease, lock and every other
+# clear_finished_run <run-dir> — drop a stub, then lease, lock and every other
 # hidden file, and remove the empty folder. A real file that could not be filed keeps the folder.
 clear_finished_run() {
   local run_dir="$1" f
