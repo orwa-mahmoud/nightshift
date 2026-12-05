@@ -1795,7 +1795,8 @@ FIND
 # ns_receipts_write_index <project-dir> [remaining] — rewrite receipts/README.md from the list,
 # marks, files. `remaining` writes the index a live receipts folder still needs — every open item
 # and every ticked item whose receipt is still there — and removes it when nothing is left. Each
-# receipt then links to that index, the receipts beside it, and the morning page.
+# receipt then links to that index, the receipts beside it, and the morning page. The run's
+# overview page is rewritten from the same records.
 ns_receipts_write_index() {
   local project="$1" mode="${2:-}" punch
   local dir index date_s state base cells
@@ -1861,6 +1862,7 @@ EOF
   if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans" "$sessions" "$nav"; return 1; fi
   if [ "$mode" = remaining ] && [ ! -s "$rows" ]; then
     rm -f "$index" "$items" "$rows" "$spans" "$sessions" "$nav"
+    ns_run_page_write "$project/.nightshift" || true
     return 0
   fi
   # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
@@ -1875,6 +1877,7 @@ EOF
     ns_receipts_stamp_nav "$dir" "$nav" || rc=1
   fi
   rm -f "$items" "$rows" "$spans" "$sessions" "$nav"
+  ns_run_page_write "$project/.nightshift" || true
   return "$rc"
 }
 

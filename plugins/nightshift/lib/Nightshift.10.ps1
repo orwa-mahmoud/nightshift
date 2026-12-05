@@ -99,3 +99,126 @@ function Update-NSHistoryTable {
         Write-NSPage $index.FullName ($text.Substring(0, $end + 1) + "`n" + $link + "`n" + $text.Substring($end + 1))
     }
 }
+
+function Get-NSRunPageEpoch {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $marks = Get-NSUsageMarksPath $NightshiftDir
+    if ([IO.File]::Exists($marks)) {
+        foreach ($raw in @([IO.File]::ReadAllLines($marks))) {
+            $epoch = ([string]$raw).Split("`t")[0].TrimEnd([char]13)
+            if ($epoch -cmatch '^[0-9]+$') { return $epoch }
+        }
+    }
+    $policy = Get-NSLayoutPath $NightshiftDir 'shift-policy'
+    if (-not [IO.File]::Exists($policy)) { return '' }
+    if (([IO.File]::ReadAllText($policy)) -notmatch '"createdAt"\s*:\s*"([^"]*)"') { return '' }
+    $parsed = [DateTimeOffset]::MinValue
+    $styles = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
+    if (-not [DateTimeOffset]::TryParse($Matches[1], [Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) { return '' }
+    return [string]$parsed.ToUnixTimeSeconds()
+}
+
+function Write-NSRunPage {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $ns = $NightshiftDir.TrimEnd('\', '/')
+    if ([IO.Path]::GetFileName($ns) -cne '.nightshift') { return }
+    $run = Get-NSLayoutRun $ns
+    if ([string]::IsNullOrEmpty($run) -or (Get-NSLayoutHelperField $ns $run 'parent').Length -gt 0) { return }
+    $runRel = Get-NSLayoutRunDir $ns $run
+    $pageRel = Get-NSLayoutRelativePath $ns 'run-page'
+    if ([string]::IsNullOrEmpty($runRel) -or $pageRel.Length -eq 0 -or -not $pageRel.StartsWith($runRel + '/', [StringComparison]::Ordinal)) { return }
+    $page = Join-NSPath $ns ($pageRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    $from = [IO.Path]::GetDirectoryName($page)
+    if ([string]::IsNullOrEmpty($from) -or (Test-NSReparsePoint $from) -or -not [IO.Directory]::Exists($from)) { return }
+    if ((Test-NSReparsePoint $page) -or ((Test-Path -LiteralPath $page) -and -not (Test-Path -LiteralPath $page -PathType Leaf))) { return }
+    $workspace = [IO.Path]::GetDirectoryName($ns)
+    $state = Get-NSStatusRunState $ns
+    $started = Get-NSLocalTime (Get-NSRunPageEpoch $ns)
+    $ended = ([string](Get-NSEndedField $workspace 'endedAt')).TrimEnd([char]13)
+    if ($ended -cmatch '^[0-9]+$') { $ended = Get-NSLocalTime $ended } else { $ended = '' }
+    $branch = ''
+    $bf = Get-NSLayoutPath $ns 'run-branch'
+    if ([IO.File]::Exists($bf)) {
+        $got = @([IO.File]::ReadAllLines($bf))
+        if ($got.Count -gt 0) { $branch = ([string]$got[0]).TrimEnd([char]13) }
+    }
+    if ($branch.Length -eq 0) { $branch = [string](Get-NSShiftWorktreeField $workspace 'branch') }
+    $punch = Get-NSLayoutPath $ns 'punch-list'
+    $shift = ''
+    if ([IO.File]::Exists($punch)) { $shift = [string](Get-NSShiftName $punch) }
+    $name = $(if ($shift.Length -gt 0) { $shift } else { $run })
+    $receipts = [string](Get-NSReceiptsDir $workspace)
+    $rel = ''
+    $morning = ''
+    if ($receipts.Length -gt 0 -and (Test-Path -LiteralPath $receipts -PathType Container)) {
+        $sample = ConvertTo-NSRelativeLink $from (Join-Path $receipts 'x')
+        $cut = $sample.LastIndexOf('/')
+        if ($cut -ge 0) { $rel = $sample.Substring(0, $cut + 1) }
+        $morningNames = @(Get-NSReceiptsMorningNames $receipts)
+        if ($morningNames.Count -gt 0) { $morning = [string]$morningNames[$morningNames.Count - 1] }
+    }
+    $pipe = [string]('\' + '|')
+    $rows = ''
+    $done = 0
+    $total = 0
+    if ([IO.File]::Exists($punch)) {
+        foreach ($row in @(Get-NSItemRows $punch)) {
+            $label = [string]$row.Label
+            if ($label.Length -eq 0) { continue }
+            $total++
+            $rowState = [string]$row.State
+            if ($rowState -ceq 'ticked') { $done++ }
+            $cell = ''
+            $base = [string](Get-NSReceiptBase $workspace $label ([string]$row.Id))
+            if ($rel.Length -gt 0 -and $base.Length -gt 0 -and [IO.File]::Exists((Join-Path $receipts ($base + '.md')))) {
+                $cell = (Get-NSReceiptCell $receipts ($base + '.md')).Replace('./', $rel)
+            }
+            $line = '| ' + $label.Replace('|', $pipe) + ' | ' + $rowState.Replace('|', $pipe) + ' | ' + $cell.Replace('|', $pipe) + ' |'
+            $rows = $(if ($rows.Length -eq 0) { $line } else { $rows + "`n" + $line })
+        }
+    }
+    $decisions = ''
+    $park = Get-NSLayoutPath $ns 'parking-lot'
+    $entries = Get-NSParkingEntries $ns
+    if (-not [string]::IsNullOrEmpty($entries)) {
+        foreach ($raw in (Get-NSOpenEntries $entries $script:NSReviewDispositions)) {
+            $line = ([string]$raw).Replace("`r", '')
+            $decisions = $(if ($decisions.Length -eq 0) { $line } else { $decisions + "`n" + $line })
+        }
+    }
+    $snag = Get-NSLayoutPath $ns 'snag-log'
+    $plan = ''
+    if ($shift.Length -gt 0) {
+        $key = Get-NSReceiptSlug $shift
+        if ($key.Length -gt 0) { $plan = [string](Get-NSPlanRecordFile $ns $key) }
+    }
+    $paths = @('', '', '', '', '')
+    if ($receipts.Length -gt 0) { $paths[0] = Join-Path $receipts 'README.md' }
+    $paths[1] = [string]$park
+    $paths[2] = [string]$snag
+    if ($morning.Length -gt 0) { $paths[3] = Join-Path $receipts $morning }
+    $paths[4] = [string]$plan
+    $labels = @('Receipts', 'Parking lot', 'Snag log', 'Morning page', 'Plan record')
+    $records = ''
+    for ($i = 0; $i -lt 5; $i++) {
+        if ($paths[$i].Length -eq 0 -or -not [IO.File]::Exists($paths[$i])) { continue }
+        $line = '- [' + $labels[$i] + '](' + (ConvertTo-NSRelativeLink $from $paths[$i]) + ')'
+        $records = $(if ($records.Length -eq 0) { $line } else { $records + "`n" + $line })
+    }
+    $text = '# ' + $name + "`n`n- State: " + $state + "`n"
+    if ($started.Length -gt 0) { $text += '- Started: ' + $started + "`n" }
+    if ($ended.Length -gt 0) { $text += '- Ended: ' + $ended + "`n" }
+    if ($branch.Length -gt 0) { $text += '- Branch: ' + $branch + "`n" }
+    if ([IO.File]::Exists($punch)) { $text += '- Items: ' + $done + ' done, ' + $total + ' total' + "`n" }
+    if ($rows.Length -gt 0) { $text += "`n## Items`n`n| Item | State | Receipt |`n| --- | --- | --- |`n" + $rows + "`n" }
+    if ($decisions.Length -gt 0) { $text += "`n## Open decisions`n`n" + $decisions + "`n" }
+    if ($records.Length -gt 0) { $text += "`n## Records`n`n" + $records + "`n" }
+    $aside = $page + '.' + $PID
+    try {
+        [IO.File]::WriteAllText($aside, $text, $script:NSUtf8NoBom)
+        Move-Item -LiteralPath $aside -Destination $page -Force
+    }
+    catch {
+        if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
+    }
+}

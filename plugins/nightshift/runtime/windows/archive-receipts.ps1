@@ -656,6 +656,12 @@ if ($rotate -and (Test-NSLayoutPerRun $ns 'punch-list') -and -not [string]::IsNu
     }
 }
 
+# The overview is written while the list and the markers are still in the run folder, so the
+# copy filed with the run still names its items.
+if ($finishRun) {
+    try { Write-NSRunPage $ns } catch { }
+}
+
 # The punch list, once the shift has ended: its contract and ticked items are filed. Open items
 # keep the contract live. A finished list is filed whole and removed. While it is armed the list
 # is its contract and nothing here touches it.

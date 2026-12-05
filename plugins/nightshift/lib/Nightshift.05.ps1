@@ -1,7 +1,8 @@
 # Write-NSReceiptsIndex <workspace> [-Remaining] - rewrite receipts/README.md from the list, marks
 # and files. -Remaining writes the index a live receipts folder still needs, every open item and
 # every ticked item whose receipt is still there, and removes it when nothing is left. Each receipt
-# then links to that index, the receipts beside it, and the morning page.
+# then links to that index, the receipts beside it, and the morning page. The run's overview page
+# is rewritten from the same records.
 function Write-NSReceiptsIndex {
     param([Parameter(Mandatory = $true)][string]$Workspace, [switch]$Remaining)
     $dir = Get-NSReceiptsDir $Workspace
@@ -58,6 +59,7 @@ function Write-NSReceiptsIndex {
     }
     if ($Remaining -and $metas.Count -eq 0) {
         Remove-Item -LiteralPath $index -Force -ErrorAction SilentlyContinue
+        try { Write-NSRunPage (Join-Path $Workspace '.nightshift') } catch { }
         return
     }
     $utf8 = New-Object Text.UTF8Encoding($false)
@@ -77,6 +79,7 @@ function Write-NSReceiptsIndex {
     if ((Test-Path -LiteralPath $index -PathType Leaf) -and -not (Test-NSReparsePoint $index)) {
         Set-NSReceiptNavigation $dir $navPaths.ToArray()
     }
+    try { Write-NSRunPage (Join-Path $Workspace '.nightshift') } catch { }
 }
 
 # Get-NSIndexTotal <cell> <any-off> - a totals cell: off when nothing was measured because a row's

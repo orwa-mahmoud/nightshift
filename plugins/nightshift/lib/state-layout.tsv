@@ -38,6 +38,7 @@ receipts	0	receipts	dir
 receipts	3	runs/*/receipts	dir	parent
 receipts-index	0	receipts/README.md	file
 receipts-index	3	runs/*/receipts/README.md	file	parent
+run-page	3	runs/*/README.md	file
 shift-map	0	receipts/shift-map.md	file
 shift-map	3	runs/*/receipts/shift-map.md	file	parent
 architecture	0	receipts/architecture.md	file

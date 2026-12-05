@@ -4,6 +4,7 @@ What each file under `.nightshift/` holds. One copy; every skill that stages, pr
 work points here.
 
 - `runs/<run>/punch-list.md` → owner-approved work active in this shift.
+- `runs/<run>/README.md` → what the run is, when its folder is opened.
 - `staging/drafting-table.md` → known work the owner stages for a later shift.
 - `runs/<run>/inbox/parking-lot.md` → unresolved owner decisions plus the default chosen so work continues.
 - `runs/<run>/inbox/decisions/<slug>-<id>.md` → one parked decision, so answering one does not rewrite another.
@@ -25,10 +26,11 @@ at the top of `.nightshift/`: `rules.json`, `state-version`, the receipts reposi
 and `.git/`, and `support/` after an export. A run folder is named by `runs.layout`, the same
 choices as `archive.layout`; Setup creates the first one. Each folder names what it is for:
 
-- `runs/<run>/` — one shift: its `punch-list.md`, `STOP` while a stop-work order stands,
-  `receipts/` (what it delivered), `inbox/` (what waits for the owner's verdict: the parking lot,
-  one file per parked decision, and the snag log) and `run/` (the runtime's files for that shift:
-  markers, the lease and session, the policy snapshot, usage accounting, the ledger and the shift log).
+- `runs/<run>/` — one shift: its `README.md` (what the run is), `punch-list.md`, `STOP` while a
+  stop-work order stands, `receipts/` (what it delivered), `inbox/` (what waits for the owner's
+  verdict: the parking lot, one file per parked decision, and the snag log) and `run/` (the runtime's
+  files for that shift: markers, the lease and session, the policy snapshot, usage accounting, the
+  ledger and the shift log).
 - `staging/` — work waiting for a later shift: the drafting table, the work orders, the plans and
   the plan record.
 - `product/` — the product-evolution notebook: the opportunity map and the research notes.
@@ -101,6 +103,7 @@ read it as empty.
 |---|---|---|---|---|---|
 | `runs/<run>/receipts/<NN>-<slug>-<id>.md` | The agent writes the prose. The runtime keeps its `<!-- item: … -->` comment and a `Renamed from` line current, keeps one section under the heading — the Tokens and Time totals, a Sessions row per span naming its host and model, and the handoffs between hosts — redrawn in place as each span on the item closes. The file name is the item's number, title and id; the runtime finds it by the id and, between shifts, renames it to follow a renumbered or retitled item. | No | From the first substantive work until the tick | `archive-receipts` copies it into the shift's folder at the same path, and retires it from live storage once the shift has ended and its item is ticked; an open item's is copied and stays | `references/receipts/` shapes; `receipts.*` settings |
 | `runs/<run>/receipts/README.md` | The runtime | Yes, from the punch list and receipts | Every tick, arming, clock-out, and archive | Archive rebuilds the archived index and removes the live one; a finished run's folder takes the receipts directory with it | — |
+| `runs/<run>/README.md` | The runtime | Yes, from the run's punch list, receipts, parking lot, snag log and plan record | When the receipts index is rewritten, and when Archive files the run | Archive moves it with the finished run's folder | — |
 | `runs/<run>/receipts/<NN>-<slug>-<id>/` | The agent: an item's evidence files, linked from its receipt's Evidence section. When `receipts.evidence.check` is report or block, the runtime writes an evidence-check block on the item receipt: each missing name, `present`, or that nothing mechanical applies | No | While the item is worked | Filed beside its receipt and retired with it. Any other folder beside the receipt that the receipt links into is filed and retired the same way. A folder named after a receipt that is still live stays until that receipt is filed. A renamed receipt takes its own folder along | `Evidence:` lines, `receipts.evidence.default`, `receipts.evidence.check`, `receipts.evidence.review`, `receipts.evidence.unavailable` |
 | `runs/<run>/receipts/architecture.md` | The agent, while `receipts.evidence.architecture` is on: one Mermaid diagram, with a short legend, of the components the shift touched | No | By the item that changes the structure, after its commit and before its tick | Archive copies it; it leaves live storage only when named. Each changed version is also copied into its item's evidence folder at the tick | `receipts.evidence.architecture` |
 | `runs/<run>/receipts/shift-map.md` | The runtime, at each tick, from git (artifact mode: the outputs ticked receipts declare) | Yes | Every tick while `receipts.evidence.fileMap` is on | Archive copies it; it leaves live storage only when named | `receipts.evidence.fileMap` |

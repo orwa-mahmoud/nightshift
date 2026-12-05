@@ -610,6 +610,12 @@ if [ "$ROTATE" -eq 1 ] && ns_layout_per_run "$NS" punch-list && [ -n "${NIGHTSHI
   fi
 fi
 
+# The overview is written while the list and the markers are still in the run folder, so the
+# copy filed with the run still names its items.
+if [ "$finish_run" -eq 1 ]; then
+  ns_run_page_write "$NS" || true
+fi
+
 # The punch list, once the shift has ended: its contract and ticked items are filed. Open items
 # keep the contract live. A finished list is filed whole and removed. While it is armed the list
 # is its contract and nothing here touches it.
