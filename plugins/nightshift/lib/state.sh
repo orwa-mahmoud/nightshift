@@ -2509,12 +2509,23 @@ _ns_archive_answered() {
   done
 }
 
+# ns_archive_page_stub <file> — status 0 when nothing of the owner's is left in the page: no entry,
+# and no paragraph below its rule (anywhere, when it has none). Headings, the template's text above
+# the rule, `---` lines, `Filed:` pointers and `(empty)` markers are not the owner's, so a page
+# written from any version of the template counts.
+ns_archive_page_stub() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  [ -z "$(awk -v op=keys -f "$_NS_INBOX_AWK" "$1")" ] || return 1
+  [ -z "$(awk -v op=strays -f "$_NS_INBOX_AWK" "$1")" ]
+}
+
 # ns_archive_file_review_source <project> <parking-lot|snag-log|plan-record> <folder> <label> [all] —
 # file the handled entries of the live review file into the shift's folder, at the path it has live,
 # then take them out of the live file and leave one pointer to the filed copy, written relative to
 # the live file. A plan-record entry is handled once it is captured or dropped.
 # Entries still open stay live, and only there: they wait for the owner. `all` files every entry
 # and removes the live file; a finished run keeps neither an open snag nor an unanswered decision.
+# A page with no entry left is removed only when it is a stub. A paragraph a person wrote stays.
 # A file with no handled entry files nothing. A later filing of the same shift adds the entries
 # handled since.
 ns_archive_file_review_source() {
@@ -2529,7 +2540,12 @@ ns_archive_file_review_source() {
   ns_layout_rel_set rel "$ns" "$key" || return 2
   [ "$key" != parking-lot ] || _ns_archive_answered "$ns" "$group" || return 2
   [ -f "$live" ] && [ ! -L "$live" ] || return 0
-  grep -v '^- Filed:' "$live" | grep -q '^- ' || return 0
+  if ! grep -v '^- Filed:' "$live" | grep -q '^- '; then
+    if [ "$whole" = all ] && [ "$key" != plan-record ] && ns_archive_page_stub "$live"; then
+      rm -f "$live" || return 2
+    fi
+    return 0
+  fi
   dest="$group/$rel"
   case "$dest" in
     "$ns"/*) ;;
