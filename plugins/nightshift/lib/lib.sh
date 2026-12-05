@@ -89,4 +89,6 @@ esac
 . "$_ns_lib_dir/evidence-check.sh"
 # shellcheck source=plugins/nightshift/lib/messages.sh
 . "$_ns_lib_dir/messages.sh"
+# shellcheck source=plugins/nightshift/lib/custom-worker.sh
+. "$_ns_lib_dir/custom-worker.sh"
 unset _ns_lib_dir

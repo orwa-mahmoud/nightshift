@@ -922,7 +922,9 @@ function Get-NSWorkerResultField {
 }
 
 # Get-NSHelperWorkerPid <state-dir> <helper> - the pid of the helper's worker while its run has not
-# ended and the process its lease names is alive; empty otherwise. Mirrors ns_helper_running.
+# ended and the process its lease names is alive; empty otherwise. A custom worker has no lease;
+# its worker-result pid counts while that process is alive and the host is not one this plugin
+# ships. Mirrors ns_helper_running.
 function Get-NSHelperWorkerPid {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -935,6 +937,12 @@ function Get-NSHelperWorkerPid {
         $lease = Read-NSLease $NightshiftDir
         if ($null -ne $lease -and -not [string]::IsNullOrEmpty($lease.ProcessId) -and
             (Test-NSRecordedProcess $lease.ProcessId $lease.Start) -ceq 'Alive') { return [string]$lease.ProcessId }
+        $pidText = Get-NSWorkerResultField $NightshiftDir $Helper 'pid'
+        $hostName = Get-NSWorkerResultField $NightshiftDir $Helper 'host'
+        if ($pidText -match '^[0-9]+$' -and ($hostName -cnotin (Get-NSHostNames))) {
+            $alive = Get-Process -Id ([int]$pidText) -ErrorAction SilentlyContinue
+            if ($null -ne $alive -and -not $alive.HasExited) { return $pidText }
+        }
         return ''
     }
     finally { $env:NIGHTSHIFT_RUN = $saved }
@@ -980,7 +988,25 @@ function Stop-NSHelper {
         $lease = Read-NSLease $NightshiftDir
     }
     finally { $env:NIGHTSHIFT_RUN = $saved }
-    if ($null -eq $lease -or [string]::IsNullOrEmpty($lease.ProcessId)) { return 'absent' }
+    if ($null -eq $lease -or [string]::IsNullOrEmpty($lease.ProcessId)) {
+        $customPid = Get-NSWorkerResultField $NightshiftDir $Helper 'pid'
+        $customHost = Get-NSWorkerResultField $NightshiftDir $Helper 'host'
+        if ($customPid -match '^[0-9]+$' -and ($customHost -cnotin (Get-NSHostNames))) {
+            $alive = Get-Process -Id ([int]$customPid) -ErrorAction SilentlyContinue
+            if ($null -ne $alive -and -not $alive.HasExited) {
+                $workerId = [int]$customPid
+                if (Test-NSWindows) {
+                    $null = & taskkill.exe /T /F /PID $workerId 2>&1
+                }
+                else {
+                    $null = & /bin/kill -TERM -- "-$workerId" 2>&1
+                    if ($LASTEXITCODE -ne 0) { Stop-Process -Id $workerId -ErrorAction SilentlyContinue }
+                }
+                return 'stopped'
+            }
+        }
+        return 'absent'
+    }
     switch (Test-NSRecordedProcess $lease.ProcessId $lease.Start) {
         'Dead' { return 'absent' }
         'Alive' { }
@@ -1737,12 +1763,439 @@ function Get-NSHostInventoryBlock {
     return ($lines -join "`n")
 }
 
+# Resolve-NSCustomWorker <workspace> <name> - the template in workers.custom, or an Error.
+# The program is the template's first word, looked up on PATH. Mirrors ns_custom_worker_load.
+function Resolve-NSCustomWorker {
+    param(
+        [Parameter(Mandatory = $true)][string]$Workspace,
+        [Parameter(Mandatory = $true)][string]$Name
+    )
+    $empty = [pscustomobject]@{ Error = ''; Command = ''; Bin = ''; Format = ''; InputField = ''; OutputField = '' }
+    if ($Name -cnotmatch '^[a-z0-9][a-z0-9-]*$') {
+        $empty.Error = "custom worker $Name is not a worker name"
+        return $empty
+    }
+    $rules = Get-NSRulesObject $Workspace
+    $entry = $null
+    if ($null -ne $rules) {
+        $workersProp = $rules.PSObject.Properties['workers']
+        if ($null -ne $workersProp -and $null -ne $workersProp.Value -and $workersProp.Value -is [pscustomobject]) {
+            $customProp = $workersProp.Value.PSObject.Properties['custom']
+            if ($null -ne $customProp -and $null -ne $customProp.Value -and $customProp.Value -is [pscustomobject]) {
+                $one = $customProp.Value.PSObject.Properties[$Name]
+                if ($null -ne $one) { $entry = $one.Value }
+            }
+        }
+    }
+    $command = ''
+    $format = ''
+    $inputField = ''
+    $outputField = ''
+    if ($null -ne $entry -and $entry -is [pscustomobject]) {
+        $cmdProp = $entry.PSObject.Properties['command']
+        if ($null -ne $cmdProp -and $cmdProp.Value -is [string]) { $command = [string]$cmdProp.Value }
+        $usageProp = $entry.PSObject.Properties['usage']
+        if ($null -ne $usageProp -and $null -ne $usageProp.Value -and $usageProp.Value -is [pscustomobject]) {
+            $formatProp = $usageProp.Value.PSObject.Properties['format']
+            $inputProp = $usageProp.Value.PSObject.Properties['inputTokens']
+            $outputProp = $usageProp.Value.PSObject.Properties['outputTokens']
+            if ($null -ne $formatProp -and $formatProp.Value -is [string]) { $format = [string]$formatProp.Value }
+            if ($null -ne $inputProp -and $inputProp.Value -is [string]) { $inputField = [string]$inputProp.Value }
+            if ($null -ne $outputProp -and $outputProp.Value -is [string]) { $outputField = [string]$outputProp.Value }
+        }
+    }
+    if ([string]::IsNullOrEmpty($command)) {
+        $empty.Error = "custom worker $Name is not defined in rules.json"
+        return $empty
+    }
+    if ($command.IndexOf('{prompt}') -lt 0) {
+        $empty.Error = "custom worker $Name command has no {prompt} placeholder"
+        return $empty
+    }
+    if ($command.IndexOf('{workdir}') -lt 0) {
+        $empty.Error = "custom worker $Name command has no {workdir} placeholder"
+        return $empty
+    }
+    $bin = ($command -split '\s+', 2)[0]
+    if ($bin.IndexOf('{') -ge 0) {
+        $empty.Error = "custom worker $Name command does not start with a program"
+        return $empty
+    }
+    if ([string]::IsNullOrEmpty((Resolve-NSHostCommand $bin))) {
+        $empty.Error = "custom worker $bin is not installed or not on PATH"
+        return $empty
+    }
+    $empty.Command = $command
+    $empty.Bin = $bin
+    $empty.Format = $format
+    $empty.InputField = $inputField
+    $empty.OutputField = $outputField
+    return $empty
+}
+
+# Get-NSCustomArgv <template> <prompt> <workdir> - one word per placeholder replacement.
+# Placeholders are replaced as text, never as a pattern. Mirrors ns_custom_worker_argv.
+function Get-NSCustomArgv {
+    param(
+        [Parameter(Mandatory = $true)][string]$Template,
+        [AllowEmptyString()][string]$Prompt,
+        [AllowEmptyString()][string]$Workdir
+    )
+    $out = New-Object Collections.Generic.List[string]
+    foreach ($word in ($Template -split '\s+')) {
+        if ($word.Length -eq 0) { continue }
+        $out.Add($word.Replace('{prompt}', $Prompt).Replace('{workdir}', $Workdir))
+    }
+    return , $out.ToArray()
+}
+
+# Add-NSCustomJsonIntegers <text> <values> - integer fields of one JSON line, keyed by dotted path.
+# A float, a string or a negative number is not stored. Mirrors the usage walker in custom-worker.awk.
+function Add-NSCustomJsonIntegers {
+    param(
+        [Parameter(Mandatory = $true)][string]$Text,
+        [Parameter(Mandatory = $true)][hashtable]$Values
+    )
+    $state = @{ Src = $Text; I = 0; N = $Text.Length }
+    function Peek-NSCustom {
+        if ($state.I -ge $state.N) { return '' }
+        return $state.Src.Substring($state.I, 1)
+    }
+    function Skip-NSCustom {
+        while ($state.I -lt $state.N) {
+            $c = $state.Src.Substring($state.I, 1)
+            if ($c -ceq ' ' -or $c -ceq "`t" -or $c -ceq "`n" -or $c -ceq "`r") { $state.I += 1; continue }
+            break
+        }
+    }
+    function Read-NSCustomNum {
+        $start = $state.I
+        while ((Peek-NSCustom) -cmatch '^[0-9]$') { $state.I += 1 }
+        $c = Peek-NSCustom
+        if ($c -ceq '.' -or $c -ceq 'e' -or $c -ceq 'E') {
+            if ($c -ceq '.') { $state.I += 1 }
+            while ((Peek-NSCustom) -cmatch '^[0-9]$') { $state.I += 1 }
+            if ((Peek-NSCustom) -ceq 'e' -or (Peek-NSCustom) -ceq 'E') {
+                $state.I += 1
+                if ((Peek-NSCustom) -ceq '+' -or (Peek-NSCustom) -ceq '-') { $state.I += 1 }
+                while ((Peek-NSCustom) -cmatch '^[0-9]$') { $state.I += 1 }
+            }
+            return ''
+        }
+        if ($state.I -le $start) { return '' }
+        $raw = $state.Src.Substring($start, $state.I - $start).TrimStart('0')
+        if ($raw.Length -eq 0) { return '0' }
+        return $raw
+    }
+    function Skip-NSCustomString {
+        $state.I += 1
+        while ($state.I -lt $state.N) {
+            $c = Peek-NSCustom
+            if ($c -ceq '"') { $state.I += 1; return }
+            if ($c -ceq '\') { $state.I += 2; continue }
+            $state.I += 1
+        }
+    }
+    function Read-NSCustomAny {
+        param([string]$At)
+        Skip-NSCustom
+        $c = Peek-NSCustom
+        if ($c -ceq '{') { Read-NSCustomObject $At; return }
+        if ($c -ceq '[') { Read-NSCustomArray; return }
+        if ($c -ceq '"') { Skip-NSCustomString; return }
+        if ($c -ceq '-') { $state.I += 1; $null = Read-NSCustomNum; return }
+        if ($c -cmatch '^[0-9]$') {
+            $num = Read-NSCustomNum
+            if ($num.Length -gt 0 -and $At.Length -gt 0) { $Values[$At] = $num }
+            return
+        }
+        while ((Peek-NSCustom) -cmatch '^[a-z]$') { $state.I += 1 }
+    }
+    function Read-NSCustomObject {
+        param([string]$At)
+        $state.I += 1
+        while ($true) {
+            Skip-NSCustom
+            $c = Peek-NSCustom
+            if ($c -ceq '}') { $state.I += 1; return }
+            if ($c -cne '"') { return }
+            $state.I += 1
+            $key = ''
+            while ($state.I -lt $state.N) {
+                $c = Peek-NSCustom
+                if ($c -ceq '"') { $state.I += 1; break }
+                if ($c -ceq '\') { $state.I += 2; continue }
+                $key += $c
+                $state.I += 1
+            }
+            Skip-NSCustom
+            if ((Peek-NSCustom) -cne ':') { return }
+            $state.I += 1
+            $child = $(if ($At.Length -eq 0) { $key } else { $At + '.' + $key })
+            Read-NSCustomAny $child
+            Skip-NSCustom
+            $c = Peek-NSCustom
+            if ($c -ceq ',') { $state.I += 1; continue }
+            if ($c -ceq '}') { $state.I += 1; return }
+            return
+        }
+    }
+    function Read-NSCustomArray {
+        $state.I += 1
+        while ($true) {
+            Skip-NSCustom
+            $c = Peek-NSCustom
+            if ($c -ceq ']') { $state.I += 1; return }
+            Read-NSCustomAny ''
+            Skip-NSCustom
+            $c = Peek-NSCustom
+            if ($c -ceq ',') { $state.I += 1; continue }
+            if ($c -ceq ']') { $state.I += 1; return }
+            return
+        }
+    }
+    Read-NSCustomAny ''
+}
+
+# Get-NSCustomUsageText <log> <format> <input-path> <output-path> - input=N,output=N, or unavailable.
+# A missing field is never zero. Mirrors ns_custom_usage_text.
+function Get-NSCustomUsageText {
+    param(
+        [AllowEmptyString()][string]$Log,
+        [AllowEmptyString()][string]$Format,
+        [AllowEmptyString()][string]$InputField,
+        [AllowEmptyString()][string]$OutputField
+    )
+    if ($Format -cne 'json-line' -or [string]::IsNullOrEmpty($InputField) -or [string]::IsNullOrEmpty($OutputField)) {
+        return 'unavailable'
+    }
+    if ([string]::IsNullOrEmpty($Log) -or -not (Test-Path -LiteralPath $Log -PathType Leaf) -or (Test-NSReparsePoint $Log)) {
+        return 'unavailable'
+    }
+    $line = ''
+    foreach ($raw in [IO.File]::ReadAllLines($Log)) {
+        $trimmed = $raw.Trim().Trim("`r")
+        if ($trimmed.StartsWith('{') -and $trimmed.EndsWith('}')) { $line = $trimmed }
+    }
+    if ($line.Length -eq 0) { return 'unavailable' }
+    $values = New-Object 'System.Collections.Hashtable' ([StringComparer]::Ordinal)
+    Add-NSCustomJsonIntegers $line $values
+    $inputTokens = [string]$values[$InputField]
+    $outputTokens = [string]$values[$OutputField]
+    if ([string]::IsNullOrEmpty($inputTokens) -or [string]::IsNullOrEmpty($outputTokens)) { return 'unavailable' }
+    if ($inputTokens -notmatch '^[0-9]+$' -or $outputTokens -notmatch '^[0-9]+$') { return 'unavailable' }
+    return "input=$inputTokens,output=$outputTokens"
+}
+
+# Get-NSCustomNameFromLine <text> - the worker name on a Worker: line, when that line is only a
+# name. A second word returns nothing and is never run. Mirrors ns_custom_name_from_line.
+function Get-NSCustomNameFromLine {
+    param([AllowEmptyString()][string]$Text)
+    $at = $Text.IndexOf('Worker:')
+    if ($at -lt 0) { return '' }
+    $name = $Text.Substring($at + 7).Trim()
+    if ($name.Length -eq 0 -or $name -match '\s') { return '' }
+    if ($name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { return '' }
+    return $name
+}
+
+# Get-NSCustomWorkerVerdict <workspace> - edits when the helper worktree differs from the commit
+# it started at, unusable when the worker changed nothing. Reads the run in NIGHTSHIFT_RUN.
+# Mirrors ns_custom_worker_verdict.
+function Get-NSCustomWorkerVerdict {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $wt = [string](Get-NSShiftWorktreeField $Workspace 'path')
+    $base = [string](Get-NSShiftWorktreeField $Workspace 'base')
+    if ([string]::IsNullOrEmpty($wt) -or -not (Test-Path -LiteralPath $wt -PathType Container)) { return 'unusable' }
+    $status = Invoke-NSGitCommand $wt @('status', '--porcelain')
+    if (([string]$status.Text).Trim().Length -gt 0) { return 'edits' }
+    $head = Invoke-NSGitCommand $wt @('rev-parse', 'HEAD')
+    $headText = ([string]$head.Text).Trim()
+    if ($base.Length -gt 0 -and $headText.Length -gt 0 -and $headText -cne $base) { return 'edits' }
+    return 'unusable'
+}
+
+# Get-NSCustomHostBlocks - one ns hosts block per custom worker in the current workspace.
+# Empty when there are none, so the table grows no blank line. Mirrors ns_custom_hosts_report.
+function Get-NSCustomHostBlocks {
+    $root = [string]$env:CLAUDE_PROJECT_DIR
+    if ([string]::IsNullOrEmpty($root)) { $root = [string]$env:CODEX_PROJECT_DIR }
+    if ([string]::IsNullOrEmpty($root)) { $root = [string]$env:CURSOR_PROJECT_DIR }
+    if ([string]::IsNullOrEmpty($root)) { $root = (Get-Location).ProviderPath }
+    $workspace = ''
+    try { $workspace = Resolve-NSWorkspaceRoot $root } catch { return @() }
+    $rules = Get-NSRulesObject $workspace
+    if ($null -eq $rules) { return @() }
+    $workersProp = $rules.PSObject.Properties['workers']
+    if ($null -eq $workersProp -or $null -eq $workersProp.Value -or $workersProp.Value -isnot [pscustomobject]) { return @() }
+    $customProp = $workersProp.Value.PSObject.Properties['custom']
+    if ($null -eq $customProp -or $null -eq $customProp.Value -or $customProp.Value -isnot [pscustomobject]) { return @() }
+    $blocks = New-Object Collections.Generic.List[string]
+    foreach ($name in @($customProp.Value.PSObject.Properties.Name | Sort-Object)) {
+        if ($name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { continue }
+        $entry = $customProp.Value.PSObject.Properties[$name].Value
+        $command = ''
+        if ($null -ne $entry -and $entry -is [pscustomobject]) {
+            $cmdProp = $entry.PSObject.Properties['command']
+            if ($null -ne $cmdProp) { $command = [string]$cmdProp.Value }
+        }
+        $bin = ''
+        if ($command.Length -gt 0) { $bin = ($command -split '\s+', 2)[0] }
+        $installed = 'installed not installed'
+        if (-not [string]::IsNullOrEmpty($bin) -and -not [string]::IsNullOrEmpty((Resolve-NSHostCommand $bin))) {
+            $installed = 'installed yes'
+        }
+        $blocks.Add("custom $name`ncommand $bin`n$installed")
+    }
+    return , $blocks.ToArray()
+}
+
+# Start-NSCustomWorker - the template, in the worktree, with no lease, no revival and no gate.
+# Prints nothing. Returns the pid, or 0 when the process does not start. The child records exit
+# and ended, reads tokens when the definition says how, and on a zero exit closes the helper run.
+# Mirrors ns_custom_worker_launch.
+function Start-NSCustomWorker {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Work,
+        [Parameter(Mandatory = $true)][string]$Prompt,
+        [Parameter(Mandatory = $true)][string]$Parent,
+        [Parameter(Mandatory = $true)][string]$Helper,
+        [Parameter(Mandatory = $true)][string]$Command,
+        [AllowEmptyString()][string]$Format = '',
+        [AllowEmptyString()][string]$InputField = '',
+        [AllowEmptyString()][string]$OutputField = ''
+    )
+    $argv = @(Get-NSCustomArgv $Command $Prompt $Work)
+    if ($argv.Count -eq 0) { return 0 }
+    $output = Get-NSLayoutPath $NightshiftDir 'worker-output'
+    $resultPath = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    $ended = Get-NSLayoutPath $NightshiftDir 'ended'
+    $armed = Get-NSLayoutPath $NightshiftDir 'armed'
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $resultPath) -Force -ErrorAction Stop
+    $record = @(
+        "host=$Name",
+        "worker=$Name",
+        "output=$output",
+        ('started=' + (Get-NSLocalNow -Seconds))
+    )
+    [IO.File]::WriteAllLines($resultPath, $record, (New-Object Text.UTF8Encoding($false)))
+    $scratch = Join-Path ([IO.Path]::GetTempPath()) ('ns-custom-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $scratch -Force -ErrorAction Stop
+    $payloadPath = Join-Path $scratch 'payload.json'
+    $scriptPath = Join-Path $scratch 'custom-worker.ps1'
+    $payload = [ordered]@{
+        Argv = @($argv)
+        Log = $output
+        Result = $resultPath
+        Ended = $ended
+        Armed = $armed
+        NightshiftDir = $NightshiftDir
+        Parent = $Parent
+        Helper = $Helper
+        Worker = $Name
+        Format = $Format
+        InputField = $InputField
+        OutputField = $OutputField
+        Work = $Work
+    }
+    [IO.File]::WriteAllText($payloadPath, ($payload | ConvertTo-Json -Depth 6 -Compress), (New-Object Text.UTF8Encoding($false)))
+    $module = (Join-Path $PSScriptRoot 'Nightshift.psm1').Replace("'", "''")
+    $child = @"
+param([Parameter(Mandatory = `$true)][string]`$Payload)
+Set-StrictMode -Version 2.0
+`$ErrorActionPreference = 'Continue'
+`$spec = Get-Content -LiteralPath `$Payload -Raw | ConvertFrom-Json
+`$argv = @(`$spec.Argv)
+Set-Location -LiteralPath `$spec.Work
+foreach (`$name in @('NIGHTSHIFT_REVIVAL', 'NIGHTSHIFT_LEASE_GENERATION', 'NIGHTSHIFT_LEASE_NONCE', 'NIGHTSHIFT_WORKER_MARK')) {
+    Remove-Item -Path ('Env:' + `$name) -ErrorAction SilentlyContinue
+}
+`$rc = 127
+if (`$argv.Count -gt 0) {
+    `$exe = [string]`$argv[0]
+    `$rest = @()
+    if (`$argv.Count -gt 1) { `$rest = @(`$argv[1..(`$argv.Count - 1)]) }
+    try {
+        & `$exe @rest > `$spec.Log 2>&1
+        if (`$null -ne `$LASTEXITCODE) { `$rc = [int]`$LASTEXITCODE }
+    }
+    catch { `$rc = 127 }
+}
+`$endedAt = [DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz')
+try {
+    Import-Module '$module' -Force -DisableNameChecking
+    `$env:NIGHTSHIFT_RUN = [string]`$spec.Helper
+    `$text = Get-NSCustomUsageText ([string]`$spec.Log) ([string]`$spec.Format) ([string]`$spec.InputField) ([string]`$spec.OutputField)
+    if (`$text -like 'input=*') {
+        `$null = Write-NSUsageRecord ([string]`$spec.NightshiftDir) ([string]`$spec.Worker) '' 'stop-payload' ('custom:' + [string]`$spec.Worker + ':' + [string]`$spec.Helper) '0' `$text
+    }
+    if (`$rc -eq 0) {
+        [IO.File]::WriteAllText([string]`$spec.Ended, '', (New-Object Text.UTF8Encoding(`$false)))
+        Remove-Item -LiteralPath ([string]`$spec.Armed) -Force -ErrorAction SilentlyContinue
+        `$env:NIGHTSHIFT_RUN = [string]`$spec.Parent
+        Write-NSControlLog ([string]`$spec.NightshiftDir) ('helper ' + [string]`$spec.Helper + ' clocked out: the worker finished')
+    }
+    `$endedAt = Get-NSLocalNow -Seconds
+}
+catch { `$null = `$_ }
+`$lines = New-Object Collections.Generic.List[string]
+`$lines.Add('exit=' + `$rc)
+if (`$rc -gt 128) {
+    `$signal = ''
+    if (`$env:OS -ne 'Windows_NT') {
+        `$named = & /bin/kill -l (`$rc - 128) 2>`$null
+        if (`$LASTEXITCODE -eq 0) { `$signal = ([string]`$named).Trim() }
+    }
+    `$lines.Add('signal=' + `$signal)
+}
+`$lines.Add('ended=' + `$endedAt)
+[IO.File]::AppendAllText([string]`$spec.Result, ((`$lines -join "``n") + "``n"), (New-Object Text.UTF8Encoding(`$false)))
+exit `$rc
+"@
+    [IO.File]::WriteAllText($scriptPath, $child, (New-Object Text.UTF8Encoding($false)))
+    $shell = (Get-Process -Id $PID).Path
+    $launchArgv = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, '-Payload', $payloadPath)
+    if (-not (Test-NSWindows)) {
+        $perl = Get-Command perl -ErrorAction SilentlyContinue
+        if ($null -ne $perl) {
+            $launchArgv = @('-MPOSIX', '-e', 'POSIX::setsid(); exec @ARGV or die "exec: $!"', $shell) + $launchArgv
+            $shell = [string]$perl.Source
+        }
+    }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $start = @{ FilePath = $shell; WorkingDirectory = $Work; PassThru = $true }
+        if ($PSVersionTable.PSEdition -eq 'Core') { $start.ArgumentList = $launchArgv }
+        else {
+            $quoted = New-Object Collections.Generic.List[string]
+            foreach ($part in $launchArgv) {
+                if ($part -notmatch '[\s"]') { $quoted.Add($part) }
+                else { $quoted.Add('"' + $part.Replace('"', '\"') + '"') }
+            }
+            $start.ArgumentList = ($quoted -join ' ')
+        }
+        if ($env:OS -eq 'Windows_NT') { $start.WindowStyle = 'Hidden' }
+        $process = Start-Process @start
+    }
+    catch { return 0 }
+    finally { $ErrorActionPreference = $previous }
+    if ($null -eq $process -or $process.Id -le 0) { return 0 }
+    [IO.File]::AppendAllText($resultPath, ("pid=$($process.Id)`n"), (New-Object Text.UTF8Encoding($false)))
+    return [int]$process.Id
+}
+
 # Get-NSHostInventory - the `ns hosts` table. One block per supported host, name order, blocks
-# separated by a blank line. Mirrors ns_hosts_report.
+# separated by a blank line, then one block per custom worker. Mirrors ns_hosts_report.
 function Get-NSHostInventory {
     $blocks = New-Object Collections.Generic.List[string]
     foreach ($name in @(Get-NSHostNames)) {
         $blocks.Add((Get-NSHostInventoryBlock $name))
+    }
+    foreach ($block in @(Get-NSCustomHostBlocks)) {
+        if (-not [string]::IsNullOrEmpty([string]$block)) { $blocks.Add([string]$block) }
     }
     if ($blocks.Count -eq 0) { return '' }
     return ($blocks -join "`n`n")

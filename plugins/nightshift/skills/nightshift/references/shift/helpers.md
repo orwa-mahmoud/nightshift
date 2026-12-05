@@ -50,6 +50,18 @@ only model line is `model default` is launched with no model flag, so the CLI ke
 Name the host, and the model when one was chosen, in the item's receipt. A host whose headless
 worker cannot commit is no use as a helper.
 
+**Custom workers.** A name under `workers.custom` in rules.json is an agent CLI the owner added.
+Hand it an item with `ns start-helper --item <id> --worker <name>`, or add `--review` when it
+should review. The command is the template in that file, and only that file: an item line that is
+not a single name is never run. A custom worker is a helper or a reviewer, never the coordinator.
+It is not revived, and it gets no Nightshift hooks, guards or gate. It works in its own worktree.
+When it can edit but leaves the commit to you, commit those edits on its branch, then merge, run
+the gates and review as you would for any helper. When it changes no file, the receipt says the
+worker was unusable. Time is the start, end and exit on its worker-result. Tokens are read only
+when its definition names where they are; otherwise the receipt says tokens were unavailable.
+`ns hosts` lists each custom worker after the built-in hosts, and whether the command's first word
+is on PATH.
+
 Watch your helpers: check `ns status` between items. A helper whose status still says running, with
 its commits made, a clean worktree and no tool call for several minutes, has usually finished while its
 host kept the process open. Read its receipt, and when the work is done end it with

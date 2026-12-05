@@ -812,13 +812,21 @@ RUNS
 }
 
 # ns_helper_running <ns> <helper> — status 0 while the helper's run has not ended and the worker its
-# lease names is alive.
+# lease names is alive. A custom worker has no lease; its worker-result pid counts while that
+# process is alive and the host is not one this plugin ships.
 ns_helper_running() {
-  local ended
+  local ended pid host
   ended="$(NIGHTSHIFT_RUN="$2" ns_layout_path "$1" ended)" || return 1
   [ ! -f "$ended" ] || return 1
-  NIGHTSHIFT_RUN="$2" ns_lease_valid "$1" && [ -n "${NS_LEASE_PID:-}" ] &&
-    ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"
+  if NIGHTSHIFT_RUN="$2" ns_lease_valid "$1" && [ -n "${NS_LEASE_PID:-}" ] &&
+    ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"; then
+    return 0
+  fi
+  pid="$(ns_worker_result_field "$1" "$2" pid 2>/dev/null || true)"
+  host="$(ns_worker_result_field "$1" "$2" host 2>/dev/null || true)"
+  [ -n "$pid" ] || return 1
+  ns_host_known "$host" && return 1
+  kill -0 "$pid" 2>/dev/null
 }
 
 # ns_run_held_items <ns> <run> — the ids of the items helpers of <run> are working now, one per line.
@@ -842,13 +850,23 @@ HELPERS
 # `unverified` (a pid that cannot be shown to be the worker is left running); status 1 only for
 # unverified.
 ns_helper_stop() {
-  local ns="$1" helper="$2" reason="$3" stop rc
+  local ns="$1" helper="$2" reason="$3" stop rc pid host
   stop="$(NIGHTSHIFT_RUN="$helper" ns_layout_path "$ns" stop)" || return 1
   if [ ! -e "$stop" ] || [ -L "$stop" ]; then
     rm -f "$stop"
     printf '%s · %s\n' "$reason" "$(ns_local_now second)" >"$stop" || :
   fi
-  NIGHTSHIFT_RUN="$helper" ns_lease_valid "$ns" && [ -n "${NS_LEASE_PID:-}" ] || { printf absent; return 0; }
+  if ! NIGHTSHIFT_RUN="$helper" ns_lease_valid "$ns" || [ -z "${NS_LEASE_PID:-}" ]; then
+    pid="$(ns_worker_result_field "$ns" "$helper" pid 2>/dev/null || true)"
+    host="$(ns_worker_result_field "$ns" "$helper" host 2>/dev/null || true)"
+    if [ -n "$pid" ] && ! ns_host_known "$host" && kill -0 "$pid" 2>/dev/null; then
+      kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || :
+      printf stopped
+      return 0
+    fi
+    printf absent
+    return 0
+  fi
   ns_recorded_process "$NS_LEASE_PID" "${NS_LEASE_START:-}"
   rc=$?
   case "$rc" in
