@@ -1045,7 +1045,8 @@ EOF
 # shift or an unreported figure, and `off` a measurement the owner turned off; <ended> is ticked,
 # switched-away, blocked or paused; [extras] are the named fields ns_gate_session_row records.
 #
-# The section sits under the heading and is replaced in place, never stacked. A receipt written
+# The section sits under the heading, after the navigation line when the receipt has one, and is
+# replaced in place, never stacked. A receipt written
 # before it existed is folded in on its first redraw: its Sessions data is kept, and when it has
 # none its stacked usage blocks become sessions (ns_receipt_legacy_sessions). A receipt that does
 # not exist yet is created with its heading; one that does keeps its modification time.
@@ -1665,12 +1666,78 @@ _ns_archive_receipt_headings() {
   done
 }
 
+# ns_receipt_nav_line <previous> <next> <morning> — the one navigation line: the index, the
+# previous receipt, the next receipt, and the morning page. An empty neighbour is left out.
+ns_receipt_nav_line() {
+  local line='[Index](./README.md)' sep=' · '
+  [ -z "$1" ] || line="$line$sep[← previous item](./$1)"
+  [ -z "$2" ] || line="$line$sep[next item →](./$2)"
+  [ -z "$3" ] || line="$line$sep[Morning page](./$3)"
+  printf '%s' "$line"
+}
+
+# ns_receipt_set_nav <file> <line> — put <line> under the heading, between the navigation
+# markers. A receipt with no heading is left as it is. The file is rewritten only when the
+# text changed, and it keeps its modification time.
+ns_receipt_set_nav() {
+  local f="$1" tmp ref
+  [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  tmp="$(mktemp "${TMPDIR:-/tmp}/ns-receipt-nav.XXXXXX")" || return 1
+  if ! NS_RECEIPT_NAV="$2" awk -f "$NS_STATE_LIB/state-receipt-nav.awk" "$f" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if cmp -s "$f" "$tmp"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  ref="$f.mtime.$$"
+  if ! touch -r "$f" "$ref" 2>/dev/null; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! mv -f "$tmp" "$f"; then
+    rm -f "$tmp" "$ref"
+    return 1
+  fi
+  touch -r "$ref" "$f" 2>/dev/null || { rm -f "$ref"; return 1; }
+  rm -f "$ref"
+  return 0
+}
+
+# ns_receipts_stamp_nav <dir> <paths> — one navigation line under each receipt's heading.
+# <paths> is the index order, one path per line. A receipt that does not exist yet is left out
+# of the chain, so a link names a file beside it. A missing end or morning page is left off
+# the line.
+ns_receipts_stamp_nav() {
+  local dir="$1" list="$2" morning="" i=0 n prev next f
+  local -a have
+  [ -f "$dir/README.md" ] && [ ! -L "$dir/README.md" ] || return 0
+  morning="$(ns_receipts_morning_names "$dir" | tail -n 1)"
+  while IFS= read -r f || [ -n "$f" ]; do
+    [ -n "$f" ] || continue
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    have[${#have[@]}]="$f"
+  done <"$list"
+  n=${#have[@]}
+  while [ "$i" -lt "$n" ]; do
+    f="${have[$i]}"
+    prev=""
+    next=""
+    [ "$i" -eq 0 ] || prev="${have[$((i - 1))]##*/}"
+    [ "$i" -eq $((n - 1)) ] || next="${have[$((i + 1))]##*/}"
+    ns_receipt_set_nav "$f" "$(ns_receipt_nav_line "$prev" "$next" "$morning")" || return 1
+    i=$((i + 1))
+  done
+}
+
 # ns_receipts_write_archive_index <dir> <date> [<open-names>] — the index of the item receipts
 # filed in <dir>, written only when at least one landed there. A receipt named in the
 # newline-separated <open-names> belongs to an item still open and is listed as open. Links stay
-# siblings, because the receipts it lists are in that directory too.
+# siblings, because the receipts it lists are in that directory too. Each receipt then links to
+# that index, the receipts beside it, and the morning page.
 ns_receipts_write_archive_index() {
-  local dir="$1" date_s="$2" open="${3:-}" index rows spans sessions f base label cells state facts owner
+  local dir="$1" date_s="$2" open="${3:-}" index rows spans sessions nav f base label cells state facts owner rc=0
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
   { [ -d "$dir" ] && [ ! -L "$dir" ]; } || return 0
@@ -1679,8 +1746,10 @@ ns_receipts_write_archive_index() {
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-archive-index.XXXXXX")" || return 0
   spans="$(mktemp "${TMPDIR:-/tmp}/ns-archive-spans.XXXXXX")" || { rm -f "$rows"; return 0; }
   sessions="$(mktemp "${TMPDIR:-/tmp}/ns-archive-sessions.XXXXXX")" || { rm -f "$rows" "$spans"; return 0; }
+  nav="$(mktemp "${TMPDIR:-/tmp}/ns-archive-nav.XXXXXX")" || { rm -f "$rows" "$spans" "$sessions"; return 0; }
   : >"$rows"
   : >"$sessions"
+  : >"$nav"
   owner="$(ns_receipts_owner_run "$dir")"
   while IFS=$'\t' read -r label f; do
     [ -n "$f" ] || continue
@@ -1705,28 +1774,34 @@ EOF
     printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
       "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$work" "$pause" \
       "$(ns_receipt_cell "$dir" "$base")" "$time" >>"$rows"
+    printf '%s\n' "$f" >>"$nav"
   done <<FIND
 $(_ns_archive_receipt_headings "$dir" | ns_receipts_heading_order)
 FIND
   if [ ! -s "$rows" ]; then
-    rm -f "$rows" "$spans" "$sessions"
+    rm -f "$rows" "$spans" "$sessions" "$nav"
     return 0
   fi
   ns_receipts_index_page "$date_s" "$dir" "$spans" "$rows" "$sessions" \
     "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
     "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" >"$index" 2>/dev/null || :
-  rm -f "$rows" "$spans" "$sessions"
+  if [ -f "$index" ] && [ ! -L "$index" ]; then
+    ns_receipts_stamp_nav "$dir" "$nav" || rc=1
+  fi
+  rm -f "$rows" "$spans" "$sessions" "$nav"
+  return "$rc"
 }
 
 # ns_receipts_write_index <project-dir> [remaining] — rewrite receipts/README.md from the list,
 # marks, files. `remaining` writes the index a live receipts folder still needs — every open item
-# and every ticked item whose receipt is still there — and removes it when nothing is left.
+# and every ticked item whose receipt is still there — and removes it when nothing is left. Each
+# receipt then links to that index, the receipts beside it, and the morning page.
 ns_receipts_write_index() {
   local project="$1" mode="${2:-}" punch
   local dir index date_s state base cells
   local in cw cr out rea work pause usage time _sum measured
   local tin=0 tcw=0 tcr=0 tout=0 trea=0 twork=0 tpause=0 offu=0 offt=0 tmeasured=00000 anyu=0 turns=""
-  local label id items rows spans sessions armed facts owner read_failed=0
+  local label id items rows spans sessions nav armed facts owner read_failed=0 rc=0
   ns_layout_set punch "$project/.nightshift" punch-list
   dir="$(ns_receipts_dir "$project")"
   [ -n "$dir" ] || return 0
@@ -1747,7 +1822,9 @@ ns_receipts_write_index() {
   rows="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-rows.XXXXXX")" || { rm -f "$items"; return 0; }
   spans="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-spans.XXXXXX")" || { rm -f "$items" "$rows"; return 0; }
   sessions="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-sessions.XXXXXX")" || { rm -f "$items" "$rows" "$spans"; return 0; }
+  nav="$(mktemp "${TMPDIR:-/tmp}/ns-receipts-nav.XXXXXX")" || { rm -f "$items" "$rows" "$spans" "$sessions"; return 0; }
   : >"$sessions"
+  : >"$nav"
   owner="$(ns_receipts_owner_run "$dir")"
   : >"$items"
   if [ -f "$punch" ]; then
@@ -1779,10 +1856,11 @@ EOF
     printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
       "$label" "$state" "$(_ns_index_workers "$facts")" "$usage" "$work" "$pause" \
       "$(ns_receipt_cell "$dir" "${base}.md")" "$time" >>"$rows"
+    printf '%s\n' "$dir/${base}.md" >>"$nav"
   done <"$items"
-  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans" "$sessions"; return 1; fi
+  if [ "$read_failed" -eq 1 ]; then rm -f "$items" "$rows" "$spans" "$sessions" "$nav"; return 1; fi
   if [ "$mode" = remaining ] && [ ! -s "$rows" ]; then
-    rm -f "$index" "$items" "$rows" "$spans" "$sessions"
+    rm -f "$index" "$items" "$rows" "$spans" "$sessions" "$nav"
     return 0
   fi
   # Written aside and moved into place: a coordinator and its helpers rewrite this one index, and a
@@ -1793,7 +1871,11 @@ EOF
     || ! mv -f "$index.$$" "$index" 2>/dev/null; then
     rm -f "$index.$$"
   fi
-  rm -f "$items" "$rows" "$spans" "$sessions"
+  if [ -f "$index" ] && [ ! -L "$index" ]; then
+    ns_receipts_stamp_nav "$dir" "$nav" || rc=1
+  fi
+  rm -f "$items" "$rows" "$spans" "$sessions" "$nav"
+  return "$rc"
 }
 
 # ns_archive <project-dir> <field> — one field of the archive block, or empty.

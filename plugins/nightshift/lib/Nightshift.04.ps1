@@ -2241,7 +2241,8 @@ function Test-NSReceiptRuntimeLine {
 
 # Add-NSReceiptSession <receipt> <label> <shift-id> <start> <end> <working-sec> <input> <output>
 # <ended> [extras] - add one session to the item's receipt and redraw its runtime section, under the
-# heading, in place. An older receipt is folded in on its first redraw. Mirrors ns_receipt_add_session.
+# heading, after the navigation line when the receipt has one, in place. An older receipt is folded
+# in on its first redraw. Mirrors ns_receipt_add_session.
 function Add-NSReceiptSession {
     param(
         [Parameter(Mandatory = $true)][string]$Receipt, [Parameter(Mandatory = $true)][string]$Label,
@@ -2364,22 +2365,39 @@ function Update-NSReceiptSessionView {
     $stamp = [IO.File]::GetLastWriteTimeUtc($Receipt)
     $block = Get-NSReceiptUsageSection $Data
     $result = New-Object Collections.Generic.List[string]
-    $skip = $false; $headed = $false; $top = $false; $done = $false; $pend = 0
+    $skip = $false; $headed = $false; $top = $false; $done = $false; $pend = 0; $nav = $false
     foreach ($raw in [IO.File]::ReadAllLines($Receipt)) {
         $line = $raw.TrimEnd("`r")
         if ($raw.StartsWith('<!-- usage -->') -or $raw.StartsWith('<!-- sessions -->')) { $skip = $true; continue }
         if ($skip -and ($raw.StartsWith('<!-- /usage -->') -or $raw.StartsWith('<!-- /sessions -->'))) { $skip = $false; continue }
         if ($skip) { continue }
+        if ($nav -and $line -ceq '<!-- /nightshift:nav -->') {
+            $result.Add($raw); $result.Add('')
+            if (-not $done) { foreach ($b in $block) { $result.Add($b) }; $done = $true }
+            $nav = $false
+            continue
+        }
+        if ($nav) { $result.Add($raw); continue }
         if (-not $headed -and $line.StartsWith('# ')) {
             $headed = $true; $top = $true
-            $result.Add($raw); $result.Add('')
-            foreach ($b in $block) { $result.Add($b) }
-            $done = $true; $pend = 0
+            $result.Add($raw)
+            continue
+        }
+        if ($top -and $line -ceq '<!-- nightshift:nav -->') {
+            $result.Add(''); $result.Add($raw); $nav = $true
             continue
         }
         if ($top -and ($line.Trim().Length -eq 0 -or (Test-NSReceiptRuntimeLine $line))) { continue }
-        if ($top -and $line -cmatch '^Renamed from .* on [0-9]{4}-[0-9]{2}-[0-9]{2}\.$') { $result.Add(''); $result.Add($raw); continue }
-        if ($top) { $top = $false; $pend = 1 }
+        if ($top -and $line -cmatch '^Renamed from .* on [0-9]{4}-[0-9]{2}-[0-9]{2}\.$') {
+            if (-not $done) { $result.Add(''); foreach ($b in $block) { $result.Add($b) }; $done = $true }
+            $result.Add(''); $result.Add($raw)
+            continue
+        }
+        if ($top) {
+            $top = $false
+            if (-not $done) { $result.Add(''); foreach ($b in $block) { $result.Add($b) }; $done = $true }
+            $pend = 1
+        }
         if ($raw.Trim().Length -eq 0) { $pend++; continue }
         while ($pend -gt 0) { $result.Add(''); $pend-- }
         $result.Add($raw)
@@ -2990,10 +3008,142 @@ function Get-NSTickedReceiptNames {
     return Get-NSReceiptNamesByState $Workspace 'ticked'
 }
 
+# Get-NSReceiptNavLine <previous> <next> <morning> - the one navigation line: the index, the
+# previous receipt, the next receipt, and the morning page. An empty neighbour is left out.
+# Mirrors ns_receipt_nav_line.
+function Get-NSReceiptNavLine {
+    param(
+        [AllowEmptyString()][string]$Previous = '',
+        [AllowEmptyString()][string]$Next = '',
+        [AllowEmptyString()][string]$Morning = ''
+    )
+    $sep = ' ' + $script:NSDot + ' '
+    $left = [string][char]0x2190
+    $right = [string][char]0x2192
+    $parts = New-Object Collections.Generic.List[string]
+    $parts.Add('[Index](./README.md)')
+    if ($Previous.Length -gt 0) { $parts.Add('[' + $left + ' previous item](./' + $Previous + ')') }
+    if ($Next.Length -gt 0) { $parts.Add('[next item ' + $right + '](./' + $Next + ')') }
+    if ($Morning.Length -gt 0) { $parts.Add('[Morning page](./' + $Morning + ')') }
+    return ($parts -join $sep)
+}
+
+# Get-NSReceiptNavText <text> <line> - the receipt with <line> under its heading, between the
+# navigation markers. A receipt with no heading is returned unchanged. Mirrors state-receipt-nav.awk.
+function Get-NSReceiptNavText {
+    param([AllowEmptyString()][string]$Text, [AllowEmptyString()][string]$NavLine)
+    $newline = "`n"
+    if ($Text.Contains("`r`n")) { $newline = "`r`n" }
+    $ends = $Text.EndsWith("`n")
+    $rows = New-Object Collections.Generic.List[string]
+    $reader = New-Object IO.StringReader($Text)
+    while ($true) {
+        $row = $reader.ReadLine()
+        if ($null -eq $row) { break }
+        $rows.Add($row)
+    }
+    $n = $rows.Count
+    $h = -1
+    for ($i = 0; $i -lt $n; $i++) {
+        if ($rows[$i].StartsWith('# ')) { $h = $i; break }
+    }
+    if ($h -lt 0) { return $Text }
+    $start = -1
+    for ($i = $h + 1; $i -lt $n; $i++) {
+        if ($rows[$i].Trim().Length -eq 0) { continue }
+        if ($rows[$i] -ceq '<!-- nightshift:nav -->') { $start = $i }
+        break
+    }
+    $end = -1
+    if ($start -ge 0) {
+        for ($i = $start + 1; $i -lt $n; $i++) {
+            if ($rows[$i] -ceq '<!-- /nightshift:nav -->') { $end = $i; break }
+        }
+    }
+    if ($start -ge 0 -and $end -eq ($start + 2) -and $rows[$start + 1] -ceq $NavLine) { return $Text }
+    $rebuilt = New-Object Collections.Generic.List[string]
+    if ($start -ge 0 -and $end -ge 0) {
+        for ($i = 0; $i -le $start; $i++) { $rebuilt.Add($rows[$i]) }
+        $rebuilt.Add($NavLine)
+        for ($i = $end; $i -lt $n; $i++) { $rebuilt.Add($rows[$i]) }
+    }
+    else {
+        for ($i = 0; $i -le $h; $i++) { $rebuilt.Add($rows[$i]) }
+        $rebuilt.Add('')
+        $rebuilt.Add('<!-- nightshift:nav -->')
+        $rebuilt.Add($NavLine)
+        $rebuilt.Add('<!-- /nightshift:nav -->')
+        $rebuilt.Add('')
+        $skipped = $false
+        for ($i = $h + 1; $i -lt $n; $i++) {
+            if ($rows[$i] -ceq '<!-- nightshift:nav -->') {
+                $closeAt = -1
+                for ($j = $i + 1; $j -lt $n; $j++) {
+                    if ($rows[$j] -ceq '<!-- /nightshift:nav -->') { $closeAt = $j; break }
+                }
+                if ($closeAt -ge 0) { $i = $closeAt; continue }
+            }
+            if (-not $skipped -and $rows[$i].Trim().Length -eq 0) { $skipped = $true; continue }
+            $skipped = $true
+            $rebuilt.Add($rows[$i])
+        }
+    }
+    $text = ($rebuilt -join $newline)
+    if ($ends -and -not $text.EndsWith($newline)) { $text += $newline }
+    return $text
+}
+
+# Set-NSReceiptNavLine <receipt> <line> - put <line> under the heading. The file is rewritten only
+# when the text changed, and it keeps its modification time. Mirrors ns_receipt_set_nav.
+function Set-NSReceiptNavLine {
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowEmptyString()][string]$NavLine)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Test-NSReparsePoint $Path)) { return }
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $text = [IO.File]::ReadAllText($Path)
+    $updated = Get-NSReceiptNavText $text $NavLine
+    if ($updated -ceq $text) { return }
+    $stamp = [IO.File]::GetLastWriteTimeUtc($Path)
+    $dir = Split-Path -Parent $Path
+    $tmp = Join-Path $dir ('.receipt-nav.' + [guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::WriteAllText($tmp, $updated, $utf8)
+        [IO.File]::SetLastWriteTimeUtc($tmp, $stamp)
+        Move-Item -LiteralPath $tmp -Destination $Path -Force
+        [IO.File]::SetLastWriteTimeUtc($Path, $stamp)
+    }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+
+# Set-NSReceiptNavigation <directory> <paths> - one navigation line under each receipt's heading.
+# <paths> is the index order. A receipt that does not exist yet is left out of the chain, so a link
+# names a file beside it. A missing end or morning page is left off the line. Mirrors
+# ns_receipts_stamp_nav.
+function Set-NSReceiptNavigation {
+    param([Parameter(Mandatory = $true)][string]$Directory, [AllowEmptyCollection()][string[]]$Paths = @())
+    $index = Join-Path $Directory 'README.md'
+    if (-not (Test-Path -LiteralPath $index -PathType Leaf) -or (Test-NSReparsePoint $index)) { return }
+    $morning = ''
+    $names = @(Get-NSReceiptsMorningNames $Directory)
+    if ($names.Count -gt 0) { $morning = [string]$names[$names.Count - 1] }
+    $have = New-Object Collections.Generic.List[string]
+    foreach ($path in @($Paths)) {
+        if ([string]::IsNullOrEmpty($path)) { continue }
+        if ((Test-Path -LiteralPath $path -PathType Leaf) -and -not (Test-NSReparsePoint $path)) { $have.Add($path) }
+    }
+    for ($i = 0; $i -lt $have.Count; $i++) {
+        $prev = ''
+        $next = ''
+        if ($i -gt 0) { $prev = [IO.Path]::GetFileName($have[$i - 1]) }
+        if ($i -lt ($have.Count - 1)) { $next = [IO.Path]::GetFileName($have[$i + 1]) }
+        Set-NSReceiptNavLine $have[$i] (Get-NSReceiptNavLine $prev $next $morning)
+    }
+}
+
 # Write-NSArchiveReceiptsIndex <directory> <date> [-OpenNames] - the index of the item receipts
 # filed in that directory, written only when at least one landed there. A receipt named in
 # -OpenNames belongs to an item still open and is listed as open. Links stay siblings, because the
-# receipts it lists are in that directory too.
+# receipts it lists are in that directory too. Each receipt then links to that index, the receipts
+# beside it, and the morning page.
 # Get-NSReceiptItemOrderKey <name> - the ordinal sort key that puts receipts in item order: numbered
 # items by value (1, 2, 10), then letter-and-number ids by letters and value (A1, A2, A10, B1), then
 # the rest by name. Keys are tab-separated, so tab ends a shorter field first.
@@ -3060,6 +3210,7 @@ function Write-NSArchiveReceiptsIndex {
     $metas = New-Object Collections.Generic.List[object]
     $sessions = New-Object Collections.Generic.List[object]
     $spans = New-Object Collections.Generic.List[object]
+    $navPaths = New-Object Collections.Generic.List[string]
     $owner = Get-NSReceiptsOwnerRun $Directory
     $twork = [long]0; $tpause = [long]0
     $offUsage = $false; $offTime = $false
@@ -3068,6 +3219,7 @@ function Write-NSArchiveReceiptsIndex {
         $name = $order[$i]
         $label = $headings[$i]
         $path = Join-Path $Directory $name
+        $navPaths.Add($path)
         $cells = Get-NSReceiptUsageCells $path
         Add-NSIndexUsage $usageTotal $cells
         $twork += [long]$cells['Work']; $tpause += [long]$cells['Pause']
@@ -3093,6 +3245,9 @@ function Write-NSArchiveReceiptsIndex {
             -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
             -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory) `
             -Spans $spans.ToArray()), $utf8)
+    if ((Test-Path -LiteralPath $index -PathType Leaf) -and -not (Test-NSReparsePoint $index)) {
+        Set-NSReceiptNavigation $Directory $navPaths.ToArray()
+    }
 }
 
 # ---------------------------------------------------------------- the team's branches

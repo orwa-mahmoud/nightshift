@@ -11,6 +11,25 @@ SCHEMA="$BATS_TEST_DIRNAME/../plugins/nightshift/config/nightshift-rules.schema.
 lib() { bash -c '. "$1"; shift; "$@"' _ "$LIB" "$@"; }
 core() { bash -c '. "$1"; . "$2"; shift 2; "$@"' _ "$LIB" "$CORE" "$@"; }
 
+# receipt_nav <file> — the one line between the navigation markers.
+receipt_nav() {
+  awk '
+    $0 == "<!-- nightshift:nav -->" { show = 1; next }
+    $0 == "<!-- /nightshift:nav -->" { exit }
+    show { print; exit }
+  ' "$1"
+}
+
+# receipt_body <file> — the receipt with that navigation block left out.
+receipt_body() {
+  awk '
+    $0 == "<!-- nightshift:nav -->" { skip = 1; next }
+    $0 == "<!-- /nightshift:nav -->" { skip = 0; next }
+    skip { next }
+    { print }
+  ' "$1"
+}
+
 ps_ready() { command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"; }
 
 @test "bash and PowerShell emit the same receipt slug for each fixture title" {
@@ -220,4 +239,141 @@ assert "legacyItemReceipts" not in block["properties"]
 assert "report" not in schema["properties"]
 print("ok")
 PY
+}
+
+# nav_join <parts...> — the navigation line, neighbours separated by the middle dot.
+nav_join() {
+  local dot sep out part
+  dot=$'\xc2\xb7'
+  sep=" $dot "
+  out="$1"
+  shift
+  for part in "$@"; do
+    out="$out$sep$part"
+  done
+  printf '%s' "$out"
+}
+
+@test "each receipt links the index, the receipts beside it and the morning page" {
+  local p r f1 f2 f3 f4 morning left right index line body
+  p="$(new_project receipts-nav)"
+  r="$p/.nightshift/receipts"
+  mkdir -p "$r"
+  printf 'Date: 2026-09-09\n\n## Items\n- [ ] **1. First.**\n- [ ] **2. Second.**\n- [ ] **3. Third.**\n' \
+    >"$p/.nightshift/punch-list.md"
+  printf '# 1. First.\n\nFirst stays.\n' >"$r/1-first.md"
+  printf '# 2. Second.\n\nSecond stays.\n' >"$r/2-second.md"
+  printf '# 3. Third.\n\nThird stays.\n' >"$r/3-third.md"
+  morning=morning-2026-09-09-aaa.md
+  printf '# Morning\n' >"$r/$morning"
+  touch -t 202609240101 "$r/1-first.md" "$r/2-second.md" "$r/3-third.md"
+  f1="$r/1-first.md" f2="$r/2-second.md" f3="$r/3-third.md"
+  lib ns_receipts_write_index "$p"
+
+  left=$'\xe2\x86\x90' right=$'\xe2\x86\x92'
+  index='[Index](./README.md)'
+  line="$(nav_join "$index" "[next item $right](./2-second.md)" "[Morning page](./$morning)")"
+  [ "$(receipt_nav "$f1")" = "$line" ]
+  [ "$(sed -n '1p' "$f1")" = '# 1. First.' ]
+  [ -z "$(sed -n '2p' "$f1")" ]
+  [ "$(sed -n '3p' "$f1")" = '<!-- nightshift:nav -->' ]
+  [ "$(sed -n '5p' "$f1")" = '<!-- /nightshift:nav -->' ]
+  ! printf '%s\n' "$(receipt_nav "$f1")" | grep -qF "$left" || false
+  ! printf '%s\n' "$(receipt_nav "$f1")" | grep -qF './1-first.md' || false
+  line="$(nav_join "$index" "[$left previous item](./1-first.md)" "[next item $right](./3-third.md)" \
+    "[Morning page](./$morning)")"
+  [ "$(receipt_nav "$f2")" = "$line" ]
+  line="$(nav_join "$index" "[$left previous item](./2-second.md)" "[Morning page](./$morning)")"
+  [ "$(receipt_nav "$f3")" = "$line" ]
+  ! printf '%s\n' "$(receipt_nav "$f3")" | grep -qF "$right" || false
+  ! printf '%s\n' "$(receipt_nav "$f3")" | grep -qF './4-fourth.md' || false
+  grep -qxF 'First stays.' "$f1"
+  grep -qxF 'Second stays.' "$f2"
+  grep -qxF 'Third stays.' "$f3"
+  [ -z "$(find "$f1" "$f2" "$f3" -newermt '2026-09-24 01:02' 2>/dev/null)" ]
+
+  # Writing the index again, with the same neighbours, leaves the receipts alone.
+  cp "$f1" "$BATS_TEST_TMPDIR/nav-first"
+  cp "$f2" "$BATS_TEST_TMPDIR/nav-second"
+  cp "$f3" "$BATS_TEST_TMPDIR/nav-third"
+  lib ns_receipts_write_index "$p"
+  cmp -s "$f1" "$BATS_TEST_TMPDIR/nav-first"
+  cmp -s "$f2" "$BATS_TEST_TMPDIR/nav-second"
+  cmp -s "$f3" "$BATS_TEST_TMPDIR/nav-third"
+  [ -z "$(find "$f1" "$f2" "$f3" -newermt '2026-09-24 01:02' 2>/dev/null)" ]
+
+  # Redrawing the usage section keeps the line and the narrative, and the line is not model text.
+  lib ns_receipt_add_session "$f2" '2. Second.' - 100 200 100 1 2 ticked 'cw=0 cr=0 rea=0 paused=0'
+  [ "$(receipt_nav "$f2")" = "$(nav_join "$index" "[$left previous item](./1-first.md)" \
+    "[next item $right](./3-third.md)" "[Morning page](./$morning)")" ]
+  [ "$(sed -n '3p' "$f2")" = '<!-- nightshift:nav -->' ]
+  [ "$(sed -n '5p' "$f2")" = '<!-- /nightshift:nav -->' ]
+  awk '
+    $0 == "<!-- /nightshift:nav -->" { close_at = NR }
+    $0 == "<!-- usage -->" { usage_at = NR }
+    END { exit !(close_at && usage_at && close_at < usage_at) }
+  ' "$f2"
+  grep -qxF 'Second stays.' "$f2"
+  lib ns_receipt_model_lines "$f2" | grep -qxF 'Second stays.'
+  ! lib ns_receipt_model_lines "$f2" | grep -qF 'README.md' || false
+  [ -z "$(find "$f2" -newermt '2026-09-24 01:02' 2>/dev/null)" ]
+  cp "$f2" "$BATS_TEST_TMPDIR/nav-second"
+  receipt_body "$f3" >"$BATS_TEST_TMPDIR/nav-third-body"
+
+  # A new receipt joins the chain. Only the lines that name a new neighbour change.
+  printf 'Date: 2026-09-09\n\n## Items\n- [ ] **1. First.**\n- [ ] **2. Second.**\n- [ ] **3. Third.**\n- [ ] **4. Fourth.**\n' \
+    >"$p/.nightshift/punch-list.md"
+  printf '# 4. Fourth.\n\nFourth stays.\n' >"$r/4-fourth.md"
+  f4="$r/4-fourth.md"
+  lib ns_receipts_write_index "$p"
+  cmp -s "$f1" "$BATS_TEST_TMPDIR/nav-first"
+  cmp -s "$f2" "$BATS_TEST_TMPDIR/nav-second"
+  [ "$(receipt_body "$f3")" = "$(cat "$BATS_TEST_TMPDIR/nav-third-body")" ]
+  line="$(nav_join "$index" "[$left previous item](./2-second.md)" "[next item $right](./4-fourth.md)" \
+    "[Morning page](./$morning)")"
+  [ "$(receipt_nav "$f3")" = "$line" ]
+  line="$(nav_join "$index" "[$left previous item](./3-third.md)" "[Morning page](./$morning)")"
+  [ "$(receipt_nav "$f4")" = "$line" ]
+  ! printf '%s\n' "$(receipt_nav "$f4")" | grep -qF "$right" || false
+  grep -qxF 'Third stays.' "$f3"
+  [ -z "$(find "$f1" "$f2" "$f3" -newermt '2026-09-24 01:02' 2>/dev/null)" ]
+  [ -f "$r/README.md" ] && [ -f "$f2" ] && [ -f "$f4" ] && [ -f "$r/$morning" ]
+}
+
+@test "a tick that creates the next receipt updates the links around it" {
+  local p r f1 f2 left right index line
+  p="$(new_project receipts-nav-tick)"
+  r="$p/.nightshift/receipts"
+  mkdir -p "$r"
+  printf '## Items\n- [ ] **1. First.**\n- [x] **2. Second.**\n' >"$p/.nightshift/punch-list.md"
+  printf '# 1. First.\n\nKept.\n' >"$r/1-first.md"
+  touch -t 202609240101 "$r/1-first.md"
+  f1="$r/1-first.md"
+  lib ns_receipts_write_index "$p"
+  left=$'\xe2\x86\x90' right=$'\xe2\x86\x92'
+  index='[Index](./README.md)'
+  [ "$(receipt_nav "$f1")" = "$index" ]
+  ! printf '%s\n' "$(receipt_nav "$f1")" | grep -qF "$right" || false
+  ! printf '%s\n' "$(receipt_nav "$f1")" | grep -qF 'Morning page' || false
+  ! printf '%s\n' "$(receipt_nav "$f1")" | grep -qF '2-second.md' || false
+  receipt_body "$f1" >"$BATS_TEST_TMPDIR/nav-tick-body"
+  cp "$f1" "$BATS_TEST_TMPDIR/nav-tick"
+
+  lib ns_usage_record "$p/.nightshift" claude claude-opus-5 transcript-incremental /t/a 10 \
+    'input=1,cache_write=0,cache_read=0,output=1,reasoning=0'
+  core ns_gate_usage_sync "$p/.nightshift" "$p" "$p/.nightshift/punch-list.md" 1
+  f2="$r/2-second.md"
+  [ -f "$f2" ]
+  line="$(nav_join "$index" "[next item $right](./2-second.md)")"
+  [ "$(receipt_nav "$f1")" = "$line" ]
+  [ "$(receipt_body "$f1")" = "$(cat "$BATS_TEST_TMPDIR/nav-tick-body")" ]
+  grep -qxF 'Kept.' "$f1"
+  [ -z "$(find "$f1" -newermt '2026-09-24 01:02' 2>/dev/null)" ]
+  line="$(nav_join "$index" "[$left previous item](./1-first.md)")"
+  [ "$(receipt_nav "$f2")" = "$line" ]
+  ! printf '%s\n' "$(receipt_nav "$f2")" | grep -qF "$right" || false
+  ! printf '%s\n' "$(receipt_nav "$f2")" | grep -qF 'Morning page' || false
+  [ "$(sed -n '1p' "$f2")" = '# 2. Second.' ]
+  [ "$(sed -n '3p' "$f2")" = '<!-- nightshift:nav -->' ]
+  [ -f "$r/README.md" ] && [ -f "$f1" ]
 }

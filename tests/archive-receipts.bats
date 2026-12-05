@@ -456,8 +456,9 @@ closed() { # <project> — the shift ended
   [ "$status" -eq 0 ]
   [ ! -f "$r/1-fix-the-resolver.md" ]
   [ -f "$p/.nightshift/archive/2026-09-05/receipts/1-fix-the-resolver.md" ]
-  # The open item's receipt stays live with its box, and only there.
-  [ "$(cat "$r/2-trim-the-bundle.md")" = "$(printf '# 2. Trim the bundle.\n\nStill open.')" ]
+  # The open item's receipt stays live with its text, and only there.
+  grep -qxF '# 2. Trim the bundle.' "$r/2-trim-the-bundle.md"
+  grep -qxF 'Still open.' "$r/2-trim-the-bundle.md"
   [ ! -e "$p/.nightshift/archive/2026-09-05/receipts/2-trim-the-bundle.md" ]
   [ -f "$r/morning-2026-09-05-abc.md" ]
 }
@@ -478,7 +479,6 @@ closed() { # <project> — the shift ended
   printf 'morning\n' >"$r/morning-2026-09-05-abc.md"
   bash -c '. "$1"; shift; ns_receipts_write_index "$@"' _ "$LIB" "$p"
   grep -qF '| 3. Trim the bundle. | open |' "$r/README.md"
-  open_before="$(cksum <"$r/3-trim-the-bundle.md")"
   closed "$p"
 
   run bash "$ARCHIVE_SH" --project "$p" --date 2026-09-05 \
@@ -491,8 +491,9 @@ closed() { # <project> — the shift ended
   [ -f "$d/morning-2026-09-05-abc.md" ]
   [ ! -f "$r/1-fix-the-resolver.md" ]
   [ ! -f "$r/2-cover-the-parser.md" ]
-  # The open item's live receipt is untouched and has no filed copy.
-  [ "$(cksum <"$r/3-trim-the-bundle.md")" = "$open_before" ]
+  # The open item's receipt stays live with its narrative, and has no filed copy.
+  grep -qxF '# 3. Trim the bundle.' "$r/3-trim-the-bundle.md"
+  grep -qxF 'In progress: the loader is measured, the chunks are not.' "$r/3-trim-the-bundle.md"
   [ ! -e "$d/3-trim-the-bundle.md" ]
 
   # Each index lists what its own folder holds, and the archived one carries the measurements.
@@ -1983,4 +1984,66 @@ two_finished_runs() {
     [ -f "$n/runs/b-helper-zz99/run/worker-output.log" ]
     grep -qF 'other shift' "$n/runs/b-helper-zz99/run/worker-output.log"
   done
+}
+
+@test "filed receipts link the neighbours that were filed, and the open one links what stayed" {
+  local p r d morning f1 f2 f3 left right index line
+  nav() {
+    awk '
+      $0 == "<!-- nightshift:nav -->" { show = 1; next }
+      $0 == "<!-- /nightshift:nav -->" { exit }
+      show { print; exit }
+    ' "$1"
+  }
+  join_nav() {
+    local dot sep out part
+    dot=$'\xc2\xb7'
+    sep=" $dot "
+    out="$1"
+    shift
+    for part in "$@"; do
+      out="$out$sep$part"
+    done
+    printf '%s' "$out"
+  }
+  p="$(new_project receipts-nav-archive)"
+  r="$p/.nightshift/receipts"
+  mkdir -p "$r"
+  printf 'Date: 2026-09-09\n\n## Items\n- [x] **1. First.**\n- [x] **2. Second.**\n- [ ] **3. Third.**\n' \
+    >"$p/.nightshift/punch-list.md"
+  printf '# 1. First.\n\nFirst stays.\n' >"$r/1-first.md"
+  printf '# 2. Second.\n\nSecond stays.\n' >"$r/2-second.md"
+  printf '# 3. Third.\n\nStill going.\n' >"$r/3-third.md"
+  morning=morning-2026-09-09-aaa.md
+  printf '# Morning\n' >"$r/$morning"
+  closed "$p"
+  run bash "$ARCHIVE_SH" --project "$p" --date 2026-09-09
+  [ "$status" -eq 0 ]
+  d="$p/.nightshift/archive/2026-09-09/receipts"
+  f1="$d/1-first.md"
+  f2="$d/2-second.md"
+  f3="$r/3-third.md"
+  [ -f "$f1" ] && [ -f "$f2" ] && [ -f "$f3" ]
+  [ ! -e "$r/1-first.md" ] && [ ! -e "$r/2-second.md" ] && [ ! -e "$d/3-third.md" ]
+  left=$'\xe2\x86\x90'
+  right=$'\xe2\x86\x92'
+  index='[Index](./README.md)'
+  line="$(join_nav "$index" "[next item $right](./2-second.md)" "[Morning page](./$morning)")"
+  [ "$(nav "$f1")" = "$line" ]
+  ! printf '%s\n' "$(nav "$f1")" | grep -qF "$left" || false
+  ! printf '%s\n' "$(nav "$f1")" | grep -qF '3-third.md' || false
+  line="$(join_nav "$index" "[$left previous item](./1-first.md)" "[Morning page](./$morning)")"
+  [ "$(nav "$f2")" = "$line" ]
+  ! printf '%s\n' "$(nav "$f2")" | grep -qF "$right" || false
+  ! printf '%s\n' "$(nav "$f2")" | grep -qF '3-third.md' || false
+  line="$(join_nav "$index" "[Morning page](./$morning)")"
+  [ "$(nav "$f3")" = "$line" ]
+  ! printf '%s\n' "$(nav "$f3")" | grep -qF "$left" || false
+  ! printf '%s\n' "$(nav "$f3")" | grep -qF '1-first.md' || false
+  ! printf '%s\n' "$(nav "$f3")" | grep -qF '2-second.md' || false
+  grep -qxF 'First stays.' "$f1"
+  grep -qxF 'Second stays.' "$f2"
+  grep -qxF 'Still going.' "$f3"
+  ( cd "$d" && [ -f README.md ] && [ -f 2-second.md ] && [ -f "$morning" ] )
+  ( cd "$r" && [ -f README.md ] && [ -f "$morning" ] && [ -f 3-third.md ] )
 }

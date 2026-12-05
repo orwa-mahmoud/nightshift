@@ -1,6 +1,7 @@
 # Write-NSReceiptsIndex <workspace> [-Remaining] - rewrite receipts/README.md from the list, marks
 # and files. -Remaining writes the index a live receipts folder still needs, every open item and
-# every ticked item whose receipt is still there, and removes it when nothing is left.
+# every ticked item whose receipt is still there, and removes it when nothing is left. Each receipt
+# then links to that index, the receipts beside it, and the morning page.
 function Write-NSReceiptsIndex {
     param([Parameter(Mandatory = $true)][string]$Workspace, [switch]$Remaining)
     $dir = Get-NSReceiptsDir $Workspace
@@ -26,6 +27,7 @@ function Write-NSReceiptsIndex {
     $offUsage = $false; $offTime = $false
     $usageTotal = New-NSIndexUsageTotal
     $spans = New-Object Collections.Generic.List[object]
+    $navPaths = New-Object Collections.Generic.List[string]
     $owner = Get-NSReceiptsOwnerRun $dir
     if ((Test-Path -LiteralPath $punch -PathType Leaf) -and -not (Test-NSReparsePoint $punch)) {
         foreach ($row in (Get-NSItemRows $punch 'all')) {
@@ -35,6 +37,7 @@ function Write-NSReceiptsIndex {
             $path = Join-Path $dir ($base + '.md')
             if ($Remaining -and $state -ceq 'ticked' -and
                 -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+            $navPaths.Add($path)
             Sync-NSReceiptSessions $path
             $cells = Get-NSReceiptUsageCells $path
             Add-NSIndexUsage $usageTotal $cells
@@ -71,6 +74,9 @@ function Write-NSReceiptsIndex {
         Move-Item -LiteralPath $aside -Destination $index -Force
     }
     finally { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
+    if ((Test-Path -LiteralPath $index -PathType Leaf) -and -not (Test-NSReparsePoint $index)) {
+        Set-NSReceiptNavigation $dir $navPaths.ToArray()
+    }
 }
 
 # Get-NSIndexTotal <cell> <any-off> - a totals cell: off when nothing was measured because a row's
