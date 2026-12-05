@@ -27,7 +27,6 @@ function Write-NSReceiptsIndex {
     $twork = [long]0; $tpause = [long]0
     $offUsage = $false; $offTime = $false
     $usageTotal = New-NSIndexUsageTotal
-    $spans = New-Object Collections.Generic.List[object]
     $navPaths = New-Object Collections.Generic.List[string]
     $owner = Get-NSReceiptsOwnerRun $dir
     if ((Test-Path -LiteralPath $punch -PathType Leaf) -and -not (Test-NSReparsePoint $punch)) {
@@ -46,8 +45,6 @@ function Write-NSReceiptsIndex {
             if ($cells['Tokens'] -ceq 'off') { $offUsage = $true }
             if ($cells['Time'] -ceq 'off') { $offTime = $true }
             $facts = Get-NSReceiptSpanFacts $path $owner
-            $span = New-NSReceiptSpan $label $facts $cells
-            if ($null -ne $span) { $spans.Add($span) }
             $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
             Add-NSIndexSessionNotes $sessions $label $owner $path
             $metas.Add([pscustomobject]@{
@@ -59,6 +56,7 @@ function Write-NSReceiptsIndex {
     }
     if ($Remaining -and $metas.Count -eq 0) {
         Remove-Item -LiteralPath $index -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $dir 'timeline.svg') -Force -ErrorAction SilentlyContinue
         try { Write-NSRunPage (Join-Path $Workspace '.nightshift') } catch { }
         return
     }
@@ -72,7 +70,7 @@ function Write-NSReceiptsIndex {
                 -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
                 -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
                 -Morning (Get-NSReceiptsMorningNames $dir) -ShiftMap:(Test-NSShiftMapPage $dir) `
-                -Spans $spans.ToArray()), $utf8)
+                -Sessions $sessions -Directory $dir -ShiftName (Get-NSShiftName $punch)), $utf8)
         Move-Item -LiteralPath $aside -Destination $index -Force
     }
     finally { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
