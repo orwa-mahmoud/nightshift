@@ -37,6 +37,7 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_DENY`, `NS_HOST_BLOCK`, `NS_HOST_PROMPT_BLOCK` | Reply templates for a refused tool, a held stop, and a prompt turned back. `@R@` is replaced by the reason as a JSON string. Empty means the host has no such reply. |
 | `NS_HOST_RELEASE` | What a permitted stop prints. Empty means silence. |
 | `NS_HOST_CONTEXT`, `NS_HOST_CONTEXT_EVENTS` | The template that hands the model extra context, with `@EVENT@` for the event name, and the events that carry it. |
+| `NS_HOST_SILENT_EVENTS` | Space-separated events whose hook output this host ignores. The pulse for one of them returns once the payload is read and finishes with its streams closed. |
 | `NS_HOST_OWNER_END_REASONS`, `NS_HOST_END_REASON_DEFAULT` | Session-end reasons that are the owner's hand on the door (`*` for every reason), and the reason a payload without one reports. |
 | `NS_HOST_VOUCHES_ANCESTRY` | `1` when the hook's process ancestry identifies the interactive conversation, so its pid and start time are recorded. |
 | `NS_HOST_USAGE_SOURCE` | `transcript` when token use is read from the transcript the payload names, `payload` when it rides on the payload itself. |

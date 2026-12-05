@@ -552,6 +552,24 @@ STUB
   printf '%s' "$bin/helper-agent"
 }
 
+# finish_agent — a stand-in CLI that exits with FAKE_AGENT_CODE once FAKE_AGENT_RELEASE exists.
+finish_agent() {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/finish-agent" <<'SH'
+#!/usr/bin/env bash
+for ((attempt = 0; attempt < 400; attempt++)); do
+  if [ -f "$FAKE_AGENT_RELEASE" ]; then
+    exit "${FAKE_AGENT_CODE:-1}"
+  fi
+  sleep 0.05
+done
+exit 1
+SH
+  chmod +x "$bin/finish-agent"
+  printf '%s' "$bin/finish-agent"
+}
+
 @test "a helper starts at the parent's current commit and reads the parent's contract, deadline and policy" {
   w="$(helper_parent "helper start")"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls"
@@ -761,6 +779,52 @@ SH
   run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$PLUGIN/runtime/status.sh" --project "$w" --run export-csv
   printf '%s\n' "$output" | grep -qF "$h, item ab12, not running, worker exit 3, log .nightshift/runs/export-csv/helpers/helper-ab12/run/worker-output.log, item still open" ||
     { echo "$output"; return 1; }
+}
+
+@test "a helper whose stand-in CLI exits 0 without a stop is ended" {
+  w="$(helper_parent "helper exit 0")"
+  FAKE_AGENT_RELEASE="$BATS_TEST_TMPDIR/release-exit-0"
+  FAKE_AGENT_CODE=0
+  NIGHTSHIFT_WATCH_AGENT="$(finish_agent)"
+  NIGHTSHIFT_WORKER_SETTLE_SECONDS=0
+  export FAKE_AGENT_RELEASE FAKE_AGENT_CODE NIGHTSHIFT_WATCH_AGENT NIGHTSHIFT_WORKER_SETTLE_SECONDS
+  run start_helper "$w" --item ab12
+  : >"$FAKE_AGENT_RELEASE"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  hd="$(helper_home "$w" helper ab12)/run"
+  for _ in $(seq 1 50); do
+    [ -f "$hd/.ended" ] && [ ! -L "$hd/.ended" ] && [ ! -e "$hd/.shift-armed" ] && break
+    sleep 0.1
+  done
+  [ -f "$hd/.ended" ]
+  [ ! -L "$hd/.ended" ]
+  [ ! -e "$hd/.shift-armed" ]
+  [ -f "$w/.nightshift/runs/export-csv/run/.shift-armed" ]
+  [ ! -e "$w/.nightshift/runs/export-csv/run/.ended" ]
+  stop_run_processes "$w" "$h"
+}
+
+@test "a helper whose stand-in CLI exits 1 is not ended" {
+  w="$(helper_parent "helper exit 1")"
+  FAKE_AGENT_RELEASE="$BATS_TEST_TMPDIR/release-exit-1"
+  FAKE_AGENT_CODE=1
+  NIGHTSHIFT_WATCH_AGENT="$(finish_agent)"
+  NIGHTSHIFT_WORKER_SETTLE_SECONDS=0
+  export FAKE_AGENT_RELEASE FAKE_AGENT_CODE NIGHTSHIFT_WATCH_AGENT NIGHTSHIFT_WORKER_SETTLE_SECONDS
+  run start_helper "$w" --item ab12
+  : >"$FAKE_AGENT_RELEASE"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  hd="$(helper_home "$w" helper ab12)/run"
+  for _ in $(seq 1 50); do
+    grep -qx 'exit=1' "$hd/worker-result" 2>/dev/null && break
+    sleep 0.1
+  done
+  grep -qx 'exit=1' "$hd/worker-result"
+  [ ! -e "$hd/.ended" ]
+  [ -e "$hd/.shift-armed" ]
+  stop_run_processes "$w" "$h"
 }
 
 @test "a helper can run on another host, which its record names and whose CLI it launches" {

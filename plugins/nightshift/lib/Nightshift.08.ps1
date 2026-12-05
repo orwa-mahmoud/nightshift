@@ -469,16 +469,19 @@ function Quote-NSPowerShellLiteral {
     return "'" + $Value.Replace("'", "''") + "'"
 }
 
-# Get-NSAgentInvocation <command> <arguments> [-OutputPath] [-ResultPath] - the PowerShell script
-# that runs one agent command and passes its exit code back. With an output path the command's output
-# is appended there; with a result path its exit code and the time it ended are appended there as
-# `exit=` and `ended=` lines, as ns_start_background_worker records them.
+# Get-NSAgentInvocation <command> <arguments> [-OutputPath] [-ResultPath] [-NightshiftDir] - the
+# PowerShell script that runs one agent command and passes its exit code back. With an output path
+# the command's output is appended there; with a result path its exit code and the time it ended
+# are appended there as `exit=` and `ended=` lines, as ns_start_background_worker records them.
+# With a nightshift dir, a helper whose command exits 0, and whose run has not ended, is closed.
+# A command that exits with an error leaves the run open, so its status names that exit.
 function Get-NSAgentInvocation {
     param(
         [Parameter(Mandatory = $true)][string]$CommandName,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
         [AllowEmptyString()][string]$OutputPath = '',
-        [AllowEmptyString()][string]$ResultPath = ''
+        [AllowEmptyString()][string]$ResultPath = '',
+        [AllowEmptyString()][string]$NightshiftDir = ''
     )
     $invocation = '& { '
     if ($ResultPath.Length -gt 0) {
@@ -498,6 +501,17 @@ function Get-NSAgentInvocation {
         $invocation += 'Add-Content -LiteralPath ' + (Quote-NSPowerShellLiteral $ResultPath) +
             ' -Value @("exit=$nsCode", ("ended=" + (Get-Date -Format ''yyyy-MM-dd HH:mm:ss zzz''))) -ErrorAction SilentlyContinue; '
     }
+    if ($NightshiftDir.Length -gt 0) {
+        $module = Join-Path $script:NSPluginRoot 'lib/Nightshift.psm1'
+        $invocation += 'try { if ($nsCode -eq 0 -and -not [string]::IsNullOrEmpty($env:NIGHTSHIFT_RUN)) { ' +
+            'Import-Module ' + (Quote-NSPowerShellLiteral $module) + ' -DisableNameChecking; ' +
+            '$nsParent = Get-NSHelperParent ' + (Quote-NSPowerShellLiteral $NightshiftDir) + '; ' +
+            'if ($nsParent.Length -gt 0) { ' +
+            '$nsEnded = Get-NSLayoutPath ' + (Quote-NSPowerShellLiteral $NightshiftDir) + ' ''ended''; ' +
+            'if (-not (Test-Path -LiteralPath $nsEnded -PathType Leaf) -or (Test-NSReparsePoint $nsEnded)) { ' +
+            '[void](Invoke-NSHelperEnd ' + (Quote-NSPowerShellLiteral $NightshiftDir) + ' $nsParent ''the worker finished'') ' +
+            '} } } } catch { }; '
+    }
     $invocation += 'exit $nsCode }'
     return $invocation
 }
@@ -508,9 +522,10 @@ function Get-NSAgentArgumentLine {
         [Parameter(Mandatory = $true)][string]$CommandName,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]]$CommandArguments,
         [AllowEmptyString()][string]$OutputPath = '',
-        [AllowEmptyString()][string]$ResultPath = ''
+        [AllowEmptyString()][string]$ResultPath = '',
+        [AllowEmptyString()][string]$NightshiftDir = ''
     )
-    $invocation = Get-NSAgentInvocation $CommandName $CommandArguments -OutputPath $OutputPath -ResultPath $ResultPath
+    $invocation = Get-NSAgentInvocation $CommandName $CommandArguments -OutputPath $OutputPath -ResultPath $ResultPath -NightshiftDir $NightshiftDir
     $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', $invocation)
     return (($arguments | ForEach-Object { Quote-NSWindowsArgument $_ }) -join ' ')
 }
@@ -1007,7 +1022,7 @@ function Start-NSBackgroundWorker {
             [Console]::Error.WriteLine("worker record ${resultPath} could not be written: $($_.Exception.Message)")
             return 0
         }
-        $argumentLine = Get-NSAgentArgumentLine $CommandName $CommandArguments -OutputPath $output -ResultPath $resultPath
+        $argumentLine = Get-NSAgentArgumentLine $CommandName $CommandArguments -OutputPath $output -ResultPath $resultPath -NightshiftDir $NightshiftDir
         try {
             $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentLine `
                 -WorkingDirectory $WorkTarget -WindowStyle Hidden -PassThru -ErrorAction Stop

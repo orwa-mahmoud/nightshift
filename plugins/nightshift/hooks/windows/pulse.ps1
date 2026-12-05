@@ -24,9 +24,21 @@ if (Test-NSHookIdle $hostData) { exit 0 }
 # The notice can carry any text (an item title, the owner's message), so it goes out as UTF-8.
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 
-$raw = Get-NSStdinText -Piped (($input | ForEach-Object { $_ }) -join "`n")
-if ([string]::IsNullOrWhiteSpace($raw) -and -not [string]::IsNullOrWhiteSpace($HookJson)) {
-    $raw = $HookJson
+# A detached pulse was handed its payload in a file, because its stdin is already closed.
+$raw = ''
+if ($env:NS_PULSE_DETACHED -eq '1' -and -not [string]::IsNullOrEmpty($env:NS_PULSE_PAYLOAD)) {
+    $heldPayload = $env:NS_PULSE_PAYLOAD
+    if (Test-Path -LiteralPath $heldPayload -PathType Leaf) {
+        try { $raw = [IO.File]::ReadAllText($heldPayload) } catch { $raw = '' }
+        Remove-Item -LiteralPath $heldPayload -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item Env:NS_PULSE_PAYLOAD -ErrorAction SilentlyContinue
+}
+if ([string]::IsNullOrWhiteSpace($raw)) {
+    $raw = Get-NSStdinText -Piped (($input | ForEach-Object { $_ }) -join "`n")
+    if ([string]::IsNullOrWhiteSpace($raw) -and -not [string]::IsNullOrWhiteSpace($HookJson)) {
+        $raw = $HookJson
+    }
 }
 try {
     $payload = $raw | ConvertFrom-Json -ErrorAction Stop
@@ -45,6 +57,37 @@ function Get-PropertyValue {
     $property = $Object.PSObject.Properties[$Name]
     if ($null -eq $property -or $null -eq $property.Value) { return $Default }
     return [string]$property.Value
+}
+
+# A host that ignores this event's output cannot wait for the pulse. The rest runs with its
+# streams closed, and this process returns.
+if ($env:NS_PULSE_DETACHED -ne '1' -and -not [string]::IsNullOrEmpty($PSCommandPath)) {
+    $silentEvent = Get-PropertyValue $payload 'hook_event_name'
+    $silentEvents = @(Get-NSHostList $hostData 'SILENT_EVENTS')
+    if ($silentEvent.Length -gt 0 -and ($silentEvents -ccontains $silentEvent)) {
+        $held = ''
+        try {
+            $held = [IO.Path]::GetTempFileName()
+            [IO.File]::WriteAllText($held, $raw, (New-Object Text.UTF8Encoding($false)))
+            $command = '& ' + (Quote-NSPowerShellLiteral $PSCommandPath) + ' -HostName ' + (Quote-NSPowerShellLiteral $HostName) + ' *> $null'
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+            $env:NS_PULSE_DETACHED = '1'
+            $env:NS_PULSE_PAYLOAD = $held
+            $start = @{
+                FilePath     = (Get-Process -Id $PID).Path
+                ArgumentList = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded)
+                ErrorAction  = 'Stop'
+            }
+            if (Test-NSWindows) { $start['WindowStyle'] = 'Hidden' } else { $start['NoNewWindow'] = $true }
+            Start-Process @start | Out-Null
+            exit 0
+        }
+        catch {
+            if ($held.Length -gt 0) { Remove-Item -LiteralPath $held -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:NS_PULSE_DETACHED -ErrorAction SilentlyContinue
+            Remove-Item Env:NS_PULSE_PAYLOAD -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 $sessionId = Get-NSPayloadPath $payload $hostData['IN_SESSION']

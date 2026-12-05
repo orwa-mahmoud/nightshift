@@ -1117,16 +1117,37 @@ ns_start_background_worker() {
   # Keep the wrapper local to launches. It records the foreground command's result even when
   # a stop signal reaches the whole process group, and a host that can read the worker's stream
   # records it before this process exits, so the log is complete and the watchman has not yet
-  # seen the worker die.
+  # seen the worker die. A helper whose command exits 0, and whose run has not ended, is closed
+  # here. A command that exits with an error leaves the run open, so its status names that exit.
   lib="${BASH_SOURCE[0]%/*}/lib.sh"
   worker_script="$(cat <<'WORKER'
 result="$1"; nsdir="$2"; host="$3"; log="$4"; lib="$5"; shift 5
 trap : TERM INT HUP
+_ns_run=""
+for _ns_arg in "$@"; do
+  case "$_ns_arg" in
+    NIGHTSHIFT_RUN=?*)
+      [ -n "$_ns_run" ] || _ns_run="${_ns_arg#NIGHTSHIFT_RUN=}"
+      ;;
+  esac
+done
 "$@"; rc=$?
 if [ -f "$lib" ]; then
   # shellcheck disable=SC1090
   . "$lib" >/dev/null 2>&1 || :
   ns_worker_usage_record "$nsdir" "$host" "$log" >/dev/null 2>&1 || :
+  if [ "$rc" -eq 0 ] && [ -n "$_ns_run" ] && command -v ns_layout_helper_field >/dev/null 2>&1; then
+    NIGHTSHIFT_RUN="$_ns_run"
+    export NIGHTSHIFT_RUN
+    _ns_parent="$(ns_layout_helper_field "$nsdir" "$_ns_run" parent 2>/dev/null || true)"
+    _ns_ended="$(ns_layout_path "$nsdir" ended 2>/dev/null || true)"
+    if [ -n "$_ns_parent" ] && [ -n "$_ns_ended" ] && { [ ! -f "$_ns_ended" ] || [ -L "$_ns_ended" ]; }; then
+      _ns_usage_ensure_gate >/dev/null 2>&1 || :
+      if command -v ns_helper_end >/dev/null 2>&1; then
+        ns_helper_end "$nsdir" "$_ns_parent" "the worker finished" >/dev/null 2>&1 || :
+      fi
+    fi
+  fi
 fi
 { printf 'exit=%s\n' "$rc"
   [ "$rc" -le 128 ] || printf 'signal=%s\n' "$(kill -l "$((rc - 128))" 2>/dev/null)"
