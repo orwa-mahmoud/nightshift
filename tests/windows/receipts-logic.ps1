@@ -191,7 +191,7 @@ try {
     Expect-True ((Get-ReceiptNavLine $second) -ceq $secondLine) 'redrawing usage keeps the navigation line'
     Expect-True ($closeAt -ge 0 -and $usageAt -gt $closeAt) 'the usage section follows the navigation line'
     Expect-True ($redrawn.Contains('Second stays.')) 'redrawing usage keeps the narrative'
-    $model = @(Get-NSReceiptModelLines $second) -join "`n"
+    $model = (Get-NSReceiptModelLines $second) -join "`n"
     Expect-True ($model.Contains('Second stays.')) 'the narrative is still the model''s text'
     Expect-True (-not $model.Contains('README.md')) 'the navigation line is not the model''s text'
     Expect-True (Test-ReceiptTime $second) 'redrawing usage keeps the receipt''s time'

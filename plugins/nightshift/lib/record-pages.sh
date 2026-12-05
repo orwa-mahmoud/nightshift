@@ -166,8 +166,11 @@ ns_decision_page() {
   local ns="$1" run lot dir left="" rows rc=0
   ns_layout_run_set run "$ns" && ns_layout_set lot "$ns" parking-lot && ns_layout_set dir "$ns" parked || return 0
   [ ! -L "$lot" ] && { [ -f "$lot" ] || [ -d "$dir" ]; } || return 0
+  # Only the import holds the lock: a second park waits for no page.
   ns_lock "$ns" || return 1
-  if left="$(_ns_decision_import "$ns")"; then
+  left="$(_ns_decision_import "$ns")" || rc=1
+  ns_unlock "$ns" || :
+  if [ "$rc" -eq 0 ]; then
     rows="$(_ns_decision_rows "${lot%/inbox/*}" run receipts inbox/decisions)"
     {
       printf '# Parking lot\n\n%s A bullet below the line becomes a decision.\n\n' "$_NS_DECISIONS_HEAD"
@@ -177,10 +180,7 @@ ns_decision_page() {
       printf '%s\n' '---'
       [ -z "$left" ] || printf '\n%s\n' "$left"
     } | _ns_page_put "$lot" || rc=1
-  else
-    rc=1
   fi
-  ns_unlock "$ns" || :
   return "$rc"
 }
 

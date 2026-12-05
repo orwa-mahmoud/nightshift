@@ -3157,7 +3157,7 @@ function Set-NSReceiptNavigation {
     $index = Join-Path $Directory 'README.md'
     if (-not (Test-Path -LiteralPath $index -PathType Leaf) -or (Test-NSReparsePoint $index)) { return }
     $morning = ''
-    $names = @(Get-NSReceiptsMorningNames $Directory)
+    $names = (Get-NSReceiptsMorningNames $Directory)
     if ($names.Count -gt 0) { $morning = [string]$names[$names.Count - 1] }
     $have = New-Object Collections.Generic.List[string]
     foreach ($path in @($Paths)) {

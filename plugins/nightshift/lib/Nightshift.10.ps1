@@ -154,7 +154,7 @@ function Write-NSRunPage {
         $sample = ConvertTo-NSRelativeLink $from (Join-Path $receipts 'x')
         $cut = $sample.LastIndexOf('/')
         if ($cut -ge 0) { $rel = $sample.Substring(0, $cut + 1) }
-        $morningNames = @(Get-NSReceiptsMorningNames $receipts)
+        $morningNames = (Get-NSReceiptsMorningNames $receipts)
         if ($morningNames.Count -gt 0) { $morning = [string]$morningNames[$morningNames.Count - 1] }
     }
     $pipe = [string]('\' + '|')
@@ -162,7 +162,7 @@ function Write-NSRunPage {
     $done = 0
     $total = 0
     if ([IO.File]::Exists($punch)) {
-        foreach ($row in @(Get-NSItemRows $punch)) {
+        foreach ($row in (Get-NSItemRows $punch)) {
             $label = [string]$row.Label
             if ($label.Length -eq 0) { continue }
             $total++
@@ -301,18 +301,17 @@ function Update-NSDecisionPage {
     $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
     if ((Test-NSReparsePoint $lot) -or -not ((Test-Path -LiteralPath $lot -PathType Leaf) -or
             (Test-Path -LiteralPath (Get-NSLayoutPath $NightshiftDir 'parked') -PathType Container))) { return }
+    # Only the import holds the lock: a second park waits for no page.
     $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
     if ($null -eq $mutex) { throw 'the decisions page was not written: the nightshift lock is held' }
-    try {
-        $left = Read-NSDecisionLot $NightshiftDir
-        $rows = Get-NSDecisionRows (Split-Path -Parent (Split-Path -Parent $lot)) 'run' @('receipts', 'inbox/decisions')
-        $text = "# Parking lot`n`n" + $script:NSDecisionsHead + " A bullet below the line becomes a decision.`n`n"
-        if ($rows.Length -gt 0) { $text += "| Decision | Status | Item | By | Date |`n| --- | --- | --- | --- | --- |`n" + $rows + "`n" }
-        $text += "---`n"
-        if ($left.Length -gt 0) { $text += "`n" + $left + "`n" }
-        Write-NSPage $lot $text
-    }
+    try { $left = Read-NSDecisionLot $NightshiftDir }
     finally { Exit-NSMutex $mutex }
+    $rows = Get-NSDecisionRows (Split-Path -Parent (Split-Path -Parent $lot)) 'run' @('receipts', 'inbox/decisions')
+    $text = "# Parking lot`n`n" + $script:NSDecisionsHead + " A bullet below the line becomes a decision.`n`n"
+    if ($rows.Length -gt 0) { $text += "| Decision | Status | Item | By | Date |`n| --- | --- | --- | --- | --- |`n" + $rows + "`n" }
+    $text += "---`n"
+    if ($left.Length -gt 0) { $text += "`n" + $left + "`n" }
+    Write-NSPage $lot $text
 }
 
 # Update-NSDecisionPages <ns> - the run's decisions page, then the project's: every decision of every

@@ -129,10 +129,10 @@ _ns_decision_item_id() {
 # reader joins a wrapped bullet. status is open when the bullet carries no disposition.
 # The last disposition is the one that counts.
 _ns_decision_parse() {
-  printf '%s\n' "$1" | LC_ALL=C awk -v sep="$_NS_DECISION_SEP" '
+  printf '%s\n' "$1" | LC_ALL=C awk -v sep="$_NS_DECISION_SEP" -v dispositions="$NS_REVIEW_DISPOSITIONS" '
     function marker(s) { return s ~ /^ *(- )?(\*\*)?(Default|Rollback):/ }
     BEGIN {
-      nnames = split("rejected-because|accepted-tradeoff|answered|ignored|fixed", names, "|")
+      nnames = split(dispositions, names, "|")
       map["rejected-because"] = "rejected"
       map["accepted-tradeoff"] = "approved"
       map["answered"] = "approved"

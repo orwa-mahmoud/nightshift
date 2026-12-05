@@ -392,10 +392,11 @@ setup_site() { # <name> [punch-body]
 
 # site_snapshot <dir> — checksum of every regular file, and every other path, so two reads
 # compare byte for byte.
+# site_snapshot <dir> — every path and file sum, less the rules copy each rules read refreshes.
 site_snapshot() {
   (
     cd "$1" || exit 1
-    find . -print | LC_ALL=C sort | while IFS= read -r entry; do
+    find . ! -name 'last-rules*' -print | LC_ALL=C sort | while IFS= read -r entry; do
       if [ -f "$entry" ] && [ ! -L "$entry" ]; then
         cksum "$entry"
       else

@@ -73,13 +73,17 @@ if ($env:NS_PULSE_DETACHED -ne '1' -and -not [string]::IsNullOrEmpty($PSCommandP
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
             $env:NS_PULSE_DETACHED = '1'
             $env:NS_PULSE_PAYLOAD = $held
-            $start = @{
-                FilePath     = (Get-Process -Id $PID).Path
-                ArgumentList = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded)
-                ErrorAction  = 'Stop'
-            }
-            if (Test-NSWindows) { $start['WindowStyle'] = 'Hidden' } else { $start['NoNewWindow'] = $true }
-            Start-Process @start | Out-Null
+            # The child gets pipes of its own, so the host's pipes close when this process exits.
+            $start = New-Object Diagnostics.ProcessStartInfo
+            $start.FileName = (Get-Process -Id $PID).Path
+            $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' + $encoded
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardInput = $true
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $child = [Diagnostics.Process]::Start($start)
+            $child.StandardInput.Close()
             exit 0
         }
         catch {

@@ -51,7 +51,9 @@ function Get-SiteSnapshot {
     param([Parameter(Mandatory = $true)][string]$Path)
     $lines = New-Object 'System.Collections.Generic.List[string]'
     $root = (Resolve-Path -LiteralPath $Path).Path
-    foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force | Sort-Object -Property FullName)) {
+    # The rules copy each rules read refreshes is not part of the site.
+    foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force | Where-Object { -not $_.Name.StartsWith('last-rules') } |
+            Sort-Object -Property FullName)) {
         $rel = $item.FullName.Substring($root.Length).TrimStart('\', '/')
         if ($item.PSIsContainer) {
             $lines.Add("dir $rel")

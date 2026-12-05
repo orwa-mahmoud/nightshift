@@ -519,6 +519,12 @@ function Remove-NSFinishedRun {
     }
 }
 
+# The run's overview is written before anything moves, so a copy filed with a finished run still
+# names its items, their receipts and its start.
+if ($rotate) {
+    try { Write-NSRunPage $ns } catch { }
+}
+
 # The receipts of items nobody finished. They stay live and are not filed, exactly as the box stays
 # in the punch list, so the next shift extends the same file; they are filed once their item is
 # ticked.
@@ -655,12 +661,6 @@ if ($rotate -and (Test-NSLayoutPerRun $ns 'punch-list') -and -not [string]::IsNu
             if ($box.Readable -and $box.Open -eq 0 -and $box.Stopped -eq 0) { $finishRun = $true }
         }
     }
-}
-
-# The overview is written while the list and the markers are still in the run folder, so the
-# copy filed with the run still names its items.
-if ($finishRun) {
-    try { Write-NSRunPage $ns } catch { }
 }
 
 # The punch list, once the shift has ended: its contract and ticked items are filed. Open items

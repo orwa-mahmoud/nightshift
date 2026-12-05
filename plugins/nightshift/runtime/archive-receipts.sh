@@ -207,6 +207,10 @@ ns_receipt_anchor_run_ignore "$NS" \
   || printf 'archive-receipts: could not anchor run/ in %s; filed run records stay out of the receipts repository\n' \
     "$(ns_layout_name "$NS" gitignore)" >&2
 
+# The run's overview is written before anything moves, so a copy filed with a finished run still
+# names its items, their receipts and its start.
+[ "$ROTATE" -ne 1 ] || ns_run_page_write "$NS" || true
+
 # The receipts of items nobody finished. They stay live and are not filed, exactly as the box stays
 # in the punch list, so the next shift extends the same file; they are filed once their item is
 # ticked.
@@ -609,12 +613,6 @@ if [ "$ROTATE" -eq 1 ] && ns_layout_per_run "$NS" punch-list && [ -n "${NIGHTSHI
       fi
     fi
   fi
-fi
-
-# The overview is written while the list and the markers are still in the run folder, so the
-# copy filed with the run still names its items.
-if [ "$finish_run" -eq 1 ]; then
-  ns_run_page_write "$NS" || true
 fi
 
 # The punch list, once the shift has ended: its contract and ticked items are filed. Open items

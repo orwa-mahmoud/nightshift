@@ -285,7 +285,7 @@ function Get-NSDecisionParts {
         $title = $joined.Substring(0, $cut).Trim()
         $rest = $joined.Substring($cut + $script:NSDecisionSep.Length).Trim()
     }
-    $names = @('rejected-because', 'accepted-tradeoff', 'answered', 'ignored', 'fixed')
+    $names = $script:NSReviewDispositions -split '\|'
     $map = @{
         'rejected-because' = 'rejected'
         'accepted-tradeoff' = 'approved'

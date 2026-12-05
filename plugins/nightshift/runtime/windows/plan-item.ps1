@@ -41,7 +41,7 @@ function Get-PlanLiveRun {
     $found = ''
     try {
         if (Test-NSLayoutPerRun $NightshiftDir 'punch-list') {
-            foreach ($run in @(Get-NSLayoutRuns $NightshiftDir)) {
+            foreach ($run in (Get-NSLayoutRuns $NightshiftDir)) {
                 $env:NIGHTSHIFT_RUN = $run
                 if (-not (Test-NSLayoutLive $NightshiftDir)) { continue }
                 $punch = Get-NSLayoutPath $NightshiftDir 'punch-list'
