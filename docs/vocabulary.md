@@ -23,7 +23,7 @@ The working files and the terms you will see during a shift. Who writes each fil
 | **snag log** | `.nightshift/inbox/snag-log.md` | findings ledger across runs — cycle 4 never re-reports cycle 1 |
 | **product research** | `.nightshift/product/product-research.md` | dated evidence about the product, users, comparable tools, and unmet needs; conclusions keep their source links |
 | **opportunity map** | `.nightshift/product/opportunity-map.md` | ranked product opportunities with evidence, value, differentiation, effort, reversibility, risk, and an explicit status; its single `building` entry is the resumable current cycle |
-| **parking lot** | `.nightshift/inbox/parking-lot.md` | decisions for the human — parked with a default chosen, the run continues |
+| **parking lot** | `.nightshift/inbox/parking-lot.md` | the page of parked decisions. Each one is a file under `inbox/decisions/`, and `.nightshift/decisions.md` lists them all. A default is chosen and the run continues |
 | **park, don't ask** | `toolDeny` question entries | during a shift the host's ask tool is denied with the configured message — the question is parked with a default chosen; an empty native entry allows ask-and-wait instead |
 | **quality survey** | Nightshift Quality | the optional debt audit — review findings first or choose a direct run that fixes them |
 | **doctor** | `/nightshift:doctor` | read-only diagnosis — facts, warnings, classified next actions; invoking it never repairs |

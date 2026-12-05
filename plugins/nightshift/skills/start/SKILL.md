@@ -72,8 +72,8 @@ only; no detector is required.
 **Permission gaps are parked, never asked.** Run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" preflight-needs` against every item now in
 `## Items`. For each item with a gap, run
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" park-needs` to add its entry to
-`$NS/inbox/parking-lot.md` naming the missing category, then append one `$NS/run/shift-log.md` line listing
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" park-needs` to record the missing category as a decision,
+then append one `$NS/run/shift-log.md` line listing
 every gapped item. Work everything else. If either helper exits because no JSON parser is
 installed, park the gaps in the skill and continue; neither is on the armed path.
 
@@ -271,7 +271,7 @@ that does not request an unattended shift remains unaffected.
 
 ## 5. Heads-up
 
-Surface any still-unanswered entries in `$NS/inbox/parking-lot.md` (read-only) so the owner sees what the
+Surface any open decisions on the parking lot (read-only) so the owner sees what the
 last shift parked — printed, never waited on. Append a `shift started` line to `$NS/run/shift-log.md`.
 The preflight rotates that journal itself when it grows past ~500 KB, into the last ended shift's
 archive folder at `run/shift-log.md`, beside anything Archive already filed there, or into a folder

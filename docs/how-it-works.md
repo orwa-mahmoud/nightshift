@@ -21,7 +21,7 @@ Markdown:
 
 - `punch-list.md` — the work and its completion state;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
-- `inbox/parking-lot.md` — decisions made without blocking the run;
+- `inbox/decisions/` — one file per decision made without blocking the run; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snag-log.md` — problems found and their disposition;
 - `staging/drafting-table.md` — known work that has not been promoted into the active shift;
 - `staging/work-orders.md` — catalog work composed by Hunt or Quality, created the first time Hunt
@@ -174,7 +174,7 @@ after `waitMinutes` without one the default stands and the entry says the shift 
 [Ask the owner by phone](knobs.md#ask-the-owner-by-phone).
 
 Run directly authorizes reasonable, reversible implementation defaults without a second approval
-pause. Significant decisions, rejected paths, and rollback instructions stay in `parking-lot.md`
+pause. Significant decisions, rejected paths, and rollback instructions stay in decision files
 for morning review; publishing, destructive changes, and owner policy remain out of scope unless
 explicitly authorized.
 

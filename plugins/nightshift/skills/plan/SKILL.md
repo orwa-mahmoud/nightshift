@@ -71,9 +71,11 @@ through them, one at a time, in this order:
 - `review morning` and `review receipts` — the morning page (under `ns path receipts`) and the
   receipts index (`ns path receipts-index`). Read them first and give the owner the outcome in a few
   lines: what shipped, what did not, what needs a decision.
-- `review parked` — each open decision in the parking lot (`ns path parking-lot`). Show the default
-  the shift chose and why, and ask whether it stands. Record the answer by appending
-  ` · answered by <name>: <the owner's decision>` to that entry, with the name of whoever answered.
+- `review parked` — each open decision (`ns path parking-lot` lists them). Show the default
+  the shift chose and why, and ask whether it stands. Record the answer in that decision's file
+  (`status`, `by` and the text), or with
+  `ns decide <id> approve|reject|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN]`,
+  then run `ns pages`.
 - `review snag` — each snag with no disposition in the snag log (`ns path snag-log`). Ask what to do:
   the owner's decision becomes its disposition (` · rejected-because: <why>` or
   ` · accepted-tradeoff: <why>`), and a snag to fix becomes an item drafted for the next shift (section
@@ -95,7 +97,7 @@ through them, one at a time, in this order:
   already has the key is kept. On a no, do not run `plan-new`. Filing goes on as usual, and
   the review continues.
 
-Nothing is written without the owner's answer to that entry. The parking lot, the snag log, the
+Nothing is written without the owner's answer to that entry. The decision files, the snag log, the
 drafting table, the plan files and the plan record are the only files the room writes, apart from a
 yes that sends open items back to a plan and then files the run. An archived shift reads the
 same way, from what Archive left live.

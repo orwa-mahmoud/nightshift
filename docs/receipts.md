@@ -11,6 +11,10 @@ Each item has its own file: what was delivered, why, what was tried and rejected
 outputs, and related snags or decisions. While it runs, a short progress paragraph records what is
 done and what remains. The closing paragraph replaces that when the item finishes.
 
+A decision is its own file, under the run's `inbox/decisions/`. `ns pages` rebuilds that run's
+parking lot from those files, and `.nightshift/decisions.md` lists every decision of the project.
+The decision table's item link points at the item's receipt.
+
 At clock-out, the [morning receipt](morning-receipt.md#the-morning-receipt) is the compact ending
 and evidence summary, linked from the top of the index. The
 [example receipts](../examples/receipts.md#receipts) show an index and one item file.
@@ -62,7 +66,7 @@ summed, and a cumulative newest block is not added to the blocks it already cont
 ### Times are in your time zone
 
 Every time a person reads — the Sessions table and spans, the morning receipt, the shift log, the
-`STOP` reason, parking-lot and snag-log entries, and Status — is in the device's local time with its
+`STOP` reason, decision files, the parking lot, snag-log entries, and Status — is in the device's local time with its
 offset, for example `2026-10-08 07:12 (UTC+04:00)`, and reads the same on POSIX and native Windows.
 Fields the runtime parses back (markers, the lease, policy provenance, evidence records) stay in UTC
 or epoch seconds.
@@ -114,8 +118,8 @@ controls the morning receipt, which is still written into `receipts/`:
 - **Handoff off:** item receipts and the index, with no morning receipt.
 - **Both off:** nothing under `receipts/`.
 
-In every case the work contract, the shift log, the parking lot, the snag log, the evidence ledger
-and the archive are kept.
+In every case the work contract, the shift log, the decision files, the parking lot, the snag log,
+the evidence ledger and the archive are kept.
 
 ## Keep the receipts useful after the shift
 

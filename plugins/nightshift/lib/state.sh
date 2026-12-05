@@ -2423,7 +2423,7 @@ ns_archive_automatic() {
 
 # The dispositions Archive files. An inbox entry that carries one after a ` · ` separator is
 # closed; one without is open and waits for the owner. The morning receipt reads the same list, and
-# the parking-lot and snag-log templates name it.
+# the snag-log template names it.
 NS_REVIEW_DISPOSITIONS='fixed|ignored|answered|rejected-because|accepted-tradeoff'
 
 # The inbox reader's awk half sits next to this file, resolved without dirname.

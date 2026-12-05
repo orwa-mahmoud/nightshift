@@ -4601,6 +4601,8 @@ function Invoke-NSShiftEnd {
         Write-NSShiftEndLog $ns 'archive.automatic is on - filing is due for this shift'
     }
     # Best effort, never blocks the release. A render failure is logged and the clock-out continues.
+    try { Update-NSDecisionPages $ns }
+    catch { Write-NSShiftEndLog $ns ('the decisions pages were not rebuilt: ' + $_.Exception.Message) }
     if (Test-NSHandoffEnabled $Workspace) {
         try {
             $kept = Get-NSMorningReceiptPath $Workspace
@@ -4620,8 +4622,6 @@ function Invoke-NSShiftEnd {
     else {
         Write-NSShiftEndLog $ns 'morning receipt disabled by the owner (handoff.enabled) - every record stands'
     }
-    try { Update-NSDecisionPages $ns }
-    catch { Write-NSShiftEndLog $ns ('the decisions pages were not rebuilt: ' + $_.Exception.Message) }
     $policyPath = Get-NSLayoutPath $ns 'shift-policy'
     if ((Test-Path -LiteralPath $policyPath -PathType Leaf) -and -not (Test-NSReparsePoint $policyPath)) {
         try {

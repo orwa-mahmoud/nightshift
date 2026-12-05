@@ -827,12 +827,12 @@ ns_shift_end() {
   shift_id="$(ns_policy_shift_id "$project" 2>/dev/null)" || shift_id=""
   # The morning page reads endedAt from this record, so the record is written before the page.
   ns_gate_record_ending "$ns" "$project" "${shift_id:-unknown}"
+  ns_decisions_build "$ns" || ns_shift_log "$ns" "the decisions pages were not rebuilt"
   if ns_handoff_enabled "$project"; then
     render_morning_receipt "$shift_id"
   else
     ns_shift_log "$ns" "morning receipt disabled by the owner (handoff.enabled) - every record stands"
   fi
-  ns_decisions_build "$ns" || ns_shift_log "$ns" "the decisions pages were not rebuilt"
   archive_shift_policy
   archive_findings_ledger "${shift_id:-unknown}"
   receipts_commit "$summary"

@@ -6,8 +6,8 @@ Run directly means make progress, not avoid judgment:
 - make reasonable, reversible decisions on the isolated branch or inside the artifact work target;
 - preserve compatibility or include migration and rollback where a breaking change is justified;
 - implement and verify the decision;
-- record every significant choice, evidence, alternatives, shipped result, and rollback in
-  `parking-lot.md`; then continue.
+- record every significant choice, evidence, alternatives, shipped result, and rollback as a
+  decision file, then run `ns pages`. The parking lot, `parking-lot.md`, is the table of them.
 
 Stop for the owner only when the action is outside the granted coding-work boundary: publishing,
 merging, deploying, deleting production data, exposing secrets, spending money, or changing legal or licensing policy.

@@ -14,6 +14,7 @@ archive/2026-09-25/
 ├── punch-list.md            the whole list as the shift ended
 ├── receipts/                every receipt, the morning page, and an index
 ├── inbox/
+│   ├── decisions/
 │   ├── parking-lot.md
 │   └── snag-log.md
 └── run/
@@ -36,7 +37,7 @@ while it is open.
 | --- | --- | --- |
 | Punch list | The contract, the gates, and the ticked items. When the shift has ended and nothing is open or stopped, the live list is removed with them | While an item is open or stopped: the contract, the gates, and those items |
 | Receipts | The receipts of ticked items, the morning page, and an index of the folder | The receipts of open items |
-| Snag log and parking lot | Findings with a disposition and answered decisions. A finished run files the remaining entries too | Open findings and unanswered decisions, plus a `Filed:` link to the copy, while an item is still open or stopped |
+| Snag log and decisions | Findings with a disposition, and decision files whose status is not open. A finished run files the rest too | Open findings and open decisions, plus a `Filed:` link to the copy, while an item is still open or stopped |
 | Shift log, usage readings, policy | Moved into `run/` | A fresh shift log |
 | Work orders | Orders ticked in place | Pending orders |
 | Product research and opportunity map | Research and terminal outcomes with their evidence | Candidate, building, and parked opportunities |

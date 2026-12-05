@@ -392,10 +392,11 @@ ns_decision_import() {
   return "$rc"
 }
 
-# _ns_parking_fresh <dir> <cache> — status 0 when the bullet copy is a regular file newer than
-# the decisions folder and newer than every decision file in it.
+# _ns_parking_fresh <dir> <cache> <parking-lot> — status 0 when the bullet copy is a regular file
+# newer than the parking lot, the decisions folder and every decision file in it.
 _ns_parking_fresh() {
   local dir="$1" cache="$2" f
+  [ ! "$3" -nt "$cache" ] || return 1
   [ -f "$cache" ] && [ ! -L "$cache" ] || return 1
   [ "$cache" -nt "$dir" ] || return 1
   for f in "$dir"/*.md; do
@@ -493,9 +494,10 @@ _ns_parking_bullets() {
   return 0
 }
 
-# _ns_parking_write <dir> <cache> — write the bullet copy beside the cache and move it into place.
+# _ns_parking_write <dir> <cache> <parking-lot> — write the bullet copy beside the cache and move it
+# into place. A bullet on the parking lot that has no file yet is in it too.
 _ns_parking_write() {
-  local dir="$1" cache="$2" tmp parent
+  local dir="$1" cache="$2" tmp parent work
   parent="${cache%/*}"
   [ -n "$parent" ] && [ "$parent" != "$cache" ] || return 1
   mkdir -p "$parent" || return 1
@@ -503,6 +505,10 @@ _ns_parking_write() {
   {
     printf '%s\n' '# Decisions' '' '---' ''
     _ns_parking_bullets "$dir"
+    if [ -f "$3" ] && [ ! -L "$3" ] && work="$(_ns_decision_entries "$3")"; then
+      cat "$work/filed"
+      rm -rf "$work"
+    fi
   } >"$tmp" || { rm -f "$tmp"; return 1; }
   mv "$tmp" "$cache" || { rm -f "$tmp"; return 1; }
 }
@@ -522,8 +528,8 @@ ns_parking_entries() {
     printf -v "$pe_var" '%s' "$pe_lot"
     return 0
   fi
-  if ! _ns_parking_fresh "$pe_dir" "$pe_cache"; then
-    if ! _ns_parking_write "$pe_dir" "$pe_cache"; then
+  if ! _ns_parking_fresh "$pe_dir" "$pe_cache" "$pe_lot"; then
+    if ! _ns_parking_write "$pe_dir" "$pe_cache" "$pe_lot"; then
       if [ ! -f "$pe_cache" ] || [ -L "$pe_cache" ]; then
         printf -v "$pe_var" '%s' "$pe_lot"
         return 0

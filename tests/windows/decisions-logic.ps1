@@ -272,7 +272,7 @@ try {
         Expect-True ($morning.Contains('Keep the export')) 'the morning page lists the open decision'
         Expect-True (-not $morning.Contains('Drop the header')) 'the morning page leaves out the answered decision'
 
-        $review = [string]::Join("`n", @(Get-NSPlanReview $readNs))
+        $review = [string]::Join("`n", (Get-NSPlanReview $readNs))
         Expect-True ($review.Contains('review parked')) 'the plan room names a parked decision'
         Expect-True ($review.Contains('Keep the export')) 'the plan room lists the open decision'
         Expect-True (-not $review.Contains('Drop the header')) 'the plan room leaves out the answered decision'

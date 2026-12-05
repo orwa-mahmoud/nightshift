@@ -623,7 +623,7 @@ function Get-NSParkingEntryFiles {
 function Test-NSParkingEntriesCurrent {
     param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache)
     if ((Test-NSReparsePoint $Cache) -or -not (Test-Path -LiteralPath $Cache -PathType Leaf)) { return $false }
-    $cacheTime = (Get-Item -LiteralPath $Cache).LastWriteTimeUtc
+    $cacheTime = [IO.File]::GetLastWriteTimeUtc($Cache)
     $dirItem = Get-Item -LiteralPath $Dir
     if ($cacheTime -le $dirItem.LastWriteTimeUtc) { return $false }
     foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
@@ -634,7 +634,7 @@ function Test-NSParkingEntriesCurrent {
 }
 
 function Write-NSParkingEntries {
-    param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache)
+    param([Parameter(Mandatory = $true)][string]$Dir, [Parameter(Mandatory = $true)][string]$Cache, [string]$Lot)
     $parent = Split-Path -Parent $Cache
     if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
         $null = New-Item -ItemType Directory -Path $parent -Force
@@ -645,6 +645,8 @@ function Write-NSParkingEntries {
         if ($block.Length -eq 0) { continue }
         $text += $block + "`n"
     }
+    # A bullet on the parking lot that has no file yet is in the copy too.
+    foreach ($entry in (Get-NSDecisionLotEntries $Lot)) { $text += $entry + "`n" }
     Write-NSEvidenceFileAtomic -Path $Cache -Text $text
 }
 
@@ -665,8 +667,10 @@ function Get-NSParkingEntries {
     $cache = ''
     try { $cache = Get-NSLayoutPath $NightshiftDir 'parking-entries' } catch { return $lot }
     if (Test-NSReparsePoint $cache) { return $lot }
-    if (-not (Test-NSParkingEntriesCurrent $dir $cache)) {
-        try { Write-NSParkingEntries $dir $cache } catch {
+    $newer = (Test-Path -LiteralPath $lot -PathType Leaf) -and (Test-Path -LiteralPath $cache -PathType Leaf) -and
+        [IO.File]::GetLastWriteTimeUtc($lot) -gt [IO.File]::GetLastWriteTimeUtc($cache)
+    if ($newer -or -not (Test-NSParkingEntriesCurrent $dir $cache)) {
+        try { Write-NSParkingEntries $dir $cache $lot } catch {
             if ((Test-NSReparsePoint $cache) -or -not (Test-Path -LiteralPath $cache -PathType Leaf)) { return $lot }
         }
     }
