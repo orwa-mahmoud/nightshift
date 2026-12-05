@@ -864,13 +864,17 @@ try {
                 if ($idleAfter -ne 'stuck') {
                     Write-NSReason $ns 'exhausted-retry'
                 }
+                # The child's own last line, when this host kept its output. No guess that the API is down.
+                $childLine = [string](Get-NSWatchmanChildLastLine $ns)
+                $childNote = ''
+                if ($childLine.Length -gt 0) { $childNote = ' (' + $childLine + ')' }
                 if (Test-NSApiFailureEvidence) {
                     $currentIntervalMinutes = [Math]::Min($currentIntervalMinutes * 2, 60)
                     $null = Write-NSUsagePause $ns 'usage limit'
-                    Write-NSLogLine "watchman: all $totalAttempts attempts failed (api down?) $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
+                    Write-NSLogLine "watchman: all $totalAttempts attempts failed$childNote $([char]0x2014) backing off, knocking again in ${currentIntervalMinutes}m"
                 }
                 else {
-                    Write-NSLogLine "watchman: all $totalAttempts attempts failed - retrying next wake"
+                    Write-NSLogLine "watchman: all $totalAttempts attempts failed$childNote - retrying next wake"
                 }
                 # A failed ladder must not leave the origin fenced: hand the lease back so the
                 # next hook call in the recorded conversation is allowed without waiting on the

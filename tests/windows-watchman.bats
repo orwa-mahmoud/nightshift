@@ -28,7 +28,8 @@ PSM1="$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1"
     return 1
   fi
   grep -qF '[ "$force" = 1 ] && set -- "$@" --force' "$cursor"
-  grep -qF '[ "$trust" = 1 ] && set -- "$@" --trust' "$cursor"
+  grep -qF 'if [ "$trust_known" != 1 ] || [ "$trust" = 1 ]; then' "$cursor"
+  grep -qF 'set -- "$@" --trust' "$cursor"
 }
 
 @test "watchmen skip a symlink deadline" {

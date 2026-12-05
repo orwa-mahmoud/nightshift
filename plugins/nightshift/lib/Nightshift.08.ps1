@@ -903,6 +903,28 @@ function Get-NSWorkerCliText {
     return (($lines -join ' ') -replace '\s+', ' ').Trim()
 }
 
+# Get-NSWatchmanChildLastLine <ns> - the last non-empty line of the revival child's output, cut to
+# 200 characters. Empty when this layout keeps no child output, or the child printed nothing.
+# Mirrors ns_watchman_child_last_line.
+function Get-NSWatchmanChildLastLine {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $path = ''
+    try { $path = Get-NSLayoutPath $NightshiftDir 'worker-output' }
+    catch { return '' }
+    if ([string]::IsNullOrEmpty($path) -or (Test-NSReparsePoint $path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        return ''
+    }
+    $last = ''
+    try { $lines = @([IO.File]::ReadAllLines($path)) }
+    catch { return '' }
+    foreach ($line in $lines) {
+        if ($line.EndsWith("`r")) { $line = $line.TrimEnd("`r") }
+        if ($line.Trim().Length -gt 0) { $last = $line }
+    }
+    if ($last.Length -gt 200) { return $last.Substring(0, 200) }
+    return $last
+}
+
 # Get-NSCliArguments <rest> - the host CLI's own arguments: everything the script's parameters did not
 # take. PowerShell drops a bare -- before a script sees it, so a -- that does arrive is only the
 # separator. An option Nightshift does not have reaches the CLI, which names it in its own words.

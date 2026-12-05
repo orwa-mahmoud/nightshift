@@ -1038,6 +1038,27 @@ ns_worker_cli_text() {
   printf '%s' "$msg"
 }
 
+# ns_watchman_child_last_line <ns> — the last non-empty line of the revival child's output, cut to
+# 200 characters. Empty when this layout keeps no child output, or the child printed nothing. A
+# failed revival quotes that line; it does not guess why.
+ns_watchman_child_last_line() {
+  local log
+  log="$(ns_layout_path "$1" worker-output 2>/dev/null || true)"
+  [ -n "$log" ] && [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  awk '
+    BEGIN { last = "" }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (line ~ /[^[:space:]]/) last = line
+    }
+    END {
+      if (length(last) > 200) last = substr(last, 1, 200)
+      printf "%s", last
+    }
+  ' "$log"
+}
+
 # ns_worker_usage_record <ns> [host] [log] — when the host knows how, record a finished CLI
 # worker's model and tokens from its log. Silent when the host has no such reading.
 ns_worker_usage_record() {
