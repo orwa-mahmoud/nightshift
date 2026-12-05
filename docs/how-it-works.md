@@ -302,7 +302,9 @@ leaves the session open and quiet. Until the rollout moves again, the watchman t
 signature as a wedge whatever the process evidence says, records the gap once from the moment the
 turn failed, and resumes the conversation. A usage limit (`usage_limit_exceeded`) waits for the
 reset time Codex reported, then resumes. With `watchAfterUsageLimit` set to `false`, the watchman
-records the limit and stands by for the owner instead; see
+records the limit and stands by for the owner instead, unless a later coordinator host is recorded
+and the reset is further away than the wait, in which case the coordinator moves as
+[Moving the coordinator](#moving-the-coordinator) describes. The knob itself is in
 [Owner knobs](knobs.md#owner-knobs).
 
 A Claude Code session that reaches a usage limit gets Claude Code's own note to wrap up. At the next
@@ -323,6 +325,45 @@ pauses come from `watchRetrySeconds` in `rules.json`.
 Every attempt re-runs the host's liveness ladder first, so an owner action or returning session
 cancels the remaining retries. An exhausted wake waits for the next one rather than declaring the
 night over.
+
+### Moving the coordinator
+
+Those resume attempts stay on the host that owns the shift. `workers.coordinator.fallback` is a
+separate list: later hosts the watchman may start when this one cannot continue. Each entry
+records its own `host`, `model` and `effort`. An entry with no host, or a host other than
+`claude`, `codex`, `cursor` or `antigravity`, is skipped. The list is walked forward. When the
+host that owns the shift is absent from what remains, the next start is the first entry. When
+that host is in the list, the next start is the entry after it. When nothing follows it, revival
+stays on the host it has.
+
+The watchman consults the list before it stands by or resumes, for a usage limit, an idle session
+whose turn ended on a limit, a wedge, or a revival the host did not accept. Three cases start the
+next host:
+
+- The host's record names a reset further away than `workers.coordinator.waitMinutes`. The
+  shipped value is 20. A missing value means 20. `0` moves as soon as the limit is seen. A reset
+  inside the wait stays here when the watchman was going to wait it out. A session it was about
+  to revive stands by for this wake instead, because the limit will clear inside the wait.
+- The record names no reset. The watchman waits the same number of minutes, standing by and not
+  resuming, then moves.
+- A revival attempt fails for a reason other than meeting the same usage limit again, and the
+  following attempt fails too. The first failure stays on this host. The second starts the next
+  host. A revival that meets the limit again is retried after the reset, as the Claude Code and
+  Codex paragraphs above describe.
+
+The next host is a fresh session on the punch list (`freshRevivalPrompt`), carrying that entry's
+model and effort when they are set. The watchman takes the lease, records the shift as that host,
+parks one notice and writes one shift-log line. The line names both hosts, the model and effort
+when the entry has them, why it moved, and the reset it saw (`none` when the record had no
+reset). It then starts that host's watchman and exits. A later limit on the new host uses the
+entry after that one. A start that cannot run the next CLI is logged, and that wake stays on the
+current host. An empty fallback leaves the watchman on the host it has.
+
+The wait and the list are read live: the run's own rules file, then a member settings file
+selected for the run, then the team's `rules.json`. [Owner knobs](knobs.md#workers) lists the
+fields. A helper's fallback is a different list. The coordinator starts that next helper itself;
+the [helpers reference](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
+is the order and one filled example.
 
 Codex same-conversation revival uses `codex exec resume` only for a resumable identity in
 `.shift-session`. A missing identity, and a recorded one that cannot be resumed (a ChatGPT thread

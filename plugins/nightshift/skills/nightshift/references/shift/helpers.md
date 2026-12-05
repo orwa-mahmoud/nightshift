@@ -89,6 +89,78 @@ and appends what it finds to the snag log. You need no review line to work alone
 working the next item while it runs. When it ends, fix what you agree with, write in the item's
 receipt what you set aside and why, then tick. Its findings inform the tick; they never hold it.
 
+## One shift, three roles
+
+One filled example. `some-id` stands for a `model` line `ns hosts` printed under `host cursor`.
+Copy that id. The word `model` and the word `default` stay off the line. A contract sentence that
+names which hosts may be used still limits every helper and reviewer below it. The coordinator's
+fallback is the watchman's list, read from the rules file, as
+[Moving the coordinator](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/how-it-works.md#moving-the-coordinator) describes.
+
+Codex coordinates. Cursor builds, on a named model and an effort. Claude Code reviews. Each role
+has its own fallback, in order. Antigravity is the last helper and the last reviewer.
+
+```json
+"workers": {
+  "coordinator": {
+    "host": "codex",
+    "model": "",
+    "effort": "",
+    "fallback": [
+      { "host": "claude", "model": "", "effort": "" },
+      { "host": "cursor", "model": "some-id", "effort": "high" }
+    ],
+    "waitMinutes": 20
+  },
+  "helper": {
+    "host": "cursor",
+    "model": "some-id",
+    "effort": "high",
+    "fallback": [
+      { "host": "claude", "model": "", "effort": "" },
+      { "host": "antigravity", "model": "", "effort": "" }
+    ]
+  },
+  "reviewer": {
+    "host": "claude",
+    "model": "",
+    "effort": "",
+    "fallback": [
+      { "host": "codex", "model": "", "effort": "" },
+      { "host": "antigravity", "model": "", "effort": "" }
+    ]
+  }
+}
+```
+
+The contract that matches those defaults:
+
+```text
+Helpers may use Cursor, Claude Code or Antigravity. Use at most one helper.
+
+Worker: cursor model some-id effort high
+Review: claude
+Fallback: claude; antigravity
+```
+
+An item's own `Worker:`, `Review:` and `Fallback:` lines replace these for that item. With none,
+the contract lines win, then this `workers` block, then a host `ns hosts` shows as installed and
+signed in. Start the run with `ns start-run --plan <name> --host codex --background`. Hand an item
+out with `ns start-helper --item <id> --host cursor --model some-id --effort high`. The same model
+and effort can be omitted when `workers.helper` already records them. Cursor is launched with
+`--model some-id-high`, because an effort is joined onto the model id. Start the review, after the
+commit, with `ns start-helper --item <id> --host claude --review`.
+
+When the Cursor helper stops or never starts, start `claude`, then `antigravity`, and say each
+move in the receipt. When the reviewer stops, start `codex`, then `antigravity`, from
+`workers.reviewer.fallback`. When Codex cannot continue, the watchman starts Claude Code after
+`waitMinutes`. When Claude Code cannot continue, it starts Cursor at `some-id` and effort `high`.
+A custom worker, when you add one under `workers.custom`, is another helper or reviewer named
+with `--worker`. [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#workers)
+is every field, including `waitMinutes` and `workers.custom`.
+[Commands](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/commands.md#models-effort-and-which-hosts-are-installed)
+is `ns hosts` and the flag spelling.
+
 **When you are the helper** (the prompt names you as one): read your item with `ns punch-list item
 <id>`. The contract, the gates and the deadline are your parent's, and so are its records: the
 item's receipt goes in the shift's receipts folder, and your snags, parked decisions and log lines
