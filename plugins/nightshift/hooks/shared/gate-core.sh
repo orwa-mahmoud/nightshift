@@ -295,6 +295,9 @@ ns_gate_session_row() {
     hosts="$(ns_usage_hosts "$ns" 2>/dev/null | sed 's/; /+/g; s/ /\//g')" || hosts=""
   fi
   [ -z "$hosts" ] || extras="$extras host=$hosts"
+  # The transcript names the model and not the effort. The launch record does.
+  v="$(ns_session_launch_effort "$ns")" || v=""
+  [ -z "$v" ] || extras="$extras effort=$v"
   commits=""
   if [ "$(ns_work_mode "$project" 2>/dev/null)" = repository ] &&
     target="$(ns_work_target "$project" 2>/dev/null)" && [ -n "$target" ]; then

@@ -605,6 +605,46 @@ ns_session_host_words() {
   printf '%s' "$1" | awk -v RS='+' -f "$NS_STATE_LIB/state-session-host-words.awk"
 }
 
+# ns_session_ran_words <host/model+host/model> <effort> — host, model and effort for one session.
+# A missing model or effort reads unavailable. The effort is whatever was recorded; a model id
+# is not read as one.
+ns_session_ran_words() {
+  printf '%s\t%s\n' "$1" "${2-}" | awk -f "$NS_STATE_LIB/state-session-ran-words.awk"
+}
+
+# ns_receipts_ran_line <project> — every receipt session's host, model and effort, first seen,
+# joined by `, `. Empty when no session names a host. The effort is the one stored on the
+# session, which the launch record supplied when the transcript did not carry one.
+ns_receipts_ran_line() {
+  local project="$1" dir f line host effort piece seen="" out=""
+  dir="$(ns_receipts_dir "$project" 2>/dev/null)" || return 0
+  [ -n "$dir" ] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    case "${f##*/}" in
+      README.md | morning-* | x-* | *.original.md | shift-map.md | architecture.md) continue ;;
+    esac
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      host="$(ns_session_extra "$line" host)"
+      [ -n "$host" ] || continue
+      effort="$(ns_session_extra "$line" effort)"
+      piece="$(ns_session_ran_words "$host" "$effort")"
+      [ -n "$piece" ] || continue
+      case $'\n'"$seen"$'\n' in
+        *$'\n'"$piece"$'\n'*) ;;
+        *)
+          seen="$seen"$'\n'"$piece"
+          out="${out:+$out, }$piece"
+          ;;
+      esac
+    done <<EOF
+$(ns_receipt_session_data "$f" 2>/dev/null || true)
+EOF
+  done
+  printf '%s' "$out"
+}
+
 # ns_receipt_session_file <receipt> — the runtime's session ledger for a live item: under
 # .nightshift/receipts/, or under the run folder .nightshift/runs/<run>/receipts/ names, whoever
 # writes the receipt. Status 1 for a receipt anywhere else, such as one already filed.
@@ -767,7 +807,7 @@ ns_receipt_legacy_sessions() {
 # a total row, the handoffs between hosts, and the data the next redraw reads.
 ns_receipt_usage_section() {
   local data="$1" line sid start end work in out ended rest n=0 word dim v key
-  local cw cr rea paused why host commits note prev_host="" prev_end="" prev_commits="" prev_note=""
+  local cw cr rea paused why host effort pair commits note prev_host="" prev_end="" prev_commits="" prev_note=""
   local has_other=0 owner_guess="" run blank_zero=0
   # A helper or reviewer run is named from its coordinator. A tick the coordinator recorded as
   # zero, once one of those runs worked the item, reported no figure.
@@ -798,6 +838,7 @@ EOF
     paused="$(ns_session_extra "$line" paused)"
     why="$(ns_receipt_decode "$(ns_session_extra "$line" why)")"
     host="$(ns_session_extra "$line" host)"
+    effort="$(ns_session_extra "$line" effort)"
     run="$(ns_session_extra "$line" run)"
     commits="$(ns_session_extra "$line" commits)"
     note="$(ns_receipt_decode "$(ns_session_extra "$line" note)")"
@@ -904,13 +945,14 @@ EOF
       [ -n "$last" ] && [ "$last" -ge "$end" ] || last="$end"
       case "$start" in '' | *[!0-9]*) ;; *) twall=$((twall + end - start)) ;; esac ;;
     esac
-    if [ -n "$host" ] && ! printf '%s\n' "$hosts_seen" | grep -qxF -- "$host"; then
-      hosts_seen="$hosts_seen${hosts_seen:+$'\n'}$host"
+    pair="$host"$'\t'"$effort"
+    if [ -n "$host" ] && ! printf '%s\n' "$hosts_seen" | grep -qxF -- "$pair"; then
+      hosts_seen="$hosts_seen${hosts_seen:+$'\n'}$pair"
     fi
     [ "$sid" != - ] || sid='—'
     # One row two ways: with the token cells, and without them for a receipt that holds no figure.
     row_lead="$(printf '| %s | %s | %s | %s | %s | %s | %s' "$n" "$(printf '%s' "$sid" | cut -c1-8)" \
-      "$(if [ -n "$host" ]; then ns_session_host_words "$host"; else printf '—'; fi)" \
+      "$(if [ -n "$host" ]; then ns_session_ran_words "$host" "$effort"; else printf '—'; fi)" \
       "$(ns_local_time "$start" || printf '—')" "$(ns_local_time "$end" || printf '—')" \
       "$v" "$pcell")"
     row_end=" | $(printf '%s' "$ended" | tr '-' ' ') |"
@@ -958,7 +1000,9 @@ EOF
       if [ "${have[j]}" -eq 1 ]; then v="${tot[j]}"; else v=-; fi
       comment="$comment${comment:+ }$v"
     done
-    hostline="$(printf '%s\n' "$hosts_seen" | sed '/^$/d; s/\// /; s/ -$//' | awk 'NF { printf "%s%s", s, $0; s = "; " }')"
+    # The pair is host/model<TAB>effort. This sentence names the host and the model; the
+    # effort stays on the session row. Strip the tab before the first slash becomes a space.
+    hostline="$(printf '%s\n' "$hosts_seen" | awk 'NF { sub(/\t.*/, ""); sub(/\//, " "); sub(/ -$/, ""); if ($0 != "") { printf "%s%s", s, $0; s = "; " } }')"
     word=sessions
     [ "$n" -ne 1 ] || word=session
     printf '\n<!-- tokens %s -->\n' "$comment"
@@ -995,13 +1039,13 @@ EOF
   word=sessions
   [ "$n" -ne 1 ] || word=session
   printf '\n**Sessions**\n\n'
-  key="$(printf '%s\n' "$hosts_seen" | sed '/^$/d' | while IFS= read -r key; do ns_session_host_words "$key"; printf '\n'; done | awk 'NF { printf "%s%s", s, $0; s = ", " }')"
+  key="$(printf '%s\n' "$hosts_seen" | sed '/^$/d' | awk -f "$NS_STATE_LIB/state-session-ran-words.awk")"
   if [ "$no_figure" -eq 1 ]; then
-    printf '| # | Shift | Host · model | Start | End | Working | Paused | Ended |\n'
+    printf '| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n'
     printf '| --- | --- | --- | --- | --- | --- | --- | --- |\n'
     printf '%s' "$rows_plain"
   else
-    printf '| # | Shift | Host · model | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n'
+    printf '| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n'
     printf '| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n'
     printf '%s' "$rows"
   fi
@@ -1579,11 +1623,20 @@ ns_receipt_span_facts() {
   ns_receipt_session_data "$1" | awk -v owner="$2" -f "$NS_STATE_LIB/state-receipt-span-facts.awk"
 }
 
-# _ns_index_workers <facts> — an index row's Worker cell: who worked the item, or — when nobody has.
+# _ns_index_workers <facts> — an index row's Worker cell: who worked the item, with the model
+# beside it when one was recorded and is not already the host name in that cell. — when nobody has.
 _ns_index_workers() {
-  local _a _b _c workers
-  IFS=$'\037' read -r _a _b _c workers <<<"$1"
-  printf '%s' "${workers:-—}"
+  local _a _b models workers
+  IFS=$'\037' read -r _a _b models workers <<<"$1"
+  if [ -z "$workers" ]; then
+    printf '%s' '—'
+    return
+  fi
+  if [ -n "$models" ] && ! printf '%s' "$workers" | grep -qF -- "$models"; then
+    printf '%s · %s' "$workers" "$models"
+  else
+    printf '%s' "$workers"
+  fi
 }
 
 # _ns_index_total <cell> <any-off> — a totals cell: off when nothing was measured because a row's

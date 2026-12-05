@@ -873,6 +873,24 @@ function Get-NSRunHelpers {
     return , $out.ToArray()
 }
 
+# Get-NSSessionLaunchEffort <state-dir> - the effort on this run's launch record, or empty.
+# The host transcript does not carry effort, so a session copies this instead of guessing one
+# from the model id. Mirrors ns_session_launch_effort.
+function Get-NSSessionLaunchEffort {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $run = [string]$env:NIGHTSHIFT_RUN
+    if ($run.Length -gt 0) { return (Get-NSWorkerResultField $NightshiftDir $run 'effort') }
+    if (-not (Test-NSLayoutKey $NightshiftDir 'worker-result')) { return '' }
+    $file = Get-NSLayoutPath $NightshiftDir 'worker-result'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or (Test-NSReparsePoint $file)) { return '' }
+    $value = ''
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        $line = $line.TrimEnd("`r")
+        if ($line.StartsWith('effort=', [StringComparison]::Ordinal)) { $value = $line.Substring(7) }
+    }
+    return $value
+}
+
 # Get-NSWorkerResultField <state-dir> <run> <field> - one field=value line of <run>'s worker-result
 # record, the last when there are several; empty when there is none. Mirrors ns_worker_result_field.
 function Get-NSWorkerResultField {

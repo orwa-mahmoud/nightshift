@@ -860,6 +860,22 @@ ns_helper_stop() {
   printf stopped
 }
 
+# ns_session_launch_effort <ns> — the effort on this run's launch record, or empty.
+# The host transcript does not carry effort, so a session copies this instead of guessing
+# one from the model id. Status 0 either way.
+ns_session_launch_effort() {
+  local ns="$1" run="${NIGHTSHIFT_RUN-}" f v=""
+  if [ -n "$run" ]; then
+    v="$(ns_worker_result_field "$ns" "$run" effort 2>/dev/null)" || v=""
+    printf '%s' "$v"
+    return 0
+  fi
+  f="$(ns_layout_path "$ns" worker-result 2>/dev/null)" || return 0
+  [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  v="$(sed -n 's/^effort=//p' "$f" | tail -n 1)"
+  printf '%s' "$v"
+}
+
 # ns_worker_result_field <ns> <run> <field> — one `field=value` line of <run>'s worker-result record,
 # the last when there are several. Status 1 when there is none.
 ns_worker_result_field() {

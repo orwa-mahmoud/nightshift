@@ -45,7 +45,7 @@ function Write-NSReceiptsIndex {
             if ($cells['Tokens'] -ceq 'off') { $offUsage = $true }
             if ($cells['Time'] -ceq 'off') { $offTime = $true }
             $facts = Get-NSReceiptSpanFacts $path $owner
-            $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
+            $worker = Format-NSIndexWorker $facts.Workers $facts.Models
             Add-NSIndexSessionNotes $sessions $label $owner $path
             $metas.Add([pscustomobject]@{
                     Label = $label; State = $state; Worker = $worker; Usage = [string]$cells['Tokens']
