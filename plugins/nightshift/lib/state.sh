@@ -2285,13 +2285,15 @@ _ns_archive_missing_blocks() {
   awk -v filed="$1" -f "$NS_STATE_LIB/state-archive-missing-blocks.awk" "$2"
 }
 
-# _ns_archive_items <mode> <list> — the punch list, read by item. `closed` prints the list less its
+# _ns_archive_items <mode> <list> [id] — the punch list, read by item. `closed` prints the list less its
 # open items; `ticked` prints only the ticked items, each with the lines under it; `open` prints the
 # list less its ticked and stopped items, so a paused run can be staged again with its contract,
 # gates and open items. `rest` keeps the contract, the ticked items and the stopped items, and
 # drops the open ones, so a run whose open items were copied into a plan can be filed whole.
+# `one` prints the item whose id is given, with the lines under it, up to the next top-level box
+# or heading. `without` prints the list less that item.
 _ns_archive_items() {
-  awk -v mode="$1" -f "$NS_STATE_LIB/state-archive-items.awk" "$2"
+  awk -v mode="$1" -v id="${3:-}" -f "$NS_STATE_LIB/state-archive-items.awk" "$2"
 }
 
 # _ns_archive_insert_items <filed> <items> — <filed> with <items> added at the end of its

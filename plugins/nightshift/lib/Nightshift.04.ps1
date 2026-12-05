@@ -489,15 +489,21 @@ function Get-NSArchiveMissingBlocks {
     return $out.ToString()
 }
 
-# Get-NSArchivePunchItems <closed|ticked|open|rest> <text> - the punch list read by item. `closed` is
-# the list less its open items, `ticked` only the ticked items, each with the lines under it, and
-# `open` the list less its ticked and stopped items. `rest` keeps the contract, the ticked items and
-# the stopped items, and drops the open ones. Mirrors _ns_archive_items.
+# Get-NSArchivePunchItems <closed|ticked|open|rest|one|without> <text> [id] - the punch list read by
+# item. `closed` is the list less its open items, `ticked` only the ticked items, each with the
+# lines under it, and `open` the list less its ticked and stopped items. `rest` keeps the contract,
+# the ticked items and the stopped items, and drops the open ones. `one` is the item whose id is
+# given, with the lines under it, up to the next top-level box or heading. `without` is the list
+# less that item. Mirrors _ns_archive_items.
 function Get-NSArchivePunchItems {
-    param([Parameter(Mandatory = $true)][string]$Mode, [AllowEmptyString()][string]$Text)
-    $head = ($Mode -ceq 'closed' -or $Mode -ceq 'open' -or $Mode -ceq 'rest')
+    param(
+        [Parameter(Mandatory = $true)][string]$Mode,
+        [AllowEmptyString()][string]$Text,
+        [AllowEmptyString()][string]$Id = ''
+    )
+    $head = ($Mode -ceq 'closed' -or $Mode -ceq 'open' -or $Mode -ceq 'rest' -or $Mode -ceq 'without')
     $out = New-Object Text.StringBuilder
-    $items = $false; $done = $false; $take = $false; $blanks = ''
+    $items = $false; $done = $false; $take = $false; $blanks = ''; $got = $false
     foreach ($raw in (Split-NSArchiveRecords $Text)) {
         $line = $raw.TrimEnd([char]"`r")
         $record = $raw + "`n"
@@ -515,6 +521,14 @@ function Get-NSArchivePunchItems {
         if ($line -cmatch '^- \[[ xX-]\]') {
             if ($Mode -ceq 'open') { $take = ($line -cmatch '^- \[ \]') }
             elseif ($Mode -ceq 'rest') { $take = ($line -cmatch '^- \[[xX]\]' -or $line -cmatch '^- \[-]') }
+            elseif ($Mode -ceq 'one') {
+                $take = (-not $got) -and ($Id.Length -gt 0) -and ($line -cmatch ('<!--[ \t]*id:[ \t]*' + [regex]::Escape($Id) + '[ \t]*-->'))
+                if ($take) { $got = $true }
+            }
+            elseif ($Mode -ceq 'without') {
+                $hit = ($Id.Length -gt 0) -and ($line -cmatch ('<!--[ \t]*id:[ \t]*' + [regex]::Escape($Id) + '[ \t]*-->'))
+                $take = -not $hit
+            }
             else { $take = ($line -cmatch '^- \[[xX]\]') }
             if ($take) { if ($head) { $null = $out.Append($blanks) }; $null = $out.Append($record) }
             $blanks = ''; continue
