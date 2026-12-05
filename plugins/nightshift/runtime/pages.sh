@@ -36,5 +36,14 @@ if ! root="$(ns_archive_root "$WORKSPACE")"; then
   printf 'pages: archive.root must name a directory inside .nightshift/\n' >&2
   exit 2
 fi
-ns_history_table "$root"
-exit $?
+NS="$WORKSPACE/.nightshift"
+rc=0
+ns_history_table "$root" || rc=1
+for run in "$NS"/runs/*/; do
+  [ -d "$run" ] || continue
+  run="${run%/}"
+  ( export NIGHTSHIFT_RUN="${run##*/}"
+    ns_receipts_write_index "$WORKSPACE" && ns_decision_page "$NS" ) || rc=1
+done
+ns_decisions_build "$NS" || rc=1
+exit "$rc"

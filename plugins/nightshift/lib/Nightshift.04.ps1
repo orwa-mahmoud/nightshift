@@ -931,6 +931,24 @@ function Get-NSArchivePointerLine {
     return ('Filed: [' + $Label + '](' + $RelPath + ')')
 }
 
+# Move-NSAnsweredDecisions <ns> <folder> - move every answered decision file into the shift's folder, at
+# the path it has live. An open one stays. Mirrors _ns_archive_answered.
+function Move-NSAnsweredDecisions {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Folder)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'parked')) { return }
+    $dir = Get-NSLayoutPath $NightshiftDir 'parked'
+    $to = Join-NSPath $Folder ((Get-NSLayoutRelativePath $NightshiftDir 'parked').Replace('/', [IO.Path]::DirectorySeparatorChar))
+    foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if (@('', 'open') -ccontains [string](Get-NSRecordHeaderField $file.FullName 'status')) { continue }
+        $dest = Join-Path $to $file.Name
+        if (-not (Test-NSArchiveDest $dest)) { throw 'refuse to write through a symlink archive path' }
+        if (Test-Path -LiteralPath $dest) { continue }
+        $null = New-Item -ItemType Directory -Path $to -Force
+        Move-Item -LiteralPath $file.FullName -Destination $dest
+    }
+}
+
 # Save-NSArchiveReviewSource <workspace> <parking-lot|snag-log|plan-record> <folder> <label> [-AllEntries] -
 # file the handled entries of the live review file into the shift's folder, at the path it has live,
 # then take them out of the live file and leave one pointer to the filed copy, written relative to
@@ -948,6 +966,7 @@ function Save-NSArchiveReviewSource {
     )
     $ns = Join-Path $Workspace '.nightshift'
     $live = Get-NSLayoutPath $ns $Key
+    if ($Key -ceq 'parking-lot') { Move-NSAnsweredDecisions $ns $Folder }
     if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Test-NSReparsePoint $live)) { return 0 }
     $lines = [IO.File]::ReadAllLines($live)
     if (@($lines | Where-Object { $_.StartsWith('- ', [StringComparison]::Ordinal) -and -not $_.StartsWith('- Filed:', [StringComparison]::Ordinal) }).Count -eq 0) { return 0 }

@@ -2496,6 +2496,19 @@ ns_archive_pointer_line() {
   printf 'Filed: [%s](%s)' "$1" "$2"
 }
 
+# _ns_archive_answered <ns> <folder> — move every answered decision file into the shift's folder, at
+# the path it has live. An open one stays.
+_ns_archive_answered() {
+  local dir rel f
+  ns_layout_set dir "$1" parked && ns_layout_rel_set rel "$1" parked || return 0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    case "$(ns_record_header_get "$f" status)" in '' | open) continue ;; esac
+    ns_archive_dest "$2/$rel/${f##*/}" && mkdir -p "$2/$rel" || return 2
+    [ -e "$2/$rel/${f##*/}" ] || mv "$f" "$2/$rel/" || return 2
+  done
+}
+
 # ns_archive_file_review_source <project> <parking-lot|snag-log|plan-record> <folder> <label> [all] —
 # file the handled entries of the live review file into the shift's folder, at the path it has live,
 # then take them out of the live file and leave one pointer to the filed copy, written relative to
@@ -2514,6 +2527,7 @@ ns_archive_file_review_source() {
   ns="$project/.nightshift"
   ns_layout_set live "$ns" "$key" || return 2
   ns_layout_rel_set rel "$ns" "$key" || return 2
+  [ "$key" != parking-lot ] || _ns_archive_answered "$ns" "$group" || return 2
   [ -f "$live" ] && [ ! -L "$live" ] || return 0
   grep -v '^- Filed:' "$live" | grep -q '^- ' || return 0
   dest="$group/$rel"

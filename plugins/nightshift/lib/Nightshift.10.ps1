@@ -222,3 +222,112 @@ function Write-NSRunPage {
         if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
     }
 }
+
+# What a decisions page opens with.
+$script:NSDecisionsHead = 'Answer a decision in its own file, or with `ns decide`.'
+
+# Get-NSDecisionRows <folder> <run|project> <path>... - the table rows for the records under those
+# paths. Mirrors decisions-table.awk.
+function Get-NSDecisionRows {
+    param([string]$Folder, [string]$Page, [string[]]$Paths)
+    $base = $Folder.TrimEnd('\', '/')
+    $names = New-Object Collections.Generic.List[string]
+    foreach ($path in $Paths) {
+        $from = Join-NSPath $base ($path.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        foreach ($file in @(Get-ChildItem -LiteralPath $from -Recurse -File -Force -Filter '*.md' -ErrorAction SilentlyContinue)) {
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $names.Add($file.FullName.Substring($base.Length + 1).Replace('\', '/'))
+        }
+    }
+    $sorted = $names.ToArray()
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    $receipt = New-Object 'Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    foreach ($name in $sorted) {
+        if ($name -cnotmatch '^(.*/)?receipts/[^/]*-([^/-]{4})\.md$') { continue }
+        $receipt[([string]$Matches[1]) + '|' + $Matches[2]] = $name
+    }
+    $link = {
+        param($Text, $Path)
+        if ($Page -ceq 'run') { if ($Path.StartsWith('inbox/', [StringComparison]::Ordinal)) { $Path = $Path.Substring(6) } else { $Path = '../' + $Path } }
+        '[' + $Text.Replace('|', '\|') + '](' + $Path.Replace(' ', '%20') + ')'
+    }
+    $rows = New-Object Collections.Generic.List[object]
+    foreach ($name in $sorted) {
+        if ($name -cnotmatch '^(.*?)((?:inbox/)?parking-lot\.md|inbox/decisions/[^/]*)$') { continue }
+        $root = [string]$Matches[1]
+        $found = New-Object Collections.Generic.List[object]
+        $full = Join-NSPath $base ($name.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        if ($name.EndsWith('parking-lot.md', [StringComparison]::Ordinal)) {
+            $day = ''
+            if ($name -cmatch '[0-9]{4}-[0-9]{2}-[0-9]{2}') { $day = $Matches[0] }
+            foreach ($entry in (Get-NSDecisionLotEntries $full)) {
+                $parts = Get-NSDecisionParts $entry
+                $found.Add(@{ Title = $parts.Title; Status = $parts.Status; Item = ''; By = ''; Day = $day })
+            }
+        }
+        else {
+            $day = Get-NSRecordHeaderField $full 'answered'
+            if ([string]::IsNullOrEmpty($day)) { $day = [string](Get-NSRecordHeaderField $full 'created') }
+            $found.Add(@{ Title = (Get-NSDecisionTitleOf $full); Status = [string](Get-NSRecordHeaderField $full 'status')
+                    Item = [string](Get-NSRecordHeaderField $full 'item'); By = [string](Get-NSRecordHeaderField $full 'by'); Day = $day })
+        }
+        foreach ($one in $found) {
+            if ([string]::IsNullOrEmpty($one.Title)) { continue }
+            $item = ''
+            $id = $root + '|' + $one.Item
+            if ($one.Item.Length -gt 0 -and $receipt.ContainsKey($id)) {
+                $first = [string](@(Get-Content -LiteralPath (Join-NSPath $base $receipt[$id]) -TotalCount 1 -Encoding UTF8) + '')[0]
+                $item = & $link ($first -creplace '^# ', '') $receipt[$id]
+            }
+            $shift = ''
+            if ($Page -cne 'run') { $shift = ($root.TrimEnd('/') -creplace '^.*/', '').Replace('|', '\|') + ' | ' }
+            $row = '| ' + (& $link $one.Title $name) + ' | ' + $shift + $one.Status + ' | ' + $item + ' | ' +
+                $one.By.Replace('|', '\|') + ' | ' + $one.Day.Substring(0, [Math]::Min(10, $one.Day.Length)) + ' |'
+            $key = $(if ($Page -ceq 'run' -and $one.Status -ceq 'open') { '1' } else { '0' }) + $one.Day
+            $place = $rows.Count
+            while ($place -gt 0 -and [string]::CompareOrdinal($rows[$place - 1].Key, $key) -lt 0) { $place-- }
+            $rows.Insert($place, [pscustomobject]@{ Key = $key; Row = $row })
+        }
+    }
+    return [string]::Join('', @($rows | ForEach-Object { $_.Row + "`n" }))
+}
+
+# Update-NSDecisionPage <ns> - the selected run's parking lot as a table of its decisions. A bullet
+# someone typed below the rule becomes a decision file first; any other text there stays. Nothing when
+# no run is selected. Mirrors ns_decision_page.
+function Update-NSDecisionPage {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    if ([string]::IsNullOrEmpty((Get-NSLayoutRun $NightshiftDir)) -or -not (Test-NSLayoutKey $NightshiftDir 'parked')) { return }
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if ((Test-NSReparsePoint $lot) -or -not ((Test-Path -LiteralPath $lot -PathType Leaf) -or
+            (Test-Path -LiteralPath (Get-NSLayoutPath $NightshiftDir 'parked') -PathType Container))) { return }
+    $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
+    if ($null -eq $mutex) { throw 'the decisions page was not written: the nightshift lock is held' }
+    try {
+        $left = Read-NSDecisionLot $NightshiftDir 'open'
+        $rows = Get-NSDecisionRows (Split-Path -Parent (Split-Path -Parent $lot)) 'run' @('receipts', 'inbox/decisions')
+        $text = "# Parking lot`n`n" + $script:NSDecisionsHead + " A bullet below the line becomes a decision.`n`n"
+        if ($rows.Length -gt 0) { $text += "| Decision | Status | Item | By | Date |`n| --- | --- | --- | --- | --- |`n" + $rows + "`n" }
+        $text += "---`n"
+        if ($left.Length -gt 0) { $text += "`n" + $left + "`n" }
+        Write-NSPage $lot $text
+    }
+    finally { Exit-NSMutex $mutex }
+}
+
+# Update-NSDecisionPages <ns> - the run's decisions page, then the project's: every decision of every
+# run, live and filed. It reads every filed shift, so the pulse never calls it. Mirrors ns_decisions_build.
+function Update-NSDecisionPages {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $ns = $NightshiftDir.TrimEnd('\', '/')
+    if (-not (Test-NSLayoutKey $ns 'decision-index')) { return }
+    $index = Get-NSLayoutPath $ns 'decision-index'
+    if (Test-NSReparsePoint $index) { return }
+    Update-NSDecisionPage $ns
+    $root = Get-NSArchiveRoot (Split-Path -Parent $ns)
+    if ([string]::IsNullOrEmpty($root)) { throw 'archive.root must name a directory inside .nightshift/' }
+    $rows = Get-NSDecisionRows $ns 'project' @('runs', $root.Substring($ns.Length + 1).Replace('\', '/'))
+    if ($rows.Length -eq 0) { return }
+    Write-NSPage $index ("# Decisions`n`n" + $script:NSDecisionsHead +
+        "`n`n| Decision | Shift | Status | Item | By | Date |`n| --- | --- | --- | --- | --- | --- |`n" + $rows)
+}

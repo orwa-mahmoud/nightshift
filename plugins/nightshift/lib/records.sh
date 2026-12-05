@@ -10,7 +10,8 @@
 #
 # A parked decision is one file under the run's inbox/decisions folder. Its name is the title's
 # slug and a new id. The text before the first ` · ` is the title; the rest is the body, including
-# any Default or Rollback line. A title that is already parked and still open is left as it is.
+# any Default or Rollback line. A title that is already parked and still open keeps its file: a bullet
+# that answers it sets that file's status and adds the answer to its text.
 # Readers that expect parking-lot bullets read ns_parking_entries, which writes those bullets from
 # the decision files into run/.parking-entries when a decision file or the folder is newer. With no
 # decisions folder the path is the parking lot, so a workspace that has not started keeping
@@ -203,7 +204,7 @@ _ns_decision_parse() {
   '
 }
 
-# _ns_decision_stored <dir> <title> <open|any> — status 0 when that title already has a file.
+# _ns_decision_stored <dir> <title> <open|any> — the file that title already has, or status 1.
 # open matches only a file whose status is still open.
 _ns_decision_stored() {
   local dir="$1" title="$2" skip="$3" f heading status
@@ -216,6 +217,7 @@ _ns_decision_stored() {
       status="$(ns_record_header_get "$f" status)"
       [ "$status" = open ] || continue
     fi
+    printf '%s\n' "$f"
     return 0
   done
   return 1
@@ -235,10 +237,11 @@ _ns_decision_taken() {
 }
 
 # _ns_decision_store <ns> <bullet> <open|any> — write one decision file. The caller holds the lock.
-# open skips a title that is already parked and open. any skips a title that already has a file.
+# open skips a title that is already parked and open. any skips a title that already has a file. An
+# open decision takes the answer the bullet carries.
 _ns_decision_store() {
   local ns="$1" bullet="${2-}" skip="${3-}" parsed title="" status="open" by="" rest="" markers=""
-  local row kind val dir run item created id taken slug base dest tmp tries=0
+  local row kind val dir run item created id taken slug base dest tmp tries=0 known
   [ -n "$bullet" ] || return 0
   parsed="$(_ns_decision_parse "$bullet")" || return 1
   while IFS= read -r row || [ -n "$row" ]; do
@@ -264,8 +267,12 @@ _ns_decision_store() {
   case "$title$by$rest" in *$'\n'*|*$'\r'*) return 1 ;; esac
   dir="$(ns_layout_path "$ns" parked)" || return 1
   if [ -L "$dir" ]; then return 1; fi
-  if [ -d "$dir" ] && _ns_decision_stored "$dir" "$title" "$skip"; then
-    return 0
+  if known="$(_ns_decision_stored "$dir" "$title" "$skip")"; then
+    [ "$status" != open ] && [ "$(ns_record_header_get "$known" status)" = open ] || return 0
+    [ -z "$rest" ] || printf '\n%s\n' "$rest" >>"$known" || return 1
+    ns_record_header_set "$known" by "$by" && ns_record_header_set "$known" answered "$(ns_local_now)" &&
+      ns_record_header_set "$known" status "$status"
+    return
   fi
   mkdir -p "$dir" || return 1
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
@@ -308,7 +315,8 @@ _ns_decision_store() {
 }
 
 # _ns_decision_entries <parking-lot> — a work directory whose entries file holds each bullet below
-# the rule, separated by a NUL. The inbox reader finds the bullets. A paragraph is not one of them.
+# the rule, separated by a NUL, and whose left file holds the other text there. The inbox reader
+# finds the bullets.
 # Prints the work directory. The caller removes it.
 _ns_decision_entries() {
   local lot="$1" work filed
@@ -324,7 +332,7 @@ _ns_decision_entries() {
     cp "$lot" "$work/below" || { rm -rf "$work"; return 1; }
   fi
   if ! awk -v op=file -v filed="$filed" -v dispositions='*' \
-    -f "$_ns_records_dir/inbox-entries.awk" "$work/below" >/dev/null; then
+    -f "$_ns_records_dir/inbox-entries.awk" "$work/below" >"$work/left"; then
     rm -rf "$work"
     return 1
   fi
@@ -344,14 +352,31 @@ _ns_decision_entries() {
   printf '%s\n' "$work"
 }
 
-# ns_decision_park <ns> <bullet> — write today's parking-lot bullet as its own file, under the lock.
-# A decision whose title is already parked and open is not written again.
+# ns_decision_park <ns> <bullet> — write today's parking-lot bullet as its own file, under the lock,
+# and rebuild the decisions pages. A decision whose title is already parked and open is not written again.
 ns_decision_park() {
   local ns="${1-}" bullet="${2-}" rc=0
   [ -n "$ns" ] && [ -n "$bullet" ] || return 1
   ns_lock "$ns" || return 1
   _ns_decision_store "$ns" "$bullet" open || rc=$?
   ns_unlock "$ns" || :
+  [ "$rc" -ne 0 ] || ns_decisions_build "$ns" || :
+  return "$rc"
+}
+
+# _ns_decision_import <ns> <open|any> — write a file for every bullet below the parking lot's rule and
+# print the other text there. The caller holds the lock.
+_ns_decision_import() {
+  local lot work entry rc=0
+  lot="$(ns_layout_path "$1" parking-lot)" || return 1
+  [ -f "$lot" ] && [ ! -L "$lot" ] || return 0
+  work="$(_ns_decision_entries "$lot")" || return 1
+  while IFS= read -r -d '' entry || [ -n "$entry" ]; do
+    [ -n "$entry" ] || continue
+    _ns_decision_store "$1" "$entry" "$2" || { rc=1; break; }
+  done <"$work/entries"
+  awk '/^\(empty/ { next } /^[[:space:]]*$/ { gap = 1; next } { if (gap && n) print ""; gap = 0; n = 1; print }' "$work/left"
+  rm -rf "$work" || :
   return "$rc"
 }
 
@@ -359,21 +384,10 @@ ns_decision_park() {
 # ones included. A second import leaves the files as they are. The parking lot itself is not
 # changed, so a paragraph on the page stays there.
 ns_decision_import() {
-  local ns="${1-}" lot work entry rc=0
-  [ -n "$ns" ] || return 1
-  ns_layout_path "$ns" parked >/dev/null || return 1
-  lot="$(ns_layout_path "$ns" parking-lot)" || return 1
-  [ -f "$lot" ] && [ ! -L "$lot" ] || return 0
+  local ns="${1-}" rc=0
+  [ -n "$ns" ] && ns_layout_path "$ns" parked >/dev/null || return 1
   ns_lock "$ns" || return 1
-  work="$(_ns_decision_entries "$lot")" || { ns_unlock "$ns" || :; return 1; }
-  while IFS= read -r -d '' entry || [ -n "$entry" ]; do
-    [ -n "$entry" ] || continue
-    if ! _ns_decision_store "$ns" "$entry" any; then
-      rc=1
-      break
-    fi
-  done <"$work/entries"
-  rm -rf "$work" || :
+  _ns_decision_import "$ns" any >/dev/null || rc=1
   ns_unlock "$ns" || :
   return "$rc"
 }
@@ -520,8 +534,7 @@ ns_parking_entries() {
 }
 
 # ns_parking_add <ns> <bullet> — park one bullet. A layout with no parked path appends it to the
-# parking lot. Otherwise it is a decision file, and the first time that folder is missing the
-# parking lot's bullets are copied in first, so they stay visible to the readers.
+# parking lot. Otherwise it is a decision file.
 ns_parking_add() {
   local ns="${1-}" bullet="${2-}" lot dir
   [ -n "$ns" ] && [ -n "$bullet" ] || return 1
@@ -532,9 +545,6 @@ ns_parking_add() {
     [ ! -L "$lot" ] || return 1
     printf '%s\n' "$bullet" >>"$lot"
     return 0
-  fi
-  if [ ! -d "$dir" ] || [ -L "$dir" ]; then
-    ns_decision_import "$ns" || true
   fi
   ns_decision_park "$ns" "$bullet"
 }

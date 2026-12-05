@@ -1,15 +1,13 @@
 <#
 .SYNOPSIS
-  Write the history index table and link filed receipts indexes back to it.
+  Rebuild the pages built from the records.
 
 .DESCRIPTION
   Twin of runtime/pages.sh.
 
     pages.ps1 [-Project DIR]
 
-  One row per filed shift, newest first, between the history markers under the first
-  paragraph. A missing field reads unavailable. A missing index is left alone. A second
-  run writes the same bytes. The entries stay as written.
+  A second run writes the same bytes.
 
   Exit: 0 written or nothing to write, 1 usage, 2 refused
 #>
@@ -47,9 +45,21 @@ if ([string]::IsNullOrEmpty($root)) {
     exit 2
 }
 
-try { Update-NSHistoryTable $root }
+$ns = Join-Path $workspace '.nightshift'
+$selected = $env:NIGHTSHIFT_RUN
+try {
+    Update-NSHistoryTable $root
+    foreach ($run in @(Get-ChildItem -LiteralPath (Join-Path $ns 'runs') -Directory -ErrorAction SilentlyContinue)) {
+        $env:NIGHTSHIFT_RUN = $run.Name
+        Write-NSReceiptsIndex $workspace
+        Update-NSDecisionPage $ns
+    }
+    $env:NIGHTSHIFT_RUN = $selected
+    Update-NSDecisionPages $ns
+}
 catch {
-    [Console]::Error.WriteLine('pages: the history index was not written')
+    [Console]::Error.WriteLine('pages: the pages were not written: ' + $_.Exception.Message)
     exit 1
 }
+finally { $env:NIGHTSHIFT_RUN = $selected }
 exit 0

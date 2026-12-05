@@ -455,7 +455,8 @@ function Copy-NSFinishedRunFiles {
         }
     }
     foreach ($full in @(Get-NSOrdinaryRunFiles $RunDir)) {
-        if ($full -ceq $snagLive -or $full -ceq $parkLive) { continue }
+        # A parking lot with no bullet is the page of its decisions, and is filed with them.
+        if ($full -ceq $snagLive -or ($full -ceq $parkLive -and [IO.File]::ReadAllText($full) -cmatch '(?m)^- ')) { continue }
         $rel = $full.Substring($nsFull.Length).TrimStart([char]'\', [char]'/').Replace('\', '/')
         if ($rel.EndsWith('/receipts/README.md', [StringComparison]::Ordinal)) {
             Remove-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
@@ -761,6 +762,8 @@ foreach ($rel in (Sort-NSOrdinal $archivedPaths.ToArray())) {
 # The live folder lists the work still in hand - losing its index when there is nothing left
 # to list.
 Write-NSReceiptsIndex -Workspace $workspace -Remaining
+try { Update-NSDecisionPages $ns }
+catch { Write-NSArchiveReceiptsError ('archive-receipts: the decisions pages were not rebuilt: ' + $_.Exception.Message) }
 
 $unmatched = @($Retire | Where-Object { -not $filed.Contains($_) })
 if ($unmatched.Count -gt 0) {

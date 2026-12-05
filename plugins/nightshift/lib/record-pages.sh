@@ -4,6 +4,7 @@
 # The programs this module runs sit beside it.
 _ns_pages_dir="${BASH_SOURCE[0]%/*}"
 [ "$_ns_pages_dir" != "${BASH_SOURCE[0]}" ] || _ns_pages_dir=.
+case "$_ns_pages_dir" in /*) _ns_pages_abs="$_ns_pages_dir" ;; *) _ns_pages_abs="$PWD/$_ns_pages_dir" ;; esac
 
 # _ns_page_put <file> — put the text on stdin into <file>, written aside and moved into place. A
 # file whose text is the same is left alone. Status 1 when there is no text or no write.
@@ -145,4 +146,55 @@ EOF
   } >"$draft" || { rm -f "$draft"; return 1; }
   [ -s "$draft" ] || { rm -f "$draft"; return 1; }
   mv -f "$draft" "$page" || { rm -f "$draft"; return 1; }
+}
+
+# What a decisions page opens with.
+_NS_DECISIONS_HEAD='Answer a decision in its own file, or with `ns decide`.'
+
+# _ns_decision_rows <folder> <run|project> <path>… — the table rows for the records under those paths.
+_ns_decision_rows() {
+  local page="$2"
+  ( cd "$1" && shift 2 && find "$@" -type f \( -path '*receipts/*-????.md' -o -path '*inbox/decisions/*.md' \
+    -o -name parking-lot.md \) 2>/dev/null | LC_ALL=C sort |
+    LC_ALL=C awk -v page="$page" -f "$_ns_pages_abs/decisions-table.awk" )
+}
+
+# ns_decision_page <ns> — the selected run's parking lot as a table of its decisions. A bullet someone
+# typed below the rule becomes a decision file first; any other text there stays. Nothing when no run
+# is selected.
+ns_decision_page() {
+  local ns="$1" run lot dir left="" rows rc=0
+  ns_layout_run_set run "$ns" && ns_layout_set lot "$ns" parking-lot && ns_layout_set dir "$ns" parked || return 0
+  [ ! -L "$lot" ] && { [ -f "$lot" ] || [ -d "$dir" ]; } || return 0
+  ns_lock "$ns" || return 1
+  if left="$(_ns_decision_import "$ns" open)"; then
+    rows="$(_ns_decision_rows "${lot%/inbox/*}" run receipts inbox/decisions)"
+    {
+      printf '# Parking lot\n\n%s A bullet below the line becomes a decision.\n\n' "$_NS_DECISIONS_HEAD"
+      if [ -n "$rows" ]; then
+        printf '%s\n' '| Decision | Status | Item | By | Date |' '| --- | --- | --- | --- | --- |' "$rows" ''
+      fi
+      printf '%s\n' '---'
+      [ -z "$left" ] || printf '\n%s\n' "$left"
+    } | _ns_page_put "$lot" || rc=1
+  else
+    rc=1
+  fi
+  ns_unlock "$ns" || :
+  return "$rc"
+}
+
+# ns_decisions_build <ns> — the run's decisions page, then the project's: every decision of every
+# run, live and filed. It reads every filed shift, so the pulse never calls it.
+ns_decisions_build() {
+  local ns="$1" index root rows
+  ns_layout_set index "$ns" decision-index && [ ! -L "$index" ] || return 0
+  ns_decision_page "$ns" || return 1
+  root="$(ns_archive_root "${ns%/.nightshift}")" || return 1
+  rows="$(_ns_decision_rows "$ns" project runs "${root#"$ns"/}")"
+  [ -n "$rows" ] || return 0
+  {
+    printf '# Decisions\n\n%s\n\n' "$_NS_DECISIONS_HEAD"
+    printf '%s\n' '| Decision | Shift | Status | Item | By | Date |' '| --- | --- | --- | --- | --- | --- |' "$rows"
+  } | _ns_page_put "$index"
 }

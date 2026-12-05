@@ -274,3 +274,51 @@ file_titled() {
   printf '%s\n' "$output" | grep -qF 'Keep the export'
   ! printf '%s\n' "$output" | grep -qF 'Drop the header' || false
 }
+
+@test "ns pages lists a run's decisions and the project's, the same on both runtimes" {
+  proj="$(new_project decision-pages)"
+  ns="$proj/.nightshift"
+  lot="$(decision_dir "$proj")"
+  run="$ns/runs/export-csv"
+  mkdir -p "$run/receipts" "$ns/archive/2026-11-01/inbox"
+  printf '%s\n' '## Items' '' '- [ ] **Export rows.** <!-- id: cd34 -->' >"$run/punch-list.md"
+  printf '# Export rows.\n' >"$run/receipts/01-export-rows-cd34.md"
+  mkdir -p "$run/inbox/decisions"
+  printf '%s\n' '---' 'kind: decision' 'id: ab12' 'run: export-csv' 'item: cd34' 'status: open' 'by:' \
+    'created: 2026-12-01 09:00' 'answered:' '---' '# Keep the flag' >"$run/inbox/decisions/keep-the-flag-ab12.md"
+  printf '%s\n' '---' '' 'A paragraph stays.' '' '- Paint the door' '- Keep the flag · answered by ada: yes' >"$lot"
+  printf '%s\n' '---' '' '- Keep the old name · ignored' >"$ns/archive/2026-11-01/inbox/parking-lot.md"
+  cp "$ns/archive/2026-11-01/inbox/parking-lot.md" "$BATS_TEST_TMPDIR/filed"
+  cp -R "$proj" "$BATS_TEST_TMPDIR/ps"
+
+  "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/pages.sh" --project "$proj"
+  grep -qF 'A paragraph stays.' "$lot"
+  ! grep -q '^- ' "$lot" || false
+  [ -n "$(file_titled "$run/inbox/decisions" 'Paint the door')" ]
+  [ "$(field "$run/inbox/decisions/keep-the-flag-ab12.md" status)" = approved ]
+  grep -qF '[Keep the old name](archive/2026-11-01/inbox/parking-lot.md) | 2026-11-01 | ignored' "$ns/decisions.md"
+  cmp "$ns/archive/2026-11-01/inbox/parking-lot.md" "$BATS_TEST_TMPDIR/filed"
+  for page in "$lot" "$ns/decisions.md"; do
+    grep -o '](\([^)]*\))' "$page" | sed 's/^](//; s/)$//' | while IFS= read -r link; do
+      [ -f "${page%/*}/$link" ] || { echo "broken $link in $page"; exit 1; }
+    done
+  done
+  command -v pwsh >/dev/null 2>&1 || return 0
+  pwsh -NoProfile -File "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/windows/pages.ps1" -Project "$BATS_TEST_TMPDIR/ps"
+  for page in decisions.md runs/export-csv/inbox/parking-lot.md; do
+    diff <(sed -E 's/door-[a-z0-9]{4}/door/' "$ns/$page") <(sed -E 's/door-[a-z0-9]{4}/door/' "$BATS_TEST_TMPDIR/ps/.nightshift/$page")
+  done
+}
+
+@test "Archive takes a run's answered decisions and leaves the open ones" {
+  proj="$(new_project decision-filed)"
+  ns="$proj/.nightshift"
+  decision_dir "$proj"
+  dir="$(lib ns_layout_path "$ns" parked)"
+  lib ns_decision_park "$ns" '- Still open'
+  lib ns_decision_park "$ns" '- Done · answered by ada: yes'
+  lib ns_archive_file_review_source "$proj" parking-lot "$ns/archive/2026-12-05" 2026-12-05
+  [ -n "$(file_titled "$dir" 'Still open')" ]
+  [ -n "$(file_titled "$ns/archive/2026-12-05/runs/export-csv/inbox/decisions" 'Done')" ]
+  ! file_titled "$dir" 'Done' || false
+}

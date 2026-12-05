@@ -335,18 +335,18 @@ function Get-NSDecisionTitleOf {
     return ''
 }
 
-# Test-NSDecisionStored <dir> <title> <open|any> - true when that title already has a file.
+# Find-NSDecisionFile <dir> <title> <open|any> - the file that title already has, or ''.
 # open matches only a file whose status is still open.
-function Test-NSDecisionStored {
+function Find-NSDecisionFile {
     param([string]$Dir, [string]$Title, [string]$Skip)
-    if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+    if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return '' }
     foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
         if ((Get-NSDecisionTitleOf $file.FullName) -cne $Title) { continue }
         if ($Skip -ceq 'open' -and (Get-NSRecordHeaderField $file.FullName 'status') -cne 'open') { continue }
-        return $true
+        return $file.FullName
     }
-    return $false
+    return ''
 }
 
 function Get-NSDecisionTaken {
@@ -378,7 +378,7 @@ function Get-NSDecisionLotEntries {
     if ((Test-NSReparsePoint $Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return ,$list.ToArray() }
     $lines = @([IO.File]::ReadAllLines($Path, $script:NSUtf8NoBom))
     $rule = Get-NSDecisionRuleLine $lines
-    foreach ($block in @(Get-NSInboxBlocks $lines)) {
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
         if ($null -eq $block -or [string]$block.Kind -cne 'entry') { continue }
         if ($rule -gt 0 -and [int]$block.Line -le $rule) { continue }
         $list.Add([string]($block.Lines -join "`n"))
@@ -387,7 +387,8 @@ function Get-NSDecisionLotEntries {
 }
 
 # Save-NSDecisionFile <ns> <bullet> <open|any> - write one decision file. The caller holds the lock.
-# open skips a title that is already parked and open. any skips a title that already has a file.
+# open skips a title that is already parked and open. any skips a title that already has a file. An
+# open decision takes the answer the bullet carries.
 function Save-NSDecisionFile {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -406,7 +407,15 @@ function Save-NSDecisionFile {
     }
     $dir = Get-NSLayoutPath $NightshiftDir 'parked'
     if (Test-NSReparsePoint $dir) { throw "the decisions folder is a link: $dir" }
-    if ((Test-Path -LiteralPath $dir -PathType Container) -and (Test-NSDecisionStored $dir $parts.Title $Skip)) { return }
+    $known = Find-NSDecisionFile $dir $parts.Title $Skip
+    if ($known.Length -gt 0) {
+        if ($status -ceq 'open' -or (Get-NSRecordHeaderField $known 'status') -cne 'open') { return }
+        if ($parts.Rest) { [IO.File]::AppendAllText($known, "`n" + $parts.Rest + "`n", $script:NSUtf8NoBom) }
+        Set-NSRecordHeaderField $known 'by' ([string]$parts.By)
+        Set-NSRecordHeaderField $known 'answered' (Get-NSLocalNow)
+        Set-NSRecordHeaderField $known 'status' $status
+        return
+    }
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
         $null = New-Item -ItemType Directory -Path $dir -Force
     }
@@ -417,7 +426,7 @@ function Save-NSDecisionFile {
     $item = Get-NSDecisionItemId $NightshiftDir
     $created = Get-NSLocalNow
     $taken = New-Object Collections.Generic.List[string]
-    foreach ($known in @(Get-NSDecisionTaken $dir)) { if ($known) { $taken.Add([string]$known) } }
+    foreach ($known in (Get-NSDecisionTaken $dir)) { if ($known) { $taken.Add([string]$known) } }
     $dest = ''
     $id = ''
     $base = ''
@@ -464,8 +473,9 @@ function Save-NSDecisionFile {
     }
 }
 
-# Add-NSDecision <ns> <bullet> - write today's parking-lot bullet as its own file, under the lock.
-# A decision whose title is already parked and open is not written again. Mirrors ns_decision_park.
+# Add-NSDecision <ns> <bullet> - write today's parking-lot bullet as its own file, under the lock,
+# and rebuild the decisions pages. A decision whose title is already parked and open is not written
+# again. Mirrors ns_decision_park.
 function Add-NSDecision {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -476,6 +486,34 @@ function Add-NSDecision {
     if ($null -eq $mutex) { throw "the decision was not written: the nightshift lock is held" }
     try { Save-NSDecisionFile $NightshiftDir $Bullet 'open' }
     finally { Exit-NSMutex $mutex }
+    try { Update-NSDecisionPages $NightshiftDir }
+    catch { Write-Warning ('the decisions pages were not rebuilt: ' + $_.Exception.Message) }
+}
+
+# Read-NSDecisionLot <ns> <open|any> - write a file for every bullet below the parking lot's rule and
+# return the other text there. The caller holds the lock. Mirrors _ns_decision_import.
+function Read-NSDecisionLot {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Skip)
+    $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
+    if ((Test-NSReparsePoint $lot) -or -not (Test-Path -LiteralPath $lot -PathType Leaf)) { return '' }
+    foreach ($entry in (Get-NSDecisionLotEntries $lot)) {
+        if (-not [string]::IsNullOrEmpty($entry)) { Save-NSDecisionFile $NightshiftDir $entry $Skip }
+    }
+    $lines = @([IO.File]::ReadAllLines($lot, $script:NSUtf8NoBom))
+    $rule = Get-NSDecisionRuleLine $lines
+    $left = New-Object Text.StringBuilder
+    $gap = $false
+    foreach ($block in (Get-NSInboxBlocks $lines)) {
+        if ($block.Kind -ceq 'entry' -or ($rule -gt 0 -and $block.Line -le $rule)) { continue }
+        foreach ($line in $block.Lines) {
+            if ($line -cmatch '^\(empty') { continue }
+            if ($line.Trim().Length -eq 0) { $gap = $true; continue }
+            if ($left.Length -gt 0) { $null = $left.Append($(if ($gap) { "`n`n" } else { "`n" })) }
+            $null = $left.Append($line)
+            $gap = $false
+        }
+    }
+    return $left.ToString()
 }
 
 # Import-NSDecisions <ns> - write a file for every bullet below the parking lot's rule, answered
@@ -490,11 +528,7 @@ function Import-NSDecisions {
     if ((Test-NSReparsePoint $lot) -or -not (Test-Path -LiteralPath $lot -PathType Leaf)) { return }
     $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
     if ($null -eq $mutex) { throw "the decisions were not imported: the nightshift lock is held" }
-    try {
-        foreach ($entry in @(Get-NSDecisionLotEntries $lot)) {
-            if (-not [string]::IsNullOrEmpty($entry)) { Save-NSDecisionFile $NightshiftDir $entry 'any' }
-        }
-    }
+    try { $null = Read-NSDecisionLot $NightshiftDir 'any' }
     finally { Exit-NSMutex $mutex }
 }
 
@@ -640,8 +674,7 @@ function Get-NSParkingEntries {
 }
 
 # Add-NSParkingBullet <ns> <bullet> - park one bullet. A layout with no parked path appends it
-# to the parking lot. Otherwise it is a decision file, and the first time that folder is missing
-# the parking lot's bullets are copied in first, so they stay visible to the readers.
+# to the parking lot. Otherwise it is a decision file.
 # Mirrors ns_parking_add.
 function Add-NSParkingBullet {
     param(
@@ -659,10 +692,6 @@ function Add-NSParkingBullet {
         if (-not $text.EndsWith("`n")) { $text += "`n" }
         [IO.File]::AppendAllText($lot, $text, (New-Object Text.UTF8Encoding $false))
         return
-    }
-    $dir = Get-NSLayoutPath $NightshiftDir 'parked'
-    if ((Test-NSReparsePoint $dir) -or -not (Test-Path -LiteralPath $dir -PathType Container)) {
-        try { Import-NSDecisions $NightshiftDir } catch { }
     }
     Add-NSDecision $NightshiftDir $Bullet
 }

@@ -1293,4 +1293,8 @@ if (-not $script:Refused -and -not $DryRun -and $workTargetOk -and
 }
 
 if ($script:Refused) { exit 1 }
+if (-not $DryRun) {
+    try { Update-NSDecisionPages $ns }
+    catch { Write-Warn ('decisions the decisions pages were not rebuilt: ' + $_.Exception.Message) }
+}
 exit 0

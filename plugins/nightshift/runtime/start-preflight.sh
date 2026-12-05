@@ -1184,4 +1184,5 @@ if [ "$REFUSED" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && [ "$WORK_TARGET_OK" -eq 1 ]; 
 fi
 
 [ "$REFUSED" -eq 0 ] || exit 1
+[ "$DRY_RUN" -eq 1 ] || ns_decisions_build "$NS" || warn "decisions the decisions pages were not rebuilt"
 exit 0

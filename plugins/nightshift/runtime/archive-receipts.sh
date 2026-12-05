@@ -441,7 +441,8 @@ file_finished_run_files() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ -f "$f" ] && [ ! -L "$f" ] || continue
-    if [ "$f" = "$snag_live" ] || [ "$f" = "$park_live" ]; then
+    # A parking lot with no bullet is the page of its decisions, and is filed with them.
+    if [ "$f" = "$snag_live" ] || { [ "$f" = "$park_live" ] && grep -q '^- ' "$f"; }; then
       continue
     fi
     rel="${f#"$NS"/}"
@@ -719,6 +720,7 @@ PAGES
 # The live folder lists the work still in hand, and loses its index when there is nothing left
 # to list.
 ns_receipts_write_index "$WORKSPACE" remaining
+ns_decisions_build "$NS" || printf 'archive-receipts: the decisions pages were not rebuilt\n' >&2
 
 unmatched=""
 while IFS= read -r wanted; do

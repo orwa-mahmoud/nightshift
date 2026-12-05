@@ -832,6 +832,7 @@ ns_shift_end() {
   else
     ns_shift_log "$ns" "morning receipt disabled by the owner (handoff.enabled) - every record stands"
   fi
+  ns_decisions_build "$ns" || ns_shift_log "$ns" "the decisions pages were not rebuilt"
   archive_shift_policy
   archive_findings_ledger "${shift_id:-unknown}"
   receipts_commit "$summary"
