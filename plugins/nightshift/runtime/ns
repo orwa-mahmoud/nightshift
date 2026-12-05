@@ -29,7 +29,7 @@ set -u
 NS_WRITING_VERBS="scaffold archive-receipts stop-shift link-workspace evidence-archive migrate-state apply-profile plan-enter plan-exit plan-new plan-item evidence-unavailable catalog-new start-run start-helper send-message pages decide"
 # Verbs that answer from any copy. Every other verb refuses when this copy was installed
 # for a different host. Identical in the native Windows dispatcher.
-NS_READONLY_VERBS="help bind path status doctor"
+NS_READONLY_VERBS="help bind path status doctor hosts"
 
 NS_SELF="$0"
 case "$NS_SELF" in

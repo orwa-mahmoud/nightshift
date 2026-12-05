@@ -9,6 +9,12 @@ NS_HOST_PLUGIN_DIR='.gemini/config/plugins'
 # The plugin's manifest folder for this host, which carries the version.
 NS_HOST_MANIFEST_DIR='.antigravity-plugin'
 NS_HOST_TITLE='Antigravity'
+# What `ns hosts` runs. Version and the model list — never a prompt. This CLI cannot say
+# whether it is signed in.
+NS_HOST_BIN='agy'
+NS_HOST_VERSION_ARGS='--version'
+NS_HOST_AUTH_ARGS=''
+NS_HOST_MODELS_ARGS='models'
 # Antigravity names no project variable: the payload's cwd is the workspace. Nightshift sets this one
 # for the processes it starts, and their hooks read it first.
 NS_HOST_PROJECT_ENV='NIGHTSHIFT_PROJECT_DIR'

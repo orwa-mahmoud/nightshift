@@ -64,6 +64,10 @@ line of meaning. Nothing is asked line by line.
 - **Catalogs** — for each of shifts, evidence entries, gate stacks and edge-case packs: the owner's
   entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
   (`ns catalog-index --catalog <catalog> --template`).
+- **Hosts and models** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" hosts`: every supported host,
+  whether its CLI is installed, its version, whether it is signed in where the CLI can say so,
+  and the models it offers. A host with no model list shows `default` only. Show the table as
+  printed. It is not a setting.
 - **Profiles** — the shipped examples in
   `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/`, any one of which can fill in
   or replace the shift defaults.

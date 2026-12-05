@@ -25,9 +25,12 @@ it. If the retry still will not start, try another host the contract allows, the
 yourself.
 
 A helper runs on your own host unless the contract names others ("helpers may use Codex or Cursor").
-Among those, use only a host whose CLI is installed and signed in (`claude`, `codex`, Cursor's
-`agent`; a quick `--version` or status call tells you), pick the one that suits the item, and name
-the host in the item's receipt. A host whose headless worker cannot commit is no use as a helper.
+Before choosing, run `ns hosts` and use that table. Among the hosts the contract allows, use only
+one it shows as installed and signed in. A host whose sign-in reads unknown is one whose CLI cannot
+say; use it only when the contract names it. Pick a model from that host's model lines. A host whose
+only model line is `model default` is launched with no model flag, so the CLI keeps its own default.
+Name the host, and the model when one was chosen, in the item's receipt. A host whose headless
+worker cannot commit is no use as a helper.
 
 Watch your helpers: check `ns status` between items. A helper whose status still says running, with
 its commits made, a clean worktree and no tool call for several minutes, has usually finished while its

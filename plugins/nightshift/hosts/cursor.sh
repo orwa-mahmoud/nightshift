@@ -9,6 +9,11 @@ NS_HOST_PLUGIN_DIR='.cursor/plugins'
 # The plugin's manifest folder for this host, which carries the version.
 NS_HOST_MANIFEST_DIR='.cursor-plugin'
 NS_HOST_TITLE='Cursor'
+# What `ns hosts` runs. Version, sign-in and the model list — never a prompt.
+NS_HOST_BIN='agent'
+NS_HOST_VERSION_ARGS='--version'
+NS_HOST_AUTH_ARGS='status'
+NS_HOST_MODELS_ARGS='--list-models'
 NS_HOST_PROJECT_ENV='CURSOR_PROJECT_DIR CLAUDE_PROJECT_DIR'
 # Variables whose presence says a command runs under this host: its agent shell sets CURSOR_AGENT,
 # its hooks the rest. When the environment names more hosts and this copy's installer settles

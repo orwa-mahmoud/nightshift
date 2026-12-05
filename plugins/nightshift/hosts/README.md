@@ -21,6 +21,10 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_PLUGIN_DIR` | Where the host installs plugins, under the user's home. A copy installed there answers only this host. |
 | `NS_HOST_MANIFEST_DIR` | The plugin's manifest folder for this host, which carries the version. |
 | `NS_HOST_TITLE` | The host's name as the owner reads it. |
+| `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |
+| `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
+| `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
+| `NS_HOST_MODELS_ARGS` | Arguments that list model ids and exit, without spending tokens. Empty means the CLI has no such list, and `ns hosts` reports the CLI's own default only. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
 | `NS_HOST_DETECT_MASKED_BY` | Hosts whose own signals, when present, mean this host's are an alias and do not count. |

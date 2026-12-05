@@ -1579,3 +1579,153 @@ function Test-NSWorkerSettled {
     }
     return ((& $alive) -and -not (Test-NSWorkerResultLine $ResultPath 'exit'))
 }
+
+# The CLI path for a host's BIN, or empty when it is not on PATH. Application only, so a function
+# of the same name is not the CLI.
+function Resolve-NSHostCommand {
+    param([AllowEmptyString()][string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return '' }
+    $found = @(Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue)
+    if ($found.Count -eq 0) { return '' }
+    return [string]$found[0].Source
+}
+
+# Run a host probe. MergeError keeps stderr, which is where some CLIs print --version. A probe
+# never receives a prompt. What it prints is the return value; a failure is still text.
+function Invoke-NSHostProbe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyCollection()][string[]]$Arguments = @(),
+        [bool]$MergeError = $false
+    )
+    if ($null -eq $Arguments) { $Arguments = @() }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $native = $null
+    if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
+        $native = $PSNativeCommandUseErrorActionPreference
+        $PSNativeCommandUseErrorActionPreference = $false
+    }
+    # A probe that has not finished after ten seconds is ended, so a CLI waiting on the network cannot
+    # hold the list. Mirrors ns_hosts_capture.
+    $job = $null
+    try {
+        $job = Start-Job -ScriptBlock {
+            param($P, $A, $M)
+            if ($M) { & $P @A 2>&1 | ForEach-Object { "$_" } } else { & $P @A 2>$null | ForEach-Object { "$_" } }
+        } -ArgumentList $Path, $Arguments, $MergeError
+        if (Wait-Job -Job $job -Timeout 10) { $lines = @(Receive-Job -Job $job -ErrorAction SilentlyContinue | ForEach-Object { "$_" }) }
+        else { $lines = @() }
+    }
+    catch {
+        $lines = @()
+    }
+    finally {
+        if ($null -ne $job) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
+        $ErrorActionPreference = $previous
+        if ($null -ne $native) { $PSNativeCommandUseErrorActionPreference = $native }
+    }
+    if ($null -eq $lines -or $lines.Count -eq 0) { return '' }
+    return ($lines -join "`n")
+}
+
+function Get-NSHostVersionToken {
+    param([AllowEmptyString()][string]$Text)
+    $line = ''
+    foreach ($raw in ($Text -split '\n')) {
+        $candidate = $raw.Trim().Trim("`r")
+        if ($candidate.Length -gt 0) { $line = $candidate; break }
+    }
+    foreach ($tok in ($line -split '\s+')) {
+        if ($tok -cmatch '^[0-9]') { return $tok }
+    }
+    return $line
+}
+
+# yes, no, or unknown. Unknown when the CLI was not asked, or its answer was neither.
+function Get-NSHostSignedIn {
+    param([AllowEmptyString()][string]$Text, [bool]$Probed)
+    if (-not $Probed) { return 'unknown' }
+    $flat = $Text.Replace("`r", '')
+    if ($flat -match 'not logged in|not signed in') { return 'no' }
+    if ($flat -match '"loggedIn"\s*:\s*false') { return 'no' }
+    if ($flat -match 'logged in') { return 'yes' }
+    if ($flat -match '"loggedIn"\s*:\s*true') { return 'yes' }
+    return 'unknown'
+}
+
+# Model lines from a list command. No arguments means the CLI has no list: model default.
+# An empty list is the same. A label containing (default) marks that id.
+function Get-NSHostModelLines {
+    param([string]$Path, [AllowEmptyCollection()][string[]]$Arguments)
+    if ($null -eq $Arguments -or $Arguments.Count -eq 0) { return 'model default' }
+    $text = Invoke-NSHostProbe $Path $Arguments $false
+    $rows = New-Object Collections.Generic.List[string]
+    $seen = @{}
+    foreach ($raw in ($text -split '\n')) {
+        $line = $raw.Trim().Trim("`r")
+        if ($line.Length -eq 0) { continue }
+        $id = ''
+        $label = ''
+        $tab = $line.IndexOf("`t")
+        $dash = $line.IndexOf(' - ')
+        if ($tab -ge 0) {
+            $id = $line.Substring(0, $tab).Trim()
+            $label = $line.Substring($tab + 1)
+        }
+        elseif ($dash -ge 0) {
+            $id = $line.Substring(0, $dash).Trim()
+            $label = $line.Substring($dash + 3)
+        }
+        else { continue }
+        if (-not (Test-NSWorkerNameOk $id)) { continue }
+        if ($seen.ContainsKey($id)) { continue }
+        $seen[$id] = $true
+        if ($label.Contains('(default)')) { $rows.Add("model $id default") }
+        else { $rows.Add("model $id") }
+    }
+    if ($rows.Count -eq 0) { return 'model default' }
+    return @($rows.ToArray())
+}
+
+function Get-NSHostInventoryBlock {
+    param([Parameter(Mandatory = $true)][string]$HostName)
+    $descriptor = Get-NSHostDescriptor $script:NSPluginRoot $HostName
+    $bin = [string]$descriptor['BIN']
+    $versionArgs = @(Get-NSHostList $descriptor 'VERSION_ARGS')
+    $authArgs = @(Get-NSHostList $descriptor 'AUTH_ARGS')
+    $modelArgs = @(Get-NSHostList $descriptor 'MODELS_ARGS')
+    $lines = New-Object Collections.Generic.List[string]
+    $lines.Add("host $HostName")
+    $lines.Add("cli $bin")
+    $path = Resolve-NSHostCommand $bin
+    if ([string]::IsNullOrEmpty($path)) {
+        $lines.Add('installed not installed')
+        $lines.Add('version')
+        $lines.Add('signed-in')
+        $lines.Add('model')
+        return ($lines -join "`n")
+    }
+    $lines.Add('installed yes')
+    $version = Get-NSHostVersionToken (Invoke-NSHostProbe $path $versionArgs $true)
+    if ([string]::IsNullOrEmpty($version)) { $lines.Add('version') }
+    else { $lines.Add("version $version") }
+    $authText = ''
+    if ($authArgs.Count -gt 0) { $authText = Invoke-NSHostProbe $path $authArgs $true }
+    $lines.Add('signed-in ' + (Get-NSHostSignedIn $authText ($authArgs.Count -gt 0)))
+    foreach ($modelLine in @(Get-NSHostModelLines $path $modelArgs)) {
+        $lines.Add([string]$modelLine)
+    }
+    return ($lines -join "`n")
+}
+
+# Get-NSHostInventory - the `ns hosts` table. One block per supported host, name order, blocks
+# separated by a blank line. Mirrors ns_hosts_report.
+function Get-NSHostInventory {
+    $blocks = New-Object Collections.Generic.List[string]
+    foreach ($name in @(Get-NSHostNames)) {
+        $blocks.Add((Get-NSHostInventoryBlock $name))
+    }
+    if ($blocks.Count -eq 0) { return '' }
+    return ($blocks -join "`n`n")
+}
