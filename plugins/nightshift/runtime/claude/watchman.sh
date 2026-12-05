@@ -16,7 +16,9 @@
 #   2. the shift's transcript moved since last wake  -> alive; a fresh .shift-pulse is the same tell
 #   3. recorded pid alive (start time verified)      -> transcript's last word an API error: the 500
 #                                                       wedge, revive. Its turn ended at a usage limit
-#                                                       with nothing since: revive the same way.
+#                                                       or a Stop-hook override, with nothing since:
+#                                                       idle, revive the same way, unless Claude Code
+#                                                       is still waiting out the reset itself.
 #                                                       Otherwise long silent work: stand by
 #   4. `claude agents --json` (the host's roster)    -> id present: alive, wedge rule as above;
 #                                                       a clean roster without it: dead; revive
@@ -231,14 +233,13 @@ registry_state() {
   return 1
 }
 
-# A live session that stopped: an errored turn, or a turn that ended at a usage limit.
-stopped_turn() { # prints wedge | usage-limited | silent
+# A live session that stopped: an errored turn, or a turn left idle after a usage limit.
+# auto-continue means Claude Code is waiting out the reset and this wake stands aside.
+stopped_turn() { # prints wedge | usage-limited | idle | auto-continue | silent
   if errored_tail; then
     if usage_limited_tail; then printf 'usage-limited'; else printf 'wedge'; fi
-  elif limit_ended_tail; then
-    printf 'usage-limited'
   else
-    printf 'silent'
+    ns_claude_idle_action "$(resolve_transcript)" "$PROJECT"
   fi
 }
 
@@ -276,6 +277,13 @@ site_verdict() {
 watch_verdict() { # [peek]
   local pids="" pulse_state=fresh
   WATCH_VERDICT="$(site_verdict)"
+  if [ "$WATCH_VERDICT" = auto-continue ]; then
+    # shellcheck disable=SC2034 # read by watchman-loop.sh
+    WATCH_LIMIT_RESET="$(ns_claude_auto_continue "$(resolve_transcript)" | awk -F '\t' 'NR == 1 { print $3 }')"
+    case "$WATCH_LIMIT_RESET" in
+      '' | 0 | *[!0-9]*) WATCH_LIMIT_RESET="" ;;
+    esac
+  fi
   [ "$WATCH_VERDICT" = silent ] && [ "${1:-}" != peek ] || return 0
   if shift_process_alive; then
     pids="$(shift_pid)"

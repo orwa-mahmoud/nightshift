@@ -262,7 +262,51 @@ function Test-NSUsageLimitedTail {
 function Test-NSWatchLimitStop {
     param([string]$Verdict)
     return ($Verdict -eq 'wedge' -and (Test-NSUsageLimitedTail)) -or
-        ($Verdict -eq 'limited' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'note'))
+        ($Verdict -eq 'limited' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'note')) -or
+        ($Verdict -eq 'idle' -and (Test-NSClaudeLimitTurn (Get-NSTranscript) 'ended'))
+}
+
+# What the session's Claude Code settings say for autoContinueAtUsageLimit: true, false, or ''.
+# Project local, then project, then the user file. The first file that names the key wins.
+function Get-NSClaudeAutoContinueSetting {
+    param([AllowEmptyString()][string]$Project)
+    $configDir = if ([string]::IsNullOrEmpty($env:CLAUDE_CONFIG_DIR)) { Join-Path $HOME '.claude' } else { $env:CLAUDE_CONFIG_DIR }
+    $files = @(
+        "$Project/.claude/settings.local.json",
+        "$Project/.claude/settings.json",
+        "$configDir/settings.json"
+    )
+    foreach ($file in $files) {
+        $value = Get-NSHostClaudeSetting $file 'autoContinueAtUsageLimit'
+        if ($value.Length -gt 0) { return $value }
+    }
+    return ''
+}
+
+# Get-NSClaudeIdleAction <transcript> <project> [now] - idle, auto-continue, or silent.
+# idle resumes the conversation. auto-continue means Claude Code is waiting out the reset.
+# silent means this is not that idle state. Mirrors ns_claude_idle_action.
+function Get-NSClaudeIdleAction {
+    param(
+        [AllowEmptyString()][string]$Transcript,
+        [AllowEmptyString()][string]$Project,
+        [long]$Now = 0
+    )
+    if ($Now -le 0) { $Now = [long](Get-NSUnixTime) }
+    $read = Get-NSClaudeAutoContinue $Transcript
+    $ended = Test-NSClaudeLimitTurn -Transcript $Transcript -Mode ended
+    if ($read.Decision -eq 'wait') {
+        if ($read.Reset -gt 0 -and $Now -ge $read.Reset) {
+            if ($ended) { return 'idle' }
+            return 'silent'
+        }
+        return 'auto-continue'
+    }
+    if (-not $ended) { return 'silent' }
+    if ($read.Reason -eq 'none' -and $read.Reset -gt 0 -and $Now -lt $read.Reset -and (Get-NSClaudeAutoContinueSetting $Project) -ceq 'true') {
+        return 'auto-continue'
+    }
+    return 'idle'
 }
 
 # Whether Claude Code's agent registry lists the recorded conversation.
@@ -280,11 +324,11 @@ function Get-NSRegistryState {
     }
 }
 
-# A live conversation is quiet work unless its last turn errored or ended at a usage limit.
+# A live conversation is quiet work unless its last turn errored, or it is idle after a usage
+# limit. auto-continue means Claude Code is still waiting out the reset.
 function Get-NSLiveVerdict {
     if (Test-NSErroredTail) { return 'wedge' }
-    if (Test-NSLimitEndedTail) { return 'limited' }
-    return 'silent'
+    return (Get-NSClaudeIdleAction (Get-NSTranscript) $workspace)
 }
 
 function Get-NSWatchVerdict {

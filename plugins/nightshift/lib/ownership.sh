@@ -1387,6 +1387,72 @@ ns_claude_limit_turn() {
   tail -n 400 "$1" | awk -v mode="$2" -f "$NS_STATE_LIB/claude-usage-limit-turn.awk"
 }
 
+# ns_claude_auto_continue <transcript> — one line, decision<TAB>reason<TAB>reset, from the tail.
+# decision is wait or revive; reason is waiting, gave-up, cap or none; reset is epoch seconds or 0.
+# claude-auto-continue.awk says how the lines are read. A missing transcript is revive, none, 0.
+ns_claude_auto_continue() {
+  local out
+  [ -n "$1" ] && [ -f "$1" ] && [ ! -L "$1" ] || { printf 'revive\tnone\t0\n'; return 0; }
+  out="$(tail -n 400 "$1" 2>/dev/null | awk -f "$NS_STATE_LIB/claude-auto-continue.awk")"
+  [ -n "$out" ] || out="$(printf 'revive\tnone\t0')"
+  printf '%s\n' "$out"
+}
+
+# What the session's Claude Code settings say for autoContinueAtUsageLimit: true, false, or empty
+# when no file sets it. Project local, then project, then the user file. The first one that names
+# the key wins, which is how a project's false overrides the user's true.
+ns_claude_auto_continue_setting() { # <project>
+  local f v
+  for f in "$1/.claude/settings.local.json" "$1/.claude/settings.json" \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; do
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    v="$(grep -oE '"autoContinueAtUsageLimit"[[:space:]]*:[[:space:]]*(true|false)' "$f" 2>/dev/null | head -n 1)"
+    case "$v" in
+      *true) printf true; return 0 ;;
+      *false) printf false; return 0 ;;
+    esac
+  done
+}
+
+# ns_claude_idle_action <transcript> <project> — idle, auto-continue, or silent.
+# idle: the turn ended at a usage limit or a Stop-hook override and nothing has continued it, so
+# the watchman resumes the conversation. auto-continue: Claude Code is still waiting out the reset
+# (its wait or "Continuing automatically" lines, or autoContinueAtUsageLimit is on and the reset
+# has not passed). silent: the conversation is not in that idle state. A wait whose reset has
+# passed, a cancellation, three continuations, or a continue that never started is idle when the
+# turn is still ended, and silent when somebody has already gone on.
+ns_claude_idle_action() {
+  local decision="" reason="" reset="0" now setting ended=1
+  IFS=$'\t' read -r decision reason reset <<EOF
+$(ns_claude_auto_continue "$1")
+EOF
+  case "$reset" in
+    '' | *[!0-9]*) reset=0 ;;
+  esac
+  ns_claude_limit_turn "$1" ended || ended=0
+  now="$(date +%s)"
+  if [ "$decision" = wait ]; then
+    if [ "$reset" -gt 0 ] && [ "$now" -ge "$reset" ]; then
+      if [ "$ended" -eq 1 ]; then printf 'idle'; else printf 'silent'; fi
+      return 0
+    fi
+    printf 'auto-continue'
+    return 0
+  fi
+  if [ "$ended" -ne 1 ]; then
+    printf 'silent'
+    return 0
+  fi
+  if [ "$reason" = none ] && [ "$reset" -gt 0 ] && [ "$now" -lt "$reset" ]; then
+    setting="$(ns_claude_auto_continue_setting "$2")"
+    if [ "$setting" = true ]; then
+      printf 'auto-continue'
+      return 0
+    fi
+  fi
+  printf 'idle'
+}
+
 # ns_plugin_version <plugin-root> [host] — the version a plugin copy's own manifest declares, or
 # `unknown`. The named host's manifest is read first, then every other host's, in name order.
 ns_plugin_version() {

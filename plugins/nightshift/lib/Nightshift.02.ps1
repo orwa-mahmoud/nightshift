@@ -310,7 +310,7 @@ function Write-NSReason {
         'unknown-wedge', 'revived', 'stand-down', 'wrong-host', 'deadline',
         'clean-session-end', 'esc-standby', 'silent-standby', 'non-resumable-session',
         'unreadable-rules', 'fresh-fallback', 'unsupported-state', 'process-evidence-unavailable',
-        'clock-out-failed', 'recovery-scope-unavailable', 'api-error', 'usage-limit',
+        'clock-out-failed', 'recovery-scope-unavailable', 'api-error', 'usage-limit', 'idle-after-limit',
         'install-pending', 'install-removed', 'install-mismatch', 'recovery-stuck', 'idle-stuck'
     )
     if ($Code -notin $allowed) {
@@ -2019,6 +2019,7 @@ function Get-NSReasonLabel {
         'silent-standby' { return 'standing by - session alive and quiet' }
         'api-error' { return 'session stopped on an API error - reviving' }
         'usage-limit' { return 'waiting for the usage limit to reset' }
+        'idle-after-limit' { return 'conversation idle after a usage limit' }
         'non-resumable-session' { return 'recorded Codex identity cannot be resumed' }
         'unreadable-rules' { return 'rules file missing or incomplete' }
         'fresh-fallback' { return 'fresh session - punch list is the handover' }
