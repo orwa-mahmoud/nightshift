@@ -35,14 +35,8 @@ review), then your own choice. Your own choice is a host `ns hosts` shows as ins
 in, with usage left. A contract sentence that names which hosts may be used still limits that
 choice. Pass that host, and the model and effort when the line names them, to `start-helper`.
 
-When the worker's CLI exits at once and its message is a usage limit or a rate limit,
-`start-helper` starts the next fallback entry itself and writes one receipt sentence naming both,
-with the model and effort each one carried. The worktree of the one that exited is removed. Do not
-start that next entry again. An entry that is not a host Nightshift can launch, and a branch that
-already has a commit, stay with you: read the refusal and take the next entry yourself.
-
-When a helper stops or never starts for any other reason, read why and start the next entry in
-that same order with `start-helper`. Stuck means no commit and no receipt progress for the item's
+When a helper stops or never starts, read why (its output, `worker-result`, its transcript) and
+start the next entry in that order with `start-helper`. Stuck means no commit and no receipt progress for the item's
 soft budget, or for the shift's stall window when the item names none. Say each fallback in the
 receipt, with the host, model and effort and the reason. At the end of the order, work the item
 yourself or leave it open with the reason, as the contract allows. The receipt also names who
@@ -63,8 +57,8 @@ host kept the process open. Read its receipt, and when the work is done end it w
 else. Its run folder keeps its worker's output log (`run/worker-output.log`) and a `run/worker-result`
 record of its host, its session when the host lets one be named, its exit status, the signal that
 ended it, and when; a Claude Code session's transcript is the `<session>.jsonl` under
-`~/.claude/projects/`. Read them, then follow that item's fallback order. A usage limit `start-helper` already
-replaced is not yours to start again. Say which entry you took, and why, in the item's receipt.
+`~/.claude/projects/`. Read them, then follow that item's fallback order. Say which entry you took, and why, in the item's
+receipt.
 
 When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
 conflict, run the item's gates on the combined tree, and tick the item only when they pass. The

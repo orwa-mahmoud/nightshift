@@ -29,10 +29,6 @@
 # that spelling. A flag the command omits comes from workers.helper, or from workers.reviewer
 # when --review is set. An empty value there leaves that flag off. An explicit flag wins over
 # the role, and anything after -- wins over both.
-# A helper that exits at once on a usage limit is started again on the next
-# Fallback entry: the item's line, then the contract's, then workers.helper.fallback.
-# The receipt names both. A branch that already has a commit is kept, and that
-# launch is not replaced.
 # A worker that exits at once is cleared: its worktree goes,
 # and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
 # own message and the command to retry with.
@@ -120,11 +116,8 @@ role_default() { # <role.field> — the recorded value, or nothing when it recor
 }
 role_key=helper
 [ "$ROLE" = review ] && role_key=reviewer
-# A relaunch from a fallback entry already carries that entry's model and effort.
-if [ -z "${NIGHTSHIFT_FALLBACK_TRIED:-}" ]; then
-  [ -n "$MODEL" ] || MODEL="$(role_default "$role_key.model")"
-  [ -n "$EFFORT" ] || EFFORT="$(role_default "$role_key.effort")"
-fi
+[ -n "$MODEL" ] || MODEL="$(role_default "$role_key.model")"
+[ -n "$EFFORT" ] || EFFORT="$(role_default "$role_key.effort")"
 if [ -n "$MODEL" ] || [ -n "$EFFORT" ]; then
   if [ ${#EXTRA[@]} -gt 0 ]; then
     ns_worker_launch_choice "$HOST_NAME" "$MODEL" "$EFFORT" "${EXTRA[@]}" ||
@@ -304,36 +297,7 @@ done
 if ! kill -0 "$PID" 2>/dev/null; then
   MSG="$(ns_worker_cli_text "$OUT")"
   NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER exited at once: $MSG"
-  NEXT=""
-  TRIED="${NIGHTSHIFT_FALLBACK_TRIED:-}"
-  if [ "$ROLE" = helper ] && ns_worker_hit_usage_limit "$MSG"; then
-    piece="$(printf '%s\t%s\t%s' "$HOST_NAME" "$MODEL" "$EFFORT")"
-    case "$TRIED" in
-      '') TRIED="$piece" ;;
-      *) TRIED="$TRIED;$piece" ;;
-    esac
-    NEXT="$(NIGHTSHIFT_RUN="$PARENT" ns_item_fallback_next "$WORKSPACE" "$ITEM" "$TRIED" || true)"
-  fi
   undo
-  NEXT_HOST=""
-  NEXT_MODEL=""
-  NEXT_EFFORT=""
-  if [ -n "$NEXT" ] && [ -z "$UNDO_KEPT_BRANCH" ]; then
-    IFS=$(printf '\t') read -r NEXT_HOST NEXT_MODEL NEXT_EFFORT <<EOF
-$NEXT
-EOF
-  fi
-  if [ -n "$NEXT_HOST" ] && ns_host_known "$NEXT_HOST"; then
-    NIGHTSHIFT_RUN="$PARENT" ns_item_fallback_note "$WORKSPACE" "$ITEM" \
-      "$HOST_NAME" "$MODEL" "$EFFORT" "$NEXT_HOST" "$NEXT_MODEL" "$NEXT_EFFORT"
-    NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" \
-      "helper $HELPER left $HOST_NAME on a usage limit; $NEXT_HOST took over"
-    export NIGHTSHIFT_RUN="$PARENT" NIGHTSHIFT_FALLBACK_TRIED="$TRIED"
-    set -- --project "$WORKSPACE" --item "$ITEM" --host "$NEXT_HOST"
-    [ -z "$NEXT_MODEL" ] || set -- "$@" --model "$NEXT_MODEL"
-    [ -z "$NEXT_EFFORT" ] || set -- "$@" --effort "$NEXT_EFFORT"
-    exec bash "$0" "$@"
-  fi
   if [ -n "$UNDO_KEPT_BRANCH" ]; then
     refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
       "its branch $UNDO_KEPT_BRANCH has a commit of its own and was kept; the worktree was removed"
