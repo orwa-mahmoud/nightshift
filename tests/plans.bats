@@ -300,11 +300,12 @@ EOF
     flat "$f" | grep -qF 'offer this once'
     flat "$f" | grep -qF 'An armed run is never offered'
     flat "$f" | grep -qF 'plan-new --from-run'
-    flat "$f" | grep -qF 'file the rest as usual'
     flat "$f" | grep -qF 'On a no, do not run'
     flat "$f" | grep -qF 'Filing goes on as usual'
   done
-  flat "$archive" | grep -qF 'carries them forward without asking'
+  flat "$archive" | grep -qF 'carries the open records and then files the rest'
+  flat "$plan" | grep -qF 'file the rest as usual'
+  flat "$archive" | grep -qF 'carries them forward on its own'
   flat "$plan" | grep -qF 'the review continues'
 }
 

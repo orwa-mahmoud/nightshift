@@ -122,8 +122,8 @@ When the owner is present, the run being filed is not armed, and it still has op
 unanswered decisions or open snags, offer this once before anything is filed: "This run has N
 open items, N unanswered decisions and N open snags. Carry them forward?" An armed run is never
 offered — the armed marker is present and the shift has not ended. Unattended filing, a
-`.pending-filing` from clock-out, carries them forward without asking, even when the flag below
-is left off. Ask once in this sitting; do not ask a second time.
+`.pending-filing` from clock-out, carries them forward on its own, since nobody is there to
+answer, even when the flag below is left off. Ask once in this sitting; do not ask a second time.
 
 On a yes, run:
 

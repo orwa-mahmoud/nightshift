@@ -43,7 +43,7 @@ choices as `archive.layout`; Setup creates the first one. Each folder names what
   carried forward instead of being filed with the run: open items to a plan (`plan-new
   --from-run`), unanswered decisions to `.nightshift/inbox/decisions/`, open snags to
   `.nightshift/inbox/snag-log.md`. The owner is asked once; unattended filing (`.pending-filing`)
-  carries them without asking. A decline leaves open items on the run, and files the remaining
+  carries them forward on its own, since nobody is there to answer. A decline leaves open items on the run, and files the remaining
   decisions and snags only when nothing is open or stopped. A stopped item stays on the list and
   keeps the folder. A plan that already has the key is kept, and that run's list is left as it is.
 - `staging/` — work waiting for a later shift: the drafting table, the work orders, the plans and

@@ -29,8 +29,8 @@ and no other. Not before a verdict names it.
 
 **With work in the selected punch list, this command asks nothing.** It reads the list, arms
 the site and works. A scheduled start or revival already selects its run. When no run is
-selected and one run has open work, preflight resumes that run without asking: it prints one
-`ok run` line naming it, and every later verdict in that preflight is for that run. Set
+selected and one run has open work, preflight resumes that run, the only one it could mean: it
+prints one `ok run` line naming it, and every later verdict in that preflight is for that run. Set
 `NIGHTSHIFT_RUN` to that name for every command after it (native Windows: `$env:NIGHTSHIFT_RUN`).
 When several runs have open work, preflight lists only those. Finished runs are never listed.
 When there is no open work, Start looks at waiting plans, staged drafts and pending Hunt orders
