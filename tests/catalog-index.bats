@@ -34,26 +34,34 @@ HUNT="$PLUGIN/skills/hunt/SKILL.md"
 }
 
 @test "an entry added today is discovered today" {
-  extra="$SHIFTS/zz-temporary-discovery-probe.md"
+  # The probe lives in a copy. Writing it into the shipped folder races the evals that validate it.
+  before="$(find "$SHIFTS" -type f | LC_ALL=C sort | xargs cksum | cksum)"
+  copy="$BATS_TEST_TMPDIR/catalog-plugin"
+  catalog="$copy/skills/nightshift/references/compose/shifts"
+  mkdir -p "${catalog%/*}"
+  cp -R "$SHIFTS" "$catalog"
+  extra="$catalog/zz-temporary-discovery-probe.md"
   cat >"$extra" <<'ENTRY'
 # Temporary discovery probe — finite — proves a new entry is offered without a registry edit
 
 A throwaway entry used by the catalog-index test. It is created and removed inside the test.
 ENTRY
-  run bash "$INDEX"
-  rm -f "$extra"
+  run bash "$INDEX" --plugin-root "$copy"
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qF 'zz-temporary-discovery-probe' \
     || { echo "a new entry was not discovered"; return 1; }
   printf '%s\n' "$output" | grep -qF 'proves a new entry is offered without a registry edit'
 
   # And it stops being offered the moment the file is gone.
-  run bash "$INDEX"
+  rm -f "$extra"
+  run bash "$INDEX" --plugin-root "$copy"
   [ "$status" -eq 0 ]
   if printf '%s\n' "$output" | grep -qF 'zz-temporary-discovery-probe'; then
     echo "a removed entry is still offered"
     return 1
   fi
+  [ ! -e "$SHIFTS/zz-temporary-discovery-probe.md" ]
+  [ "$(find "$SHIFTS" -type f | LC_ALL=C sort | xargs cksum | cksum)" = "$before" ]
 }
 
 @test "discovery costs a fraction of reading every contract" {
