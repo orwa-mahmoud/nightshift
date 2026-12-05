@@ -104,19 +104,6 @@ PARENT_REL="$(ns_layout_run_dir "$NS" "$PARENT")" ||
   refuse "run $PARENT has no folder" "start the shift first; a helper works an item of a running shift"
 DIR="$NS/$PARENT_REL/helpers/$ROLE-$ITEM"
 LEGACY="$NS/runs/$HELPER"
-if [ -e "$DIR" ] || [ -L "$DIR" ] || [ -e "$LEGACY" ] || [ -L "$LEGACY" ]; then
-  refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
-fi
-mkdir -p "${DIR%/*}" ||
-  refuse "helper could not make ${DIR%/*}" "check that .nightshift/ is writable, then run this again"
-if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
-  if [ -e "$DIR" ] || [ -L "$DIR" ]; then
-    refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
-  fi
-  refuse "helper could not make $DIR: $MKDIR_ERR" "check that .nightshift/ is writable, then run this again"
-fi
-export NIGHTSHIFT_RUN="$HELPER"
-RECORD="$(ns_layout_path "$NS" helper)"
 # undo — take back the run folder. Once the helper has a worktree, take that back too, and its
 # branch when that branch has no commit of its own, so a retry is not blocked by an empty branch.
 # UNDO_KEPT_BRANCH names a branch that was left because it has a commit, or because it is the
@@ -153,6 +140,39 @@ undo() {
   rm -rf "$DIR"
   rmdir "${DIR%/*}" 2>/dev/null || true
 }
+# spent_helper — status 0 when the helper already at $DIR has ended and left no work: its worktree is
+# gone or holds no change, and its branch is gone or has no commit of its own.
+spent_helper() {
+  local wt branch base checkout tip
+  [ -d "$DIR" ] && [ ! -L "$DIR" ] || return 1
+  ! NIGHTSHIFT_RUN="$HELPER" ns_layout_live "$NS" || return 1
+  wt="$(NIGHTSHIFT_RUN="$HELPER" ns_shift_worktree_field "$WORKSPACE" path 2>/dev/null || true)"
+  branch="$(NIGHTSHIFT_RUN="$HELPER" ns_shift_worktree_field "$WORKSPACE" branch 2>/dev/null || true)"
+  base="$(NIGHTSHIFT_RUN="$HELPER" ns_shift_worktree_field "$WORKSPACE" base 2>/dev/null || true)"
+  checkout="$(NIGHTSHIFT_RUN="$HELPER" ns_shift_worktree_field "$WORKSPACE" checkout 2>/dev/null || true)"
+  if [ -n "$wt" ] && [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then return 1; fi
+  [ -n "$branch" ] && [ -n "$checkout" ] && [ -d "$checkout" ] || return 0
+  tip="$(git -C "$checkout" rev-parse --verify --quiet "refs/heads/$branch" 2>/dev/null || true)"
+  [ -z "$tip" ] || [ "$tip" = "$base" ]
+}
+# A helper that ended with no work is cleared, so its item can be handed out again.
+if spent_helper; then
+  NIGHTSHIFT_RUN="$HELPER" undo
+  ok "helper $HELPER had ended with no work; cleared it to start again"
+fi
+if [ -e "$DIR" ] || [ -L "$DIR" ] || [ -e "$LEGACY" ] || [ -L "$LEGACY" ]; then
+  refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
+fi
+mkdir -p "${DIR%/*}" ||
+  refuse "helper could not make ${DIR%/*}" "check that .nightshift/ is writable, then run this again"
+if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
+  if [ -e "$DIR" ] || [ -L "$DIR" ]; then
+    refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
+  fi
+  refuse "helper could not make $DIR: $MKDIR_ERR" "check that .nightshift/ is writable, then run this again"
+fi
+export NIGHTSHIFT_RUN="$HELPER"
+RECORD="$(ns_layout_path "$NS" helper)"
 # The command the coordinator runs again, with room after -- for the option the CLI asked for.
 retry_command() {
   local cmd arg
