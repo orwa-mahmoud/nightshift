@@ -40,7 +40,7 @@ Asia/Kolkata|2026-09-21 19:43 (UTC+05:30)'
   run env TZ=America/Sao_Paulo bash -c '. "$1"; ns_receipt_usage_section "$2"' _ "$LIB" "$data"
   [ "$status" -eq 0 ]
   [[ "$output" == *'| span | 2026-09-21 11:13 (UTC-03:00) → 2026-09-21 12:23 (UTC-03:00) |'* ]] || false
-  [[ "$output" == *'| claude · claude-opus-5 | 2026-09-21 11:13 (UTC-03:00) | 2026-09-21 11:23 (UTC-03:00) |'* ]] || false
+  [[ "$output" == *'| claude · claude-opus-5 · unavailable | 2026-09-21 11:13 (UTC-03:00) | 2026-09-21 11:23 (UTC-03:00) |'* ]] || false
   [[ "$output" == *$'\n- 2026-09-21 11:23 (UTC-03:00) · claude · claude-opus-5 → codex · gpt-5.5 ·'* ]] || false
 }
 

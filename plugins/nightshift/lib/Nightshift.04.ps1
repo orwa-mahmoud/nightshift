@@ -1902,6 +1902,45 @@ function Get-NSSessionHostWords {
     return ($words -join ' + ')
 }
 
+# Format-NSSessionRanPiece <entry> <effort> - one host/model and the effort the launch recorded.
+# A missing model or effort reads unavailable. A model id is never parsed for an effort.
+function Format-NSSessionRanPiece {
+    param([AllowEmptyString()][string]$Entry, [AllowEmptyString()][string]$Effort)
+    $i = $Entry.IndexOf('/')
+    $h = $(if ($i -ge 0) { $Entry.Substring(0, $i) } else { $Entry })
+    $m = $(if ($i -ge 0) { $Entry.Substring($i + 1) } else { '' })
+    if ($m.Length -eq 0 -or $m -ceq '-') { $m = 'unavailable' }
+    if ([string]::IsNullOrEmpty($Effort)) { $Effort = 'unavailable' }
+    return ($h + ' ' + $script:NSDot + ' ' + $m + ' ' + $script:NSDot + ' ' + $Effort)
+}
+
+# Get-NSSessionRanWords <host/model+host/model> <effort> - host, model and effort for one session.
+# Mirrors ns_session_ran_words.
+function Get-NSSessionRanWords {
+    param([AllowEmptyString()][string]$Hosts, [AllowEmptyString()][string]$Effort = '')
+    $words = New-Object Collections.Generic.List[string]
+    foreach ($entry in $Hosts.Split('+')) {
+        if ($entry.Length -eq 0) { continue }
+        $words.Add((Format-NSSessionRanPiece $entry $Effort))
+    }
+    return ($words -join ' + ')
+}
+
+# Join-NSSessionRanLines <host<TAB>effort lines> - the total cell. Mirrors state-session-ran-words.awk
+# over several lines.
+function Join-NSSessionRanLines {
+    param([AllowEmptyCollection()][string[]]$Lines = @())
+    $words = New-Object Collections.Generic.List[string]
+    foreach ($line in $Lines) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        $tab = $line.IndexOf("`t")
+        if ($tab -ge 0) { $cell = Get-NSSessionRanWords $line.Substring(0, $tab) $line.Substring($tab + 1) }
+        else { $cell = Get-NSSessionRanWords $line '' }
+        if ($cell.Length -gt 0) { $words.Add($cell) }
+    }
+    return ($words -join ', ')
+}
+
 function Get-NSReceiptSessionFile {
     param([Parameter(Mandatory = $true)][string]$Receipt)
     $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Receipt)
@@ -2167,6 +2206,7 @@ function Get-NSReceiptUsageSection {
         $paused = Get-NSSessionExtra $line 'paused'
         $why = ConvertFrom-NSReceiptEncoded (Get-NSSessionExtra $line 'why')
         $hostKey = Get-NSSessionExtra $line 'host'
+        $effort = Get-NSSessionExtra $line 'effort'
         $commits = Get-NSSessionExtra $line 'commits'
         $note = ConvertFrom-NSReceiptEncoded (Get-NSSessionExtra $line 'note')
         $limitText = Get-NSSessionExtra $line 'limit'
@@ -2244,10 +2284,13 @@ function Get-NSReceiptUsageSection {
             if ($null -eq $last -or [long]$end -gt $last) { $last = [long]$end }
             if ($start -cmatch '^[0-9]+$') { $twall += [long]$end - [long]$start }
         }
-        if ($hostKey.Length -gt 0 -and -not $hostsSeen.Contains($hostKey)) { $hostsSeen.Add($hostKey) }
+        if ($hostKey.Length -gt 0) {
+            $seenKey = $hostKey + "`t" + $effort
+            if (-not $hostsSeen.Contains($seenKey)) { $hostsSeen.Add($seenKey) }
+        }
         $sidCell = $(if ($sid -ceq '-') { $dash } else { $sid.Substring(0, [math]::Min(8, $sid.Length)) })
         $from = Get-NSLocalTime $start; $to = Get-NSLocalTime $end
-        $hostCellRow = $(if ($hostKey.Length -gt 0) { Get-NSSessionHostWords $hostKey } else { $dash })
+        $hostCellRow = $(if ($hostKey.Length -gt 0) { Get-NSSessionRanWords $hostKey $effort } else { $dash })
         $startCell = $(if ($from) { $from } else { $dash })
         $endCell = $(if ($to) { $to } else { $dash })
         $endedCell = $ended.Replace('-', ' ')
@@ -2309,9 +2352,17 @@ function Get-NSReceiptUsageSection {
             }
             $comment += $(if ($have[$d[1]]) { [string]$tot[$d[1]] } else { '-' })
         }
+        # The pair is host/model<TAB>effort. This sentence names the host and the model.
         $hostline = (@($hostsSeen | ForEach-Object {
-                    $i = $_.IndexOf('/'); $h = $_.Substring(0, $i); $m = $_.Substring($i + 1)
-                    $(if ($m -ceq '-') { $h } else { $h + ' ' + $m })
+                    $pair = $_
+                    $tabAt = $pair.IndexOf("`t")
+                    if ($tabAt -ge 0) { $pair = $pair.Substring(0, $tabAt) }
+                    $i = $pair.IndexOf('/')
+                    if ($i -lt 0) { $pair }
+                    else {
+                        $h = $pair.Substring(0, $i); $m = $pair.Substring($i + 1)
+                        $(if ($m -ceq '-') { $h } else { $h + ' ' + $m })
+                    }
                 }) -join '; ')
         if ($hostline.Length -eq 0) { $hostline = 'unknown' }
         $word = $(if ($n -eq 1) { 'session' } else { 'sessions' })
@@ -2346,17 +2397,17 @@ function Get-NSReceiptUsageSection {
     $out.Add('')
     $out.Add('**Sessions**')
     $out.Add('')
-    $hostCell = (@($hostsSeen | ForEach-Object { Get-NSSessionHostWords $_ }) -join ', ')
+    $hostCell = Join-NSSessionRanLines $hostsSeen.ToArray()
     if ($hostCell.Length -eq 0) { $hostCell = $dash }
     $workTotal = $(if ($havework) { Get-NSUsageDuration ([string]$twork) } elseif ($offwork) { 'off' } else { 'unavailable' })
     $pauseTotal = $(if ($tpause -gt 0) { Get-NSUsageDuration ([string]$tpause) } elseif ($havepause) { $dash } elseif ($offpause) { 'off' } else { 'unavailable' })
     if ($noFigure) {
-        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model | Start | End | Working | Paused | Ended |')
+        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model ' + $script:NSDot + ' effort | Start | End | Working | Paused | Ended |')
         $out.Add('| --- | --- | --- | --- | --- | --- | --- | --- |')
         foreach ($r in $rowsPlain) { $out.Add($r) }
     }
     else {
-        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |')
+        $out.Add('| # | Shift | Host ' + $script:NSDot + ' model ' + $script:NSDot + ' effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |')
         $out.Add('| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |')
         foreach ($r in $rows) { $out.Add($r) }
     }
@@ -2898,6 +2949,42 @@ function Get-NSReceiptSpanFacts {
     $facts.Models = $models -join ' + '
     $facts.Workers = $workers -join ', '
     return $facts
+}
+
+# Format-NSIndexWorker <workers> <models> - the index Worker cell: who worked the item, and the
+# model when one was recorded and is not already the host name in that cell. Mirrors _ns_index_workers.
+function Format-NSIndexWorker {
+    param([AllowEmptyString()][string]$Workers, [AllowEmptyString()][string]$Models)
+    if ([string]::IsNullOrEmpty($Workers)) { return ([string][char]0x2014) }
+    if (-not [string]::IsNullOrEmpty($Models) -and -not $Workers.Contains($Models)) {
+        return ($Workers + ' ' + $script:NSDot + ' ' + $Models)
+    }
+    return $Workers
+}
+
+# Get-NSReceiptsRanLine <workspace> - every receipt session's host, model and effort, first seen,
+# joined by ', '. Empty when no session names a host. Mirrors ns_receipts_ran_line.
+function Get-NSReceiptsRanLine {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $dir = ''
+    try { $dir = Get-NSReceiptsDir $Workspace } catch { return '' }
+    if ([string]::IsNullOrEmpty($dir) -or -not (Test-Path -LiteralPath $dir -PathType Container) -or (Test-NSReparsePoint $dir)) { return '' }
+    $seen = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File -Force -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $name = $file.Name
+        if ($name -ceq 'README.md' -or $name -ceq 'shift-map.md' -or $name -ceq 'architecture.md' -or
+            $name.StartsWith('morning-', [StringComparison]::Ordinal) -or
+            $name.StartsWith('x-', [StringComparison]::Ordinal) -or
+            $name.EndsWith('.original.md', [StringComparison]::Ordinal)) { continue }
+        foreach ($row in (Get-NSReceiptSessionData $file.FullName)) {
+            $hostKey = Get-NSSessionExtra $row 'host'
+            if ([string]::IsNullOrEmpty($hostKey)) { continue }
+            $piece = Get-NSSessionRanWords $hostKey (Get-NSSessionExtra $row 'effort')
+            if ($piece.Length -gt 0 -and -not $seen.Contains($piece)) { $seen.Add($piece) }
+        }
+    }
+    return ($seen -join ', ')
 }
 
 $script:NSModelColours = Join-Path $PSScriptRoot 'model-colours.tsv'
@@ -3745,7 +3832,7 @@ function Write-NSArchiveReceiptsIndex {
         if ($cells['Time'] -ceq 'off') { $offTime = $true }
         $state = $(if ($OpenNames -ccontains $name) { 'open' } else { 'ticked' })
         $facts = Get-NSReceiptSpanFacts $path $owner
-        $worker = $(if ($facts.Workers.Length -gt 0) { $facts.Workers } else { [string][char]0x2014 })
+        $worker = Format-NSIndexWorker $facts.Workers $facts.Models
         Add-NSIndexSessionNotes $sessions $label $owner $path
         $metas.Add([pscustomobject]@{
                 Label = $label; State = $state; Worker = $worker; Usage = [string]$cells['Tokens']

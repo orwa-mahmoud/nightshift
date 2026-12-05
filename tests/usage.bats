@@ -436,7 +436,7 @@ EOF
   grep -qF '| output | 34 |' "$r"
   grep -qF '| reasoning | 12 |' "$r"
   grep -qF 'cursor · composer-2' "$r"
-  grep -qF '| P01 | ticked | main worker | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
+  grep -qF '| P01 | ticked | main worker · composer-2 | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
     "$p/.nightshift/receipts/README.md"
   grep -qF 'composer-2 · 700 in · 34 out' "$p/.nightshift/receipts/README.md"
   run grep -qF '| reasoning | 0 |' "$r"
@@ -457,7 +457,7 @@ EOF
   grep -qF '<!-- tokens - - - - - -->' "$r"
   run grep -qE '\| (input|output|reasoning) \| 0 \|' "$r"
   [ "$status" -ne 0 ]
-  grep -qF '| P01 | ticked | main worker | **unavailable** |' "$p/.nightshift/receipts/README.md"
+  grep -qF '| P01 | ticked | main worker · Grok-4.7-256K-Extra-High | **unavailable** |' "$p/.nightshift/receipts/README.md"
   grep -qF 'Grok-4.7-256K-Extra-High' "$p/.nightshift/receipts/README.md"
 }
 
@@ -1289,8 +1289,8 @@ timeline_item() {
   grep -qxF 'Took 1h 25m. One after another it would have taken 2h 0m. At most 2 at once.' "$idx"
   ! grep -q '^Side by side' "$idx" || false
   grep -qxF 'In includes cached context re-read on every turn.' "$idx"
-  grep -qF '| 1. Add auth to the login page. | ticked | main worker | **' "$idx"
-  grep -qF '| 3. Add search. | ticked | helper · codex | **' "$idx"
+  grep -qF '| 1. Add auth to the login page. | ticked | main worker · Opus 5.5 | **' "$idx"
+  grep -qF '| 3. Add search. | ticked | helper · codex · gpt-5.5 | **' "$idx"
   # The chart, then the table, then the one summary line.
   [ "$(grep -n '^!\[Timeline\](./timeline.svg)$' "$idx" | cut -d: -f1)" -lt "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" ]
   [ "$(grep -n '^| Item | State | Worker |' "$idx" | cut -d: -f1)" -lt "$(grep -n '^Took ' "$idx" | cut -d: -f1)" ]
@@ -1411,9 +1411,9 @@ timeline_item() {
   TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
   idx="$p/.nightshift/runs/a/receipts/README.md"
   dash="$(printf '\342\200\224')"
-  grep -qF "| 1. Helper work. | ticked | helper · cursor | **input 10 · cache_write unavailable · cache_read unavailable · output 5 · reasoning unavailable** | **33m 20s working** |" "$idx" \
+  grep -qF "| 1. Helper work. | ticked | helper · cursor · composer-2 | **input 10 · cache_write unavailable · cache_read unavailable · output 5 · reasoning unavailable** | **33m 20s working** |" "$idx" \
     || { cat "$idx"; return 1; }
-  grep -qF "| 2. Waited. | ticked | main worker | **input 8 · cache_write unavailable · cache_read unavailable · output 2 · reasoning unavailable** | **${dash}** |" "$idx" \
+  grep -qF "| 2. Waited. | ticked | main worker · Opus 5.5 | **input 8 · cache_write unavailable · cache_read unavailable · output 2 · reasoning unavailable** | **${dash}** |" "$idx" \
     || { cat "$idx"; return 1; }
   grep -qxF "| Coordination |  |  | **${dash}** | **16m 40s working** |  |" "$idx" || { cat "$idx"; return 1; }
   grep -qF "| **Totals** |  |  | **input 18 · cache_write unavailable · cache_read unavailable · output 7 · reasoning unavailable** | **50m 0s working** |" "$idx" \

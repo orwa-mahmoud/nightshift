@@ -115,9 +115,9 @@ try {
     [IO.File]::WriteAllText($punch, ([IO.File]::ReadAllText($punch).Replace('- [ ] **4.', '- [x] **4.')), $utf8)
     $null = Invoke-NSPulseMarks $ns $w ''
     $text = [IO.File]::ReadAllText($r)
-    Expect-True ($text -cmatch '(?m)^\| 1 \| .* \| claude ' + $d + ' claude-opus-5 \| .* \| paused \|$') "the Claude row: $text"
-    Expect-True ($text -cmatch '(?m)^\| 2 \| .* \| codex ' + $d + ' gpt-5\.5 \| .* \| ticked \|$') 'the Codex row'
-    Expect-True ($text.Contains('| 2 sessions | claude ' + $d + ' claude-opus-5, codex ' + $d + ' gpt-5.5 |')) 'the total names both hosts'
+    Expect-True ($text -cmatch '(?m)^\| 1 \| .* \| claude ' + $d + ' claude-opus-5 ' + $d + ' unavailable \| .* \| paused \|$') "the Claude row: $text"
+    Expect-True ($text -cmatch '(?m)^\| 2 \| .* \| codex ' + $d + ' gpt-5\.5 ' + $d + ' unavailable \| .* \| ticked \|$') 'the Codex row'
+    Expect-True ($text.Contains('| 2 sessions | claude ' + $d + ' claude-opus-5 ' + $d + ' unavailable, codex ' + $d + ' gpt-5.5 ' + $d + ' unavailable |')) 'the total names both hosts'
     Expect-True ($text.Contains('| **35** | **4** |')) 'the total covers both hosts'
     Expect-True ($text.Contains('claude claude-opus-5; codex gpt-5.5 ' + $d + ' 2 sessions.')) 'the source line names both hosts'
     Expect-True ($text -cmatch ('(?m)^- .* ' + $d + ' claude ' + $d + ' claude-opus-5 ' + $a + ' codex ' + $d + ' gpt-5\.5 ' + $d + ' outgoing commits: .*' + $sha + '.* ' + $d + ' last note: Form done, payment step next\.$')) 'the handoff names the outgoing commits and note'

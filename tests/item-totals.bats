@@ -115,9 +115,9 @@ index_row() { grep -F "| $ITEM | ticked |" "$1"; }
   step "$p"
 
   r="$(receipt "$p")"
-  grep -qE '^\| 1 \| .* \| claude · claude-opus-5 \| .* \| paused \|$' "$r"
-  grep -qE '^\| 2 \| .* \| codex · gpt-5\.5 \| .* \| ticked \|$' "$r"
-  total_row "$r" | grep -qF '| 2 sessions | claude · claude-opus-5, codex · gpt-5.5 |'
+  grep -qE '^\| 1 \| .* \| claude · claude-opus-5 · unavailable \| .* \| paused \|$' "$r"
+  grep -qE '^\| 2 \| .* \| codex · gpt-5\.5 · unavailable \| .* \| ticked \|$' "$r"
+  total_row "$r" | grep -qF '| 2 sessions | claude · claude-opus-5 · unavailable, codex · gpt-5.5 · unavailable |'
   total_row "$r" | grep -qF '| **35** | **4** |'
   grep -qF 'claude claude-opus-5; codex gpt-5.5 · 2 sessions.' "$r"
   sha="$(git -C "$p" log -1 --format=%h)"

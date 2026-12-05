@@ -1392,6 +1392,8 @@ function Get-NSReceiptContext {
             if ($candidate.Length -gt 0) { $sessionHost = $candidate }
         }
     }
+    $ran = Get-NSReceiptsRanLine $workspacePath
+    if ($ran.Length -gt 0) { $sessionHost = $ran }
     $context['host'] = $sessionHost
 
     $resolution = $null
