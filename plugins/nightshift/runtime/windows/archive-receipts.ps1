@@ -667,24 +667,95 @@ if ($finishRun -and $punchLive -ne '' -and (Test-Path -LiteralPath $punchLive -P
     $finishRun = $false
 }
 
-# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
-# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
-# This runs before a finished run's folder is removed, so the record is still there to read.
-$worktreePath = if ($rotate) { Get-NSShiftWorktreeCurrent $workspace } else { '' }
-if ($worktreePath.Length -gt 0) {
-    $worktreeBranch = Get-NSShiftWorktreeField $workspace 'branch'
-    $worktreeCheckout = Get-NSShiftWorktreeField $workspace 'checkout'
-    if ((Invoke-NSGitCommand $worktreeCheckout @('merge-base', '--is-ancestor', $worktreeBranch, 'HEAD')).ExitCode -eq 0) {
-        if ((Invoke-NSGitCommand $worktreeCheckout @('worktree', 'remove', $worktreePath)).ExitCode -eq 0) {
-            Remove-Item -LiteralPath (Get-NSLayoutPath $ns 'shift-worktree') -Force -ErrorAction SilentlyContinue
-            Write-Output "archive-receipts: removed the shift worktree $worktreePath; branch $worktreeBranch is merged and kept"
+# Get-NSArchiveWorktreeField <record> <key> - one key=value line of a shift-worktree record, or ''.
+# A link is not read.
+function Get-NSArchiveWorktreeField {
+    param([string]$Record, [string]$Key)
+    if ((Test-NSReparsePoint $Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf)) { return '' }
+    foreach ($line in [IO.File]::ReadAllLines($Record)) {
+        if ($line.StartsWith($Key + '=', [StringComparison]::Ordinal)) {
+            return $line.Substring($Key.Length + 1).TrimEnd([char]"`r")
+        }
+    }
+    return ''
+}
+
+# Remove-NSArchiveRecordedWorktree <record> <kind> - remove one recorded worktree once its branch
+# is in the owner's checkout, and keep the branch. Kind is shift, helper or reviewer, and is only
+# how the line names it. An unmerged branch, or a worktree with changes that are not committed,
+# stays and is named. A folder or branch that is already gone is not an error: the record is
+# cleared and the line says it was already removed. A link is never followed. A folder that is not
+# a checkout, whose branch is still there, is left alone. Mirrors release_recorded_worktree.
+function Remove-NSArchiveRecordedWorktree {
+    param([string]$Record, [string]$Kind)
+    if ((Test-NSReparsePoint $Record) -or -not (Test-Path -LiteralPath $Record -PathType Leaf)) { return }
+    $path = Get-NSArchiveWorktreeField $Record 'path'
+    if ($path.Length -eq 0 -or (Test-NSReparsePoint $path)) { return }
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+        Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue
+        Write-Output "archive-receipts: the $Kind worktree $path was already removed"
+        return
+    }
+    $branch = Get-NSArchiveWorktreeField $Record 'branch'
+    $checkout = Get-NSArchiveWorktreeField $Record 'checkout'
+    $checkoutOk = ($checkout.Length -gt 0) -and (Test-Path -LiteralPath $checkout -PathType Container)
+    if ($branch.Length -gt 0 -and $checkoutOk) {
+        $inside = Invoke-NSGitCommand $checkout @('rev-parse', '--is-inside-work-tree')
+        $ref = Invoke-NSGitCommand $checkout @('show-ref', '--verify', '--quiet', "refs/heads/$branch")
+        if ($inside.ExitCode -eq 0 -and $ref.ExitCode -ne 0) {
+            Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue
+            Write-Output "archive-receipts: the $Kind worktree $path was already removed"
+            return
+        }
+    }
+    if ((Invoke-NSGitCommand $path @('rev-parse', '--show-toplevel')).ExitCode -ne 0) { return }
+    if ($checkoutOk -and (Invoke-NSGitCommand $checkout @('merge-base', '--is-ancestor', $branch, 'HEAD')).ExitCode -eq 0) {
+        if ((Invoke-NSGitCommand $checkout @('worktree', 'remove', $path)).ExitCode -eq 0) {
+            Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue
+            Write-Output "archive-receipts: removed the $Kind worktree $path; branch $branch is merged and kept"
         }
         else {
-            Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: it holds changes or files that are not committed"
+            Write-NSArchiveReceiptsError "archive-receipts: kept the $Kind worktree ${path}: it holds changes or files that are not committed"
         }
     }
     else {
-        Write-NSArchiveReceiptsError "archive-receipts: kept the shift worktree ${worktreePath}: branch $worktreeBranch is not merged into $worktreeCheckout"
+        Write-NSArchiveReceiptsError "archive-receipts: kept the $Kind worktree ${path}: branch $branch is not merged into $checkout"
+    }
+}
+
+# Remove-NSArchiveHelperWorktrees <run-dir> - each helper folder of a finished run, after it has
+# been brought into the run. A reviewer is named as one. A folder with no worktree record is
+# skipped. Mirrors release_helper_worktrees.
+function Remove-NSArchiveHelperWorktrees {
+    param([string]$RunDirectory)
+    $helpers = Join-Path $RunDirectory 'helpers'
+    if ((Test-NSReparsePoint $helpers) -or -not (Test-Path -LiteralPath $helpers -PathType Container)) { return }
+    $names = @(Get-ChildItem -LiteralPath $helpers -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSIsContainer -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+            ForEach-Object { $_.Name })
+    foreach ($name in (Sort-NSOrdinal $names)) {
+        $kind = if ($name.StartsWith('review-', [StringComparison]::Ordinal)) { 'reviewer' } else { 'helper' }
+        $record = Join-Path (Join-Path (Join-Path $helpers $name) 'run') 'shift-worktree'
+        Remove-NSArchiveRecordedWorktree $record $kind
+    }
+}
+
+# A shift that ran in its own worktree leaves the folder once its branch is in the owner's checkout.
+# The branch itself is never deleted, and a worktree whose branch is not merged stays and is named.
+# A folder or branch already gone is not an error. This runs before a finished run's folder is
+# removed, so the record is still there to read. A record left by an earlier shift is never followed.
+if ($rotate) {
+    $wtShift = Get-NSShiftWorktreeField $workspace 'shift'
+    if ($wtShift.Length -gt 0) {
+        $wtCurrent = ''
+        $wtState = Get-NSShiftPolicyState $workspace
+        if ([string]$wtState['state'] -ceq 'valid') {
+            $wtCurrent = [string](Get-NSRecordText $wtState['policy'] 'shiftId')
+        }
+        $wtEnded = Get-NSEndedField $workspace 'shiftId'
+        if ($wtShift -ceq $wtCurrent -or $wtShift -ceq $wtEnded -or (Test-NSShiftWorktreeContinued $workspace)) {
+            Remove-NSArchiveRecordedWorktree (Get-NSLayoutPath $ns 'shift-worktree') 'shift'
+        }
     }
 }
 
@@ -699,6 +770,9 @@ if ($finishRun) {
         Write-NSArchiveReceiptsError ('archive-receipts: could not move helpers into ' + $env:NIGHTSHIFT_RUN)
         exit 2
     }
+    # Helpers sit inside the run now, including one that was still beside it. Each worktree is
+    # removed the same way the shift's was, and the record is still here to read.
+    Remove-NSArchiveHelperWorktrees $runDir
     Copy-NSFinishedRunFiles $runDir
     foreach ($key in @('snag-log', 'parking-lot')) {
         try {

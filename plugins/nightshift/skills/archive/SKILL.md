@@ -185,7 +185,9 @@ file the rest as usual. On a no, do not run `plan-new`. Filing goes on as usual.
  worktree, `archive-receipts` removes that worktree folder once its branch is merged into the
  owner's checkout, and says so. It never deletes the branch. An unmerged branch keeps its worktree,
  and the helper names both; tell the owner, with the merge command from the morning page. Never
- remove a worktree or a branch by hand.
+ remove a worktree or a branch by hand. A finished run's helper worktrees are removed the same
+ way: a merged one goes, an unmerged one stays and is named, and the branch is kept. A worktree
+ folder or branch that is already gone is not an error; archive says it was already removed.
 
 ## Timing
 

@@ -338,7 +338,9 @@ With `isolation` set to `worktree`, Start adds `<worktreeRoot>/<shift-id>` on a 
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
 work target, as a host-made worktree does, is used as it is. The morning page names the branch, what
 it changed, and the command that merges it; merging stays yours. Archive removes the worktree folder
-once the branch is merged and never deletes the branch. Hunt and Start can set `isolation` for one
+once the branch is merged and never deletes the branch. A finished run's helper worktrees go the
+same way; one whose branch is not merged stays and is named. A folder or branch already gone is
+reported as already removed. Hunt and Start can set `isolation` for one
 shift through its policy.
 
 ### Item budgets
