@@ -21,8 +21,26 @@ with. Read that message and the CLI's `--help`, add the option it names after `-
 Nightshift has already removed that helper's worktree, and its branch when the branch has no commit
 of its own, so the retry starts at once. Trust the shift's own folder freely: pass the option that
 accepts that folder. Remove a host's permission prompts only when the contract or the settings allow
-it. If the retry still will not start, try another host the contract allows, then work the item
-yourself.
+it. If the retry still will not start, try the next fallback entry, then work the item yourself.
+
+An item may name who builds it, who reviews it, and what takes over. The lines are `Worker:`,
+`Review:` and `Fallback:`. Each names a host and, when the owner wrote them, `model <name>` and
+`effort <level>`. `Review: none` means no reviewer. Fallback entries are separated by `;` or the
+word `then`, and that is the order that takes over when the worker gets stuck, errors or runs out
+of usage.
+
+Resolve each line from the item, then the same line in the contract, then the rules file's
+`workers` block (`workers.helper` for the worker and its fallback, `workers.reviewer` for the
+review), then your own choice. Your own choice is a host `ns hosts` shows as installed and signed
+in, with usage left. A contract sentence that names which hosts may be used still limits that
+choice. Pass that host, and the model and effort when the line names them, to `start-helper`.
+
+When a helper stops or never starts, read why (its output, `worker-result`, its transcript) and
+start the next entry in that order with `start-helper`. Stuck means no commit and no receipt progress for the item's
+soft budget, or for the shift's stall window when the item names none. Say each fallback in the
+receipt, with the host, model and effort and the reason. At the end of the order, work the item
+yourself or leave it open with the reason, as the contract allows. The receipt also names who
+built the item and who reviewed it, the same way.
 
 A helper runs on your own host unless the contract names others ("helpers may use Codex or Cursor").
 Before choosing, run `ns hosts` and use that table. Among the hosts the contract allows, use only
@@ -39,9 +57,8 @@ host kept the process open. Read its receipt, and when the work is done end it w
 else. Its run folder keeps its worker's output log (`run/worker-output.log`) and a `run/worker-result`
 record of its host, its session when the host lets one be named, its exit status, the signal that
 ended it, and when; a Claude Code session's transcript is the `<session>.jsonl` under
-`~/.claude/projects/`. Read them, then act as the contract allows: fix the cause and start the helper
-again, wait for a usage-limit reset when the host says when it comes, move the item to another host
-the contract lets helpers use, or work the item yourself. Say which and why in the item's receipt.
+`~/.claude/projects/`. Read them, then follow that item's fallback order. Say which entry you took, and why, in the item's
+receipt.
 
 When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
 conflict, run the item's gates on the combined tree, and tick the item only when they pass. The
@@ -51,9 +68,10 @@ receipt names them; work the item yourself or leave it open. One whose CLI exite
 at launch, so retry it from the refusal rather than looking for that worktree. A stop-work order or
 quitting time on your shift reaches every helper too.
 
-**Review.** When the contract asks for a review of each finished item, commit the item, then start a
-reviewer on it with `ns start-helper --item <id> --host <host> --review`, on the host or model the
-line names (the same host gives the same model a separate session). A reviewer gets a worktree at
+**Review.** When the item's `Review:` line names a host, or the contract asks for a review of each
+finished item, commit the item, then start a reviewer on it with `ns start-helper --item <id>
+--host <host> --review`, on the host, model and effort that line names (the same host gives the
+same model a separate session). `Review: none` means you review it yourself. A reviewer gets a worktree at
 your current commit and reads the item, its diff, its receipt and any evidence; it changes nothing
 and appends what it finds to the snag log. You need no review line to work alone, and you may keep
 working the next item while it runs. When it ends, fix what you agree with, write in the item's

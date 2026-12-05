@@ -169,7 +169,11 @@ the prompt names you as a helper or a reviewer, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/helpers.md` before the first item: it covers handing items out, the
 hosts a helper may use, watching and merging helpers, reviewers, and what a helper may and may not
 touch. When you are the coordinator and an item can go to a helper, run `ns hosts` before you choose
-the host or the model, and follow what that reference says the table means.
+the host or the model, and follow what that reference says the table means. An item's `Worker:`,
+`Review:` and `Fallback:` lines name who builds it, who reviews it, and what takes over. Use the
+item, then the same lines in the contract, then the rules file's `workers` block, then your own
+choice from `ns hosts`. The helpers reference says how a stop, an error or a usage limit moves
+down `Fallback:`, and what the receipt records.
 
 ## The receipts
 
