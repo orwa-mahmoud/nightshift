@@ -2752,6 +2752,11 @@ function Get-NSMutexScope {
     }
     $path = Get-NSLayoutPath $NightshiftDir 'mutex-scope'
     if (-not (Test-NSPathEntry $path)) {
+        # A run folder that has no runtime folder yet gets one here, as the POSIX lock does.
+        $parent = Split-Path -Parent $path
+        if (-not (Test-NSPathEntry $parent)) {
+            try { $null = New-Item -ItemType Directory -Path $parent -Force } catch { return '' }
+        }
         $bytes = New-Object byte[] 16
         $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
         try {
