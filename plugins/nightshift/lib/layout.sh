@@ -261,8 +261,9 @@ RUNS
 
 # ns_select_session_run <state-dir> <session-id> — which run a hook works on, exported as
 # NIGHTSHIFT_RUN when it can be told: a run already named stays named; otherwise the run whose
-# session record names this session, else the one armed run no session has bound yet (the binding
-# probe right after Start). With none of those, the resolver's own rule stands: the only run, or no
+# session record names this session, and only while that run is armed and has not ended, else the
+# one armed run no session has bound yet (the binding probe right after Start). A finished run's
+# record is left as it is. With none of those, the resolver's own rule stands: the only run, or no
 # run at all, which leaves a hook on a workspace of several runs off every shift.
 ns_select_session_run() {
   local ns="$1" sid="$2" r s a line found="" unbound="" n=0
@@ -275,7 +276,8 @@ ns_select_session_run() {
     if [ -n "$sid" ] && [ -f "$s" ] && [ ! -L "$s" ]; then
       line=""
       IFS= read -r line <"$s" || :
-      if [ "${line%$'\r'}" = "$sid" ]; then
+      # A finished run keeps its session record. It counts only while it is still the live run.
+      if [ "${line%$'\r'}" = "$sid" ] && NIGHTSHIFT_RUN="$r" ns_layout_live "$ns"; then
         found="$r"
         break
       fi
