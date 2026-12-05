@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     start-run.ps1 -Project DIR -Plan NAME -HostName claude|codex|cursor [-Background] [-Settings NAME]
-                  [-Branch NAME] [-- CLI-arg...]
+                  [-Branch NAME] [-Model NAME] [-Effort LEVEL] [-- CLI-arg...]
 
   -Branch names the branch the run works on: the checkout's current one, an existing work branch, or
   a new one made from the remote's default branch. Without it the run gets a branch of its own. Git
@@ -31,8 +31,10 @@
   started the way the watchman starts a fresh one, and starts the run's watchman. A run whose lease
   names a live worker is never started twice.
 
-  Anything after -- is passed to that background worker's CLI as written, just before its prompt.
-  With nothing after --, the command is unchanged. A worker that exits at once is reported with the
+  -Model and -Effort are the common spelling for that background worker. Each host puts them on
+  its own command line. Anything after -- is passed to the CLI as written, just before its prompt,
+  and wins over that spelling. With nothing after -- and neither flag, the command is unchanged.
+  A worker that exits at once is reported with the
   CLI's own message and the command to retry with.
 
   Prints one verdict per line: `ok run <name>`, then `ok`, `warn` or `refuse` lines, each refusal
@@ -46,6 +48,8 @@ param(
     [switch]$Background,
     [string]$Settings = '',
     [string]$Branch = '',
+    [AllowEmptyString()][string]$Model = '',
+    [AllowEmptyString()][string]$Effort = '',
     [Parameter(ValueFromRemainingArguments = $true)]
     [AllowEmptyCollection()]
     [string[]]$CliRest = @()
@@ -98,6 +102,12 @@ if (@('claude', 'codex', 'cursor') -notcontains $HostName) {
     [Console]::Error.WriteLine('start-run: -HostName must be claude, codex or cursor'); exit 2
 }
 $cliArgs = Get-NSCliArguments $CliRest
+if ($Model.Length -gt 0 -or $Effort.Length -gt 0) {
+    $launchChoice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort @($cliArgs)
+    if ($launchChoice.Error.Length -gt 0) {
+        Stop-Refused ('worker ' + $launchChoice.Error) 'change the model or the effort, then run this again'
+    }
+}
 function Get-RunRetryCommand {
     $parts = New-Object Collections.Generic.List[string]
     $parts.Add('ns'); $parts.Add('start-run'); $parts.Add('--plan'); $parts.Add((Format-NSRetryArgument $Plan))
@@ -105,6 +115,8 @@ function Get-RunRetryCommand {
     if ($Background) { $parts.Add('--background') }
     if ($Settings.Length -gt 0) { $parts.Add('--settings'); $parts.Add((Format-NSRetryArgument $Settings)) }
     if ($Branch.Length -gt 0) { $parts.Add('--branch'); $parts.Add((Format-NSRetryArgument $Branch)) }
+    if ($Model.Length -gt 0) { $parts.Add('--model'); $parts.Add((Format-NSRetryArgument $Model)) }
+    if ($Effort.Length -gt 0) { $parts.Add('--effort'); $parts.Add((Format-NSRetryArgument $Effort)) }
     $parts.Add('--')
     foreach ($extra in $cliArgs) { $parts.Add((Format-NSRetryArgument $extra)) }
     return ($parts -join ' ')
@@ -334,7 +346,7 @@ if ([string]::IsNullOrEmpty($prompt)) {
     Stop-Refused ('rules freshRevivalPrompt is missing from ' + (Get-NSLayoutName $ns 'rules')) 'run Setup again, then run this again'
 }
 $scope = Get-NSRecoveryEffectiveScope $workspace $HostName
-$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt
+$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -Model $Model -Effort $Effort -ExtraArguments @($cliArgs)
 if ($worker.Error.Length -gt 0) { Stop-Refused ('worker ' + $worker.Error) (Get-NSRecoveryRepair $workspace $scope) }
 if ($null -eq (Get-Command $worker.Name -ErrorAction SilentlyContinue)) {
     Stop-Refused ('worker ' + $worker.Name + ' is not installed or not on PATH') "install and sign in to the $HostName CLI, then run this again"
@@ -344,7 +356,7 @@ $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', $utf8) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
 $workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
-    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -ExtraArguments $cliArgs.ToArray()
+    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -Model $worker.Model -Effort $worker.Effort -ExtraArguments $cliArgs.ToArray()
 if ($workerPid -le 0) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + ' is installed and signed in, then run this again')

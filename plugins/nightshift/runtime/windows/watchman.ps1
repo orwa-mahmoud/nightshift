@@ -327,6 +327,7 @@ function Start-NSAgent {
         $commandName = [string]$revival.Name
         foreach ($argument in @($revival.Arguments)) { $commandArguments.Add([string]$argument) }
     }
+    $revivalChoice = Add-NSRevivalWorkerChoice $ns $HostName $commandName $commandArguments
     $fileName = 'powershell.exe'
 
     # The revival names the workspace in the variable the host's processes read it from.
@@ -336,12 +337,16 @@ function Start-NSAgent {
     $oldGeneration = $env:NIGHTSHIFT_LEASE_GENERATION
     $oldNonce = $env:NIGHTSHIFT_LEASE_NONCE
     $oldMark = $env:NIGHTSHIFT_WORKER_MARK
+    $oldModel = $env:NIGHTSHIFT_WORKER_MODEL
+    $oldEffort = $env:NIGHTSHIFT_WORKER_EFFORT
     try {
         [Environment]::SetEnvironmentVariable($projectVariable, $workspace)
         $env:NIGHTSHIFT_REVIVAL = '1'
         $env:NIGHTSHIFT_LEASE_GENERATION = [string]$lease.Generation
         $env:NIGHTSHIFT_LEASE_NONCE = $lease.Nonce
         $env:NIGHTSHIFT_WORKER_MARK = Get-NSWorkerProgressMark $ns $workspace
+        $env:NIGHTSHIFT_WORKER_MODEL = [string]$revivalChoice.Model
+        $env:NIGHTSHIFT_WORKER_EFFORT = [string]$revivalChoice.Effort
         $workerLog = ''
         $descriptor = Get-NSHostDescriptor "$pluginRoot" $HostName
         if ([string]$descriptor['CLI_WORKER'] -eq '1') { $workerLog = Get-NSLayoutPath $ns 'worker-output' }
@@ -389,6 +394,8 @@ function Start-NSAgent {
         $env:NIGHTSHIFT_LEASE_GENERATION = $oldGeneration
         $env:NIGHTSHIFT_LEASE_NONCE = $oldNonce
         $env:NIGHTSHIFT_WORKER_MARK = $oldMark
+        $env:NIGHTSHIFT_WORKER_MODEL = $oldModel
+        $env:NIGHTSHIFT_WORKER_EFFORT = $oldEffort
     }
 }
 

@@ -2,7 +2,7 @@
 # start-run.sh — start a named plan as a run of its own.
 #
 #   start-run.sh --project DIR --plan NAME --host claude|codex|cursor [--background] [--settings NAME]
-#                [--branch NAME] [-- CLI-arg...]
+#                [--branch NAME] [--model NAME] [--effort LEVEL] [-- CLI-arg...]
 #
 # --branch names the branch the run works on: the checkout's current one, an existing work branch,
 # or a new one made from the remote's default branch. Without it the run gets a branch of its own.
@@ -30,8 +30,10 @@
 # started the way the watchman starts a fresh one, and starts the run's watchman; the conversation
 # that asked stays free. A run whose lease names a live worker is never started twice.
 #
-# Anything after -- is passed to that background worker's CLI as written, just before its prompt.
-# With nothing after --, the command is unchanged. A worker that exits at once is reported with the
+# --model and --effort, with --background, are the common spelling. Each host puts them on its own
+# command line. Anything after -- is passed to that background worker's CLI as written, just before
+# its prompt, and wins over that spelling. With nothing after -- and neither flag, the command is
+# unchanged. A worker that exits at once is reported with the
 # CLI's own message and the command to retry with.
 #
 # Prints one verdict per line, as the Start preflight does: `ok run <name>` names the run, then
@@ -50,9 +52,21 @@ BACKGROUND=0
 HOST_NAME=""
 SETTINGS=""
 BRANCH_ARG=""
+MODEL=""
+EFFORT=""
 EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --model)
+      [ $# -ge 2 ] || { printf 'start-run: --model needs a value\n' >&2; exit 2; }
+      MODEL="$2"
+      shift 2
+      ;;
+    --effort)
+      [ $# -ge 2 ] || { printf 'start-run: --effort needs a value\n' >&2; exit 2; }
+      EFFORT="$2"
+      shift 2
+      ;;
     --project)
       [ $# -ge 2 ] || { printf 'start-run: --project needs a value\n' >&2; exit 2; }
       PROJECT="$2"
@@ -97,6 +111,21 @@ done
 PLAN="$(printf '%s' "$PLAN" | tr -d '\r\n')"
 [ -n "${PLAN//[[:space:]]/}" ] || { printf 'start-run: --plan is required\n' >&2; exit 2; }
 ns_host_known "$HOST_NAME" || { printf 'start-run: --host must name a host in hosts/: %s\n' "$(ns_host_names | tr '\n' ' ')" >&2; exit 2; }
+if [ -n "$MODEL" ] || [ -n "$EFFORT" ]; then
+  if [ ${#EXTRA[@]} -gt 0 ]; then
+    ns_worker_launch_choice "$HOST_NAME" "$MODEL" "$EFFORT" "${EXTRA[@]}" || {
+      printf 'refuse worker %s\n' "$NS_WORKER_ERR"
+      printf 'repair change the model or the effort, then run this again\n'
+      exit 1
+    }
+  else
+    ns_worker_launch_choice "$HOST_NAME" "$MODEL" "$EFFORT" || {
+      printf 'refuse worker %s\n' "$NS_WORKER_ERR"
+      printf 'repair change the model or the effort, then run this again\n'
+      exit 1
+    }
+  fi
+fi
 
 ok() { printf 'ok %s\n' "$1"; }
 warn() { printf 'warn %s\n' "$1"; }
@@ -324,6 +353,8 @@ retry_run() {
   [ "$BACKGROUND" -eq 1 ] && cmd="$cmd --background"
   [ -n "$SETTINGS" ] && cmd="$cmd --settings $(printf '%q' "$SETTINGS")"
   [ -n "$BRANCH_ARG" ] && cmd="$cmd --branch $(printf '%q' "$BRANCH_ARG")"
+  [ -z "$MODEL" ] || cmd="$cmd --model $(printf '%q' "$MODEL")"
+  [ -z "$EFFORT" ] || cmd="$cmd --effort $(printf '%q' "$EFFORT")"
   cmd="$cmd --"
   if [ "${#EXTRA[@]}" -gt 0 ]; then
     for arg in "${EXTRA[@]}"; do
@@ -344,9 +375,21 @@ WORK="$(ns_work_target "$WORKSPACE")" || refuse "worktree the run's work target 
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
 OUT="$(ns_layout_path "$NS" worker-output)"
-if ! PID="$(ns_start_background_worker "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT" "${EXTRA[@]+"${EXTRA[@]}"}")"; then
+set -- "$NS" "$HOST_NAME" "$WORK" "$PROJECT_ENV" "$WORKSPACE" "$OUT" "$SCOPE" "$PROMPT"
+[ -z "$MODEL" ] || set -- "$@" --model "$MODEL"
+[ -z "$EFFORT" ] || set -- "$@" --effort "$EFFORT"
+if [ ${#EXTRA[@]} -gt 0 ]; then
+  set -- "$@" -- "${EXTRA[@]}"
+elif [ -n "$MODEL" ] || [ -n "$EFFORT" ]; then
+  set -- "$@" --
+fi
+if ! PID="$(ns_start_background_worker "$@")"; then
   rm -f "$ARMED"
-  refuse "worker the $HOST_NAME CLI could not be started headless" "check that $PROGRAM is installed and signed in, then run this again"
+  case "$PID" in
+    '' | *[!0-9]*) msg="${PID:-the $HOST_NAME CLI could not be started headless}" ;;
+    *) msg="the $HOST_NAME CLI could not be started headless" ;;
+  esac
+  refuse "worker $msg" "check that $PROGRAM is installed and signed in, then run this again"
 fi
 # A worker that exits at once (a CLI stopped by a prompt it cannot answer headless, a missing sign-in)
 # never worked the run: say so with the CLI's whole message and the command to retry with.

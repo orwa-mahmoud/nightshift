@@ -2533,7 +2533,7 @@ function Get-NSJsonFieldText {
 function Get-NSCursorLaunch {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $launch = [pscustomobject]@{
-        Model = ''; Force = $false; Trust = $false
+        Model = ''; Force = $false; Trust = $false; Effort = ''
         ModelKnown = $false; ForceKnown = $false; TrustKnown = $false
     }
     $path = Get-NSLayoutPath $NightshiftDir 'cursor-launch'
@@ -2555,6 +2555,7 @@ function Get-NSCursorLaunch {
             $launch.TrustKnown = $true
             $launch.Trust = $val -ceq '1'
         }
+        elseif ($key -ceq 'effort') { $launch.Effort = $val }
     }
     return $launch
 }
@@ -2622,12 +2623,14 @@ function Write-NSCursorLaunchFile {
         [bool]$Trust,
         [bool]$ModelKnown = $false,
         [bool]$ForceKnown = $false,
-        [bool]$TrustKnown = $false
+        [bool]$TrustKnown = $false,
+        [AllowEmptyString()][string]$Effort = ''
     )
     $lines = New-Object Collections.Generic.List[string]
     if ($ModelKnown) { $lines.Add('model=' + $Model) }
     if ($ForceKnown) { $lines.Add('force=' + $(if ($Force) { '1' } else { '0' })) }
     if ($TrustKnown) { $lines.Add('trust=' + $(if ($Trust) { '1' } else { '0' })) }
+    if (-not [string]::IsNullOrEmpty($Effort)) { $lines.Add('effort=' + $Effort) }
     New-NSLayoutParent $NightshiftDir 'cursor-launch'
     $null = Write-NSAtomicLines -Path (Get-NSLayoutPath $NightshiftDir 'cursor-launch') -Lines @($lines)
 }
@@ -2754,7 +2757,7 @@ function Add-NSCursorLaunchNote {
         $forceKnown = $true
         $trustKnown = $true
     }
-    Write-NSCursorLaunchFile $NightshiftDir $model $force $trust $modelKnown $forceKnown $trustKnown
+    Write-NSCursorLaunchFile $NightshiftDir $model $force $trust $modelKnown $forceKnown $trustKnown ([string]$env:NIGHTSHIFT_WORKER_EFFORT)
 }
 
 function Test-NSCursorModelMissing {

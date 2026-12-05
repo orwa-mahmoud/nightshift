@@ -126,12 +126,15 @@ host_schedule_check() { # <project> <home> <agent>
 }
 
 # A helper or background worker's command line at <scope>, in NS_WORKER_ARGV. A recorded sandbox
-# is passed as it was recorded. Status 1 for a scope this host cannot launch at.
-host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
+# is passed as it was recorded. Optional model and effort become -m and -c model_reasoning_effort=.
+# Status 1 for a scope this host cannot launch at, or for a model or effort that is not one word.
+host_worker_command() { # <ns> <scope> <project> <prompt> [plan] [model] [effort]
   NS_WORKER_SESSION=""
   case "$2" in
     host-default) NS_WORKER_ARGV=(codex exec --add-dir "$3" "$4") ;;
     recorded:*) NS_WORKER_ARGV=(codex exec -s "${2#recorded:}" --add-dir "$3" "$4") ;;
     *) return 1 ;;
   esac
+  ns_worker_launch_choice codex "${6:-}" "${7:-}" || return 1
+  ns_worker_choice_insert
 }

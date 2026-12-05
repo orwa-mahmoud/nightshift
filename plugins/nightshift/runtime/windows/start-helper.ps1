@@ -3,7 +3,8 @@
   Hand one item of a running shift to a helper worker. Mirrors runtime/start-helper.sh.
 
 .DESCRIPTION
-    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review] [-- CLI-arg...]
+    start-helper.ps1 -Project DIR -Item ID -HostName claude|codex|cursor [-Run PARENT] [-Review]
+                     [-Model NAME] [-Effort LEVEL] [-- CLI-arg...]
 
   The run NIGHTSHIFT_RUN (or -Run) names is the parent: the shift whose coordinator hands the item
   out. The helper is a run of its own, named <parent>-helper-<id>, living in
@@ -25,8 +26,10 @@
   launcher stops the helper itself when an order has appeared by the time the worker is running. A
   parent with a stop-work order starts no helper.
 
-  Anything after -- is passed to the host CLI as written, just before its prompt. With nothing
-  after --, the command is unchanged. A worker that exits at once is cleared: its worktree goes,
+  -Model and -Effort are the common spelling. Each host puts them on its own command line.
+  Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
+  that spelling. With nothing after -- and neither flag, the command is unchanged. A worker that
+  exits at once is cleared: its worktree goes,
   and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
   own message and the command to retry with.
 
@@ -40,6 +43,8 @@ param(
     [string]$HostName = '',
     [string]$Run = '',
     [switch]$Review,
+    [AllowEmptyString()][string]$Model = '',
+    [AllowEmptyString()][string]$Effort = '',
     [Parameter(ValueFromRemainingArguments = $true)]
     [AllowEmptyCollection()]
     [string[]]$CliRest = @()
@@ -92,6 +97,12 @@ if (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop')) {
 $openIds = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | ForEach-Object { $_.Id })
 if ($openIds -cnotcontains $Item) {
     Stop-Refused ("item no open item with id $Item in " + (Get-NSLayoutName $ns 'punch-list')) 'pass the id of an open item, from its <!-- id: --> comment'
+}
+if ($Model.Length -gt 0 -or $Effort.Length -gt 0) {
+    $launchChoice = Resolve-NSWorkerLaunchChoice $HostName $Model $Effort @($cliArgs)
+    if ($launchChoice.Error.Length -gt 0) {
+        Stop-Refused ('worker ' + $launchChoice.Error) 'change the model or the effort, then run this again'
+    }
 }
 
 # ---------------------------------------------------------------- the helper's run
@@ -169,6 +180,8 @@ function Get-HelperRetryCommand {
     $parts.Add('ns'); $parts.Add('start-helper'); $parts.Add('--item'); $parts.Add((Format-NSRetryArgument $Item))
     $parts.Add('--host'); $parts.Add((Format-NSRetryArgument $HostName))
     if ($Review) { $parts.Add('--review') }
+    if ($Model.Length -gt 0) { $parts.Add('--model'); $parts.Add((Format-NSRetryArgument $Model)) }
+    if ($Effort.Length -gt 0) { $parts.Add('--effort'); $parts.Add((Format-NSRetryArgument $Effort)) }
     $parts.Add('--')
     foreach ($extra in $cliArgs) { $parts.Add((Format-NSRetryArgument $extra)) }
     return ($parts -join ' ')
@@ -190,7 +203,7 @@ if ($Review) {
     $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
 }
 $scope = Get-NSRecoveryEffectiveScope $workspace $HostName
-$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -DeferCursorChat
+$worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -DeferCursorChat -Model $Model -Effort $Effort -ExtraArguments @($cliArgs)
 if ($worker.Error.Length -gt 0) {
     Undo-NSHelperRun
     Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself'
@@ -226,14 +239,14 @@ if ($workTarget -ceq $parentTarget) {
 # ---------------------------------------------------------------- the helper's worker
 # The native Cursor command has no arguments until the launcher creates its CLI chat.
 if ($worker.Arguments.Count -eq 0) {
-    $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt
+    $worker = Get-NSBackgroundWorkerCommand -Workspace $workspace -HostName $HostName -Scope $scope -Prompt $prompt -Model $Model -Effort $Effort -ExtraArguments @($cliArgs)
     if ($worker.Error.Length -gt 0) { Stop-Refused ('worker ' + $worker.Error) 'work the item in the shift itself' }
 }
 $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
 $workerPid = Start-NSBackgroundWorker -NightshiftDir $ns -HostName $HostName -WorkTarget $workTarget -Workspace $workspace `
-    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -ExtraArguments $cliArgs.ToArray()
+    -CommandName $worker.Name -CommandArguments $worker.Arguments -Session $worker.Session -Model $worker.Model -Effort $worker.Effort -ExtraArguments $cliArgs.ToArray()
 if ($workerPid -le 0) {
     Remove-Item -LiteralPath $armed -Force -ErrorAction SilentlyContinue
     Stop-Refused "worker the $HostName CLI could not be started headless" ('check that ' + $worker.Name + " is installed and signed in; the helper's worktree $workTarget is left as it is")

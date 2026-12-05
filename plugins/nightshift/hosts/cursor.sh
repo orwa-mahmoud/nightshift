@@ -180,16 +180,19 @@ host_worker_usage() { # <ns> <log>
 }
 
 # A helper or background worker's command line at <scope>, in NS_WORKER_ARGV. The worker runs in a
-# CLI chat minted for it and recorded where the watchman resumes it; a plan mints nothing. Status 1
-# for a scope this host cannot launch at, 4 when no chat could be minted.
-host_worker_command() { # <ns> <scope> <project> <prompt> [plan]
+# CLI chat minted for it and recorded where the watchman resumes it; a plan mints nothing. A model
+# is --model; an effort is joined into that id. Status 1 for a scope this host cannot launch at or
+# for a model and effort that disagree, 4 when no chat could be minted.
+host_worker_command() { # <ns> <scope> <project> <prompt> [plan] [model] [effort]
   local minted=chat
   NS_WORKER_SESSION=""
   [ "$2" = host-default ] || return 1
+  ns_worker_launch_choice cursor "${6:-}" "${7:-}" || return 1
   if [ "${5:-}" != plan ]; then
     minted="$(agent create-chat 2>/dev/null | tr -d '[:space:]')"
     if [ -z "$minted" ] || ! ns_cursor_worker_write "$1" "$minted"; then return 4; fi
     NS_WORKER_SESSION="$minted"
   fi
   NS_WORKER_ARGV=(agent --resume="$minted" -p --workspace "$3" --output-format stream-json "$4")
+  ns_worker_choice_insert
 }
