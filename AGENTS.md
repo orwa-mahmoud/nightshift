@@ -37,3 +37,5 @@ testing, and quality standards apply regardless of which tools are used.
   on, or what protects the shift's own records.
 - **Nothing is published by default.** Nightshift commits locally. It pushes, opens a pull request
   or posts only when the owner's punch list says so.
+- **Already done is not a failure.** A step that finds its work already done skips it, says so
+  in its output, and goes on. It fails only when it cannot do what is still needed.

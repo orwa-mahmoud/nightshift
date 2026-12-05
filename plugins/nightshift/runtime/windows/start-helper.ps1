@@ -157,25 +157,6 @@ if ($parentRel.Length -eq 0) { Stop-Refused "run $parent has no folder" 'start t
 $dirRel = $parentRel + '/helpers/' + $role + '-' + $Item
 $dir = Join-NSPath $ns ($dirRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
 $legacy = [IO.Path]::Combine($ns, 'runs', $helper)
-$claimMutex = Enter-NSMutex $ns "start-helper:$helper"
-if ($null -eq $claimMutex) {
-    Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
-}
-try {
-    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
-        Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
-    }
-    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
-    $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
-}
-catch {
-    Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
-}
-finally {
-    Exit-NSMutex $claimMutex
-}
-$env:NIGHTSHIFT_RUN = $helper
-$record = Get-NSLayoutPath $ns 'helper'
 # Undo-NSHelperRun - take back the run folder. Once the helper has a worktree, take that back too,
 # and its branch when that branch has no commit of its own. KeptHelperBranch names a branch that was
 # left because it has a commit, or because it is the checkout's current branch.
@@ -218,6 +199,63 @@ function Undo-NSHelperRun {
         Remove-Item -LiteralPath $helpersDir -Force -ErrorAction SilentlyContinue
     }
 }
+# Test-NSSpentHelper - the helper already at $dir has ended and left no work: it is not live, its
+# worktree is gone or holds no change, and its branch is gone or has no commit of its own.
+function Test-NSSpentHelper {
+    if (-not (Test-Path -LiteralPath $dir -PathType Container) -or (Test-NSReparsePoint $dir)) { return $false }
+    try { if (Test-NSLayoutLive $ns) { return $false } } catch { return $false }
+    $wt = ''
+    $branch = ''
+    $base = ''
+    $checkout = ''
+    try {
+        $wt = [string](Get-NSShiftWorktreeField $workspace 'path')
+        $branch = [string](Get-NSShiftWorktreeField $workspace 'branch')
+        $base = [string](Get-NSShiftWorktreeField $workspace 'base')
+        $checkout = [string](Get-NSShiftWorktreeField $workspace 'checkout')
+    }
+    catch { return $false }
+    if ($wt.Length -gt 0 -and (Test-Path -LiteralPath $wt -PathType Container) -and -not (Test-NSReparsePoint $wt)) {
+        $status = Invoke-NSGitCommand $wt @('status', '--porcelain')
+        if ($status.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace([string]$status.Text)) { return $false }
+    }
+    if ($branch.Length -eq 0 -or $checkout.Length -eq 0 -or -not (Test-Path -LiteralPath $checkout -PathType Container)) { return $true }
+    $tip = Invoke-NSGitCommand $checkout @('rev-parse', '--verify', '--quiet', "refs/heads/$branch")
+    $tipText = ([string]$tip.Text).Trim()
+    if ($tip.ExitCode -ne 0 -or $tipText.Length -eq 0) { return $true }
+    return ($tipText -ceq $base)
+}
+$claimMutex = Enter-NSMutex $ns "start-helper:$helper"
+if ($null -eq $claimMutex) {
+    Stop-Refused "helper $helper could not claim its run folder" 'check its status and try again'
+}
+try {
+    $savedRun = [string]$env:NIGHTSHIFT_RUN
+    $env:NIGHTSHIFT_RUN = $helper
+    try {
+        if (Test-NSSpentHelper) {
+            Undo-NSHelperRun
+            Write-Verdict 'ok' "helper $helper already done - it had ended with no work; cleared it to start again"
+        }
+    }
+    finally {
+        if ([string]::IsNullOrEmpty($savedRun)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
+        else { $env:NIGHTSHIFT_RUN = $savedRun }
+    }
+    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
+        Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
+    }
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
+    $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
+}
+catch {
+    Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
+}
+finally {
+    Exit-NSMutex $claimMutex
+}
+$env:NIGHTSHIFT_RUN = $helper
+$record = Get-NSLayoutPath $ns 'helper'
 function Get-HelperRetryCommand {
     $parts = New-Object Collections.Generic.List[string]
     $parts.Add('ns'); $parts.Add('start-helper'); $parts.Add('--item'); $parts.Add((Format-NSRetryArgument $Item))
