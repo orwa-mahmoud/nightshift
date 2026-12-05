@@ -1569,7 +1569,7 @@ _ns_index_note_sessions() {
           ;;
         *) continue ;;
       esac
-      case "$tkey:$titems" in
+      case "$titems" in
         *';'*) continue ;;
       esac
       own="$(ns_usage_add "$own" "$tfields")"
