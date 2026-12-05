@@ -794,6 +794,11 @@
                   }
                 }
               }
+            },
+            "waitMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How long the watchman waits for this host to clear a usage limit before the coordinator starts on the next fallback entry. A missing value means 20. The run's own rules file overrides the shared one."
             }
           }
         },

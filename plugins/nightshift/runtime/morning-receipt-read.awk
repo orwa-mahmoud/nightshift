@@ -161,7 +161,7 @@ function log_end(    i, t, l, last) {
       if (l ~ /handover/) last = t
     } else if (op == "listchanges") {
       if (l ~ /punch list changed:/) print t
-    } else if (l ~ /resume attempt|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit/) {
+    } else if (l ~ /resume attempt|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit|moved the coordinator/) {
       print t
     }
   }
