@@ -26,8 +26,10 @@
 #
 # --model and --effort are the common spelling. Each host puts them on its own command line.
 # Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
-# that spelling. With nothing after -- and neither flag, the command is unchanged. A worker that
-# exits at once is cleared: its worktree goes,
+# that spelling. A flag the command omits comes from workers.helper, or from workers.reviewer
+# when --review is set. An empty value there leaves that flag off. An explicit flag wins over
+# the role, and anything after -- wins over both.
+# A worker that exits at once is cleared: its worktree goes,
 # and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
 # own message and the command to retry with.
 #
@@ -102,6 +104,20 @@ ns_layout_live "$NS" || refuse "run $PARENT is not on shift" "start the shift fi
   refuse "stop a stop-work order is in place for $PARENT, so no helper starts" "start the shift again first"
 ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$ITEM" ||
   refuse "item no open item with id $ITEM in $(ns_layout_name "$NS" punch-list)" "pass the id of an open item, from its <!-- id: --> comment"
+# A model or effort the command did not name comes from this role. Resolved while the parent run
+# is still current, so a member file selected for that shift still applies. --host stays required.
+role_default() { # <role.field> — the recorded value, or nothing when it records none
+  local v
+  v="$(ns_policy_pref "$WORKSPACE" workers "$1" || true)"
+  case "$v" in
+    '' | null) return 0 ;;
+  esac
+  printf '%s' "$v"
+}
+role_key=helper
+[ "$ROLE" = review ] && role_key=reviewer
+[ -n "$MODEL" ] || MODEL="$(role_default "$role_key.model")"
+[ -n "$EFFORT" ] || EFFORT="$(role_default "$role_key.effort")"
 if [ -n "$MODEL" ] || [ -n "$EFFORT" ]; then
   if [ ${#EXTRA[@]} -gt 0 ]; then
     ns_worker_launch_choice "$HOST_NAME" "$MODEL" "$EFFORT" "${EXTRA[@]}" ||
