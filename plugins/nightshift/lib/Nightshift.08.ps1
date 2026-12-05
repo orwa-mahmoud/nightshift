@@ -1525,7 +1525,7 @@ function Invoke-NSCoordinatorDecide {
         Write-NSCoordinatorStall $NightshiftDir 0 $stall.Refused
         if (($reset - $now) -le ($wait * 60)) {
             if ($Verdict -in @('wait', 'auto-continue', 'usage-limit')) { return $stay }
-            return (New-NSCoordinatorChoice 'hold' -Notice "a usage limit on $hostNow resets inside the $wait minute wait — standing by")
+            return (New-NSCoordinatorChoice 'hold' -Notice ("a usage limit on $hostNow resets inside the $wait minute wait " + [char]0x2014 + " standing by"))
         }
         return (New-NSCoordinatorChoice 'switch' $next.HostName $next.Model $next.Effort 'later' ([string]$reset))
     }
@@ -1541,7 +1541,7 @@ function Invoke-NSCoordinatorDecide {
     if ($now -ge ($since + ($wait * 60))) {
         return (New-NSCoordinatorChoice 'switch' $next.HostName $next.Model $next.Effort 'unreported' 'none')
     }
-    return (New-NSCoordinatorChoice 'hold' -Notice "no reset reported for $hostNow — waiting $wait minutes before moving the coordinator")
+    return (New-NSCoordinatorChoice 'hold' -Notice ("no reset reported for $hostNow " + [char]0x2014 + " waiting $wait minutes before moving the coordinator"))
 }
 
 function Register-NSCoordinatorRefusal {
@@ -1610,8 +1610,8 @@ function Start-NSCoordinatorHost {
     }
     $resetText = $Reset
     if ([string]::IsNullOrEmpty($resetText) -or $resetText -eq '0') { $resetText = 'none' }
-    $message = "moved the coordinator from $left to $dest — $because — reset $resetText"
-    try { Add-NSParkingBullet $NightshiftDir ("- [notice] " + (Get-NSLocalNow) + " — " + $message) } catch { }
+    $message = "moved the coordinator from $left to $dest " + [char]0x2014 + " $because " + [char]0x2014 + " reset $resetText"
+    try { Add-NSParkingBullet $NightshiftDir ("- [notice] " + (Get-NSLocalNow) + " " + [char]0x2014 + " " + $message) } catch { }
     Clear-NSCoordinatorStall $NightshiftDir
     [pscustomobject]@{ Ok = $true; Message = $message; HostName = $HostName }
 }
@@ -2312,7 +2312,13 @@ function Get-NSCustomHostBlocks {
     $customProp = $workersProp.Value.PSObject.Properties['custom']
     if ($null -eq $customProp -or $null -eq $customProp.Value -or $customProp.Value -isnot [pscustomobject]) { return @() }
     $blocks = New-Object Collections.Generic.List[string]
-    foreach ($name in @($customProp.Value.PSObject.Properties.Name | Sort-Object)) {
+    # An empty custom object has no properties. Reading .Name on that collection throws.
+    $names = New-Object Collections.Generic.List[string]
+    foreach ($property in @($customProp.Value.PSObject.Properties)) {
+        if ($null -eq $property -or [string]::IsNullOrEmpty([string]$property.Name)) { continue }
+        $names.Add([string]$property.Name)
+    }
+    foreach ($name in @($names | Sort-Object)) {
         if ($name -cnotmatch '^[a-z0-9][a-z0-9-]*$') { continue }
         $entry = $customProp.Value.PSObject.Properties[$name].Value
         $command = ''
@@ -2348,7 +2354,8 @@ function Start-NSCustomWorker {
         [AllowEmptyString()][string]$InputField = '',
         [AllowEmptyString()][string]$OutputField = ''
     )
-    $argv = @(Get-NSCustomArgv $Command $Prompt $Work)
+    # Get-NSCustomArgv returns one array. @() wraps that array instead of listing its words.
+    $argv = Get-NSCustomArgv $Command $Prompt $Work
     if ($argv.Count -eq 0) { return 0 }
     $output = Get-NSLayoutPath $NightshiftDir 'worker-output'
     $resultPath = Get-NSLayoutPath $NightshiftDir 'worker-result'
@@ -2448,18 +2455,30 @@ exit `$rc
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $start = @{ FilePath = $shell; WorkingDirectory = $Work; PassThru = $true }
-        if ($PSVersionTable.PSEdition -eq 'Core') { $start.ArgumentList = $launchArgv }
-        else {
-            $quoted = New-Object Collections.Generic.List[string]
-            foreach ($part in $launchArgv) {
-                if ($part -notmatch '[\s"]') { $quoted.Add($part) }
-                else { $quoted.Add('"' + $part.Replace('"', '\"') + '"') }
-            }
-            $start.ArgumentList = ($quoted -join ' ')
+        if (-not (Test-NSWindows)) {
+            # Start-Process joins the words and runs them through a shell. The setsid one-liner
+            # has a semicolon, so the shell stops before exec and the worker never starts.
+            $info = New-Object System.Diagnostics.ProcessStartInfo
+            $info.FileName = $shell
+            $info.WorkingDirectory = $Work
+            $info.UseShellExecute = $false
+            foreach ($part in $launchArgv) { [void]$info.ArgumentList.Add([string]$part) }
+            $process = [System.Diagnostics.Process]::Start($info)
         }
-        if ($env:OS -eq 'Windows_NT') { $start.WindowStyle = 'Hidden' }
-        $process = Start-Process @start
+        else {
+            $start = @{ FilePath = $shell; WorkingDirectory = $Work; PassThru = $true }
+            if ($PSVersionTable.PSEdition -eq 'Core') { $start.ArgumentList = $launchArgv }
+            else {
+                $quoted = New-Object Collections.Generic.List[string]
+                foreach ($part in $launchArgv) {
+                    if ($part -notmatch '[\s"]') { $quoted.Add($part) }
+                    else { $quoted.Add('"' + $part.Replace('"', '\"') + '"') }
+                }
+                $start.ArgumentList = ($quoted -join ' ')
+            }
+            $start.WindowStyle = 'Hidden'
+            $process = Start-Process @start
+        }
     }
     catch { return 0 }
     finally { $ErrorActionPreference = $previous }
@@ -2475,7 +2494,8 @@ function Get-NSHostInventory {
     foreach ($name in @(Get-NSHostNames)) {
         $blocks.Add((Get-NSHostInventoryBlock $name))
     }
-    foreach ($block in @(Get-NSCustomHostBlocks)) {
+    # The function returns one array. foreach on the call would join the blocks with a space.
+    foreach ($block in $(Get-NSCustomHostBlocks)) {
         if (-not [string]::IsNullOrEmpty([string]$block)) { $blocks.Add([string]$block) }
     }
     if ($blocks.Count -eq 0) { return '' }

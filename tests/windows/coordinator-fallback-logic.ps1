@@ -120,7 +120,8 @@ try {
     $env:NIGHTSHIFT_RUN = $null
 
     $pattern = & (Get-Module Nightshift) { $script:NSReceiptInterruptionPattern }
-    Expect-True ('watchman: moved the coordinator from claude to codex — the host refused the revival twice — reset none' -match $pattern) 'the morning page lists a coordinator move'
+    $movedLine = 'watchman: moved the coordinator from claude to codex ' + [char]0x2014 + ' the host refused the revival twice ' + [char]0x2014 + ' reset none'
+    Expect-True ($movedLine -match $pattern) 'the morning page lists a coordinator move'
 
     # A checkout, so the launcher can resolve the work target the way a shift does.
     & git -C $workspace init -q

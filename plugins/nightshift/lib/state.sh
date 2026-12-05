@@ -1525,12 +1525,28 @@ ns_receipts_timeline_text() {
   printf '\034\n%s\n' "$summary"
 }
 
+# _ns_index_fold_dim <current> <dimension> <fields> — a chart figure. off stays off. A blank or a
+# dash takes the turn's reading; a number adds it.
+_ns_index_fold_dim() {
+  local cur="$1" d=""
+  [ "$cur" != off ] || { printf '%s' "$cur"; return 0; }
+  d="$(ns_usage_field "$3" "$2" 2>/dev/null)" || d=""
+  [ -n "$d" ] || { printf '%s' "$cur"; return 0; }
+  case "$cur" in
+    '' | *[!0-9]*) printf '%s' "$d" ;;
+    *) printf '%s' "$((cur + d))" ;;
+  esac
+}
+
 # _ns_index_note_sessions <label> <owner> <receipt> <dest> — one interval per session, for the
 # coordination total and the timeline. A run other than the owner is a helper or a reviewer.
 # Fields after the role are the timeline's: how the session ended, its host, and its tokens.
+# Cursor keeps a turn's reading on the session rather than in the positional figures. A turn
+# that covered only this item belongs on its bar; one that covered several does not.
 _ns_index_note_sessions() {
   local label="$1" owner="$2" receipt="$3" dest="$4"
   local line sid start end work inn outt ended run role host cw cr
+  local turn tfields titems own
   [ -n "$receipt" ] || return 0
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -1542,6 +1558,28 @@ _ns_index_note_sessions() {
     host="$(ns_session_extra "$line" host)"
     cw="$(ns_session_extra "$line" cw)"
     cr="$(ns_session_extra "$line" cr)"
+    own=""
+    while IFS= read -r turn; do
+      [ -n "$turn" ] || continue
+      case "$turn" in
+        */*/*)
+          turn="${turn#*/}"
+          tfields="${turn%%/*}"
+          titems="${turn#*/}"
+          ;;
+        *) continue ;;
+      esac
+      case "$tkey:$titems" in
+        *';'*) continue ;;
+      esac
+      own="$(ns_usage_add "$own" "$tfields")"
+    done < <(ns_session_turns "$line")
+    if [ -n "$own" ]; then
+      inn="$(_ns_index_fold_dim "$inn" input "$own")"
+      cw="$(_ns_index_fold_dim "$cw" cache_write "$own")"
+      cr="$(_ns_index_fold_dim "$cr" cache_read "$own")"
+      outt="$(_ns_index_fold_dim "$outt" output "$own")"
+    fi
     if [ -z "$run" ] || [ "$run" = "$owner" ]; then role=owner; else role=other; fi
     printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' \
       "$label" "$start" "$end" "$work" "$role" "$ended" "$host" "$inn" "$cw" "$cr" "$outt" >>"$dest"

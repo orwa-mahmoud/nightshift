@@ -139,8 +139,8 @@ fill_helper() { # <rules-file>
   run start_helper "$PARENT_SITE" --item ab12
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   wait_calls 1
-  [[ "$(cat "$FAKE_AGENT_CALLS")" != *"--model"* ]]
-  [[ "$(cat "$FAKE_AGENT_CALLS")" != *"--effort"* ]]
+  [[ "$(cat "$FAKE_AGENT_CALLS")" != *"--model"* ]] || false
+  [[ "$(cat "$FAKE_AGENT_CALLS")" != *"--effort"* ]] || false
   run table "$PARENT_SITE" export-csv
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qxF 'workers.helper.model= (one-shift, shift)'
@@ -167,11 +167,11 @@ fill_helper() { # <rules-file>
   run start_helper "$PARENT_SITE" --item ef56 -- --model other
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   wait_calls 3
-  [[ "$(sed -n 1p "$FAKE_AGENT_CALLS")" == *"--model sonnet --effort low"* ]]
-  [[ "$(sed -n 2p "$FAKE_AGENT_CALLS")" == *"--model sonnet --effort max"* ]]
-  [[ "$(sed -n 3p "$FAKE_AGENT_CALLS")" == *"--model other"* ]]
-  [[ "$(sed -n 3p "$FAKE_AGENT_CALLS")" == *"--effort low"* ]]
-  [[ "$(sed -n 3p "$FAKE_AGENT_CALLS")" != *sonnet* ]]
+  [[ "$(sed -n 1p "$FAKE_AGENT_CALLS")" == *"--model sonnet --effort low"* ]] || false
+  [[ "$(sed -n 2p "$FAKE_AGENT_CALLS")" == *"--model sonnet --effort max"* ]] || false
+  [[ "$(sed -n 3p "$FAKE_AGENT_CALLS")" == *"--model other"* ]] || false
+  [[ "$(sed -n 3p "$FAKE_AGENT_CALLS")" == *"--effort low"* ]] || false
+  [[ "$(sed -n 3p "$FAKE_AGENT_CALLS")" != *sonnet* ]] || false
 }
 
 @test "a member file overrides the team, and an explicit flag beats both" {
@@ -195,9 +195,9 @@ fill_helper() { # <rules-file>
   run start_helper "$PARENT_SITE" --item cd34 --model haiku --effort max
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   wait_calls 2
-  [[ "$(sed -n 1p "$FAKE_AGENT_CALLS")" == *"--model opus --effort high"* ]]
-  [[ "$(sed -n 2p "$FAKE_AGENT_CALLS")" == *"--model haiku --effort max"* ]]
-  [[ "$(sed -n 2p "$FAKE_AGENT_CALLS")" != *opus* ]]
+  [[ "$(sed -n 1p "$FAKE_AGENT_CALLS")" == *"--model opus --effort high"* ]] || false
+  [[ "$(sed -n 2p "$FAKE_AGENT_CALLS")" == *"--model haiku --effort max"* ]] || false
+  [[ "$(sed -n 2p "$FAKE_AGENT_CALLS")" != *opus* ]] || false
 }
 
 @test "a reviewer reads the reviewer role, not the helper role" {
@@ -208,6 +208,6 @@ fill_helper() { # <rules-file>
   run start_helper "$PARENT_SITE" --item ab12 --review
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   wait_calls 1
-  [[ "$(cat "$FAKE_AGENT_CALLS")" == *"--model rev-model --effort xhigh"* ]]
-  [[ "$(cat "$FAKE_AGENT_CALLS")" != *sonnet* ]]
+  [[ "$(cat "$FAKE_AGENT_CALLS")" == *"--model rev-model --effort xhigh"* ]] || false
+  [[ "$(cat "$FAKE_AGENT_CALLS")" != *sonnet* ]] || false
 }

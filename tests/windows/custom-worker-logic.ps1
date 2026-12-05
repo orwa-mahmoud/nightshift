@@ -103,7 +103,7 @@ try {
     Expect-True (-not (Test-Path -LiteralPath $marker)) 'reading a Worker line does not run it'
     Expect-Equal 'edit' (Get-NSCustomNameFromLine 'Worker: edit') 'a Worker line that is only a name is that name'
 
-    $argv = @(Get-NSCustomArgv 'tool {prompt} {workdir}' 'say $HOME' '/work')
+    $argv = Get-NSCustomArgv 'tool {prompt} {workdir}' 'say $HOME' '/work'
     Expect-Equal 'tool' $argv[0] 'the program is the first word'
     Expect-Equal 'say $HOME' $argv[1] 'the prompt is replaced as text'
     Expect-Equal '/work' $argv[2] 'the workdir is replaced as text'

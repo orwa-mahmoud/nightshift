@@ -732,7 +732,7 @@ codex_limit() { # <resets_at or empty>
   run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
   [ "$status" -eq 7 ]
-  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
   grep -q 'standing by' "$P/.nightshift/shift-log.md"
 }
 
@@ -770,5 +770,5 @@ STUB
   run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" \
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
   [ "$status" -eq 7 ]
-  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
 }

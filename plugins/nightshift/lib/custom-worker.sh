@@ -78,6 +78,7 @@ ns_custom_usage_record() {
 
 # ns_custom_worker_load <workspace> <name> — the template and the optional usage paths.
 # NS_CUSTOM_ERR names a refusal. The program is the template's first word, looked up on PATH.
+# shellcheck disable=SC2034 # read by start-helper.sh
 ns_custom_worker_load() {
   local f cmd
   NS_CUSTOM_ERR=""

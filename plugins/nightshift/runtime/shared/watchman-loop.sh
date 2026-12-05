@@ -457,11 +457,14 @@ while :; do
             break
             ;;
         esac
-        # The child came back at the same usage limit and moved nothing. Another rung now would
-        # meet it again; the wake counts the revival as failed and the next one waits for the reset.
-        if ns_limit_turn_ended "$(ns_session_host "$NS")" "$(limit_record)"; then
-          LIMIT_HELD=1
-          break
+        # A usage-limit verdict that is still at the limit has not moved, so the rest of this
+        # wake's ladder would meet it again. A wedge keeps climbing: an unknown Codex reset is
+        # a wedge, and that ladder is its retry.
+        if [ "$verdict" = idle ] || [ "$verdict" = limited ]; then
+          if ns_limit_turn_ended "$(ns_session_host "$NS")" "$(limit_record)"; then
+            LIMIT_HELD=1
+            break
+          fi
         fi
         ns_coordinator_refuse "$NS" "$PROJECT" || true
         [ "$RECOVERY_REFUSED" -eq 0 ] || break

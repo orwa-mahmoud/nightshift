@@ -438,7 +438,11 @@ EOF
   grep -qF 'cursor · composer-2' "$r"
   grep -qF '| P01 | ticked | main worker · composer-2 | **input 120 · cache_write 80 · cache_read 500 · output 34 · reasoning 12** |' \
     "$p/.nightshift/receipts/README.md"
-  grep -qF 'composer-2 · 700 in · 34 out' "$p/.nightshift/receipts/README.md"
+  svg="$p/.nightshift/receipts/timeline.svg"
+  [ -s "$svg" ]
+  grep -qF 'composer-2' "$svg"
+  grep -qF '700 in' "$svg"
+  grep -qF '34 out' "$svg"
   run grep -qF '| reasoning | 0 |' "$r"
   [ "$status" -ne 0 ]
 }

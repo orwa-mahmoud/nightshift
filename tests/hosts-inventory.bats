@@ -139,10 +139,10 @@ EOF
   rm -f "$bin/agent"
   run report "$bin"
   [ "$status" -eq 0 ]
-  printf '%s\n' "$output" | grep -q 'host cursor' 
+  printf '%s\n' "$output" | grep -q 'host cursor'
   printf '%s\n' "$output" | grep -q 'installed not installed'
   printf '%s\n' "$output" | grep -q 'version 2.1.0'
-  ! printf '%s\n' "$output" | grep -q '2026.12.04-3564be9'
+  ! printf '%s\n' "$output" | grep -q '2026.12.04-3564be9' || false
 }
 
 @test "a CLI without a model list reads its default only" {
@@ -154,7 +154,7 @@ EOF
   printf '%s\n' "$output" | grep -q 'signed-in unknown'
   # Claude and Codex have no list. Cursor's list came back empty. Each is default only.
   [ "$(printf '%s\n' "$output" | grep -c '^model default$')" -eq 3 ]
-  ! printf '%s\n' "$output" | grep -q '^model auto'
+  ! printf '%s\n' "$output" | grep -q '^model auto' || false
   printf '%s\n' "$output" | grep -q '^model gemini-4-hydrogen-high$'
 }
 
@@ -168,7 +168,7 @@ EOF
     PATH="$bin:/usr/bin:/bin" NIGHTSHIFT_HOST=claude "CLAUDE_PROJECT_DIR=$p" "$NS" hosts
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | head -1)" = "host antigravity" ]
-  ! printf '%s\n' "$output" | grep -q '^workspace '
+  ! printf '%s\n' "$output" | grep -q '^workspace ' || false
   run env PATH="$bin:/usr/bin:/bin" "$HOSTS" --nope
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q 'unknown argument'

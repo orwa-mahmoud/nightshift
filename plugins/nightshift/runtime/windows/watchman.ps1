@@ -930,9 +930,10 @@ try {
                     $aborted = 'session activity'
                     break
                 }
-                # The child came back at the same usage limit and moved nothing. Another rung now
-                # would meet it again; the wake counts the revival as failed and waits for the reset.
-                if (Test-NSWatchLimitTurn) {
+                # A usage-limit verdict that is still at the limit has not moved, so the rest of this
+                # wake's ladder would meet it again. A wedge keeps climbing: an unknown Codex reset
+                # is a wedge, and that ladder is its retry.
+                if (($verdict -eq 'idle' -or $verdict -eq 'limited') -and (Test-NSWatchLimitTurn)) {
                     $limitHeld = $true
                     break
                 }

@@ -2699,7 +2699,7 @@ coord_limit() { # [resetsAt]
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
   [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
-  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
   grep -q 'standing by' "$P/.nightshift/shift-log.md"
 }
 
@@ -2743,7 +2743,7 @@ coord_limit() { # [resetsAt]
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
   [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
-  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
   grep -q 'no reset reported for claude' "$P/.nightshift/shift-log.md"
 }
 
@@ -2774,7 +2774,7 @@ coord_limit() { # [resetsAt]
   run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
     "$WATCHMAN" --project "$P" --run plan-a --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
   [ "$status" -eq 7 ]
-  ! grep -q 'moved the coordinator' "$P/.nightshift/runs/plan-a/run/shift-log.md"
+  ! grep -q 'moved the coordinator' "$P/.nightshift/runs/plan-a/run/shift-log.md" || false
   [ "$(sed -n 5p "$P/.nightshift/runs/plan-a/run/.shift-session")" = claude ]
 }
 
@@ -2785,7 +2785,7 @@ coord_limit() { # [resetsAt]
     "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 1
   [ "$status" -eq 7 ]
   [ "$(calls)" -eq 0 ]
-  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md"
+  ! grep -q 'moved the coordinator' "$P/.nightshift/shift-log.md" || false
   grep -q 'standing by' "$P/.nightshift/shift-log.md"
 }
 

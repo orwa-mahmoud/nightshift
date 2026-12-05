@@ -342,7 +342,7 @@ STUB
   [ "$(grep -c -- '--trust' "$AGENT_LOG")" -eq 2 ]
 }
 
-@test "a shift with no recorded flags adds none" {
+@test "a shift with no recorded flags keeps the CLI model and force and passes trust" {
   printf 'kept-cli-worker\n' >"$P/.nightshift/.shift-worker"
   stale_pulse
   AGENT_LOG="$P/.nightshift/agent-argv"
@@ -350,7 +350,8 @@ STUB
     "$WATCHMAN" --project "$P" --interval 20 --max-wakes 1
   [ "$status" -eq 7 ]
   grep -q -- '--resume=kept-cli-worker' "$AGENT_LOG"
-  if grep -q -- '--model\|--force\|--trust' "$AGENT_LOG"; then return 1; fi
+  if grep -q -- '--model\|--force' "$AGENT_LOG"; then return 1; fi
+  grep -q -- '--trust' "$AGENT_LOG"
   grep -qF 'use the CLI default' "$P/.nightshift/shift-log.md"
 }
 
