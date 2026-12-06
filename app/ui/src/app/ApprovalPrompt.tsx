@@ -1,4 +1,4 @@
-import { Button, Code, Group, Modal, Stack, Text } from "@mantine/core";
+import { Button, Code, getDefaultZIndex, Group, Modal, Stack, Text } from "@mantine/core";
 import { reportError } from "@shared/api/report-error";
 import { useCatalog, usePendingApprovals } from "@shared/catalog/context";
 import { useTranslation } from "react-i18next";
@@ -14,7 +14,8 @@ export const ApprovalPrompt = () => {
     catalog.decide(first.call.idempotencyKey, approved).catch((error: unknown) => reportError(error, `approval:${first.call.key}`));
   };
   return (
-    <Modal opened onClose={() => decide(false)} title={t("approval.title")} centered>
+    // Above every drawer and dialog a screen may have open, so an agent's request can always be answered.
+    <Modal opened onClose={() => decide(false)} title={t("approval.title")} centered zIndex={getDefaultZIndex("max")}>
       <Stack gap="sm">
         <Text size="sm">{t("approval.body")}</Text>
         <Text size="sm" fw={600}>
