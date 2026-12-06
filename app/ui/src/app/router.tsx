@@ -4,6 +4,7 @@ import { runsRoutes } from "@features/runs/routes";
 import { plansRoutes } from "@features/plans/routes";
 import { decisionsRoutes } from "@features/decisions/routes";
 import { historyRoutes } from "@features/history/routes";
+import { agentsRoutes } from "@features/agents/routes";
 import { PROJECTS_PATHS } from "@features/projects/paths";
 import { createBrowserRouter } from "react-router";
 import { RouteError } from "./errors/RouteError";
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
       ...plansRoutes,
       ...decisionsRoutes,
       ...historyRoutes,
+      ...agentsRoutes,
       ...settingsRoutes,
     ],
   },

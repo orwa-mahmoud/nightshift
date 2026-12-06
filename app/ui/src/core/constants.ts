@@ -25,6 +25,7 @@ export const NAMESPACES = {
   plans: "plans",
   decisions: "decisions",
   history: "history",
+  agents: "agents",
 } as const;
 
 export const LAYOUT = {

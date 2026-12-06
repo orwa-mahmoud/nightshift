@@ -74,7 +74,8 @@
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",
-    "history": "History"
+    "history": "History",
+    "agents": "Agents"
   },
   "approval": {
     "title": "Allow this change?",

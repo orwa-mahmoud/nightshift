@@ -1,0 +1,65 @@
+{
+  "table": "Agents",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "Agent",
+    "installed": "Installed",
+    "connection": "Connected by",
+    "models": "Models",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "Not installed",
+    "version": "Version {{version}}",
+    "noVersion": "Installed"
+  },
+  "connection": {
+    "subscription": "Subscription",
+    "api-key": "API key",
+    "none": "Not connected",
+    "unknown": "Can't tell"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "Installed",
+    "old": "Update to {{min}} or later",
+    "missing": "Not installed",
+    "installedLine": "Nightshift {{version}} is installed.",
+    "oldLine": "Nightshift {{version}} is older than this app needs ({{min}} or later).",
+    "missingLine": "Nightshift is not installed in {{agent}}.",
+    "install": "Install Nightshift",
+    "update": "Update Nightshift",
+    "manual": "The app cannot install Nightshift into {{agent}}. Follow its own steps.",
+    "confirmTitle": "Install Nightshift into {{agent}}?",
+    "confirmBody": "The app runs {{agent}}'s own plugin command to install the latest Nightshift from its marketplace.",
+    "confirm": "Install"
+  },
+  "steps": {
+    "title": "Steps",
+    "install": "{{agent}} is not installed on this computer.",
+    "signIn": "{{agent}} is not signed in. Sign in with its own command, or give it an API key below.",
+    "guide": "Open {{agent}}'s steps"
+  },
+  "key": {
+    "title": "API key",
+    "saved": "An API key is saved for {{agent}}. It is used instead of the sign-in.",
+    "label": "API key for {{agent}}",
+    "hint": "One line, 8 to 512 characters, no spaces. It is kept in this computer's keychain and given only to {{agent}}.",
+    "save": "Save the key",
+    "remove": "Remove the key",
+    "noKeychain": "This computer has no keychain the app can use, so it cannot keep an API key.",
+    "notTaken": "{{agent}} does not take an API key through the app."
+  },
+  "models": {
+    "title": "Models",
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models",
+    "none": "No models listed"
+  },
+  "done": "Done"
+}
