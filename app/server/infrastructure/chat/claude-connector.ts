@@ -1,4 +1,5 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { Readable, Writable } from "node:stream";
 import { createInterface } from "node:readline";
 import { CHAT_HOSTS, MCP_SERVER_NAME, PERMISSION_TOOL } from "../../../contracts/chat.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, ProcessCallbacks } from "../../application/chat/ports.js";
@@ -31,7 +32,17 @@ export const claudeArguments = (options: LaunchOptions): string[] => [
   ...(options.resumeHostSessionId === null ? [] : ["--resume", options.resumeHostSessionId]),
 ];
 
-type Spawn = (command: string, args: string[], options: { cwd: string }) => ChildProcessWithoutNullStreams;
+/** What the connector needs from the agent's process. */
+export interface AgentProcess {
+  readonly stdin: Writable;
+  readonly stdout: Readable;
+  readonly stderr: Readable;
+  on(event: "exit", listener: (code: number | null) => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
+  kill(signal: NodeJS.Signals): boolean;
+}
+
+type Spawn = (command: string, args: string[], options: { cwd: string }) => AgentProcess;
 
 const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, stdio: ["pipe", "pipe", "pipe"] });
 

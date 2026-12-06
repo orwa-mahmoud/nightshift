@@ -14,7 +14,7 @@ const recordedProcess = (lines: string) => {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
     stderr: new PassThrough(),
-    kill: () => true,
+    kill: (): boolean => true,
   });
   setTimeout(() => {
     child.stdout.end(lines);
@@ -38,12 +38,12 @@ describe("the Claude Code connector", () => {
     const hostIds: string[] = [];
     let sentInput = "";
     await new Promise<void>((resolve) => {
-      const process = claudeConnector((_command, _args) => {
+      const process = claudeConnector(() => {
         const child = recordedProcess(readFileSync(RECORDING, "utf8"));
         child.stdin.on("data", (chunk: Buffer) => {
           sentInput += chunk.toString();
         });
-        return child as never;
+        return child;
       }).launch(options, {
         onEvent: (event) => events.push(event),
         onHostSessionId: (id) => hostIds.push(id),
