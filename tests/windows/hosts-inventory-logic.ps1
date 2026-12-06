@@ -209,6 +209,9 @@ try {
     $hostExe = (Get-Process -Id $PID).Path
     $scriptOut = & $hostExe -NoProfile -NonInteractive -File (Join-Path $repository 'plugins/nightshift/runtime/windows/hosts.ps1')
     Expect-Equal $expected.TrimEnd() ((@($scriptOut) -join "`n").TrimEnd()) 'hosts.ps1 prints the same table'
+    $oneOut = & $hostExe -NoProfile -NonInteractive -File (Join-Path $repository 'plugins/nightshift/runtime/windows/hosts.ps1') cursor
+    $cursorBlock = $expected.Substring($expected.IndexOf('host cursor')).TrimEnd()
+    Expect-Equal $cursorBlock ((@($oneOut) -join "`n").TrimEnd()) 'a named host prints only its own block'
 
     $missing = Join-Path $root 'missing'
     Install-Fakes $missing $false
