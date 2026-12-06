@@ -2038,15 +2038,27 @@ ns_ended_record() {
 
 # ns_shift_name <punch-list> — the name the owner gave the shift on the list's title line, as in
 # `# Punch List — Archive follow-ups`, with an em or en dash, a hyphen or a colon after the words.
-# Nothing when the title carries no name.
+# The title is the first line after any opening note: blank lines, `>` quote lines and HTML
+# comment blocks before it are passed over. Nothing when the title carries no name.
 ns_shift_name() {
-  local line="" re
+  local line="" re in_comment=0
   [ -f "$1" ] && [ ! -L "$1" ] || return 0
-  IFS= read -r line <"$1" || [ -n "$line" ] || return 0
-  line="${line%$'\r'}"
   re=$'^#[[:space:]]+Punch[[:space:]]+List[[:space:]]*(\xe2\x80\x94|\xe2\x80\x93|-|:)[[:space:]]*(.*[^[:space:]])[[:space:]]*$'
-  [[ $line =~ $re ]] || return 0
-  printf '%s' "${BASH_REMATCH[2]}"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    if [ "$in_comment" = 1 ]; then
+      [[ $line == *'-->'* ]] && in_comment=0
+      continue
+    fi
+    [[ $line =~ ^[[:space:]]*$ ]] && continue
+    [[ $line =~ ^[[:space:]]*\> ]] && continue
+    if [[ $line =~ ^[[:space:]]*\<!-- ]]; then
+      [[ $line == *'-->'* ]] || in_comment=1
+      continue
+    fi
+    [[ $line =~ $re ]] && printf '%s' "${BASH_REMATCH[2]}"
+    return 0
+  done <"$1"
 }
 
 # ns_ended_field <project-dir> <key> — one field of the ending marker, or empty.

@@ -1962,14 +1962,30 @@ function Write-NSEndedRecord {
 function Get-NSShiftName {
     param([Parameter(Mandatory = $true)][string]$PunchList)
     if (-not (Test-Path -LiteralPath $PunchList -PathType Leaf) -or (Test-NSReparsePoint $PunchList)) { return '' }
-    # Only the title line is read, and the reader is closed before returning: a handle left open
-    # would stop the list being replaced when Archive trims it.
+    # The title is the first line after any opening note: blank lines, `>` quote lines and HTML
+    # comment blocks before it are passed over. Only those lines are read, and the reader is closed
+    # before returning: a handle left open would stop the list being replaced when Archive trims it.
+    $title = ''
+    $inComment = $false
     $reader = New-Object IO.StreamReader($PunchList)
-    try { $first = $reader.ReadLine() } finally { $reader.Dispose() }
-    if ($null -eq $first) { $first = '' }
-    $first = $first.TrimEnd([char]"`r")
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $line = $line.TrimEnd([char]"`r")
+            if ($inComment) {
+                if ($line.Contains('-->')) { $inComment = $false }
+                continue
+            }
+            if ($line -match '^\s*$' -or $line -match '^\s*>') { continue }
+            if ($line -match '^\s*<!--') {
+                if (-not $line.Contains('-->')) { $inComment = $true }
+                continue
+            }
+            $title = $line
+            break
+        }
+    } finally { $reader.Dispose() }
     $dashes = [string][char]0x2014 + [char]0x2013
-    if ($first -cmatch ('^#[ \t]+Punch[ \t]+List[ \t]*([' + $dashes + ']|-|:)[ \t]*(.*[^ \t])[ \t]*$')) { return $Matches[2] }
+    if ($title -cmatch ('^#[ \t]+Punch[ \t]+List[ \t]*([' + $dashes + ']|-|:)[ \t]*(.*[^ \t])[ \t]*$')) { return $Matches[2] }
     return ''
 }
 
