@@ -8,7 +8,6 @@ import { type AgentEntry, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -418,7 +417,6 @@ export const AgentsPage = () => {
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="md">
-      <PageToolbar />
       <QueryState isPending={overview.isPending} error={overview.error} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
           tableId="agents"

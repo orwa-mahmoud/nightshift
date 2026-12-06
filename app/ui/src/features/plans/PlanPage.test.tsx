@@ -99,6 +99,8 @@ describe("the plan screen", () => {
         body: { worker: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude" }, { host: "codex", model: "gpt-5" }] },
       });
     });
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     await userEvent.click(screen.getByRole("button", { name: "Start in the background" }));
     expect(posts).toHaveLength(1);
     await catalog.execute(clickCall("plan.start", { seat: "codex model gpt-5" }));

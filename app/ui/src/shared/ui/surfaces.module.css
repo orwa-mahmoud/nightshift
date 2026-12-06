@@ -16,12 +16,6 @@
   box-shadow: 0 2px 4px rgb(0 0 0 / 6%), 0 12px 28px rgb(0 0 0 / 8%);
 }
 
-.toolbar {
-  composes: glass;
-  border-radius: var(--mantine-radius-md);
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
-}
-
 /* A surface that holds reading matter over the page, such as the chat panel: nearly opaque. */
 .solid {
   composes: glass;

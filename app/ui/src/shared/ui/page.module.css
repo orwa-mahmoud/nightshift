@@ -1,0 +1,9 @@
+/* A page's name sits level with its floating actions and stops short of them. */
+.title {
+  min-height: 36px;
+  padding-inline-end: 260px;
+}
+
+@media (max-width: 640px) {
+  .title { padding-inline-end: 0; padding-block-start: 44px; }
+}

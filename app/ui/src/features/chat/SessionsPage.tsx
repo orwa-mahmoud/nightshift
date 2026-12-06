@@ -1,11 +1,12 @@
 import type { ChatSessionSummary } from "@contracts/chat";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Box, Button, Stack } from "@mantine/core";
+import { Badge, Box, Stack } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageAction } from "@shared/ui/PageActions";
+import { IconMessagePlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ColumnInput } from "@adapttable/mantine";
@@ -68,13 +69,7 @@ export const SessionsPage = () => {
 
   return (
     <Stack gap="md">
-      <PageToolbar
-        actions={
-          <Button size="xs" onClick={() => { panel.open({ sessionId: null }); }}>
-            {t("newAssistant")}
-          </Button>
-        }
-      />
+      <PageAction label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
       <QueryState isPending={sessions.isPending} error={sessions.error} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("noSessions") }} />

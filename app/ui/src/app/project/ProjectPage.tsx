@@ -3,14 +3,15 @@ import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { RunsPanel } from "@features/runs/RunsPanel";
-import { Button, Menu, Stack, Tabs } from "@mantine/core";
+import { Button, Stack, Tabs } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, type ProjectTab } from "@shared/project-tabs";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageActions, PageTitle } from "@shared/ui/PageActions";
+import { IconMessagePlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
@@ -75,25 +76,27 @@ export const ProjectPage = () => {
         <StateView state={{ kind: "failed", message: t("project.missing") }} />
       ) : (
         <Stack gap="md">
-          <PageToolbar
-            name={project.name}
-            actions={
-              <Menu position="bottom-end">
-                <Menu.Target>
-                  <Button size="xs" variant="light">
-                    {tChat("projectSession.start")}
+          <PageTitle name={project.name} />
+          <PageActions label={tChat("projectSession.start")} icon={<IconMessagePlus size={16} />}>
+            {(close) => (
+              <Stack gap={4}>
+                {purposes.map((purpose) => (
+                  <Button
+                    key={purpose}
+                    variant="light"
+                    justify="start"
+                    fullWidth
+                    onClick={() => {
+                      close();
+                      void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); });
+                    }}
+                  >
+                    {tChat(`projectSession.${purpose}`)}
                   </Button>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  {purposes.map((purpose) => (
-                    <Menu.Item key={purpose} onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}>
-                      {tChat(`projectSession.${purpose}`)}
-                    </Menu.Item>
-                  ))}
-                </Menu.Dropdown>
-              </Menu>
-            }
-          />
+                ))}
+              </Stack>
+            )}
+          </PageActions>
           <Tabs value={tab} onChange={(value) => { if (isProjectTab(value)) show(value); }} keepMounted={false}>
             <Tabs.List>
               {PROJECT_TABS.map((value) => (

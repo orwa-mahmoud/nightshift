@@ -26,6 +26,7 @@ import { Dock } from "./Dock";
 import { useFocusMode } from "./focus-mode";
 import classes from "./frame.module.css";
 import { StateView } from "@shared/ui/StateView";
+import { PageActionsSlotProvider } from "@shared/ui/PageActions";
 import { classNames } from "@core/class-names";
 
 /** A page that failed to draw, with a way to draw it again. */
@@ -48,6 +49,8 @@ export const Frame = () => {
   const reserved = !focus.active && dock.visibility === DOCK_VISIBILITY.shown;
   const panel = useChatPanel();
   const [move, setMove] = useState<AgentMove | null>(null);
+  /** The corner a page's actions float in; focus mode hides it with the rest of the frame. */
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
@@ -67,12 +70,15 @@ export const Frame = () => {
       <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <main className={classes.content} data-dock={reserved ? side : "none"}>
-        <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
-          <Suspense fallback={<StateView state={{ kind: "loading" }} />}>
-            <Outlet />
-          </Suspense>
-        </ErrorBoundary>
+        <PageActionsSlotProvider value={actionsSlot}>
+          <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
+            <Suspense fallback={<StateView state={{ kind: "loading" }} />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
+        </PageActionsSlotProvider>
       </main>
+      <div ref={setActionsSlot} className={classes.pageActions} data-hidden={focus.active || undefined} />
       <ChatPanel />
       {move !== null && <AgentMark move={move} onDone={() => { setMove(null); }} />}
       {focus.active ? (

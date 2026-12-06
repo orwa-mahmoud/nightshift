@@ -73,7 +73,8 @@ describe("the projects screen", () => {
 
   it("adds a folder picked from the server's listing", async () => {
     start();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+    expect(await screen.findByText("Nightshift 0.53.0 found")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add a project" }));
     const third = (await screen.findAllByTestId("folder-row")).find((row) => row.textContent.includes("third"));
     if (third === undefined) throw new Error("the third folder is not listed");
     await userEvent.click(third.querySelector("button:last-of-type") ?? third);

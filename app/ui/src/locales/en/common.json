@@ -61,15 +61,6 @@
     "enter": "Focus mode",
     "exit": "Leave focus mode"
   },
-  "views": {
-    "label": "View",
-    "table": "Table",
-    "cards": "Cards",
-    "list": "List"
-  },
-  "search": {
-    "placeholder": "Search"
-  },
   "nav": {
     "projects": "Projects",
     "settings": "Settings",

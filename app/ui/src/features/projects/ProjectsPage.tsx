@@ -15,7 +15,8 @@ import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageAction } from "@shared/ui/PageActions";
+import { IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ColumnInput } from "@adapttable/mantine";
@@ -32,22 +33,28 @@ const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.notSetUp]: "gray",
 };
 
-const PluginNotice = () => {
+/** On the page itself, because nothing works without it: the plugin is not installed. */
+const PluginMissing = () => {
   const { t } = useTranslation(NAMESPACES.projects);
   const plugin = usePlugin();
-  if (plugin.data === undefined) return null;
-  if (!plugin.data.installed) {
-    return (
-      <Alert color="yellow" variant="light">
-        <Group gap="xs">
-          <Text size="sm">{t("plugin.missing")}</Text>
-          <Anchor href={PLUGIN_INSTALL_URL} target="_blank" rel="noreferrer" size="sm">
-            {t("plugin.install")}
-          </Anchor>
-        </Group>
-      </Alert>
-    );
-  }
+  if (plugin.data === undefined || plugin.data.installed) return null;
+  return (
+    <Alert color="yellow" variant="light">
+      <Group gap="xs">
+        <Text size="sm">{t("plugin.missing")}</Text>
+        <Anchor href={PLUGIN_INSTALL_URL} target="_blank" rel="noreferrer" size="sm">
+          {t("plugin.install")}
+        </Anchor>
+      </Group>
+    </Alert>
+  );
+};
+
+/** The plugin version the app found, beside where the list is read from. */
+const PluginVersion = () => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const plugin = usePlugin();
+  if (!plugin.data?.installed) return null;
   return (
     <Text size="xs" c="dimmed">
       {plugin.data.version === null ? t("plugin.installedNoVersion") : t("plugin.installed", { version: plugin.data.version })}
@@ -275,16 +282,8 @@ export const ProjectsPage = () => {
 
   return (
     <Stack gap="md">
-      <PageToolbar
-        actions={
-          <Group gap="sm">
-            <PluginNotice />
-            <Button size="xs" onClick={() => { setAdding(true); }}>
-              {t("add.open")}
-            </Button>
-          </Group>
-        }
-      />
+      <PageAction label={t("add.open")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
+      <PluginMissing />
       {notice !== null && (
         <Alert color={notice.kind === "needsPlugin" ? "yellow" : "teal"} variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
           <Group gap="xs">
@@ -300,9 +299,12 @@ export const ProjectsPage = () => {
       <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data !== undefined && (
-            <Text size="xs" c="dimmed">
-              {t("listFile", { path: projects.data.listPath })}
-            </Text>
+            <Group gap="md">
+              <Text size="xs" c="dimmed">
+                {t("listFile", { path: projects.data.listPath })}
+              </Text>
+              <PluginVersion />
+            </Group>
           )}
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">

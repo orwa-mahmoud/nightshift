@@ -17,13 +17,14 @@ import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } 
 import { useFormat } from "@shared/format";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageAction, PageTitle } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { IconArrowLeft } from "@tabler/icons-react";
 import { useRun, useTimeline } from "../api";
 import { ReceiptDrawer, RunActions } from "../run-panels";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
@@ -84,6 +85,7 @@ export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const { projectId = "", runId = "" } = useParams();
+  const navigate = useNavigate();
   const run = useRun(projectId, runId);
   const timeline = useTimeline(projectId, runId);
   const decisions = useOpenDecisions(projectId);
@@ -253,18 +255,18 @@ export const FloorPage = () => {
     <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
       {run.data !== undefined && (
         <Stack gap="sm" h="calc(100vh - 140px)">
-          <PageToolbar
+          <PageTitle
             name={run.data.title}
-            actions={
-              <Group gap="xs">
-                {state.paused && <Badge color="gray">{t("floor.paused")}</Badge>}
-                {state.ended && <Badge color="teal">{t("floor.ended")}</Badge>}
-                <Anchor component={Link} to={projectRunPath(projectId, runId)} size="sm">
-                  {t("floor.back")}
-                </Anchor>
-              </Group>
+            status={
+              (state.paused || state.ended) && (
+                <Group gap="xs">
+                  {state.paused && <Badge color="gray">{t("floor.paused")}</Badge>}
+                  {state.ended && <Badge color="teal">{t("floor.ended")}</Badge>}
+                </Group>
+              )
             }
           />
+          <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectRunPath(projectId, runId))} />
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (

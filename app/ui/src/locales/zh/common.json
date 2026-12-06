@@ -61,15 +61,6 @@
     "enter": "专注模式",
     "exit": "退出专注模式"
   },
-  "views": {
-    "label": "视图",
-    "table": "表格",
-    "cards": "卡片",
-    "list": "列表"
-  },
-  "search": {
-    "placeholder": "搜索"
-  },
   "nav": {
     "projects": "项目",
     "settings": "设置",

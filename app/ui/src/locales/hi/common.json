@@ -61,15 +61,6 @@
     "enter": "फ़ोकस मोड",
     "exit": "फ़ोकस मोड छोड़ें"
   },
-  "views": {
-    "label": "दृश्य",
-    "table": "तालिका",
-    "cards": "कार्ड",
-    "list": "सूची"
-  },
-  "search": {
-    "placeholder": "खोजें"
-  },
   "nav": {
     "projects": "परियोजनाएँ",
     "settings": "सेटिंग",

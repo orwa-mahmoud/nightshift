@@ -61,15 +61,6 @@
     "enter": "وضع التركيز",
     "exit": "مغادرة وضع التركيز"
   },
-  "views": {
-    "label": "العرض",
-    "table": "جدول",
-    "cards": "بطاقات",
-    "list": "قائمة"
-  },
-  "search": {
-    "placeholder": "بحث"
-  },
   "nav": {
     "projects": "المشاريع",
     "settings": "الإعدادات",

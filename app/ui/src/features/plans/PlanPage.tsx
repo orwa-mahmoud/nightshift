@@ -7,7 +7,8 @@ import { useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { projectTabPath } from "@shared/project-tabs";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageActions, PageTitle } from "@shared/ui/PageActions";
+import { IconPlayerPlay } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -230,17 +231,13 @@ export const PlanPage = () => {
     <QueryState isPending={plan.isPending} error={plan.error} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
         <Stack gap="md">
-          <PageToolbar
-            name={plan.data.plan.name}
-            actions={
-              <Group gap="xs">
-                <Select size="xs" placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable />
-                <Button size="xs" disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>
-                  {t("start.go")}
-                </Button>
-              </Group>
-            }
-          />
+          <PageTitle name={plan.data.plan.name} />
+          <PageActions label={t("start.label")} icon={<IconPlayerPlay size={16} />}>
+            <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
+            <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>
+              {t("start.go")}
+            </Button>
+          </PageActions>
           {start.error !== null && <StateView state={{ kind: "failed", message: start.error }} />}
           <Section title={t("defaults.label")}>
             {workers.data !== undefined && (

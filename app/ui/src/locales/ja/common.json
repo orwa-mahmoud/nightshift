@@ -61,15 +61,6 @@
     "enter": "集中モード",
     "exit": "集中モードを終える"
   },
-  "views": {
-    "label": "表示",
-    "table": "表",
-    "cards": "カード",
-    "list": "リスト"
-  },
-  "search": {
-    "placeholder": "検索"
-  },
   "nav": {
     "projects": "プロジェクト",
     "settings": "設定",

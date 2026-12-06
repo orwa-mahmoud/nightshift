@@ -7,7 +7,8 @@ import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { IconCube } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
@@ -190,19 +191,15 @@ export const RunPage = () => {
     <QueryState isPending={run.isPending} error={run.error} onRetry={() => void run.refetch()}>
       {data !== undefined && (
         <Stack gap="md">
-          <PageToolbar
+          <PageTitle
             name={data.title}
-            actions={
-              <Group gap="xs">
-              <Button size="xs" variant="light" onClick={() => void navigate(floorPath)}>
-                {t("floor.open")}
-              </Button>
+            status={
               <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
                 {t(`state.${data.state}`)}
               </Badge>
-              </Group>
             }
           />
+          <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
           <Section title={t("sections.items")}>
             <Group gap="xl">
               <Stat label={t("stats.working")} value={format.duration(data.time.workingSeconds)} />

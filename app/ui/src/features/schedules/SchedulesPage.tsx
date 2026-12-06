@@ -11,7 +11,8 @@ import { usePlans } from "@shared/plans/use-plans";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageToolbar } from "@shared/ui/PageToolbar";
+import { PageAction } from "@shared/ui/PageActions";
+import { IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -510,7 +511,7 @@ export const SchedulesPage = () => {
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
     <Stack gap="md">
-      <PageToolbar actions={<Button size="xs" onClick={() => { setAdding(true); }}>{t("add")}</Button>} />
+      <PageAction label={t("add")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
       <Alert color="blue" variant="light">
         <Text size="sm">{t("onlyWhileOpen")}</Text>
       </Alert>

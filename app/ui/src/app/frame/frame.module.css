@@ -32,6 +32,22 @@
 .content[data-dock="left"] { padding-inline-start: 96px; }
 .content[data-dock="right"] { padding-inline-end: 96px; }
 
+/* A page's actions float in the corner, clear of the dock, under any drawer or dialog. */
+.pageActions {
+  position: fixed;
+  inset-block-start: 16px;
+  inset-inline-end: 16px;
+  z-index: 190;
+}
+
+.pageActions[data-hidden] { display: none; }
+
+/* A page with floating actions and no name of its own starts below them, so they never sit on its
+   first card. A page with a name puts it level with them instead. */
+.content:not([data-dock="top"]):not(:has([data-page-title])):has(+ .pageActions:not([data-hidden]) > *) {
+  padding-block-start: 64px;
+}
+
 .focusClose {
   position: fixed;
   inset-block-start: 12px;
