@@ -55,7 +55,9 @@ const normalize = (text: string): string =>
     .replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "TIME")
     .replace(/\b\d{10}\b/g, "EPOCH")
     // Working seconds sit after the two epochs and move with the clock between the two stops.
-    .replace(/EPOCH EPOCH \d+/g, "EPOCH EPOCH WORK");
+    .replace(/EPOCH EPOCH \d+/g, "EPOCH EPOCH WORK")
+    // So do the receipt's spans up to the stop, a minute apart when the two stops straddle one.
+    .replace(/\b\d+h(?: \d+m)?\b|\b\d+m\b/g, "SPAN");
 
 const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
