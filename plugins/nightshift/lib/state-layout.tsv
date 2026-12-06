@@ -49,6 +49,9 @@ previous-report	3	runs/*/receipts/previous-report.md	file	parent
 archive	0	archive	dir
 runs	3	runs	dir
 support	0	support	dir
+# One Markdown file per schedule. Run records live under schedules/runs/<id>/, which this
+# directory owns, so a later layout does not treat them as unknown files.
+schedules	0	schedules	dir
 inbox	2	inbox	group
 inbox	3	runs/*/inbox	group
 parking-lot	0	parking-lot.md	file

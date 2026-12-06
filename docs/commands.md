@@ -179,6 +179,37 @@ It emits a current-user Task Scheduler definition with overlap prevention and `S
 It does not wake the machine or run after logout as a stored-credential account; see
 [Native Windows](windows.md#native-windows).
 
+### Schedule records
+
+`add`, `list`, `show`, `change`, `pause`, `resume` and `remove` write and read a schedule as a
+Markdown record. They start nothing and register nothing. `--at`, `--list`, `--remove` and
+`--preflight` are unchanged, and on Windows `ns.ps1 schedule` takes the same verbs and flags.
+
+A project schedule is one file in that project's `.nightshift/schedules/`. A person-wide schedule
+is one file in the per-user Nightshift folder, under `schedules/`. Each run is a file under
+`schedules/runs/<schedule-id>/`, with when it started and ended, how it ended, and the time and
+tokens it used. A missed time is a run whose outcome is `missed`.
+
+```text
+ns schedule add --name Morning --cadence daily --time 04:05 --prompt "Review open pull requests"
+ns schedule add --scope person --name Standup --cadence weekly --weekdays mon,fri --time 09:00 --plan "Quality week"
+ns schedule list
+ns schedule show ID
+ns schedule change ID --time 05:15
+ns schedule pause ID --until 2026-12-31
+ns schedule resume ID
+ns schedule add --schedule ID --outcome missed --started 2026-12-06T00:00:00Z
+ns schedule list --schedule ID
+ns schedule remove ID
+```
+
+`--cadence` is `minutes`, `hours`, `daily`, `weekly`, `monthly` or `once`. Pass `--every` for an
+interval, `--time` for a clock time, `--weekdays` for a weekly schedule, `--monthday` for a monthly
+one, and `--date` for one that runs once. A time is local unless `--timezone` names a zone. Pass
+`--prompt` or `--plan`, not both. A prompt may also carry `--skill` and `--context`. `--scope person`
+stores the schedule for the person, and `--projects` on that schedule names the projects it may
+touch. `--overlap` is `skip` (the default) or `queue`. `--missed` is `run` (the default) or `skip`.
+
 `/nightshift:nightshift` is the method itself: how to work an item, park a decision, keep a snag
 log, and run product evolution. The agent loads it whenever a shift is running, so you rarely run it
 yourself.
