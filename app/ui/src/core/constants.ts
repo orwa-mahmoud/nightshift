@@ -9,6 +9,7 @@ export const QUERY_KEYS = {
   receipt: (projectId: string, runId: string, receiptId: string) => ["runs", projectId, runId, "receipt", receiptId] as const,
   plans: (projectId: string) => ["plans", projectId] as const,
   plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
+  contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
   workers: (projectId: string) => ["workers", projectId] as const,
   decisions: (projectId: string) => ["decisions", projectId] as const,
   history: (projectId: string) => ["history", projectId] as const,

@@ -25,5 +25,9 @@
     "host": "On",
     "go": "Start in the background"
   },
-  "saved": "Saved"
+  "saved": "Saved",
+  "templates": {
+    "punch-list": "Contract template for a new plan",
+    "failed": "The contract template could not be read."
+  }
 }

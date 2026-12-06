@@ -1,4 +1,4 @@
-import type { AssignmentResponse, ItemAssignment, PlanResponse, PlansResponse, Seat, WorkerRole, WorkersResponse } from "@contracts/plans";
+import type { AssignmentResponse, ItemAssignment, PlanResponse, PlansResponse, Seat, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
 import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
@@ -11,6 +11,9 @@ export const usePlans = (projectId: string) =>
 
 export const usePlan = (projectId: string, planKey: string) =>
   useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: () => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey })) });
+
+export const useContractTemplates = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.contractTemplates(projectId), queryFn: () => getJson<TemplatesResponse>(fillPath(PLAN_PATHS.templates, { projectId })) });
 
 export const useWorkers = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: () => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId })) });
