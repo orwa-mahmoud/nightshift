@@ -400,7 +400,9 @@ ns_projects_list() {
 # project, each line carrying the session's cwd. Codex opens each session file with the folder the
 # session ran in. Cursor keeps a workspace.json for every folder it opened. Those records are read,
 # never the disk: a folder they name is a Nightshift project when it, or a folder above it short
-# of the home folder, holds .nightshift/ or a .nightshift-link to one.
+# of the home folder, holds .nightshift/ or a .nightshift-link to one. A folder inside .nightshift/
+# is Nightshift's own worker in a worktree or run folder, never where the person works, so it
+# names no project.
 
 # ns_projects_unjson — a JSON string body on stdin, with \\, \/ and \" undone.
 ns_projects_unjson() {
@@ -471,12 +473,11 @@ ns_projects_cursor_folders() {
 }
 
 # ns_projects_workspace_of <folder> — the Nightshift workspace that folder belongs to. Status 1
-# when there is none below the home folder.
+# when there is none below the home folder, or when the folder is inside .nightshift/.
 ns_projects_workspace_of() {
   local d="${1//\\//}" parent
   case "$d" in
-    */.nightshift/*) d="${d%%/.nightshift/*}" ;;
-    */.nightshift) d="${d%/.nightshift}" ;;
+    */.nightshift/* | */.nightshift) return 1 ;;
   esac
   d="$(ns_projects_strip "$d")"
   while [ -n "$d" ] && [ "$d" != "${HOME:-}" ]; do

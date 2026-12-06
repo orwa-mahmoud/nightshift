@@ -194,7 +194,7 @@ agent_records() {
   printf '{\n  "folder": "file://%s"\n}\n' "$(printf '%s' "$3" | sed 's/ /%20/g')" >"$cursor/workspace.json"
 }
 
-@test "found names the workspaces the agents worked in, and import adds them once" {
+@test "found names the workspaces the agents worked in, never one only its workers ran in, and import adds them once" {
   one="$(ws one)"
   mkdir -p "$one/repo/src"
   two="$(ws two)"
@@ -203,7 +203,11 @@ agent_records() {
   linked="$BATS_TEST_TMPDIR/linked-repo"
   mkdir -p "$linked" "$BATS_TEST_TMPDIR/plain"
   printf '%s\n' "$four" >"$linked/.nightshift-link"
-  agent_records "$one/repo/src" "$two/.nightshift/worktrees/abc" "$three"
+  agent_records "$one/repo/src" "$two" "$three"
+  # A shift's own worker in a worktree is not the person working there.
+  worker="$(ws worker-only)"
+  mkdir -p "$HOME/.claude/projects/-worker"
+  printf '{"type":"user","cwd":"%s"}\n' "$worker/.nightshift/worktrees/abc" >"$HOME/.claude/projects/-worker/w.jsonl"
   mkdir -p "$HOME/.claude/projects/-linked"
   printf '{"type":"user","cwd":"%s"}\n' "$linked" >"$HOME/.claude/projects/-linked/b.jsonl"
   mkdir -p "$HOME/.claude/projects/-plain"
@@ -228,7 +232,9 @@ agent_records() {
   one="$(ws one)"
   two="$(ws two)"
   three="$(ws 'three spaced')"
-  agent_records "$one" "$two/.nightshift" "$three"
+  agent_records "$one" "$two" "$three"
+  mkdir -p "$HOME/.claude/projects/-worker"
+  printf '{"type":"user","cwd":"%s"}\n' "$(ws worker-only)/.nightshift/worktrees/abc" >"$HOME/.claude/projects/-worker/w.jsonl"
   [ "$(pwsh -NoProfile -File "$PS_PROJECTS" found)" = "$(bash "$PROJECTS" found)" ]
   [ -n "$(bash "$PROJECTS" found)" ]
 }

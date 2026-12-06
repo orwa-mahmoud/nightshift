@@ -312,7 +312,8 @@ function Get-NSProjectsListing {
 
 # Projects the person already works in. Mirrors ns_projects_found: the folders Claude Code, Codex
 # and Cursor recorded are read, never the disk, and a folder that is, or sits below, a Nightshift
-# workspace short of the home folder names that workspace.
+# workspace short of the home folder names that workspace. A folder inside .nightshift/ is
+# Nightshift's own worker, never where the person works, so it names no project.
 
 function ConvertFrom-NSProjectsJsonString {
     param([AllowEmptyString()][string]$Text)
@@ -403,9 +404,7 @@ function Get-NSProjectsWorkspaceOf {
     param([AllowEmptyString()][string]$Folder)
     if ([string]::IsNullOrEmpty($Folder)) { return '' }
     $d = $Folder.Replace('\', '/')
-    $inside = $d.IndexOf('/.nightshift/', [StringComparison]::Ordinal)
-    if ($inside -ge 0) { $d = $d.Substring(0, $inside) }
-    elseif ($d.EndsWith('/.nightshift', [StringComparison]::Ordinal)) { $d = $d.Substring(0, $d.Length - '/.nightshift'.Length) }
+    if ($d.IndexOf('/.nightshift/', [StringComparison]::Ordinal) -ge 0 -or $d.EndsWith('/.nightshift', [StringComparison]::Ordinal)) { return '' }
     $d = Format-NSProjectsPath $d
     $homePath = (Get-NSProjectsHome).Replace('\', '/')
     while (-not [string]::IsNullOrEmpty($d) -and $d -cne $homePath) {
