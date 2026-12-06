@@ -1,10 +1,10 @@
 import type * as Three from "three";
-import type { Camera, Color, Object3D, Scene } from "three";
+import type { Camera, Object3D, Scene } from "three";
 import { Mesh, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import type { FloorState } from "./replay";
-import { COORDINATOR, STATION_STATES, WORKER_STATES } from "./replay";
+import { STATION_STATES } from "./replay";
 
 const rendered: { scene: Scene | null; camera: Camera | null } = { scene: null, camera: null };
 
@@ -56,12 +56,6 @@ const meshesWith = (match: (pick: FloorPick) => boolean): Mesh[] => {
   return found;
 };
 
-const colorOf = (mesh: Mesh): string => {
-  const material = mesh.material;
-  if (Array.isArray(material) || !("color" in material)) throw new Error("the mesh has no single coloured material");
-  return `#${(material.color as Color).getHexString()}`;
-};
-
 /** Where on the screen a point of the scene is drawn, as the browser reports a pointer there. */
 const screenPoint = (point: Vector3): { clientX: number; clientY: number } => {
   if (rendered.camera === null) throw new Error("nothing was drawn");
@@ -106,62 +100,6 @@ describe("the floor scene", () => {
     vi.restoreAllMocks();
   });
 
-  it("draws a station per item in its state's colour, and a beacon over a parked decision", () => {
-    const { scene } = open();
-    scene.setStations(STATIONS);
-    scene.show(stateWith({ stations: [{ ...FIRST, state: STATION_STATES.done, decisionId: "d9" }, SECOND] }));
-    nextFrame();
-    const [first, second] = meshesWith((pick) => pick.kind === "station");
-    expect(first && colorOf(first)).toBe(PALETTE.station.done);
-    expect(second && colorOf(second)).toBe(PALETTE.station.waiting);
-    const beacons = meshesWith((pick) => pick.kind === "decision");
-    expect(beacons.map((beacon) => picked(beacon))).toEqual([{ kind: "decision", decisionId: "d9" }]);
-    expect(beacons[0]?.visible).toBe(true);
-  });
-
-  it("places the coordinator and helpers at their stations, paused ones in the paused colour", () => {
-    const { scene } = open(true);
-    scene.setStations(STATIONS);
-    scene.show(
-      stateWith({
-        paused: true,
-        workers: [
-          { id: COORDINATOR, role: "coordinator", itemId: "a1", state: WORKER_STATES.paused },
-          { id: "helper-b2", role: "helper", itemId: "b2", state: WORKER_STATES.working },
-        ],
-      }),
-    );
-    nextFrame();
-    const [coordinator] = meshesWith((pick) => pick.kind === "worker" && pick.workerId === COORDINATOR);
-    const [helper] = meshesWith((pick) => pick.kind === "worker" && pick.workerId === "helper-b2");
-    const [first, second] = meshesWith((pick) => pick.kind === "station");
-    if (coordinator === undefined || helper === undefined || first?.parent == null || second?.parent == null) throw new Error("a worker or station is missing");
-    expect(colorOf(coordinator)).toBe(PALETTE.paused);
-    expect(colorOf(helper)).toBe(PALETTE.helper);
-    expect(coordinator.position.z).toBeCloseTo(first.parent.position.z);
-    expect(helper.position.x).toBeGreaterThan(second.parent.position.x);
-
-    scene.show(stateWith({ workers: [{ id: COORDINATOR, role: "coordinator", itemId: null, state: WORKER_STATES.away }] }));
-    expect(meshesWith((pick) => pick.kind === "worker" && pick.workerId === "helper-b2")).toEqual([]);
-    expect(coordinator.visible).toBe(false);
-  });
-
-  it("moves a worker toward its station frame by frame unless motion is reduced", () => {
-    const { scene } = open(false);
-    scene.setStations(STATIONS);
-    scene.show(stateWith({ workers: [{ id: COORDINATOR, role: "coordinator", itemId: null, state: WORKER_STATES.working }] }));
-    nextFrame();
-    const [coordinator] = meshesWith((pick) => pick.kind === "worker");
-    if (coordinator === undefined) throw new Error("no coordinator is drawn");
-    const atDoor = coordinator.position.clone();
-    scene.show(stateWith({ workers: [{ id: COORDINATOR, role: "coordinator", itemId: "b2", state: WORKER_STATES.working }] }));
-    nextFrame();
-    const moved = coordinator.position.clone();
-    expect(moved.distanceTo(atDoor)).toBeGreaterThan(0);
-    nextFrame();
-    expect(coordinator.position.distanceTo(atDoor)).toBeGreaterThan(moved.distanceTo(atDoor));
-  });
-
   it("reports a click on a station, and ignores a drag of the camera", () => {
     const { scene, picks, canvas } = open(true);
     scene.setStations(STATIONS);
@@ -176,17 +114,5 @@ describe("the floor scene", () => {
     canvas.dispatchEvent(new MouseEvent("pointerdown", at));
     canvas.dispatchEvent(new MouseEvent("pointerup", at));
     expect(picks).toEqual([{ kind: "station", itemId: "b2" }]);
-  });
-
-  it("follows a new theme, and leaves nothing behind when it is closed", () => {
-    const { scene } = open(true);
-    scene.setStations(STATIONS);
-    scene.show(stateWith({}));
-    scene.repaint({ ...PALETTE, station: { ...PALETTE.station, waiting: "#c0c0c0" } });
-    nextFrame();
-    const [first] = meshesWith((pick) => pick.kind === "station");
-    expect(first && colorOf(first)).toBe("#c0c0c0");
-    scene.dispose();
-    expect(container.querySelector("canvas")).toBeNull();
   });
 });

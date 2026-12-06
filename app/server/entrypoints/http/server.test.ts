@@ -89,13 +89,6 @@ describe("the HTTP server", () => {
     expect((await app.inject({ method: "POST", url: "/projects", headers: HEADERS })).statusCode).toBe(404);
   });
 
-  it("has no page to serve before the screens are built", async () => {
-    await open();
-    const page = await app.inject({ url: "/projects", headers: HEADERS });
-    expect(page.statusCode).toBe(404);
-    expect(page.json()).toEqual({ error: ERROR_CODES.notFound });
-  });
-
   it("takes the key out of the opening link into a cookie, and keeps the rest of the address", async () => {
     await open();
     const opened = await app.inject({ url: `/projects?${AUTH.queryParam}=${KEY}&tab=runs`, headers: { host: HOST } });

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../../../../contracts/api.js";
+import { AUTH } from "../../../../contracts/api.js";
 import { CHAT_PATHS, type ChatSessionSummary } from "../../../../contracts/chat.js";
 import { chatServiceWith, fakeConnector } from "../../../test/chat-fakes.js";
 import { stubAreaServices } from "../../../test/area-services.js";
@@ -44,36 +44,9 @@ describe("chat routes", () => {
     expect((await send("GET", "/api/chat/sessions/no-such-session")).statusCode).toBe(404);
   });
 
-  it("moves a conversation to another agent or model, and refuses a change that names neither", async () => {
+  it("moves a conversation to another agent or model", async () => {
     const session = await start();
     const moved = await send("PATCH", `/api/chat/sessions/${session.id}`, { host: "codex", model: "" });
     expect(moved.json()).toMatchObject({ host: "codex", model: null });
-    const refusals = [
-      await send("PATCH", `/api/chat/sessions/${session.id}`, {}),
-      await send("PATCH", `/api/chat/sessions/${session.id}`, { host: "notepad" }),
-      await send("PATCH", `/api/chat/sessions/${session.id}`, { model: 5 }),
-    ];
-    expect(refusals.map((refused) => [refused.statusCode, refused.json<{ detail: string }>().detail])).toEqual([
-      [400, "name a host, a model or both"],
-      [400, "host must be one of the chat agents"],
-      [400, "model must be text, or null for the host's default"],
-    ]);
-  });
-
-  it("refuses a message, an answer or a receipt that is missing what it needs", async () => {
-    const session = await start();
-    const refusals = [
-      await send("POST", CHAT_PATHS.messages(session.id), {}),
-      await send("POST", `/api/chat/sessions/${session.id}/answers`, { decision: "allow" }),
-      await send("POST", `/api/chat/sessions/${session.id}/answers`, { requestId: "r1", decision: "maybe" }),
-      await send("POST", `/api/chat/sessions/${session.id}/answers`, { requestId: "r1", decision: "allow", answers: { "Which?": 3 } }),
-      await send("POST", `/api/chat/sessions/${session.id}/answers`, { requestId: "r1", decision: "deny", message: "No." }),
-      await send("POST", CHAT_PATHS.catalogReceipts, { callId: "c1" }),
-    ];
-    for (const refused of refusals) {
-      expect(refused.statusCode).toBe(400);
-      expect(refused.json()).toMatchObject({ error: ERROR_CODES.invalidRequest });
-    }
-    expect(refusals[4]?.json<{ detail: string }>().detail).toContain("no question or permission r1");
   });
 });

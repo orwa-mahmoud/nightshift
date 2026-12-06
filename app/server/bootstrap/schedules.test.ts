@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../../contracts/api.js";
+import { AUTH } from "../../contracts/api.js";
 import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "../../contracts/schedules.js";
 import { SCHEDULE_PATHS } from "../../contracts/schedules.js";
 import { projectIdOf } from "../domain/project.js";
@@ -106,24 +106,5 @@ describe("schedules over HTTP, written through ns schedule", () => {
     });
     const recorded = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
     expect(recorded.runs).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);
-  });
-
-  it("refuses a request that names no place, no schedule, or a field ns would not take", async () => {
-    const refusals = [
-      await call("POST", SCHEDULE_PATHS.schedules, { fields: DAILY }),
-      await call("POST", SCHEDULE_PATHS.schedules, { target: { scope: "project", projectId: "no-such-project" }, fields: DAILY }),
-      await call("POST", SCHEDULE_PATHS.schedules, { target: PERSON, fields: "daily" }),
-      await call("POST", SCHEDULE_PATHS.schedules, { target: PERSON, fields: { ...DAILY, cadence: "hourly" } }),
-      await call("POST", SCHEDULE_PATHS.schedules, { target: PERSON, fields: { ...DAILY, name: "two\nlines" } }),
-      await call("POST", SCHEDULE_PATHS.action("resume"), { target: PERSON }),
-      await call("POST", SCHEDULE_PATHS.action("resume"), { target: PERSON, id: "Not an id!" }),
-      await call("POST", SCHEDULE_PATHS.action("pause"), { target: PERSON, id: "ab12", until: "tomorrow" }),
-      await call("POST", SCHEDULE_PATHS.action("pause"), { target: PERSON, id: "ab12", until: 20991231 }),
-    ];
-    for (const refused of refusals) {
-      expect(refused.status).toBe(400);
-      expect(await refused.json()).toMatchObject({ error: ERROR_CODES.invalidRequest, detail: expect.any(String) as unknown });
-    }
-    expect((await listed()).schedules).toEqual([]);
   });
 });

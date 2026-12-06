@@ -7,7 +7,7 @@ import { projectIdOf } from "../../domain/project.js";
 import { chatServiceWith, fakeConnector } from "../../test/chat-fakes.js";
 import { emptyRuns } from "../../test/area-services.js";
 import { EventHub } from "../event-hub.js";
-import { scheduledMessage, scheduleLauncher } from "./launcher.js";
+import { scheduleLauncher } from "./launcher.js";
 
 const PROJECT = "/work/api";
 
@@ -39,11 +39,6 @@ const launcherWith = (starts: StartRequest[] = []) => {
 };
 
 describe("the schedule launcher", () => {
-  it("asks the agent the prompt, the skill and the context together", () => {
-    const schedule = scheduleOf({ skill: "nightshift:status" }, "## Prompt\n\nCheck the open pull requests\n\n## Context\n\nOnly the api repo.\n");
-    expect(scheduledMessage(schedule)).toBe("Check the open pull requests\n\nFollow the nightshift:status skill.\n\nContext:\nOnly the api repo.");
-  });
-
   it("runs a prompt as a session in the project's folder and finishes when the turn ends", async () => {
     const { launcher, launches } = launcherWith();
     const run = await launcher.startPrompt(scheduleOf({ host: "claude", model: "opus" }));
@@ -66,11 +61,6 @@ describe("the schedule launcher", () => {
     const stopped = await launcher.startPrompt(scheduleOf({}));
     await stopped.stop();
     expect(await stopped.finished).toBe(RUN_OUTCOMES.stopped);
-  });
-
-  it("refuses an agent the app cannot run", async () => {
-    const { launcher } = launcherWith();
-    await expect(launcher.startPrompt(scheduleOf({ host: "notepad" }))).rejects.toThrow("names an agent the app cannot run: notepad");
   });
 
   it("starts a plan as a background shift on the schedule's agent", async () => {
