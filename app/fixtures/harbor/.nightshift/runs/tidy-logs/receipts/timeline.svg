@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020.00" height="170.00" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="20.00" y="30.00" font-size="16" font-weight="600">Tidy the logs · 2026-12-01</text>
+<text x="20.00" y="52.00" fill="#666">Work done one after another sits on one line; work done at the same time stacks.</text>
+<line x1="350.00" y1="88.00" x2="350.00" y2="120.00" stroke="#e5e5e5"/><text x="350.00" y="138.00" text-anchor="middle" fill="#777">22:00</text>
+<line x1="450.00" y1="88.00" x2="450.00" y2="120.00" stroke="#e5e5e5"/><text x="450.00" y="138.00" text-anchor="middle" fill="#777">22:05</text>
+<line x1="550.00" y1="88.00" x2="550.00" y2="120.00" stroke="#e5e5e5"/><text x="550.00" y="138.00" text-anchor="middle" fill="#777">22:10</text>
+<line x1="650.00" y1="88.00" x2="650.00" y2="120.00" stroke="#e5e5e5"/><text x="650.00" y="138.00" text-anchor="middle" fill="#777">22:15</text>
+<line x1="750.00" y1="88.00" x2="750.00" y2="120.00" stroke="#e5e5e5"/><text x="750.00" y="138.00" text-anchor="middle" fill="#777">22:20</text>
+<line x1="850.00" y1="88.00" x2="850.00" y2="120.00" stroke="#e5e5e5"/><text x="850.00" y="138.00" text-anchor="middle" fill="#777">22:25</text>
+<line x1="950.00" y1="88.00" x2="950.00" y2="120.00" stroke="#e5e5e5"/><text x="950.00" y="138.00" text-anchor="middle" fill="#777">22:30</text>
+<text x="318.00" y="106.00" text-anchor="end" fill="#222">1. Drop empty log lines.</text>
+<rect x="350.00" y="96.00" width="600.00" height="12.00" fill="#D4A017"><title>1. Drop empty log lines. · Haiku · 22:00–22:30 · 1.6k in · 200 out</title></rect>
+<rect x="350.00" y="96.00" width="600.00" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<rect x="650.00" y="14.00" width="350.00" height="38.00" rx="6" fill="#fafafa" stroke="#ddd"/>
+<rect x="662.00" y="24.00" width="12.00" height="12.00" rx="2" fill="#D4A017"/><text x="680.00" y="34.00" font-weight="600">Haiku</text><text x="990.00" y="34.00" text-anchor="end" fill="#444">0h 30m · 1.6k in · 200 out</text>
+</svg>

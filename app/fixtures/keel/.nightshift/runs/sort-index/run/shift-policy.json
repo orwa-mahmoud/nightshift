@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "shiftId": "d44ef004e9704404",
+  "createdAt": "2026-12-02T06:00:00Z",
+  "source": "start-defaults",
+  "deadlineEpoch": null,
+  "verificationLevel": "none",
+  "toolingPolicy": "existing-tools",
+  "launchScope": "unknown",
+  "launchProvenance": "unavailable"
+}
