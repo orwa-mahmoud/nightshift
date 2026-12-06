@@ -6,6 +6,7 @@ export const RUN_PATHS = {
   evidence: "/api/projects/:projectId/runs/:runId/evidence/:evidenceId",
   stop: "/api/projects/:projectId/runs/:runId/stop",
   message: "/api/projects/:projectId/runs/:runId/messages",
+  diff: "/api/projects/:projectId/runs/:runId/diff",
 } as const;
 
 export const RUN_PLACES = {
@@ -189,6 +190,23 @@ export type EvidenceDocument =
     readonly record: Readonly<Record<string, unknown>>;
   }
   | { readonly kind: typeof EVIDENCE_KINDS.file; readonly id: string; readonly path: string; readonly text: string };
+
+/** What a run changed on its branch, from where it started. */
+export interface RunDiff {
+  readonly branch: string;
+  readonly base: string;
+  /** `git diff --stat`. */
+  readonly stat: string;
+  readonly patch: string;
+  /** True when the patch was longer than the app shows and was cut. */
+  readonly truncated: boolean;
+}
+
+export interface RunDiffResponse {
+  readonly diff: RunDiff | null;
+  /** Why there is no diff: the run records no branch, or Git could not read it. */
+  readonly problem: string | null;
+}
 
 export interface RunActionReceipt {
   readonly outcome: RunOutcome;

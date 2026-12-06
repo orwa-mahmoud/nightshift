@@ -11,11 +11,20 @@ import { useCallback, useEffect, useRef } from "react";
 const SCREEN_ID = crypto.randomUUID();
 const REPORT_DELAY_MS = 200;
 
+/** An agent changed what the screen shows: who, and where the person was before. */
+export interface AgentMove {
+  readonly by: { readonly sessionId: string; readonly title: string } | null;
+  readonly previous: string;
+}
+
+const placeNow = (): string => `${window.location.pathname}${window.location.search}`;
+
 /**
  * Connects this screen's catalog to agents outside it: reports what it offers whenever that changes,
- * runs the calls the server forwards to it, and posts each receipt back.
+ * runs the calls the server forwards to it, posts each receipt back, and says when an agent's call
+ * moved the screen.
  */
-export const CatalogBridge = () => {
+export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove) => void }>) => {
   const catalog = useCatalog();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -43,12 +52,16 @@ export const CatalogBridge = () => {
     (event: AppEvent) => {
       if (event.type !== EVENT_TYPES.catalogCall || event.screenId !== SCREEN_ID) return;
       // A forwarded call comes from an agent, so it always goes through approval.
+      const previous = placeNow();
       catalog
         .execute({ ...event.call, byPerson: false })
-        .then((receipt) => sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt }))
+        .then((receipt) => {
+          if (receipt.status === "executed" && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
+          return sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt });
+        })
         .catch((error: unknown) => reportError(error, `catalog:${event.call.key}`));
     },
-    [catalog],
+    [catalog, onMoved],
   );
   useAppEvents(onEvent);
   return null;

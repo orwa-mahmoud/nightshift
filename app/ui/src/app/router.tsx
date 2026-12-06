@@ -6,6 +6,7 @@ import { decisionsRoutes } from "@features/decisions/routes";
 import { historyRoutes } from "@features/history/routes";
 import { agentsRoutes } from "@features/agents/routes";
 import { schedulesRoutes } from "@features/schedules/routes";
+import { sessionsRoutes, sessionWindowRoute } from "@features/chat/routes";
 import { PROJECTS_PATHS } from "@features/projects/paths";
 import { createBrowserRouter } from "react-router";
 import { RouteError } from "./errors/RouteError";
@@ -25,7 +26,9 @@ export const router = createBrowserRouter([
       ...historyRoutes,
       ...agentsRoutes,
       ...schedulesRoutes,
+      ...sessionsRoutes,
       ...settingsRoutes,
     ],
   },
+  { ...sessionWindowRoute, errorElement: <RouteError /> },
 ]);

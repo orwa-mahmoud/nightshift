@@ -35,6 +35,7 @@ import { nsShiftControl } from "../infrastructure/ns-shift-control.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { fileSystemRunReader } from "../infrastructure/run-store.js";
 import { fileSystemTimelineReader } from "../infrastructure/timeline-store.js";
+import { gitDiffReader } from "../infrastructure/git-diff.js";
 import { TimelineLive } from "../application/runs/timeline-live.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
 import { planRecords } from "../infrastructure/plans/read-records.js";
@@ -128,6 +129,7 @@ export const startApp = async (
     projects,
     reader: fileSystemRunReader,
     timeline: fileSystemTimelineReader,
+    git: gitDiffReader,
     control: nsShiftControl(plugin, logger, (host) => (isChatHost(host) ? agents.environmentFor(host) : {})),
   });
   const timeline = new TimelineLive({ projects, runs: fileSystemRunReader, timeline: fileSystemTimelineReader, events, logger, now: () => new Date() });

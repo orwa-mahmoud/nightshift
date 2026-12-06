@@ -21,3 +21,9 @@
   border-radius: var(--mantine-radius-md);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
 }
+
+/* A surface that holds reading matter over the page, such as the chat panel: nearly opaque. */
+.solid {
+  composes: glass;
+  background: color-mix(in srgb, var(--mantine-color-body) 96%, transparent);
+}

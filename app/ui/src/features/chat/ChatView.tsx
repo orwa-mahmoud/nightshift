@@ -1,0 +1,299 @@
+import type { ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
+import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { ActionIcon, Badge, Button, Code, Group, Loader, Paper, Radio, ScrollArea, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { useAgents } from "@shared/agents/use-agents";
+import { ApiError } from "@shared/api/client";
+import { useFormat } from "@shared/format";
+import { StateView } from "@shared/ui/StateView";
+import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop } from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "./api";
+import { useLiveSession } from "./use-live-session";
+
+/** Where a conversation is shown; it moves between them without losing anything. */
+export type ChatPlace = "panel" | "page" | "window";
+
+const useFailure = () => {
+  const { t } = useTranslation();
+  return (cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause));
+};
+
+const Entry = ({ entry, host }: Readonly<{ entry: TranscriptEntry; host: string }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const format = useFormat();
+  if (entry.kind === "note") {
+    return (
+      <Text size="xs" c="dimmed" data-testid="chat-note">
+        {entry.text}
+      </Text>
+    );
+  }
+  const person = entry.role === "person";
+  return (
+    <Paper p="xs" radius="md" withBorder={!person} {...(person ? { bg: "var(--mantine-primary-color-light)" } : {})} data-testid={`chat-${entry.role}`}>
+      <Text size="xs" c="dimmed">
+        {person ? t("you") : t("agent", { host: entry.host ?? host })} · {format.dateTime(entry.at)}
+      </Text>
+      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+        {entry.text}
+      </Text>
+    </Paper>
+  );
+};
+
+/** A permission or a question the agent waits on, answered in place. */
+const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: PendingAsk; agent: string }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const failure = useFailure();
+  const queryClient = useQueryClient();
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const send = (decision: "allow" | "deny") => {
+    setError(null);
+    answerAsk(sessionId, { requestId: ask.requestId, decision, ...(ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}) }).then(
+      () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
+      (cause: unknown) => setError(failure(cause)),
+    );
+  };
+  const questions = ask.questions;
+  return (
+    <Paper p="sm" radius="md" withBorder style={{ borderColor: "var(--mantine-color-orange-5)" }} data-testid="chat-ask">
+      <Stack gap="xs">
+        <Text size="sm" fw={600}>
+          {questions === null ? t("ask.permission", { agent, tool: ask.tool }) : t("ask.question", { agent })}
+        </Text>
+        {questions === null ? (
+          <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto" }}>
+            {JSON.stringify(ask.input, null, 2)}
+          </Code>
+        ) : (
+          questions.map((question) => (
+            <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => setChosen({ ...chosen, [question.question]: value })}>
+              <Stack gap={4} mt={4}>
+                {question.options.map((option) => (
+                  <Radio key={option} value={option} label={option} />
+                ))}
+              </Stack>
+            </Radio.Group>
+          ))
+        )}
+        <Group justify="flex-end" gap="xs">
+          <Button size="xs" variant="default" onClick={() => send(PERMISSION_DECISIONS.deny)}>
+            {t("ask.deny")}
+          </Button>
+          <Button size="xs" onClick={() => send(PERMISSION_DECISIONS.allow)} disabled={questions !== null && questions.some((question) => chosen[question.question] === undefined)}>
+            {questions === null ? t("ask.allow") : t("ask.answer")}
+          </Button>
+        </Group>
+        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      </Stack>
+    </Paper>
+  );
+};
+
+/** The agent and model a conversation runs on; changing either moves the conversation, keeping it. */
+const HostModelPicker = ({ host, model, onChange }: Readonly<{ host: ChatHost; model: string | null; onChange: (change: { host?: ChatHost; model?: string | null }) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const sessions = useSessions();
+  const agents = useAgents();
+  const hosts = sessions.data?.hosts ?? [];
+  const usable = hosts.filter((candidate) => agents.data?.agents.find((agent) => agent.host === candidate)?.installed ?? true);
+  const models = agents.data?.agents.find((agent) => agent.host === host)?.models ?? [];
+  return (
+    <Group gap="xs" grow>
+      <Select size="xs" aria-label={t("host")} data={usable.map((value) => ({ value, label: value }))} value={host} onChange={(value) => value !== null && value !== host && onChange({ host: value as ChatHost })} allowDeselect={false} />
+      <Select
+        size="xs"
+        aria-label={t("model")}
+        placeholder={t("defaultModel")}
+        data={[...models]}
+        value={model}
+        onChange={(value) => value !== model && onChange({ model: value })}
+        searchable
+        clearable
+      />
+    </Group>
+  );
+};
+
+/** Keeps the text until the message is sent, so a failed send loses nothing. */
+const Composer = ({ onSend, busy }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const [text, setText] = useState("");
+  const send = () => {
+    const message = text.trim();
+    if (message === "") return;
+    void onSend(message).then((sent) => {
+      if (sent) setText("");
+    });
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      send();
+    }
+  };
+  return (
+    <Group align="flex-end" gap="xs" wrap="nowrap">
+      <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => setText(event.currentTarget.value)} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
+      <Button onClick={send} loading={busy} disabled={text.trim() === ""}>
+        {t("send")}
+      </Button>
+    </Group>
+  );
+};
+
+interface Props {
+  /** The conversation to show; null shows an empty one that starts on the first message. */
+  readonly sessionId: string | null;
+  readonly place: ChatPlace;
+  /** What a new conversation is for, and its project. */
+  readonly purpose?: SessionPurpose;
+  readonly projectId?: string;
+  readonly onStarted?: (sessionId: string) => void;
+  readonly onMove?: (place: ChatPlace, sessionId: string) => void;
+}
+
+/** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
+export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, onStarted, onMove }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const failure = useFailure();
+  const queryClient = useQueryClient();
+  const sessions = useSessions();
+  const { detail, streaming } = useLiveSession(sessionId);
+  const [newHost, setNewHost] = useState<ChatHost | null>(null);
+  const [newModel, setNewModel] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const session = detail.data?.session ?? null;
+  const host = session?.host ?? newHost ?? sessions.data?.hosts[0] ?? null;
+  const entries = detail.data?.entries ?? [];
+  const pending = detail.data?.pending ?? [];
+  const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [entries.length, streaming, pending.length]);
+
+  /** Runs one request, shows its failure in place, and says whether it went through. */
+  const run = async (work: () => Promise<unknown>): Promise<boolean> => {
+    setError(null);
+    setBusy(true);
+    try {
+      await work();
+      return true;
+    } catch (cause) {
+      setError(failure(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = (text: string) =>
+    run(async () => {
+      let id = sessionId;
+      if (id === null) {
+        if (host === null) throw new Error("no agent can chat yet");
+        const started = await startSession({ host, purpose, ...(projectId === undefined ? {} : { projectId }), ...(newModel === null ? {} : { model: newModel }) });
+        id = started.id;
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+        onStarted?.(id);
+      }
+      await sendMessage(id, text);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(id) });
+    });
+
+  const change = (update: { host?: ChatHost; model?: string | null }) => {
+    if (sessionId === null) {
+      if (update.host !== undefined) {
+        setNewHost(update.host);
+        setNewModel(null);
+      }
+      if (update.model !== undefined) setNewModel(update.model);
+      return;
+    }
+    void run(() => changeSession(sessionId, update)).then((changed) => {
+      if (changed) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
+    });
+  };
+
+  return (
+    <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
+      <Group justify="space-between" gap="xs" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+          <Text fw={600} size="sm" truncate>
+            {session?.title ?? t(`purpose.${purpose}`)}
+          </Text>
+          {session !== null && (
+            <Badge size="xs" variant="light" color={working ? "blue" : session.state === SESSION_STATES.ended ? "gray" : "teal"}>
+              {t(`state.${session.state}`)}
+            </Badge>
+          )}
+        </Group>
+        {sessionId !== null && (
+          <Group gap={2} wrap="nowrap">
+            {place !== "panel" && (
+              <Tooltip label={t("actions.toPanel")}>
+                <ActionIcon variant="subtle" aria-label={t("actions.toPanel")} onClick={() => onMove?.("panel", sessionId)}>
+                  <IconLayoutSidebarRight size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {place === "panel" && (
+              <Tooltip label={t("actions.fullPage")}>
+                <ActionIcon variant="subtle" aria-label={t("actions.fullPage")} onClick={() => onMove?.("page", sessionId)}>
+                  <IconMaximize size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {place !== "window" && (
+              <Tooltip label={t("actions.popOut")}>
+                <ActionIcon variant="subtle" aria-label={t("actions.popOut")} onClick={() => onMove?.("window", sessionId)}>
+                  <IconExternalLink size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {working && (
+              <Tooltip label={t("actions.stop")}>
+                <ActionIcon variant="subtle" color="red" aria-label={t("actions.stop")} onClick={() => void run(() => stopSession(sessionId))}>
+                  <IconPlayerStop size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+          </Group>
+        )}
+      </Group>
+      {host !== null && <HostModelPicker host={host} model={session?.model ?? newModel} onChange={change} />}
+      <ScrollArea style={{ flex: 1, minHeight: 0 }} type="auto">
+        <Stack gap="xs" pr="xs">
+          {entries.length === 0 && streaming === "" && (
+            <Text size="sm" c="dimmed">
+              {t("empty")}
+            </Text>
+          )}
+          {entries.map((entry, index) => (
+            <Entry key={index} entry={entry} host={session?.host ?? ""} />
+          ))}
+          {streaming !== "" && <Entry entry={{ kind: "message", role: "agent", host: session?.host ?? null, at: new Date().toISOString(), text: streaming }} host={session?.host ?? ""} />}
+          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}
+          {working && streaming === "" && pending.length === 0 && (
+            <Group gap="xs">
+              <Loader size="xs" />
+              <Text size="xs" c="dimmed">
+                {t("working")}
+              </Text>
+            </Group>
+          )}
+          <div ref={bottom} />
+        </Stack>
+      </ScrollArea>
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      <Composer onSend={send} busy={busy} />
+    </Stack>
+  );
+};

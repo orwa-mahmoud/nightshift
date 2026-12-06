@@ -1,0 +1,120 @@
+import type { ChatSessionSummary } from "@contracts/chat";
+import { SESSION_STATES } from "@contracts/chat";
+import { ACTION_KINDS } from "@contracts/catalog";
+import { NAMESPACES } from "@core/constants";
+import { Badge, Box, Button, Stack } from "@mantine/core";
+import { useAction } from "@shared/catalog/context";
+import { useFormat } from "@shared/format";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import { PageToolbar } from "@shared/ui/PageToolbar";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useParams } from "react-router";
+import { useSessions } from "./api";
+import { handBackToPanel, openSessionWindow, useChatPanel } from "./chat-panel";
+import { type ChatPlace, ChatView } from "./ChatView";
+import { sessionPath } from "./paths";
+
+/** Every conversation kept in the person's app folder, newest first. */
+export const SessionsPage = () => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const format = useFormat();
+  const sessions = useSessions();
+  const navigate = useNavigate();
+  const panel = useChatPanel();
+  const list = sessions.data?.sessions ?? [];
+  const ids = list.map((session) => session.id);
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "session.open",
+        kind: ACTION_KINDS.navigate,
+        description: "Open a conversation as a page.",
+        arguments: {
+          type: "object",
+          properties: { sessionId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The conversation." } },
+          required: ["sessionId"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => ids.length > 0,
+      run: async (args) => navigate(sessionPath(String(args["sessionId"]))),
+    }),
+    [ids.join("|"), navigate],
+  );
+
+  return (
+    <Stack gap="md">
+      <PageToolbar
+        actions={
+          <Button size="xs" onClick={() => panel.open({ sessionId: null })}>
+            {t("newAssistant")}
+          </Button>
+        }
+      />
+      <QueryState isPending={sessions.isPending} error={sessions.error} onRetry={() => void sessions.refetch()}>
+        {list.length === 0 ? (
+          <StateView state={{ kind: "empty", message: t("noSessions") }} />
+        ) : (
+          <CatalogTable<ChatSessionSummary>
+            tableId="sessions"
+            label={t("sessions")}
+            rows={list}
+            rowKey={(session) => session.id}
+            onRowClick={(session) => void navigate(sessionPath(session.id))}
+            columns={[
+              { key: "title", header: t("columns.title"), sortable: true },
+              { key: "host", header: t("columns.host"), sortable: true, accessor: (session) => (session.model === null ? session.host : `${session.host} · ${session.model}`) },
+              {
+                key: "state",
+                header: t("columns.state"),
+                accessor: (session) => (
+                  <Badge variant="light" color={session.state === SESSION_STATES.working ? "blue" : session.state === SESSION_STATES.ended ? "gray" : "teal"}>
+                    {t(`state.${session.state}`)}
+                  </Badge>
+                ),
+              },
+              { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
+            ]}
+          />
+        )}
+      </QueryState>
+    </Stack>
+  );
+};
+
+/** One conversation as a full page. */
+export const SessionPage = () => {
+  const { sessionId = "" } = useParams();
+  const panel = useChatPanel();
+  const navigate = useNavigate();
+  const move = (place: ChatPlace, id: string) => {
+    if (place === "window") openSessionWindow(id);
+    if (place === "panel") {
+      panel.open({ sessionId: id });
+      void navigate(-1);
+    }
+  };
+  return (
+    <Box h="calc(100vh - 140px)">
+      <ChatView sessionId={sessionId} place="page" onMove={move} />
+    </Box>
+  );
+};
+
+/** One conversation in a window of its own. Its agent still drives the main window. */
+export const SessionWindow = () => {
+  const { sessionId = "" } = useParams();
+  const move = (place: ChatPlace, id: string) => {
+    if (place !== "panel") return;
+    handBackToPanel(id);
+    window.close();
+  };
+  return (
+    <Box h="100vh" p="sm">
+      <ChatView sessionId={sessionId} place="window" onMove={move} />
+    </Box>
+  );
+};

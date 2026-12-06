@@ -1,0 +1,62 @@
+{
+  "assistant": "Assistant",
+  "openAssistant": "Open the assistant",
+  "closePanel": "Close the panel",
+  "allSessions": "All sessions",
+  "newAssistant": "New conversation",
+  "sessions": "Sessions",
+  "empty": "Ask anything about your projects. The assistant can show you what it means in the app.",
+  "noSessions": "No conversations yet.",
+  "placeholder": "Write a message",
+  "send": "Send",
+  "working": "Working…",
+  "you": "You",
+  "agent": "{{host}}",
+  "host": "Agent",
+  "model": "Model",
+  "defaultModel": "Its default",
+  "moveFailed": "The conversation could not move to that agent.",
+  "actions": {
+    "popOut": "Open in its own window",
+    "fullPage": "Open as a page",
+    "toPanel": "Show in the panel",
+    "stop": "Stop the agent"
+  },
+  "purpose": {
+    "assistant": "Assistant",
+    "plan": "Plan",
+    "run": "Run",
+    "review": "Review"
+  },
+  "state": {
+    "starting": "Starting",
+    "working": "Working",
+    "idle": "Ready",
+    "ended": "Stopped"
+  },
+  "ask": {
+    "permission": "{{agent}} asks to use {{tool}}",
+    "question": "{{agent}} asks",
+    "allow": "Allow",
+    "deny": "Deny",
+    "answer": "Answer"
+  },
+  "columns": {
+    "title": "Conversation",
+    "host": "Agent",
+    "state": "State",
+    "started": "Started"
+  },
+  "projectSession": {
+    "start": "Start a session",
+    "plan": "Plan with an agent",
+    "run": "Run a plan with an agent",
+    "review": "Review a run with an agent"
+  },
+  "marks": {
+    "moved": "{{title}} changed the screen.",
+    "movedOutside": "An agent changed the screen.",
+    "takeBack": "Take the screen back",
+    "dismiss": "Dismiss"
+  }
+}

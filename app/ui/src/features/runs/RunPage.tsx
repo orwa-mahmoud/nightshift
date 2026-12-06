@@ -1,9 +1,10 @@
-import type { ItemState, RunDetail, RunItem, RunMessage } from "@contracts/runs";
-import { ITEM_STATES, MESSAGE_SENDERS, RUN_STATES } from "@contracts/runs";
+import type { ItemState, ReceiptDocument, RunDetail, RunDiffResponse, RunItem, RunMessage } from "@contracts/runs";
+import { ITEM_STATES, MESSAGE_SENDERS, RUN_PATHS, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Card, Code, Drawer, Group, Paper, ScrollArea, SimpleGrid, Stack, Text, Textarea, TextInput, Title, Tooltip } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { ApiError, getJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { PageToolbar } from "@shared/ui/PageToolbar";
@@ -15,8 +16,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
-import { messageRun, stopRun, useReceipt, useRun } from "./api";
+import { messageRun, stopRun, useReceipt, useRun, useRunDiff } from "./api";
 import { RUN_STATE_COLORS } from "./RunsPanel";
+
+/** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
+const AGENT_PATCH_CHARS = 20_000;
 
 const ITEM_COLORS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.open]: "gray",
@@ -221,6 +225,55 @@ const MessageThread = ({ messages }: Readonly<{ messages: readonly RunMessage[] 
   );
 };
 
+/** What the run changed on its branch, read from Git when the person or an agent asks for it. */
+const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: string; runId: string; shown: boolean; onShow: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const diff = useRunDiff(projectId, runId, shown);
+  if (!shown) {
+    return (
+      <Group>
+        <Button size="xs" variant="light" onClick={onShow}>
+          {t("changes.show")}
+        </Button>
+      </Group>
+    );
+  }
+  const data = diff.data;
+  return (
+    <QueryState isPending={diff.isPending} error={diff.error} onRetry={() => void diff.refetch()}>
+      {data !== undefined && data.diff === null && <StateView state={{ kind: "failed", message: data.problem ?? "" }} />}
+      {data?.diff != null && (
+        <Stack gap="xs" data-testid="run-changes">
+          <Text size="xs" c="dimmed" dir="ltr">
+            {t("changes.range", { branch: data.diff.branch, base: data.diff.base.slice(0, 8) })}
+          </Text>
+          {data.diff.patch === "" ? (
+            <Text size="sm" c="dimmed">
+              {t("changes.none")}
+            </Text>
+          ) : (
+            <>
+              <Code block dir="ltr">
+                {data.diff.stat}
+              </Code>
+              <ScrollArea.Autosize mah={480}>
+                <Code block dir="ltr" style={{ whiteSpace: "pre" }}>
+                  {data.diff.patch}
+                </Code>
+              </ScrollArea.Autosize>
+              {data.diff.truncated && (
+                <Text size="xs" c="dimmed">
+                  {t("changes.truncated")}
+                </Text>
+              )}
+            </>
+          )}
+        </Stack>
+      )}
+    </QueryState>
+  );
+};
+
 /** One run: its items as boxes, its time and tokens, receipts, evidence, snags, shift log and helpers. */
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -228,6 +281,53 @@ export const RunPage = () => {
   const run = useRun(projectId, runId);
   const format = useFormat();
   const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [changesShown, setChangesShown] = useState(false);
+  const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "run.receipt",
+        kind: ACTION_KINDS.navigate,
+        description: "Open one of the open run's receipts: what was done for an item, how it was checked, and what is still open.",
+        arguments: {
+          type: "object",
+          properties: { receiptId: { type: "string", enum: receiptIds.length === 0 ? [""] : receiptIds, description: "The receipt." } },
+          required: ["receiptId"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => receiptIds.length > 0,
+      run: async (args) => {
+        const id = String(args["receiptId"]);
+        setReceiptId(id);
+        // The agent reads what the person now sees in the drawer.
+        const receipt = await getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: id }));
+        return { id, text: readableMarkdown(receipt.markdown) };
+      },
+    }),
+    [receiptIds.join("|"), projectId, runId],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "run.diff",
+        kind: ACTION_KINDS.navigate,
+        description: "Show what the open run changed on its branch since it started.",
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      isAvailable: () => run.data !== undefined,
+      run: async () => {
+        setChangesShown(true);
+        const read = await getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId }));
+        if (read.diff === null) return { problem: read.problem };
+        // The agent gets the summary and the start of the patch; the person sees all of it on the page.
+        return { branch: read.diff.branch, base: read.diff.base, stat: read.diff.stat, patch: read.diff.patch.slice(0, AGENT_PATCH_CHARS), cut: read.diff.truncated || read.diff.patch.length > AGENT_PATCH_CHARS };
+      },
+    }),
+    [run.data !== undefined, projectId, runId],
+  );
   const data = run.data;
 
   return (
@@ -291,6 +391,9 @@ export const RunPage = () => {
                 {entry.text}
               </Text>
             ))}
+          </Section>
+          <Section title={t("sections.changes")}>
+            <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => setChangesShown(true)} />
           </Section>
           <Section title={t("sections.log")}>
             <ScrollArea.Autosize mah={320}>

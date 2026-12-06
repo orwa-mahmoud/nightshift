@@ -14,7 +14,7 @@ import {
   IconLayoutBottombarCollapse,
   IconMaximize,
 } from "@tabler/icons-react";
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation } from "react-router";
 import classes from "./dock.module.css";
@@ -25,6 +25,8 @@ interface Props {
   readonly visibility: DockVisibility;
   readonly onChange: (change: { side?: DockSide; visibility?: DockVisibility }) => void;
   readonly onFocusMode: () => void;
+  /** Buttons the frame adds after the pages, such as the assistant. */
+  readonly extra?: ReactNode;
 }
 
 const isVertical = (side: DockSide): boolean => side === DOCK_SIDES.left || side === DOCK_SIDES.right;
@@ -90,7 +92,7 @@ const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
  * grip or picks the side from its menu, and can collapse it or let it hide until the pointer reaches
  * that edge. On a phone-sized screen it stays at the bottom.
  */
-export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusMode }: Readonly<Props>) => {
+export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusMode, extra }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const phone = useMediaQuery(`(max-width: ${LAYOUT.phoneMaxWidth}px)`) ?? false;
@@ -192,6 +194,7 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusM
       {entries.map((entry) => (
         <DockItem key={entry.id} entry={entry} />
       ))}
+      {extra}
       <Menu position={vertical ? "right" : "top"} withinPortal onChange={setMenuOpen} transitionProps={{ duration: 160, transition: "pop" }}>
         <Menu.Target>
           <ActionIcon variant="subtle" size="xl" radius="md" aria-label={t("dock.menu")} data-dock-item>

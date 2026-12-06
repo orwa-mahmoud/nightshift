@@ -46,7 +46,7 @@ export const getJson = async <T>(path: string): Promise<T> => {
 };
 
 /** Sends a body (JSON, or bytes with their own type) and reads the JSON answer. */
-export const sendJson = async <T>(path: string, method: "PUT" | "POST" | "DELETE", body?: unknown, type?: string): Promise<T> => {
+export const sendJson = async <T>(path: string, method: "PUT" | "POST" | "PATCH" | "DELETE", body?: unknown, type?: string): Promise<T> => {
   const isBytes = body instanceof Blob;
   const init: RequestInit = { method };
   if (body !== undefined) {

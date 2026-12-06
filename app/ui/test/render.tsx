@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { I18nextProvider } from "react-i18next";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { CatalogProvider } from "@shared/catalog/context";
+import { ChatPanelProvider } from "@features/chat/chat-panel";
 
 /** Renders inside the same providers the app uses, with a fresh query cache. */
 export const renderWithProviders = (
@@ -23,7 +24,9 @@ export const renderWithProviders = (
         <DirectionProvider initialDirection={options.dir ?? "ltr"} detectDirection={false}>
           <QueryClientProvider client={client}>
             <CatalogProvider catalog={catalog}>
-              <Suspense fallback={null}>{ui}</Suspense>
+              <ChatPanelProvider>
+                <Suspense fallback={null}>{ui}</Suspense>
+              </ChatPanelProvider>
             </CatalogProvider>
           </QueryClientProvider>
         </DirectionProvider>

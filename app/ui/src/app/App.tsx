@@ -16,6 +16,7 @@ import { Preferences } from "./Preferences";
 import { router } from "./router";
 import { catalog } from "./catalog";
 import { CatalogProvider } from "@shared/catalog/context";
+import { ChatPanelProvider } from "@features/chat/chat-panel";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 
@@ -28,8 +29,10 @@ export const App = () => (
             <Preferences>
               <CatalogProvider catalog={catalog}>
                 <FocusModeProvider>
-                  <LiveUpdates />
-                  <RouterProvider router={router} />
+                  <ChatPanelProvider>
+                    <LiveUpdates />
+                    <RouterProvider router={router} />
+                  </ChatPanelProvider>
                 </FocusModeProvider>
               </CatalogProvider>
             </Preferences>

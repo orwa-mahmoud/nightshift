@@ -42,6 +42,10 @@ export const runsArea: HttpArea = {
       guard(reply, () => services.runs.timeline(request.params.projectId, request.params.runId)),
     );
 
+    app.get<{ Params: { projectId: string; runId: string } }>(RUN_PATHS.diff, async (request, reply) =>
+      guard(reply, () => services.runs.diff(request.params.projectId, request.params.runId)),
+    );
+
     app.get<{ Params: { projectId: string; runId: string; receiptId: string } }>(RUN_PATHS.receipt, async (request, reply) =>
       guard(reply, () => services.runs.receipt(request.params.projectId, request.params.runId, request.params.receiptId)),
     );

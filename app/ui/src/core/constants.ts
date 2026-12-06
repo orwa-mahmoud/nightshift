@@ -15,6 +15,9 @@ export const QUERY_KEYS = {
   history: (projectId: string) => ["history", projectId] as const,
   usage: ["usage"],
   schedules: ["schedules"],
+  runDiff: (projectId: string, runId: string) => ["runs", projectId, runId, "diff"] as const,
+  chatSessions: ["chat", "sessions"],
+  chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;
 
@@ -29,6 +32,7 @@ export const NAMESPACES = {
   history: "history",
   agents: "agents",
   schedules: "schedules",
+  chat: "chat",
 } as const;
 
 export const LAYOUT = {

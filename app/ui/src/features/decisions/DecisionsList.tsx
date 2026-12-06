@@ -159,7 +159,12 @@ export const DecisionsList = ({
         },
       },
       isAvailable: () => ids.length > 0,
-      run: (args) => setOpened(open.find((decision) => decision.id === args["decisionId"]) ?? null),
+      run: (args) => {
+        const decision = open.find((candidate) => candidate.id === args["decisionId"]) ?? null;
+        setOpened(decision);
+        // The agent gets what the person now sees: the question, its default and how to undo it.
+        return decision === null ? null : { title: decision.title, project: decision.projectName, run: decision.run, item: decision.item, text: readableMarkdown(decision.text) };
+      },
     }),
     [ids.join("|")],
   );

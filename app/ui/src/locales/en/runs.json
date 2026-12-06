@@ -28,7 +28,14 @@
     "snags": "Snags",
     "log": "Shift log",
     "helpers": "Helpers",
-    "messages": "Messages"
+    "messages": "Messages",
+    "changes": "What changed"
+  },
+  "changes": {
+    "show": "Show what changed",
+    "range": "{{branch}} since {{base}}",
+    "truncated": "The changes are longer than the app shows; the rest is in Git.",
+    "none": "Nothing changed on the branch."
   },
   "from": {
     "owner": "You",

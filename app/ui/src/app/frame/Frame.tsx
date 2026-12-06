@@ -1,14 +1,14 @@
 import type { DockSide, DockVisibility } from "@contracts/settings";
 import { BACKGROUND_CHOICES, DOCK_SIDES, DOCK_VISIBILITY } from "@contracts/settings";
-import { LAYOUT } from "@core/constants";
+import { LAYOUT, NAMESPACES } from "@core/constants";
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { useSettings } from "@shared/settings/use-settings";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconX } from "@tabler/icons-react";
-import { Suspense } from "react";
+import { IconMessageCircle, IconX } from "@tabler/icons-react";
+import { Suspense, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
 import { ErrorBoundary } from "../errors/ErrorBoundary";
@@ -16,7 +16,9 @@ import { PageFailed } from "../errors/PageFailed";
 import { NAV_ENTRIES } from "../nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
-import { CatalogBridge } from "../CatalogBridge";
+import { type AgentMove, CatalogBridge } from "../CatalogBridge";
+import { AgentMark } from "./AgentMark";
+import { ChatPanel, useChatPanel } from "@features/chat/chat-panel";
 import { WebMcpDoor } from "../WebMcpDoor";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
@@ -30,6 +32,7 @@ import { StateView } from "@shared/ui/StateView";
  */
 export const Frame = () => {
   const { t } = useTranslation();
+  const { t: tChat } = useTranslation(NAMESPACES.chat);
   const location = useLocation();
   const focus = useFocusMode();
   const settings = useSettings();
@@ -38,6 +41,9 @@ export const Frame = () => {
   const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.bottom, visibility: DOCK_VISIBILITY.shown };
   const side: DockSide = phone ? DOCK_SIDES.bottom : dock.side;
   const reserved = !focus.active && dock.visibility === DOCK_VISIBILITY.shown;
+  const panel = useChatPanel();
+  const [move, setMove] = useState<AgentMove | null>(null);
+  const onMoved = useCallback((next: AgentMove) => setMove(next), []);
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
   const call = (key: string, args: Record<string, unknown> = {}): void => {
@@ -51,7 +57,7 @@ export const Frame = () => {
   return (
     <>
       <FrameActions />
-      <CatalogBridge />
+      <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
       <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
@@ -62,6 +68,8 @@ export const Frame = () => {
           </Suspense>
         </ErrorBoundary>
       </main>
+      <ChatPanel />
+      {move !== null && <AgentMark move={move} onDone={() => setMove(null)} />}
       {focus.active ? (
         <Tooltip label={t("focus.exit")}>
           <ActionIcon
@@ -76,7 +84,20 @@ export const Frame = () => {
           </ActionIcon>
         </Tooltip>
       ) : (
-        <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} onFocusMode={() => call("focus.enter")} />
+        <Dock
+          entries={NAV_ENTRIES}
+          side={dock.side}
+          visibility={dock.visibility}
+          onChange={changeDock}
+          onFocusMode={() => call("focus.enter")}
+          extra={
+            <Tooltip label={tChat("openAssistant")}>
+              <ActionIcon variant={panel.opened ? "light" : "subtle"} size="xl" radius="md" aria-label={tChat("openAssistant")} aria-pressed={panel.opened} onClick={panel.toggle} data-dock-item>
+                <IconMessageCircle size={20} />
+              </ActionIcon>
+            </Tooltip>
+          }
+        />
       )}
     </>
   );

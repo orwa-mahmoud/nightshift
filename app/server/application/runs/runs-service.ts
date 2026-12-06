@@ -1,5 +1,5 @@
 import { PROJECT_STATES } from "../../../contracts/projects.js";
-import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunErrorCode, RunsResponse } from "../../../contracts/runs.js";
+import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunErrorCode, RunsResponse } from "../../../contracts/runs.js";
 import { EVIDENCE_KINDS, RUN_OUTCOMES } from "../../../contracts/runs.js";
 import type { TimelineResponse } from "../../../contracts/timeline.js";
 import type { MessageRequest, StartRequest, StopRequest } from "../../domain/runs/actions.js";
@@ -9,6 +9,8 @@ import { buildTimeline } from "../../domain/runs/timeline.js";
 import type { ProjectsQuery } from "../projects/projects-service.js";
 import type { RunReader } from "./run-reader.js";
 import type { TimelineReader } from "./timeline-reader.js";
+import { runBranchOf } from "../../domain/runs/branch.js";
+import type { DiffReader } from "./diff-reader.js";
 
 export class RunNotFoundError extends Error {
   constructor() {
@@ -50,6 +52,7 @@ export interface RunsApi {
   stop(projectId: string, runId: string, request: StopRequest): Promise<RunActionReceipt>;
   message(projectId: string, runId: string, request: MessageRequest): Promise<RunActionReceipt>;
   timeline(projectId: string, runId: string): Promise<TimelineResponse>;
+  diff(projectId: string, runId: string): Promise<RunDiffResponse>;
 }
 
 interface Dependencies {
@@ -57,6 +60,7 @@ interface Dependencies {
   readonly reader: RunReader;
   readonly timeline: TimelineReader;
   readonly control: ShiftControl;
+  readonly git: DiffReader;
 }
 
 const refused = (result: ShiftControlResult | ShiftControlRefusal): result is ShiftControlRefusal => !result.ok;
@@ -66,8 +70,10 @@ export class RunsService implements RunsApi {
   readonly #reader: RunReader;
   readonly #timeline: TimelineReader;
   readonly #control: ShiftControl;
+  readonly #git: DiffReader;
 
   constructor(deps: Dependencies) {
+    this.#git = deps.git;
     this.#projects = deps.projects;
     this.#reader = deps.reader;
     this.#timeline = deps.timeline;
@@ -82,6 +88,25 @@ export class RunsService implements RunsApi {
 
   async get(projectId: string, runId: string): Promise<RunDetail> {
     return this.#run(projectId, runId);
+  }
+
+  /** What the run changed on its branch since it started; a problem instead when that cannot be read. */
+  async diff(projectId: string, runId: string): Promise<RunDiffResponse> {
+    const projectPath = this.#ready(projectId);
+    await this.#runAt(projectPath, runId);
+    const where = runBranchOf(
+      (await this.#reader.readRelative(projectPath, runId, "run/shift-worktree")) ?? null,
+      (await this.#reader.readRelative(projectPath, runId, "run/branch")) ?? null,
+    );
+    if (where === null) return { diff: null, problem: "This run records no branch." };
+    const cwd = where.checkout ?? projectPath;
+    try {
+      const base = where.base ?? (await this.#git.mergeBase(cwd, where.branch));
+      const read = await this.#git.diff(cwd, base, where.branch);
+      return { diff: { branch: where.branch, base, ...read }, problem: null };
+    } catch (error) {
+      return { diff: null, problem: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   async receipt(projectId: string, runId: string, receiptId: string): Promise<ReceiptDocument> {

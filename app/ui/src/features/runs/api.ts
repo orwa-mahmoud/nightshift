@@ -1,4 +1,4 @@
-import type { ReceiptDocument, RunActionReceipt, RunDetail, RunsResponse } from "@contracts/runs";
+import type { ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "@contracts/runs";
 import { RUN_PATHS } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -16,6 +16,13 @@ export const useReceipt = (projectId: string, runId: string, receiptId: string |
     queryKey: QUERY_KEYS.receipt(projectId, runId, receiptId ?? ""),
     queryFn: () => getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: receiptId ?? "" })),
     enabled: receiptId !== null,
+  });
+
+export const useRunDiff = (projectId: string, runId: string, wanted: boolean) =>
+  useQuery({
+    queryKey: QUERY_KEYS.runDiff(projectId, runId),
+    queryFn: () => getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId })),
+    enabled: wanted,
   });
 
 export const stopRun = (projectId: string, runId: string, reason: string | null) =>

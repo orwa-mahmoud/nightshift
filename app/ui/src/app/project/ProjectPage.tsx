@@ -3,8 +3,12 @@ import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { RunsPanel } from "@features/runs/RunsPanel";
-import { Stack, Tabs } from "@mantine/core";
-import { useAction } from "@shared/catalog/context";
+import { Button, Menu, Stack, Tabs } from "@mantine/core";
+import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
+import { NAMESPACES } from "@core/constants";
+import { useChatPanel } from "@features/chat/chat-panel";
+import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { reportError } from "@shared/api/report-error";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, type ProjectTab } from "@shared/project-tabs";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
@@ -23,6 +27,29 @@ export const ProjectPage = () => {
   const projects = useProjects();
   const project = projects.data?.projects.find((candidate) => candidate.id === projectId);
   const show = (next: ProjectTab) => setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true });
+  const { t: tChat } = useTranslation(NAMESPACES.chat);
+  const panel = useChatPanel();
+  const catalog = useCatalog();
+  const purposes = [SESSION_PURPOSES.plan, SESSION_PURPOSES.run, SESSION_PURPOSES.review] as const;
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.session",
+        kind: ACTION_KINDS.navigate,
+        description: "Open a new session about the open project in the panel: to plan work, run a plan, or review a finished run.",
+        arguments: {
+          type: "object",
+          properties: { purpose: { type: "string", enum: [...purposes], description: "What the session is for." } },
+          required: ["purpose"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => project !== undefined,
+      run: (args) => panel.open({ sessionId: null, purpose: args["purpose"] as SessionPurpose, projectId }),
+    }),
+    [projectId, project !== undefined, panel.open],
+  );
 
   useAction(
     () => ({
@@ -48,7 +75,25 @@ export const ProjectPage = () => {
         <StateView state={{ kind: "failed", message: t("project.missing") }} />
       ) : (
         <Stack gap="md">
-          <PageToolbar name={project.name} />
+          <PageToolbar
+            name={project.name}
+            actions={
+              <Menu position="bottom-end">
+                <Menu.Target>
+                  <Button size="xs" variant="light">
+                    {tChat("projectSession.start")}
+                  </Button>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  {purposes.map((purpose) => (
+                    <Menu.Item key={purpose} onClick={() => catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => reportError(error, "project.session"))}>
+                      {tChat(`projectSession.${purpose}`)}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
+            }
+          />
           <Tabs value={tab} onChange={(value) => isProjectTab(value) && show(value)} keepMounted={false}>
             <Tabs.List>
               {PROJECT_TABS.map((value) => (

@@ -7,6 +7,7 @@ import type decisions from "../locales/en/decisions.json";
 import type history from "../locales/en/history.json";
 import type agents from "../locales/en/agents.json";
 import type schedules from "../locales/en/schedules.json";
+import type chat from "../locales/en/chat.json";
 
 /** Keys are typed from the English files: a key that does not exist fails the typecheck. */
 declare module "i18next" {
@@ -22,6 +23,7 @@ declare module "i18next" {
       history: typeof history;
       agents: typeof agents;
       schedules: typeof schedules;
+      chat: typeof chat;
     };
   }
 }

@@ -36,6 +36,7 @@ const emptyRuns: RunsApi = {
   list: async () => ({ projectId: "unused", runs: [] }),
   get: notUsed,
   receipt: notUsed,
+  diff: notUsed,
   evidence: notUsed,
   start: notUsed,
   stop: notUsed,
