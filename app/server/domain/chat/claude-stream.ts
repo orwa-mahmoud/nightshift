@@ -19,9 +19,65 @@ const textOf = (content: unknown): string => {
   return content
     .map((block) => {
       const item = record(block);
-      return item?.["type"] === "text" && typeof item["text"] === "string" ? item["text"] : "";
+      return item?.type === "text" && typeof item.text === "string" ? item.text : "";
     })
     .join("");
+};
+
+const contentOf = (data: Json): readonly unknown[] => {
+  const content = record(data.message)?.content;
+  return Array.isArray(content) ? (content as unknown[]) : [];
+};
+
+/** A subagent's line carries the id of the tool call that started it; the screen shows only the main thread. */
+const fromSubagent = (data: Json): boolean => data.parent_tool_use_id != null;
+
+const systemEvents = (data: Json): ChatEvent[] => (data.subtype === "init" ? [{ kind: "state", state: SESSION_STATES.working }] : []);
+
+const streamEvents = (data: Json): ChatEvent[] => {
+  const event = record(data.event);
+  const delta = record(event?.delta);
+  const text = event?.type === "content_block_delta" && delta?.type === "text_delta" ? delta.text : undefined;
+  return typeof text === "string" && !fromSubagent(data) ? [{ kind: "text-delta", text }] : [];
+};
+
+const assistantEvents = (data: Json): ChatEvent[] => {
+  if (fromSubagent(data)) return [];
+  const content = contentOf(data);
+  const events: ChatEvent[] = [];
+  const text = textOf(content);
+  if (text !== "") events.push({ kind: "message", role: "assistant", text });
+  for (const item of content.map(record)) {
+    if (item?.type === "tool_use" && typeof item.id === "string" && typeof item.name === "string") {
+      events.push({ kind: "tool-call", id: item.id, name: item.name, input: item.input });
+    }
+  }
+  return events;
+};
+
+const userEvents = (data: Json): ChatEvent[] => {
+  if (fromSubagent(data)) return [];
+  const events: ChatEvent[] = [];
+  for (const item of contentOf(data).map(record)) {
+    if (item?.type === "tool_result" && typeof item.tool_use_id === "string") {
+      events.push({ kind: "tool-result", id: item.tool_use_id, isError: item.is_error === true, text: textOf(item.content) });
+    }
+  }
+  return events;
+};
+
+const resultEvents = (data: Json): ChatEvent[] => [
+  { kind: "turn-end", isError: data.is_error === true || data.subtype !== "success", text: typeof data.result === "string" ? data.result : "" },
+  { kind: "state", state: SESSION_STATES.idle },
+];
+
+/** The events each kind of line gives; a kind not listed shows nothing. */
+const LINE_EVENTS: Readonly<Record<string, (data: Json) => ChatEvent[]>> = {
+  system: systemEvents,
+  stream_event: streamEvents,
+  assistant: assistantEvents,
+  user: userEvents,
+  result: resultEvents,
 };
 
 /**
@@ -39,61 +95,8 @@ export const parseClaudeLine = (line: string): ClaudeLine => {
   }
   const data = record(parsed);
   if (data === undefined) return { events: [] };
-  const hostSessionId = typeof data["session_id"] === "string" ? data["session_id"] : undefined;
-  const withId = (events: readonly ChatEvent[]): ClaudeLine => (hostSessionId === undefined ? { events } : { hostSessionId, events });
-
-  switch (data["type"]) {
-    case "system": {
-      if (data["subtype"] === "init") return withId([{ kind: "state", state: SESSION_STATES.working }]);
-      return withId([]);
-    }
-    case "stream_event": {
-      const event = record(data["event"]);
-      const delta = record(event?.["delta"]);
-      if (event?.["type"] === "content_block_delta" && delta?.["type"] === "text_delta" && typeof delta["text"] === "string" && data["parent_tool_use_id"] == null) {
-        return withId([{ kind: "text-delta", text: delta["text"] }]);
-      }
-      return withId([]);
-    }
-    case "assistant": {
-      if (data["parent_tool_use_id"] != null) return withId([]);
-      const message = record(data["message"]);
-      const content = Array.isArray(message?.["content"]) ? (message["content"] as unknown[]) : [];
-      const events: ChatEvent[] = [];
-      const text = textOf(content);
-      if (text !== "") events.push({ kind: "message", role: "assistant", text });
-      for (const block of content) {
-        const item = record(block);
-        if (item?.["type"] === "tool_use" && typeof item["id"] === "string" && typeof item["name"] === "string") {
-          events.push({ kind: "tool-call", id: item["id"], name: item["name"], input: item["input"] });
-        }
-      }
-      return withId(events);
-    }
-    case "user": {
-      if (data["parent_tool_use_id"] != null) return withId([]);
-      const message = record(data["message"]);
-      const content = Array.isArray(message?.["content"]) ? (message["content"] as unknown[]) : [];
-      const events: ChatEvent[] = [];
-      for (const block of content) {
-        const item = record(block);
-        if (item?.["type"] === "tool_result" && typeof item["tool_use_id"] === "string") {
-          events.push({ kind: "tool-result", id: item["tool_use_id"], isError: item["is_error"] === true, text: textOf(item["content"]) });
-        }
-      }
-      return withId(events);
-    }
-    case "result": {
-      const isError = data["is_error"] === true || data["subtype"] !== "success";
-      const text = typeof data["result"] === "string" ? data["result"] : "";
-      return withId([
-        { kind: "turn-end", isError, text },
-        { kind: "state", state: SESSION_STATES.idle },
-      ]);
-    }
-    default:
-      return withId([]);
-  }
+  const events = typeof data.type === "string" ? (LINE_EVENTS[data.type]?.(data) ?? []) : [];
+  return typeof data.session_id === "string" ? { hostSessionId: data.session_id, events } : { events };
 };
 
 /** A message for Claude Code's stream-json input. */

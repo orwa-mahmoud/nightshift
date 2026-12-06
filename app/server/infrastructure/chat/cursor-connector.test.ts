@@ -25,7 +25,7 @@ interface Scripted {
 
 /** A stand-in for `agent acp` that answers the handshake and then plays a recorded turn. */
 const recordedAgent = (lines: string) => {
-  const child = Object.assign(new EventEmitter(), {
+  const child: Scripted & EventEmitter = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
     stderr: new PassThrough(),
@@ -33,7 +33,7 @@ const recordedAgent = (lines: string) => {
       child.emit("exit", 0);
       return true;
     },
-  }) as Scripted & EventEmitter;
+  });
   const recording = lines.split("\n").filter((line) => line.trim() !== "");
   let buffer = "";
   let promptId: number | string | undefined;
@@ -91,7 +91,7 @@ const run = async (launchOptions: LaunchOptions, decide: (ask: Ask) => "allow" |
   let startedWith: NodeJS.ProcessEnv = {};
   let command: string[] = [];
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("the recorded turn never finished")), 5_000);
+    const timer = setTimeout(() => { reject(new Error("the recorded turn never finished")); }, 5_000);
     const process = cursorConnector((spawned, args, spawnOptions) => {
       command = [spawned, ...args];
       startedWith = spawnOptions.env;
@@ -114,9 +114,9 @@ const run = async (launchOptions: LaunchOptions, decide: (ask: Ask) => "allow" |
       },
       onHostSessionId: (id) => hostIds.push(id),
       onExit: () => undefined,
-      askPerson: async (tool, input) => {
+      askPerson: (tool, input) => {
         asks.push({ tool, input });
-        return decide({ tool, input }) === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "Not this time." };
+        return Promise.resolve(decide({ tool, input }) === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "Not this time." });
       },
     } satisfies ProcessCallbacks);
     process.send("Search for the term.");
@@ -128,7 +128,7 @@ describe("the Cursor connector", () => {
   it("replays a recorded conversation, asks the person, and allows only this once", async () => {
     const { events, hostIds, asks, sent, startedWith, command } = await run(options, () => "allow");
     expect(command).toEqual([CURSOR_COMMAND, ...cursorArguments()]);
-    expect(startedWith["CURSOR_API_KEY"]).toBe("saved-key");
+    expect(startedWith.CURSOR_API_KEY).toBe("saved-key");
     expect(hostIds).toEqual(["sess-pear"]);
     const launched = sent
       .split("\n")

@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import { ProjectsPage } from "./ProjectsPage";
 
 const PROJECTS: ProjectsResponse = {
@@ -46,22 +47,17 @@ const start = () => {
 describe("the projects screen", () => {
   beforeEach(() => {
     posts = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (init?.method === "POST") {
-          const body: unknown = init.body === undefined ? undefined : JSON.parse(String(init.body));
-          posts.push({ url, body });
-          if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
-          return new Response(null, { status: 204 });
-        }
-        if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
-        if (url === "/api/agents") return json(NO_PLUGIN);
-        if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
-        return json(PROJECTS);
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        posts.push({ url, body });
+        if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
+        return new Response(null, { status: 204 });
+      }
+      if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
+      if (url === "/api/agents") return json(NO_PLUGIN);
+      if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      return json(PROJECTS);
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -69,10 +65,10 @@ describe("the projects screen", () => {
   it("adds a folder picked from the server's listing", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
-    const third = (await screen.findAllByTestId("folder-row")).find((row) => row.textContent?.includes("third"));
+    const third = (await screen.findAllByTestId("folder-row")).find((row) => row.textContent.includes("third"));
     if (third === undefined) throw new Error("the third folder is not listed");
     await userEvent.click(third.querySelector("button:last-of-type") ?? third);
-    await waitFor(() => expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/third" } }));
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/third" } }); });
     expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
   });
 
@@ -86,6 +82,6 @@ describe("the projects screen", () => {
   it("removes a missing project from the list", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Remove from the list" }));
-    await waitFor(() => expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p3" } }));
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p3" } }); });
   });
 });

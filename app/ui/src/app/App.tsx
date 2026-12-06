@@ -20,11 +20,18 @@ import { ChatPanelProvider } from "@shared/chat/panel";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 
+const reloadPage = (): void => {
+  window.location.reload();
+};
+
+/** The whole app failed to draw: the only way back is a fresh page. */
+const appFailed = () => <PageFailed onRetry={reloadPage} />;
+
 export const App = () => (
   <I18nextProvider i18n={i18n}>
     <MantineProvider theme={theme} defaultColorScheme="auto">
       <QueryClientProvider client={queryClient}>
-        <ErrorBoundary where="app" fallback={() => <PageFailed onRetry={() => window.location.reload()} />}>
+        <ErrorBoundary where="app" fallback={appFailed}>
           <Suspense fallback={null}>
             <Preferences>
               <CatalogProvider catalog={catalog}>

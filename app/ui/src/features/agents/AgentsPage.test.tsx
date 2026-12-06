@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import { AgentsPage } from "./AgentsPage";
 
 const agent = (overrides: Partial<AgentInfo> & Pick<AgentInfo, "host">): AgentInfo => ({
@@ -62,14 +63,10 @@ describe("the agents screen", () => {
   beforeEach(() => {
     calls = [];
     held = new Map();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const method = init?.method ?? "GET";
-        if (method !== "GET") calls.push({ method, url: String(input), body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
-        return answer(String(input), held);
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (method !== "GET") calls.push({ method, url, body });
+      return answer(url, held);
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -110,7 +107,7 @@ describe("the agents screen", () => {
     await userEvent.click(await screen.findByText("Cursor"));
     await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  cur-key-12345  ");
     await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
-    await waitFor(() => expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "cur-key-12345" } }]));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "cur-key-12345" } }]); });
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
       expect(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})).toEqual(["host"]);
     }
@@ -120,7 +117,7 @@ describe("the agents screen", () => {
     const catalog = start();
     await userEvent.click(await screen.findByText("Codex"));
     await userEvent.click(await screen.findByRole("button", { name: "Remove the key" }));
-    await waitFor(() => expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/codex/key", body: undefined }]));
+    await waitFor(() => { expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/codex/key", body: undefined }]); });
     const receipt = await catalog.execute({ key: "agent.key.remove", args: { host: "codex" }, idempotencyKey: "agent-remove" });
     expect(receipt.status).toBe("awaiting-approval");
     expect(calls).toHaveLength(1);
@@ -132,6 +129,6 @@ describe("the agents screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Install Nightshift" }));
     expect(calls).toEqual([]);
     await userEvent.click(await screen.findByRole("button", { name: "Install" }));
-    await waitFor(() => expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: undefined }]));
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: undefined }]); });
   });
 });

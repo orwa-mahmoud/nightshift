@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import { FocusModeProvider } from "./focus-mode";
 import { Frame } from "./Frame";
 
@@ -34,13 +35,10 @@ const renderFrame = (path: string) => {
 describe("the frame", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) =>
-        String(input).includes("/api/settings")
-          ? new Response(JSON.stringify(settings("light")), { status: 200, headers: { "content-type": "application/json" } })
-          : new Response(null, { status: 204 }),
-      ),
+    stubFetch(({ url }) =>
+      url.includes("/api/settings")
+        ? new Response(JSON.stringify(settings("light")), { status: 200, headers: { "content-type": "application/json" } })
+        : new Response(null, { status: 204 }),
     );
   });
 

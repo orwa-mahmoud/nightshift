@@ -66,11 +66,11 @@ describe("the dock", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(nav).toHaveAttribute("data-hidden", "true");
     fireEvent.pointerMove(window, { clientX: 400, clientY: window.innerHeight - 2 });
-    await waitFor(() => expect(nav).toHaveAttribute("data-hidden", "false"));
+    await waitFor(() => { expect(nav).toHaveAttribute("data-hidden", "false"); });
     fireEvent.pointerMove(window, { clientX: 400, clientY: 100 });
-    await waitFor(() => expect(nav).toHaveAttribute("data-hidden", "true"));
+    await waitFor(() => { expect(nav).toHaveAttribute("data-hidden", "true"); });
     screen.getByRole("link", { name: "Projects" }).focus();
-    await waitFor(() => expect(nav).toHaveAttribute("data-hidden", "false"));
+    await waitFor(() => { expect(nav).toHaveAttribute("data-hidden", "false"); });
   });
 
   it("opens focus mode from its menu", async () => {

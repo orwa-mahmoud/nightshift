@@ -12,7 +12,7 @@ export class ApiError extends Error {
     readonly path: string,
     cause?: unknown,
   ) {
-    super(`${path} failed with ${status} (${code})`, { cause });
+    super(`${path} failed with ${String(status)} (${code})`, { cause });
     this.name = "ApiError";
   }
 }
@@ -32,7 +32,9 @@ const readBody = async (response: Response, path: string): Promise<unknown> => {
 
 const send = async (path: string, init: RequestInit): Promise<Response> => {
   try {
-    return await fetch(path, { credentials: "same-origin", ...init, headers: { accept: "application/json", ...init.headers } });
+    const headers = new Headers(init.headers);
+    if (!headers.has("accept")) headers.set("accept", "application/json");
+    return await fetch(path, { credentials: "same-origin", ...init, headers });
   } catch (error) {
     throw new ApiError(NETWORK_ERROR, 0, path, error);
   }

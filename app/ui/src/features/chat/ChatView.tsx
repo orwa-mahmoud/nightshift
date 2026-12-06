@@ -12,6 +12,8 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
 import { useLiveSession } from "./use-live-session";
+import { SESSION_STATE_COLORS } from "./session-state";
+import { withKeys } from "@shared/ui/keys";
 
 /** Where a conversation is shown; it moves between them without losing anything. */
 export type ChatPlace = "panel" | "page" | "window";
@@ -55,7 +57,7 @@ const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: P
     setError(null);
     answerAsk(sessionId, { requestId: ask.requestId, decision, ...(ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}) }).then(
       () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
-      (cause: unknown) => setError(failure(cause)),
+      (cause: unknown) => { setError(failure(cause)); },
     );
   };
   const questions = ask.questions;
@@ -71,7 +73,7 @@ const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: P
           </Code>
         ) : (
           questions.map((question) => (
-            <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => setChosen({ ...chosen, [question.question]: value })}>
+            <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => { setChosen({ ...chosen, [question.question]: value }); }}>
               <Stack gap={4} mt={4}>
                 {question.options.map((option) => (
                   <Radio key={option} value={option} label={option} />
@@ -81,10 +83,10 @@ const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: P
           ))
         )}
         <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={() => send(PERMISSION_DECISIONS.deny)}>
+          <Button size="xs" variant="default" onClick={() => { send(PERMISSION_DECISIONS.deny); }}>
             {t("ask.deny")}
           </Button>
-          <Button size="xs" onClick={() => send(PERMISSION_DECISIONS.allow)} disabled={questions !== null && questions.some((question) => chosen[question.question] === undefined)}>
+          <Button size="xs" onClick={() => { send(PERMISSION_DECISIONS.allow); }} disabled={questions?.some((question) => chosen[question.question] === undefined) === true}>
             {questions === null ? t("ask.allow") : t("ask.answer")}
           </Button>
         </Group>
@@ -104,14 +106,14 @@ const HostModelPicker = ({ host, model, onChange }: Readonly<{ host: ChatHost; m
   const models = agents.find((agent) => agent.host === host)?.models ?? [];
   return (
     <Group gap="xs" grow>
-      <Select size="xs" aria-label={t("host")} data={usable.map((value) => ({ value, label: value }))} value={host} onChange={(value) => value !== null && value !== host && onChange({ host: value as ChatHost })} allowDeselect={false} />
+      <Select size="xs" aria-label={t("host")} data={usable.map((value) => ({ value, label: value }))} value={host} onChange={(value) => { if (value !== null && value !== host) onChange({ host: value }); }} allowDeselect={false} />
       <Select
         size="xs"
         aria-label={t("model")}
         placeholder={t("defaultModel")}
         data={[...models]}
         value={model}
-        onChange={(value) => value !== model && onChange({ model: value })}
+        onChange={(value) => { if (value !== model) onChange({ model: value }); }}
         searchable
         clearable
       />
@@ -138,7 +140,7 @@ const Composer = ({ onSend, busy }: Readonly<{ onSend: (text: string) => Promise
   };
   return (
     <Group align="flex-end" gap="xs" wrap="nowrap">
-      <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => setText(event.currentTarget.value)} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
+      <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
       <Button onClick={send} loading={busy} disabled={text.trim() === ""}>
         {t("send")}
       </Button>
@@ -156,6 +158,9 @@ interface Props {
   readonly onStarted?: (sessionId: string) => void;
   readonly onMove?: (place: ChatPlace, sessionId: string) => void;
 }
+
+/** What makes a transcript entry itself: when it was, what kind, and what it says. */
+const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, onStarted, onMove }: Readonly<Props>) => {
@@ -230,7 +235,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             {session?.title ?? t(`purpose.${purpose}`)}
           </Text>
           {session !== null && (
-            <Badge size="xs" variant="light" color={working ? "blue" : session.state === SESSION_STATES.ended ? "gray" : "teal"}>
+            <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
               {t(`state.${session.state}`)}
             </Badge>
           )}
@@ -276,8 +281,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               {t("empty")}
             </Text>
           )}
-          {entries.map((entry, index) => (
-            <Entry key={index} entry={entry} host={session?.host ?? ""} />
+          {withKeys(entries, entryText).map(({ key, item }) => (
+            <Entry key={key} entry={item} host={session?.host ?? ""} />
           ))}
           {streaming !== "" && <Entry entry={{ kind: "message", role: "agent", host: session?.host ?? null, at: new Date().toISOString(), text: streaming }} host={session?.host ?? ""} />}
           {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}

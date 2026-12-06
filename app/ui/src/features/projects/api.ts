@@ -12,7 +12,7 @@ export const usePlugin = () =>
 export const useFolders = (path: string | null, wanted: boolean) =>
   useQuery({
     queryKey: QUERY_KEYS.folders(path),
-    queryFn: () => getJson<FolderListing>(`${PROJECT_PATHS.folders}${path === null ? "" : `?path=${encodeURIComponent(path)}`}`),
+    queryFn: () => getJson<FolderListing>(path === null ? PROJECT_PATHS.folders : `${PROJECT_PATHS.folders}?path=${encodeURIComponent(path)}`),
     enabled: wanted,
   });
 

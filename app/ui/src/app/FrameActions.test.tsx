@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
+import { stubFetch } from "../../test/fetch-stub";
 import { FocusModeProvider } from "./frame/focus-mode";
 import { Frame } from "./frame/Frame";
 
@@ -32,19 +33,16 @@ describe("the frame's actions", () => {
   beforeEach(() => {
     current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped" }, hasOwnBackground: false };
     saved = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (String(input).includes("/api/settings") && init?.method === "PUT") {
-          const patch = JSON.parse(String(init.body)) as { dock?: object; theme?: "dark" };
-          saved.push(patch);
-          current = { ...current, settings: { ...current.settings, ...patch, dock: { ...current.settings.dock, ...patch.dock } } };
-          return json(current);
-        }
-        if (String(input).includes("/api/settings")) return json(current);
-        return new Response(null, { status: 204 });
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (url.includes("/api/settings") && method === "PUT") {
+        const patch = body as { dock?: object; theme?: "dark" };
+        saved.push(patch);
+        current = { ...current, settings: { ...current.settings, ...patch, dock: { ...current.settings.dock, ...patch.dock } } };
+        return json(current);
+      }
+      if (url.includes("/api/settings")) return json(current);
+      return new Response(null, { status: 204 });
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -56,7 +54,7 @@ describe("the frame's actions", () => {
     await screen.findByText("Settings page");
     await userEvent.click(screen.getByRole("button", { name: "Dock options" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Left" }));
-    await waitFor(() => expect(saved).toHaveLength(1));
+    await waitFor(() => { expect(saved).toHaveLength(1); });
     await userEvent.click(screen.getByRole("button", { name: "Dock options" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Focus mode" }));
     await screen.findByRole("button", { name: "Leave focus mode" });
@@ -73,7 +71,7 @@ describe("the frame's actions", () => {
       { key: "focus.enter", args: {} },
     ];
     for (const [index, call] of script.entries()) {
-      const receipt = await scripted.catalog.execute({ ...call, idempotencyKey: `script-${index}` });
+      const receipt = await scripted.catalog.execute({ ...call, idempotencyKey: `script-${String(index)}` });
       expect(receipt.status).toBe("executed");
     }
     await screen.findByRole("button", { name: "Leave focus mode" });

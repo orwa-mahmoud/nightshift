@@ -4,6 +4,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import { DecisionsList } from "./DecisionsList";
 
@@ -30,13 +31,10 @@ let sent: { url: string; body: unknown }[];
 describe("the decisions list", () => {
   beforeEach(() => {
     sent = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === "POST") sent.push({ url: String(input), body: JSON.parse(String(init.body)) });
-        return new Response(JSON.stringify({ decision: { ...DECISION, status: "approved" } }), { status: 200 });
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") sent.push({ url, body });
+      return new Response(JSON.stringify({ decision: { ...DECISION, status: "approved" } }), { status: 200 });
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -48,14 +46,14 @@ describe("the decisions list", () => {
     expect((await screen.findByTestId("decision-text")).textContent).toBe("Renaming it would break the one reader.\n\n**Default:** keep the heading.");
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Fine.");
     await userEvent.click(screen.getByRole("button", { name: "Answer" }));
-    await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve", note: "Fine." } }]));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve", note: "Fine." } }]); });
   });
 
   it("offers the table's own capabilities in the catalog", async () => {
     const catalog = new ActionCatalog();
     renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} plans={[]} showProject={false} />, { catalog });
     await screen.findByText("Keep the column name");
-    await waitFor(() => expect(catalog.list().map((entry) => entry.key)).toContain(tableActionKey("decisions-p1", "rows.read")));
+    await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain(tableActionKey("decisions-p1", "rows.read")); });
     expect(catalog.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(["decision.answer", "decision.open"]));
     expect(catalog.describe(tableActionKey("decisions-p1", "rows.read"))?.jsonSchema).toBeDefined();
   });

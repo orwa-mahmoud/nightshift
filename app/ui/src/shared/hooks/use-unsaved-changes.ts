@@ -13,7 +13,7 @@ export const useUnsavedChanges = (dirty: boolean) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); };
   }, [dirty]);
   return blocker;
 };

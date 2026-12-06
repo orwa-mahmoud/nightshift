@@ -15,10 +15,13 @@ import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 const OVERLAPS = ["skip", "queue"] as const;
 const MISSED = ["run", "skip"] as const;
@@ -36,21 +39,29 @@ const MS_PER_SECOND = 1000;
 const TEXT_FIELDS = ["name", "time", "date", "prompt", "plan", "skill", "context", "host", "model", "effort", "timezone"] as const;
 const NUMBER_FIELDS = ["every", "monthday", "limit"] as const;
 
-/** A `schedule.add` call's arguments as the server's target and fields; empty values are left out. */
-const requestOf = (args: Readonly<Record<string, unknown>>): { target: ScheduleTarget; fields: ScheduleFields } => {
-  const projectId = typeof args["projectId"] === "string" ? args["projectId"] : PERSON;
-  const fields: Record<string, unknown> = { cadence: args["cadence"] };
+const filledText = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined);
+
+/** The schedule's own fields from a `schedule.add` call; empty values are left out. */
+const fieldsOf = (args: Readonly<Record<string, unknown>>): Record<string, unknown> => {
+  const fields: Record<string, unknown> = { cadence: args.cadence };
   for (const name of TEXT_FIELDS) {
-    const value = args[name];
-    if (typeof value === "string" && value.trim() !== "") fields[name] = value.trim();
+    const value = filledText(args[name]);
+    if (value !== undefined) fields[name] = value;
   }
   for (const name of NUMBER_FIELDS) {
     const value = args[name];
     if (typeof value === "number" && Number.isFinite(value)) fields[name] = value;
   }
-  if (typeof args["weekdays"] === "string" && args["weekdays"].trim() !== "") fields["weekdays"] = args["weekdays"].split(",").map((day) => day.trim());
+  const weekdays = filledText(args.weekdays);
+  if (weekdays !== undefined) fields.weekdays = weekdays.split(",").map((day) => day.trim());
   for (const name of ["overlap", "missed"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
-  return { target: projectId === PERSON ? { scope: SCHEDULE_SCOPES.person } : { scope: SCHEDULE_SCOPES.project, projectId }, fields: fields as ScheduleFields };
+  return fields;
+};
+
+/** A `schedule.add` call's arguments as the server's target and fields. */
+const requestOf = (args: Readonly<Record<string, unknown>>): { target: ScheduleTarget; fields: ScheduleFields } => {
+  const projectId = typeof args.projectId === "string" ? args.projectId : PERSON;
+  return { target: projectId === PERSON ? { scope: SCHEDULE_SCOPES.person } : { scope: SCHEDULE_SCOPES.project, projectId }, fields: fieldsOf(args) };
 };
 
 const useFailure = () => {
@@ -61,6 +72,7 @@ const useFailure = () => {
 /** Runs a click through the catalog and keeps its outcome for the part of the screen that made it. */
 const useClick = () => {
   const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
   const failure = useFailure();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,11 +84,11 @@ const useClick = () => {
       .then(
         (receipt) => {
           if (receipt.status === "executed") onDone?.();
-          else setError(receipt.detail ?? receipt.reason ?? receipt.status);
+          else setError(problemOf(receipt));
         },
-        (cause: unknown) => setError(failure(cause)),
+        (cause: unknown) => { setError(failure(cause)); },
       )
-      .finally(() => setBusy(false));
+      .finally(() => { setBusy(false); });
   };
   return { call, error, busy };
 };
@@ -89,6 +101,19 @@ const Field = ({ label, children }: Readonly<{ label: string; children: ReactNod
     {children}
   </Stack>
 );
+
+/** The plan a schedule starts; only a project has plans to choose from. */
+const PlanChoice = ({ plans, plan, onChange }: Readonly<{ plans: readonly string[] | null; plan: string | null; onChange: (plan: string | null) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  if (plans === null) {
+    return (
+      <Text size="sm" c="dimmed">
+        {t("form.planOnlyProject")}
+      </Text>
+    );
+  }
+  return <Select label={t("form.planLabel")} data={[...plans]} value={plan} onChange={onChange} searchable />;
+};
 
 const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
@@ -137,23 +162,23 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
   return (
     <Drawer opened={opened} onClose={onClose} position="right" size="lg" title={t("form.title")}>
       <Stack gap="md">
-        <TextInput label={t("form.name")} value={name} onChange={(event) => setName(event.currentTarget.value)} required data-autofocus />
+        <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required data-autofocus />
         <Select
           label={t("form.where")}
           data={[{ value: PERSON, label: t("person") }, ...ready.map((project) => ({ value: project.id, label: project.name }))]}
           value={where}
-          onChange={(value) => setWhere(value ?? PERSON)}
+          onChange={(value) => { setWhere(value ?? PERSON); }}
           allowDeselect={false}
         />
         <Select
           label={t("form.repeats")}
           data={CADENCES.map((value) => ({ value, label: t(`cadence.${value}`) }))}
           value={cadence}
-          onChange={(value) => value !== null && setCadence(value as Cadence)}
+          onChange={(value) => { if (value !== null) setCadence(value); }}
           allowDeselect={false}
         />
         {usesTime ? (
-          <TextInput type="time" label={t("form.time")} value={time} onChange={(event) => setTime(event.currentTarget.value)} />
+          <TextInput type="time" label={t("form.time")} value={time} onChange={(event) => { setTime(event.currentTarget.value); }} />
         ) : (
           <NumberInput label={t("form.every")} suffix={` ${cadence === "minutes" ? t("form.everyMinutes") : t("form.everyHours")}`} min={1} value={every} onChange={setEvery} />
         )}
@@ -171,11 +196,11 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
           </Field>
         )}
         {cadence === "monthly" && <NumberInput label={t("form.monthday")} min={1} max={31} value={monthday} onChange={setMonthday} />}
-        {cadence === "once" && <TextInput type="date" label={t("form.date")} value={date} onChange={(event) => setDate(event.currentTarget.value)} />}
+        {cadence === "once" && <TextInput type="date" label={t("form.date")} value={date} onChange={(event) => { setDate(event.currentTarget.value); }} />}
         <Field label={t("form.what")}>
           <SegmentedControl
             value={kind}
-            onChange={(value) => setKind(value === "plan" ? "plan" : "prompt")}
+            onChange={(value) => { setKind(value === "plan" ? "plan" : "prompt"); }}
             data={[
               { value: "prompt", label: t("form.prompt") },
               { value: "plan", label: t("form.plan") },
@@ -183,25 +208,21 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
           />
         </Field>
         {kind === "prompt" ? (
-          <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => setPrompt(event.currentTarget.value)} autosize minRows={3} />
-        ) : onProject ? (
-          <Select label={t("form.planLabel")} data={(plans.data?.plans ?? []).map((candidate) => candidate.name)} value={plan} onChange={setPlan} searchable />
+          <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => { setPrompt(event.currentTarget.value); }} autosize minRows={3} />
         ) : (
-          <Text size="sm" c="dimmed">
-            {t("form.planOnlyProject")}
-          </Text>
+          <PlanChoice plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onChange={setPlan} />
         )}
-        <Anchor component="button" type="button" size="sm" onClick={() => setMore((value) => !value)}>
+        <Anchor component="button" type="button" size="sm" onClick={() => { setMore((value) => !value); }}>
           {more ? t("form.less") : t("form.more")}
         </Anchor>
         <Collapse expanded={more}>
           <Stack gap="sm">
             {(["skill", "host", "model", "effort", "timezone"] as const).map((field) => (
-              <TextInput key={field} label={t(`form.${field}`)} value={extra[field]} onChange={(event) => setExtra({ ...extra, [field]: event.currentTarget.value })} dir="ltr" />
+              <TextInput key={field} label={t(`form.${field}`)} value={extra[field]} onChange={(event) => { setExtra({ ...extra, [field]: event.currentTarget.value }); }} dir="ltr" />
             ))}
-            <Textarea label={t("form.context")} value={extra.context} onChange={(event) => setExtra({ ...extra, context: event.currentTarget.value })} autosize minRows={2} />
-            <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => setOverlap(value ?? "")} clearable />
-            <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => setMissed(value ?? "")} clearable />
+            <Textarea label={t("form.context")} value={extra.context} onChange={(event) => { setExtra({ ...extra, context: event.currentTarget.value }); }} autosize minRows={2} />
+            <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => { setOverlap(value ?? ""); }} clearable />
+            <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => { setMissed(value ?? ""); }} clearable />
             <NumberInput label={t("form.limit")} min={1} value={limit} onChange={setLimit} />
           </Stack>
         </Collapse>
@@ -216,11 +237,47 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
   );
 };
 
+type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
+type Format = ReturnType<typeof useFormat>;
+
+const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / MS_PER_SECOND)));
+
+const RunOutcome = ({ run }: Readonly<{ run: ScheduleRunSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  if (run.outcome === null) return <Badge variant="light">{t("runs.unfinished")}</Badge>;
+  return (
+    <Badge variant="light" color={OUTCOME_COLORS[run.outcome] ?? "gray"} data-testid="run-outcome">
+      {t(`outcome.${run.outcome}`)}
+    </Badge>
+  );
+};
+
+/** Where a run went: its shift in the project, or the conversation it held. */
+const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleRunSummary; projectId: string | null }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  if (run.shift !== null && projectId !== null) {
+    return (
+      <Anchor component={Link} to={projectRunPath(projectId, run.shift)} size="sm">
+        {t("runs.shift", { id: run.shift })}
+      </Anchor>
+    );
+  }
+  return run.session === null ? "—" : t("runs.session", { id: run.session });
+};
+
+const runColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleRunSummary>[] => [
+  { key: "started", header: t("runs.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
+  { key: "outcome", header: t("runs.outcome"), accessor: (run) => <RunOutcome run={run} /> },
+  { key: "took", header: t("runs.took"), accessor: (run) => format.duration(tookSeconds(run)) },
+  { key: "tokens", header: t("runs.tokens"), accessor: (run) => format.number(run.tokens) },
+  { key: "link", header: t("runs.link"), accessor: (run) => <RunLink run={run} projectId={projectId} /> },
+];
+
 const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
   const runs = useScheduleRuns(schedule);
-  const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / MS_PER_SECOND)));
+  const columns = useMemo(() => runColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
   return (
     <QueryState isPending={runs.isPending} error={runs.error} onRetry={() => void runs.refetch()}>
       {(runs.data?.runs.length ?? 0) === 0 ? (
@@ -233,37 +290,7 @@ const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
           label={t("runs.title")}
           rows={[...(runs.data?.runs ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
           rowKey={(run) => run.id}
-          columns={[
-            { key: "started", header: t("runs.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
-            {
-              key: "outcome",
-              header: t("runs.outcome"),
-              accessor: (run) =>
-                run.outcome === null ? (
-                  <Badge variant="light">{t("runs.unfinished")}</Badge>
-                ) : (
-                  <Badge variant="light" color={OUTCOME_COLORS[run.outcome] ?? "gray"} data-testid="run-outcome">
-                    {t(`outcome.${run.outcome}`)}
-                  </Badge>
-                ),
-            },
-            { key: "took", header: t("runs.took"), accessor: (run) => format.duration(tookSeconds(run)) },
-            { key: "tokens", header: t("runs.tokens"), accessor: (run) => format.number(run.tokens) },
-            {
-              key: "link",
-              header: t("runs.link"),
-              accessor: (run) =>
-                run.shift !== null && schedule.projectId !== null ? (
-                  <Anchor component={Link} to={projectRunPath(schedule.projectId, run.shift)} size="sm">
-                    {t("runs.shift", { id: run.shift })}
-                  </Anchor>
-                ) : run.session !== null ? (
-                  t("runs.session", { id: run.session })
-                ) : (
-                  "—"
-                ),
-            },
-          ]}
+          columns={columns}
         />
       )}
     </QueryState>
@@ -287,15 +314,15 @@ const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSumm
             disabled={schedule.running}
             onClick={() => {
               setStarted(false);
-              call("schedule.run", { schedule: key }, () => setStarted(true));
+              call("schedule.run", { schedule: key }, () => { setStarted(true); });
             }}
           >
             {t("actions.runNow")}
           </Button>
-          <Button size="xs" variant="light" loading={busy} onClick={() => call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key })}>
+          <Button size="xs" variant="light" loading={busy} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
             {schedule.active ? t("actions.pause") : t("actions.resume")}
           </Button>
-          <Button size="xs" variant="light" color="red" onClick={() => setRemoving(true)}>
+          <Button size="xs" variant="light" color="red" onClick={() => { setRemoving(true); }}>
             {t("actions.remove")}
           </Button>
           {started && (
@@ -310,11 +337,11 @@ const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSumm
         </Title>
         <RunsTable schedule={schedule} />
       </Stack>
-      <Modal opened={removing} onClose={() => setRemoving(false)} title={t("actions.removeTitle", { name: schedule.name })} centered>
+      <Modal opened={removing} onClose={() => { setRemoving(false); }} title={t("actions.removeTitle", { name: schedule.name })} centered>
         <Stack gap="md">
           <Text size="sm">{t("actions.removeBody")}</Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setRemoving(false)}>
+            <Button variant="default" onClick={() => { setRemoving(false); }}>
               {t("actions.cancel", { ns: NAMESPACES.common })}
             </Button>
             <Button
@@ -332,6 +359,36 @@ const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSumm
     </Drawer>
   );
 };
+
+const SCHEDULE_STATE_COLORS = { running: "blue", active: "teal", paused: "gray" } as const;
+
+const scheduleStateOf = (schedule: ScheduleSummary): keyof typeof SCHEDULE_STATE_COLORS => {
+  if (schedule.running) return "running";
+  return schedule.active ? "active" : "paused";
+};
+
+const nextDueText = (t: SchedulesT, format: Format, schedule: ScheduleSummary): string => {
+  if (schedule.nextDue !== null) return format.dateTime(schedule.nextDue);
+  return schedule.active ? t("noNext") : t("whenResumed");
+};
+
+const ScheduleState = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  const state = scheduleStateOf(schedule);
+  return (
+    <Badge variant="light" color={SCHEDULE_STATE_COLORS[state]} data-testid="schedule-state">
+      {t(`state.${state}`)}
+    </Badge>
+  );
+};
+
+const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
+  { key: "name", header: t("columns.name"), sortable: true },
+  { key: "where", header: t("columns.where"), accessor: projectName },
+  { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => t(`cadence.${schedule.cadence}`) },
+  { key: "nextDue", header: t("columns.next"), sortable: true, accessor: (schedule) => nextDueText(t, format, schedule) },
+  { key: "state", header: t("columns.state"), accessor: (schedule) => <ScheduleState schedule={schedule} /> },
+];
 
 /** Every schedule, the person's and each project's, with when it runs next and how its runs ended. */
 export const SchedulesPage = () => {
@@ -360,7 +417,7 @@ export const SchedulesPage = () => {
     additionalProperties: false as const,
   });
   const act = (verb: "pause" | "resume" | "remove" | "run") => async (args: Readonly<Record<string, unknown>>) => {
-    const result = await actOnSchedule(verb, find(args["schedule"]));
+    const result = await actOnSchedule(verb, find(args.schedule));
     refresh();
     return result;
   };
@@ -413,7 +470,7 @@ export const SchedulesPage = () => {
     () => ({
       descriptor: { key: "schedule.open", kind: ACTION_KINDS.navigate, description: "Open a schedule: its last runs, and running it now, pausing or removing it.", arguments: scheduleArgument("The schedule.") },
       isAvailable: () => keys.length > 0,
-      run: (args) => setOpenKey(scheduleKeyOf(find(args["schedule"]))),
+      run: (args) => { setOpenKey(scheduleKeyOf(find(args.schedule))); },
     }),
     [keys.join("|")],
   );
@@ -453,7 +510,7 @@ export const SchedulesPage = () => {
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
     <Stack gap="md">
-      <PageToolbar actions={<Button size="xs" onClick={() => setAdding(true)}>{t("add")}</Button>} />
+      <PageToolbar actions={<Button size="xs" onClick={() => { setAdding(true); }}>{t("add")}</Button>} />
       <Alert color="blue" variant="light">
         <Text size="sm">{t("onlyWhileOpen")}</Text>
       </Alert>
@@ -476,28 +533,14 @@ export const SchedulesPage = () => {
             label={t("table")}
             rows={list}
             rowKey={scheduleKeyOf}
-            onRowClick={(schedule) => setOpenKey(scheduleKeyOf(schedule))}
-            columns={[
-              { key: "name", header: t("columns.name"), sortable: true },
-              { key: "where", header: t("columns.where"), accessor: projectName },
-              { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => t(`cadence.${schedule.cadence}`) },
-              { key: "nextDue", header: t("columns.next"), sortable: true, accessor: (schedule) => (schedule.nextDue !== null ? format.dateTime(schedule.nextDue) : schedule.active ? t("noNext") : t("whenResumed")) },
-              {
-                key: "state",
-                header: t("columns.state"),
-                accessor: (schedule) => (
-                  <Badge variant="light" color={schedule.running ? "blue" : schedule.active ? "teal" : "gray"} data-testid="schedule-state">
-                    {t(schedule.running ? "state.running" : schedule.active ? "state.active" : "state.paused")}
-                  </Badge>
-                ),
-              },
-            ]}
+            onRowClick={(schedule) => { setOpenKey(scheduleKeyOf(schedule)); }}
+            columns={scheduleColumnsOf(t, format, projectName)}
           />
         )}
       </QueryState>
       {/* Mounted only while open, so each new schedule starts from an empty form. */}
-      {adding && <AddScheduleDrawer opened onClose={() => setAdding(false)} />}
-      <ScheduleDrawer schedule={opened} onClose={() => setOpenKey(null)} />
+      {adding && <AddScheduleDrawer opened onClose={() => { setAdding(false); }} />}
+      <ScheduleDrawer schedule={opened} onClose={() => { setOpenKey(null); }} />
     </Stack>
   );
 };

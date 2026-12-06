@@ -16,7 +16,7 @@ const isMissing = (error: unknown): boolean => error instanceof Error && "code" 
 
 /** Writes through a temporary file, so a crash never leaves half a file behind. */
 const writeAtomically = async (path: string, data: string | Buffer): Promise<void> => {
-  const temporary = `${path}.${process.pid}.tmp`;
+  const temporary = `${path}.${String(process.pid)}.tmp`;
   await writeFile(temporary, data);
   await rename(temporary, path);
 };

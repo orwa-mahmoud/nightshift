@@ -1,3 +1,4 @@
+import { textOrNull } from "../text.js";
 /** A schedule as its Markdown record holds it, the fields the scheduler acts on. */
 export interface Schedule {
   readonly id: string;
@@ -53,7 +54,7 @@ const STAMP = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}) \(UTC([+-])(\d{2}):(\d{2})\)
 export const readRecord = (text: string): { header: Map<string, string>; sections: Map<string, string> } => {
   const header = new Map<string, string>();
   const sections = new Map<string, string>();
-  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text.replace(/\r\n/g, "\n"));
+  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text.replaceAll("\r\n", "\n"));
   if (match === null) return { header, sections };
   for (const line of (match[1] ?? "").split("\n")) {
     const colon = line.indexOf(":");
@@ -90,10 +91,7 @@ export const parseStamp = (value: string): Date | null => {
 /** Reads a schedule record; a field the scheduler cannot act on is an error naming the field. */
 export const parseSchedule = (text: string, file: string, projectPath: string | null): Schedule => {
   const { header, sections } = readRecord(text);
-  const get = (key: string): string | null => {
-    const value = header.get(key);
-    return value === undefined || value === "" ? null : value;
-  };
+  const get = (key: string): string | null => textOrNull(header.get(key));
   const required = (key: string): string => {
     const value = get(key);
     if (value === null) throw new InvalidScheduleError(file, key, "");

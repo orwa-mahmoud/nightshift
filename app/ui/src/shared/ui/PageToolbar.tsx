@@ -37,7 +37,7 @@ export const PageToolbar = ({ name, search, filters, actions, view }: Readonly<P
             placeholder={t("search.placeholder")}
             aria-label={t("search.placeholder")}
             value={search.value}
-            onChange={(event) => search.onChange(event.currentTarget.value)}
+            onChange={(event) => { search.onChange(event.currentTarget.value); }}
           />
         )}
         {filters}
@@ -49,7 +49,7 @@ export const PageToolbar = ({ name, search, filters, actions, view }: Readonly<P
             size="xs"
             aria-label={t("views.label")}
             value={view.value}
-            onChange={(value) => view.onChange(value as ListView)}
+            onChange={(value) => { view.onChange(value); }}
             data={Object.values(LIST_VIEWS).map((value) => {
               const Icon = VIEW_ICONS[value];
               return {

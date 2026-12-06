@@ -17,24 +17,22 @@ import { ProjectCommands } from "../application/projects/project-commands.js";
 export const silentLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 const emptySettingsStore: SettingsStore = {
-  readSettings: async () => undefined,
-  writeSettings: async () => undefined,
-  readBackground: async () => undefined,
-  writeBackground: async () => undefined,
-  removeBackground: async () => undefined,
+  readSettings: () => Promise.resolve(),
+  writeSettings: () => Promise.resolve(),
+  readBackground: () => Promise.resolve(undefined),
+  writeBackground: () => Promise.resolve(),
+  removeBackground: () => Promise.resolve(),
 };
 
 const emptyHistory: HistoryQuery = {
-  overview: async () => ({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [] }),
-  project: async () => undefined,
+  overview: () => Promise.resolve({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [] }),
+  project: () => Promise.resolve(undefined),
 };
 
-const notUsed = async (): Promise<never> => {
-  throw new Error("this test does not use runs");
-};
+const notUsed = (): Promise<never> => Promise.reject(new Error("this test does not use runs"));
 
-const emptyRuns: RunsApi = {
-  list: async () => ({ projectId: "unused", runs: [] }),
+export const emptyRuns: RunsApi = {
+  list: () => Promise.resolve({ projectId: "unused", runs: [] }),
   get: notUsed,
   receipt: notUsed,
   diff: notUsed,
@@ -47,7 +45,7 @@ const emptyRuns: RunsApi = {
 
 const emptyScheduler = (): Scheduler =>
   new Scheduler(
-    { list: async () => ({ schedules: [], problems: [] }), lastRun: async () => null, addRun: async () => "run", finishRun: async () => undefined, openRuns: async () => [] },
+    { list: () => Promise.resolve({ schedules: [], problems: [] }), lastRun: () => Promise.resolve(null), addRun: () => Promise.resolve("run"), finishRun: () => Promise.resolve(), openRuns: () => Promise.resolve([]) },
     { startPrompt: notUsed, startPlan: notUsed },
     { now: () => new Date(), setTimer: () => () => undefined, zone: "UTC" },
     silentLogger,
@@ -58,17 +56,17 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
   const events = overrides.events ?? new EventHub();
   const scheduler = overrides.scheduler ?? emptyScheduler();
   const empty = { listPath: "/tmp/projects.md", projects: [] };
-  const projects = overrides.projects ?? { list: () => empty, refreshed: async () => empty };
+  const projects = overrides.projects ?? { list: () => empty, refreshed: () => Promise.resolve(empty) };
   return {
     scheduler,
-    schedules: new ScheduleCommands({ ns: notUsed, runs: async () => [] }, scheduler, projects),
+    schedules: new ScheduleCommands({ ns: notUsed, runs: () => Promise.resolve([]) }, scheduler, projects),
     projects,
-    plugin: { locate: async () => ({ installed: false }) },
+    plugin: { locate: () => Promise.resolve({ installed: false }) },
     events,
     settings: new SettingsService(emptySettingsStore, silentLogger),
     chat: new ChatService({
       connectors: [],
-      store: { list: async () => [], save: async () => undefined, appendTranscript: async () => undefined, readTranscript: async () => undefined },
+      store: { list: () => Promise.resolve([]), save: () => Promise.resolve(), appendTranscript: () => Promise.resolve(), readTranscript: () => Promise.resolve(undefined) },
       events,
       logger: silentLogger,
       now: () => new Date(),
@@ -90,22 +88,22 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
     runs: emptyRuns,
     plans: new PlansService({
       projects,
-      plugin: { locate: async () => ({ installed: false }) },
+      plugin: { locate: () => Promise.resolve({ installed: false }) },
       logger: silentLogger,
       records: {
-        plans: async () => [],
-        decisions: async () => [],
-        workers: async () => ({ coordinator: emptySeat, helper: emptySeat, reviewer: emptySeat }),
-        template: async () => null,
-        assignment: async () => undefined,
+        plans: () => Promise.resolve([]),
+        decisions: () => Promise.resolve([]),
+        workers: () => Promise.resolve({ coordinator: emptySeat, helper: emptySeat, reviewer: emptySeat }),
+        template: () => Promise.resolve(null),
+        assignment: () => Promise.resolve(undefined),
       },
-      run: async () => ({ ok: false, stderr: "" }),
+      run: () => Promise.resolve({ ok: false, stderr: "" }),
     }),
     agents: new AgentsService({
-      readHost: async () => null,
-      pluginOf: async () => ({ installed: false, version: null }),
+      readHost: () => Promise.resolve(null),
+      pluginOf: () => Promise.resolve({ installed: false, version: null }),
       canInstallPlugin: () => false,
-      installPlugin: async () => undefined,
+      installPlugin: () => Promise.resolve(),
       keychainAvailable: () => false,
       readKey: () => null,
       saveKey: () => undefined,

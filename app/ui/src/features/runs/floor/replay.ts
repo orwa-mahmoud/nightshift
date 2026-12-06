@@ -1,6 +1,6 @@
 import type { RunItem } from "@contracts/runs";
 import { ITEM_STATES } from "@contracts/runs";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 
 export const STATION_STATES = { waiting: "waiting", working: "working", done: "done", stopped: "stopped" } as const;
@@ -47,73 +47,87 @@ export const spanOf = (events: readonly TimelineEvent[]): { readonly from: numbe
   return times.length === 0 ? null : { from: Math.min(...times), to: Math.max(...times) };
 };
 
+type MutableStation = { -readonly [K in keyof FloorStation]: FloorStation[K] };
+
+/** The floor while moments are applied to it. */
+interface Floor {
+  readonly stations: Map<string, MutableStation>;
+  readonly workers: Map<string, FloorWorker>;
+  paused: boolean;
+  ended: boolean;
+}
+
+const coordinatorAt = (itemId: string | null, state: WorkerState): FloorWorker => ({ id: COORDINATOR, role: "coordinator", itemId, state });
+
+type Apply = (floor: Floor, event: TimelineEvent, station: MutableStation | undefined) => void;
+
+/** What each kind of moment changes on the floor. */
+const APPLY: Readonly<Record<TimelineKind, Apply>> = {
+  [TIMELINE_KINDS.start]: (floor) => {
+    floor.workers.set(COORDINATOR, coordinatorAt(null, WORKER_STATES.working));
+  },
+  [TIMELINE_KINDS.itemStarted]: (floor, event, station) => {
+    if (station !== undefined) station.state = STATION_STATES.working;
+    floor.workers.set(COORDINATOR, coordinatorAt(event.itemId, floor.paused ? WORKER_STATES.paused : WORKER_STATES.working));
+  },
+  [TIMELINE_KINDS.itemFinished]: (_floor, _event, station) => {
+    if (station !== undefined) station.state = STATION_STATES.done;
+  },
+  [TIMELINE_KINDS.helperJoined]: (floor, event, station) => {
+    if (event.itemId === null) return;
+    floor.workers.set(helperId(event.itemId), { id: helperId(event.itemId), role: "helper", itemId: event.itemId, state: WORKER_STATES.working });
+    if (station?.state === STATION_STATES.waiting) station.state = STATION_STATES.working;
+  },
+  [TIMELINE_KINDS.helperEnded]: (floor, event) => {
+    if (event.itemId !== null) floor.workers.delete(helperId(event.itemId));
+  },
+  [TIMELINE_KINDS.usageLimit]: (floor) => {
+    floor.paused = true;
+    const coordinator = floor.workers.get(COORDINATOR);
+    if (coordinator !== undefined) floor.workers.set(COORDINATOR, { ...coordinator, state: WORKER_STATES.paused });
+  },
+  [TIMELINE_KINDS.revival]: (floor, event) => {
+    floor.paused = false;
+    const coordinator = floor.workers.get(COORDINATOR);
+    floor.workers.set(COORDINATOR, coordinatorAt(event.itemId ?? coordinator?.itemId ?? null, WORKER_STATES.working));
+  },
+  [TIMELINE_KINDS.decisionParked]: (_floor, event, station) => {
+    if (station !== undefined) station.decisionId = event.decisionId;
+  },
+  [TIMELINE_KINDS.decisionAnswered]: (floor, event) => {
+    for (const candidate of floor.stations.values()) if (candidate.decisionId === event.decisionId) candidate.decisionId = null;
+  },
+  [TIMELINE_KINDS.clockOut]: (floor) => {
+    floor.ended = true;
+    floor.workers.set(COORDINATOR, coordinatorAt(null, WORKER_STATES.away));
+  },
+};
+
 /**
  * The floor as the shift stood at one moment: each moment up to `at` applied in order. Items no moment
  * names stay waiting; once the timeline has run out, an item the punch list marks stopped shows stopped.
  */
 export const floorAt = (items: readonly RunItem[], events: readonly TimelineEvent[], at: number): FloorState => {
-  const stations = new Map(items.map((item) => [item.id, { itemId: item.id, number: item.number, title: item.title, state: STATION_STATES.waiting as StationState, decisionId: null as string | null }]));
-  const workers = new Map<string, FloorWorker>();
-  let paused = false;
-  let ended = false;
+  const floor: Floor = {
+    stations: new Map(items.map((item) => [item.id, { itemId: item.id, number: item.number, title: item.title, state: STATION_STATES.waiting, decisionId: null }])),
+    workers: new Map(),
+    paused: false,
+    ended: false,
+  };
   let last: TimelineEvent | null = null;
-  const span = spanOf(events);
   const ordered = [...events].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
-
   for (const event of ordered) {
     if (Date.parse(event.at) > at) break;
     last = event;
-    const station = event.itemId === null ? undefined : stations.get(event.itemId);
-    switch (event.kind) {
-      case TIMELINE_KINDS.start:
-        workers.set(COORDINATOR, { id: COORDINATOR, role: "coordinator", itemId: null, state: WORKER_STATES.working });
-        break;
-      case TIMELINE_KINDS.itemStarted:
-        if (station !== undefined) station.state = STATION_STATES.working;
-        workers.set(COORDINATOR, { id: COORDINATOR, role: "coordinator", itemId: event.itemId, state: paused ? WORKER_STATES.paused : WORKER_STATES.working });
-        break;
-      case TIMELINE_KINDS.itemFinished:
-        if (station !== undefined) station.state = STATION_STATES.done;
-        break;
-      case TIMELINE_KINDS.helperJoined:
-        if (event.itemId !== null) {
-          workers.set(helperId(event.itemId), { id: helperId(event.itemId), role: "helper", itemId: event.itemId, state: WORKER_STATES.working });
-          if (station !== undefined && station.state === STATION_STATES.waiting) station.state = STATION_STATES.working;
-        }
-        break;
-      case TIMELINE_KINDS.helperEnded:
-        if (event.itemId !== null) workers.delete(helperId(event.itemId));
-        break;
-      case TIMELINE_KINDS.usageLimit: {
-        paused = true;
-        const coordinator = workers.get(COORDINATOR);
-        if (coordinator !== undefined) workers.set(COORDINATOR, { ...coordinator, state: WORKER_STATES.paused });
-        break;
-      }
-      case TIMELINE_KINDS.revival: {
-        paused = false;
-        const coordinator = workers.get(COORDINATOR);
-        workers.set(COORDINATOR, { id: COORDINATOR, role: "coordinator", itemId: event.itemId ?? coordinator?.itemId ?? null, state: WORKER_STATES.working });
-        break;
-      }
-      case TIMELINE_KINDS.decisionParked:
-        if (station !== undefined) station.decisionId = event.decisionId;
-        break;
-      case TIMELINE_KINDS.decisionAnswered:
-        for (const candidate of stations.values()) if (candidate.decisionId === event.decisionId) candidate.decisionId = null;
-        break;
-      case TIMELINE_KINDS.clockOut:
-        ended = true;
-        workers.set(COORDINATOR, { id: COORDINATOR, role: "coordinator", itemId: null, state: WORKER_STATES.away });
-        break;
-    }
+    APPLY[event.kind](floor, event, event.itemId === null ? undefined : floor.stations.get(event.itemId));
   }
 
+  const span = spanOf(events);
   if (span !== null && at >= span.to) {
     for (const item of items) {
-      const station = stations.get(item.id);
+      const station = floor.stations.get(item.id);
       if (station !== undefined && item.state === ITEM_STATES.stopped) station.state = STATION_STATES.stopped;
     }
   }
-  return { stations: [...stations.values()], workers: [...workers.values()], paused, ended, last };
+  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], paused: floor.paused, ended: floor.ended, last };
 };

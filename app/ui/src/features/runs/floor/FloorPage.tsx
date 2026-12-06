@@ -68,6 +68,17 @@ const useOpenDecisions = (projectId: string): readonly ProjectDecision[] => {
   );
 };
 
+/** Opens a helper's own run, once the helper has one. */
+const HelperLink = ({ projectId, helperRunId }: Readonly<{ projectId: string; helperRunId: string | undefined }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  if (helperRunId === undefined) return null;
+  return (
+    <Anchor component={Link} to={projectRunPath(projectId, helperRunId)}>
+      {t("floor.openHelper")}
+    </Anchor>
+  );
+};
+
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -77,7 +88,7 @@ export const FloorPage = () => {
   const timeline = useTimeline(projectId, runId);
   const decisions = useOpenDecisions(projectId);
   const palette = usePalette();
-  const reducedMotion = useReducedMotion() ?? false;
+  const reducedMotion = useReducedMotion();
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
   const [noWebgl, setNoWebgl] = useState(false);
@@ -126,7 +137,7 @@ export const FloorPage = () => {
         return next;
       });
     }, TICK_MS);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); };
   }, [playing, speed, span?.from, span?.to]);
 
   useEffect(() => {
@@ -179,7 +190,7 @@ export const FloorPage = () => {
       },
       isAvailable: () => span !== null,
       run: (args) => {
-        const to = String(args["to"]);
+        const to = String(args.to);
         const moment = events.find((event) => event.id === to);
         const time = Date.parse(moment?.at ?? to);
         if (Number.isNaN(time)) throw new Error(`${to} is neither a time nor a moment of this shift`);
@@ -201,7 +212,7 @@ export const FloorPage = () => {
     () => ({
       descriptor: { key: "floor.pause", kind: ACTION_KINDS.navigate, description: "Pause the floor's playback.", arguments: { type: "object", properties: {}, required: [], additionalProperties: false } },
       isAvailable: () => playing,
-      run: () => setPlaying(false),
+      run: () => { setPlaying(false); },
     }),
     [playing],
   );
@@ -214,7 +225,7 @@ export const FloorPage = () => {
         arguments: { type: "object", properties: { itemId: { type: "string", enum: stationIds.length === 0 ? [""] : stationIds, description: "The item." } }, required: ["itemId"], additionalProperties: false },
       },
       isAvailable: () => stationIds.length > 0,
-      run: (args) => setPicked({ kind: "station", itemId: String(args["itemId"]) }),
+      run: (args) => { setPicked({ kind: "station", itemId: String(args.itemId) }); },
     }),
     [stationIds.join("|")],
   );
@@ -227,7 +238,7 @@ export const FloorPage = () => {
         arguments: { type: "object", properties: { decisionId: { type: "string", enum: decisionIds.length === 0 ? [""] : decisionIds, description: "The decision." } }, required: ["decisionId"], additionalProperties: false },
       },
       isAvailable: () => decisionIds.length > 0,
-      run: (args) => setPicked({ kind: "decision", decisionId: String(args["decisionId"]) }),
+      run: (args) => { setPicked({ kind: "decision", decisionId: String(args.decisionId) }); },
     }),
     [decisionIds.join("|")],
   );
@@ -268,7 +279,7 @@ export const FloorPage = () => {
                 <ScrollArea style={{ flex: 1 }}>
                   <Stack gap={2}>
                     {events.map((event) => (
-                      <UnstyledButton key={event.id} onClick={() => seek(Date.parse(event.at))} data-testid="floor-moment">
+                      <UnstyledButton key={event.id} onClick={() => { seek(Date.parse(event.at)); }} data-testid="floor-moment">
                         <Text size="xs" {...(Date.parse(event.at) <= at ? {} : { c: "dimmed" })} fw={state.last?.id === event.id ? 700 : 400}>
                           {format.dateTime(event.at)} · {t(`floor.kinds.${event.kind}`)}
                           {event.itemId === null ? "" : ` · ${t("floor.item", { number: numberOf(event.itemId) })}`}
@@ -287,7 +298,7 @@ export const FloorPage = () => {
                   {playing ? t("floor.pause") : t("floor.play")}
                 </Button>
                 {live && (
-                  <Button size="xs" variant={following ? "filled" : "light"} onClick={() => setFollowing((value) => !value)}>
+                  <Button size="xs" variant={following ? "filled" : "light"} onClick={() => { setFollowing((value) => !value); }}>
                     {t("floor.live")}
                   </Button>
                 )}
@@ -304,32 +315,26 @@ export const FloorPage = () => {
                 <Text size="xs" w={150} ta="end">
                   {format.dateTime(new Date(at).toISOString())}
                 </Text>
-                <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => setSpeed(value as Speed)} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />
+                <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => { setSpeed(value); }} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />
               </Group>
             </Paper>
           )}
-          <ReceiptDrawer projectId={projectId} runId={runId} receiptId={pickedItem?.receiptId ?? null} onClose={() => setPicked(null)} />
-          <Drawer opened={pickedItem !== undefined && pickedItem.receiptId === null} onClose={() => setPicked(null)} position="right" title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
+          <ReceiptDrawer projectId={projectId} runId={runId} receiptId={pickedItem?.receiptId ?? null} onClose={() => { setPicked(null); }} />
+          <Drawer opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} position="right" title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
             <Text size="sm">{pickedItem?.title}</Text>
             <Text size="sm" c="dimmed" mt="xs">
               {t("floor.noReceipt")}
             </Text>
           </Drawer>
-          <AnswerDrawer decision={pickedDecision} onClose={() => setPicked(null)} plans={[]} />
+          <AnswerDrawer decision={pickedDecision} onClose={() => { setPicked(null); }} plans={[]} />
           <Drawer
             opened={pickedWorker !== undefined}
-            onClose={() => setPicked(null)}
+            onClose={() => { setPicked(null); }}
             position="right"
             size="lg"
             title={pickedWorker?.id === COORDINATOR ? t("floor.coordinator") : t("floor.helper", { number: numberOf(pickedWorker?.itemId ?? null) })}
           >
-            {pickedWorker?.id === COORDINATOR ? (
-              <RunActions run={run.data} projectId={projectId} />
-            ) : helperRun !== undefined ? (
-              <Anchor component={Link} to={projectRunPath(projectId, helperRun.id)}>
-                {t("floor.openHelper")}
-              </Anchor>
-            ) : null}
+            {pickedWorker?.id === COORDINATOR ? <RunActions run={run.data} projectId={projectId} /> : <HelperLink projectId={projectId} helperRunId={helperRun?.id} />}
           </Drawer>
         </Stack>
       )}

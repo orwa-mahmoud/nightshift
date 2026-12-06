@@ -135,7 +135,7 @@ describe("the catalog over MCP", () => {
     expect(toolValue(refused)).toContain("open the app");
 
     const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
-    const reader = response.body?.getReader();
+    const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
     if (reader === undefined) throw new Error("the live stream has no body");
     const decoder = new TextDecoder();
     let buffer = "";

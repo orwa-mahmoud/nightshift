@@ -27,12 +27,12 @@ export interface SettingsResponse {
   readonly hasOwnBackground: boolean;
 }
 
-export type SettingsPatch = {
+export interface SettingsPatch {
   readonly theme?: ThemeMode;
   readonly language?: string | null;
   readonly dock?: Partial<AppSettings["dock"]>;
   readonly background?: BackgroundChoice;
-};
+}
 
 export const SETTINGS_PATHS = {
   settings: "/api/settings",

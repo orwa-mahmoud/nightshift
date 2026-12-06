@@ -4,6 +4,7 @@ import { CHAT_PATHS } from "@contracts/chat";
 import { sendJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents } from "@shared/api/use-app-events";
+import type { ActionCatalog } from "@shared/catalog/catalog";
 import { useCatalog } from "@shared/catalog/context";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -16,6 +17,12 @@ export interface AgentMove {
   readonly by: { readonly sessionId: string; readonly title: string } | null;
   readonly previous: string;
 }
+
+/** Tells the server what this screen offers now. */
+const reportCatalog = (catalog: ActionCatalog): void => {
+  const descriptors = catalog.list().flatMap((entry) => catalog.describe(entry.key) ?? []);
+  sendJson(CHAT_PATHS.catalogEntries, "PUT", { screenId: SCREEN_ID, descriptors }).catch((error: unknown) => { reportError(error, "catalog:report"); });
+};
 
 const placeNow = (): string => `${window.location.pathname}${window.location.search}`;
 
@@ -31,12 +38,7 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
   useEffect(() => {
     const report = (): void => {
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        const descriptors = catalog.list().flatMap((entry) => catalog.describe(entry.key) ?? []);
-        sendJson(CHAT_PATHS.catalogEntries, "PUT", { screenId: SCREEN_ID, descriptors }).catch((error: unknown) =>
-          reportError(error, "catalog:report"),
-        );
-      }, REPORT_DELAY_MS);
+      timer.current = setTimeout(() => { reportCatalog(catalog); }, REPORT_DELAY_MS);
     };
     report();
     const unsubscribe = catalog.subscribe(report);
@@ -59,7 +61,7 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
           if (receipt.status === "executed" && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
           return sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt });
         })
-        .catch((error: unknown) => reportError(error, `catalog:${event.call.key}`));
+        .catch((error: unknown) => { reportError(error, `catalog:${event.call.key}`); });
     },
     [catalog, onMoved],
   );

@@ -19,10 +19,10 @@ describe("the background", () => {
 
   it("shows the shipped image, the person's own, or none in light mode", () => {
     const { unmount } = renderIn("light", "shipped");
-    expect(screen.getByTestId("background").dataset["image"]).toMatch(/background-light/);
+    expect(screen.getByTestId("background").dataset.image).toMatch(/background-light/);
     unmount();
     const own = renderIn("light", "own");
-    expect(screen.getByTestId("background").dataset["image"]).toBe("/api/settings/background?v=1");
+    expect(screen.getByTestId("background").dataset.image).toBe("/api/settings/background?v=1");
     own.unmount();
     renderIn("light", "none");
     expect(screen.getByTestId("background")).toHaveAttribute("data-image", "none");

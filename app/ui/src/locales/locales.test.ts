@@ -106,7 +106,8 @@ describe("locale files", () => {
       const common = JSON.parse(readFileSync(join(LOCALES, language, "common.json"), "utf8")) as { language?: unknown };
       const expected = LANGUAGE_META[language];
       if (expected === undefined) {
-        expect(common.language, `${language}/common.json`).toMatchObject({ name: expect.any(String), dir: expect.stringMatching(/^(ltr|rtl)$/), script: expect.stringMatching(/^(latin|cyrillic|arabic|devanagari|japanese|chinese)$/) });
+        const shape: Record<string, unknown> = { name: expect.any(String), dir: expect.stringMatching(/^(ltr|rtl)$/), script: expect.stringMatching(/^(latin|cyrillic|arabic|devanagari|japanese|chinese)$/) };
+        expect(common.language, `${language}/common.json`).toMatchObject(shape);
       } else {
         expect(common.language, `${language}/common.json`).toEqual(expected);
       }

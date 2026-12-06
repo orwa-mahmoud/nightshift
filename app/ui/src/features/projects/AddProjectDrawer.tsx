@@ -9,6 +9,7 @@ import { IconArrowUp, IconFolder, IconHome } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFolders } from "./api";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 const useFailure = () => {
   const { t } = useTranslation();
@@ -46,6 +47,7 @@ const FolderRow = ({ entry, onOpen, onAdd }: Readonly<{ entry: FolderEntry; onOp
 export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened: boolean; onClose: () => void; onAdded: (project: ProjectSummary) => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
   const failure = useFailure();
   const [path, setPath] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -62,14 +64,14 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
     catalog.execute(clickCall("project.add", { path: folder })).then(
       (receipt) => {
         if (receipt.status !== "executed") {
-          setError(receipt.detail ?? receipt.reason ?? receipt.status);
+          setError(problemOf(receipt));
           return;
         }
         const project = (receipt.result as { project?: ProjectSummary } | undefined)?.project;
         if (project !== undefined) onAdded(project);
         onClose();
       },
-      (cause: unknown) => setError(failure(cause)),
+      (cause: unknown) => { setError(failure(cause)); },
     );
   };
 
@@ -82,26 +84,26 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
             label={t("add.path")}
             description={t("add.pathHint")}
             value={typed}
-            onChange={(event) => setTyped(event.currentTarget.value)}
-            onKeyDown={(event) => event.key === "Enter" && setPath(typed)}
+            onChange={(event) => { setTyped(event.currentTarget.value); }}
+            onKeyDown={(event) => { if (event.key === "Enter") setPath(typed); }}
             dir="ltr"
           />
-          <Button variant="default" onClick={() => setPath(typed)}>
+          <Button variant="default" onClick={() => { setPath(typed); }}>
             {t("add.go")}
           </Button>
         </Group>
         <Group gap="xs">
           <Tooltip label={t("add.home")}>
-            <ActionIcon variant="subtle" aria-label={t("add.home")} onClick={() => setPath(listing?.home ?? null)}>
+            <ActionIcon variant="subtle" aria-label={t("add.home")} onClick={() => { setPath(listing?.home ?? null); }}>
               <IconHome size={16} />
             </ActionIcon>
           </Tooltip>
           <Tooltip label={t("add.up")}>
-            <ActionIcon variant="subtle" aria-label={t("add.up")} disabled={listing?.parent == null} onClick={() => setPath(listing?.parent ?? null)}>
+            <ActionIcon variant="subtle" aria-label={t("add.up")} disabled={listing?.parent == null} onClick={() => { setPath(listing?.parent ?? null); }}>
               <IconArrowUp size={16} />
             </ActionIcon>
           </Tooltip>
-          <Button size="xs" ml="auto" disabled={listing === undefined} onClick={() => listing !== undefined && add(listing.path)}>
+          <Button size="xs" ml="auto" disabled={listing === undefined} onClick={() => { if (listing !== undefined) add(listing.path); }}>
             {t("add.here")}
           </Button>
         </Group>
@@ -115,7 +117,7 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
                   </Text>
                 )}
                 {listing.entries.map((entry) => (
-                  <FolderRow key={entry.path} entry={entry} onOpen={() => setPath(entry.path)} onAdd={() => add(entry.path)} />
+                  <FolderRow key={entry.path} entry={entry} onOpen={() => { setPath(entry.path); }} onAdd={() => { add(entry.path); }} />
                 ))}
                 {listing.cut && (
                   <Text size="xs" c="dimmed">

@@ -26,7 +26,7 @@ export const ProjectPage = () => {
   const tab: ProjectTab = isProjectTab(requested) ? requested : "runs";
   const projects = useProjects();
   const project = projects.data?.projects.find((candidate) => candidate.id === projectId);
-  const show = (next: ProjectTab) => setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true });
+  const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const panel = useChatPanel();
   const catalog = useCatalog();
@@ -46,7 +46,7 @@ export const ProjectPage = () => {
         },
       },
       isAvailable: () => project !== undefined,
-      run: (args) => panel.open({ sessionId: null, purpose: args["purpose"] as SessionPurpose, projectId }),
+      run: (args) => { panel.open({ sessionId: null, purpose: args.purpose as SessionPurpose, projectId }); },
     }),
     [projectId, project !== undefined, panel.open],
   );
@@ -64,7 +64,7 @@ export const ProjectPage = () => {
           additionalProperties: false,
         },
       },
-      run: (args) => show(args["tab"] as ProjectTab),
+      run: (args) => { show(args.tab as ProjectTab); },
     }),
     [setSearch],
   );
@@ -86,7 +86,7 @@ export const ProjectPage = () => {
                 </Menu.Target>
                 <Menu.Dropdown>
                   {purposes.map((purpose) => (
-                    <Menu.Item key={purpose} onClick={() => catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => reportError(error, "project.session"))}>
+                    <Menu.Item key={purpose} onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}>
                       {tChat(`projectSession.${purpose}`)}
                     </Menu.Item>
                   ))}
@@ -94,7 +94,7 @@ export const ProjectPage = () => {
               </Menu>
             }
           />
-          <Tabs value={tab} onChange={(value) => isProjectTab(value) && show(value)} keepMounted={false}>
+          <Tabs value={tab} onChange={(value) => { if (isProjectTab(value)) show(value); }} keepMounted={false}>
             <Tabs.List>
               {PROJECT_TABS.map((value) => (
                 <Tabs.Tab key={value} value={value}>

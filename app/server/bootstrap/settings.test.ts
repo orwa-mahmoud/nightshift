@@ -12,7 +12,7 @@ describe("settings over HTTP", () => {
   let root: string;
   let app: RunningApp;
   const call = (path: string, init: RequestInit = {}) =>
-    fetch(`${app.url}${path}`, { ...init, headers: { [AUTH.headerName]: app.key, ...init.headers } });
+    fetch(`${app.url}${path}`, { ...init, headers: { [AUTH.headerName]: app.key, ...Object.fromEntries(new Headers(init.headers)) } });
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-settings-"));

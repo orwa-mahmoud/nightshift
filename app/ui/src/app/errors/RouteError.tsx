@@ -7,6 +7,6 @@ import { PageFailed } from "./PageFailed";
 export const RouteError = () => {
   const error = useRouteError();
   const location = useLocation();
-  useEffect(() => reportError(error, location.pathname), [error, location.pathname]);
-  return <PageFailed onRetry={() => window.location.reload()} />;
+  useEffect(() => { reportError(error, location.pathname); }, [error, location.pathname]);
+  return <PageFailed onRetry={() => { window.location.reload(); }} />;
 };

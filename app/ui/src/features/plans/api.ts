@@ -30,5 +30,7 @@ export const seatOfChoice = (value: string): Seat => {
   return model.length === 0 ? { host } : { host, model: model.join(" ") };
 };
 
-export const choiceOfSeat = (seat: Seat | null | undefined): string | null =>
-  seat === null || seat === undefined || seat.host === "" ? null : seat.model === undefined || seat.model === "" ? seat.host : `${seat.host} model ${seat.model}`;
+export const choiceOfSeat = (seat: Seat | null | undefined): string | null => {
+  if (seat === null || seat === undefined || seat.host === "") return null;
+  return seat.model === undefined || seat.model === "" ? seat.host : `${seat.host} model ${seat.model}`;
+};

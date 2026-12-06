@@ -57,8 +57,8 @@ export const FrameActions = () => {
         },
       },
       run: async (args) => {
-        const entry = NAV_ENTRIES.find((candidate) => candidate.id === args["page"]);
-        if (entry === undefined) throw new Error(`no page ${String(args["page"])}`);
+        const entry = NAV_ENTRIES.find((candidate) => candidate.id === args.page);
+        if (entry === undefined) throw new Error(`no page ${String(args.page)}`);
         await navigate(entry.path);
         // The call is done once the screen shows the page, so its receipt reports where things are.
         await until(() => catalog.state().path === entry.path, `the page ${entry.id} did not open`);
@@ -80,7 +80,7 @@ export const FrameActions = () => {
           additionalProperties: false,
         },
       },
-      run: async (args) => update.mutateAsync({ dock: { side: args["side"] as (typeof DOCK_SIDES)[keyof typeof DOCK_SIDES] } }),
+      run: async (args) => update.mutateAsync({ dock: { side: args.side as (typeof DOCK_SIDES)[keyof typeof DOCK_SIDES] } }),
     }),
     [update.mutateAsync],
   );
@@ -101,7 +101,7 @@ export const FrameActions = () => {
         },
       },
       run: async (args) =>
-        update.mutateAsync({ dock: { visibility: args["visibility"] as (typeof DOCK_VISIBILITY)[keyof typeof DOCK_VISIBILITY] } }),
+        update.mutateAsync({ dock: { visibility: args.visibility as (typeof DOCK_VISIBILITY)[keyof typeof DOCK_VISIBILITY] } }),
     }),
     [update.mutateAsync],
   );
@@ -110,7 +110,7 @@ export const FrameActions = () => {
     () => ({
       descriptor: { key: "focus.enter", kind: ACTION_KINDS.navigate, description: "Hide the dock to focus on the page.", arguments: NO_ARGUMENTS },
       isAvailable: () => !focus.active,
-      run: () => focus.enter(),
+      run: () => { focus.enter(); },
     }),
     [focus.active, focus.enter],
   );
@@ -119,7 +119,7 @@ export const FrameActions = () => {
     () => ({
       descriptor: { key: "focus.exit", kind: ACTION_KINDS.navigate, description: "Leave focus mode and show the dock again.", arguments: NO_ARGUMENTS },
       isAvailable: () => focus.active,
-      run: () => focus.exit(),
+      run: () => { focus.exit(); },
     }),
     [focus.active, focus.exit],
   );
@@ -137,7 +137,7 @@ export const FrameActions = () => {
           additionalProperties: false,
         },
       },
-      run: async (args) => update.mutateAsync({ theme: args["theme"] as (typeof THEME_MODES)[keyof typeof THEME_MODES] }),
+      run: async (args) => update.mutateAsync({ theme: args.theme as (typeof THEME_MODES)[keyof typeof THEME_MODES] }),
     }),
     [update.mutateAsync],
   );
@@ -161,7 +161,7 @@ export const FrameActions = () => {
           additionalProperties: false,
         },
       },
-      run: async (args) => update.mutateAsync({ language: args["language"] === FOLLOW_BROWSER_LANGUAGE ? null : String(args["language"]) }),
+      run: async (args) => update.mutateAsync({ language: args.language === FOLLOW_BROWSER_LANGUAGE ? null : String(args.language) }),
     }),
     [update.mutateAsync],
   );
@@ -182,10 +182,10 @@ export const FrameActions = () => {
         },
       },
       run: async (args) => {
-        if (args["background"] === BACKGROUND_CHOICES.own && settings.data?.hasOwnBackground !== true) {
+        if (args.background === BACKGROUND_CHOICES.own && settings.data?.hasOwnBackground !== true) {
           throw new Error("no image of the person's own is saved yet");
         }
-        return update.mutateAsync({ background: args["background"] as (typeof BACKGROUND_CHOICES)[keyof typeof BACKGROUND_CHOICES] });
+        return update.mutateAsync({ background: args.background as (typeof BACKGROUND_CHOICES)[keyof typeof BACKGROUND_CHOICES] });
       },
     }),
     [update.mutateAsync, settings.data?.hasOwnBackground],

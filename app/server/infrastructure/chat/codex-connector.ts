@@ -1,5 +1,3 @@
-import { spawn } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
 import { createInterface } from "node:readline";
 import { CHAT_HOSTS } from "../../../contracts/chat.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, PersonAnswer, ProcessCallbacks } from "../../application/chat/ports.js";
@@ -16,22 +14,8 @@ import {
   codexTurnRequest,
   parseCodexLine,
 } from "../../domain/chat/codex-protocol.js";
+import { defaultSpawn, type Spawn, STDERR_TAIL } from "./agent-process.js";
 
-const STDERR_TAIL = 4_000;
-
-/** What the connector needs from the agent's process. */
-export interface AgentProcess {
-  readonly stdin: Writable;
-  readonly stdout: Readable;
-  readonly stderr: Readable;
-  on(event: "exit", listener: (code: number | null) => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
-  kill(signal: NodeJS.Signals): boolean;
-}
-
-type Spawn = (command: string, args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => AgentProcess;
-
-const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
 
 const toCodexAnswer = (answer: PersonAnswer): CodexAnswer => {
   if (answer.behavior === "deny") return { behavior: "deny", message: answer.message };

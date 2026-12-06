@@ -10,10 +10,10 @@ const SAMPLE = readFileSync(fileURLToPath(new URL("../../../fixtures/agents/ns-h
 const ports = (overrides: Partial<AgentPorts> = {}) => {
   const keys = new Map<ChatHost, string>();
   const base: AgentPorts = {
-    readHost: async (host) => parseHostsOutput(SAMPLE).find((fact) => fact.host === host) ?? null,
-    pluginOf: async (host) => (host === "claude" ? { installed: true, version: "0.53.0" } : host === "codex" ? { installed: true, version: "0.40.1" } : { installed: false, version: null }),
+    readHost: (host) => Promise.resolve(parseHostsOutput(SAMPLE).find((fact) => fact.host === host) ?? null),
+    pluginOf: (host) => Promise.resolve(host === "claude" ? { installed: true, version: "0.53.0" } : host === "codex" ? { installed: true, version: "0.40.1" } : { installed: false, version: null }),
     canInstallPlugin: (host) => host === "claude" || host === "codex",
-    installPlugin: vi.fn(async () => undefined),
+    installPlugin: vi.fn(() => Promise.resolve()),
     keychainAvailable: () => true,
     readKey: (host) => keys.get(host) ?? null,
     saveKey: (host, key) => void keys.set(host, key),
@@ -93,7 +93,7 @@ describe("the agents", () => {
   });
 
   it("installs with the agent's own commands, updates an installed plugin, and refuses where only the agent's app can", async () => {
-    const installPlugin = vi.fn(async () => undefined);
+    const installPlugin = vi.fn(() => Promise.resolve());
     const service = new AgentsService(ports({ installPlugin }));
     await service.installPlugin("codex");
     expect(installPlugin).toHaveBeenCalledWith("codex", true);

@@ -10,13 +10,12 @@ import { nsRunner } from "./ns-runner.js";
 
 export const SCHEDULES_FOLDER = "schedules";
 const RUNS_FOLDER = "runs";
-const RECORD_FILE = /\.md$/;
 
 const isMissing = (error: unknown): boolean => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 
 const filesIn = async (folder: string): Promise<string[]> => {
   try {
-    return (await readdir(folder, { withFileTypes: true })).filter((entry) => entry.isFile() && RECORD_FILE.test(entry.name)).map((entry) => join(folder, entry.name));
+    return (await readdir(folder, { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".md")).map((entry) => join(folder, entry.name));
   } catch (error) {
     if (isMissing(error)) return [];
     throw new Error(`reading schedules in ${folder} failed`, { cause: error });

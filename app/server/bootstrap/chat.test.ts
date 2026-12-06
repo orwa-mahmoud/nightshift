@@ -16,14 +16,14 @@ import { type RunningApp, startApp } from "./start.js";
 /** Reads the live stream as the screen would, keeping every event. */
 const openStream = async (app: RunningApp) => {
   const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
-  const reader = response.body?.getReader();
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
   if (reader === undefined) throw new Error("the live stream has no body");
   const events: AppEvent[] = [];
   let buffer = "";
-  let closed = false;
+  const reading = new AbortController();
   void (async () => {
     const decoder = new TextDecoder();
-    while (!closed) {
+    while (!reading.signal.aborted) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
@@ -46,7 +46,10 @@ const openStream = async (app: RunningApp) => {
     }
     throw new Error("the expected event never arrived");
   };
-  return { waitFor, close: () => void ((closed = true), reader.cancel()) };
+  return { waitFor, close: () => {
+      reading.abort();
+      void reader.cancel();
+    } };
 };
 
 describe("a session's MCP endpoint", () => {
@@ -67,7 +70,7 @@ describe("a session's MCP endpoint", () => {
       host: "claude",
       launch: (options) => {
         launched = options;
-        return { send: () => undefined, stop: async () => undefined };
+        return { send: () => undefined, stop: () => Promise.resolve() };
       },
     };
     app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env, connectors: [connector] });
@@ -139,7 +142,7 @@ describe("a session's MCP endpoint", () => {
     if (launched === undefined) throw new Error("the agent was not launched");
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
-    const described = JSON.parse(((await client.callTool({ name: "describe", arguments: { key: "table.runs.view.set" } })).content as { text: string }[])[0]?.text ?? "{}");
+    const described: unknown = JSON.parse(((await client.callTool({ name: "describe", arguments: { key: "table.runs.view.set" } })).content as { text: string }[])[0]?.text ?? "{}");
     expect(described).toMatchObject({ key: "table.runs.view.set", jsonSchema: { type: "object" } });
 
     const filters = [{ column: "state", value: "armed" }];

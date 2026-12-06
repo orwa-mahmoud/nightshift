@@ -12,7 +12,7 @@ export const WebMcpDoor = () => {
   useEffect(() => {
     const context = modelContextOf(document);
     if (context === undefined) return;
-    const registration = new WebMcpRegistration(catalog, context, (error) => reportError(error, "webmcp"));
+    const registration = new WebMcpRegistration(catalog, context, (error) => { reportError(error, "webmcp"); });
     return registration.start();
   }, [catalog]);
   return null;

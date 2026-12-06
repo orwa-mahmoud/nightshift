@@ -57,7 +57,7 @@ export const rollUp = (sessions: readonly AttributedSession[]): UsageOverview =>
     });
     if (session.model !== null) {
       const model = models.get(session.model);
-      const host = model === undefined ? session.host : model.host === session.host ? model.host : null;
+      const host = model === undefined || model.host === session.host ? session.host : null;
       models.set(session.model, { host, totals: addUsage(model?.totals ?? emptyUsage(), session.usage) });
     }
     if (session.teammate === null) unassigned = addUsage(unassigned ?? emptyUsage(), session.usage);

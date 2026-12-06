@@ -126,7 +126,7 @@ export class PlansService {
 
   #project(projectId: string): string {
     const project = this.#deps.projects.list().projects.find((entry) => entry.id === projectId);
-    if (project === undefined || project.state !== PROJECT_STATES.ready) throw new PlansError(ERROR_CODES.unknownProject);
+    if (project?.state !== PROJECT_STATES.ready) throw new PlansError(ERROR_CODES.unknownProject);
     return project.path;
   }
 

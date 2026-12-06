@@ -8,6 +8,11 @@
   transition: transform 160ms ease, opacity 160ms ease;
 }
 
+.toolbar {
+  display: flex;
+  gap: 4px;
+}
+
 .horizontal {
   flex-direction: row;
   align-items: center;

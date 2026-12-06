@@ -1,36 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { ChatHost } from "../../../contracts/chat.js";
 import type { AppEvent } from "../../../contracts/events.js";
 import { EventHub } from "../event-hub.js";
 import { chosenAnswers, questionAsk } from "../../domain/chat/person-answer.js";
 import { ChatService, ChatRequestError } from "./chat-service.js";
-import type { ChatConnector, LaunchOptions, PersonAnswer, ProcessCallbacks, SessionStore, StoredSession } from "./ports.js";
-
-const memoryStore = () => {
-  const sessions = new Map<string, StoredSession>();
-  const transcripts = new Map<string, string>();
-  const store: SessionStore = {
-    list: async () => [...sessions.values()],
-    save: async (session) => void sessions.set(session.summary.id, session),
-    appendTranscript: async (id, markdown) => void transcripts.set(id, (transcripts.get(id) ?? "") + markdown),
-    readTranscript: async (id) => transcripts.get(id),
-  };
-  return { store, transcripts };
-};
-
-/** A connector that records each launch and lets the test drive the agent's side. */
-const fakeConnector = (host: ChatHost = "claude") => {
-  const launches: { options: LaunchOptions; callbacks: ProcessCallbacks; sent: string[] }[] = [];
-  const connector: ChatConnector = {
-    host,
-    launch(options, callbacks) {
-      const launch = { options, callbacks, sent: [] as string[] };
-      launches.push(launch);
-      return { send: (text) => void launch.sent.push(text), stop: async () => callbacks.onExit(0, "") };
-    },
-  };
-  return { connector, launches };
-};
+import type { ChatConnector, PersonAnswer, ProcessCallbacks, SessionStore } from "./ports.js";
+import { fakeConnector, memoryStore } from "../../test/chat-fakes.js";
 
 const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
 /** Idle stops the service has scheduled; a test runs them to stand for the time passing. */
@@ -92,7 +66,7 @@ describe("chat sessions", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const request = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "permission-request" ? [event.event] : []))[0];
     expect(request).toMatchObject({ tool: "Bash", input: { command: "npm test" } });
-    await chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
+    chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
     expect(await answer).toEqual({ behavior: "allow" });
   });
 
@@ -109,7 +83,7 @@ describe("chat sessions", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const question = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "question" ? [event.event] : []))[0];
     expect(question?.questions).toEqual([{ question: "Which branch?", options: ["main", "dev"] }]);
-    await chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which branch?": "dev" } });
+    chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which branch?": "dev" } });
     expect(await answer).toEqual({ behavior: "allow", updatedInput: { ...input, answers: { "Which branch?": "dev" } } });
   });
 
@@ -130,7 +104,7 @@ describe("chat sessions", () => {
       launch(_options, callbacks) {
         if (callbacks.askPerson === undefined) throw new Error("the connector was not given a way to ask");
         asked = callbacks.askPerson("command", { command: "ls" });
-        return { send: () => undefined, stop: async () => undefined };
+        return { send: () => undefined, stop: () => Promise.resolve() };
       },
     };
     const chat = service(memoryStore().store, connector, events);
@@ -139,7 +113,7 @@ describe("chat sessions", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const request = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "permission-request" ? [event.event] : []))[0];
     expect(request).toMatchObject({ tool: "command", input: { command: "ls" } });
-    await chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
+    chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
     expect(await asked).toEqual({ behavior: "allow" });
   });
 
@@ -152,7 +126,7 @@ describe("chat sessions", () => {
       host: "cursor",
       launch(_options, callbacks) {
         askPerson = callbacks.askPerson;
-        return { send: () => undefined, stop: async () => undefined };
+        return { send: () => undefined, stop: () => Promise.resolve() };
       },
     };
     const chat = service(memoryStore().store, connector, events);
@@ -164,7 +138,7 @@ describe("chat sessions", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const question = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "question" ? [event.event] : []))[0];
     expect(question?.questions).toEqual([{ question: "Which file?", options: ["note.txt", "other.txt"] }]);
-    await chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which file?": "note.txt" } });
+    chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which file?": "note.txt" } });
     expect(chosenAnswers(await pending)).toEqual({ "Which file?": "note.txt" });
   });
 

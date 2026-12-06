@@ -66,7 +66,7 @@ export class Scheduler {
   readonly #running = new Map<string, Running>();
   readonly #queued = new Set<string>();
   #listing: ScheduleListing = { schedules: [], problems: [] };
-  #fingerprints = new Map<string, string>();
+  readonly #fingerprints = new Map<string, string>();
   #stopped = false;
 
   constructor(store: ScheduleStore, launcher: ScheduleLauncher, clock: Clock, logger: Logger) {
@@ -193,7 +193,7 @@ export class Scheduler {
     if (due === null) return;
     const wait = Math.max(0, due.getTime() - now.getTime());
     if (wait > MAX_TIMER_MS) {
-      this.#timers.set(key, this.#clock.setTimer(() => this.#arm(schedule), MAX_TIMER_MS));
+      this.#timers.set(key, this.#clock.setTimer(() => { this.#arm(schedule); }, MAX_TIMER_MS));
       return;
     }
     this.#timers.set(
@@ -201,8 +201,8 @@ export class Scheduler {
       this.#clock.setTimer(() => {
         this.#timers.delete(key);
         void this.#fire(schedule)
-          .catch((error: unknown) => this.#logger.error({ err: error, schedule: schedule.id, file: schedule.file }, "a scheduled run failed to start"))
-          .finally(() => this.#arm(schedule));
+          .catch((error: unknown) => { this.#logger.error({ err: error, schedule: schedule.id, file: schedule.file }, "a scheduled run failed to start"); })
+          .finally(() => { this.#arm(schedule); });
       }, wait),
     );
   }
@@ -251,6 +251,6 @@ export class Scheduler {
         await this.#store.finishRun(schedule, runId, { ended: this.#clock.now(), outcome });
         if (this.#queued.delete(key)) await this.#fire(schedule);
       })
-      .catch((error: unknown) => this.#logger.error({ err: error, schedule: schedule.id }, "finishing a scheduled run failed"));
+      .catch((error: unknown) => { this.#logger.error({ err: error, schedule: schedule.id }, "finishing a scheduled run failed"); });
   }
 }

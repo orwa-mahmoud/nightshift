@@ -15,6 +15,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
+import { stubFetch } from "../../test/fetch-stub";
 import { Frame } from "./frame/Frame";
 import { FocusModeProvider } from "./frame/focus-mode";
 import { Preferences } from "./Preferences";
@@ -155,7 +156,7 @@ const open = (pattern: string, entry: string, element: ReactNode) => {
 
 describe.each(LANGUAGES)("%s", (language) => {
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => json(payload(String(input), language))));
+    stubFetch(({ url }) => json(payload(url, language)));
   });
 
   afterEach(async () => {
@@ -176,10 +177,10 @@ describe.each(LANGUAGES)("%s", (language) => {
       expect(await screen.findByRole(screenCase.role, { name: translated })).toBeInTheDocument();
       expect(screen.queryByRole(screenCase.role, { name: screenCase.english })).not.toBeInTheDocument();
     }
-    await waitFor(() => expect(document.documentElement).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr"));
+    await waitFor(() => { expect(document.documentElement).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr"); });
     expect(document.documentElement).toHaveAttribute("lang", language);
     if (language === "ar" && screenCase.digits === true) {
-      const text = document.body.textContent ?? "";
+      const text = document.body.textContent;
       expect(text).toMatch(/500/);
       expect(text).not.toMatch(EASTERN_ARABIC_DIGITS);
     }
@@ -197,6 +198,6 @@ describe.each(LANGUAGES)("%s", (language) => {
     const label = word(language, "common", "nav.projects");
     expect(await screen.findByRole("link", { name: label })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Projects" })).not.toBeInTheDocument();
-    await waitFor(() => expect(document.documentElement).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr"));
+    await waitFor(() => { expect(document.documentElement).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr"); });
   });
 });

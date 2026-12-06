@@ -1,4 +1,5 @@
 import type { FiledShift } from "../../../contracts/history.js";
+import { textOrNull } from "../text.js";
 
 export interface ParsedHistoryIndex {
   readonly entries: readonly FiledShift[];
@@ -13,14 +14,24 @@ const field = (line: string): { key: string; value: string } | undefined => {
   return { key: line.slice(0, at).trim().toLowerCase(), value: line.slice(at + 2).trim() };
 };
 
+/** `Title (0.1.0)`: a title, a space, and a version in brackets at the end. */
+const versionedTitle = (text: string): { title: string; version: string } | undefined => {
+  if (!text.endsWith(")")) return undefined;
+  const open = text.lastIndexOf("(");
+  const before = text.slice(0, Math.max(open, 0));
+  const version = text.slice(open + 1, -1);
+  const title = before.trim();
+  if (open <= 0 || version === "" || version.includes(")") || title === "" || before.trimEnd() === before) return undefined;
+  return { title, version };
+};
+
 const headingOf = (heading: string): { folder: string; title: string; version: string | null } => {
-  const marker = heading.includes(" — ") ? " — " : heading.includes(" - ") ? " - " : null;
-  const at = marker === null ? -1 : heading.indexOf(marker);
+  const marker = [" — ", " - "].find((candidate) => heading.includes(candidate));
+  const at = marker === undefined ? -1 : heading.indexOf(marker);
   const folder = (at === -1 ? heading : heading.slice(0, at)).trim();
   const right = (at === -1 ? heading : heading.slice(at + (marker?.length ?? 0))).trim();
-  const version = /^(.*)\s+\(([^)]+)\)$/.exec(right);
-  const title = version?.[1]?.trim();
-  if (title !== undefined && title !== "" && version?.[2] !== undefined) return { folder, title, version: version[2] };
+  const versioned = versionedTitle(right);
+  if (versioned !== undefined) return { folder, ...versioned };
   return { folder, title: right === "" ? folder : right, version: null };
 };
 
@@ -44,8 +55,8 @@ const hostOf = (
   const target = bits.find((bit) => bit.startsWith("work target:"));
   return {
     hostLine: value,
-    host: bits[0]?.trim() || null,
-    shiftId: shift === undefined ? null : shift.slice("shift ".length).trim() || null,
+    host: textOrNull(bits[0]?.trim()),
+    shiftId: textOrNull(shift?.slice("shift ".length).trim()),
     workTarget: target === undefined ? null : target.slice("work target:".length).trim() || null,
     branch,
     base,
@@ -99,8 +110,7 @@ export const parseHistoryIndex = (text: string): ParsedHistoryIndex => {
     const body = breakAt === -1 ? "" : part.slice(breakAt + 1);
     if (heading === "") continue;
     if (heading === CONDENSED) {
-      const textBody = body.trim();
-      condensed = textBody === "" ? null : textBody;
+      condensed = textOrNull(body.trim());
       continue;
     }
     entries.push(entryOf(heading, body));

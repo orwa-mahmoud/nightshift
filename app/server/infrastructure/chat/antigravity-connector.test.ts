@@ -73,7 +73,7 @@ const recordedProcess = (recording: string, sent: Sent[]) => {
       } else if (message.method === "session/new") {
         writeOut(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { sessionId: HOST_SESSION } }));
       } else if (message.method === "session/resume") {
-        const resumed = typeof message.params?.["sessionId"] === "string" ? message.params["sessionId"] : HOST_SESSION;
+        const resumed = typeof message.params?.sessionId === "string" ? message.params.sessionId : HOST_SESSION;
         writeOut(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { sessionId: resumed } }));
       } else if (message.method === "session/prompt") {
         promptId = message.id;
@@ -89,14 +89,14 @@ const recordedProcess = (recording: string, sent: Sent[]) => {
   return child;
 };
 
-const allow: Ask = async () => ({ behavior: "allow" });
+const allow: Ask = () => Promise.resolve({ behavior: "allow" });
 
 const run = async (recording: string, launchOptions: LaunchOptions, ask: Ask = allow) => {
   const sent: Sent[] = [];
   const events: ChatEvent[] = [];
   const hostIds: string[] = [];
   let startedWith: NodeJS.ProcessEnv = {};
-  let commandArgs: string[] = [];
+  let commandArgs: readonly string[] = [];
   await new Promise<void>((resolve) => {
     const process = antigravityConnector((...[, args, spawnOptions]) => {
       commandArgs = args;
@@ -109,7 +109,7 @@ const run = async (recording: string, launchOptions: LaunchOptions, ask: Ask = a
         if (event.kind === "state" && event.state === "idle") resolve();
       },
       onHostSessionId: (id) => hostIds.push(id),
-      onExit: () => resolve(),
+      onExit: () => { resolve(); },
     });
     process.send("Reply with exactly: hello from the recording");
   });
@@ -122,11 +122,11 @@ describe("the Antigravity connector", () => {
     expect(commandArgs).toEqual(["acp", "--stdio"]);
     expect(sent.map((message) => message.method)).toEqual(["initialize", "session/new", "session/set_model", "session/prompt"]);
     const created = sent[1]?.params;
-    const servers = created?.["mcpServers"] as { headers: { name: string; value: string }[] }[];
+    const servers = created?.mcpServers as { headers: { name: string; value: string }[] }[];
     expect(servers[0]?.headers).toEqual([{ name: "Authorization", value: "Bearer secret" }]);
-    expect(created?.["_meta"]).toEqual({ antigravity: { systemPrompt: { append: "Be helpful." } } });
+    expect(created?._meta).toEqual({ antigravity: { systemPrompt: { append: "Be helpful." } } });
     expect(sent[2]?.params).toEqual({ sessionId: HOST_SESSION, modelId: "gemini-4-hydrogen-low" });
-    const prompt = sent[3]?.params?.["prompt"] as { type: string; text: string }[];
+    const prompt = sent[3]?.params?.prompt as { type: string; text: string }[];
     expect(prompt).toEqual([{ type: "text", text: "Reply with exactly: hello from the recording" }]);
     expect(hostIds).toEqual([HOST_SESSION]);
     expect(events).toEqual([
@@ -140,9 +140,9 @@ describe("the Antigravity connector", () => {
 
   it("asks the person before a recorded tool runs, and sends their allow", async () => {
     const asked: { tool: string; input: unknown }[] = [];
-    const ask: Ask = async (tool, input) => {
+    const ask: Ask = (tool, input) => {
       asked.push({ tool, input });
-      return { behavior: "allow" };
+      return Promise.resolve({ behavior: "allow" });
     };
     const { sent, events } = await run(fixture("antigravity-permission.jsonl"), options({ model: null }), ask);
     expect(asked).toEqual([{ tool: "write_file", input: { Content: "ping", Overwrite: true, Path: "/work/project/note.txt" } }]);
@@ -152,9 +152,9 @@ describe("the Antigravity connector", () => {
 
   it("asks a recorded question and returns the form's own value", async () => {
     const asked: string[] = [];
-    const ask: Ask = async (tool) => {
+    const ask: Ask = (tool) => {
       asked.push(tool);
-      return { behavior: "allow", updatedInput: { answers: { "Which color do you prefer?": "Red" } } };
+      return Promise.resolve({ behavior: "allow", updatedInput: { answers: { "Which color do you prefer?": "Red" } } });
     };
     const { sent } = await run(fixture("antigravity-question.jsonl"), options({ model: null }), ask);
     expect(asked).toEqual([QUESTION_TOOL]);
@@ -164,13 +164,13 @@ describe("the Antigravity connector", () => {
   it("resumes the host's conversation", async () => {
     const { sent, hostIds } = await run(fixture("antigravity-hello.jsonl"), options({ resumeHostSessionId: "host-123", model: null }));
     expect(sent.map((message) => message.method)).toEqual(["initialize", "session/resume", "session/prompt"]);
-    expect(sent[1]?.params?.["sessionId"]).toBe("host-123");
+    expect(sent[1]?.params?.sessionId).toBe("host-123");
     expect(hostIds).toEqual(["host-123"]);
   });
 
   it("passes a saved key only in the process environment, with the session pointed at the Gemini API", async () => {
     const { startedWith, commandArgs } = await run(fixture("antigravity-hello.jsonl"), options({ env: { GEMINI_API_KEY: "saved-key" }, model: null }));
-    expect(startedWith["GEMINI_API_KEY"]).toBe("saved-key");
+    expect(startedWith.GEMINI_API_KEY).toBe("saved-key");
     expect(commandArgs).toEqual(["--settings", JSON.stringify({ modelProvider: "gemini" }), "acp", "--stdio"]);
     expect(antigravityArguments({})).toEqual(["acp", "--stdio"]);
   });

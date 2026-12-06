@@ -74,12 +74,15 @@ const record = (value: unknown): Json | undefined =>
 
 const clip = (text: string): string => (text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}...` : text);
 
+/** JSON.stringify as it behaves: undefined for undefined, a function or a symbol, whatever its declared type says. */
+const stringify = (value: unknown): string | undefined => JSON.stringify(value);
+
 const describe = (value: unknown): string => {
   if (typeof value === "string") return value;
-  const message = record(value)?.["message"];
+  const message = record(value)?.message;
   if (typeof message === "string") return message;
   try {
-    return JSON.stringify(value) ?? "";
+    return stringify(value) ?? "";
   } catch {
     return "";
   }
@@ -93,16 +96,16 @@ const commandText = (value: unknown): string => {
 
 const statusOf = (value: unknown): string => {
   if (typeof value === "string") return value;
-  const kind = record(value)?.["type"];
+  const kind = record(value)?.type;
   return typeof kind === "string" ? kind : "";
 };
 
 const idOf = (data: Json): number | string | undefined => {
-  const id = data["id"];
+  const id = data.id;
   return typeof id === "number" || typeof id === "string" ? id : undefined;
 };
 
-const paramsOf = (data: Json): Json => record(data["params"]) ?? {};
+const paramsOf = (data: Json): Json => record(data.params) ?? {};
 
 const withOptional = (fields: {
   readonly events?: readonly ChatEvent[];
@@ -186,27 +189,24 @@ const commandInput = (params: Json): { readonly command: string; readonly cwd?: 
   const cwd = stringField(params, "cwd");
   const reason = stringField(params, "reason");
   return {
-    command: commandText(params["command"]),
+    command: commandText(params.command),
     ...(cwd === undefined ? {} : { cwd }),
     ...(reason === undefined ? {} : { reason }),
   };
 };
 
+/** The older approval request's answer: approved, or denied with the person's reason. */
+const legacyApprovalResult = (answer: CodexAnswer): CodexRpcReply =>
+  answer.behavior === "allow" ? { result: { decision: "approved" } } : { result: { decision: { denied: { rejection: answer.message ?? "The person declined." } } } };
+
 const commandAsk = (id: number | string, params: Json, legacy: boolean): CodexAsk => {
-  const names = decisionNames(params["availableDecisions"]);
+  const names = decisionNames(params.availableDecisions);
   const kind = stringField(params, "kind");
   return {
     id,
     tool: kind === undefined || kind === "" ? "command" : kind,
     input: commandInput(params),
-    resultFor: (answer) => {
-      if (legacy) {
-        return answer.behavior === "allow"
-          ? { result: { decision: "approved" } }
-          : { result: { decision: { denied: { rejection: answer.message ?? "The person declined." } } } };
-      }
-      return { result: { decision: answer.behavior === "allow" ? allowDecision(names) : denyDecision(names) } };
-    },
+    resultFor: (answer) => (legacy ? legacyApprovalResult(answer) : { result: { decision: answer.behavior === "allow" ? allowDecision(names) : denyDecision(names) } }),
   };
 };
 
@@ -217,21 +217,16 @@ const fileAsk = (id: number | string, params: Json, legacy: boolean): CodexAsk =
     id,
     tool: "file change",
     input: {
-      ...(params["fileChanges"] === undefined ? {} : { fileChanges: params["fileChanges"] }),
+      ...(params.fileChanges === undefined ? {} : { fileChanges: params.fileChanges }),
       ...(reason === undefined ? {} : { reason }),
       ...(grantRoot === undefined ? {} : { grantRoot }),
     },
-    resultFor: (answer) =>
-      legacy
-        ? answer.behavior === "allow"
-          ? { result: { decision: "approved" } }
-          : { result: { decision: { denied: { rejection: answer.message ?? "The person declined." } } } }
-        : { result: { decision: answer.behavior === "allow" ? "accept" : "decline" } },
+    resultFor: (answer) => (legacy ? legacyApprovalResult(answer) : { result: { decision: answer.behavior === "allow" ? "accept" : "decline" } }),
   };
 };
 
 const permissionAsk = (id: number | string, params: Json): CodexAsk => {
-  const requested = record(params["permissions"]) ?? {};
+  const requested = record(params.permissions) ?? {};
   const reason = stringField(params, "reason");
   return {
     id,
@@ -242,14 +237,14 @@ const permissionAsk = (id: number | string, params: Json): CodexAsk => {
 };
 
 const questionAsk = (id: number | string, params: Json): CodexAsk => {
-  const questions = (Array.isArray(params["questions"]) ? params["questions"] : []).flatMap((item) => {
+  const questions = (Array.isArray(params.questions) ? params.questions : []).flatMap((item) => {
     const question = record(item);
-    if (question === undefined || typeof question["id"] !== "string" || typeof question["question"] !== "string") return [];
-    const options = (Array.isArray(question["options"]) ? question["options"] : []).flatMap((option) => {
-      const label = record(option)?.["label"];
+    if (question === undefined || typeof question.id !== "string" || typeof question.question !== "string") return [];
+    const options = (Array.isArray(question.options) ? question.options : []).flatMap((option) => {
+      const label = record(option)?.label;
       return typeof label === "string" ? [{ label }] : [];
     });
-    return [{ id: question["id"], question: question["question"], options }];
+    return [{ id: question.id, question: question.question, options }];
   });
   return {
     id,
@@ -272,7 +267,7 @@ const elicitationAsk = (id: number | string, params: Json): CodexAsk => ({
   id,
   tool: "elicitation",
   input: params,
-  ownCatalogCall: params["serverName"] === MCP_SERVER_NAME && record(params["_meta"])?.["codex_approval_kind"] === MCP_TOOL_CALL,
+  ownCatalogCall: params.serverName === MCP_SERVER_NAME && record(params._meta)?.codex_approval_kind === MCP_TOOL_CALL,
   resultFor: (answer) => ({ result: { action: answer.behavior === "allow" ? "accept" : "decline" } }),
 });
 
@@ -298,65 +293,69 @@ const parseRequest = (id: number | string, method: string, params: Json): CodexL
 };
 
 const toolName = (item: Json, fallback: string): string => {
-  const tool = typeof item["tool"] === "string" && item["tool"] !== "" ? item["tool"] : fallback;
-  const server = typeof item["server"] === "string" ? item["server"] : "";
+  const tool = typeof item.tool === "string" && item.tool !== "" ? item.tool : fallback;
+  const server = typeof item.server === "string" ? item.server : "";
   return server === "" ? tool : `${server}/${tool}`;
 };
 
 const itemEvents = (item: Json, completed: boolean): ChatEvent[] => {
-  const id = typeof item["id"] === "string" ? item["id"] : undefined;
+  const id = typeof item.id === "string" ? item.id : undefined;
   if (id === undefined) return [];
-  const type = item["type"];
+  const type = item.type;
   if (!completed) {
-    if (type === "commandExecution") return [{ kind: "tool-call", id, name: "command", input: { command: commandText(item["command"]) } }];
-    if (type === "fileChange") return [{ kind: "tool-call", id, name: "file change", input: { changes: item["changes"] } }];
-    if (type === "mcpToolCall" || type === "dynamicToolCall") return [{ kind: "tool-call", id, name: toolName(item, "tool"), input: item["arguments"] }];
+    if (type === "commandExecution") return [{ kind: "tool-call", id, name: "command", input: { command: commandText(item.command) } }];
+    if (type === "fileChange") return [{ kind: "tool-call", id, name: "file change", input: { changes: item.changes } }];
+    if (type === "mcpToolCall" || type === "dynamicToolCall") return [{ kind: "tool-call", id, name: toolName(item, "tool"), input: item.arguments }];
     return [];
   }
-  if (type === "agentMessage" && typeof item["text"] === "string" && item["text"] !== "") return [{ kind: "message", role: "assistant", text: item["text"] }];
+  if (type === "agentMessage" && typeof item.text === "string" && item.text !== "") return [{ kind: "message", role: "assistant", text: item.text }];
   if (type === "commandExecution" || type === "fileChange" || type === "mcpToolCall" || type === "dynamicToolCall") {
-    const status = statusOf(item["status"]);
-    const text = type === "commandExecution" ? describe(item["aggregatedOutput"] ?? "") : describe(item["error"] ?? item["result"] ?? item["status"] ?? "");
+    const status = statusOf(item.status);
+    const text = type === "commandExecution" ? describe(item.aggregatedOutput ?? "") : describe(item.error ?? item.result ?? item.status ?? "");
     return [{ kind: "tool-result", id, isError: status === "failed" || status === "declined", text: clip(text) }];
   }
   return [];
 };
 
+const turnCompletedEvents = (params: Json): ChatEvent[] => {
+  const turn = record(params.turn);
+  const status = statusOf(turn?.status);
+  const message = record(turn?.error)?.message;
+  return [
+    { kind: "turn-end", isError: status !== "" && status !== "completed", text: typeof message === "string" ? message : "" },
+    { kind: "state", state: SESSION_STATES.idle },
+  ];
+};
+
+/** Only the session's own tool server failing to start is the person's concern. */
+const toolsStartupEvents = (params: Json): ChatEvent[] => {
+  if (params.name !== MCP_SERVER_NAME || params.status !== "failed") return [];
+  return [{ kind: "error", message: typeof params.error === "string" ? params.error : "the session's tools could not start" }];
+};
+
 const parseNotification = (method: string, params: Json): CodexLine => {
   switch (method) {
     case "thread/started": {
-      const threadId = record(params["thread"])?.["id"];
+      const threadId = record(params.thread)?.id;
       return withOptional(typeof threadId === "string" ? { hostSessionId: threadId } : {});
     }
     case "turn/started":
       return withOptional({ events: [{ kind: "state", state: SESSION_STATES.working }] });
-    case "turn/completed": {
-      const turn = record(params["turn"]);
-      const status = statusOf(turn?.["status"]);
-      const message = record(turn?.["error"])?.["message"];
-      return withOptional({
-        events: [
-          { kind: "turn-end", isError: status !== "" && status !== "completed", text: typeof message === "string" ? message : "" },
-          { kind: "state", state: SESSION_STATES.idle },
-        ],
-      });
-    }
+    case "turn/completed":
+      return withOptional({ events: turnCompletedEvents(params) });
     case "item/agentMessage/delta": {
-      const delta = params["delta"];
+      const delta = params.delta;
       return withOptional({ events: typeof delta === "string" && delta !== "" ? [{ kind: "text-delta", text: delta }] : [] });
     }
     case "item/started":
     case "item/completed": {
-      const item = record(params["item"]);
+      const item = record(params.item);
       return withOptional({ events: item === undefined ? [] : itemEvents(item, method === "item/completed") });
     }
-    case "mcpServer/startupStatus/updated": {
-      if (params["name"] !== MCP_SERVER_NAME || params["status"] !== "failed") return withOptional({});
-      const message = typeof params["error"] === "string" ? params["error"] : "the session's tools could not start";
-      return withOptional({ events: [{ kind: "error", message }] });
-    }
+    case "mcpServer/startupStatus/updated":
+      return withOptional({ events: toolsStartupEvents(params) });
     case "error": {
-      const message = record(params["error"])?.["message"];
+      const message = record(params.error)?.message;
       return withOptional({ events: [{ kind: "error", message: typeof message === "string" ? message : "Codex reported an error" }] });
     }
     default:
@@ -366,10 +365,10 @@ const parseNotification = (method: string, params: Json): CodexLine => {
 
 const parseResponse = (id: number | string, data: Json): CodexLine => {
   if ("error" in data && !("result" in data)) {
-    const message = record(data["error"])?.["message"];
+    const message = record(data.error)?.message;
     return withOptional({ response: { id, ok: false, error: typeof message === "string" ? message : "Codex rejected the request" } });
   }
-  const threadId = record(record(data["result"])?.["thread"])?.["id"];
+  const threadId = record(record(data.result)?.thread)?.id;
   return withOptional({ response: { id, ok: true, ...(typeof threadId === "string" ? { threadId } : {}) } });
 };
 
@@ -387,7 +386,7 @@ export const parseCodexLine = (line: string): CodexLine => {
   }
   const data = record(parsed);
   if (data === undefined) return withOptional({});
-  const method = typeof data["method"] === "string" ? data["method"] : undefined;
+  const method = typeof data.method === "string" ? data.method : undefined;
   const id = idOf(data);
   if (method !== undefined && id !== undefined) return parseRequest(id, method, paramsOf(data));
   if (method !== undefined) return parseNotification(method, paramsOf(data));

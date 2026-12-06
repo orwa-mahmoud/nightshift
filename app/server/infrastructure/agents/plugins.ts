@@ -79,14 +79,16 @@ export const codexPluginFromList = (text: string): PluginReport => {
   return { installed: true, version: /\s(\d+\.\d+\.\d+)\s/.exec(line)?.[1] ?? null };
 };
 
+/** The list itself, or the `plugins` list an object wraps it in. */
+const pluginEntries = (parsed: unknown): unknown[] => {
+  if (Array.isArray(parsed)) return parsed;
+  return typeof parsed === "object" && parsed !== null && "plugins" in parsed && Array.isArray(parsed.plugins) ? parsed.plugins : [];
+};
+
 /** Antigravity lists its plugins as JSON. */
 export const antigravityPluginFromList = (text: string): PluginReport => {
   const parsed: unknown = JSON.parse(text);
-  const list: unknown[] = Array.isArray(parsed)
-    ? parsed
-    : typeof parsed === "object" && parsed !== null && "plugins" in parsed && Array.isArray(parsed.plugins)
-      ? parsed.plugins
-      : [];
+  const list = pluginEntries(parsed);
   const entry = list.find((item): item is { name: string; version?: unknown } => typeof item === "object" && item !== null && "name" in item && item.name === "nightshift");
   return entry === undefined ? NOT_INSTALLED : { installed: true, version: typeof entry.version === "string" ? entry.version : null };
 };

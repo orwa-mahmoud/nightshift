@@ -19,6 +19,7 @@ import type {
 } from "../../../contracts/runs.js";
 import { EVIDENCE_KINDS, ITEM_STATES, MESSAGE_SENDERS, RUN_STATES } from "../../../contracts/runs.js";
 import { evidenceFileId } from "./ids.js";
+import { compareText } from "../text.js";
 
 export const EMPTY_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
 
@@ -172,6 +173,17 @@ const punchTitle = (markdown: string | null): string | null => {
   return text.startsWith(marker) ? text.slice(marker.length) : text;
 };
 
+/** `Filed: <label>; <path>`: where the snag log went when its shift was filed. */
+const filedPointer = (line: string): NonNullable<SnagLog["filed"]> | undefined => {
+  if (!line.startsWith("Filed:")) return undefined;
+  const rest = line.slice("Filed:".length);
+  const separator = rest.indexOf(";", rest.length - rest.trimStart().length + 1);
+  if (separator === -1) return undefined;
+  const label = rest.slice(0, separator).trim();
+  const path = rest.slice(separator + 1).trim();
+  return label === "" || path === "" ? undefined : { label, path };
+};
+
 /** Working time is the fourth field of a session-data line; paused is the `paused=` field on it. */
 export const parseSessionTime = (markdowns: readonly string[]): RunTime => {
   let workingSeconds = 0;
@@ -201,13 +213,12 @@ export const parseSnags = (text: string | null, path: string | null): SnagLog | 
   for (const line of body.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (trimmed.startsWith("- ")) entries.push({ text: trimmed.slice(2) });
-    const pointer = /^Filed:\s*(.+?);\s*(\S.*)$/.exec(trimmed);
-    if (pointer?.[1] !== undefined && pointer[2] !== undefined) filed = { label: pointer[1], path: pointer[2] };
+    filed = filedPointer(trimmed) ?? filed;
   }
   return { path, entries, filed };
 };
 
-const MESSAGE_HEADING = /^##\s+(Owner|Worker)\s+·\s+(.+)$/;
+const MESSAGE_HEADING = /^##\s+(Owner|Worker)\s+·\s(.+)$/;
 const SENDER_OF: Readonly<Record<string, MessageSender>> = { Owner: MESSAGE_SENDERS.owner, Worker: MESSAGE_SENDERS.worker };
 
 /** A run's `inbox/messages.md`: each `## Owner · <time>` or `## Worker · <time>` section, in order. */
@@ -246,7 +257,7 @@ export const findingRecord = (text: string, id: string): Readonly<Record<string,
     try {
       const parsed: unknown = JSON.parse(line);
       if (typeof parsed !== "object" || parsed === null || !("id" in parsed) || parsed.id !== id) continue;
-      return parsed as Readonly<Record<string, unknown>>;
+      return parsed;
     } catch {
       continue;
     }
@@ -307,7 +318,7 @@ export const assembleRun = (raw: RawRun): RunDetail => {
   const evidence = [
     ...findingLinks(raw.findings, raw.findingsPath),
     ...raw.evidenceFiles.map((file) => ({ id: evidenceFileId(file.runRelative), path: file.path, kind: EVIDENCE_KINDS.file })),
-  ].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+  ].sort((left, right) => compareText(left.id, right.id));
   return {
     id: raw.id,
     place: raw.place,
@@ -325,7 +336,7 @@ export const assembleRun = (raw: RawRun): RunDetail => {
     models,
     time: parseSessionTime(raw.receipts.map((receipt) => receipt.markdown)),
     items: linked.items,
-    receipts: [...linked.links].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)),
+    receipts: [...linked.links].sort((left, right) => compareText(left.id, right.id)),
     evidence,
     snags: parseSnags(raw.snagText, raw.snagPath),
     messages: parseMessages(raw.messagesText, raw.messagesPath),
@@ -360,7 +371,7 @@ export const finishRuns = (runs: readonly RunDetail[]): readonly RunDetail[] => 
     const item = parent?.items.find((candidate) => candidate.id === run.itemId);
     return item === undefined ? run : { ...run, title: item.title };
   });
-  const sorted = [...titled].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+  const sorted = [...titled].sort((left, right) => compareText(left.id, right.id));
   return sorted.map((run) => ({
     ...run,
     helpers: sorted.filter((candidate) => candidate.parentId === run.id).map(toSummary),

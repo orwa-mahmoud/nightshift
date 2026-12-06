@@ -46,7 +46,7 @@ const REVISION_ARGUMENT = "expectedRevision";
 let calls = 0;
 const callId = (key: string): string => {
   calls += 1;
-  return `webmcp-${key}-${calls}`;
+  return `webmcp-${key}-${String(calls)}`;
 };
 
 const fieldSchema = (field: ArgumentField): Record<string, unknown> => {
@@ -75,7 +75,7 @@ export const withRevision = (schema: unknown): WebMcpInputSchema => {
   return {
     type: "object",
     properties: {
-      ...(base.properties ?? {}),
+      ...base.properties,
       [REVISION_ARGUMENT]: { type: "number", description: "The revision this call was planned against, from the last receipt. An older one is refused." },
     },
     required: Array.isArray(base.required) ? base.required.filter((name): name is string => typeof name === "string") : [],
@@ -156,7 +156,7 @@ export class WebMcpRegistration {
 
   /** Registers the current actions, and again whenever the available set changes. */
   start(): () => void {
-    const unsubscribe = this.catalog.subscribe(() => this.#schedule());
+    const unsubscribe = this.catalog.subscribe(() => { this.#schedule(); });
     this.#schedule();
     return () => {
       unsubscribe();
@@ -176,7 +176,7 @@ export class WebMcpRegistration {
     this.#armWait();
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
-      void this.#apply().finally(() => this.#settleWait());
+      void this.#apply().finally(() => { this.#settleWait(); });
     }, WEB_MCP_SETTLE_MS);
   }
 
@@ -185,10 +185,10 @@ export class WebMcpRegistration {
     const waiting = new Promise<void>((resolve) => {
       this.#resolvePending = resolve;
     });
-    const wait = this.context.waitForToolsUntil;
-    if (wait === undefined) return;
+    const context = this.context;
+    if (context.waitForToolsUntil === undefined) return;
     try {
-      wait.call(this.context, waiting);
+      context.waitForToolsUntil(waiting);
     } catch (error) {
       this.onError(error);
     }
@@ -231,7 +231,7 @@ export class WebMcpRegistration {
 
   async #call(key: string, input: unknown, options: WebMcpExecuteOptions): Promise<Receipt> {
     if (options.signal.aborted) {
-      const reason = options.signal.reason;
+      const reason: unknown = options.signal.reason;
       throw reason instanceof Error ? reason : new DOMException("The call was cancelled.", "AbortError");
     }
     const record = recordOf(input);

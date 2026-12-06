@@ -51,12 +51,12 @@ describe("the Claude Code connector", () => {
       }).launch(options, {
         onEvent: (event) => events.push(event),
         onHostSessionId: (id) => hostIds.push(id),
-        onExit: () => resolve(),
+        onExit: () => { resolve(); },
       });
       process.send("Reply with exactly: hello from the recording");
     });
     expect(JSON.parse(sentInput)).toEqual({ type: "user", message: { role: "user", content: "Reply with exactly: hello from the recording" } });
-    expect(startedWith["ANTHROPIC_API_KEY"]).toBe("saved-key");
+    expect(startedWith.ANTHROPIC_API_KEY).toBe("saved-key");
     expect(hostIds[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(events).toEqual([
       { kind: "state", state: "working" },
@@ -75,7 +75,7 @@ describe("the Claude Code connector", () => {
     expect(args[args.indexOf("--resume") + 1]).toBe("host-123");
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
     const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { headers: Record<string, string>; timeout: number }> };
-    expect(config.mcpServers["nightshift"]?.headers["Authorization"]).toBe("Bearer secret");
-    expect(config.mcpServers["nightshift"]?.timeout).toBe(PERSON_WAIT_MS);
+    expect(config.mcpServers.nightshift?.headers.Authorization).toBe("Bearer secret");
+    expect(config.mcpServers.nightshift?.timeout).toBe(PERSON_WAIT_MS);
   });
 });

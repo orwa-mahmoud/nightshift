@@ -1,15 +1,11 @@
-import { spawn } from "node:child_process";
-import type { Readable, Writable } from "node:stream";
 import { createInterface } from "node:readline";
 import { CHAT_HOSTS, MCP_SERVER_NAME, PERMISSION_TOOL, PERSON_WAIT_MS } from "../../../contracts/chat.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, ProcessCallbacks } from "../../application/chat/ports.js";
 import { claudeUserMessage, parseClaudeLine } from "../../domain/chat/claude-stream.js";
+import { defaultSpawn, type Spawn, STOP_GRACE_MS, STDERR_TAIL } from "./agent-process.js";
 
 /** The CLI the person installed and signed in to; never a copy of our own. */
 export const CLAUDE_COMMAND = "claude";
-/** How long a stopping agent gets after its input closes before it is told to stop. */
-const STOP_GRACE_MS = 3_000;
-const STDERR_TAIL = 4_000;
 
 /** The command line for one session: streaming JSON both ways, permissions asked through our tool. */
 export const claudeArguments = (options: LaunchOptions): string[] => [
@@ -35,20 +31,6 @@ export const claudeArguments = (options: LaunchOptions): string[] => [
   ...(options.model === null ? [] : ["--model", options.model]),
   ...(options.resumeHostSessionId === null ? [] : ["--resume", options.resumeHostSessionId]),
 ];
-
-/** What the connector needs from the agent's process. */
-export interface AgentProcess {
-  readonly stdin: Writable;
-  readonly stdout: Readable;
-  readonly stderr: Readable;
-  on(event: "exit", listener: (code: number | null) => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
-  kill(signal: NodeJS.Signals): boolean;
-}
-
-type Spawn = (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => AgentProcess;
-
-const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
 
 /** Claude Code over its stream-json mode. */
 export const claudeConnector = (spawnProcess: Spawn = defaultSpawn): ChatConnector => ({

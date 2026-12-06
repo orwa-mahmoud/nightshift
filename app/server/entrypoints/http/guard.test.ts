@@ -7,10 +7,10 @@ import { configureHttpApp, createHttpApp } from "./server.js";
 
 const KEY = "test-key-0123456789";
 const PORT = 4848;
-const HOST = `127.0.0.1:${PORT}`;
+const HOST = `127.0.0.1:${String(PORT)}`;
 
 const EMPTY = { listPath: "/tmp/projects.md", projects: [] };
-const projects: ProjectsList = { list: () => EMPTY, refreshed: async () => EMPTY };
+const projects: ProjectsList = { list: () => EMPTY, refreshed: () => Promise.resolve(EMPTY) };
 
 describe("the local server's guard", () => {
   let app: FastifyInstance;
@@ -62,7 +62,7 @@ describe("the local server's guard", () => {
   });
 
   it("refuses a host name that is not this computer", async () => {
-    const response = await app.inject({ url: API_PATHS.projects, headers: { host: `attacker.example:${PORT}`, [AUTH.headerName]: KEY } });
+    const response = await app.inject({ url: API_PATHS.projects, headers: { host: `attacker.example:${String(PORT)}`, [AUTH.headerName]: KEY } });
     expect(response.statusCode).toBe(403);
     expect(response.json()).toEqual({ error: ERROR_CODES.forbiddenHost });
   });

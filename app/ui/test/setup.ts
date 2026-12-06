@@ -18,16 +18,16 @@ Object.defineProperty(window, "matchMedia", {
 });
 
 class NoopResizeObserver {
-  observe(): void {}
-  unobserve(): void {}
-  disconnect(): void {}
+  readonly observe = (): void => undefined;
+  readonly unobserve = (): void => undefined;
+  readonly disconnect = (): void => undefined;
 }
 window.ResizeObserver = NoopResizeObserver;
 Element.prototype.scrollIntoView = () => undefined;
 // jsdom has no font loading; Mantine's growing text areas listen for it.
 Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 /** jsdom has no EventSource; screens under test open the live stream and get a quiet one. */
 class QuietEventSource extends EventTarget {

@@ -78,7 +78,7 @@ export class TimelineLive {
 
   async #onRecords(projectId: string, paths: readonly string[]): Promise<void> {
     const project = this.#projects.list().projects.find((candidate) => candidate.id === projectId);
-    if (project === undefined || project.state !== PROJECT_STATES.ready) return;
+    if (project?.state !== PROJECT_STATES.ready) return;
     for (const runId of await this.#timeline.runsFor(project.path, paths)) {
       const records = await this.#timeline.read(project.path, runId);
       if (records === undefined) continue;

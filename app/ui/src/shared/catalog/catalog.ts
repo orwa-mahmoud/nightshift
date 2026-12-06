@@ -9,6 +9,10 @@ import type {
   ReceiptStatus,
 } from "@contracts/catalog";
 import { ACTION_KINDS, APPROVAL_POLICIES, checkArguments, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ApiError } from "../api/client";
+
+/** An action's text argument; one left out reads as empty. */
+export const textArgument = (value: unknown): string => (typeof value === "string" ? value : "");
 
 export interface ActionDefinition {
   readonly descriptor: ActionDescriptor;
@@ -157,6 +161,7 @@ export class ActionCatalog {
       return this.#answer(call, RECEIPT_STATUSES.failed, {
         reason: RECEIPT_REASONS.error,
         detail: error instanceof Error ? error.message : String(error),
+        ...(error instanceof ApiError ? { code: error.code } : {}),
       });
     }
   }
@@ -164,7 +169,7 @@ export class ActionCatalog {
   #answer(
     call: ActionCall,
     status: ReceiptStatus,
-    extra: { reason?: ReceiptReason; detail?: string; result?: unknown } = {},
+    extra: { reason?: ReceiptReason; detail?: string; code?: string; result?: unknown } = {},
   ): Receipt {
     const receipt: Receipt = { key: call.key, idempotencyKey: call.idempotencyKey, status, ...extra, state: this.state() };
     this.#receipts.delete(call.idempotencyKey);

@@ -55,7 +55,7 @@ const claudeInstallPath = async (home: string): Promise<string | undefined> => {
 export const pluginLocator = (env: Readonly<Record<string, string | undefined>>, home: string): PluginLocator => ({
   async locate(): Promise<PluginStatus> {
     const candidates: { readonly root: string | undefined; readonly source: PluginSource }[] = [
-      { root: env["NIGHTSHIFT_PLUGIN_ROOT"], source: PLUGIN_SOURCES.environment },
+      { root: env.NIGHTSHIFT_PLUGIN_ROOT, source: PLUGIN_SOURCES.environment },
       { root: await claudeInstallPath(home), source: PLUGIN_SOURCES.claude },
     ];
     for (const { root, source } of candidates) {

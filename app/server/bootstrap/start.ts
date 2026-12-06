@@ -77,13 +77,13 @@ const listen = async (app: FastifyInstance, firstPort: number): Promise<number> 
       if (!isAddressInUse(error)) throw error;
     }
   }
-  throw new Error(`no free port from ${firstPort} on ${LISTEN_HOST}`);
+  throw new Error(`no free port from ${String(firstPort)} on ${LISTEN_HOST}`);
 };
 
 const asLogger = (log: FastifyBaseLogger): Logger => ({
-  info: (context, message) => log.info(context, message),
-  warn: (context, message) => log.warn(context, message),
-  error: (context, message) => log.error(context, message),
+  info: (context, message) => { log.info(context, message); },
+  warn: (context, message) => { log.warn(context, message); },
+  error: (context, message) => { log.error(context, message); },
 });
 
 export const startApp = async (
@@ -125,12 +125,12 @@ export const startApp = async (
       const project = projects.list().projects.find((candidate) => candidate.id === projectId && candidate.state !== PROJECT_STATES.missing);
       return project === undefined ? undefined : { path: project.path, name: project.name };
     },
-    mcpUrlFor: (sessionId) => `http://${LISTEN_HOST}:${port}${CHAT_PATHS.mcp(sessionId)}`,
+    mcpUrlFor: (sessionId) => `http://${LISTEN_HOST}:${String(port)}${CHAT_PATHS.mcp(sessionId)}`,
     environmentFor: (host) => agents.environmentFor(host),
     idleStopMs: CHAT_IDLE_STOP_MS,
     setTimer: (callback, ms) => {
       const timer = setTimeout(callback, ms);
-      return () => clearTimeout(timer);
+      return () => { clearTimeout(timer); };
     },
   });
 
@@ -159,7 +159,7 @@ export const startApp = async (
       now: () => new Date(),
       setTimer: (callback, ms) => {
         const timer = setTimeout(callback, ms);
-        return () => clearTimeout(timer);
+        return () => { clearTimeout(timer); };
       },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
@@ -203,8 +203,8 @@ export const startApp = async (
   const reloadSchedules = (): void => {
     scheduler
       .reload()
-      .then(() => events.publish({ type: EVENT_TYPES.schedulesChanged, at: new Date().toISOString() }))
-      .catch((error: unknown) => logger.error({ err: error }, "reading the schedules again failed"));
+      .then(() => { events.publish({ type: EVENT_TYPES.schedulesChanged, at: new Date().toISOString() }); })
+      .catch((error: unknown) => { logger.error({ err: error }, "reading the schedules again failed"); });
   };
   const unsubscribeSchedules = events.subscribe((event) => {
     if (event.type === EVENT_TYPES.projectsChanged) reloadSchedules();
@@ -218,7 +218,7 @@ export const startApp = async (
     await projects.stop();
     throw error;
   }
-  const url = `http://${LISTEN_HOST}:${port}`;
+  const url = `http://${LISTEN_HOST}:${String(port)}`;
   return {
     url,
     openUrl: `${url}/?${AUTH.queryParam}=${key}`,

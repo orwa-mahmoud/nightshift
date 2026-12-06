@@ -113,7 +113,7 @@ export const pausedAt = (schedule: Schedule, at: Date, systemZone: string): bool
   if (!schedule.active) return true;
   if (schedule.until === null) return false;
   const wall = wallClockAt(at, zoneOf(schedule, systemZone));
-  const today = `${wall.year}-${String(wall.month).padStart(2, "0")}-${String(wall.day).padStart(2, "0")}`;
+  const today = `${String(wall.year)}-${String(wall.month).padStart(2, "0")}-${String(wall.day).padStart(2, "0")}`;
   return today <= schedule.until;
 };
 

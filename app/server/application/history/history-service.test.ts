@@ -4,8 +4,8 @@ import type { HistoryRecords } from "./history-service.js";
 import { HistoryService } from "./history-service.js";
 
 const records: HistoryRecords = {
-  async read() {
-    return {
+  read() {
+    return Promise.resolve({
       indexText: "## 2026-01-01 — A filed shift (0.1.0)\nusage: 1m working, input 3, output 1\nending: done\n",
       subjects: [{ name: "notes", text: "Kept.\n" }],
       runs: [
@@ -16,7 +16,7 @@ const records: HistoryRecords = {
           lines: ["shift 1 2 60 3 1 ticked cw=1 cr=2 rea=1 paused=0 host=claude/claude-sonnet run=filed"],
         },
       ],
-    };
+    });
   },
 };
 

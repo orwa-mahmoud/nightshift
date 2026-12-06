@@ -49,20 +49,20 @@ const optionalName = (value: unknown, field: string, pattern: RegExp): string | 
 export const parseStart = (body: unknown): StartRequest => {
   if (!isRecord(body)) throw new InvalidRunActionError("body");
   rejectUnknown(body, START_KEYS);
-  const plan = body["plan"];
-  const host = body["host"];
+  const plan = body.plan;
+  const host = body.host;
   if (typeof plan !== "string" || !PLAN.test(plan)) throw new InvalidRunActionError("plan");
   if (typeof host !== "string" || !HOST.test(host)) throw new InvalidRunActionError("host");
-  const background = body["background"];
+  const background = body.background;
   if (background !== undefined && typeof background !== "boolean") throw new InvalidRunActionError("background");
   return {
     plan,
     host,
     background: background === true,
-    model: optionalName(body["model"], "model", NAME),
-    effort: optionalName(body["effort"], "effort", NAME),
-    settings: optionalName(body["settings"], "settings", NAME),
-    branch: optionalName(body["branch"], "branch", BRANCH),
+    model: optionalName(body.model, "model", NAME),
+    effort: optionalName(body.effort, "effort", NAME),
+    settings: optionalName(body.settings, "settings", NAME),
+    branch: optionalName(body.branch, "branch", BRANCH),
   };
 };
 
@@ -70,7 +70,7 @@ export const parseStop = (body: unknown): StopRequest => {
   if (body === undefined || body === null) return { reason: null };
   if (!isRecord(body)) throw new InvalidRunActionError("body");
   rejectUnknown(body, new Set(["reason"]));
-  const reason = body["reason"];
+  const reason = body.reason;
   if (reason === undefined) return { reason: null };
   if (typeof reason !== "string" || reason.length > 200 || reason.trim() === "" || /[\r\n\0]/.test(reason)) {
     throw new InvalidRunActionError("reason");
@@ -81,7 +81,7 @@ export const parseStop = (body: unknown): StopRequest => {
 export const parseMessage = (body: unknown): MessageRequest => {
   if (!isRecord(body)) throw new InvalidRunActionError("body");
   rejectUnknown(body, new Set(["text"]));
-  const text = body["text"];
+  const text = body.text;
   if (typeof text !== "string" || text.length > 20_000 || text.trim() === "" || text.includes("\0")) {
     throw new InvalidRunActionError("text");
   }

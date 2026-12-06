@@ -9,7 +9,7 @@ import type { ChatService } from "../../../application/chat/chat-service.js";
 import { sessionTools } from "../../../domain/chat/session-tools.js";
 import { registerCatalogTools, toolText } from "../catalog-tools.js";
 
-const BEARER = /^Bearer\s+(.+)$/;
+const BEARER = "Bearer ";
 
 /**
  * Each chat session's own MCP server, reachable only with that session's token: the permission tool
@@ -18,7 +18,8 @@ const BEARER = /^Bearer\s+(.+)$/;
 export const registerSessionMcp = (app: FastifyInstance, chat: ChatService, bridge: CatalogBridge): void => {
   const handle = async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const sessionId = request.params.id;
-    const token = BEARER.exec(request.headers.authorization ?? "")?.[1] ?? "";
+    const authorization = request.headers.authorization ?? "";
+    const token = authorization.startsWith(BEARER) ? authorization.slice(BEARER.length).trim() : "";
     if (!chat.tokenMatches(sessionId, token)) {
       await reply.code(HTTP_STATUS.unauthorized).send({ error: ERROR_CODES.unauthorized });
       return;

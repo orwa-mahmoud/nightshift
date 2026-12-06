@@ -167,7 +167,7 @@ export class RunsService implements RunsApi {
 
   #ready(projectId: string): string {
     const project = this.#projects.list().projects.find((candidate) => candidate.id === projectId);
-    if (project === undefined || project.state !== PROJECT_STATES.ready) throw new RunNotFoundError();
+    if (project?.state !== PROJECT_STATES.ready) throw new RunNotFoundError();
     return project.path;
   }
 

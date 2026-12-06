@@ -26,6 +26,10 @@ import { Dock } from "./Dock";
 import { useFocusMode } from "./focus-mode";
 import classes from "./frame.module.css";
 import { StateView } from "@shared/ui/StateView";
+import { classNames } from "@core/class-names";
+
+/** A page that failed to draw, with a way to draw it again. */
+const pageFailed = (retry: () => void) => <PageFailed onRetry={retry} />;
 
 /**
  * Every screen sits in this frame: the background, the page, and the dock. A page that breaks shows
@@ -38,17 +42,17 @@ export const Frame = () => {
   const focus = useFocusMode();
   const settings = useSettings();
   const catalog = useCatalog();
-  const phone = useMediaQuery(`(max-width: ${LAYOUT.phoneMaxWidth}px)`) ?? false;
+  const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
   const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.bottom, visibility: DOCK_VISIBILITY.shown };
   const side: DockSide = phone ? DOCK_SIDES.bottom : dock.side;
   const reserved = !focus.active && dock.visibility === DOCK_VISIBILITY.shown;
   const panel = useChatPanel();
   const [move, setMove] = useState<AgentMove | null>(null);
-  const onMoved = useCallback((next: AgentMove) => setMove(next), []);
+  const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
   const call = (key: string, args: Record<string, unknown> = {}): void => {
-    catalog.execute(clickCall(key, args)).catch((error: unknown) => reportError(error, key));
+    catalog.execute(clickCall(key, args)).catch((error: unknown) => { reportError(error, key); });
   };
   const changeDock = (change: { side?: DockSide; visibility?: DockVisibility }): void => {
     if (change.side !== undefined) call("dock.move", { side: change.side });
@@ -63,23 +67,23 @@ export const Frame = () => {
       <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <main className={classes.content} data-dock={reserved ? side : "none"}>
-        <ErrorBoundary key={location.pathname} where={location.pathname} fallback={(retry) => <PageFailed onRetry={retry} />}>
+        <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
           <Suspense fallback={<StateView state={{ kind: "loading" }} />}>
             <Outlet />
           </Suspense>
         </ErrorBoundary>
       </main>
       <ChatPanel />
-      {move !== null && <AgentMark move={move} onDone={() => setMove(null)} />}
+      {move !== null && <AgentMark move={move} onDone={() => { setMove(null); }} />}
       {focus.active ? (
         <Tooltip label={t("focus.exit")}>
           <ActionIcon
-            className={`${classes.focusClose} ${surfaces.glass}`}
+            className={classNames(classes.focusClose, surfaces.glass)}
             variant="subtle"
             size="lg"
             radius="xl"
             aria-label={t("focus.exit")}
-            onClick={() => call("focus.exit")}
+            onClick={() => { call("focus.exit"); }}
           >
             <IconX size={18} />
           </ActionIcon>
@@ -90,7 +94,7 @@ export const Frame = () => {
           side={dock.side}
           visibility={dock.visibility}
           onChange={changeDock}
-          onFocusMode={() => call("focus.enter")}
+          onFocusMode={() => { call("focus.enter"); }}
           extra={
             <Tooltip label={tChat("openAssistant")}>
               <ActionIcon variant={panel.opened ? "light" : "subtle"} size="xl" radius="md" aria-label={tChat("openAssistant")} aria-pressed={panel.opened} onClick={panel.toggle} data-dock-item>

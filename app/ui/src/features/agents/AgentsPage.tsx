@@ -12,9 +12,12 @@ import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { installPlugin, removeKey, saveKey } from "./api";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 const CONNECTION_COLORS: Readonly<Record<AgentInfo["connection"], string>> = {
   [CONNECTIONS.subscription]: "teal",
@@ -24,6 +27,20 @@ const CONNECTION_COLORS: Readonly<Record<AgentInfo["connection"], string>> = {
 
 /** The agent's CLI did not say whether it is signed in, and no key is saved: the app cannot tell how it connects. */
 const connectionUnknown = (agent: AgentInfo) => agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown;
+
+type AgentsT = TFunction<typeof NAMESPACES.agents>;
+
+/** Whether this agent has Nightshift, and whether it is new enough. */
+const pluginLine = (t: AgentsT, plugin: AgentInfo["plugin"], agent: string): string => {
+  if (!plugin.installed) return t("plugin.missingLine", { agent });
+  const version = plugin.version ?? "";
+  return plugin.compatible ? t("plugin.installedLine", { version }) : t("plugin.oldLine", { version, min: PLUGIN_COMPATIBLE_FROM });
+};
+
+const installedText = (t: AgentsT, agent: AgentInfo): string => {
+  if (!agent.installed) return t("installed.no");
+  return agent.version === null ? t("installed.noVersion") : t("installed.version", { version: agent.version });
+};
 
 /** Turns a failed call into words for the part of the screen that made it. */
 const useFailure = () => {
@@ -61,6 +78,7 @@ const KeySection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: Ag
   const { t } = useTranslation(NAMESPACES.agents);
   const name = t(`hosts.${agent.host}`);
   const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
   const failure = useFailure();
   const store = useStoreAgent();
   const [key, setKey] = useState("");
@@ -79,17 +97,17 @@ const KeySection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: Ag
           setKey("");
           store(saved);
         },
-        (cause: unknown) => setError(failure(cause)),
+        (cause: unknown) => { setError(failure(cause)); },
       )
-      .finally(() => setBusy(false));
+      .finally(() => { setBusy(false); });
   };
   const remove = () => {
     setError(null);
     catalog.execute(clickCall("agent.key.remove", { host: agent.host })).then(
       (receipt) => {
-        if (receipt.status !== "executed") setError(receipt.detail ?? receipt.reason ?? receipt.status);
+        if (receipt.status !== "executed") setError(problemOf(receipt));
       },
-      (cause: unknown) => setError(failure(cause)),
+      (cause: unknown) => { setError(failure(cause)); },
     );
   };
 
@@ -109,7 +127,7 @@ const KeySection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: Ag
             label={t("key.label", { agent: name })}
             description={t("key.hint", { agent: name })}
             value={key}
-            onChange={(event) => setKey(event.currentTarget.value)}
+            onChange={(event) => { setKey(event.currentTarget.value); }}
             autoComplete="off"
             data-autofocus={focusKey ? true : undefined}
             dir="ltr"
@@ -128,6 +146,7 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = t(`hosts.${agent.host}`);
   const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
   const failure = useFailure();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -143,25 +162,21 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
       .execute(clickCall("agent.plugin.install", { host: agent.host }))
       .then(
         (receipt) => {
-          if (receipt.status !== "executed") setError(receipt.detail ?? receipt.reason ?? receipt.status);
+          if (receipt.status !== "executed") setError(problemOf(receipt));
         },
-        (cause: unknown) => setError(failure(cause)),
+        (cause: unknown) => { setError(failure(cause)); },
       )
-      .finally(() => setBusy(false));
+      .finally(() => { setBusy(false); });
   };
 
   return (
     <Stack gap="xs">
       <Text size="sm">
-        {!plugin.installed
-          ? t("plugin.missingLine", { agent: name })
-          : plugin.compatible
-            ? t("plugin.installedLine", { version: plugin.version ?? "" })
-            : t("plugin.oldLine", { version: plugin.version ?? "", min: PLUGIN_COMPATIBLE_FROM })}
+        {pluginLine(t, plugin, name)}
       </Text>
       {!current && agent.installed && (plugin.installable ? (
         <Group>
-          <Button size="xs" onClick={() => setAsking(true)} loading={busy}>
+          <Button size="xs" onClick={() => { setAsking(true); }} loading={busy}>
             {plugin.installed ? t("plugin.update") : t("plugin.install")}
           </Button>
         </Group>
@@ -174,11 +189,11 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         </Text>
       ))}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      <Modal opened={asking} onClose={() => setAsking(false)} title={t("plugin.confirmTitle", { agent: name })} centered>
+      <Modal opened={asking} onClose={() => { setAsking(false); }} title={t("plugin.confirmTitle", { agent: name })} centered>
         <Stack gap="md">
           <Text size="sm">{t("plugin.confirmBody", { agent: name })}</Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setAsking(false)}>
+            <Button variant="default" onClick={() => { setAsking(false); }}>
               {t("actions.cancel", { ns: NAMESPACES.common })}
             </Button>
             <Button onClick={install}>{t("plugin.confirm")}</Button>
@@ -266,6 +281,38 @@ const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   );
 };
 
+/** The agents table's columns; each cell waits for its own agent's answer. */
+const agentColumns = (t: AgentsT): ColumnInput<AgentEntry>[] => [
+  { key: "host", header: t("columns.agent"), sortable: true, accessor: (entry) => t(`hosts.${entry.host}`) },
+  {
+    key: "version",
+    header: t("columns.installed"),
+    accessor: (entry) =>
+      entry.query.isError ? (
+        <AgentFailure entry={entry} />
+      ) : (
+        <AgentCell entry={entry}>
+          {(agent) => installedText(t, agent)}
+        </AgentCell>
+      ),
+  },
+  {
+    key: "connection",
+    header: t("columns.connection"),
+    accessor: (entry) => (
+      <AgentCell entry={entry}>
+        {(agent) => (
+          <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
+            {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
+          </Badge>
+        )}
+      </AgentCell>
+    ),
+  },
+  { key: "models", header: t("columns.models"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => t("models.count", { count: agent.models.length })}</AgentCell> },
+  { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
+];
+
 /** Every agent on the computer: installed or not, how it is connected, its models, and Nightshift in it. */
 export const AgentsPage = () => {
   const { t } = useTranslation(NAMESPACES.agents);
@@ -297,7 +344,7 @@ export const AgentsPage = () => {
         },
       },
       isAvailable: () => hosts.length > 0,
-      run: (args) => open(args["host"] as ChatHost, false),
+      run: (args) => { open(args.host as ChatHost, false); },
     }),
     [hosts.join("|")],
   );
@@ -316,7 +363,7 @@ export const AgentsPage = () => {
         },
       },
       isAvailable: () => keyHosts.length > 0,
-      run: (args) => open(args["host"] as ChatHost, true),
+      run: (args) => { open(args.host as ChatHost, true); },
     }),
     [keyHosts.join("|")],
   );
@@ -336,7 +383,7 @@ export const AgentsPage = () => {
       },
       isAvailable: () => savedKeyHosts.length > 0,
       run: async (args) => {
-        const agent = await removeKey(args["host"] as ChatHost);
+        const agent = await removeKey(args.host as ChatHost);
         store(agent);
         return agent.connection;
       },
@@ -359,7 +406,7 @@ export const AgentsPage = () => {
       },
       isAvailable: () => installHosts.length > 0,
       run: async (args) => {
-        const agent = await installPlugin(args["host"] as ChatHost);
+        const agent = await installPlugin(args.host as ChatHost);
         store(agent);
         return agent.plugin;
       },
@@ -367,6 +414,7 @@ export const AgentsPage = () => {
     [installHosts.join("|")],
   );
 
+  const columns = useMemo(() => agentColumns(t), [t]);
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="md">
@@ -377,40 +425,11 @@ export const AgentsPage = () => {
           label={t("table")}
           rows={entries}
           rowKey={(entry) => entry.host}
-          onRowClick={(entry) => open(entry.host, false)}
-          columns={[
-            { key: "host", header: t("columns.agent"), sortable: true, accessor: (entry) => t(`hosts.${entry.host}`) },
-            {
-              key: "version",
-              header: t("columns.installed"),
-              accessor: (entry) =>
-                entry.query.isError ? (
-                  <AgentFailure entry={entry} />
-                ) : (
-                  <AgentCell entry={entry}>
-                    {(agent) => (!agent.installed ? t("installed.no") : agent.version === null ? t("installed.noVersion") : t("installed.version", { version: agent.version }))}
-                  </AgentCell>
-                ),
-            },
-            {
-              key: "connection",
-              header: t("columns.connection"),
-              accessor: (entry) => (
-                <AgentCell entry={entry}>
-                  {(agent) => (
-                    <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-                      {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-                    </Badge>
-                  )}
-                </AgentCell>
-              ),
-            },
-            { key: "models", header: t("columns.models"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => t("models.count", { count: agent.models.length })}</AgentCell> },
-            { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
-          ]}
+          onRowClick={(entry) => { open(entry.host, false); }}
+          columns={columns}
         />
       </QueryState>
-      <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => setOpenHost(null)} />
+      <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
     </Stack>
   );
 };

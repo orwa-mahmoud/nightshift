@@ -14,8 +14,8 @@ interface Body {
 
 const targetOf = (body: Body): ScheduleTarget => {
   const target = (body.target ?? {}) as Record<string, unknown>;
-  if (target["scope"] === SCHEDULE_SCOPES.person) return { scope: "person" };
-  if (target["scope"] === SCHEDULE_SCOPES.project && typeof target["projectId"] === "string") return { scope: "project", projectId: target["projectId"] };
+  if (target.scope === SCHEDULE_SCOPES.person) return { scope: "person" };
+  if (target.scope === SCHEDULE_SCOPES.project && typeof target.projectId === "string") return { scope: "project", projectId: target.projectId };
   throw new ScheduleRequestError("target must name the person, or a project by its id");
 };
 
@@ -27,13 +27,13 @@ const idOf = (body: Body): string => {
 const fieldsOf = (body: Body): ScheduleFields => {
   if (body.fields === undefined) return {};
   if (typeof body.fields !== "object" || body.fields === null) throw new ScheduleRequestError("fields must be an object");
-  return body.fields as ScheduleFields;
+  return body.fields;
 };
 
 export const schedulesArea: HttpArea = {
   id: "schedules",
   register(app: FastifyInstance, services) {
-    app.get(SCHEDULE_PATHS.schedules, async (): Promise<SchedulesResponse> => ({
+    app.get(SCHEDULE_PATHS.schedules, (): Promise<SchedulesResponse> => Promise.resolve({
       schedules: services.scheduler.summaries(),
       problems: services.scheduler.problems(),
       runsOnlyWhileAppIsOpen: true,

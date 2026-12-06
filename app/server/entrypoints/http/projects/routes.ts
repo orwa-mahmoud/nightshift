@@ -1,10 +1,9 @@
 import type { FastifyInstance } from "fastify";
-import { API_PATHS } from "../../../../contracts/api.js";
+import { API_PATHS, HTTP_STATUS } from "../../../../contracts/api.js";
 import type { AddProjectResponse } from "../../../../contracts/projects.js";
 import { PROJECT_PATHS } from "../../../../contracts/projects.js";
 import { FolderRequestError } from "../../../application/projects/project-commands.js";
 import type { HttpArea } from "../area.js";
-import { HTTP_STATUS } from "../../../../contracts/api.js";
 
 const textField = (body: unknown, name: string): string => {
   const value = (body ?? {}) as Record<string, unknown>;

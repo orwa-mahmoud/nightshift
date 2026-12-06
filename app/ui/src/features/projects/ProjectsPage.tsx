@@ -10,7 +10,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,6 +18,8 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { useProjects } from "@shared/projects/use-projects";
@@ -52,6 +54,49 @@ const PluginNotice = () => {
     </Text>
   );
 };
+
+type Click = (key: string, args: Record<string, unknown>) => Promise<unknown>;
+
+/** The one thing a project that is not ready needs: setting up, or taking off the list. */
+const NextStep = ({ project, click }: Readonly<{ project: ProjectSummary; click: Click }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (project.state === PROJECT_STATES.notSetUp) {
+    return (
+      <Button size="compact-xs" variant="light" onClick={(event) => {
+          event.stopPropagation();
+          void click("project.setup", { projectId: project.id });
+        }}>
+        {t("add.setUp", { name: project.name })}
+      </Button>
+    );
+  }
+  if (project.state !== PROJECT_STATES.missing) return null;
+  return (
+    <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
+        event.stopPropagation();
+        void click("project.remove", { projectId: project.id });
+      }}>
+      {t("remove")}
+    </Button>
+  );
+};
+
+/** The projects table's columns. */
+const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Click): ColumnInput<ProjectSummary>[] => [
+  { key: "name", header: t("columns.name"), sortable: true },
+  { key: "path", header: t("columns.path"), accessor: (project) => <Text size="xs" ff="monospace" dir="ltr">{project.path}</Text> },
+  {
+    key: "state",
+    header: t("columns.state"),
+    sortable: true,
+    accessor: (project) => (
+      <Badge color={STATE_COLORS[project.state]} variant="light" data-testid="project-state">
+        {t(`state.${project.state}`)}
+      </Badge>
+    ),
+  },
+  { key: "next", header: "", accessor: (project) => <NextStep project={project} click={click} /> },
+];
 
 /** Every project on the person's list, ready, missing or not set up; a ready one opens its page. */
 export const ProjectsPage = () => {
@@ -100,7 +145,7 @@ export const ProjectsPage = () => {
         },
       },
       run: async (args): Promise<AddProjectResponse> => {
-        const added = await addProject(String(args["path"]));
+        const added = await addProject(String(args.path));
         refresh();
         return added;
       },
@@ -123,8 +168,8 @@ export const ProjectsPage = () => {
       },
       isAvailable: () => waiting.length > 0,
       run: async (args) => {
-        const project = waiting.find((candidate) => candidate.id === args["projectId"]);
-        if (project === undefined) throw new Error(`no project ${String(args["projectId"])} is waiting for its setup`);
+        const project = waiting.find((candidate) => candidate.id === args.projectId);
+        if (project === undefined) throw new Error(`no project ${String(args.projectId)} is waiting for its setup`);
         return setUp(project);
       },
     }),
@@ -146,14 +191,15 @@ export const ProjectsPage = () => {
       },
       isAvailable: () => all.length > 0,
       run: async (args) => {
-        await removeProject(String(args["projectId"]));
+        await removeProject(String(args.projectId));
         refresh();
       },
     }),
     [all.map((project) => project.id).join("|")],
   );
 
-  const click = (key: string, args: Record<string, unknown>) => catalog.execute(clickCall(key, args)).catch((error: unknown) => reportError(error, key));
+  const click = (key: string, args: Record<string, unknown>) => catalog.execute(clickCall(key, args)).catch((error: unknown) => { reportError(error, key); });
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, click), [t, click]);
 
   useAction(
     () => ({
@@ -170,7 +216,7 @@ export const ProjectsPage = () => {
         },
       },
       isAvailable: () => ready.length > 0,
-      run: async (args) => open(String(args["projectId"])),
+      run: async (args) => open(String(args.projectId)),
     }),
     [ready.map((project) => project.id).join("|"), navigate],
   );
@@ -181,14 +227,14 @@ export const ProjectsPage = () => {
         actions={
           <Group gap="sm">
             <PluginNotice />
-            <Button size="xs" onClick={() => setAdding(true)}>
+            <Button size="xs" onClick={() => { setAdding(true); }}>
               {t("add.open")}
             </Button>
           </Group>
         }
       />
       {notice !== null && (
-        <Alert color={notice.kind === "needsPlugin" ? "yellow" : "teal"} variant="light" withCloseButton onClose={() => setNotice(null)} data-testid="projects-notice">
+        <Alert color={notice.kind === "needsPlugin" ? "yellow" : "teal"} variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
           <Group gap="xs">
             <Text size="sm">{t(`add.${notice.kind}`, { name: notice.name })}</Text>
             {notice.kind === "needsPlugin" && (
@@ -206,7 +252,7 @@ export const ProjectsPage = () => {
               {t("listFile", { path: projects.data.listPath })}
             </Text>
           )}
-          {projects.data !== undefined && projects.data.projects.length === 0 ? (
+          {projects.data?.projects.length === 0 ? (
             <StateView state={{ kind: "empty", message: t("empty") }} />
           ) : (
             <CatalogTable<ProjectSummary>
@@ -215,47 +261,14 @@ export const ProjectsPage = () => {
               rows={projects.data?.projects ?? []}
               rowKey={(project) => project.id}
               onRowClick={(project) => project.state === PROJECT_STATES.ready && void open(project.id)}
-              columns={[
-                { key: "name", header: t("columns.name"), sortable: true },
-                { key: "path", header: t("columns.path"), accessor: (project) => <Text size="xs" ff="monospace" dir="ltr">{project.path}</Text> },
-                {
-                  key: "state",
-                  header: t("columns.state"),
-                  sortable: true,
-                  accessor: (project) => (
-                    <Badge color={STATE_COLORS[project.state]} variant="light" data-testid="project-state">
-                      {t(`state.${project.state}`)}
-                    </Badge>
-                  ),
-                },
-                {
-                  key: "next",
-                  header: "",
-                  accessor: (project) =>
-                    project.state === PROJECT_STATES.notSetUp ? (
-                      <Button size="compact-xs" variant="light" onClick={(event) => {
-                          event.stopPropagation();
-                          void click("project.setup", { projectId: project.id });
-                        }}>
-                        {t("add.setUp", { name: project.name })}
-                      </Button>
-                    ) : project.state === PROJECT_STATES.missing ? (
-                      <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
-                          event.stopPropagation();
-                          void click("project.remove", { projectId: project.id });
-                        }}>
-                        {t("remove")}
-                      </Button>
-                    ) : null,
-                },
-              ]}
+              columns={projectsColumns}
             />
           )}
         </Stack>
       </QueryState>
       <AddProjectDrawer
         opened={adding}
-        onClose={() => setAdding(false)}
+        onClose={() => { setAdding(false); }}
         onAdded={(project) => {
           if (project.state === PROJECT_STATES.notSetUp) void click("project.setup", { projectId: project.id });
           else setNotice({ kind: "added", name: project.name });

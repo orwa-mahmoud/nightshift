@@ -44,39 +44,39 @@ const textBlocks = (content: unknown): string => {
   return content
     .map((item) => {
       const block = record(item);
-      return block?.["type"] === "text" && typeof block["text"] === "string" ? block["text"] : "";
+      return block?.type === "text" && typeof block.text === "string" ? block.text : "";
     })
     .join("");
 };
 
 const toolCall = (update: Json): { id: string; name: string; input: unknown } | undefined => {
-  const id = update["toolCallId"];
-  const name = update["name"];
+  const id = update.toolCallId;
+  const name = update.name;
   if (typeof id !== "string" || typeof name !== "string" || name === "") return undefined;
-  return { id, name, input: update["rawInput"] !== undefined ? update["rawInput"] : update["args"] };
+  return { id, name, input: update.rawInput !== undefined ? update.rawInput : update.args };
 };
 
 const eventsFromUpdate = (update: Json | undefined): ChatEvent[] => {
   if (update === undefined) return [];
-  if (update["sessionUpdate"] === "agent_message_chunk") {
-    const content = record(update["content"]);
-    if (content?.["type"] === "text" && typeof content["text"] === "string" && content["text"] !== "") {
-      return [{ kind: "text-delta", text: content["text"] }];
+  if (update.sessionUpdate === "agent_message_chunk") {
+    const content = record(update.content);
+    if (content?.type === "text" && typeof content.text === "string" && content.text !== "") {
+      return [{ kind: "text-delta", text: content.text }];
     }
     return [];
   }
   const call = toolCall(update);
   if (call === undefined) return [];
-  if (update["sessionUpdate"] === "tool_call") return [{ kind: "tool-call", id: call.id, name: call.name, input: call.input }];
-  if (update["sessionUpdate"] !== "tool_call_update") return [];
-  const status = update["status"];
+  if (update.sessionUpdate === "tool_call") return [{ kind: "tool-call", id: call.id, name: call.name, input: call.input }];
+  if (update.sessionUpdate !== "tool_call_update") return [];
+  const status = update.status;
   if (status !== "completed" && status !== "failed" && status !== "error" && status !== "cancelled") return [];
   return [
     {
       kind: "tool-result",
       id: call.id,
       isError: status !== "completed",
-      text: textBlocks(update["content"]) || status,
+      text: textBlocks(update.content) || status,
     },
   ];
 };
@@ -96,8 +96,8 @@ export const parseAntigravityLine = (line: string): ParsedAcpLine => {
   }
   const data = record(parsed);
   if (data === undefined) return EMPTY;
-  if (data["method"] === "session/update") return { events: eventsFromUpdate(record(record(data["params"])?.["update"])), turnEnded: false };
-  const stopReason = record(data["result"])?.["stopReason"];
+  if (data.method === "session/update") return { events: eventsFromUpdate(record(record(data.params)?.update)), turnEnded: false };
+  const stopReason = record(data.result)?.stopReason;
   if (typeof stopReason !== "string") return EMPTY;
   const isError = stopReason === "refusal" || stopReason === "cancelled";
   return {
@@ -111,13 +111,13 @@ export const parseAntigravityLine = (line: string): ParsedAcpLine => {
 
 /** The options on a `session/request_permission` request. Anything that is not an option is skipped. */
 export const acpOptions = (params: unknown): AcpOption[] => {
-  const options = record(params)?.["options"];
+  const options = record(params)?.options;
   if (!Array.isArray(options)) return [];
   const parsed: AcpOption[] = [];
   for (const item of options) {
     const option = record(item);
-    if (option !== undefined && typeof option["optionId"] === "string" && typeof option["kind"] === "string") {
-      parsed.push({ optionId: option["optionId"], kind: option["kind"] });
+    if (option !== undefined && typeof option.optionId === "string" && typeof option.kind === "string") {
+      parsed.push({ optionId: option.optionId, kind: option.kind });
     }
   }
   return parsed;
@@ -125,20 +125,20 @@ export const acpOptions = (params: unknown): AcpOption[] => {
 
 /** The tool a permission request is about: its name and the arguments the person should see. */
 export const permissionTool = (params: unknown): { readonly name: string; readonly input: unknown } => {
-  const toolCallRecord = record(record(params)?.["toolCall"]);
-  const name = toolCallRecord?.["name"];
-  const input = toolCallRecord?.["rawInput"] !== undefined ? toolCallRecord["rawInput"] : toolCallRecord?.["args"];
+  const toolCallRecord = record(record(params)?.toolCall);
+  const name = toolCallRecord?.name;
+  const input = toolCallRecord?.rawInput !== undefined ? toolCallRecord.rawInput : toolCallRecord?.args;
   return { name: typeof name === "string" && name !== "" ? name : "tool", input: input ?? {} };
 };
 
 const choicesOf = (property: Json): { label: string; value: string }[] => {
-  const oneOf = property["oneOf"];
+  const oneOf = property.oneOf;
   if (!Array.isArray(oneOf)) return [];
   const choices: { label: string; value: string }[] = [];
   for (const item of oneOf) {
     const choice = record(item);
-    if (choice !== undefined && typeof choice["title"] === "string" && typeof choice["const"] === "string") {
-      choices.push({ label: choice["title"], value: choice["const"] });
+    if (choice !== undefined && typeof choice.title === "string" && typeof choice.const === "string") {
+      choices.push({ label: choice.title, value: choice.const });
     }
   }
   return choices;
@@ -146,19 +146,19 @@ const choicesOf = (property: Json): { label: string; value: string }[] => {
 
 /** The questions in an `elicitation/create` form. Free-text companions (`q1_other`) stay attached, not asked twice. */
 export const elicitationQuestions = (params: unknown): ElicitationQuestion[] => {
-  const properties = record(record(record(params)?.["requestedSchema"])?.["properties"]);
+  const properties = record(record(record(params)?.requestedSchema)?.properties);
   if (properties === undefined) return [];
   const questions: ElicitationQuestion[] = [];
   for (const [key, value] of Object.entries(properties)) {
     if (key.endsWith("_other")) continue;
     const property = record(value);
-    if (property === undefined || typeof property["title"] !== "string" || property["title"] === "") continue;
+    if (property === undefined || typeof property.title !== "string" || property.title === "") continue;
     const choices = choicesOf(property);
     if (choices.length === 0) continue;
     const otherKey = `${key}_other`;
     questions.push({
       key,
-      question: property["title"],
+      question: property.title,
       choices,
       ...(record(properties[otherKey]) !== undefined ? { otherKey } : {}),
     });

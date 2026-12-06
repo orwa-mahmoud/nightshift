@@ -5,6 +5,7 @@ import type { HistoryRecords, ProjectRecords, RunRecords } from "../application/
 import type { Logger } from "../application/ports.js";
 import { sessionLinesFromLedger, sessionLinesFromReceipt } from "../domain/history/sessions.js";
 import { NIGHTSHIFT_FOLDER } from "./config.js";
+import { compareText } from "../domain/text.js";
 
 /** A receipt's session block is at the top. Past this, the file is evidence, not a history record. */
 const MAX_BYTES = 2_000_000;
@@ -61,7 +62,7 @@ export const historyRecords = (logger: Logger): HistoryRecords => {
       return entries
         .filter((entry) => entry.isDirectory() && !entry.isSymbolicLink() && safeName(entry.name))
         .map((entry) => entry.name)
-        .sort();
+        .sort(compareText);
     } catch (error) {
       if (!isMissing(error)) warn(path, error);
       return [];
@@ -74,7 +75,7 @@ export const historyRecords = (logger: Logger): HistoryRecords => {
       return entries
         .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && safeName(entry.name) && include(entry.name))
         .map((entry) => entry.name)
-        .sort();
+        .sort(compareText);
     } catch (error) {
       if (!isMissing(error)) warn(path, error);
       return undefined;
@@ -119,7 +120,7 @@ export const historyRecords = (logger: Logger): HistoryRecords => {
     const current = await readRegular(join(archive, "history-index.md"));
     if (current !== undefined) return current;
     const older = await readRegular(join(archive, "index.md"));
-    if (older !== undefined && older.startsWith("# Archived shifts")) return older;
+    if (older?.startsWith("# Archived shifts")) return older;
     return null;
   };
 

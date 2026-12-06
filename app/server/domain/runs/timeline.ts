@@ -1,6 +1,7 @@
 import { TIMELINE_KINDS, type TimelineEvent, type TimelineKind } from "../../../contracts/timeline.js";
 import { parseItems } from "./records.js";
 import { parseSessionLine, sessionLinesFromLedger, sessionLinesFromReceipt } from "../history/sessions.js";
+import { compareText, textOrNull } from "../text.js";
 
 /** The files one shift's timeline is read from. A missing file is null. */
 export interface TimelineRecords {
@@ -38,8 +39,10 @@ interface RecordedTime {
   readonly offsetMinutes: number;
 }
 
-const STAMP_SOURCE =
-  "(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?(?:\\s+\\(UTC([+-])(\\d{2}):(\\d{2})\\)|\\s+([+-])(\\d{2})(\\d{2}))";
+/** `2026-12-01 22:10[:05]`, then its offset as `(UTC+04:00)` or `+0400`. */
+const CLOCK_SOURCE = String.raw`(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?`;
+const OFFSET_SOURCE = String.raw`\s+(?:\(UTC([+-])(\d{2}):(\d{2})\)|([+-])(\d{2})(\d{2}))`;
+const STAMP_SOURCE = CLOCK_SOURCE + OFFSET_SOURCE;
 const STAMP = new RegExp(`^${STAMP_SOURCE}$`);
 const STAMP_IN = new RegExp(STAMP_SOURCE);
 
@@ -370,8 +373,8 @@ const fromDecisions = (decisions: TimelineRecords["decisions"], items: ReturnTyp
       }
       continue;
     }
-    const id = matter.fields.get("id") || fileId(decision.name);
-    if (id === null || id === "") continue;
+    const id = textOrNull(matter.fields.get("id")) ?? fileId(decision.name);
+    if (id === null) continue;
     if (when !== undefined) {
       into.push({
         kind: TIMELINE_KINDS.decisionParked,
@@ -379,7 +382,7 @@ const fromDecisions = (decisions: TimelineRecords["decisions"], items: ReturnTyp
         offsetMinutes: when.offsetMinutes,
         itemId: item?.id ?? null,
         decisionId: id,
-        title: title === "" ? null : title,
+        title: textOrNull(title),
       });
     }
     const answered = parseStamp(matter.fields.get("answered") ?? "");
@@ -390,7 +393,7 @@ const fromDecisions = (decisions: TimelineRecords["decisions"], items: ReturnTyp
         offsetMinutes: answered.offsetMinutes,
         itemId: item?.id ?? null,
         decisionId: id,
-        title: title === "" ? null : title,
+        title: textOrNull(title),
       });
     }
   }
@@ -410,15 +413,24 @@ const fromWorkers = (workers: TimelineRecords["workers"], items: ReturnType<type
   }
 };
 
+const STARTED_LINE = "- Started:";
+const ENDED_LINE = "- Ended:";
+
+/** A morning page's `- Started:` or `- Ended:` line as the shift's start or clock-out. */
+const morningMoment = (line: string): Draft | undefined => {
+  const trimmed = line.trim();
+  const started = trimmed.startsWith(STARTED_LINE);
+  if (!started && !trimmed.startsWith(ENDED_LINE)) return undefined;
+  const when = stampIn(trimmed.slice(started ? STARTED_LINE.length : ENDED_LINE.length));
+  if (when === undefined) return undefined;
+  return { kind: started ? TIMELINE_KINDS.start : TIMELINE_KINDS.clockOut, epoch: when.epoch, offsetMinutes: when.offsetMinutes, ...none };
+};
+
 const fromMornings = (mornings: readonly string[], into: Draft[]): void => {
   for (const morning of mornings) {
     for (const line of linesOf(morning)) {
-      const started = /^- Started:\s*(.*)$/.exec(line.trim());
-      const ended = /^- Ended:\s*(.*)$/.exec(line.trim());
-      const when = stampIn((started ?? ended)?.[1] ?? "");
-      if (when === undefined) continue;
-      const kind = started !== null ? TIMELINE_KINDS.start : TIMELINE_KINDS.clockOut;
-      into.push({ kind, epoch: when.epoch, offsetMinutes: when.offsetMinutes, ...none });
+      const moment = morningMoment(line);
+      if (moment !== undefined) into.push(moment);
     }
   }
 };
@@ -452,14 +464,14 @@ const collapse = (drafts: readonly Draft[]): Draft[] => {
   for (const item of drafts) {
     const subject = subjectOf(item);
     const bucket = SAME_MINUTE.has(item.kind) ? Math.floor(item.epoch / 60) : item.epoch;
-    const key = `${item.kind}\0${subject}\0${bucket}`;
+    const key = `${item.kind}\0${subject}\0${String(bucket)}`;
     const existing = kept.get(key);
     kept.set(key, existing === undefined ? item : merge(existing, item));
   }
   return [...kept.values()];
 };
 
-const eventId = (item: Draft): string => `${item.kind}:${subjectOf(item)}:${item.epoch}`;
+const eventId = (item: Draft): string => `${item.kind}:${subjectOf(item)}:${String(item.epoch)}`;
 
 const titleOf = (item: Draft, items: ReturnType<typeof itemIndex>): string | null => {
   if (ITEM_KINDS.has(item.kind) && item.itemId !== null) return items.byId.get(item.itemId)?.title ?? item.title;
@@ -493,7 +505,7 @@ export const buildTimeline = (records: TimelineRecords): TimelineEvent[] => {
       const leftNumber = left.itemId === null ? Number.MAX_SAFE_INTEGER : (items.byId.get(left.itemId)?.number ?? Number.MAX_SAFE_INTEGER);
       const rightNumber = right.itemId === null ? Number.MAX_SAFE_INTEGER : (items.byId.get(right.itemId)?.number ?? Number.MAX_SAFE_INTEGER);
       if (leftNumber !== rightNumber) return leftNumber - rightNumber;
-      return eventId(left) < eventId(right) ? -1 : eventId(left) > eventId(right) ? 1 : 0;
+      return compareText(eventId(left), eventId(right));
     })
     .map((item) => ({
       id: eventId(item),

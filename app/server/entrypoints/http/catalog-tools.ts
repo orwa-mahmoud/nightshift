@@ -33,7 +33,7 @@ export const registerCatalogTools = (server: McpServer, door: CatalogDoor): void
         "Lists the actions the open screen offers right now, each with its key, kind and one sentence. The list changes as the screen changes, so read it again after a page changes. Describe one, then execute it.",
       inputSchema: {},
     },
-    async () => (door.hasScreen() ? toolText({ screenOpen: true, actions: entriesOf(door.tools()) }) : toolText({ screenOpen: false, actions: [], detail: new NoScreenError().message })),
+    () => (door.hasScreen() ? toolText({ screenOpen: true, actions: entriesOf(door.tools()) }) : toolText({ screenOpen: false, actions: [], detail: new NoScreenError().message })),
   );
 
   server.registerTool(
@@ -42,7 +42,7 @@ export const registerCatalogTools = (server: McpServer, door: CatalogDoor): void
       description: "Returns one action's kind and arguments. key is an action key from catalog.",
       inputSchema: { key: z.string().describe("The action key from catalog, such as dock.move.") },
     },
-    async ({ key }) => {
+    ({ key }) => {
       if (!door.hasScreen()) return toolText(new NoScreenError().message, true);
       const tool = door.tools().find((candidate) => candidate.descriptor.key === key);
       return tool === undefined ? toolText(`no action ${key} is on the open screen; read catalog again`, true) : toolText({ ...tool.descriptor, arguments: tool.schema });
@@ -69,7 +69,7 @@ export const registerCatalogTools = (server: McpServer, door: CatalogDoor): void
         const receipt = await door.call({
           key,
           // Bound arguments, such as a project session's own project, always win over what the agent sent.
-          args: { ...(args ?? {}), ...bound },
+          args: { ...args, ...bound },
           ...(expectedRevision === undefined ? {} : { expectedRevision }),
           idempotencyKey,
         });

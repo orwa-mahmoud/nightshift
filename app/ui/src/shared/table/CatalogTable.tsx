@@ -42,7 +42,7 @@ export const useTableInCatalog = (tableId: string, session: AgentSession | null)
         },
         run: async (args) => {
           callCounter += 1;
-          const result = await session.execute(entry.key, args, session.manifest().viewRevision, `${tableId}-${entry.key}-${Date.now()}-${callCounter}`);
+          const result = await session.execute(entry.key, args, session.manifest().viewRevision, `${tableId}-${entry.key}-${String(Date.now())}-${String(callCounter)}`);
           if (!result.ok) throw new Error(result.error?.message ?? `the ${tableId} table refused ${entry.key}`);
           return result.result;
         },
@@ -60,8 +60,10 @@ const useTableLabels = (language: string): TableLabels | undefined => {
   useEffect(() => {
     let current = true;
     loadLabels(language).then(
-      (loaded) => current && setLabels(loaded),
-      (error: unknown) => reportError(error, `table-labels:${language}`),
+      (loaded) => {
+        if (current) setLabels(loaded);
+      },
+      (error: unknown) => { reportError(error, `table-labels:${language}`); },
     );
     return () => {
       current = false;

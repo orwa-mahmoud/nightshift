@@ -25,12 +25,12 @@ export const Preferences = ({ children }: Readonly<{ children: ReactNode }>) => 
     const root = document.documentElement;
     root.lang = language.code;
     root.dir = language.dir;
-    root.dataset["script"] = language.script;
+    root.dataset.script = language.script;
     root.style.setProperty("--app-font-family", SCRIPT_FONTS[language.script].stack);
     setDir(language.dir);
-    SCRIPT_FONTS[language.script].load?.().catch((error: unknown) => reportError(error, `font:${language.script}`));
+    SCRIPT_FONTS[language.script].load?.().catch((error: unknown) => { reportError(error, `font:${language.script}`); });
     if (i18n.language !== language.code) {
-      i18n.changeLanguage(language.code).catch((error: unknown) => reportError(error, `language:${language.code}`));
+      i18n.changeLanguage(language.code).catch((error: unknown) => { reportError(error, `language:${language.code}`); });
     }
   }, [language]);
 
@@ -46,6 +46,6 @@ export const Preferences = ({ children }: Readonly<{ children: ReactNode }>) => 
 /** Keeps Mantine's own direction in step with the language, without a reload. */
 const DirectionSync = ({ dir }: Readonly<{ dir: "ltr" | "rtl" }>) => {
   const { setDirection } = useDirection();
-  useEffect(() => setDirection(dir), [dir, setDirection]);
+  useEffect(() => { setDirection(dir); }, [dir, setDirection]);
   return null;
 };

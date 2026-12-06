@@ -80,7 +80,14 @@ interface QuestionInput {
 }
 
 const isQuestionInput = (input: unknown): input is QuestionInput =>
-  typeof input === "object" && input !== null && "questions" in input && Array.isArray((input as { questions: unknown }).questions);
+  typeof input === "object" && input !== null && "questions" in input && Array.isArray((input).questions);
+
+/** The model a change leaves the session on: the one asked for, else none on a new host, else the current one. */
+const modelAfterChange = (request: ChangeSessionRequest, current: ChatSessionSummary): string | null => {
+  if (request.model !== undefined) return request.model;
+  const movesHost = request.host !== undefined && request.host !== current.host;
+  return movesHost ? null : current.model;
+};
 
 /**
  * Chat sessions on any connected agent. Each session keeps a transcript in the person's app folder,
@@ -148,12 +155,12 @@ export class ChatService {
       await this.#deps.store.save(session.stored);
     }
     await this.#record(session, { kind: "message", role: "user", text });
-    if (session.process === undefined) session.process = this.#launch(session);
+    session.process ??= this.#launch(session);
     await this.#setState(session, SESSION_STATES.working);
     session.process.send(text);
   }
 
-  async answer(sessionId: string, request: AnswerRequest): Promise<void> {
+  answer(sessionId: string, request: AnswerRequest): void {
     const session = this.#get(sessionId);
     const waiting = session.pending.get(request.requestId);
     if (waiting === undefined) throw new ChatRequestError(`no question or permission ${request.requestId} is waiting in session ${sessionId}`);
@@ -232,7 +239,7 @@ export class ChatService {
     const current = session.stored.summary;
     const host = request.host ?? current.host;
     if (!this.#deps.connectors.some((connector) => connector.host === host)) throw new ChatRequestError(`chat on ${host} is not available yet`);
-    const model = request.host !== undefined && request.host !== current.host && request.model === undefined ? null : request.model === undefined ? current.model : request.model;
+    const model = modelAfterChange(request, current);
     if (host === current.host && model === current.model) return current;
     await this.stopSession(sessionId);
     const movedHost = host !== current.host;
@@ -286,15 +293,13 @@ export class ChatService {
       {
         askPerson: (tool, input) => this.requestPermission(summary.id, session.token, tool, input),
         onEvent: (event) => {
-          void this.#record(session, event).catch((error: unknown) =>
-            this.#deps.logger.error({ err: error, session: summary.id }, "recording a chat event failed"),
+          void this.#record(session, event).catch((error: unknown) => { this.#deps.logger.error({ err: error, session: summary.id }, "recording a chat event failed"); },
           );
         },
         onHostSessionId: (id) => {
           if (session.stored.hostSessionId === id) return;
           session.stored = { ...session.stored, hostSessionId: id };
-          void this.#deps.store.save(session.stored).catch((error: unknown) =>
-            this.#deps.logger.error({ err: error, session: summary.id }, "saving the chat session failed"),
+          void this.#deps.store.save(session.stored).catch((error: unknown) => { this.#deps.logger.error({ err: error, session: summary.id }, "saving the chat session failed"); },
           );
         },
         onExit: (code, detail) => {
@@ -303,7 +308,7 @@ export class ChatService {
           session.pending.clear();
           if (code !== 0 && code !== null) {
             this.#deps.logger.error({ session: summary.id, host: summary.host, code, detail }, "the chat agent exited with an error");
-            void this.#record(session, { kind: "error", message: `${summary.host} stopped (exit ${code}): ${detail}` });
+            void this.#record(session, { kind: "error", message: `${summary.host} stopped (exit ${String(code)}): ${detail}` });
           }
           const endedIdle = session.stoppingIdle;
           session.stoppingIdle = false;

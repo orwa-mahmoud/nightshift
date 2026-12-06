@@ -7,7 +7,7 @@ import type { AreaServices } from "./area.js";
 import { HTTP_AREAS } from "./areas.js";
 import { registerEventStream } from "./events.js";
 import { registerCatalogMcp } from "./catalog/mcp.js";
-import { createGuard, keyCookie, keysMatch } from "./guard.js";
+import { appOrigin, createGuard, keyCookie, keysMatch } from "./guard.js";
 import { InvalidSettingsError } from "../../domain/settings.js";
 import { ChatRequestError, UnknownSessionError } from "../../application/chat/chat-service.js";
 import { NoScreenError } from "../../application/chat/catalog-bridge.js";
@@ -20,6 +20,27 @@ const hasCode = (error: unknown, code: string): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
 
 const INDEX_FILE = "index.html";
+
+interface ErrorAnswer {
+  readonly status: number;
+  readonly body: Readonly<Record<string, string>>;
+}
+
+/** Failures that say in their own words what was wrong with the request. */
+const REQUEST_ERRORS = [ChatRequestError, ScheduleRequestError, FolderRequestError, AgentRequestError] as const;
+
+/** The answer a known failure gets; undefined for one nobody expected, which is the server's fault. */
+export const answerFor = (error: unknown): ErrorAnswer | undefined => {
+  if (error instanceof InvalidSettingsError) return { status: HTTP_STATUS.badRequest, body: { error: ERROR_CODES.invalidSettings } };
+  if (error instanceof NsCommandError) return { status: HTTP_STATUS.badRequest, body: { error: ERROR_CODES.invalidRequest, detail: error.stderr.trim() || error.message } };
+  if (REQUEST_ERRORS.some((type) => error instanceof type)) return { status: HTTP_STATUS.badRequest, body: { error: ERROR_CODES.invalidRequest, detail: (error as Error).message } };
+  if (error instanceof PluginMissingError) return { status: HTTP_STATUS.conflict, body: { error: ERROR_CODES.pluginMissing } };
+  if (error instanceof UnknownSessionError) return { status: HTTP_STATUS.notFound, body: { error: ERROR_CODES.notFound } };
+  if (error instanceof NoScreenError) return { status: HTTP_STATUS.conflict, body: { error: ERROR_CODES.noScreen } };
+  if (hasCode(error, "FST_ERR_CTP_BODY_TOO_LARGE")) return { status: HTTP_STATUS.payloadTooLarge, body: { error: ERROR_CODES.imageTooLarge } };
+  if (hasCode(error, "FST_ERR_CTP_INVALID_MEDIA_TYPE")) return { status: HTTP_STATUS.unsupportedMediaType, body: { error: ERROR_CODES.unsupportedImage } };
+  return undefined;
+};
 
 /** The bare server: its logger is what every other part logs through. */
 export const createHttpApp = (logger: FastifyServerOptions["logger"]): FastifyInstance =>
@@ -39,7 +60,7 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
   // The link the terminal prints carries the key once; it moves into a cookie and leaves the address bar.
   app.addHook("onRequest", async (request, reply) => {
     if (request.method !== "GET" || request.url.startsWith("/api/")) return;
-    const url = new URL(request.url, "http://local");
+    const url = new URL(request.url, appOrigin(options.port()));
     const given = url.searchParams.get(AUTH.queryParam);
     if (given === null) return;
     url.searchParams.delete(AUTH.queryParam);
@@ -48,54 +69,15 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
   });
 
   app.setErrorHandler(async (error, request, reply) => {
-    if (error instanceof InvalidSettingsError) {
-      request.log.warn({ field: error.field, url: request.url }, "refused an invalid settings change");
-      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidSettings });
+    const answer = answerFor(error);
+    if (answer === undefined) {
+      request.log.error({ err: error, method: request.method, url: request.url }, "request failed");
+      await reply.code(HTTP_STATUS.internalError).send({ error: ERROR_CODES.internal });
       return;
     }
-    if (error instanceof ChatRequestError) {
-      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
-      return;
-    }
-    if (error instanceof ScheduleRequestError) {
-      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
-      return;
-    }
-    if (error instanceof NsCommandError) {
-      request.log.warn({ err: error, url: request.url }, "the plugin refused a request");
-      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.stderr.trim() || error.message });
-      return;
-    }
-    if (error instanceof FolderRequestError) {
-      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
-      return;
-    }
-    if (error instanceof PluginMissingError) {
-      await reply.code(HTTP_STATUS.conflict).send({ error: ERROR_CODES.pluginMissing });
-      return;
-    }
-    if (error instanceof AgentRequestError) {
-      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
-      return;
-    }
-    if (error instanceof UnknownSessionError) {
-      await reply.code(HTTP_STATUS.notFound).send({ error: ERROR_CODES.notFound });
-      return;
-    }
-    if (error instanceof NoScreenError) {
-      await reply.code(HTTP_STATUS.conflict).send({ error: ERROR_CODES.noScreen });
-      return;
-    }
-    if (hasCode(error, "FST_ERR_CTP_BODY_TOO_LARGE")) {
-      await reply.code(HTTP_STATUS.payloadTooLarge).send({ error: ERROR_CODES.imageTooLarge });
-      return;
-    }
-    if (hasCode(error, "FST_ERR_CTP_INVALID_MEDIA_TYPE")) {
-      await reply.code(HTTP_STATUS.unsupportedMediaType).send({ error: ERROR_CODES.unsupportedImage });
-      return;
-    }
-    request.log.error({ err: error, method: request.method, url: request.url }, "request failed");
-    await reply.code(HTTP_STATUS.internalError).send({ error: ERROR_CODES.internal });
+    if (error instanceof InvalidSettingsError) request.log.warn({ field: error.field, url: request.url }, "refused an invalid settings change");
+    if (error instanceof NsCommandError) request.log.warn({ err: error, url: request.url }, "the plugin refused a request");
+    await reply.code(answer.status).send(answer.body);
   });
 
   for (const area of HTTP_AREAS) area.register(app, options.services);

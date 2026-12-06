@@ -1,3 +1,4 @@
+import { textOrNull } from "../text.js";
 /** Where a run's work lives: its branch, the commit it started from, and the checkout that holds them. */
 export interface RunBranch {
   readonly branch: string;
@@ -21,9 +22,9 @@ const fieldsOf = (text: string): Readonly<Record<string, string>> =>
 export const runBranchOf = (shiftWorktree: string | null, branchFile: string | null): RunBranch | null => {
   if (shiftWorktree !== null) {
     const fields = fieldsOf(shiftWorktree);
-    const branch = fields["branch"] ?? "";
-    if (branch !== "") return { branch, base: fields["base"] || null, checkout: fields["checkout"] || null };
+    const branch = fields.branch ?? "";
+    if (branch !== "") return { branch, base: textOrNull(fields.base), checkout: textOrNull(fields.checkout) };
   }
-  const named = branchFile?.trim() ?? "";
-  return named === "" ? null : { branch: named, base: null, checkout: null };
+  const named = textOrNull(branchFile?.trim());
+  return named === null ? null : { branch: named, base: null, checkout: null };
 };

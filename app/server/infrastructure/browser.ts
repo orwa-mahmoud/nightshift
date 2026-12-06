@@ -11,6 +11,6 @@ const openerFor = (platform: NodeJS.Platform, url: string): { command: string; a
 export const openInBrowser = (url: string, logger: Logger, platform: NodeJS.Platform = process.platform): void => {
   const { command, args } = openerFor(platform, url);
   const child = spawn(command, args, { detached: true, stdio: "ignore" });
-  child.on("error", (error) => logger.warn({ err: error, command }, "opening the browser failed; open the printed link instead"));
+  child.on("error", (error) => { logger.warn({ err: error, command }, "opening the browser failed; open the printed link instead"); });
   child.unref();
 };

@@ -6,8 +6,10 @@ import { screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
+import { stubFetch } from "../../test/fetch-stub";
 import { FocusModeProvider } from "./frame/focus-mode";
 import { Frame } from "./frame/Frame";
+import { abortReason } from "../../test/abort";
 
 const settings = (): SettingsResponse => ({
   settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped" },
@@ -17,14 +19,15 @@ const settings = (): SettingsResponse => ({
 class StandIn {
   readonly tools = new Map<string, WebMcpTool>();
 
-  readonly registerTool = async (tool: WebMcpTool, options?: { signal?: AbortSignal }): Promise<void> => {
-    if (options?.signal?.aborted) throw options.signal.reason ?? new DOMException("aborted", "AbortError");
-    if (this.tools.has(tool.name)) throw new Error(`duplicate ${tool.name}`);
+  readonly registerTool = (tool: WebMcpTool, options?: { signal?: AbortSignal }): Promise<void> => {
+    if (options?.signal?.aborted) return Promise.reject(abortReason(options.signal));
+    if (this.tools.has(tool.name)) return Promise.reject(new Error(`duplicate ${tool.name}`));
     const remove = (): void => {
       if (this.tools.get(tool.name) === tool) this.tools.delete(tool.name);
     };
     options?.signal?.addEventListener("abort", remove);
     this.tools.set(tool.name, tool);
+    return Promise.resolve();
   };
 
   names(): string[] {
@@ -55,13 +58,10 @@ const renderPage = (catalog: ActionCatalog) => {
 describe("the WebMCP door on the page", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) =>
-        String(input).includes("/api/settings")
-          ? new Response(JSON.stringify(settings()), { status: 200, headers: { "content-type": "application/json" } })
-          : new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
-      ),
+    stubFetch(({ url }) =>
+      url.includes("/api/settings")
+        ? new Response(JSON.stringify(settings()), { status: 200, headers: { "content-type": "application/json" } })
+        : new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
     );
   });
 

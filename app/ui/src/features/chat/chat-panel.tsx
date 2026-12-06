@@ -38,7 +38,7 @@ export const ChatPanel = () => {
     >
       <Group justify="space-between">
         <Group gap="sm">
-          <Anchor component="button" type="button" size="xs" onClick={() => panel.open({ ...ASSISTANT })}>
+          <Anchor component="button" type="button" size="xs" onClick={() => { panel.open({ ...ASSISTANT }); }}>
             {t("newAssistant")}
           </Anchor>
           <Anchor component={Link} to={SESSIONS_PAGE_PATHS.all} size="xs" onClick={panel.close}>

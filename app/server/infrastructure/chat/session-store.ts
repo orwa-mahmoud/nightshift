@@ -35,7 +35,7 @@ export const fileSessionStore = (appFolder: string): SessionStore => {
     async save(session) {
       await mkdir(sessions, { recursive: true });
       const path = join(sessions, `${session.summary.id}.json`);
-      const temporary = `${path}.${process.pid}.tmp`;
+      const temporary = `${path}.${String(process.pid)}.tmp`;
       await writeFile(temporary, `${JSON.stringify(session, null, 2)}\n`);
       await rename(temporary, path);
     },

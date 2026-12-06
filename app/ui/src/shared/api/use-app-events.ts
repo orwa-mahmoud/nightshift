@@ -14,7 +14,7 @@ const stream = (() => {
   let source: EventSource | null = null;
   const handle = (message: MessageEvent<string>): void => {
     const event = JSON.parse(message.data) as AppEvent;
-    for (const listener of [...listeners]) listener(event);
+    for (const listener of listeners) listener(event);
   };
   return {
     subscribe(listener: Listener): () => void {

@@ -11,6 +11,8 @@ import { fillPath } from "../api/paths";
 import { clickCall, useAction, useCatalog } from "../catalog/context";
 import { readableMarkdown } from "../ui/readable-markdown";
 import { StateView } from "../ui/StateView";
+import { textArgument } from "@shared/catalog/catalog";
+import { useReceiptProblem } from "../catalog/receipt-problem";
 
 export const ANSWERS = ["approve", "reject", "follow-up", "ignore"] as const;
 type Answer = (typeof ANSWERS)[number];
@@ -34,6 +36,7 @@ export const AnswerDrawer = ({ decision, onClose, plans }: Readonly<{ decision: 
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
   const [answer, setAnswer] = useState<Answer>("approve");
   const [note, setNote] = useState("");
   const [plan, setPlan] = useState<string | null>(null);
@@ -46,9 +49,9 @@ export const AnswerDrawer = ({ decision, onClose, plans }: Readonly<{ decision: 
       .then(
         (receipt) => {
           if (receipt.status === "executed") onClose();
-          else setError(receipt.detail ?? receipt.reason ?? receipt.status);
+          else setError(problemOf(receipt));
         },
-        (cause: unknown) => setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)),
+        (cause: unknown) => { setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)); },
       );
   };
   return (
@@ -63,9 +66,9 @@ export const AnswerDrawer = ({ decision, onClose, plans }: Readonly<{ decision: 
         <Title order={3} size="h4">
           {t("answer.label")}
         </Title>
-        <Select data={ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) }))} value={answer} onChange={(value) => setAnswer((value as Answer | null) ?? "approve")} allowDeselect={false} />
+        <Select data={ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) }))} value={answer} onChange={(value) => { setAnswer((value) ?? "approve"); }} allowDeselect={false} />
         {answer === "follow-up" && <Select label={t("answer.plan")} data={[...plans]} value={plan} onChange={setPlan} searchable />}
-        <Textarea label={t("answer.note")} value={note} onChange={(event) => setNote(event.currentTarget.value)} autosize minRows={2} />
+        <Textarea label={t("answer.note")} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} autosize minRows={2} />
         <Group justify="flex-end">
           <Button onClick={send} disabled={answer === "follow-up" && plan === null}>
             {t("answer.send")}
@@ -104,8 +107,8 @@ export const useDecisionAnswer = (decisions: readonly ProjectDecision[]): void =
       },
       isAvailable: () => ids.length > 0,
       run: async (args) => {
-        const projectId = String(args["projectId"]);
-        const result = await answerDecision(projectId, String(args["decisionId"]), args["answer"] as Answer, String(args["note"] ?? ""), String(args["plan"] ?? ""));
+        const projectId = String(args.projectId);
+        const result = await answerDecision(projectId, String(args.decisionId), args.answer as Answer, textArgument(args.note), textArgument(args.plan));
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(projectId) });
         return result;
       },

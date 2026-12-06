@@ -24,34 +24,60 @@ export class InvalidSettingsError extends Error {
 const record = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
+type MutablePatch = { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] };
+
+const parseDock = (value: unknown): NonNullable<SettingsPatch["dock"]> => {
+  const dock = record(value);
+  if (dock === undefined) throw new InvalidSettingsError("dock", value);
+  const next: { side?: AppSettings["dock"]["side"]; visibility?: AppSettings["dock"]["visibility"] } = {};
+  for (const [key, field] of Object.entries(dock)) {
+    if (key === "side" && isOneOf(DOCK_SIDES, field)) next.side = field;
+    else if (key === "visibility" && isOneOf(DOCK_VISIBILITY, field)) next.visibility = field;
+    else throw new InvalidSettingsError(`dock.${key}`, field);
+  }
+  return next;
+};
+
+/** Each field a patch may carry, and how its value is checked and set. */
+const FIELDS = new Map<string, (value: unknown, patch: MutablePatch) => void>([
+  [
+    "theme",
+    (value, patch) => {
+      if (!isOneOf(THEME_MODES, value)) throw new InvalidSettingsError("theme", value);
+      patch.theme = value;
+    },
+  ],
+  [
+    "language",
+    (value, patch) => {
+      if (value !== null && (typeof value !== "string" || !LANGUAGE_CODE.test(value))) throw new InvalidSettingsError("language", value);
+      patch.language = value;
+    },
+  ],
+  [
+    "background",
+    (value, patch) => {
+      if (!isOneOf(BACKGROUND_CHOICES, value)) throw new InvalidSettingsError("background", value);
+      patch.background = value;
+    },
+  ],
+  [
+    "dock",
+    (value, patch) => {
+      patch.dock = parseDock(value);
+    },
+  ],
+]);
+
 /** Checks a patch field by field; anything unknown or out of range is refused with its name. */
 export const parseSettingsPatch = (input: unknown): SettingsPatch => {
   const body = record(input);
   if (body === undefined) throw new InvalidSettingsError("body", input);
-  const patch: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
+  const patch: MutablePatch = {};
   for (const [key, value] of Object.entries(body)) {
-    if (key === "theme") {
-      if (!isOneOf(THEME_MODES, value)) throw new InvalidSettingsError(key, value);
-      patch.theme = value;
-    } else if (key === "language") {
-      if (value !== null && (typeof value !== "string" || !LANGUAGE_CODE.test(value))) throw new InvalidSettingsError(key, value);
-      patch.language = value;
-    } else if (key === "background") {
-      if (!isOneOf(BACKGROUND_CHOICES, value)) throw new InvalidSettingsError(key, value);
-      patch.background = value;
-    } else if (key === "dock") {
-      const dock = record(value);
-      if (dock === undefined) throw new InvalidSettingsError(key, value);
-      const next: { side?: AppSettings["dock"]["side"]; visibility?: AppSettings["dock"]["visibility"] } = {};
-      for (const [dockKey, dockValue] of Object.entries(dock)) {
-        if (dockKey === "side" && isOneOf(DOCK_SIDES, dockValue)) next.side = dockValue;
-        else if (dockKey === "visibility" && isOneOf(DOCK_VISIBILITY, dockValue)) next.visibility = dockValue;
-        else throw new InvalidSettingsError(`dock.${dockKey}`, dockValue);
-      }
-      patch.dock = next;
-    } else {
-      throw new InvalidSettingsError(key, value);
-    }
+    const set = FIELDS.get(key);
+    if (set === undefined) throw new InvalidSettingsError(key, value);
+    set(value, patch);
   }
   return patch;
 };

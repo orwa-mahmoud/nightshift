@@ -39,7 +39,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         },
       },
       isAvailable: () => keys.length > 0,
-      run: async (args) => navigate(fillPath(PLANS_PAGE_PATHS.plan, { projectId: String(args["projectId"]), planKey: String(args["planKey"]) })),
+      run: async (args) => navigate(fillPath(PLANS_PAGE_PATHS.plan, { projectId: String(args.projectId), planKey: String(args.planKey) })),
     }),
     [keys.join("|"), navigate],
   );
@@ -47,7 +47,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <QueryState isPending={plans.isPending} error={plans.error} onRetry={() => void plans.refetch()}>
-        {plans.data !== undefined && plans.data.plans.length === 0 ? (
+        {plans.data?.plans.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty") }} />
         ) : (
           <CatalogTable<Plan>

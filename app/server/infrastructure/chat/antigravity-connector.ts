@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { Readable, Writable } from "node:stream";
 import { type ChatEvent, MCP_SERVER_NAME } from "../../../contracts/chat.js";
 import {
   acpOptions,
@@ -12,38 +10,22 @@ import {
 } from "../../domain/chat/antigravity-acp.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, PersonAnswer, ProcessCallbacks } from "../../application/chat/ports.js";
 import { questionAsk } from "../../domain/chat/person-answer.js";
+import { defaultSpawn, type Spawn, STOP_GRACE_MS, STDERR_TAIL } from "./agent-process.js";
 
 /** The CLI the person installed and signed in to; never a copy of our own. */
 export const ANTIGRAVITY_COMMAND = "agy";
 /** How long the opening exchange may take before the agent is treated as not having started. */
 const HANDSHAKE_MS = 30_000;
-/** How long a stopping agent gets after its input closes before it is told to stop. */
-const STOP_GRACE_MS = 3_000;
-const STDERR_TAIL = 4_000;
 
 /**
  * Arguments for one session. `agy acp` is the Agent Client Protocol server. A saved Gemini key
  * is not a flag: it rides in the environment, and the session is told to use the Gemini API.
  */
 export const antigravityArguments = (env: Readonly<Record<string, string>>): string[] => {
-  const key = env["GEMINI_API_KEY"];
+  const key = env.GEMINI_API_KEY;
   const settings = key === undefined || key === "" ? [] : ["--settings", JSON.stringify({ modelProvider: "gemini" })];
   return [...settings, "acp", "--stdio"];
 };
-
-/** What the connector needs from the agent's process. */
-export interface AgentProcess {
-  readonly stdin: Writable;
-  readonly stdout: Readable;
-  readonly stderr: Readable;
-  on(event: "exit", listener: (code: number | null) => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
-  kill(signal: NodeJS.Signals): boolean;
-}
-
-type Spawn = (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => AgentProcess;
-
-const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
 
 interface RpcMessage {
   readonly id?: string | number;
@@ -65,22 +47,50 @@ const parseRpc = (line: string): RpcMessage | undefined => {
   }
   const data = record(parsed);
   if (data === undefined) return undefined;
-  const id = data["id"];
-  const error = record(data["error"]);
+  const id = data.id;
+  const error = record(data.error);
   return {
     ...(typeof id === "string" || typeof id === "number" ? { id } : {}),
-    ...(typeof data["method"] === "string" ? { method: data["method"] } : {}),
-    ...(data["params"] !== undefined ? { params: data["params"] } : {}),
-    ...(data["result"] !== undefined ? { result: data["result"] } : {}),
-    ...(error !== undefined ? { error: { ...(typeof error["message"] === "string" ? { message: error["message"] } : {}) } } : {}),
+    ...(typeof data.method === "string" ? { method: data.method } : {}),
+    ...(data.params !== undefined ? { params: data.params } : {}),
+    ...(data.result !== undefined ? { result: data.result } : {}),
+    ...(error !== undefined ? { error: { ...(typeof error.message === "string" ? { message: error.message } : {}) } } : {}),
   };
 };
 
 const sessionIdOf = (result: unknown): string => {
-  const id = record(result)?.["sessionId"];
+  const id = record(result)?.sessionId;
   if (typeof id !== "string" || id === "") throw new Error("Antigravity did not name the conversation");
   return id;
 };
+
+type Waiter = (message: RpcMessage) => void;
+
+interface RpcChannel {
+  readonly pending: Map<string | number, Waiter>;
+  readonly write: (message: object) => void;
+  /** Takes the saved key out of anything the agent says back before it reaches the screen. */
+  readonly redact: (detail: string) => string;
+}
+
+/** Sends one request and waits for its reply, for at most the opening exchange's time. */
+const sendRequest = (channel: RpcChannel, id: number, method: string, params: object): Promise<unknown> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      channel.pending.delete(id);
+      reject(new Error(`${method} timed out`));
+    }, HANDSHAKE_MS);
+    channel.pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error !== undefined) reject(new Error(channel.redact(message.error.message ?? `${method} failed`)));
+      else resolve(message.result);
+    });
+    channel.write({ jsonrpc: "2.0", id, method, params });
+  });
+
+/** A form the agent asks the person to fill, as the questions the screen shows. */
+const elicitationAsk = (params: unknown) =>
+  questionAsk(elicitationQuestions(params).map((question) => ({ question: question.question, options: question.choices.map((choice) => choice.label) })));
 
 /** Antigravity over `agy acp`: one conversation, streamed, with permissions and questions asked of the person. */
 export const antigravityConnector = (spawnProcess: Spawn = defaultSpawn): ChatConnector => ({
@@ -88,7 +98,7 @@ export const antigravityConnector = (spawnProcess: Spawn = defaultSpawn): ChatCo
   launch(options: LaunchOptions, callbacks: ProcessCallbacks): ChatProcess {
     const child = spawnProcess(ANTIGRAVITY_COMMAND, antigravityArguments(options.env), { cwd: options.cwd, env: { ...process.env, ...options.env } });
     const redact = (detail: string): string => {
-      const key = options.env["GEMINI_API_KEY"];
+      const key = options.env.GEMINI_API_KEY;
       return key === undefined || key === "" ? detail : detail.replaceAll(key, "[redacted]");
     };
     let stderr = "";
@@ -99,7 +109,7 @@ export const antigravityConnector = (spawnProcess: Spawn = defaultSpawn): ChatCo
     let accumulated = "";
     let nextIdNumber = 1;
     const queue: string[] = [];
-    const pending = new Map<string | number, (message: RpcMessage) => void>();
+    const pending = new Map<string | number, Waiter>();
     let resolveExit: () => void = () => undefined;
     const exitPromise = new Promise<void>((resolve) => {
       resolveExit = resolve;
@@ -136,20 +146,7 @@ export const antigravityConnector = (spawnProcess: Spawn = defaultSpawn): ChatCo
       nextIdNumber += 1;
       return id;
     };
-    const request = (method: string, params: object): Promise<unknown> =>
-      new Promise((resolve, reject) => {
-        const id = nextId();
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(`${method} timed out`));
-        }, HANDSHAKE_MS);
-        pending.set(id, (message) => {
-          clearTimeout(timer);
-          if (message.error !== undefined) reject(new Error(redact(message.error.message ?? `${method} failed`)));
-          else resolve(message.result);
-        });
-        write({ jsonrpc: "2.0", id, method, params });
-      });
+    const request = (method: string, params: object): Promise<unknown> => sendRequest({ pending, write, redact }, nextId(), method, params);
 
     const deliver = (event: ChatEvent): void => {
       if (event.kind === "text-delta") {
@@ -190,7 +187,7 @@ export const antigravityConnector = (spawnProcess: Spawn = defaultSpawn): ChatCo
         return permissionBody(await askOrDeny(tool.name, tool.input), acpOptions(message.params));
       }
       if (message.method === "elicitation/create") {
-        const ask = questionAsk(elicitationQuestions(message.params).map((question) => ({ question: question.question, options: question.choices.map((choice) => choice.label) })));
+        const ask = elicitationAsk(message.params);
         return elicitationBody(message.params, await askOrDeny(ask.tool, ask.input));
       }
       throw new Error(`nightshift does not handle ${message.method ?? "that request"}`);
@@ -239,8 +236,8 @@ export const antigravityConnector = (spawnProcess: Spawn = defaultSpawn): ChatCo
     };
 
     createInterface({ input: child.stdout }).on("line", onLine);
-    child.on("exit", (code) => done(code, stderr.trim()));
-    child.on("error", (error) => done(-1, `${ANTIGRAVITY_COMMAND} could not start: ${error.message}`));
+    child.on("exit", (code) => { done(code, stderr.trim()); });
+    child.on("error", (error) => { done(-1, `${ANTIGRAVITY_COMMAND} could not start: ${error.message}`); });
 
     const sessionParams = {
       cwd: options.cwd,

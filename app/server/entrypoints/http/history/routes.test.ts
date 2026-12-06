@@ -9,7 +9,7 @@ import { configureHttpApp, createHttpApp } from "../server.js";
 
 const KEY = "test-key-0123456789";
 const PORT = 4848;
-const HOST = `127.0.0.1:${PORT}`;
+const HOST = `127.0.0.1:${String(PORT)}`;
 
 const overview: UsageOverview = {
   total: { ...EMPTY_USAGE, input: 2520, output: 1000, workingSeconds: 9900 },
@@ -19,11 +19,11 @@ const overview: UsageOverview = {
   byTeammate: [],
 };
 const history: HistoryQuery = {
-  overview: async () => overview,
-  project: async (projectId) =>
-    projectId === "harbor"
+  overview: () => Promise.resolve(overview),
+  project: (projectId) =>
+    Promise.resolve(projectId === "harbor"
       ? ({ projectId, name: "harbor", entries: [], condensed: null, subjects: [], usage: overview } satisfies ProjectHistory)
-      : undefined,
+      : undefined),
 };
 
 describe("history routes", () => {

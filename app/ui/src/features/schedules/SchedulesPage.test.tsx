@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import { SchedulesPage } from "./SchedulesPage";
 
 const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id" | "name">): ScheduleSummary => ({
@@ -59,20 +60,15 @@ const start = () => {
 describe("the schedules screen", () => {
   beforeEach(() => {
     posts = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (init?.method === "POST") {
-          const body: unknown = JSON.parse(String(init.body));
-          if (url === "/api/schedules/runs") return json({ runs: RUNS });
-          posts.push({ url, body });
-          return json({ schedules: SCHEDULES.schedules });
-        }
-        if (url === "/api/projects") return json(PROJECTS);
-        return json(SCHEDULES);
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        if (url === "/api/schedules/runs") return json({ runs: RUNS });
+        posts.push({ url, body });
+        return json({ schedules: SCHEDULES.schedules });
+      }
+      if (url === "/api/projects") return json(PROJECTS);
+      return json(SCHEDULES);
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -103,10 +99,9 @@ describe("the schedules screen", () => {
     await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
     await userEvent.type(screen.getByLabelText("Prompt"), "Check the open decisions.");
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
-    await waitFor(() =>
-      expect(posts).toEqual([
+    await waitFor(() => { expect(posts).toEqual([
         { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions." } } },
-      ]),
+      ]); },
     );
   });
 
@@ -114,9 +109,27 @@ describe("the schedules screen", () => {
     const catalog = start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
     await userEvent.click(await screen.findByRole("button", { name: "Run now" }));
-    await waitFor(() => expect(posts).toEqual([{ url: "/api/schedules/run", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2" } }]));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/schedules/run", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2" } }]); });
     const receipt = await catalog.execute({ key: "schedule.add", args: { name: "From chat", cadence: "daily", time: "08:00", prompt: "Hello" }, idempotencyKey: "agent-add" });
     expect(receipt.status).toBe("awaiting-approval");
     expect(posts).toHaveLength(1);
+  });
+
+  it("pauses an active schedule, and removes one once the person confirms", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Pause" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/schedules/pause", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2" } }]); });
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const confirm = await screen.findByRole("dialog", { name: /Remove Tidy twice a week/ });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/schedules/remove", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2" } }); });
+  });
+
+  it("resumes a paused schedule from its drawer", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Morning summary"));
+    await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/schedules/resume", body: { target: { scope: "person" }, id: "ce8q" } }]); });
   });
 });

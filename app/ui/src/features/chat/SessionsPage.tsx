@@ -1,5 +1,4 @@
 import type { ChatSessionSummary } from "@contracts/chat";
-import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Button, Stack } from "@mantine/core";
@@ -9,6 +8,9 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { useSessions } from "@shared/chat/api";
@@ -16,11 +18,29 @@ import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
 import { type ChatPlace, ChatView } from "./ChatView";
 import { sessionPath } from "./paths";
+import { SESSION_STATE_COLORS } from "./session-state";
+
+/** The sessions table's columns. */
+const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>): ColumnInput<ChatSessionSummary>[] => [
+  { key: "title", header: t("columns.title"), sortable: true },
+  { key: "host", header: t("columns.host"), sortable: true, accessor: (session) => (session.model === null ? session.host : `${session.host} · ${session.model}`) },
+  {
+    key: "state",
+    header: t("columns.state"),
+    accessor: (session) => (
+      <Badge variant="light" color={SESSION_STATE_COLORS[session.state]}>
+        {t(`state.${session.state}`)}
+      </Badge>
+    ),
+  },
+  { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
+];
 
 /** Every conversation kept in the person's app folder, newest first. */
 export const SessionsPage = () => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
+  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format), [t, format]);
   const sessions = useSessions();
   const navigate = useNavigate();
   const panel = useChatPanel();
@@ -41,7 +61,7 @@ export const SessionsPage = () => {
         },
       },
       isAvailable: () => ids.length > 0,
-      run: async (args) => navigate(sessionPath(String(args["sessionId"]))),
+      run: async (args) => navigate(sessionPath(String(args.sessionId))),
     }),
     [ids.join("|"), navigate],
   );
@@ -50,7 +70,7 @@ export const SessionsPage = () => {
     <Stack gap="md">
       <PageToolbar
         actions={
-          <Button size="xs" onClick={() => panel.open({ sessionId: null })}>
+          <Button size="xs" onClick={() => { panel.open({ sessionId: null }); }}>
             {t("newAssistant")}
           </Button>
         }
@@ -65,20 +85,7 @@ export const SessionsPage = () => {
             rows={list}
             rowKey={(session) => session.id}
             onRowClick={(session) => void navigate(sessionPath(session.id))}
-            columns={[
-              { key: "title", header: t("columns.title"), sortable: true },
-              { key: "host", header: t("columns.host"), sortable: true, accessor: (session) => (session.model === null ? session.host : `${session.host} · ${session.model}`) },
-              {
-                key: "state",
-                header: t("columns.state"),
-                accessor: (session) => (
-                  <Badge variant="light" color={session.state === SESSION_STATES.working ? "blue" : session.state === SESSION_STATES.ended ? "gray" : "teal"}>
-                    {t(`state.${session.state}`)}
-                  </Badge>
-                ),
-              },
-              { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
-            ]}
+            columns={sessionsColumns}
           />
         )}
       </QueryState>

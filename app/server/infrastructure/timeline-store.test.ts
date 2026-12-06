@@ -29,7 +29,7 @@ describe("fixture timelines", () => {
       "item-finished|2026-11-18T08:15:00+04:00|n2co||Keep the column heading.",
       "clock-out|2026-11-18T08:20:00+04:00|||",
     ]);
-    expect(events[0]?.id).toBe(`start::${Date.parse("2026-11-18T06:00:00+04:00") / 1000}`);
+    expect(events[0]?.id).toBe(`start::${String(Date.parse("2026-11-18T06:00:00+04:00") / 1000)}`);
     expect(events.map((event) => event.kind)).toEqual([
       TIMELINE_KINDS.start,
       TIMELINE_KINDS.itemStarted,

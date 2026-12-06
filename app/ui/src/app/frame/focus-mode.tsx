@@ -2,8 +2,8 @@ import { createContext, type ReactNode, useContext, useMemo, useState } from "re
 
 interface FocusMode {
   readonly active: boolean;
-  enter(): void;
-  exit(): void;
+  readonly enter: () => void;
+  readonly exit: () => void;
 }
 
 const FocusModeContext = createContext<FocusMode | undefined>(undefined);
@@ -14,7 +14,7 @@ const FocusModeContext = createContext<FocusMode | undefined>(undefined);
  */
 export const FocusModeProvider = ({ children }: Readonly<{ children: ReactNode }>) => {
   const [active, setActive] = useState(false);
-  const value = useMemo<FocusMode>(() => ({ active, enter: () => setActive(true), exit: () => setActive(false) }), [active]);
+  const value = useMemo<FocusMode>(() => ({ active, enter: () => { setActive(true); }, exit: () => { setActive(false); } }), [active]);
   return <FocusModeContext.Provider value={value}>{children}</FocusModeContext.Provider>;
 };
 

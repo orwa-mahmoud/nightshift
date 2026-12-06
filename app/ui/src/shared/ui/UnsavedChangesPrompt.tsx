@@ -7,13 +7,13 @@ export const UnsavedChangesPrompt = ({ blocker }: Readonly<{ blocker: Blocker }>
   const { t } = useTranslation();
   if (blocker.state !== "blocked") return null;
   return (
-    <Modal opened onClose={() => blocker.reset()} title={t("unsaved.title")} centered>
+    <Modal opened onClose={() => { blocker.reset(); }} title={t("unsaved.title")} centered>
       <Text size="sm">{t("unsaved.body")}</Text>
       <Group justify="flex-end" mt="md">
-        <Button variant="default" onClick={() => blocker.reset()}>
+        <Button variant="default" onClick={() => { blocker.reset(); }}>
           {t("actions.stay")}
         </Button>
-        <Button color="red" onClick={() => blocker.proceed()}>
+        <Button color="red" onClick={() => { blocker.proceed(); }}>
           {t("actions.leave")}
         </Button>
       </Group>

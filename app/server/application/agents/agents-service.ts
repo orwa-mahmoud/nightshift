@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentsOverview } from "../../../contracts/agents.js";
+import type { AgentInfo, AgentsOverview, Connection, SignInState } from "../../../contracts/agents.js";
 import { AGENT_GUIDES, CONNECTIONS, PLUGIN_COMPATIBLE_FROM, SIGN_IN_STATES } from "../../../contracts/agents.js";
 import type { ChatHost } from "../../../contracts/chat.js";
 import { CHAT_HOSTS } from "../../../contracts/chat.js";
@@ -35,6 +35,12 @@ const isKnownHost = (value: string): value is ChatHost => (KNOWN_HOSTS as string
 /** A key is one line of printable text; anything else is refused before it reaches the keychain. */
 const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
 
+/** How the agent's CLI reaches its model: a saved key wins over a signed-in subscription. */
+const connectionOf = (hasKey: boolean, signedIn: SignInState): Connection => {
+  if (hasKey) return CONNECTIONS.apiKey;
+  return signedIn === SIGN_IN_STATES.yes ? CONNECTIONS.subscription : CONNECTIONS.none;
+};
+
 /**
  * The agents on the computer: what `ns hosts` reports, how each is connected, and the Nightshift
  * plugin in each. Each agent is read on its own, so a slow CLI holds back only its own answer.
@@ -62,7 +68,7 @@ export class AgentsService {
       installed: fact?.installed ?? false,
       version: fact?.version ?? null,
       signedIn,
-      connection: hasKey ? CONNECTIONS.apiKey : signedIn === SIGN_IN_STATES.yes ? CONNECTIONS.subscription : CONNECTIONS.none,
+      connection: connectionOf(hasKey, signedIn),
       models: fact?.models ?? [],
       plugin: {
         installed: plugin.installed,

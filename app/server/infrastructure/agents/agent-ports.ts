@@ -48,7 +48,7 @@ export const agentPorts = (options: {
     installPlugin: (host: ChatHost, update: boolean) => plugins.install(host, update),
     keychainAvailable: () => keys.available(),
     readKey: (host: ChatHost) => keys.read(host),
-    saveKey: (host: ChatHost, key: string) => keys.save(host, key),
-    removeKey: (host: ChatHost) => keys.remove(host),
+    saveKey: (host: ChatHost, key: string) => { keys.save(host, key); },
+    removeKey: (host: ChatHost) => { keys.remove(host); },
   };
 };

@@ -126,7 +126,7 @@ describe("runs over HTTP", () => {
     expect(evidence.status).toBe(200);
     const finding = (await evidence.json()) as EvidenceDocument;
     expect(finding.kind).toBe("finding");
-    if (finding.kind === "finding") expect(finding.record["id"]).toBe("b-notes");
+    if (finding.kind === "finding") expect(finding.record.id).toBe("b-notes");
 
     const missing = await fetch(`${app.url}/api/projects/${projectId}/runs/no-such-run`, { headers: headers(app) });
     expect(missing.status).toBe(404);

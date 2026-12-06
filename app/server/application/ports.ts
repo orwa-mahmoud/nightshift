@@ -20,9 +20,7 @@ export interface ProjectProbe {
 /** One batch of changed paths, relative to the watched project folder. */
 export type ChangeListener = (paths: readonly string[]) => void;
 
-export interface Unwatch {
-  (): Promise<void>;
-}
+export type Unwatch = () => Promise<void>;
 
 export interface ChangeWatcher {
   /** Watches one file. */

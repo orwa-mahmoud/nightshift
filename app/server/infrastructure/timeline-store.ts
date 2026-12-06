@@ -1,10 +1,10 @@
-import { constants, type Dirent } from "node:fs";
-import { lstat, open, readdir, type FileHandle } from "node:fs/promises";
 import { join, sep } from "node:path";
 import type { TimelineReader } from "../application/runs/timeline-reader.js";
 import type { TimelineRecords } from "../domain/runs/timeline.js";
 import { helperNameParts, parseRunId, shiftRunId } from "../domain/runs/ids.js";
 import { NIGHTSHIFT_FOLDER } from "./config.js";
+import { isRecordFolder, readRecordText, recordEntries } from "./record-files.js";
+import { compareText } from "../domain/text.js";
 
 const MAX_BYTES = 2_000_000;
 const DATE_BUCKET = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,56 +14,11 @@ const CARRIED_DECISION = /^\.nightshift\/inbox\/decisions\/([^/]+\.md)$/;
 const HELPER_DIR = /^(helper|review)-([a-z0-9]+)$/;
 const SKIPPED_RECEIPTS = new Set(["README.md", "shift-map.md", "architecture.md", "previous-report.md"]);
 
-const codeOf = (error: unknown): string | undefined =>
-  error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
-
-const isAbsent = (error: unknown): boolean => {
-  const code = codeOf(error);
-  return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP";
-};
-
-const readText = async (path: string): Promise<string | null> => {
-  let handle: FileHandle | undefined;
-  try {
-    const stat = await lstat(path);
-    if (!stat.isFile()) return null;
-    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-    const length = Math.min(stat.size, MAX_BYTES);
-    const buffer = Buffer.alloc(length);
-    if (length > 0) await handle.read(buffer, 0, length, 0);
-    return buffer.toString("utf8");
-  } catch (error) {
-    if (isAbsent(error)) return null;
-    throw error;
-  } finally {
-    await handle?.close();
-  }
-};
-
-const isDirectory = async (path: string): Promise<boolean> => {
-  try {
-    const stat = await lstat(path);
-    return stat.isDirectory() && !stat.isSymbolicLink();
-  } catch (error) {
-    if (isAbsent(error)) return false;
-    throw error;
-  }
-};
-
-const entries = async (dir: string): Promise<Dirent[]> => {
-  try {
-    return await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if (isAbsent(error)) return [];
-    throw error;
-  }
-};
-
 const fileNames = async (dir: string, include: (name: string) => boolean): Promise<string[]> =>
-  (await entries(dir))
+  (await recordEntries(dir))
     .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && include(entry.name))
     .map((entry) => entry.name)
-    .sort();
+    .sort(compareText);
 
 const isReceipt = (name: string): boolean => {
   if (!name.endsWith(".md") || name.startsWith(".") || name.startsWith("morning-") || SKIPPED_RECEIPTS.has(name)) return false;
@@ -96,14 +51,14 @@ const locate = async (projectPath: string, runId: string): Promise<ShiftLocation
   const helper = helperNameParts(parsed.name);
   const name = helper?.parent ?? parsed.name;
   const dir = join(runsRoot, name);
-  if (!(await isDirectory(dir))) return undefined;
+  if (!(await isRecordFolder(dir))) return undefined;
   return { dir, id: shiftRunId(filedOn, name), name };
 };
 
 const readNamed = async (dir: string, names: readonly string[]): Promise<{ name: string; text: string }[]> => {
   const found: { name: string; text: string }[] = [];
   for (const name of names) {
-    const text = await readText(join(dir, name));
+    const text = await readRecordText(join(dir, name), MAX_BYTES);
     if (text !== null) found.push({ name, text });
   }
   return found;
@@ -124,24 +79,24 @@ const carriedDecisions = async (projectPath: string, shiftName: string): Promise
 
 const workersOf = async (shiftDir: string): Promise<{ itemId: string; text: string }[]> => {
   const found: { itemId: string; text: string }[] = [];
-  for (const entry of await entries(join(shiftDir, "helpers"))) {
+  for (const entry of await recordEntries(join(shiftDir, "helpers"))) {
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
     const match = HELPER_DIR.exec(entry.name);
     const itemId = match?.[2];
     if (itemId === undefined) continue;
-    const text = await readText(join(shiftDir, "helpers", entry.name, "run", "worker-result"));
+    const text = await readRecordText(join(shiftDir, "helpers", entry.name, "run", "worker-result"), MAX_BYTES);
     if (text !== null) found.push({ itemId, text });
   }
-  return found.sort((left, right) => (left.itemId < right.itemId ? -1 : left.itemId > right.itemId ? 1 : 0));
+  return found.sort((left, right) => compareText(left.itemId, right.itemId));
 };
 
 const shiftsNamed = async (projectPath: string, name: string): Promise<string[]> => {
   const root = join(projectPath, NIGHTSHIFT_FOLDER);
   const ids: string[] = [];
-  if (await isDirectory(join(root, "runs", name))) ids.push(name);
-  for (const entry of await entries(join(root, "archive"))) {
+  if (await isRecordFolder(join(root, "runs", name))) ids.push(name);
+  for (const entry of await recordEntries(join(root, "archive"))) {
     if (!entry.isDirectory() || entry.isSymbolicLink() || !DATE_BUCKET.test(entry.name)) continue;
-    if (await isDirectory(join(root, "archive", entry.name, "runs", name))) ids.push(shiftRunId(entry.name, name));
+    if (await isRecordFolder(join(root, "archive", entry.name, "runs", name))) ids.push(shiftRunId(entry.name, name));
   }
   return ids;
 };
@@ -157,12 +112,12 @@ const readShift = async (projectPath: string, shift: ShiftLocation): Promise<Tim
   const seen = new Set(ownDecisions.map((decision) => decision.name));
   return {
     runId: shift.id,
-    punchList: await readText(join(shift.dir, "punch-list.md")),
-    shiftLog: await readText(join(shift.dir, "run", "shift-log.md")),
-    ended: await readText(join(shift.dir, "run", ".ended")),
-    pauses: await readText(join(shift.dir, "run", "usage", "pauses.tsv")),
-    resumes: await readText(join(shift.dir, "run", "usage", "resumes.tsv")),
-    marks: await readText(join(shift.dir, "run", "usage", "marks.tsv")),
+    punchList: await readRecordText(join(shift.dir, "punch-list.md"), MAX_BYTES),
+    shiftLog: await readRecordText(join(shift.dir, "run", "shift-log.md"), MAX_BYTES),
+    ended: await readRecordText(join(shift.dir, "run", ".ended"), MAX_BYTES),
+    pauses: await readRecordText(join(shift.dir, "run", "usage", "pauses.tsv"), MAX_BYTES),
+    resumes: await readRecordText(join(shift.dir, "run", "usage", "resumes.tsv"), MAX_BYTES),
+    marks: await readRecordText(join(shift.dir, "run", "usage", "marks.tsv"), MAX_BYTES),
     mornings: (await readNamed(receiptsDir, morningNames)).map((file) => file.text),
     decisions: [...ownDecisions, ...carried.filter((decision) => !seen.has(decision.name))],
     receipts: (await readNamed(receiptsDir, receiptNames)).map((file) => ({ name: file.name, markdown: file.text })),
@@ -193,11 +148,11 @@ export const fileSystemTimelineReader: TimelineReader = {
       }
       const carried = CARRIED_DECISION.exec(normalized);
       if (carried?.[1] === undefined) continue;
-      const markdown = await readText(join(projectPath, NIGHTSHIFT_FOLDER, "inbox", "decisions", carried[1]));
+      const markdown = await readRecordText(join(projectPath, NIGHTSHIFT_FOLDER, "inbox", "decisions", carried[1]), MAX_BYTES);
       const run = markdown === null ? "" : runField(markdown);
       if (run === "") continue;
       for (const id of await shiftsNamed(projectPath, run)) ids.add(id);
     }
-    return [...ids].sort();
+    return [...ids].sort(compareText);
   },
 };

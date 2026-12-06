@@ -105,6 +105,8 @@ export interface Receipt {
   readonly reason?: ReceiptReason;
   /** For invalid arguments, which field and why. */
   readonly detail?: string;
+  /** For a call the app's server refused, the server's error code. */
+  readonly code?: string;
   readonly state: AppState;
   readonly result?: unknown;
 }
@@ -119,22 +121,36 @@ export const needsApproval = (kind: ActionKind, policy: ApprovalPolicy): boolean
   return policy === APPROVAL_POLICIES.writes && kind === ACTION_KINDS.write;
 };
 
+type FieldOf<T extends ArgumentField["type"]> = Extract<ArgumentField, { type: T }>;
+
+const checkText = (name: string, field: FieldOf<"string">, value: unknown): string | undefined => {
+  if (typeof value !== "string") return `${name} must be text`;
+  if (field.enum !== undefined && !field.enum.includes(value)) return `${name} must be one of ${field.enum.join(", ")}`;
+  return undefined;
+};
+
+const checkNumber = (name: string, field: FieldOf<"number">, value: unknown): string | undefined => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return `${name} must be a number`;
+  if (field.minimum !== undefined && value < field.minimum) return `${name} must be at least ${String(field.minimum)}`;
+  if (field.maximum !== undefined && value > field.maximum) return `${name} must be at most ${String(field.maximum)}`;
+  return undefined;
+};
+
+/** What is wrong with one argument's value for its field, or undefined when it fits. */
+const checkValue = (name: string, field: ArgumentField, value: unknown): string | undefined => {
+  if (field.type === "string") return checkText(name, field, value);
+  if (field.type === "number") return checkNumber(name, field, value);
+  return typeof value === "boolean" ? undefined : `${name} must be true or false`;
+};
+
 /** Checks arguments against an action's schema; returns what is wrong, or undefined when they fit. */
 export const checkArguments = (schema: ArgumentSchema, args: Readonly<Record<string, unknown>>): string | undefined => {
   for (const name of schema.required) if (!(name in args)) return `${name} is required`;
   for (const [name, value] of Object.entries(args)) {
     const field = schema.properties[name];
     if (field === undefined) return `${name} is not an argument of this action`;
-    if (field.type === "string") {
-      if (typeof value !== "string") return `${name} must be text`;
-      if (field.enum !== undefined && !field.enum.includes(value)) return `${name} must be one of ${field.enum.join(", ")}`;
-    } else if (field.type === "number") {
-      if (typeof value !== "number" || !Number.isFinite(value)) return `${name} must be a number`;
-      if (field.minimum !== undefined && value < field.minimum) return `${name} must be at least ${field.minimum}`;
-      if (field.maximum !== undefined && value > field.maximum) return `${name} must be at most ${field.maximum}`;
-    } else if (typeof value !== "boolean") {
-      return `${name} must be true or false`;
-    }
+    const problem = checkValue(name, field, value);
+    if (problem !== undefined) return problem;
   }
   return undefined;
 };

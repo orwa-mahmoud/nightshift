@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
@@ -32,21 +33,16 @@ describe("a conversation", () => {
   beforeEach(() => {
     calls = [];
     failSend = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? "GET";
-        if (method !== "GET") {
-          calls.push({ method, url, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
-          if (failSend && url.endsWith("/messages")) return json({ error: "invalid-request" }, 400);
-          return method === "PATCH" ? json({ ...DETAIL.session, host: "codex" }) : new Response(null, { status: 204 });
-        }
-        if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [DETAIL.session] });
-        if (url === "/api/agents") return json({ keychainAvailable: true, hosts: [] });
-        return json(DETAIL);
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (method !== "GET") {
+        calls.push({ method, url, body });
+        if (failSend && url.endsWith("/messages")) return json({ error: "invalid-request" }, 400);
+        return method === "PATCH" ? json({ ...DETAIL.session, host: "codex" }) : new Response(null, { status: 204 });
+      }
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [DETAIL.session] });
+      if (url === "/api/agents") return json({ keychainAvailable: true, hosts: [] });
+      return json(DETAIL);
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -61,7 +57,7 @@ describe("a conversation", () => {
   it("answers a waiting permission in place", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
-    await waitFor(() => expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r1", decision: "allow" } }]));
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r1", decision: "allow" } }]); });
   });
 
   it("keeps the typed text when a message cannot be sent", async () => {
@@ -80,6 +76,6 @@ describe("a conversation", () => {
     if (picker === undefined) throw new Error("the agent picker is missing");
     await userEvent.click(picker);
     await userEvent.click(await screen.findByRole("option", { name: "codex" }));
-    await waitFor(() => expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { host: "codex" } }));
+    await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { host: "codex" } }); });
   });
 });

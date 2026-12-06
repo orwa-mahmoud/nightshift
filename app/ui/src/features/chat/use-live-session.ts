@@ -24,7 +24,7 @@ export const useLiveSession = (sessionId: string | null) => {
         return;
       }
       if (update.kind === "message" || update.kind === "turn-end" || (update.kind === "state" && update.state !== SESSION_STATES.working)) setStreaming("");
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId ?? "") });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
       if (update.kind === "state") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
     },
     [sessionId, queryClient],

@@ -8,8 +8,8 @@ const RECORD_TIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?) \(UTC([+-]\d{
 
 /** A time as Nightshift records write it, `2026-12-01 22:10 (UTC+04:00)`, or any ISO time, as the instant it names. */
 export const parseRecordTime = (value: string): Date => {
-  const match = RECORD_TIME.exec(value.trim());
-  return new Date(match === null ? value : `${match[1]}T${match[2]}${match[3]}`);
+  const [, day, time, offset] = RECORD_TIME.exec(value.trim()) ?? [];
+  return new Date(day === undefined || time === undefined || offset === undefined ? value : `${day}T${time}${offset}`);
 };
 
 export const formatDateTime = (language: string, value: Date | string): string =>

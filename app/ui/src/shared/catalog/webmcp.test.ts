@@ -3,6 +3,7 @@ import { ACTION_KINDS, NO_ARGUMENTS, toolNameOf } from "@contracts/catalog";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionCatalog } from "./catalog";
 import { modelContextOf, WEB_MCP_SETTLE_MS, WebMcpRegistration, type WebMcpTool } from "./webmcp";
+import { abortReason } from "../../../test/abort";
 
 const place = (path: string) => () => ({ path, focusMode: false, theme: null, language: null, dock: null });
 
@@ -13,19 +14,20 @@ class StandIn {
   readonly waits: Promise<unknown>[] = [];
   refuse: string | undefined;
 
-  readonly registerTool = vi.fn(async (tool: WebMcpTool, options?: { signal?: AbortSignal }): Promise<void> => {
-    if (options?.signal?.aborted) throw options.signal.reason ?? new DOMException("aborted", "AbortError");
-    if (tool.name === this.refuse) throw new Error(`refused ${tool.name}`);
-    if (this.tools.has(tool.name)) throw new Error(`duplicate ${tool.name}`);
+  readonly registerTool = vi.fn((tool: WebMcpTool, options?: { signal?: AbortSignal }): Promise<void> => {
+    if (options?.signal?.aborted) return Promise.reject(abortReason(options.signal));
+    if (tool.name === this.refuse) return Promise.reject(new Error(`refused ${tool.name}`));
+    if (this.tools.has(tool.name)) return Promise.reject(new Error(`duplicate ${tool.name}`));
     const remove = (): void => {
       if (this.tools.get(tool.name) === tool) this.tools.delete(tool.name);
     };
     options?.signal?.addEventListener("abort", remove);
     if (options?.signal?.aborted) {
       remove();
-      throw options.signal.reason ?? new DOMException("aborted", "AbortError");
+      return Promise.reject(abortReason(options.signal));
     }
     this.tools.set(tool.name, tool);
+    return Promise.resolve();
   });
 
   readonly waitForToolsUntil = (promise: Promise<unknown>): void => {
@@ -80,8 +82,8 @@ describe("the WebMCP door", () => {
     expect(modelContextOf(document)).toBeUndefined();
     expect(modelContextOf({ modelContext: {} } as unknown as Document)).toBeUndefined();
     expect(modelContextOf({ modelContext: null } as unknown as Document)).toBeUndefined();
-    const registerTool = vi.fn();
-    expect(modelContextOf({ modelContext: { registerTool } } as unknown as Document)?.registerTool).toBe(registerTool);
+    const context = { registerTool: vi.fn() };
+    expect(modelContextOf({ modelContext: context } as unknown as Document)).toBe(context);
   });
 
   it("registers the available actions, and leaves them when only the screen's revision changes", async () => {

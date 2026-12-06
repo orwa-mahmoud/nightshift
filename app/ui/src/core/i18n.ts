@@ -19,8 +19,8 @@ const wordFilesBackend: BackendModule = {
       return;
     }
     load().then(
-      (words) => callback(null, words),
-      (error: unknown) => callback(error instanceof Error ? error : new Error(String(error)), null),
+      (words) => { callback(null, words); },
+      (error: unknown) => { callback(error instanceof Error ? error : new Error(String(error)), null); },
     );
   },
 };

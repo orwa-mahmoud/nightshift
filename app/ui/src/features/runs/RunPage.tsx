@@ -19,6 +19,7 @@ import { RUNS_PAGE_PATHS } from "./paths";
 import { useRun, useRunDiff } from "./api";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { ReceiptDrawer, RunActions, Section } from "./run-panels";
+import { withKeys } from "@shared/ui/keys";
 
 /** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
 const AGENT_PATCH_CHARS = 20_000;
@@ -51,7 +52,7 @@ const ItemBox = ({ item, onOpen }: Readonly<{ item: RunItem; onOpen: (receiptId:
         borderInlineStart: `4px solid var(--mantine-color-${ITEM_COLORS[item.state]}-6)`,
         cursor: item.receiptId === null ? "default" : "pointer",
       }}
-      onClick={() => item.receiptId !== null && onOpen(item.receiptId)}
+      onClick={() => { if (item.receiptId !== null) onOpen(item.receiptId); }}
       data-testid="run-item"
     >
       <Text size="xs" c="dimmed">
@@ -81,7 +82,7 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
   const data = diff.data;
   return (
     <QueryState isPending={diff.isPending} error={diff.error} onRetry={() => void diff.refetch()}>
-      {data !== undefined && data.diff === null && <StateView state={{ kind: "failed", message: data.problem ?? "" }} />}
+      {data?.diff === null && <StateView state={{ kind: "failed", message: data.problem ?? "" }} />}
       {data?.diff != null && (
         <Stack gap="xs" data-testid="run-changes">
           <Text size="xs" c="dimmed" dir="ltr">
@@ -154,7 +155,7 @@ export const RunPage = () => {
       },
       isAvailable: () => receiptIds.length > 0,
       run: async (args) => {
-        const id = String(args["receiptId"]);
+        const id = String(args.receiptId);
         setReceiptId(id);
         // The agent reads what the person now sees in the drawer.
         const receipt = await getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: id }));
@@ -230,7 +231,7 @@ export const RunPage = () => {
             <Section title={t("sections.receipts")}>
               {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
               {data.receipts.map((receipt) => (
-                <Button key={receipt.id} variant="subtle" size="xs" justify="flex-start" onClick={() => setReceiptId(receipt.id)}>
+                <Button key={receipt.id} variant="subtle" size="xs" justify="flex-start" onClick={() => { setReceiptId(receipt.id); }}>
                   {receipt.id}
                 </Button>
               ))}
@@ -246,14 +247,14 @@ export const RunPage = () => {
           </SimpleGrid>
           <Section title={t("sections.snags")}>
             {(data.snags?.entries.length ?? 0) === 0 && <Text c="dimmed">{t("none")}</Text>}
-            {data.snags?.entries.map((entry, index) => (
-              <Text key={index} size="sm">
-                {entry.text}
+            {withKeys(data.snags?.entries ?? [], (entry) => entry.text).map(({ key, item }) => (
+              <Text key={key} size="sm">
+                {item.text}
               </Text>
             ))}
           </Section>
           <Section title={t("sections.changes")}>
-            <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => setChangesShown(true)} />
+            <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
           </Section>
           <Section title={t("sections.log")}>
             <ScrollArea.Autosize mah={320}>
@@ -262,7 +263,7 @@ export const RunPage = () => {
               </Code>
             </ScrollArea.Autosize>
           </Section>
-          <ReceiptDrawer projectId={projectId} runId={runId} receiptId={receiptId} onClose={() => setReceiptId(null)} />
+          <ReceiptDrawer projectId={projectId} runId={runId} receiptId={receiptId} onClose={() => { setReceiptId(null); }} />
         </Stack>
       )}
     </QueryState>

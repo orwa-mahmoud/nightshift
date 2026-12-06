@@ -42,16 +42,16 @@ export const parseRpcLine = (line: string): ParsedLine => {
   }
   const data = asRecord(parsed);
   if (data === undefined) return { kind: "unreadable", line: line.slice(0, 200) };
-  const error = asRecord(data["error"]);
-  const id = data["id"];
+  const error = asRecord(data.error);
+  const id = data.id;
   return {
     kind: "message",
     message: {
       ...(typeof id === "number" || typeof id === "string" ? { id } : {}),
-      ...(typeof data["method"] === "string" ? { method: data["method"] } : {}),
-      ...("params" in data ? { params: data["params"] } : {}),
-      ...("result" in data ? { result: data["result"] } : {}),
-      ...(error === undefined ? {} : { errorMessage: typeof error["message"] === "string" ? error["message"] : "Cursor rejected the request" }),
+      ...(typeof data.method === "string" ? { method: data.method } : {}),
+      ...("params" in data ? { params: data.params } : {}),
+      ...("result" in data ? { result: data.result } : {}),
+      ...(error === undefined ? {} : { errorMessage: typeof error.message === "string" ? error.message : "Cursor rejected the request" }),
     },
   };
 };
@@ -95,13 +95,13 @@ export const cursorPromptParams = (sessionId: string, text: string): { sessionId
 });
 
 export const sessionIdFrom = (result: unknown): string | undefined => {
-  const id = asRecord(result)?.["sessionId"];
+  const id = asRecord(result)?.sessionId;
   return typeof id === "string" && id !== "" ? id : undefined;
 };
 
 const textBlock = (content: unknown): string => {
   const block = asRecord(content);
-  return block?.["type"] === "text" && typeof block["text"] === "string" ? block["text"] : "";
+  return block?.type === "text" && typeof block.text === "string" ? block.text : "";
 };
 
 const toolText = (content: unknown): string => {
@@ -109,34 +109,46 @@ const toolText = (content: unknown): string => {
   return content
     .map((item) => {
       const block = asRecord(item);
-      return block?.["type"] === "content" ? textBlock(block["content"]) : "";
+      return block?.type === "content" ? textBlock(block.content) : "";
     })
     .join("");
 };
 
+/** A tool's name as Cursor gives it: its title, else its kind, else just "tool". */
+const toolNameOf = (call: Readonly<Record<string, unknown>>): string => {
+  if (typeof call.title === "string" && call.title !== "") return call.title;
+  if (typeof call.kind === "string" && call.kind !== "") return call.kind;
+  return "tool";
+};
+
+const toolCallIdOf = (update: Readonly<Record<string, unknown>>): string => (typeof update.toolCallId === "string" ? update.toolCallId : "");
+
+const toolCallEvents = (update: Readonly<Record<string, unknown>>): ChatEvent[] => {
+  const id = toolCallIdOf(update);
+  return id === "" ? [] : [{ kind: "tool-call", id, name: toolNameOf(update), input: update.rawInput ?? {} }];
+};
+
+/** A tool's result shows once it has finished, well or not. */
+const toolResultEvents = (update: Readonly<Record<string, unknown>>): ChatEvent[] => {
+  const id = toolCallIdOf(update);
+  const status = update.status;
+  if (id === "" || (status !== "completed" && status !== "failed")) return [];
+  return [{ kind: "tool-result", id, isError: status === "failed", text: toolText(update.content) }];
+};
+
 /** What one `session/update` means for the screen. Thoughts, plans and command lists are not shown. */
 export const eventsFromUpdate = (params: unknown): readonly ChatEvent[] => {
-  const update = asRecord(asRecord(params)?.["update"]);
+  const update = asRecord(asRecord(params)?.update);
   if (update === undefined) return [];
-  switch (update["sessionUpdate"]) {
+  switch (update.sessionUpdate) {
     case "agent_message_chunk": {
-      const text = textBlock(update["content"]);
+      const text = textBlock(update.content);
       return text === "" ? [] : [{ kind: "text-delta", text }];
     }
-    case "tool_call": {
-      const id = typeof update["toolCallId"] === "string" ? update["toolCallId"] : "";
-      if (id === "") return [];
-      const title = update["title"];
-      const kind = update["kind"];
-      const name = typeof title === "string" && title !== "" ? title : typeof kind === "string" && kind !== "" ? kind : "tool";
-      return [{ kind: "tool-call", id, name, input: update["rawInput"] ?? {} }];
-    }
-    case "tool_call_update": {
-      const id = typeof update["toolCallId"] === "string" ? update["toolCallId"] : "";
-      const status = update["status"];
-      if (id === "" || (status !== "completed" && status !== "failed")) return [];
-      return [{ kind: "tool-result", id, isError: status === "failed", text: toolText(update["content"]) }];
-    }
+    case "tool_call":
+      return toolCallEvents(update);
+    case "tool_call_update":
+      return toolResultEvents(update);
     default:
       return [];
   }
@@ -157,8 +169,8 @@ const readOptions = (value: unknown): readonly PermissionOption[] => {
   if (!Array.isArray(value)) return [];
   return value.flatMap((option) => {
     const item = asRecord(option);
-    if (typeof item?.["optionId"] !== "string" || typeof item["kind"] !== "string") return [];
-    return [{ optionId: item["optionId"], kind: item["kind"] }];
+    if (typeof item?.optionId !== "string" || typeof item.kind !== "string") return [];
+    return [{ optionId: item.optionId, kind: item.kind }];
   });
 };
 
@@ -171,12 +183,10 @@ export const isOwnCatalogTool = (request: PermissionRequest): boolean =>
   Object.values(CATALOG_TOOLS).some((name) => request.tool === `${MCP_SERVER_NAME}-${name}: ${name}`);
 
 export const readPermissionRequest = (params: unknown): PermissionRequest | undefined => {
-  const toolCall = asRecord(asRecord(params)?.["toolCall"]);
+  const toolCall = asRecord(asRecord(params)?.toolCall);
   if (toolCall === undefined) return undefined;
-  const title = toolCall["title"];
-  const kind = toolCall["kind"];
-  const tool = typeof title === "string" && title !== "" ? title : typeof kind === "string" && kind !== "" ? kind : "tool";
-  return { tool, input: toolCall["rawInput"] ?? { title: tool }, options: readOptions(asRecord(params)?.["options"]) };
+  const tool = toolNameOf(toolCall);
+  return { tool, input: toolCall.rawInput ?? { title: tool }, options: readOptions(asRecord(params)?.options) };
 };
 
 /**
@@ -201,21 +211,21 @@ export interface CursorQuestion {
 
 export const readAskQuestions = (params: unknown): { readonly title: string; readonly questions: readonly CursorQuestion[] } | undefined => {
   const root = asRecord(params);
-  if (!Array.isArray(root?.["questions"])) return undefined;
-  const questions = root["questions"].flatMap((question): CursorQuestion[] => {
+  if (!Array.isArray(root?.questions)) return undefined;
+  const questions = root.questions.flatMap((question): CursorQuestion[] => {
     const item = asRecord(question);
-    if (typeof item?.["id"] !== "string" || typeof item["prompt"] !== "string" || !Array.isArray(item["options"])) return [];
-    const options = item["options"].flatMap((option) => {
+    if (typeof item?.id !== "string" || typeof item.prompt !== "string" || !Array.isArray(item.options)) return [];
+    const options = item.options.flatMap((option) => {
       const choice = asRecord(option);
-      if (typeof choice?.["id"] !== "string" || typeof choice["label"] !== "string") return [];
-      return [{ id: choice["id"], label: choice["label"] }];
+      if (typeof choice?.id !== "string" || typeof choice.label !== "string") return [];
+      return [{ id: choice.id, label: choice.label }];
     });
     if (options.length === 0) return [];
-    return [{ id: item["id"], prompt: item["prompt"], options }];
+    return [{ id: item.id, prompt: item.prompt, options }];
   });
   const first = questions[0];
   if (first === undefined) return undefined;
-  const title = root["title"];
+  const title = root.title;
   return { title: typeof title === "string" && title !== "" ? title : first.prompt, questions };
 };
 

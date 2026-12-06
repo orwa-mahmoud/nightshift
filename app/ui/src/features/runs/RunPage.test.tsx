@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { RunPage } from "./RunPage";
 
@@ -59,19 +60,15 @@ const start = () => {
 describe("the run page", () => {
   beforeEach(() => {
     sent = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (init?.method === "POST") {
-          sent.push({ url, body: JSON.parse(String(init.body)) });
-          return json({ ok: true, output: "" });
-        }
-        if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: "x", markdown: RECEIPT });
-        if (url.endsWith("/runs/tidy-logs")) return json(RUN);
-        return new Response(null, { status: 204 });
-      }),
-    );
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push({ url, body });
+        return json({ ok: true, output: "" });
+      }
+      if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: "x", markdown: RECEIPT });
+      if (url.endsWith("/runs/tidy-logs")) return json(RUN);
+      return new Response(null, { status: 204 });
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -85,7 +82,7 @@ describe("the run page", () => {
 
     await userEvent.type(screen.getByPlaceholderText("What should the shift know?"), "Keep going.");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p1/runs/tidy-logs/messages", body: { text: "Keep going." } }]));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/runs/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
   });
 

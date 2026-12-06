@@ -23,7 +23,7 @@ import {
   MeshBasicMaterial,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { FloorState, StationState, WorkerState } from "./replay";
+import type { FloorState, FloorWorker, StationState, WorkerState } from "./replay";
 import { WORKER_STATES } from "./replay";
 
 /** What a click on the floor landed on. */
@@ -79,6 +79,9 @@ interface WorkerParts {
   readonly target: Vector3;
 }
 
+/** Narrows to a mesh with its declared geometry and material types; `instanceof` alone gives `any` for both. */
+const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
+
 /**
  * The shift floor in 3D: one station per item, the coordinator and helpers moving between them, and a
  * beacon over every parked decision. It draws what `FloorState` says and reports clicks; it decides nothing.
@@ -122,7 +125,7 @@ export class FloorScene {
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
     this.#controls.enableDamping = !reducedMotion;
     this.#controls.maxPolarAngle = Math.PI / 2.2;
-    this.#resize = new ResizeObserver(() => this.#fit());
+    this.#resize = new ResizeObserver(() => { this.#fit(); });
     this.#resize.observe(container);
     this.#renderer.domElement.addEventListener("pointerdown", this.#press);
     this.#renderer.domElement.addEventListener("pointerup", this.#release);
@@ -164,6 +167,14 @@ export class FloorScene {
   /** Shows the floor as it stood at one moment. */
   show(state: FloorState): void {
     this.#state = state;
+    this.#paintStations(state);
+    this.#dropAbsentWorkers(state);
+    const helpersAt = new Map<string, number>();
+    for (const worker of state.workers) this.#placeWorker(worker, helpersAt);
+    this.#ground.material.color.set(state.paused ? this.palette.paused : this.palette.ground);
+  }
+
+  #paintStations(state: FloorState): void {
     for (const station of state.stations) {
       const parts = this.#stations.get(station.itemId);
       if (parts === undefined) continue;
@@ -171,37 +182,45 @@ export class FloorScene {
       parts.beacon.visible = station.decisionId !== null;
       parts.beacon.userData = station.decisionId === null ? {} : { pick: { kind: "decision", decisionId: station.decisionId } satisfies FloorPick };
     }
+  }
+
+  #dropAbsentWorkers(state: FloorState): void {
     const present = new Set(state.workers.map((worker) => worker.id));
     for (const [id, parts] of this.#workers) {
       if (present.has(id)) continue;
       this.#scene.remove(parts.mesh);
       this.#workers.delete(id);
     }
-    const helpersAt = new Map<string, number>();
-    for (const worker of state.workers) {
-      const station = worker.itemId === null ? undefined : this.#stations.get(worker.itemId);
-      const target = station === undefined ? DOOR.clone() : station.group.position.clone();
-      if (worker.role === "helper") {
-        const count = helpersAt.get(worker.itemId ?? "") ?? 0;
-        helpersAt.set(worker.itemId ?? "", count + 1);
-        target.x += 0.75 + count * 0.5;
-      } else target.x -= 0.6;
-      target.y = WORKER_HEIGHT;
-      let parts = this.#workers.get(worker.id);
-      if (parts === undefined) {
-        const mesh = new Mesh(new SphereGeometry(worker.role === "coordinator" ? 0.38 : 0.3, 24, 16), new MeshStandardMaterial({ roughness: 0.4 }));
-        mesh.position.copy(target);
-        mesh.userData = { pick: { kind: "worker", workerId: worker.id } satisfies FloorPick };
-        this.#scene.add(mesh);
-        parts = { mesh, target };
-        this.#workers.set(worker.id, parts);
-      }
-      parts.target.copy(target);
-      if (this.reducedMotion) parts.mesh.position.copy(target);
-      parts.mesh.material.color.set(this.#workerColor(worker.role, worker.state));
-      parts.mesh.visible = worker.state !== WORKER_STATES.away || station !== undefined;
+  }
+
+  /** Where a worker stands: beside its station, helpers side by side, or at the door when it has none. */
+  #targetOf(worker: FloorWorker, station: StationParts | undefined, helpersAt: Map<string, number>): Vector3 {
+    const target = station === undefined ? DOOR.clone() : station.group.position.clone();
+    if (worker.role === "helper") {
+      const count = helpersAt.get(worker.itemId ?? "") ?? 0;
+      helpersAt.set(worker.itemId ?? "", count + 1);
+      target.x += 0.75 + count * 0.5;
+    } else target.x -= 0.6;
+    target.y = WORKER_HEIGHT;
+    return target;
+  }
+
+  #placeWorker(worker: FloorWorker, helpersAt: Map<string, number>): void {
+    const station = worker.itemId === null ? undefined : this.#stations.get(worker.itemId);
+    const target = this.#targetOf(worker, station, helpersAt);
+    let parts = this.#workers.get(worker.id);
+    if (parts === undefined) {
+      const mesh = new Mesh(new SphereGeometry(worker.role === "coordinator" ? 0.38 : 0.3, 24, 16), new MeshStandardMaterial({ roughness: 0.4 }));
+      mesh.position.copy(target);
+      mesh.userData = { pick: { kind: "worker", workerId: worker.id } satisfies FloorPick };
+      this.#scene.add(mesh);
+      parts = { mesh, target };
+      this.#workers.set(worker.id, parts);
     }
-    this.#ground.material.color.set(state.paused ? this.palette.paused : this.palette.ground);
+    parts.target.copy(target);
+    if (this.reducedMotion) parts.mesh.position.copy(target);
+    parts.mesh.material.color.set(this.#workerColor(worker.role, worker.state));
+    parts.mesh.visible = worker.state !== WORKER_STATES.away || station !== undefined;
   }
 
   /** Follows a change of theme. */
@@ -217,9 +236,9 @@ export class FloorScene {
     this.#renderer.domElement.removeEventListener("pointerup", this.#release);
     this.#controls.dispose();
     this.#scene.traverse((node: Object3D) => {
-      if (node instanceof Mesh) {
+      if (isMesh(node)) {
         node.geometry.dispose();
-        (node.material as MeshStandardMaterial | MeshBasicMaterial).dispose();
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
       }
       if (node instanceof Sprite) {
         node.material.map?.dispose();
@@ -268,7 +287,7 @@ export class FloorScene {
     }
   }
 
-  #loop = (): void => {
+  readonly #loop = (): void => {
     this.#frame = requestAnimationFrame(this.#loop);
     if (!this.reducedMotion) {
       for (const parts of this.#workers.values()) parts.mesh.position.lerp(parts.target, EASING);

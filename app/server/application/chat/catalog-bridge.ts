@@ -46,11 +46,11 @@ export class CatalogBridge {
     const screenId = this.#screenId;
     if (this.#events.size === 0 || screenId === undefined) return Promise.reject(new NoScreenError());
     this.#counter += 1;
-    const callId = `call-${Date.now()}-${this.#counter}`;
+    const callId = `call-${String(Date.now())}-${String(this.#counter)}`;
     return new Promise<Receipt>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#waiting.delete(callId);
-        reject(new Error(`the screen did not answer the call ${call.key} within ${CATALOG_CALL_TIMEOUT_MS / 1000} seconds`));
+        reject(new Error(`the screen did not answer the call ${call.key} within ${String(CATALOG_CALL_TIMEOUT_MS / 1000)} seconds`));
       }, CATALOG_CALL_TIMEOUT_MS);
       this.#waiting.set(callId, { resolve, timer });
       this.#events.publish({ type: EVENT_TYPES.catalogCall, callId, screenId, call, ...(by === undefined ? {} : { by }), at: new Date().toISOString() });

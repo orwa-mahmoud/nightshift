@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/render";
+import { stubFetch } from "../../../../test/fetch-stub";
 import type { FloorState } from "./replay";
 
 const shown: FloorState[] = [];
@@ -13,12 +14,12 @@ const shown: FloorState[] = [];
 // jsdom has no WebGL: the scene is replaced by one that records what the page asks it to show.
 vi.mock("./floor-scene", () => ({
   FloorScene: class {
-    setStations(): void {}
+    readonly setStations = vi.fn();
     show(state: FloorState): void {
       shown.push(state);
     }
-    repaint(): void {}
-    dispose(): void {}
+    readonly repaint = vi.fn();
+    readonly dispose = vi.fn();
   },
 }));
 
@@ -72,17 +73,13 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 describe("the shift floor", () => {
   beforeEach(() => {
     shown.length = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith("/timeline")) return json(TIMELINE);
-        if (url.endsWith("/decisions")) return json({ decisions: [] });
-        if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-        if (url.includes("/receipts/")) return json({ id: "01-write", itemId: "w1ex", path: "x", markdown: "# 1. Write the folder export.\\n\\nDone." });
-        return json(RUN);
-      }),
-    );
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json(TIMELINE);
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url.includes("/receipts/")) return json({ id: "01-write", itemId: "w1ex", path: "x", markdown: "# 1. Write the folder export.\\n\\nDone." });
+      return json(RUN);
+    });
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -98,14 +95,14 @@ describe("the shift floor", () => {
     start();
     expect(await screen.findAllByTestId("floor-moment")).toHaveLength(5);
     await userEvent.click(screen.getAllByTestId("floor-moment")[2] ?? document.body);
-    await waitFor(() => expect(shown.at(-1)?.paused).toBe(true));
+    await waitFor(() => { expect(shown.at(-1)?.paused).toBe(true); });
     expect(screen.getByText("Waiting out a usage limit")).toBeInTheDocument();
   });
 
   it("opens a station's receipt from the catalog, as a click on the station does", async () => {
     const catalog = start();
     await screen.findAllByTestId("floor-moment");
-    await waitFor(() => expect(catalog.list().map((entry) => entry.key)).toContain("floor.station"));
+    await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain("floor.station"); });
     const receipt = await catalog.execute({ key: "floor.station", args: { itemId: "w1ex" }, idempotencyKey: "station" });
     expect(receipt.status).toBe("executed");
     expect(await screen.findByText("01-write")).toBeInTheDocument();

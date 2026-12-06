@@ -1,11 +1,13 @@
 import type { Decision, ItemState, Plan, PlanItem, ReviewSeat, Seat, WorkerDefaults, WorkerSeat } from "../../../contracts/plans.js";
 import { ITEM_STATES } from "../../../contracts/plans.js";
 import { parseSeat } from "./commands.js";
+import { compareText, textOrNull } from "../text.js";
 
-const PLAN_TITLE = /^#\s+Punch List\s*(?:\u2014|\u2013|-|:)\s*(.*?)\s*$/;
-const ITEM_LINE = /^- \[([ xX-])\]\s+(.*?)\s*<!--\s*id:\s*([a-z0-9]+)\s*-->\s*$/;
+const PLAN_TITLE = /^#\s+Punch List\s*[\u2014\u2013:-](.*)$/;
+const ITEM_BOX = /^- \[([ xX-])\]\s/;
+const ITEM_ID_COMMENT = /^<!--\s*id:\s*([a-z0-9]+)\s*-->\s*$/;
+const ITEM_FIELD = /^\s*- (Worker|Review|Fallback):(.*)$/;
 const ITEMS_HEADING = /^## Items[ \t]*$/;
-const NEXT_HEADING = /^## /;
 
 const stateOf = (mark: string): ItemState => {
   if (mark === "x" || mark === "X") return ITEM_STATES.ticked;
@@ -32,7 +34,7 @@ const asReview = (spec: string): ReviewSeat | null => {
 
 const asFallback = (spec: string): Seat[] => {
   const seats: Seat[] = [];
-  for (const part of spec.replace(/ then /g, ";").split(";")) {
+  for (const part of spec.replaceAll(" then ", ";").split(";")) {
     const seat = asSeat(part);
     if (seat !== null) seats.push(seat);
   }
@@ -60,49 +62,53 @@ interface DraftItem {
   fallback: Seat[];
 }
 
+/** An item's box line: `- [ ] Title <!-- id: abcd -->`, its id comment last. */
+const itemLineOf = (line: string): { mark: string; title: string; id: string } | undefined => {
+  const box = ITEM_BOX.exec(line);
+  const mark = box?.[1];
+  if (box === null || mark === undefined) return undefined;
+  const at = line.lastIndexOf("<!--");
+  if (at < box[0].length) return undefined;
+  const id = ITEM_ID_COMMENT.exec(line.slice(at))?.[1];
+  return id === undefined ? undefined : { mark, title: titleOf(line.slice(box[0].length, at)), id };
+};
+
+/** Sets the seat a `- Worker:`, `- Review:` or `- Fallback:` line names; any other line changes nothing. */
+const applyField = (item: DraftItem, line: string): void => {
+  const match = ITEM_FIELD.exec(line);
+  const value = match?.[2]?.trimStart();
+  if (value === undefined) return;
+  if (match?.[1] === "Worker") item.worker = asSeat(value);
+  else if (match?.[1] === "Review") item.review = asReview(value);
+  else item.fallback = asFallback(value);
+};
+
+/** The lines under `## Items`, up to the next section. */
+const itemsSection = (text: string): string[] => {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => ITEMS_HEADING.test(line));
+  if (start === -1) return [];
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("## ") && !ITEMS_HEADING.test(line));
+  return end === -1 ? rest : rest.slice(0, end);
+};
+
 const parseItems = (text: string): PlanItem[] => {
   const items: PlanItem[] = [];
-  let inItems = false;
   let current: DraftItem | undefined;
-  const finish = (): void => {
-    if (current === undefined) return;
-    items.push({ ...current, fallback: current.fallback });
-    current = undefined;
-  };
-  for (const line of text.split(/\r?\n/)) {
-    if (!inItems) {
-      if (ITEMS_HEADING.test(line)) inItems = true;
-      continue;
+  for (const line of itemsSection(text)) {
+    const box = itemLineOf(line);
+    if (box !== undefined) {
+      if (current !== undefined) items.push({ ...current });
+      current = { id: box.id, title: box.title, state: stateOf(box.mark), worker: null, review: null, fallback: [] };
+    } else if (current !== undefined && line !== "" && !/^\s/.test(line)) {
+      items.push({ ...current });
+      current = undefined;
+    } else if (current !== undefined) {
+      applyField(current, line);
     }
-    if (NEXT_HEADING.test(line) && !ITEMS_HEADING.test(line)) {
-      finish();
-      break;
-    }
-    const box = ITEM_LINE.exec(line);
-    if (box?.[1] !== undefined && box[2] !== undefined && box[3] !== undefined) {
-      finish();
-      current = { id: box[3], title: titleOf(box[2]), state: stateOf(box[1]), worker: null, review: null, fallback: [] };
-      continue;
-    }
-    if (current === undefined) continue;
-    if (line !== "" && !/^\s/.test(line)) {
-      finish();
-      continue;
-    }
-    const worker = /^\s*- Worker:\s*(.*)$/.exec(line);
-    if (worker?.[1] !== undefined) {
-      current.worker = asSeat(worker[1]);
-      continue;
-    }
-    const review = /^\s*- Review:\s*(.*)$/.exec(line);
-    if (review?.[1] !== undefined) {
-      current.review = asReview(review[1]);
-      continue;
-    }
-    const fallback = /^\s*- Fallback:\s*(.*)$/.exec(line);
-    if (fallback?.[1] !== undefined) current.fallback = asFallback(fallback[1]);
   }
-  finish();
+  if (current !== undefined) items.push({ ...current });
   return items;
 };
 
@@ -129,22 +135,22 @@ const field = (fields: Readonly<Record<string, string>>, key: string): string =>
 
 /** One decision file. `path` is relative to `.nightshift`, with forward slashes. */
 export const parseDecision = (path: string, markdown: string): Decision | undefined => {
-  const text = markdown.replace(/\r\n/g, "\n");
+  const text = markdown.replaceAll("\r\n", "\n");
   if (!text.startsWith("---\n")) return undefined;
   const end = text.indexOf("\n---\n", 4);
   if (end < 0) return undefined;
   const fields: Record<string, string> = {};
   for (const line of text.slice(4, end).split("\n")) {
-    const match = /^([A-Za-z]+):\s*(.*)$/.exec(line);
+    const match = /^([A-Za-z]+):(.*)$/.exec(line);
     const key = match?.[1];
-    if (key !== undefined) fields[key] = match?.[2] ?? "";
+    if (key !== undefined) fields[key] = match?.[2]?.trimStart() ?? "";
   }
   const id = field(fields, "id");
   if (!/^[a-z0-9]+$/.test(id)) return undefined;
   const body = text.slice(end + "\n---\n".length);
   const lines = body.split("\n");
   const headingAt = lines.findIndex((line) => /^#\s+/.test(line));
-  const title = headingAt === -1 ? id : lines[headingAt]?.replace(/^#\s+/, "").trim() || id;
+  const title = headingAt === -1 ? id : textOrNull(lines[headingAt]?.replace(/^#\s+/, "").trim()) ?? id;
   const kind = field(fields, "kind") || "decision";
   return {
     id,
@@ -175,7 +181,7 @@ export const linkReceipt = (decision: Decision, receipts: readonly ReceiptRef[])
   const matches = receipts
     .filter((receipt) => receipt.itemId === decision.item && receipt.path.includes(run))
     .map((receipt) => receipt.path)
-    .sort();
+    .sort(compareText);
   const live = matches.find((path) => !path.includes("/archive/"));
   return live ?? matches[0] ?? null;
 };

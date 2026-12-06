@@ -1,7 +1,8 @@
 import { ERROR_CODES } from "../../../contracts/api.js";
-import type { Seat, WorkerRole } from "../../../contracts/plans.js";
+import type { ReviewSeat, Seat, WorkerRole } from "../../../contracts/plans.js";
 import { WORKER_ROLES } from "../../../contracts/plans.js";
 import { PlansError } from "./errors.js";
+import { trimTrailing } from "../text.js";
 
 const ROLES = new Set<string>(Object.values(WORKER_ROLES));
 const ANSWERS = new Set(["approve", "reject", "follow-up", "ignore"]);
@@ -23,7 +24,7 @@ const text = (value: unknown): string => {
 };
 
 /** The words after a Worker, Review or Fallback colon, or `none`. */
-export const parseSeat = (spec: string): Seat | "none" | undefined => {
+export const parseSeat = (spec: string): ReviewSeat | undefined => {
   const trimmed = spec.trim();
   if (trimmed === "") return undefined;
   if (trimmed === "none") return "none";
@@ -109,26 +110,35 @@ export const roleArgs = (project: string, update: RoleUpdate): string[] => {
 
 export interface AssignmentUpdate {
   readonly worker?: Seat | null;
-  readonly review?: Seat | "none" | null;
+  readonly review?: ReviewSeat | null;
   readonly fallback?: readonly Seat[] | null;
 }
+
+const reviewFrom = (value: unknown): ReviewSeat | null => {
+  if (value === null || value === "none") return value;
+  return seatFrom(value);
+};
+
+const fallbackFrom = (value: unknown): readonly Seat[] | null => {
+  if (value === null) return null;
+  if (!Array.isArray(value)) throw new PlansError(ERROR_CODES.invalidRequest);
+  return value.map(seatFrom);
+};
+
+/** A review seat as the command line takes it: empty to clear it, `none` for no review. */
+const reviewArgument = (review: ReviewSeat | null): string => {
+  if (review === null) return "";
+  return review === "none" ? review : renderSeat(review);
+};
 
 export const parseAssignment = (value: unknown): AssignmentUpdate => {
   const body = objectOf(value);
   if (body === undefined) throw new PlansError(ERROR_CODES.invalidRequest);
   only(body, ["worker", "review", "fallback"]);
-  const update: { worker?: Seat | null; review?: Seat | "none" | null; fallback?: readonly Seat[] | null } = {};
+  const update: { worker?: Seat | null; review?: ReviewSeat | null; fallback?: readonly Seat[] | null } = {};
   if ("worker" in body) update.worker = body.worker === null ? null : seatFrom(body.worker);
-  if ("review" in body) {
-    if (body.review === null) update.review = null;
-    else if (body.review === "none") update.review = "none";
-    else update.review = seatFrom(body.review);
-  }
-  if ("fallback" in body) {
-    if (body.fallback === null) update.fallback = null;
-    else if (!Array.isArray(body.fallback)) throw new PlansError(ERROR_CODES.invalidRequest);
-    else update.fallback = body.fallback.map(seatFrom);
-  }
+  if ("review" in body) update.review = reviewFrom(body.review);
+  if ("fallback" in body) update.fallback = fallbackFrom(body.fallback);
   if (update.worker === undefined && update.review === undefined && update.fallback === undefined) {
     throw new PlansError(ERROR_CODES.invalidRequest);
   }
@@ -142,7 +152,7 @@ export const assignmentArgs = (project: string, target: { readonly plan?: string
   if (target.run !== undefined) args.push("--run", target.run);
   args.push("--item", itemId);
   if (update.worker !== undefined) args.push("--worker", update.worker === null ? "" : renderSeat(update.worker));
-  if (update.review !== undefined) args.push("--review", update.review === null ? "" : update.review === "none" ? "none" : renderSeat(update.review));
+  if (update.review !== undefined) args.push("--review", reviewArgument(update.review));
   if (update.fallback !== undefined) args.push("--fallback", update.fallback === null || update.fallback.length === 0 ? "" : renderFallback(update.fallback));
   return args;
 };
@@ -247,13 +257,14 @@ export const decisionArgs = (project: string, id: string, update: DecisionAnswer
 export const planNewArgs = (project: string, name: string): string[] => ["plan-new", "--project", project, "--name", name];
 
 /** The file name `ns plan-new` gives a plan. */
+const PLAN_KEY_LIMIT = 60;
+
 export const planKeyOf = (name: string): string => {
   let slug = "";
   for (const char of name) {
     const lower = char.toLowerCase();
-    slug += /[a-z0-9]/.test(lower) ? lower : "-";
+    if (/[a-z0-9]/.test(lower)) slug += lower;
+    else if (slug !== "" && !slug.endsWith("-")) slug += "-";
   }
-  slug = slug.replace(/-+/g, "-").replace(/^-+|-+$/g, "");
-  if (slug.length > 60) slug = slug.slice(0, 60).replace(/-+$/g, "");
-  return slug;
+  return trimTrailing(trimTrailing(slug, "-").slice(0, PLAN_KEY_LIMIT), "-");
 };

@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { Readable, Writable } from "node:stream";
 import { CHAT_HOSTS, SESSION_STATES } from "../../../contracts/chat.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, PersonAnswer, ProcessCallbacks } from "../../application/chat/ports.js";
 import { chosenAnswers, questionAsk } from "../../domain/chat/person-answer.js";
@@ -22,25 +20,10 @@ import {
   sessionIdFrom,
   withInstructions,
 } from "../../domain/chat/cursor-acp.js";
+import { type AgentProcess, defaultSpawn, type Spawn, STOP_GRACE_MS, STDERR_TAIL } from "./agent-process.js";
 
 export { CURSOR_COMMAND, cursorArguments };
 
-/** How long a stopping agent gets after its input closes before it is told to stop. */
-const STOP_GRACE_MS = 3_000;
-const STDERR_TAIL = 4_000;
-
-interface AgentProcess {
-  readonly stdin: Writable;
-  readonly stdout: Readable;
-  readonly stderr: Readable;
-  on(event: "exit", listener: (code: number | null) => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
-  kill(signal: NodeJS.Signals): boolean;
-}
-
-type Spawn = (command: string, args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => AgentProcess;
-
-const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -57,6 +40,12 @@ interface Pending {
  * before the first prompt, and updates from a resumed session's replay are ignored: the transcript
  * already holds that conversation.
  */
+/** The number our own request was sent with; Cursor may echo it back as text. */
+const requestNumberOf = (id: unknown): number | undefined => {
+  if (typeof id === "number") return id;
+  return typeof id === "string" && /^\d+$/.test(id) ? Number(id) : undefined;
+};
+
 class CursorSession {
   readonly #child: AgentProcess;
   readonly #options: LaunchOptions;
@@ -90,11 +79,20 @@ class CursorSession {
         callbacks.onExit(code, detail);
         resolve();
       };
-      child.on("exit", (code) => finish(code, this.#stderr.trim()));
-      child.on("error", (error) => finish(-1, `${CURSOR_COMMAND} could not start: ${error.message}`));
+      child.on("exit", (code) => { finish(code, this.#stderr.trim()); });
+      child.on("error", (error) => { finish(-1, `${CURSOR_COMMAND} could not start: ${error.message}`); });
     });
-    createInterface({ input: child.stdout }).on("line", (line) => this.#onLine(line));
+    createInterface({ input: child.stdout }).on("line", (line) => { this.#onLine(line); });
+  }
+
+  /** Opens the conversation; the constructor only wires the process up. */
+  start(): void {
     void this.#handshake();
+  }
+
+  /** Read through a call: the process can exit while a turn awaits, which a narrowed field would hide. */
+  #hasExited(): boolean {
+    return this.#exited;
   }
 
   enqueue(text: string): void {
@@ -152,8 +150,8 @@ class CursorSession {
     this.#callbacks.onEvent({ kind: "state", state: SESSION_STATES.working });
     try {
       const result = await this.#request("session/prompt", cursorPromptParams(sessionId, spoken));
-      if (this.#exited) return;
-      const stop = asRecord(result)?.["stopReason"];
+      if (this.#hasExited()) return;
+      const stop = asRecord(result)?.stopReason;
       const reason = typeof stop === "string" ? stop : "end_turn";
       if (this.#turnText !== "") this.#callbacks.onEvent({ kind: "message", role: "assistant", text: this.#turnText });
       this.#callbacks.onEvent({
@@ -163,7 +161,7 @@ class CursorSession {
       });
       this.#callbacks.onEvent({ kind: "state", state: SESSION_STATES.idle });
     } catch (error) {
-      if (!this.#exited) {
+      if (!this.#hasExited()) {
         this.#callbacks.onEvent({ kind: "error", message: messageOf(error) });
         this.#callbacks.onEvent({ kind: "turn-end", isError: true, text: this.#turnText });
         this.#callbacks.onEvent({ kind: "state", state: SESSION_STATES.idle });
@@ -212,7 +210,7 @@ class CursorSession {
 
   #settle(message: RpcMessage): void {
     const id = message.id;
-    const key = typeof id === "number" ? id : typeof id === "string" && /^[0-9]+$/.test(id) ? Number(id) : undefined;
+    const key = requestNumberOf(id);
     if (key === undefined) return;
     const pending = this.#pending.get(key);
     if (pending === undefined) return;
@@ -265,6 +263,7 @@ export const cursorConnector = (spawnProcess: Spawn = defaultSpawn): ChatConnect
   launch(options, callbacks): ChatProcess {
     const child = spawnProcess(CURSOR_COMMAND, cursorArguments(), { cwd: options.cwd, env: { ...process.env, ...options.env } });
     const session = new CursorSession(child, options, callbacks);
-    return { send: (text) => session.enqueue(text), stop: () => session.stop() };
+    session.start();
+    return { send: (text) => { session.enqueue(text); }, stop: () => session.stop() };
   },
 });

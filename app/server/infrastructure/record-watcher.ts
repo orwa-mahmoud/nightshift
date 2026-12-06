@@ -3,6 +3,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { ChangeListener, ChangeWatcher, Logger, Unwatch } from "../application/ports.js";
 import { CHANGE_BATCH_MS, NIGHTSHIFT_FOLDER, RECORD_FOLDERS } from "./config.js";
+import { compareText } from "../domain/text.js";
 
 const WILDCARD = "*";
 
@@ -16,7 +17,7 @@ const batcher = (onFlush: (paths: readonly string[]) => void) => {
       if (timer !== undefined) return;
       timer = setTimeout(() => {
         timer = undefined;
-        const paths = [...pending].sort();
+        const paths = [...pending].sort(compareText);
         pending = new Set();
         onFlush(paths);
       }, CHANGE_BATCH_MS);
@@ -52,10 +53,128 @@ export const expandRecordFolders = async (root: string, patterns: readonly strin
     }
     for (const folder of current) found.add(folder);
   }
-  return [...found].sort();
+  return [...found].sort(compareText);
 };
 
 const isMissing = (error: unknown): boolean => error instanceof Error && "code" in error && error.code === "ENOENT";
+
+/** One folder that may not exist yet: its parent is watched until it appears. */
+class FolderWatch {
+  readonly #path: string;
+  readonly #logger: Logger;
+  readonly #batch: ReturnType<typeof batcher>;
+  #watcher: FSWatcher | undefined;
+  #closed = false;
+
+  constructor(path: string, onChange: () => void, logger: Logger) {
+    this.#path = path;
+    this.#logger = logger;
+    this.#batch = batcher(() => { onChange(); });
+  }
+
+  async attach(): Promise<void> {
+    if (this.#closed) return;
+    this.#watcher?.close();
+    try {
+      this.#watcher = this.#watch(this.#path, () => { this.#batch.add(this.#path); });
+      return;
+    } catch (error) {
+      if (!isMissing(error)) throw new Error(`watching ${this.#path} failed`, { cause: error });
+    }
+    // The folder does not exist yet: watch its parent, made if need be, and attach once it appears.
+    const parent = dirname(this.#path);
+    await mkdir(parent, { recursive: true });
+    this.#watcher = this.#watch(parent, (changed) => { this.#onParentChange(changed); });
+  }
+
+  close(): Promise<void> {
+    this.#closed = true;
+    this.#batch.cancel();
+    this.#watcher?.close();
+    return Promise.resolve();
+  }
+
+  #watch(folder: string, onChange: (changed: string | null) => void): FSWatcher {
+    const watcher = watch(folder, (_event, changed) => { onChange(changed); });
+    watcher.on("error", (error) => { this.#logger.error({ err: error, folder }, "watching a folder failed"); });
+    return watcher;
+  }
+
+  #onParentChange(changed: string | null): void {
+    if (changed !== basename(this.#path)) return;
+    this.#batch.add(this.#path);
+    this.attach().catch((error: unknown) => { this.#logger.error({ err: error, folder: this.#path }, "watching a folder failed"); });
+  }
+}
+
+/** A project's record folders, each watched on its own; the set is worked out again when one changes. */
+class ProjectWatch {
+  readonly #projectPath: string;
+  readonly #root: string;
+  readonly #logger: Logger;
+  readonly #batch: ReturnType<typeof batcher>;
+  readonly #watchers = new Map<string, FSWatcher>();
+  #closed = false;
+  #refreshing: Promise<void> = Promise.resolve();
+
+  constructor(projectPath: string, onChange: ChangeListener, logger: Logger) {
+    this.#projectPath = projectPath;
+    this.#root = join(projectPath, NIGHTSHIFT_FOLDER);
+    this.#logger = logger;
+    this.#batch = batcher(onChange);
+  }
+
+  refresh(): void {
+    this.#refreshing = this.#refreshing
+      .then(() => this.#update())
+      .catch((error: unknown) => { this.#logger.error({ err: error, project: this.#projectPath }, "working out the record folders failed"); });
+  }
+
+  async settled(): Promise<void> {
+    await this.#refreshing;
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    this.#batch.cancel();
+    await this.#refreshing;
+    for (const watcher of this.#watchers.values()) watcher.close();
+    this.#watchers.clear();
+  }
+
+  async #update(): Promise<void> {
+    if (this.#closed) return;
+    const wanted = new Set(await expandRecordFolders(this.#root, RECORD_FOLDERS));
+    for (const [folder, watcher] of this.#watchers) {
+      if (wanted.has(folder)) continue;
+      watcher.close();
+      this.#watchers.delete(folder);
+    }
+    for (const folder of wanted) if (!this.#watchers.has(folder)) this.#watch(folder);
+  }
+
+  #watch(folder: string): void {
+    try {
+      const watcher = watch(folder, (_event, changed) => { this.#onChange(folder, changed); });
+      watcher.on("error", (error) => { this.#onError(folder, watcher, error); });
+      this.#watchers.set(folder, watcher);
+    } catch (error) {
+      if (!isMissing(error)) this.#logger.error({ err: error, folder }, "watching a record folder failed");
+    }
+  }
+
+  #onChange(folder: string, changed: string | null): void {
+    const path = changed === null ? folder : join(folder, changed);
+    this.#batch.add(relative(this.#projectPath, path).split(sep).join("/"));
+    this.refresh();
+  }
+
+  #onError(folder: string, watcher: FSWatcher, error: Error): void {
+    this.#logger.error({ err: error, folder }, "watching a record folder failed");
+    watcher.close();
+    this.#watchers.delete(folder);
+  }
+}
 
 /**
  * Watches only the folders where Nightshift keeps records, one folder at a time, never a whole tree:
@@ -63,102 +182,37 @@ const isMissing = (error: unknown): boolean => error instanceof Error && "code" 
  * folder appears or goes, the set is worked out again, so a new run is watched as soon as it exists.
  */
 export const recordWatcher = (logger: Logger): ChangeWatcher => ({
-  async watchFile(path, onChange): Promise<Unwatch> {
+  watchFile(path, onChange): Promise<Unwatch> {
     const folder = dirname(path);
     const name = basename(path);
-    const batch = batcher(() => onChange());
+    const batch = batcher(() => { onChange(); });
     let watcher: FSWatcher | undefined;
     try {
       watcher = watch(folder, (_event, changed) => {
-        if (changed === null || changed.toString() === name) batch.add(name);
+        if (changed === null || changed === name) batch.add(name);
       });
-      watcher.on("error", (error) => logger.error({ err: error, path }, "watching the project list failed"));
+      watcher.on("error", (error) => { logger.error({ err: error, path }, "watching the project list failed"); });
     } catch (error) {
-      if (!isMissing(error)) throw new Error(`watching ${folder} failed`, { cause: error });
+      if (!isMissing(error)) return Promise.reject(new Error(`watching ${folder} failed`, { cause: error }));
       logger.warn({ folder }, "the project list's folder does not exist yet; restart the app once Nightshift has created it");
     }
-    return async () => {
+    return Promise.resolve(() => {
       batch.cancel();
       watcher?.close();
-    };
+      return Promise.resolve();
+    });
   },
 
   async watchFolder(path, onChange): Promise<Unwatch> {
-    const batch = batcher(() => onChange());
-    let watcher: FSWatcher | undefined;
-    let closed = false;
-    const attach = async (): Promise<void> => {
-      if (closed) return;
-      watcher?.close();
-      try {
-        watcher = watch(path, () => batch.add(path));
-        watcher.on("error", (error) => logger.error({ err: error, folder: path }, "watching a folder failed"));
-        return;
-      } catch (error) {
-        if (!isMissing(error)) throw new Error(`watching ${path} failed`, { cause: error });
-      }
-      // The folder does not exist yet: watch its parent, made if need be, and attach once it appears.
-      await mkdir(dirname(path), { recursive: true });
-      watcher = watch(dirname(path), (_event, changed) => {
-        if (changed === null || changed.toString() !== basename(path)) return;
-        batch.add(path);
-        attach().catch((error: unknown) => logger.error({ err: error, folder: path }, "watching a folder failed"));
-      });
-      watcher.on("error", (error) => logger.error({ err: error, folder: dirname(path) }, "watching a folder failed"));
-    };
-    await attach();
-    return async () => {
-      closed = true;
-      batch.cancel();
-      watcher?.close();
-    };
+    const watch = new FolderWatch(path, onChange, logger);
+    await watch.attach();
+    return () => watch.close();
   },
 
   async watchProject(projectPath, onChange: ChangeListener): Promise<Unwatch> {
-    const root = join(projectPath, NIGHTSHIFT_FOLDER);
-    const watchers = new Map<string, FSWatcher>();
-    const batch = batcher(onChange);
-    let closed = false;
-    let refreshing: Promise<void> = Promise.resolve();
-
-    const refresh = (): void => {
-      refreshing = refreshing.then(async () => {
-        if (closed) return;
-        const wanted = new Set(await expandRecordFolders(root, RECORD_FOLDERS));
-        for (const [folder, watcher] of watchers) {
-          if (wanted.has(folder)) continue;
-          watcher.close();
-          watchers.delete(folder);
-        }
-        for (const folder of wanted) {
-          if (watchers.has(folder)) continue;
-          try {
-            const watcher = watch(folder, (_event, changed) => {
-              const path = changed === null ? folder : join(folder, changed.toString());
-              batch.add(relative(projectPath, path).split(sep).join("/"));
-              refresh();
-            });
-            watcher.on("error", (error) => {
-              logger.error({ err: error, folder }, "watching a record folder failed");
-              watcher.close();
-              watchers.delete(folder);
-            });
-            watchers.set(folder, watcher);
-          } catch (error) {
-            if (!isMissing(error)) logger.error({ err: error, folder }, "watching a record folder failed");
-          }
-        }
-      }).catch((error: unknown) => logger.error({ err: error, project: projectPath }, "working out the record folders failed"));
-    };
-
-    refresh();
-    await refreshing;
-    return async () => {
-      closed = true;
-      batch.cancel();
-      await refreshing;
-      for (const watcher of watchers.values()) watcher.close();
-      watchers.clear();
-    };
+    const watch = new ProjectWatch(projectPath, onChange, logger);
+    watch.refresh();
+    await watch.settled();
+    return () => watch.close();
   },
 });

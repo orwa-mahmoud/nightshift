@@ -22,7 +22,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-const session = (input: number): string => `shift 1 2 10 ${input} 1 ticked host=claude/claude-haiku run=demo`;
+const session = (input: number): string => `shift 1 2 10 ${String(input)} 1 ticked host=claude/claude-haiku run=demo`;
 
 describe("history record files", () => {
   it("uses the ledger when the run has one, and skips a linked receipt", async () => {

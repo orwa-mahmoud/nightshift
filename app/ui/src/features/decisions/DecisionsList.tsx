@@ -33,7 +33,7 @@ export const useProjectDecisions = (projects: ProjectsResponse["projects"]) => {
     decisions,
     isPending: results.some((result) => result.isPending),
     error: results.find((result) => result.error !== null)?.error ?? null,
-    refetch: () => results.forEach((result) => void result.refetch()),
+    refetch: () => { results.forEach((result) => void result.refetch()); },
   };
 };
 
@@ -68,7 +68,7 @@ export const DecisionsList = ({
       },
       isAvailable: () => ids.length > 0,
       run: (args) => {
-        const decision = open.find((candidate) => candidate.id === args["decisionId"]) ?? null;
+        const decision = open.find((candidate) => candidate.id === args.decisionId) ?? null;
         setOpened(decision);
         // The agent gets what the person now sees: the question, its default and how to undo it.
         return decision === null ? null : { title: decision.title, project: decision.projectName, run: decision.run, item: decision.item, text: readableMarkdown(decision.text) };
@@ -112,7 +112,7 @@ export const DecisionsList = ({
           ))}
         </Stack>
       )}
-      <AnswerDrawer decision={opened} onClose={() => setOpened(null)} plans={plans} />
+      <AnswerDrawer decision={opened} onClose={() => { setOpened(null); }} plans={plans} />
     </Stack>
   );
 };

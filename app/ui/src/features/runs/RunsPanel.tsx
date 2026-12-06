@@ -9,6 +9,9 @@ import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useRuns } from "./api";
@@ -23,11 +26,31 @@ export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
 
 const tokensOf = (run: RunSummary): number => run.tokens.input + run.tokens.output;
 
+/** The runs table's columns. */
+const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>): ColumnInput<RunSummary>[] => [
+  { key: "title", header: t("columns.title"), sortable: true },
+  {
+    key: "state",
+    header: t("columns.state"),
+    sortable: true,
+    accessor: (run) => (
+      <Badge variant="light" color={RUN_STATE_COLORS[run.state]}>
+        {t(`state.${run.state}`)}
+      </Badge>
+    ),
+  },
+  { key: "ticked", header: t("columns.items"), accessor: (run) => t("itemCount", { ticked: run.ticked, total: run.open + run.ticked + run.stopped }) },
+  { key: "working", header: t("columns.working"), accessor: (run) => format.duration(run.time.workingSeconds) },
+  { key: "tokens", header: t("columns.tokens"), accessor: (run) => format.number(tokensOf(run)) },
+  { key: "models", header: t("columns.models"), accessor: (run) => run.models.map((model) => model.model).join(", ") || "—" },
+];
+
 /** A project's runs, live and filed, with each run's state, progress, time and tokens. */
 export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const runs = useRuns(projectId);
   const format = useFormat();
+  const runsColumns = useMemo(() => runsColumnsOf(t, format), [t, format]);
   const navigate = useNavigate();
   const ids = (runs.data?.runs ?? []).map((run) => run.id);
 
@@ -49,14 +72,14 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         },
       },
       isAvailable: () => ids.length > 0,
-      run: async (args) => navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId: String(args["projectId"]), runId: String(args["runId"]) })),
+      run: async (args) => navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId: String(args.projectId), runId: String(args.runId) })),
     }),
     [ids.join("|"), navigate],
   );
 
   return (
     <QueryState isPending={runs.isPending} error={runs.error} onRetry={() => void runs.refetch()}>
-      {runs.data !== undefined && runs.data.runs.length === 0 ? (
+      {runs.data?.runs.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("empty") }} />
       ) : (
         <CatalogTable<RunSummary>
@@ -65,23 +88,7 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           rows={runs.data?.runs ?? []}
           rowKey={(run) => run.id}
           onRowClick={(run) => void navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId, runId: run.id }))}
-          columns={[
-            { key: "title", header: t("columns.title"), sortable: true },
-            {
-              key: "state",
-              header: t("columns.state"),
-              sortable: true,
-              accessor: (run) => (
-                <Badge variant="light" color={RUN_STATE_COLORS[run.state]}>
-                  {t(`state.${run.state}`)}
-                </Badge>
-              ),
-            },
-            { key: "ticked", header: t("columns.items"), accessor: (run) => t("itemCount", { ticked: run.ticked, total: run.open + run.ticked + run.stopped }) },
-            { key: "working", header: t("columns.working"), accessor: (run) => format.duration(run.time.workingSeconds) },
-            { key: "tokens", header: t("columns.tokens"), accessor: (run) => format.number(tokensOf(run)) },
-            { key: "models", header: t("columns.models"), accessor: (run) => run.models.map((model) => model.model).join(", ") || "—" },
-          ]}
+          columns={runsColumns}
         />
       )}
     </QueryState>

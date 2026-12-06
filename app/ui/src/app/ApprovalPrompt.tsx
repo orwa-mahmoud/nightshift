@@ -11,11 +11,11 @@ export const ApprovalPrompt = () => {
   const first = pending[0];
   if (first === undefined) return null;
   const decide = (approved: boolean): void => {
-    catalog.decide(first.call.idempotencyKey, approved).catch((error: unknown) => reportError(error, `approval:${first.call.key}`));
+    catalog.decide(first.call.idempotencyKey, approved).catch((error: unknown) => { reportError(error, `approval:${first.call.key}`); });
   };
   return (
     // Above every drawer and dialog a screen may have open, so an agent's request can always be answered.
-    <Modal opened onClose={() => decide(false)} title={t("approval.title")} centered zIndex={getDefaultZIndex("max")}>
+    <Modal opened onClose={() => { decide(false); }} title={t("approval.title")} centered zIndex={getDefaultZIndex("max")}>
       <Stack gap="sm">
         <Text size="sm">{t("approval.body")}</Text>
         <Text size="sm" fw={600}>
@@ -25,10 +25,10 @@ export const ApprovalPrompt = () => {
           {JSON.stringify(first.call.args, null, 2)}
         </Code>
         <Group justify="flex-end">
-          <Button variant="default" onClick={() => decide(false)}>
+          <Button variant="default" onClick={() => { decide(false); }}>
             {t("approval.decline")}
           </Button>
-          <Button onClick={() => decide(true)}>{t("approval.approve")}</Button>
+          <Button onClick={() => { decide(true); }}>{t("approval.approve")}</Button>
         </Group>
       </Stack>
     </Modal>

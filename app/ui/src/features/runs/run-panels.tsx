@@ -14,6 +14,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { messageRun, stopRun, useReceipt } from "./api";
+import { withKeys } from "@shared/ui/keys";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 /** A titled card, as the run's sections use. */
 export const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
@@ -56,6 +58,7 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [reason, setReason] = useState("");
@@ -86,7 +89,7 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
       },
       isAvailable: () => live,
       run: async (args) => {
-        const result = await stopRun(projectId, run.id, typeof args["reason"] === "string" && args["reason"] !== "" ? args["reason"] : null);
+        const result = await stopRun(projectId, run.id, typeof args.reason === "string" && args.reason !== "" ? args.reason : null);
         refresh();
         return result;
       },
@@ -108,7 +111,7 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
         },
       },
       isAvailable: () => live,
-      run: async (args) => messageRun(projectId, run.id, String(args["text"])),
+      run: async (args) => messageRun(projectId, run.id, String(args.text)),
     }),
     [projectId, run.id, live],
   );
@@ -118,9 +121,9 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
     catalog.execute(clickCall(key, args)).then(
       (receipt) => {
         if (receipt.status === "executed") after();
-        else setError(receipt.detail ?? receipt.reason ?? receipt.status);
+        else setError(problemOf(receipt));
       },
-      (cause: unknown) => setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)),
+      (cause: unknown) => { setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)); },
     );
   };
 
@@ -131,15 +134,15 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
       <MessageThread messages={messages} />
       {live && (
         <>
-          <Textarea value={message} onChange={(event) => setMessage(event.currentTarget.value)} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} />
+          <Textarea value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} />
           <Group justify="space-between">
             <Group gap="xs">
-              <TextInput size="xs" value={reason} onChange={(event) => setReason(event.currentTarget.value)} placeholder={t("actions.stopReason")} />
-              <Button size="xs" color="red" variant="light" onClick={() => call("run.stop", reason === "" ? {} : { reason }, () => setReason(""))}>
+              <TextInput size="xs" value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
+              <Button size="xs" color="red" variant="light" onClick={() => { call("run.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }}>
                 {t("actions.stop")}
               </Button>
             </Group>
-            <Button size="xs" disabled={message.trim() === ""} onClick={() => call("run.message", { text: message }, () => setMessage(""))}>
+            <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("run.message", { text: message }, () => { setMessage(""); }); }}>
               {t("actions.send")}
             </Button>
           </Group>
@@ -157,9 +160,9 @@ export const MessageThread = ({ messages }: Readonly<{ messages: readonly RunMes
   if (messages.length === 0) return null;
   return (
     <Stack gap="xs" data-testid="run-messages">
-      {messages.map((message, index) => (
+      {withKeys(messages, (message) => `${message.from} ${message.time}`).map(({ key, item: message }) => (
         <Paper
-          key={index}
+          key={key}
           withBorder
           p="xs"
           radius="md"

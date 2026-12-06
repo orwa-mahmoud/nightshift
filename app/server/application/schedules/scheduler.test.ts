@@ -50,10 +50,10 @@ const fakeStore = (schedules: Schedule[], lastRun: Date | null = null) => {
   const finished = new Map<string, string>();
   let listing = schedules;
   const store: ScheduleStore = {
-    list: async () => ({ schedules: listing, problems: [] }),
-    lastRun: async () => lastRun,
-    addRun: async (s, run) => {
-      const id = `r${runs.length + 1}`;
+    list: () => Promise.resolve({ schedules: listing, problems: [] }),
+    lastRun: () => Promise.resolve(lastRun),
+    addRun: (s, run) => {
+      const id = `r${String(runs.length + 1)}`;
       runs.push({
         id,
         schedule: s.id,
@@ -62,10 +62,13 @@ const fakeStore = (schedules: Schedule[], lastRun: Date | null = null) => {
         ...(run.session === undefined ? {} : { session: run.session }),
         ...(run.shift === undefined ? {} : { shift: run.shift }),
       });
-      return id;
+      return Promise.resolve(id);
     },
-    finishRun: async (_s, runId, run) => void finished.set(runId, run.outcome),
-    openRuns: async (s) => runs.filter((run) => run.schedule === s.id && run.outcome === undefined && !finished.has(run.id)).map((run) => run.id),
+    finishRun: (_s, runId, run) => {
+      finished.set(runId, run.outcome);
+      return Promise.resolve();
+    },
+    openRuns: (s) => Promise.resolve(runs.filter((run) => run.schedule === s.id && run.outcome === undefined && !finished.has(run.id)).map((run) => run.id)),
   };
   return { store, runs, finished, replace: (next: Schedule[]) => (listing = next) };
 };
@@ -75,25 +78,26 @@ const fakeLauncher = () => {
   const prompts: { schedule: string; end: (outcome: ScheduleRunOutcome) => void; stopped: boolean }[] = [];
   const plans: string[] = [];
   const launcher: ScheduleLauncher = {
-    startPrompt: async (s): Promise<PromptRun> => {
+    startPrompt: (s): Promise<PromptRun> => {
       let end: (outcome: ScheduleRunOutcome) => void = () => undefined;
       const finished = new Promise<ScheduleRunOutcome>((resolve) => {
         end = resolve;
       });
       const entry = { schedule: s.id, end, stopped: false };
       prompts.push(entry);
-      return {
-        sessionId: `session-${prompts.length}`,
+      return Promise.resolve({
+        sessionId: `session-${String(prompts.length)}`,
         finished,
-        stop: async () => {
+        stop: () => {
           entry.stopped = true;
           end("stopped");
+          return Promise.resolve();
         },
-      };
+      });
     },
-    startPlan: async (s) => {
+    startPlan: (s) => {
       plans.push(s.id);
-      return { shift: `shift-${plans.length}` };
+      return Promise.resolve({ shift: `shift-${String(plans.length)}` });
     },
   };
   return { launcher, prompts, plans };

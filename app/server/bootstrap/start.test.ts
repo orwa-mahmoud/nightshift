@@ -121,7 +121,7 @@ describe("closing the app", () => {
     const stream = await nextEvent(app, () => false);
     const closed = await Promise.race([
       app.close().then(() => "closed"),
-      new Promise((resolve) => setTimeout(() => resolve("still open"), 3_000)),
+      new Promise((resolve) => setTimeout(() => { resolve("still open"); }, 3_000)),
     ]);
     stream.close();
     await rm(root, { recursive: true, force: true });

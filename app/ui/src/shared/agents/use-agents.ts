@@ -20,7 +20,11 @@ export const useAgents = () => {
   const queries = useQueries({
     queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: () => getJson<AgentInfo>(AGENT_PATHS.agent(host)) })),
   });
-  const entries: AgentEntry[] = hosts.map((host, index) => ({ host, query: queries[index] as UseQueryResult<AgentInfo> }));
+  // useQueries answers one query per host, in the hosts' order.
+  const entries: AgentEntry[] = hosts.flatMap((host, index) => {
+    const query = queries[index];
+    return query === undefined ? [] : [{ host, query }];
+  });
   /** The agents that have answered so far. */
   const agents = entries.flatMap((entry) => (entry.query.data === undefined ? [] : [entry.query.data]));
   return { overview, entries, agents };

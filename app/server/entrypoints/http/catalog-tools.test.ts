@@ -24,9 +24,9 @@ const connect = async (projectId: string | null, calls: ActionCall[]) => {
   registerCatalogTools(server, {
     hasScreen: () => true,
     tools: () => sessionTools([OPEN_PLAN], projectId),
-    call: async (call): Promise<Receipt> => {
+    call: (call): Promise<Receipt> => {
       calls.push(call);
-      return { key: call.key, idempotencyKey: call.idempotencyKey, status: "executed", state: { revision: 1, path: "/", focusMode: false, theme: null, language: null, dock: null } };
+      return Promise.resolve({ key: call.key, idempotencyKey: call.idempotencyKey, status: "executed", state: { revision: 1, path: "/", focusMode: false, theme: null, language: null, dock: null } });
     },
   });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

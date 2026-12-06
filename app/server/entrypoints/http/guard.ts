@@ -6,8 +6,10 @@ import { CHAT_PATHS } from "../../../contracts/chat.js";
 const LOCAL_NAMES = ["127.0.0.1", "localhost"] as const;
 const API_PREFIX = "/api/";
 
-export const allowedHosts = (port: number): readonly string[] => LOCAL_NAMES.map((name) => `${name}:${port}`);
+export const allowedHosts = (port: number): readonly string[] => LOCAL_NAMES.map((name) => `${name}:${String(port)}`);
 export const allowedOrigins = (port: number): readonly string[] => allowedHosts(port).map((host) => `http://${host}`);
+/** The app's own address, which a request's path is read against. */
+export const appOrigin = (port: number): string => `http://${LOCAL_NAMES[0]}:${String(port)}`;
 
 export const keysMatch = (given: string | undefined, expected: string): boolean => {
   if (given === undefined) return false;

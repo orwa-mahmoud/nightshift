@@ -2,7 +2,7 @@ import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, sendJson } from "./client";
 
-const answer = (status: number, body?: unknown) => vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status }));
+const answer = (status: number, body?: unknown) => vi.fn(() => Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status })));
 
 describe("the API client", () => {
   afterEach(() => vi.unstubAllGlobals());

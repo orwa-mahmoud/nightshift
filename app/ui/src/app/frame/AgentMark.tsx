@@ -27,7 +27,7 @@ export const AgentMark = ({ move, onDone }: Readonly<{ move: AgentMove; onDone: 
           {by === null ? (
             t("marks.movedOutside")
           ) : (
-            <Anchor component="button" type="button" size="sm" onClick={() => panel.open({ sessionId: by.sessionId })}>
+            <Anchor component="button" type="button" size="sm" onClick={() => { panel.open({ sessionId: by.sessionId }); }}>
               {t("marks.moved", { title: by.title })}
             </Anchor>
           )}

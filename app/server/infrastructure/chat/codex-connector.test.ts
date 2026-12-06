@@ -66,7 +66,7 @@ const drive = async (
     }).launch(launch, {
       onEvent: (event) => events.push(event),
       onHostSessionId: (id) => hostIds.push(id),
-      onExit: () => resolve(),
+      onExit: () => { resolve(); },
       ...(askPerson === undefined ? {} : { askPerson }),
     });
     process.send(text);
@@ -78,7 +78,7 @@ describe("the Codex connector", () => {
   it("replays a recorded conversation into the session's events", async () => {
     const { events, hostIds, env, args, messages } = await drive(readFileSync(RECORDING, "utf8"), options, "Reply with exactly: hello from the recording");
     expect(args).toEqual(["app-server"]);
-    expect(env["CODEX_API_KEY"]).toBe("saved-key");
+    expect(env.CODEX_API_KEY).toBe("saved-key");
     expect(env[CODEX_MCP_TOKEN_ENV]).toBe("secret-token");
     expect(messages.map((message) => message.method)).toEqual(["initialize", "initialized", "thread/start", "turn/start"]);
     expect(messages[2]?.params).toMatchObject({
@@ -120,9 +120,9 @@ describe("the Codex connector", () => {
       JSON.stringify(approval),
     ].join("\n")}\n`;
     let asked: { tool: string; input: unknown } | undefined;
-    const { messages } = await drive(lines, options, "write ping", async (tool, input) => {
+    const { messages } = await drive(lines, options, "write ping", (tool, input) => {
       asked = { tool, input };
-      return { behavior: "allow" };
+      return Promise.resolve({ behavior: "allow" });
     });
     expect(asked).toEqual({ tool: "command", input: { command: "printf ping > ping.txt", cwd: "/work/project" } });
     expect(messages).toContainEqual({ id: 4, result: { decision: "accept" } });

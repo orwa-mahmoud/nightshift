@@ -58,11 +58,11 @@ type Env = Readonly<Record<string, string | undefined>>;
  */
 export const userNightshiftFolder = (env: Env, platform: NodeJS.Platform, home: string): string => {
   if (platform === "win32") {
-    const appData = env["APPDATA"];
+    const appData = env.APPDATA;
     if (appData === undefined || appData === "") throw new Error("APPDATA is not set, so the Nightshift user folder cannot be found");
     return join(appData, "nightshift");
   }
-  const xdg = env["XDG_CONFIG_HOME"];
+  const xdg = env.XDG_CONFIG_HOME;
   return join(xdg !== undefined && xdg !== "" ? xdg : join(home, ".config"), "nightshift");
 };
 
@@ -83,7 +83,7 @@ export const loadConfig = (
   env: Env = process.env,
   platform: NodeJS.Platform = process.platform,
 ): AppConfig => {
-  const home = env["HOME"] ?? env["USERPROFILE"] ?? homedir();
+  const home = env.HOME ?? env.USERPROFILE ?? homedir();
   const userFolder = userNightshiftFolder(env, platform, home);
   return {
     port: options.port ?? DEFAULT_PORT,
@@ -91,7 +91,7 @@ export const loadConfig = (
     projectListPath: join(userFolder, PROJECT_LIST_FILE),
     appFolder: join(userFolder, APP_FOLDER),
     userFolder,
-    uiRoot: env["NIGHTSHIFT_APP_UI_ROOT"] ?? defaultUiRoot(),
+    uiRoot: env.NIGHTSHIFT_APP_UI_ROOT ?? defaultUiRoot(),
     home,
   };
 };

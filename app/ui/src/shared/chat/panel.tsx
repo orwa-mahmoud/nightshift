@@ -16,10 +16,10 @@ export interface Target {
 export interface PanelContext {
   readonly opened: boolean;
   readonly target: Target;
-  open(target?: Partial<Omit<Target, "key">>): void;
-  close(): void;
-  toggle(): void;
-  show(sessionId: string): void;
+  readonly open: (target?: Partial<Omit<Target, "key">>) => void;
+  readonly close: () => void;
+  readonly toggle: () => void;
+  readonly show: (sessionId: string) => void;
 }
 
 const Context = createContext<PanelContext | null>(null);
@@ -41,7 +41,7 @@ export const ChatPanelProvider = ({ children }: Readonly<{ children: ReactNode }
   const open = useCallback((next: Partial<Omit<Target, "key">> = {}) => {
     const reopen = next.sessionId === undefined && next.purpose === undefined;
     opening.current += 1;
-    const key = next.sessionId ?? `new-${opening.current}`;
+    const key = next.sessionId ?? `new-${String(opening.current)}`;
     setTarget((current) => (reopen ? current : { ...ASSISTANT, ...next, key }));
     setOpened(true);
   }, []);
@@ -50,16 +50,16 @@ export const ChatPanelProvider = ({ children }: Readonly<{ children: ReactNode }
     channel.onmessage = (message: MessageEvent<{ sessionId?: unknown }>) => {
       if (typeof message.data.sessionId === "string") open({ sessionId: message.data.sessionId });
     };
-    return () => channel.close();
+    return () => { channel.close(); };
   }, [open]);
   const value = useMemo<PanelContext>(
     () => ({
       opened,
       target,
       open,
-      close: () => setOpened(false),
-      toggle: () => setOpened((current) => !current),
-      show: (sessionId) => setTarget((current) => ({ ...current, sessionId })),
+      close: () => { setOpened(false); },
+      toggle: () => { setOpened((current) => !current); },
+      show: (sessionId) => { setTarget((current) => ({ ...current, sessionId })); },
     }),
     [opened, target, open],
   );

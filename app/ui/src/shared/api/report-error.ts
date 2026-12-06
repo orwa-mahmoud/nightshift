@@ -14,5 +14,5 @@ export const reportError = (error: unknown, path: string): void => {
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(report),
-  }).catch((sendError: unknown) => console.error("reporting the error to the app's log failed", sendError));
+  }).catch((sendError: unknown) => { console.error("reporting the error to the app's log failed", sendError); });
 };

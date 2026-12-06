@@ -27,6 +27,13 @@ const isMeta = (value: unknown): value is LanguageMeta =>
   "script" in value &&
   (SCRIPTS as readonly unknown[]).includes(value.script);
 
+/** English first, as the language the app is written in; the rest by code. */
+const sourceFirst = (a: Language, b: Language): number => {
+  if (a.code === SOURCE_LANGUAGE) return -1;
+  if (b.code === SOURCE_LANGUAGE) return 1;
+  return a.code.localeCompare(b.code);
+};
+
 /**
  * Every language the app has, one per folder under `locales/`, named in its own words by its
  * `common.json`. A folder whose `common.json` does not describe it is an error, named.
@@ -39,16 +46,16 @@ export const languagesFrom = (metaByPath: Readonly<Record<string, unknown>>): La
     if (!isMeta(meta)) throw new Error(`${path} needs a "language" entry with name, dir (ltr or rtl) and script`);
     languages.push({ code, ...meta });
   }
-  return languages.sort((a, b) => (a.code === SOURCE_LANGUAGE ? -1 : b.code === SOURCE_LANGUAGE ? 1 : a.code.localeCompare(b.code)));
+  return languages.sort(sourceFirst);
 };
 
 /** The best of the app's languages for the browser's list: exact, then by base language, else English. */
 export const matchLanguage = (wanted: readonly string[], available: readonly Language[]): string => {
-  const codes = available.map((language) => language.code);
+  const codes = new Set(available.map((language) => language.code));
   for (const tag of wanted) {
-    if (codes.includes(tag)) return tag;
+    if (codes.has(tag)) return tag;
     const base = tag.split("-")[0];
-    if (base !== undefined && codes.includes(base)) return base;
+    if (base !== undefined && codes.has(base)) return base;
   }
   return SOURCE_LANGUAGE;
 };
