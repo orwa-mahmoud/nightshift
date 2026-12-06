@@ -12,6 +12,18 @@ import { NAV_ENTRIES } from "./nav";
  * The frame's own actions: go to a page, move or hide the dock, focus mode, theme and language.
  * The dock and the settings page call these same actions, so a click and an agent's call take one path.
  */
+/** How long an action waits for the screen to show what it changed. */
+const SHOW_TIMEOUT_MS = 2_000;
+const SHOW_STEP_MS = 10;
+
+const until = async (done: () => boolean, failure: string): Promise<void> => {
+  for (let waited = 0; waited < SHOW_TIMEOUT_MS; waited += SHOW_STEP_MS) {
+    if (done()) return;
+    await new Promise((resolve) => setTimeout(resolve, SHOW_STEP_MS));
+  }
+  if (!done()) throw new Error(failure);
+};
+
 export const FrameActions = () => {
   const catalog = useCatalog();
   const navigate = useNavigate();
@@ -48,9 +60,11 @@ export const FrameActions = () => {
         const entry = NAV_ENTRIES.find((candidate) => candidate.id === args["page"]);
         if (entry === undefined) throw new Error(`no page ${String(args["page"])}`);
         await navigate(entry.path);
+        // The call is done once the screen shows the page, so its receipt reports where things are.
+        await until(() => catalog.state().path === entry.path, `the page ${entry.id} did not open`);
       },
     }),
-    [navigate],
+    [navigate, catalog],
   );
 
   useAction(
