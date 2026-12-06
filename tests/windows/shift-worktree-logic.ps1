@@ -494,6 +494,10 @@ try {
     $helperHome = Join-Path $hns 'runs/export-csv/helpers/helper-ab12'
     Expect-True ((Test-Path -LiteralPath $helperHome -PathType Container) -and -not (Test-Path -LiteralPath (Join-Path $hns "runs/$h"))) 'the helper lives inside its shift and nowhere else'
     Expect-True ((Get-NSLayoutHelperField $hns $h 'parent') -ceq 'export-csv' -and (Get-NSLayoutHelperField $hns $h 'item') -ceq 'ab12') 'the helper record names its parent and item'
+    # Its run is billed to its own item from the launch, since no hook of the headless worker marks it.
+    $helperLabel = [string](@(Get-NSItemRows (Join-Path $hns 'runs/export-csv/punch-list.md') 'open' | Where-Object { $_.Id -ceq 'ab12' })[0].Label)
+    Expect-True ((Get-RunValue $h { Get-NSUsageActive $hns }) -ceq $helperLabel) "the helper's usage is charged to its item: $helperLabel"
+    Expect-True ([IO.File]::ReadAllText((Join-Path $helperHome 'run/usage/marks.tsv')).Contains("`tarm`t")) "the helper's usage is armed at launch"
     $parentTree = Get-RunValue 'export-csv' { Resolve-NSWorkTarget $hp }
     $helperTree = Get-RunValue $h { Resolve-NSWorkTarget $hp }
     Expect-True ($helperTree -cne $parentTree) 'the helper has a worktree of its own'
@@ -564,6 +568,9 @@ try {
     $closed = Get-RunValue $h { Invoke-NSShiftEnd -Workspace $hp -Summary 'helper stopped' }
     Expect-True ($closed) 'the helper clocks out'
     Expect-True ((Test-Path -LiteralPath (Join-Path $helperHome 'run/.ended')) -and -not (Test-Path -LiteralPath (Join-Path $helperHome 'run/.shift-armed'))) 'the helper run is ended'
+    $helperRows = @(Get-ChildItem -LiteralPath (Join-Path $hns 'runs/export-csv/run/item-sessions') -Filter '*.tsv' -ErrorAction SilentlyContinue |
+        ForEach-Object { [IO.File]::ReadAllLines($_.FullName) } | Where-Object { $_.Contains(' switched-away ') -and $_.EndsWith(" run=$h") })
+    Expect-True ($helperRows.Count -eq 1) "the helper's clock-out books its session on its item: $($helperRows -join ' | ')"
     Expect-True ((Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.shift-armed')) -and -not (Test-Path -LiteralPath (Join-Path $hns 'runs/export-csv/run/.ended'))) "the parent's shift goes on"
     Expect-True ([IO.File]::ReadAllText((Join-Path $hns 'runs/export-csv/run/shift-policy.json')) -ceq $parentPolicy) "the parent's policy is untouched"
 

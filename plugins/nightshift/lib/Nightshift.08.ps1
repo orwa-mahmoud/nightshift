@@ -2420,6 +2420,12 @@ try {
         `$null = Write-NSUsageRecord ([string]`$spec.NightshiftDir) ([string]`$spec.Worker) '' 'stop-payload' ('custom:' + [string]`$spec.Worker + ':' + [string]`$spec.Helper) '0' `$text
     }
     if (`$rc -eq 0) {
+        try { Invoke-NSGateUsageHandback ([string]`$spec.NightshiftDir) (Split-Path -Parent ([string]`$spec.NightshiftDir)) }
+        catch {
+            `$env:NIGHTSHIFT_RUN = [string]`$spec.Parent
+            Write-NSControlLog ([string]`$spec.NightshiftDir) ('helper ' + [string]`$spec.Helper + " could not close its item's session: " + `$_.Exception.Message)
+            `$env:NIGHTSHIFT_RUN = [string]`$spec.Helper
+        }
         [IO.File]::WriteAllText([string]`$spec.Ended, '', (New-Object Text.UTF8Encoding(`$false)))
         Remove-Item -LiteralPath ([string]`$spec.Armed) -Force -ErrorAction SilentlyContinue
         `$env:NIGHTSHIFT_RUN = [string]`$spec.Parent

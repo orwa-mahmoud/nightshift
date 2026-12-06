@@ -123,7 +123,8 @@ PARENT="$NIGHTSHIFT_RUN"
 ns_layout_live "$NS" || refuse "run $PARENT is not on shift" "start the shift first; a helper works an item of a running shift"
 [ ! -e "$(ns_layout_path "$NS" stop)" ] ||
   refuse "stop a stop-work order is in place for $PARENT, so no helper starts" "start the shift again first"
-ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$ITEM" ||
+ITEM_LABEL="$(ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | awk -F '\t' -v id="$ITEM" '$2 == id { print $1; exit }')"
+[ -n "$ITEM_LABEL" ] ||
   refuse "item no open item with id $ITEM in $(ns_layout_name "$NS" punch-list)" "pass the id of an open item, from its <!-- id: --> comment"
 # A model or effort the command did not name comes from this role. Resolved while the parent run
 # is still current, so a member file selected for that shift still applies. --host stays required.
@@ -345,6 +346,12 @@ if [ "$ROLE" != helper ]; then
 fi
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
+# The helper's run is billed to its one item from here. No hook of the helper's own marks it: the
+# headless worker holds no session, so its time and tokens close on this item when it clocks out.
+if ns_receipts_enabled "$WORKSPACE" &&
+  ! { ns_usage_mark_arm "$NS" && ns_usage_set_active "$NS" "$ITEM_LABEL"; }; then
+  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER: its usage could not be armed, so item $ITEM's receipt will not show its time and tokens"
+fi
 OUT="$(ns_layout_path "$NS" worker-output)"
 if [ -n "$WORKER" ]; then
   if ! PID="$(ns_custom_worker_launch "$NS" "$WORKER" "$WORK" "$PROMPT" "$PARENT" "$HELPER")"; then

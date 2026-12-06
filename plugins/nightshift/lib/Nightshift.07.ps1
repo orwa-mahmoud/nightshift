@@ -2510,6 +2510,7 @@ function Invoke-NSGateUsageHandback {
     $null = Write-NSUsageMark $NightshiftDir $owner 'switch'
     Invoke-NSGateSessionRow $NightshiftDir $Project $owner 'switched-away'
     Set-NSUsageActive $NightshiftDir
+    Write-NSReceiptsIndex $Project
 }
 
 # Invoke-NSGateUsageFlush <nightshift-dir> <project> [epoch] - a shift ending with an item open closes that

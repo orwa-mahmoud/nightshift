@@ -118,8 +118,8 @@ if (-not (Test-NSLayoutLive $ns)) { Stop-Refused "run $parent is not on shift" '
 if (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop')) {
     Stop-Refused "stop a stop-work order is in place for $parent, so no helper starts" 'start the shift again first'
 }
-$openIds = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | ForEach-Object { $_.Id })
-if ($openIds -cnotcontains $Item) {
+$itemRow = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | Where-Object { $_.Id -ceq $Item }) | Select-Object -First 1
+if ($null -eq $itemRow) {
     Stop-Refused ("item no open item with id $Item in " + (Get-NSLayoutName $ns 'punch-list')) 'pass the id of an open item, from its <!-- id: --> comment'
 }
 # A model or effort the command did not name comes from this role. Resolved while the parent run
@@ -373,6 +373,19 @@ if ($WorkerName.Length -eq 0 -and $worker.Arguments.Count -eq 0) {
 $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
+# The helper's run is billed to its one item from here. No hook of the helper's own marks it: the
+# headless worker holds no session, so its time and tokens close on this item when it clocks out.
+if (Test-NSReceiptsEnabled $workspace) {
+    try {
+        $null = Write-NSUsageMarkArm $ns
+        Set-NSUsageActive $ns ([string]$itemRow.Label)
+    }
+    catch {
+        $env:NIGHTSHIFT_RUN = $parent
+        try { Write-NSControlLog $ns "helper ${helper}: its usage could not be armed, so item $Item's receipt will not show its time and tokens ($($_.Exception.Message))" }
+        finally { $env:NIGHTSHIFT_RUN = $helper }
+    }
+}
 if ($WorkerName.Length -gt 0) {
     $workerPid = Start-NSCustomWorker -NightshiftDir $ns -Name $WorkerName -Work $workTarget -Prompt $prompt `
         -Parent $parent -Helper $helper -Command $custom.Command -Format $custom.Format `

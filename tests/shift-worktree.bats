@@ -805,6 +805,33 @@ SH
   stop_run_processes "$w" "$h"
 }
 
+@test "a Cursor helper that finishes headless books its session on its own item's receipt" {
+  w="$(helper_parent "helper booked")"
+  bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  cat >"$bin/agent" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = create-chat ]; then echo chat-77; exit 0; fi
+printf '%s\n' '{"type":"system","subtype":"init","model":"composer-2"}'
+printf '%s\n' '{"type":"result","usage":{"inputTokens":120,"outputTokens":34,"cacheReadTokens":500,"cacheWriteTokens":0,"reasoningTokens":12}}'
+SH
+  chmod +x "$bin/agent"
+  run env -u NIGHTSHIFT_WATCH_AGENT PATH="$bin:$PATH" NIGHTSHIFT_WORKER_SETTLE_SECONDS=0 bash -c '
+    cd "$1" && env -u CLAUDE_CODE_SESSION_ID NIGHTSHIFT_RUN=export-csv CLAUDE_PROJECT_DIR="$1" \
+      bash "$2" --project "$1" --host cursor --item ab12' _ "$w" "$START_HELPER" 3>&-
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  h=export-csv-helper-ab12
+  hd="$(helper_home "$w" helper ab12)/run"
+  for _ in $(seq 1 100); do [ -f "$hd/.ended" ] && [ ! -e "$hd/.shift-armed" ] && break; sleep 0.1; done
+  [ ! -e "$hd/.shift-armed" ]
+  label="$(NIGHTSHIFT_RUN=export-csv lib ns_item_rows "$w/.nightshift/runs/export-csv/punch-list.md" open | awk -F '\t' '$2 == "ab12" { print $1 }')"
+  receipt="$(NIGHTSHIFT_RUN=export-csv lib ns_receipt_path "$w" "$label" ab12)"
+  row="$(sed -n '/^<!-- session-data$/,/^-->$/p' "$receipt" | grep " run=$h")" || { cat "$receipt"; return 1; }
+  case "$row" in *' switched-away '*' host=cursor/composer-2 '*' turn=cursor:chat-77/input=120,'*) ;; *) echo "$row"; return 1 ;; esac
+  grep -qF "| $label | open | helper · cursor · composer-2 | **input 120 · " "$w/.nightshift/runs/export-csv/receipts/README.md" ||
+    { cat "$w/.nightshift/runs/export-csv/receipts/README.md"; return 1; }
+}
+
 @test "a helper whose stand-in CLI exits 1 is not ended" {
   w="$(helper_parent "helper exit 1")"
   FAKE_AGENT_RELEASE="$BATS_TEST_TMPDIR/release-exit-1"
