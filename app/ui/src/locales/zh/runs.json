@@ -57,5 +57,40 @@
     "openReceipt": "打开回执"
   },
   "filed": "归档于 {{date}}",
-  "none": "无"
+  "none": "无",
+  "floor": {
+    "open": "在楼层上显示",
+    "back": "返回列表",
+    "play": "播放",
+    "pause": "暂停",
+    "live": "实时跟随",
+    "speed": "速度",
+    "speeds": {
+      "minute": "1 分钟/秒",
+      "tenMinutes": "10 分钟/秒",
+      "hour": "1 小时/秒"
+    },
+    "noWebgl": "此浏览器无法绘制楼层。楼层显示的一切都在列表中。",
+    "empty": "这个班次还没有记录的时刻。",
+    "paused": "正在等待用量限制解除",
+    "ended": "已下班",
+    "moments": "时刻",
+    "item": "条目 {{number}}",
+    "noReceipt": "这个条目还没有回执。",
+    "coordinator": "协调者",
+    "helper": "条目 {{number}} 的助手",
+    "openHelper": "打开助手的运行",
+    "kinds": {
+      "start": "班次开始",
+      "item-started": "条目开始",
+      "item-finished": "条目完成",
+      "helper-joined": "助手加入",
+      "helper-ended": "助手结束",
+      "usage-limit": "用量限制",
+      "revival": "已恢复",
+      "decision-parked": "决定已搁置",
+      "decision-answered": "决定已答复",
+      "clock-out": "已下班"
+    }
+  }
 }

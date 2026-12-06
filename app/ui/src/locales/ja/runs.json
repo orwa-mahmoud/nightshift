@@ -57,5 +57,40 @@
     "openReceipt": "レシートを開く"
   },
   "filed": "{{date}} に記録",
-  "none": "なし"
+  "none": "なし",
+  "floor": {
+    "open": "フロアで見る",
+    "back": "一覧に戻る",
+    "play": "再生",
+    "pause": "一時停止",
+    "live": "ライブで追う",
+    "speed": "速度",
+    "speeds": {
+      "minute": "1 分/秒",
+      "tenMinutes": "10 分/秒",
+      "hour": "1 時間/秒"
+    },
+    "noWebgl": "このブラウザーではフロアを描けません。フロアの内容はすべて一覧にあります。",
+    "empty": "このシフトにはまだ記録された出来事がありません。",
+    "paused": "使用上限の解除を待っています",
+    "ended": "終業",
+    "moments": "出来事",
+    "item": "項目 {{number}}",
+    "noReceipt": "この項目にはまだレシートがありません。",
+    "coordinator": "コーディネーター",
+    "helper": "項目 {{number}} のヘルパー",
+    "openHelper": "ヘルパーの実行を開く",
+    "kinds": {
+      "start": "シフト開始",
+      "item-started": "項目開始",
+      "item-finished": "項目完了",
+      "helper-joined": "ヘルパー参加",
+      "helper-ended": "ヘルパー終了",
+      "usage-limit": "使用上限",
+      "revival": "再開",
+      "decision-parked": "判断を保留",
+      "decision-answered": "判断に回答",
+      "clock-out": "終業"
+    }
+  }
 }
