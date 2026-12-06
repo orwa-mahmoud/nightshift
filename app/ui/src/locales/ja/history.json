@@ -1,0 +1,20 @@
+{
+  "filed": "記録済みのシフト",
+  "usage": "使用量",
+  "byProject": "プロジェクト別",
+  "byModel": "モデル別",
+  "byTeammate": "メンバー別",
+  "byRun": "実行別",
+  "columns": {
+    "name": "名前",
+    "working": "作業",
+    "paused": "一時停止",
+    "input": "入力",
+    "output": "出力",
+    "title": "シフト",
+    "outcome": "結果",
+    "duration": "所要"
+  },
+  "unnamed": "記録なし",
+  "empty": "記録済みのシフトはまだありません。"
+}

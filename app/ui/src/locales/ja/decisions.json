@@ -1,0 +1,25 @@
+{
+  "table": "判断",
+  "columns": {
+    "title": "判断",
+    "project": "プロジェクト",
+    "run": "実行",
+    "item": "項目",
+    "created": "保留",
+    "status": "状態"
+  },
+  "empty": "待っている判断はありません。",
+  "notices": "通知",
+  "noticesHint": "番人が残した情報です。これらに応える必要はありません。",
+  "answer": {
+    "label": "回答",
+    "approve": "既定を承認",
+    "reject": "却下",
+    "follow-up": "フォローアップを計画に加える",
+    "ignore": "無視",
+    "note": "メモ（任意）",
+    "plan": "フォローアップ先の計画",
+    "send": "回答"
+  },
+  "openReceipt": "元のレシートを開く"
+}

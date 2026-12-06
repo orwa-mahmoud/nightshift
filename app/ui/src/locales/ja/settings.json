@@ -1,0 +1,31 @@
+{
+  "title": "設定",
+  "theme": {
+    "label": "外観",
+    "light": "ライト",
+    "dark": "ダーク",
+    "system": "システムに合わせる"
+  },
+  "language": {
+    "label": "言語",
+    "browser": "ブラウザに合わせる"
+  },
+  "background": {
+    "label": "背景",
+    "hint": "ライトモードで表示されます。ダークモードは常に無地の暗い背景です。",
+    "shipped": "Nightshift の画像",
+    "own": "自分の画像",
+    "none": "なし",
+    "upload": "画像を選ぶ",
+    "remove": "自分の画像を削除"
+  },
+  "dock": {
+    "label": "ドック",
+    "side": "位置",
+    "visibility": "表示",
+    "shown": "常に表示",
+    "collapsed": "折りたたみ",
+    "auto-hide": "ポインタが端に来るまで隠す"
+  },
+  "saved": "保存しました"
+}

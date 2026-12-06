@@ -1,0 +1,103 @@
+{
+  "table": "日程",
+  "onlyWhileOpen": "日程只在这个应用运行时执行。应用关闭期间过去的时间会记为错过。",
+  "problems": "这些日程文件无法读取：",
+  "empty": "还没有日程。",
+  "add": "添加日程",
+  "columns": {
+    "name": "日程",
+    "where": "属于",
+    "repeats": "重复",
+    "next": "下次运行",
+    "state": "状态"
+  },
+  "person": "你，跨项目",
+  "cadence": {
+    "minutes": "每隔几分钟",
+    "hours": "每隔几小时",
+    "daily": "每天",
+    "weekly": "每周",
+    "monthly": "每月",
+    "once": "一次"
+  },
+  "state": {
+    "running": "正在运行",
+    "active": "活动",
+    "paused": "已暂停"
+  },
+  "noNext": "不会再运行",
+  "whenResumed": "恢复后",
+  "runs": {
+    "title": "最近的运行",
+    "none": "还没有运行过。",
+    "started": "开始",
+    "outcome": "结束",
+    "took": "用时",
+    "tokens": "令牌",
+    "link": "打开了",
+    "session": "会话 {{id}}",
+    "shift": "班次 {{id}}",
+    "unfinished": "仍在运行"
+  },
+  "outcome": {
+    "done": "完成",
+    "stopped": "已停止",
+    "skipped": "已跳过",
+    "missed": "已错过",
+    "failed": "失败"
+  },
+  "actions": {
+    "runNow": "立即运行",
+    "pause": "暂停",
+    "resume": "恢复",
+    "remove": "移除",
+    "removeTitle": "移除 {{name}}？",
+    "removeBody": "日程和它的运行记录会被删除。此操作无法撤销。",
+    "started": "已开始。"
+  },
+  "form": {
+    "title": "添加日程",
+    "name": "名称",
+    "where": "属于",
+    "repeats": "重复",
+    "every": "每",
+    "everyMinutes": "分钟",
+    "everyHours": "小时",
+    "time": "时间",
+    "weekdays": "星期",
+    "monthday": "每月的哪一天",
+    "date": "日期",
+    "what": "做什么",
+    "prompt": "一段提示",
+    "plan": "一个计划",
+    "promptLabel": "提示",
+    "promptPlaceholder": "代理每次该做什么？",
+    "planLabel": "计划",
+    "planOnlyProject": "计划在项目里运行。请先在上面选一个项目。",
+    "more": "更多选项",
+    "less": "更少选项",
+    "skill": "技能",
+    "context": "背景",
+    "host": "代理",
+    "model": "模型",
+    "effort": "力度",
+    "overlap": "如果它还在运行",
+    "overlapSkip": "跳过新的一次",
+    "overlapQueue": "等它结束后再运行",
+    "missed": "如果错过一次",
+    "missedRun": "应用打开时补跑一次",
+    "missedSkip": "跳过",
+    "limit": "时间上限（分钟）",
+    "timezone": "时区",
+    "save": "添加日程"
+  },
+  "weekdays": {
+    "sun": "日",
+    "mon": "一",
+    "tue": "二",
+    "wed": "三",
+    "thu": "四",
+    "fri": "五",
+    "sat": "六"
+  }
+}

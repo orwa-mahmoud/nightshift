@@ -1,0 +1,61 @@
+{
+  "table": "実行",
+  "columns": {
+    "title": "実行",
+    "state": "状態",
+    "items": "項目",
+    "working": "作業",
+    "tokens": "トークン",
+    "models": "モデル"
+  },
+  "state": {
+    "armed": "実行中",
+    "stopped": "停止",
+    "ended": "終了",
+    "not-armed": "未開始"
+  },
+  "item": {
+    "open": "未了",
+    "ticked": "完了",
+    "stopped": "停止"
+  },
+  "itemCount": "{{ticked}} / {{total}} 完了",
+  "empty": "このプロジェクトにはまだ実行がありません。",
+  "sections": {
+    "items": "項目",
+    "receipts": "レシート",
+    "evidence": "証拠",
+    "snags": "障害",
+    "log": "シフトの記録",
+    "helpers": "ヘルパー",
+    "messages": "メッセージ",
+    "changes": "変わったこと"
+  },
+  "changes": {
+    "show": "変わったことを表示",
+    "range": "{{branch}}、{{base}} から",
+    "truncated": "変更はアプリが表示するより長いです。残りは Git にあります。",
+    "none": "ブランチに変更はありません。"
+  },
+  "from": {
+    "owner": "あなた",
+    "worker": "シフト"
+  },
+  "stats": {
+    "working": "作業時間",
+    "paused": "一時停止",
+    "input": "入力トークン",
+    "output": "出力トークン",
+    "models": "モデル"
+  },
+  "actions": {
+    "stop": "シフトを止める",
+    "stopReason": "理由（任意）",
+    "message": "シフトに伝える",
+    "messagePlaceholder": "シフトは何を知るべきですか？",
+    "send": "送信",
+    "openReceipt": "レシートを開く"
+  },
+  "filed": "{{date}} に記録",
+  "none": "なし"
+}

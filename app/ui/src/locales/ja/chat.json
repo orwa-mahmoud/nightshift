@@ -1,0 +1,63 @@
+{
+  "assistant": "アシスタント",
+  "openAssistant": "アシスタントを開く",
+  "closePanel": "パネルを閉じる",
+  "allSessions": "すべてのセッション",
+  "newAssistant": "新しい会話",
+  "sessions": "セッション",
+  "empty": "プロジェクトについて何でも聞いてください。アシスタントは、その意味をアプリの中で見せられます。",
+  "noSessions": "会話はまだありません。",
+  "placeholder": "メッセージを書く",
+  "send": "送信",
+  "working": "作業中…",
+  "you": "あなた",
+  "agent": "{{host}}",
+  "host": "エージェント",
+  "model": "モデル",
+  "defaultModel": "その既定",
+  "moveFailed": "会話をそのエージェントに移せませんでした。",
+  "actions": {
+    "popOut": "専用のウィンドウで開く",
+    "fullPage": "ページとして開く",
+    "toPanel": "パネルに表示",
+    "stop": "エージェントを止める"
+  },
+  "purpose": {
+    "assistant": "アシスタント",
+    "plan": "計画",
+    "run": "実行",
+    "review": "レビュー",
+    "setup": "セットアップ"
+  },
+  "state": {
+    "starting": "起動中",
+    "working": "作業中",
+    "idle": "準備完了",
+    "ended": "停止"
+  },
+  "ask": {
+    "permission": "{{agent}} が {{tool}} の使用を求めています",
+    "question": "{{agent}} が尋ねています",
+    "allow": "許可",
+    "deny": "拒否",
+    "answer": "答える"
+  },
+  "columns": {
+    "title": "会話",
+    "host": "エージェント",
+    "state": "状態",
+    "started": "開始"
+  },
+  "projectSession": {
+    "start": "セッションを開始",
+    "plan": "エージェントと計画する",
+    "run": "エージェントと計画を実行する",
+    "review": "エージェントと実行をレビューする"
+  },
+  "marks": {
+    "moved": "{{title}} が画面を変えました。",
+    "movedOutside": "エージェントが画面を変えました。",
+    "takeBack": "画面を戻す",
+    "dismiss": "閉じる"
+  }
+}

@@ -1,0 +1,204 @@
+import type { ReactNode } from "react";
+import type { RunDetail } from "@contracts/runs";
+import { ITEM_STATES, MESSAGE_SENDERS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { AgentsPage } from "@features/agents/AgentsPage";
+import { SessionPage, SessionWindow, SessionsPage } from "@features/chat/SessionsPage";
+import { DecisionsPage } from "@features/decisions/DecisionsPage";
+import { HistoryPage } from "@features/history/HistoryPage";
+import { PlanPage } from "@features/plans/PlanPage";
+import { ProjectsPage } from "@features/projects/ProjectsPage";
+import { RunPage } from "@features/runs/RunPage";
+import { SchedulesPage } from "@features/schedules/SchedulesPage";
+import { SettingsPage } from "@features/settings/SettingsPage";
+import { i18n } from "@core/i18n";
+import { screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../test/render";
+import { Frame } from "./frame/Frame";
+import { FocusModeProvider } from "./frame/focus-mode";
+import { Preferences } from "./Preferences";
+import { ProjectPage } from "./project/ProjectPage";
+
+const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
+const LANGUAGES = ["ar", "zh", "ja", "hi", "ru"] as const;
+const words = import.meta.glob<Record<string, unknown>>("../locales/*/*.json", { eager: true, import: "default" });
+
+const word = (language: string, namespace: string, key: string): string => {
+  const file = words[`../locales/${language}/${namespace}.json`];
+  if (file === undefined) throw new Error(`no words for ${language}/${namespace}`);
+  const value = key.split(".").reduce<unknown>((node, part) => {
+    if (typeof node !== "object" || node === null) return undefined;
+    return (node as Record<string, unknown>)[part];
+  }, file);
+  if (typeof value !== "string") throw new Error(`${language}/${namespace} has no ${key}`);
+  return value;
+};
+
+const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
+const USAGE = { total: TOTALS, byProject: [], byRun: [], byModel: [], byTeammate: [] };
+const SEAT = { host: "claude", model: "", effort: "" };
+const RUN: RunDetail = {
+  id: "tidy-logs",
+  place: RUN_PLACES.live,
+  filedOn: null,
+  role: RUN_ROLES.shift,
+  parentId: null,
+  itemId: null,
+  state: RUN_STATES.armed,
+  title: "Tidy the logs",
+  open: 1,
+  ticked: 1,
+  stopped: 0,
+  openItemId: "r0un",
+  tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
+  models: [{ host: "claude", model: "opus" }],
+  time: { workingSeconds: 1800, pausedSeconds: 0 },
+  items: [
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null },
+    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null },
+  ],
+  receipts: [],
+  evidence: [],
+  snags: null,
+  messages: {
+    path: "messages.md",
+    messages: [{ from: MESSAGE_SENDERS.owner, time: "2026-12-01 22:10:00 (UTC+04:00)", text: "Leave the blank lines out." }],
+  },
+  shiftLog: null,
+  helpers: [],
+};
+
+const payload = (url: string, language: string): unknown => {
+  const path = url.split("?")[0] ?? url;
+  if (path === "/api/settings") {
+    return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none" }, hasOwnBackground: false };
+  }
+  if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
+  if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };
+  if (path === "/api/agents") {
+    return {
+      keychainAvailable: true,
+      agents: [{
+        host: "claude",
+        cli: "claude",
+        installed: true,
+        version: "1.0.0",
+        signedIn: "yes",
+        connection: "subscription",
+        models: ["opus"],
+        plugin: { installed: true, version: "0.53.0", compatible: true, installable: true },
+        takesApiKey: true,
+        guideUrl: "https://code.claude.com/docs/en/setup",
+      }],
+    };
+  }
+  if (path === "/api/usage") return USAGE;
+  if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
+  if (path.endsWith("/runs/tidy-logs")) return RUN;
+  if (path.endsWith("/runs")) return { projectId: "p1", runs: [] };
+  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", name: "Tidy", contract: "Do the work.", items: [], record: null } };
+  if (path.endsWith("/plans")) return { plans: [] };
+  if (path.endsWith("/decisions")) return { decisions: [] };
+  if (path.endsWith("/contract-templates")) return { templates: [] };
+  if (path.endsWith("/workers")) return { workers: { coordinator: SEAT, helper: SEAT, reviewer: SEAT } };
+  if (path === "/api/schedules") return { schedules: [], problems: [], runsOnlyWhileAppIsOpen: true };
+  if (path.endsWith("/chat/sessions/s1")) {
+    return {
+      session: { id: "s1", host: "claude", model: null, purpose: "assistant", projectId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
+      entries: [{ kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Hello" }],
+      pending: [],
+    };
+  }
+  if (path === "/api/chat/sessions") return { hosts: ["claude"], sessions: [] };
+  if (path.endsWith("/diff")) return { diff: null, problem: null };
+  return {};
+};
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+/** One screen: where it opens, and one of its own sentences that must not stay in English. */
+const SCREENS: readonly {
+  name: string;
+  pattern: string;
+  entry: string;
+  element: ReactNode;
+  namespace: string;
+  key: string;
+  english: string;
+  role?: "button" | "link" | "textbox";
+  digits?: boolean;
+}[] = [
+  { name: "projects", pattern: "/", entry: "/", element: <ProjectsPage />, namespace: "projects", key: "add.open", english: "Add a project", role: "button" },
+  { name: "project runs", pattern: "/projects/:projectId", entry: "/projects/p1", element: <ProjectPage />, namespace: "runs", key: "empty", english: "No runs in this project yet." },
+  { name: "project plans", pattern: "/projects/:projectId", entry: "/projects/p1?tab=plans", element: <ProjectPage />, namespace: "plans", key: "empty", english: "No plans waiting in this project." },
+  { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
+  { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "empty", english: "No filed shifts yet." },
+  { name: "run", pattern: "/projects/:projectId/runs/:runId", entry: "/projects/p1/runs/tidy-logs", element: <RunPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
+  { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.go", english: "Start in the background", role: "button" },
+  { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
+  { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "byProject", english: "By project" },
+  { name: "agents", pattern: "/agents", entry: "/agents", element: <AgentsPage />, namespace: "agents", key: "columns.agent", english: "Agent" },
+  { name: "schedules", pattern: "/schedules", entry: "/schedules", element: <SchedulesPage />, namespace: "schedules", key: "onlyWhileOpen", english: "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed." },
+  { name: "sessions", pattern: "/sessions", entry: "/sessions", element: <SessionsPage />, namespace: "chat", key: "noSessions", english: "No conversations yet." },
+  { name: "session", pattern: "/sessions/:sessionId", entry: "/sessions/s1", element: <SessionPage />, namespace: "chat", key: "placeholder", english: "Write a message", role: "textbox" },
+  { name: "session window", pattern: "/window/sessions/:sessionId", entry: "/window/sessions/s1", element: <SessionWindow />, namespace: "chat", key: "placeholder", english: "Write a message", role: "textbox" },
+  { name: "settings", pattern: "/settings", entry: "/settings", element: <SettingsPage />, namespace: "settings", key: "theme.label", english: "Appearance" },
+];
+
+const open = (pattern: string, entry: string, element: ReactNode) => {
+  const router = createMemoryRouter([{ path: pattern, element }], { initialEntries: [entry] });
+  renderWithProviders(
+    <Preferences>
+      <RouterProvider router={router} />
+    </Preferences>,
+  );
+};
+
+describe.each(LANGUAGES)("%s", (language) => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => json(payload(String(input), language))));
+  });
+
+  afterEach(async () => {
+    document.documentElement.lang = "en";
+    document.documentElement.dir = "ltr";
+    vi.unstubAllGlobals();
+    await i18n.changeLanguage("en");
+  });
+
+  it.each(SCREENS)("$name opens without its English words", async (screenCase) => {
+    open(screenCase.pattern, screenCase.entry, screenCase.element);
+    const translated = word(language, screenCase.namespace, screenCase.key);
+    expect(translated).not.toBe(screenCase.english);
+    if (screenCase.role === undefined) {
+      expect(await screen.findAllByText(translated)).not.toHaveLength(0);
+      expect(screen.queryAllByText(screenCase.english)).toHaveLength(0);
+    } else {
+      expect(await screen.findByRole(screenCase.role, { name: translated })).toBeInTheDocument();
+      expect(screen.queryByRole(screenCase.role, { name: screenCase.english })).not.toBeInTheDocument();
+    }
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr"));
+    expect(document.documentElement).toHaveAttribute("lang", language);
+    if (language === "ar" && screenCase.digits === true) {
+      const text = document.body.textContent ?? "";
+      expect(text).toMatch(/500/);
+      expect(text).not.toMatch(EASTERN_ARABIC_DIGITS);
+    }
+  });
+
+  it("puts the dock on the frame in this language", async () => {
+    const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/", element: <ProjectsPage /> }] }], { initialEntries: ["/"] });
+    renderWithProviders(
+      <FocusModeProvider>
+        <Preferences>
+          <RouterProvider router={router} />
+        </Preferences>
+      </FocusModeProvider>,
+    );
+    const label = word(language, "common", "nav.projects");
+    expect(await screen.findByRole("link", { name: label })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Projects" })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr"));
+  });
+});

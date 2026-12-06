@@ -1,0 +1,31 @@
+{
+  "title": "设置",
+  "theme": {
+    "label": "外观",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统"
+  },
+  "language": {
+    "label": "语言",
+    "browser": "跟随浏览器"
+  },
+  "background": {
+    "label": "背景",
+    "hint": "在浅色模式中显示。深色模式始终使用纯深色背景。",
+    "shipped": "Nightshift 的图片",
+    "own": "我自己的图片",
+    "none": "无",
+    "upload": "选择图片",
+    "remove": "移除我的图片"
+  },
+  "dock": {
+    "label": "停靠栏",
+    "side": "位置",
+    "visibility": "显示方式",
+    "shown": "始终显示",
+    "collapsed": "已收起",
+    "auto-hide": "指针到达边缘时才显示"
+  },
+  "saved": "已保存"
+}

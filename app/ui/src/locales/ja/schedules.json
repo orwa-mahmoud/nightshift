@@ -1,0 +1,103 @@
+{
+  "table": "スケジュール",
+  "onlyWhileOpen": "スケジュールは、このアプリが動いている間だけ実行されます。閉じている間に過ぎた時刻は、逃したとして記録されます。",
+  "problems": "これらのスケジュールファイルは読めませんでした：",
+  "empty": "スケジュールはまだありません。",
+  "add": "スケジュールを追加",
+  "columns": {
+    "name": "スケジュール",
+    "where": "所属",
+    "repeats": "繰り返し",
+    "next": "次の実行",
+    "state": "状態"
+  },
+  "person": "あなた、プロジェクト横断",
+  "cadence": {
+    "minutes": "数分ごと",
+    "hours": "数時間ごと",
+    "daily": "毎日",
+    "weekly": "毎週",
+    "monthly": "毎月",
+    "once": "一度"
+  },
+  "state": {
+    "running": "実行中",
+    "active": "有効",
+    "paused": "一時停止"
+  },
+  "noNext": "次はない",
+  "whenResumed": "再開したとき",
+  "runs": {
+    "title": "最近の実行",
+    "none": "まだ実行していません。",
+    "started": "開始",
+    "outcome": "終了",
+    "took": "所要",
+    "tokens": "トークン",
+    "link": "開いたもの",
+    "session": "セッション {{id}}",
+    "shift": "シフト {{id}}",
+    "unfinished": "まだ実行中"
+  },
+  "outcome": {
+    "done": "完了",
+    "stopped": "停止",
+    "skipped": "スキップ",
+    "missed": "逃した",
+    "failed": "失敗"
+  },
+  "actions": {
+    "runNow": "今すぐ実行",
+    "pause": "一時停止",
+    "resume": "再開",
+    "remove": "削除",
+    "removeTitle": "{{name}} を削除しますか？",
+    "removeBody": "スケジュールとその実行の記録が削除されます。元に戻せません。",
+    "started": "開始しました。"
+  },
+  "form": {
+    "title": "スケジュールを追加",
+    "name": "名前",
+    "where": "所属",
+    "repeats": "繰り返し",
+    "every": "毎",
+    "everyMinutes": "分",
+    "everyHours": "時間",
+    "time": "時刻",
+    "weekdays": "曜日",
+    "monthday": "月の日",
+    "date": "日付",
+    "what": "すること",
+    "prompt": "プロンプト",
+    "plan": "計画",
+    "promptLabel": "プロンプト",
+    "promptPlaceholder": "エージェントは毎回何をしますか？",
+    "planLabel": "計画",
+    "planOnlyProject": "計画はプロジェクトの中で実行されます。上でプロジェクトを選んでから始めてください。",
+    "more": "詳細なオプション",
+    "less": "簡単なオプション",
+    "skill": "スキル",
+    "context": "背景",
+    "host": "エージェント",
+    "model": "モデル",
+    "effort": "強度",
+    "overlap": "まだ実行中のとき",
+    "overlapSkip": "新しい実行をスキップ",
+    "overlapQueue": "終わってから実行",
+    "missed": "時刻を逃したとき",
+    "missedRun": "アプリを開いたときに一度実行",
+    "missedSkip": "スキップする",
+    "limit": "時間の上限（分）",
+    "timezone": "タイムゾーン",
+    "save": "スケジュールを追加"
+  },
+  "weekdays": {
+    "sun": "日",
+    "mon": "月",
+    "tue": "火",
+    "wed": "水",
+    "thu": "木",
+    "fri": "金",
+    "sat": "土"
+  }
+}

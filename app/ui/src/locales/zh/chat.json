@@ -1,0 +1,63 @@
+{
+  "assistant": "助理",
+  "openAssistant": "打开助理",
+  "closePanel": "关闭面板",
+  "allSessions": "全部会话",
+  "newAssistant": "新对话",
+  "sessions": "会话",
+  "empty": "可以询问你的项目的任何事。助理能在应用里把意思指给你看。",
+  "noSessions": "还没有对话。",
+  "placeholder": "写一条消息",
+  "send": "发送",
+  "working": "正在工作…",
+  "you": "你",
+  "agent": "{{host}}",
+  "host": "代理",
+  "model": "模型",
+  "defaultModel": "它的默认",
+  "moveFailed": "对话无法转到那个代理。",
+  "actions": {
+    "popOut": "在独立窗口中打开",
+    "fullPage": "作为页面打开",
+    "toPanel": "在面板中显示",
+    "stop": "停止代理"
+  },
+  "purpose": {
+    "assistant": "助理",
+    "plan": "计划",
+    "run": "运行",
+    "review": "复查",
+    "setup": "设置"
+  },
+  "state": {
+    "starting": "正在启动",
+    "working": "正在工作",
+    "idle": "就绪",
+    "ended": "已停止"
+  },
+  "ask": {
+    "permission": "{{agent}} 请求使用 {{tool}}",
+    "question": "{{agent}} 询问",
+    "allow": "允许",
+    "deny": "拒绝",
+    "answer": "回答"
+  },
+  "columns": {
+    "title": "对话",
+    "host": "代理",
+    "state": "状态",
+    "started": "开始于"
+  },
+  "projectSession": {
+    "start": "开始会话",
+    "plan": "和代理一起做计划",
+    "run": "和代理一起运行计划",
+    "review": "和代理一起复查一次运行"
+  },
+  "marks": {
+    "moved": "{{title}} 改变了画面。",
+    "movedOutside": "有代理改变了画面。",
+    "takeBack": "收回画面",
+    "dismiss": "关闭"
+  }
+}

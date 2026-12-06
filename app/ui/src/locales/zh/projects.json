@@ -1,0 +1,43 @@
+{
+  "title": "项目",
+  "empty": "还没有项目。添加一个项目文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
+  "listFile": "读取自 {{path}}",
+  "state": {
+    "ready": "就绪",
+    "missing": "文件夹缺失",
+    "not-set-up": "尚未设置"
+  },
+  "plugin": {
+    "installed": "找到 Nightshift {{version}}",
+    "installedNoVersion": "找到 Nightshift",
+    "missing": "Nightshift 插件还没有安装。",
+    "install": "如何安装"
+  },
+  "lastChange": "最近更改 {{time}}",
+  "columns": {
+    "name": "项目",
+    "path": "文件夹",
+    "state": "状态"
+  },
+  "add": {
+    "open": "添加项目",
+    "title": "添加项目",
+    "path": "文件夹",
+    "pathHint": "粘贴文件夹路径，或在下面选一个。",
+    "go": "打开",
+    "up": "上一级文件夹",
+    "home": "主目录",
+    "here": "添加这个文件夹",
+    "pick": "添加",
+    "hasNightshift": "Nightshift",
+    "cut": "这个文件夹里的子文件夹比应用列出的多。请粘贴你要的那个路径。",
+    "empty": "这里没有文件夹。",
+    "added": "{{name}} 已在你的列表里。",
+    "setUp": "在 {{name}} 中设置 Nightshift",
+    "settingUp": "{{name}} 的设置会话已在面板中打开。",
+    "needsPlugin": "你的代理都还没有 Nightshift 插件，所以没有代理能设置这个项目。请先到代理画面安装它。",
+    "toAgents": "打开代理画面"
+  },
+  "remove": "从列表移除",
+  "removeHint": "它的文件夹和记录仍留在原处。"
+}

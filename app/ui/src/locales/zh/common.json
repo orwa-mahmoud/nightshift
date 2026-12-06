@@ -1,0 +1,96 @@
+{
+  "language": {
+    "name": "简体中文",
+    "dir": "ltr",
+    "script": "chinese"
+  },
+  "app": {
+    "name": "Nightshift"
+  },
+  "errors": {
+    "unauthorized": "这个浏览器还没有登录到应用。请用启动时终端打印的链接打开它。",
+    "forbidden-origin": "这个请求来自另一个网站，应用拒绝了它。",
+    "forbidden-host": "应用只在这台电脑自己的地址上响应。",
+    "not-found": "没有这个页面。",
+    "internal": "应用这边出了问题。详情在运行它的终端里。",
+    "network": "应用没有响应。请确认它仍在终端里运行。",
+    "invalid-settings": "这个设置无法保存。请从显示的选项里选一个。",
+    "unsupported-image": "请使用 WebP、PNG 或 JPEG 图片。",
+    "image-too-large": "这张图片太大。请使用小于 15 MB 的图片。",
+    "page": "这个页面无法显示。应用的其余部分仍可使用。",
+    "invalid-request": "这个请求缺了什么，或者有应用不接受的值。",
+    "no-screen": "没有打开的应用画面可以执行这个操作。请在浏览器里打开应用后再试。",
+    "unknown-project": "这个项目不在你的项目列表里。",
+    "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
+    "ns-refused": "Nightshift 拒绝了这项更改。原因在运行应用的终端里。"
+  },
+  "actions": {
+    "retry": "重试",
+    "close": "关闭",
+    "save": "保存",
+    "remove": "移除",
+    "cancel": "取消",
+    "leave": "不保存并离开",
+    "stay": "留下"
+  },
+  "states": {
+    "loading": "正在加载…",
+    "empty": "这里还没有内容。",
+    "noAccess": "你无权访问这里。"
+  },
+  "unsaved": {
+    "title": "未保存的更改",
+    "body": "有更改还没保存。现在离开会丢掉它们。"
+  },
+  "dock": {
+    "label": "主导航",
+    "menu": "停靠栏选项",
+    "sides": {
+      "bottom": "底部",
+      "top": "顶部",
+      "left": "左侧",
+      "right": "右侧"
+    },
+    "show": "显示停靠栏",
+    "collapse": "收起",
+    "autoHide": "指针到达边缘时才显示",
+    "expand": "打开停靠栏",
+    "grip": "拖动以移动停靠栏"
+  },
+  "focus": {
+    "enter": "专注模式",
+    "exit": "退出专注模式"
+  },
+  "views": {
+    "label": "视图",
+    "table": "表格",
+    "cards": "卡片",
+    "list": "列表"
+  },
+  "search": {
+    "placeholder": "搜索"
+  },
+  "nav": {
+    "projects": "项目",
+    "settings": "设置",
+    "decisions": "决定",
+    "history": "历史",
+    "agents": "代理",
+    "schedules": "日程"
+  },
+  "approval": {
+    "title": "允许这项更改吗？",
+    "body": "有代理请求进行这项更改。在你允许之前，什么都不会发生。",
+    "approve": "允许",
+    "decline": "拒绝"
+  },
+  "project": {
+    "tabs": {
+      "runs": "运行",
+      "plans": "计划",
+      "decisions": "决定",
+      "history": "历史"
+    },
+    "missing": "这个项目不在你的项目列表里。"
+  }
+}
