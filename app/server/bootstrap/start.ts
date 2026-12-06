@@ -34,6 +34,8 @@ import { historyRecords } from "../infrastructure/history-records.js";
 import { nsShiftControl } from "../infrastructure/ns-shift-control.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { fileSystemRunReader } from "../infrastructure/run-store.js";
+import { fileSystemTimelineReader } from "../infrastructure/timeline-store.js";
+import { TimelineLive } from "../application/runs/timeline-live.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
 import { planRecords } from "../infrastructure/plans/read-records.js";
 import { runPlanCommand } from "../infrastructure/plans/run-ns.js";
@@ -122,7 +124,13 @@ export const startApp = async (
 
   const history = new HistoryService(projects, historyRecords(logger));
 
-  const runs = new RunsService({ projects, reader: fileSystemRunReader, control: nsShiftControl(plugin, logger, (host) => (isChatHost(host) ? agents.environmentFor(host) : {})) });
+  const runs = new RunsService({
+    projects,
+    reader: fileSystemRunReader,
+    timeline: fileSystemTimelineReader,
+    control: nsShiftControl(plugin, logger, (host) => (isChatHost(host) ? agents.environmentFor(host) : {})),
+  });
+  const timeline = new TimelineLive({ projects, runs: fileSystemRunReader, timeline: fileSystemTimelineReader, events, logger, now: () => new Date() });
 
   const schedulesStore = scheduleStore({
     projectPaths: () => projects.list().projects.filter((project) => project.state === PROJECT_STATES.ready).map((project) => project.path),
@@ -158,6 +166,7 @@ export const startApp = async (
     services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs, scheduler, schedules, plans },
   });
   await projects.start();
+  await timeline.start();
   await chat.load();
   await scheduler.start();
   const reloadSchedules = (): void => {
@@ -171,6 +180,7 @@ export const startApp = async (
   try {
     port = await listen(app, config.port);
   } catch (error) {
+    await timeline.stop();
     await projects.stop();
     throw error;
   }
@@ -183,6 +193,7 @@ export const startApp = async (
     plugin: await plugin.locate(),
     runningScheduledPrompts: () => scheduler.runningPromptNames(),
     async close() {
+      await timeline.stop();
       unsubscribeSchedules();
       await unwatchPersonSchedules();
       await scheduler.stop();

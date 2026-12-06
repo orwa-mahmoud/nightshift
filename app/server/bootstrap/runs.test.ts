@@ -9,6 +9,7 @@ import type { AppEvent } from "../../contracts/events.js";
 import { EVENT_TYPES } from "../../contracts/events.js";
 import { RUN_ERROR_CODES, RUN_OUTCOMES } from "../../contracts/runs.js";
 import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunsResponse } from "../../contracts/runs.js";
+import type { TimelineEvent, TimelineResponse } from "../../contracts/timeline.js";
 import { projectIdOf } from "../domain/project.js";
 import { nsChildEnv, nsExit } from "../infrastructure/ns-runner.js";
 import { loadConfig } from "../infrastructure/config.js";
@@ -156,6 +157,56 @@ describe("runs over HTTP", () => {
     const detail = await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`, { headers: headers(app) });
     const tidy = (await detail.json()) as RunDetail;
     expect(tidy.shiftLog?.lines).toContain(line);
+  });
+
+  it("returns the fixture shift's timeline in the order the records give", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-timeline-"));
+    app = await startListed(root, harbor);
+    const projectId = projectIdOf(harbor);
+    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const response = await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}/timeline`, { headers: headers(app) });
+    expect(response.status).toBe(200);
+    const timeline = (await response.json()) as TimelineResponse;
+    expect(timeline.runId).toBe("2026-11-18~export-notes");
+    expect(timeline.events.map((event) => [event.kind, event.at, event.itemId])).toEqual([
+      ["start", "2026-11-18T06:00:00+04:00", null],
+      ["item-started", "2026-11-18T06:00:00+04:00", "w1ex"],
+      ["item-finished", "2026-11-18T07:00:00+04:00", "w1ex"],
+      ["decision-parked", "2026-11-18T07:05:00+04:00", "n2co"],
+      ["item-started", "2026-11-18T07:10:00+04:00", "n2co"],
+      ["usage-limit", "2026-11-18T07:10:00+04:00", null],
+      ["helper-joined", "2026-11-18T07:12:00+04:00", "n2co"],
+      ["revival", "2026-11-18T07:30:00+04:00", "n2co"],
+      ["helper-ended", "2026-11-18T08:05:00+04:00", "n2co"],
+      ["item-finished", "2026-11-18T08:15:00+04:00", "n2co"],
+      ["clock-out", "2026-11-18T08:20:00+04:00", null],
+    ]);
+    const missing = await fetch(`${app.url}/api/projects/${projectId}/runs/no-such-run/timeline`, { headers: headers(app) });
+    expect(missing.status).toBe(404);
+  });
+
+  it("sends a record written mid-run to a live subscriber as the next timeline event", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-timeline-live-"));
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const changed = ".nightshift/runs/tidy-logs/run/shift-log.md";
+    const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.timeline);
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+    const line = "2026-12-01 22:45 (UTC+04:00) · watchman: revival returned — the night continues";
+    await appendFile(join(project, changed), `\n${line}\n`);
+    const event = await stream.event;
+    stream.close();
+    expect(event.type).toBe(EVENT_TYPES.timeline);
+    if (event.type !== EVENT_TYPES.timeline) return;
+    const moment: TimelineEvent = event.event;
+    expect(moment.kind).toBe("revival");
+    expect(moment.at).toBe("2026-12-01T22:45:00+04:00");
+
+    const timeline = (await (
+      await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs/timeline`, { headers: headers(app) })
+    ).json()) as TimelineResponse;
+    expect(timeline.events.at(-1)).toMatchObject({ kind: "revival", at: "2026-12-01T22:45:00+04:00" });
   });
 });
 

@@ -1,11 +1,14 @@
 import { PROJECT_STATES } from "../../../contracts/projects.js";
 import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunErrorCode, RunsResponse } from "../../../contracts/runs.js";
 import { EVIDENCE_KINDS, RUN_OUTCOMES } from "../../../contracts/runs.js";
+import type { TimelineResponse } from "../../../contracts/timeline.js";
 import type { MessageRequest, StartRequest, StopRequest } from "../../domain/runs/actions.js";
 import { evidenceFilePath, nsRunName } from "../../domain/runs/ids.js";
 import { findingRecord, toSummary } from "../../domain/runs/records.js";
+import { buildTimeline } from "../../domain/runs/timeline.js";
 import type { ProjectsQuery } from "../projects/projects-service.js";
 import type { RunReader } from "./run-reader.js";
+import type { TimelineReader } from "./timeline-reader.js";
 
 export class RunNotFoundError extends Error {
   constructor() {
@@ -46,11 +49,13 @@ export interface RunsApi {
   start(projectId: string, request: StartRequest): Promise<RunActionReceipt>;
   stop(projectId: string, runId: string, request: StopRequest): Promise<RunActionReceipt>;
   message(projectId: string, runId: string, request: MessageRequest): Promise<RunActionReceipt>;
+  timeline(projectId: string, runId: string): Promise<TimelineResponse>;
 }
 
 interface Dependencies {
   readonly projects: ProjectsQuery;
   readonly reader: RunReader;
+  readonly timeline: TimelineReader;
   readonly control: ShiftControl;
 }
 
@@ -59,11 +64,13 @@ const refused = (result: ShiftControlResult | ShiftControlRefusal): result is Sh
 export class RunsService implements RunsApi {
   readonly #projects: ProjectsQuery;
   readonly #reader: RunReader;
+  readonly #timeline: TimelineReader;
   readonly #control: ShiftControl;
 
   constructor(deps: Dependencies) {
     this.#projects = deps.projects;
     this.#reader = deps.reader;
+    this.#timeline = deps.timeline;
     this.#control = deps.control;
   }
 
@@ -116,6 +123,13 @@ export class RunsService implements RunsApi {
     const result = await this.#control.stop(projectPath, nsRunName(runId), request.reason);
     if (refused(result)) throw new RunActionFailed(result.code);
     return { outcome: RUN_OUTCOMES.stopped, runId };
+  }
+
+  async timeline(projectId: string, runId: string): Promise<TimelineResponse> {
+    const projectPath = this.#ready(projectId);
+    const records = await this.#timeline.read(projectPath, runId);
+    if (records === undefined) throw new RunNotFoundError();
+    return { projectId, runId: records.runId, events: buildTimeline(records) };
   }
 
   async message(projectId: string, runId: string, request: MessageRequest): Promise<RunActionReceipt> {

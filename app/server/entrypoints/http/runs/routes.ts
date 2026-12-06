@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { ERROR_CODES, HTTP_STATUS } from "../../../../contracts/api.js";
 import { RUN_ERROR_CODES, RUN_PATHS } from "../../../../contracts/runs.js";
+import { TIMELINE_PATH } from "../../../../contracts/timeline.js";
 import { InvalidRunActionError, parseMessage, parseStart, parseStop } from "../../../domain/runs/actions.js";
 import { RunActionFailed, RunNotFoundError } from "../../../application/runs/runs-service.js";
 import type { HttpArea } from "../area.js";
@@ -35,6 +36,10 @@ export const runsArea: HttpArea = {
 
     app.get<{ Params: { projectId: string; runId: string } }>(RUN_PATHS.run, async (request, reply) =>
       guard(reply, () => services.runs.get(request.params.projectId, request.params.runId)),
+    );
+
+    app.get<{ Params: { projectId: string; runId: string } }>(TIMELINE_PATH, async (request, reply) =>
+      guard(reply, () => services.runs.timeline(request.params.projectId, request.params.runId)),
     );
 
     app.get<{ Params: { projectId: string; runId: string; receiptId: string } }>(RUN_PATHS.receipt, async (request, reply) =>
