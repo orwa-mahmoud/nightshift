@@ -1,7 +1,7 @@
 import { BACKGROUND_CHOICES, BACKGROUND_IMAGE_TYPES, DOCK_SIDES, DOCK_VISIBILITY, FOLLOW_BROWSER_LANGUAGE, THEME_MODES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
-import { Button, Card, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text, Title } from "@mantine/core";
+import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useCatalog } from "@shared/catalog/context";
@@ -10,20 +10,9 @@ import { useRemoveBackground, useSetBackground, useSettings } from "@shared/sett
 import { useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import surfaces from "@shared/ui/surfaces.module.css";
-import type { ReactNode } from "react";
+import { PageTitle } from "@shared/ui/PageActions";
+import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
-
-const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
-  <Card padding="md" className={surfaces.glass}>
-    <Stack gap="sm">
-      <Title order={2} size="h4">
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  </Card>
-);
 
 const MutationError = ({ error }: Readonly<{ error: Error | null }>) => {
   const { t } = useTranslation();
@@ -59,7 +48,8 @@ export const SettingsPage = () => {
   return (
     <QueryState isPending={settings.isPending} error={settings.error} onRetry={() => void settings.refetch()}>
       {current && settings.data && (
-        <Stack gap="md" maw={720}>
+        <Stack gap="lg" maw={720}>
+          <PageTitle name={t("title")} subtitle={t("subtitle")} />
           <Section title={t("theme.label")}>
             <SegmentedControl
               value={current.theme}

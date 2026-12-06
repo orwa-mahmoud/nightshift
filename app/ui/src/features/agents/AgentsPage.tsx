@@ -11,7 +11,9 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { PageTitle } from "@shared/ui/PageActions";
+import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -280,6 +282,45 @@ const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   );
 };
 
+/** How many models the agent lists; an installed agent that lists none uses its own default. */
+const modelsText = (t: AgentsT, agent: AgentInfo): string =>
+  agent.models.length === 0 && agent.installed ? t("models.ownDefault") : t("models.count", { count: agent.models.length });
+
+/** One agent's card: its name and Nightshift in it, whether it is installed, how it is connected and its models. */
+const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  return (
+    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="agent-card">
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap={8} wrap="nowrap">
+          <IconRobot size={18} color="var(--mantine-primary-color-filled)" />
+          <Text fw={600}>{t(`hosts.${entry.host}`)}</Text>
+        </Group>
+        <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell>
+      </Group>
+      {entry.query.isError ? (
+        <AgentFailure entry={entry} />
+      ) : (
+        <Text size="sm" c="dimmed">
+          <AgentCell entry={entry}>{(agent) => installedText(t, agent)}</AgentCell>
+        </Text>
+      )}
+      <Group justify="space-between">
+        <AgentCell entry={entry}>
+          {(agent) => (
+            <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
+              {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
+            </Badge>
+          )}
+        </AgentCell>
+        <Text size="xs" c="dimmed">
+          <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell>
+        </Text>
+      </Group>
+    </Stack>
+  );
+};
+
 /** The agents table's columns; each cell waits for its own agent's answer. */
 const agentColumns = (t: AgentsT): ColumnInput<AgentEntry>[] => [
   { key: "host", header: t("columns.agent"), sortable: true, accessor: (entry) => t(`hosts.${entry.host}`) },
@@ -308,7 +349,7 @@ const agentColumns = (t: AgentsT): ColumnInput<AgentEntry>[] => [
       </AgentCell>
     ),
   },
-  { key: "models", header: t("columns.models"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => t("models.count", { count: agent.models.length })}</AgentCell> },
+  { key: "models", header: t("columns.models"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell> },
   { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
 ];
 
@@ -414,9 +455,11 @@ export const AgentsPage = () => {
   );
 
   const columns = useMemo(() => agentColumns(t), [t]);
+  const agentCard = useCallback((entry: AgentEntry) => <AgentCard entry={entry} />, []);
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
-    <Stack gap="md">
+    <Stack gap="lg">
+      <PageTitle name={t("table")} subtitle={t("subtitle")} />
       <QueryState isPending={overview.isPending} error={overview.error} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
           tableId="agents"
@@ -425,6 +468,7 @@ export const AgentsPage = () => {
           rowKey={(entry) => entry.host}
           onRowClick={(entry) => { open(entry.host, false); }}
           columns={columns}
+          card={agentCard}
         />
       </QueryState>
       <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />

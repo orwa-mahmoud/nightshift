@@ -58,7 +58,9 @@
   "models": {
     "title": "模型",
     "none": "没有列出模型",
-    "count_other": "{{count}} 个模型"
+    "count_other": "{{count}} 个模型",
+    "ownDefault": "使用它自己的默认模型"
   },
-  "done": "完成"
+  "done": "完成",
+  "subtitle": "你电脑上的编程代理、各自的连接方式，以及各自中的 Nightshift"
 }

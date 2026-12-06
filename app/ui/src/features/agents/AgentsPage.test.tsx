@@ -54,7 +54,8 @@ const start = () => {
 
 const rowOf = async (name: string) => {
   const cell = await screen.findByText(name);
-  const row = cell.closest("tr");
+  // The agent's card in the cards layout, or its row in the table.
+  const row = cell.closest<HTMLElement>('[role="listitem"], tr');
   if (row === null) throw new Error(`no row for ${name}`);
   return row;
 };

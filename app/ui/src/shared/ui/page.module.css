@@ -20,22 +20,23 @@
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
 }
 
-/* Objects such as projects, runs or agents, as cards that fill the row. */
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+/* A titled part of a page, on its own panel. */
+.section {
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  display: flex;
+  flex-direction: column;
   gap: var(--mantine-spacing-sm);
 }
 
-.card {
-  border-radius: var(--mantine-radius-lg);
-  padding: var(--mantine-spacing-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-xs);
+.sectionLabel {
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
 }
-
-.card[data-clickable] { cursor: pointer; }
 
 .board {
   border-radius: var(--mantine-radius-lg);

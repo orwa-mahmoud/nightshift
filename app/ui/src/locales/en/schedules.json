@@ -1,5 +1,6 @@
 {
   "table": "Schedules",
+  "subtitle": "Work that starts on its own, for you or for one project",
   "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
   "problems": "These schedule files could not be read:",
   "empty": "No schedules yet.",

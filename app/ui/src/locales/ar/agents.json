@@ -63,7 +63,9 @@
     "count_two": "{{count}} نموذجان",
     "count_few": "{{count}} نماذج",
     "count_many": "{{count}} نموذجًا",
-    "count_other": "{{count}} نموذج"
+    "count_other": "{{count}} نموذج",
+    "ownDefault": "يستخدم نموذجه الافتراضي"
   },
-  "done": "تم"
+  "done": "تم",
+  "subtitle": "وكلاء البرمجة على حاسوبك، وكيف يتصل كل منهم، وNightshift في كل منهم"
 }

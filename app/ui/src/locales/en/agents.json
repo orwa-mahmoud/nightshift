@@ -59,7 +59,9 @@
     "title": "Models",
     "count_one": "{{count}} model",
     "count_other": "{{count}} models",
-    "none": "No models listed"
+    "none": "No models listed",
+    "ownDefault": "Uses its own default model"
   },
-  "done": "Done"
+  "done": "Done",
+  "subtitle": "The coding agents on your computer, how each is connected, and Nightshift in each"
 }

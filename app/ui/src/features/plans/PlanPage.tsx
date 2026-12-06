@@ -2,18 +2,19 @@ import type { PlanItem, Seat, WorkerRole } from "@contracts/plans";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Badge, Button, Card, Code, Group, MultiSelect, ScrollArea, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Code, Group, MultiSelect, Paper, ScrollArea, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { projectTabPath } from "@shared/project-tabs";
 import { PageActions, PageTitle } from "@shared/ui/PageActions";
+import { Section } from "@shared/ui/Section";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { assignItem, choiceOfSeat, seatOfChoice, setRoleDefault, startPlan, usePlan, useWorkers } from "./api";
@@ -30,17 +31,6 @@ const Saved = ({ shown }: Readonly<{ shown: boolean }>) => {
     </Text>
   ) : null;
 };
-
-const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
-  <Card padding="md" className={surfaces.glass}>
-    <Stack gap="sm">
-      <Title order={2} size="h4">
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  </Card>
-);
 
 /** Runs a click through the catalog and keeps its outcome for the part of the screen that made it. */
 const useClick = () => {
@@ -74,7 +64,7 @@ const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { valu
   const [review, setReview] = useState<string | null>(item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review));
   const [fallback, setFallback] = useState<string[]>(item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== ""));
   return (
-    <Card withBorder padding="sm" data-testid="plan-item">
+    <Paper p="sm" radius="lg" className={surfaces.solid} data-testid="plan-item">
       <Stack gap="xs">
         <Group justify="space-between">
           <Text fw={600} size="sm">
@@ -102,7 +92,7 @@ const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { valu
         <Saved shown={done} />
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
-    </Card>
+    </Paper>
   );
 };
 
@@ -230,8 +220,8 @@ export const PlanPage = () => {
   return (
     <QueryState isPending={plan.isPending} error={plan.error} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
-        <Stack gap="md">
-          <PageTitle name={plan.data.plan.name} />
+        <Stack gap="lg">
+          <PageTitle name={plan.data.plan.name} subtitle={t("subtitle")} />
           <PageActions label={t("start.label")} icon={<IconPlayerPlay size={16} />}>
             <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
             <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>

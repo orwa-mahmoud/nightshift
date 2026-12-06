@@ -11,14 +11,14 @@ import { usePlans } from "@shared/plans/use-plans";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageAction } from "@shared/ui/PageActions";
-import { IconPlus } from "@tabler/icons-react";
+import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { IconCalendarRepeat, IconClock, IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
@@ -383,6 +383,38 @@ const ScheduleState = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) =>
   );
 };
 
+/** One schedule as a card: its name and state, where it runs, how often, and when it runs next. */
+const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary; where: string }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  const format = useFormat();
+  return (
+    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="schedule-card">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Text fw={600} lineClamp={2}>
+          {schedule.name}
+        </Text>
+        <ScheduleState schedule={schedule} />
+      </Group>
+      <Group gap={6} c="dimmed" wrap="nowrap">
+        <IconFolder size={14} style={{ flex: "none" }} />
+        <Text size="sm" truncate>
+          {where}
+        </Text>
+      </Group>
+      <Group justify="space-between" c="dimmed" wrap="nowrap">
+        <Group gap={6} wrap="nowrap">
+          <IconCalendarRepeat size={14} />
+          <Text size="xs">{t(`cadence.${schedule.cadence}`)}</Text>
+        </Group>
+        <Group gap={6} wrap="nowrap">
+          <IconClock size={14} />
+          <Text size="xs">{nextDueText(t, format, schedule)}</Text>
+        </Group>
+      </Group>
+    </Stack>
+  );
+};
+
 const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true },
   { key: "where", header: t("columns.where"), accessor: projectName },
@@ -403,7 +435,12 @@ export const SchedulesPage = () => {
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
   const readyIds = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready).map((project) => project.id);
-  const projectName = (schedule: ScheduleSummary) => (schedule.projectId === null ? t("person") : (projects.data?.projects.find((project) => project.id === schedule.projectId)?.name ?? schedule.projectPath ?? ""));
+  const projectList = projects.data?.projects;
+  const projectName = useCallback(
+    (schedule: ScheduleSummary) => (schedule.projectId === null ? t("person") : (projectList?.find((project) => project.id === schedule.projectId)?.name ?? schedule.projectPath ?? "")),
+    [t, projectList],
+  );
+  const scheduleCard = useCallback((schedule: ScheduleSummary) => <ScheduleCard schedule={schedule} where={projectName(schedule)} />, [projectName]);
   const enumOf = (values: readonly string[]) => (values.length === 0 ? [""] : [...values]);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });
   const find = (key: unknown) => {
@@ -510,7 +547,8 @@ export const SchedulesPage = () => {
 
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
-    <Stack gap="md">
+    <Stack gap="lg">
+      <PageTitle name={t("table")} subtitle={t("subtitle")} />
       <PageAction label={t("add")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
       <Alert color="blue" variant="light">
         <Text size="sm">{t("onlyWhileOpen")}</Text>
@@ -536,6 +574,7 @@ export const SchedulesPage = () => {
             rowKey={scheduleKeyOf}
             onRowClick={(schedule) => { setOpenKey(scheduleKeyOf(schedule)); }}
             columns={scheduleColumnsOf(t, format, projectName)}
+            card={scheduleCard}
           />
         )}
       </QueryState>

@@ -76,8 +76,8 @@ describe("the schedules screen", () => {
   it("says schedules run only while the app runs, and shows each one where it belongs", async () => {
     start();
     expect(await screen.findByText(/Schedules run only while this app is running/)).toBeInTheDocument();
-    const tidy = (await screen.findByText("Tidy twice a week")).closest("tr");
-    const morning = screen.getByText("Morning summary").closest("tr");
+    const tidy = (await screen.findByText("Tidy twice a week")).closest<HTMLElement>('[role="listitem"], tr');
+    const morning = screen.getByText("Morning summary").closest<HTMLElement>('[role="listitem"], tr');
     if (tidy === null || morning === null) throw new Error("rows missing");
     expect(within(tidy).getByText("harbor")).toBeInTheDocument();
     expect(within(morning).getByText("You, across projects")).toBeInTheDocument();

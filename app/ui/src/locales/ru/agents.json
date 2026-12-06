@@ -61,7 +61,9 @@
     "count_one": "{{count}} модель",
     "count_few": "{{count}} модели",
     "count_many": "{{count}} моделей",
-    "count_other": "{{count}} модели"
+    "count_other": "{{count}} модели",
+    "ownDefault": "Использует свою модель по умолчанию"
   },
-  "done": "Готово"
+  "done": "Готово",
+  "subtitle": "Агенты для кода на вашем компьютере, как подключён каждый и Nightshift в каждом"
 }

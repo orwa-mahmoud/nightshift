@@ -6,6 +6,7 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Paper, RingProgress, Stack, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconBolt, IconCalendarTime, IconGavel, IconUsers } from "@tabler/icons-react";
@@ -60,13 +61,6 @@ export const RunMeta = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
   );
 };
 
-const Panel = ({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) => (
-  <Paper className={classNames(classes.panel, surfaces.glass)}>
-    <Text className={classes.label}>{label}</Text>
-    {children}
-  </Paper>
-);
-
 /** The run at a glance: its items done, the time it took against one after another, and who worked it. */
 export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -81,8 +75,8 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
   const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
   return (
     <div className={classes.hero}>
-      <Panel label={t("hero.items")}>
-        <Group gap="lg" mt={6} wrap="nowrap">
+      <Section title={t("hero.items")}>
+        <Group gap="lg" wrap="nowrap">
           <RingProgress
             size={92}
             thickness={10}
@@ -106,9 +100,9 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
             </Text>
           </Stack>
         </Group>
-      </Panel>
-      <Panel label={t("hero.time")}>
-        <Text fz={28} fw={600} mt={4}>
+      </Section>
+      <Section title={t("hero.time")}>
+        <Text fz={28} fw={600}>
           {format.duration(took)}
         </Text>
         {pace.peak > 1 && (
@@ -117,7 +111,7 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
           </Text>
         )}
         {took !== null && sequential !== null && (
-          <div className={classes.compare} style={{ marginTop: 10 }}>
+          <div className={classes.compare}>
             <Text size="xs">{t("hero.sideBySide")}</Text>
             <div className={classes.track}>
               <div className={classes.fill} style={{ width: `${String(Math.min(PERCENT, (took / Math.max(took, sequential)) * PERCENT))}%`, background: "var(--mantine-primary-color-filled)" }} />
@@ -131,13 +125,13 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
           </div>
         )}
         {saving !== null && (
-          <Badge mt="sm" color="teal" variant="light" leftSection={<IconBolt size={12} />}>
+          <Badge color="teal" variant="light" leftSection={<IconBolt size={12} />} style={{ alignSelf: "flex-start" }}>
             {t("hero.saved", { percent: format.percent(saving) })}
           </Badge>
         )}
-      </Panel>
-      <Panel label={t("hero.agents")}>
-        <Stack gap="sm" mt={8}>
+      </Section>
+      <Section title={t("hero.agents")}>
+        <Stack gap="sm">
           {crew.map((group) => (
             <div key={group.key} className={classes.agent} data-testid="crew-group">
               <Group gap={8} wrap="nowrap">
@@ -159,7 +153,7 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
             </div>
           ))}
         </Stack>
-      </Panel>
+      </Section>
     </div>
   );
 };

@@ -10,13 +10,6 @@
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
 }
 
-.label {
-  font-size: var(--mantine-font-size-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mantine-color-dimmed);
-}
-
 .compare {
   display: grid;
   grid-template-columns: auto 1fr auto;
