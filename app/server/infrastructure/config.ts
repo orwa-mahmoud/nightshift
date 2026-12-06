@@ -32,11 +32,14 @@ export const NS_TIMEOUT_MS = 60_000;
 
 export const NIGHTSHIFT_FOLDER = ".nightshift";
 export const PROJECT_LIST_FILE = "projects.md";
+/** The app's own folder inside the person's Nightshift folder. */
+export const APP_FOLDER = "app";
 
 export interface AppConfig {
   readonly port: number;
   readonly openBrowser: boolean;
   readonly projectListPath: string;
+  readonly appFolder: string;
   readonly uiRoot: string;
   readonly home: string;
 }
@@ -66,10 +69,12 @@ export const loadConfig = (
   platform: NodeJS.Platform = process.platform,
 ): AppConfig => {
   const home = env["HOME"] ?? env["USERPROFILE"] ?? homedir();
+  const userFolder = userNightshiftFolder(env, platform, home);
   return {
     port: options.port ?? DEFAULT_PORT,
     openBrowser: options.openBrowser ?? true,
-    projectListPath: join(userNightshiftFolder(env, platform, home), PROJECT_LIST_FILE),
+    projectListPath: join(userFolder, PROJECT_LIST_FILE),
+    appFolder: join(userFolder, APP_FOLDER),
     uiRoot: env["NIGHTSHIFT_APP_UI_ROOT"] ?? defaultUiRoot(),
     home,
   };

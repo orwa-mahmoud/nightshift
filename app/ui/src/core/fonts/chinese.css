@@ -1,0 +1,4 @@
+/* Split by character range: a page downloads only the pieces holding the characters it shows. */
+@import "@ibm/plex-sans-sc/fonts/split/woff2/hinted/IBMPlexSansSC-Regular.css";
+@import "@ibm/plex-sans-sc/fonts/split/woff2/hinted/IBMPlexSansSC-Medium.css";
+@import "@ibm/plex-sans-sc/fonts/split/woff2/hinted/IBMPlexSansSC-SemiBold.css";

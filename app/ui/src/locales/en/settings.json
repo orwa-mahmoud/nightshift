@@ -1,0 +1,31 @@
+{
+  "title": "Settings",
+  "theme": {
+    "label": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Follow the system"
+  },
+  "language": {
+    "label": "Language",
+    "browser": "Follow the browser"
+  },
+  "background": {
+    "label": "Background",
+    "hint": "Shown in light mode. Dark mode always uses a plain dark background.",
+    "shipped": "Nightshift's image",
+    "own": "My own image",
+    "none": "None",
+    "upload": "Choose an image",
+    "remove": "Remove my image"
+  },
+  "dock": {
+    "label": "Dock",
+    "side": "Side",
+    "visibility": "Visibility",
+    "shown": "Always shown",
+    "collapsed": "Collapsed",
+    "auto-hide": "Hide until the pointer reaches the edge"
+  },
+  "saved": "Saved"
+}

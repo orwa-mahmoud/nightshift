@@ -1,0 +1,88 @@
+.dock {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.horizontal {
+  flex-direction: row;
+  align-items: center;
+}
+
+.vertical {
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Sides are logical: in a right-to-left language the dock's left and right swap with the page. */
+.bottom {
+  inset-block-end: 12px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+}
+
+.top {
+  inset-block-start: 12px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+}
+
+:global([dir="rtl"]) .bottom,
+:global([dir="rtl"]) .top {
+  transform: translateX(50%);
+}
+
+.left {
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
+
+.right {
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
+
+/* Auto-hide slides the dock out past its edge until the pointer or the keyboard brings it back. */
+.hidden.bottom { transform: translate(-50%, calc(100% + 16px)); opacity: 0; }
+.hidden.top { transform: translate(-50%, calc(-100% - 16px)); opacity: 0; }
+.hidden.left { transform: translate(calc(-100% - 16px), -50%); opacity: 0; }
+.hidden.right { transform: translate(calc(100% + 16px), -50%); opacity: 0; }
+:global([dir="rtl"]) .hidden.bottom { transform: translate(50%, calc(100% + 16px)); }
+:global([dir="rtl"]) .hidden.top { transform: translate(50%, calc(-100% - 16px)); }
+:global([dir="rtl"]) .hidden.left { transform: translate(calc(100% + 16px), -50%); }
+:global([dir="rtl"]) .hidden.right { transform: translate(calc(-100% - 16px), -50%); }
+
+.item {
+  position: relative;
+}
+
+.item[data-active="true"] {
+  background: var(--mantine-primary-color-light);
+}
+
+.grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragging {
+  cursor: grabbing;
+  opacity: 0.85;
+}
+
+.runningDot {
+  position: absolute;
+  inset-block-end: 3px;
+  inset-inline-start: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mantine-color-teal-6);
+  transform: translateX(-50%);
+}

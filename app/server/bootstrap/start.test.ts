@@ -10,6 +10,8 @@ import type { ProjectsResponse } from "../../contracts/projects.js";
 import { loadConfig } from "../infrastructure/config.js";
 import { type RunningApp, startApp } from "./start.js";
 
+const WATCH_START_MS = 300;
+
 /** Opens the live stream and resolves with the first event that matches. */
 const nextEvent = (app: RunningApp, matches: (event: AppEvent) => boolean) =>
   new Promise<{ event: Promise<AppEvent>; close: () => void }>((ready, fail) => {
@@ -78,6 +80,8 @@ describe("the running app", () => {
     const changed = ".nightshift/runs/punch-list.md";
     // The watch may first report the folders this test just created; wait for the record itself.
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed));
+    // A watch on macOS takes a moment to start; a change in that moment is not reported.
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     await writeFile(join(projectPath, changed), "# Punch List — test\n");
     const event = await stream.event;
     stream.close();
@@ -88,6 +92,7 @@ describe("the running app", () => {
     const added = join(root, "work", "web");
     await mkdir(join(added, ".nightshift"), { recursive: true });
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     await writeFile(listPath, `${projectPath}\n${added}\n`);
     await stream.event;
     stream.close();
@@ -105,5 +110,21 @@ describe("the running app", () => {
   it("refuses the API without the key", async () => {
     const response = await fetch(`${app.url}${API_PATHS.projects}`);
     expect(response.status).toBe(401);
+  });
+});
+
+describe("closing the app", () => {
+  it("finishes while a screen still holds the live stream", async () => {
+    const root = await mkdtemp(join(tmpdir(), "nightshift-close-"));
+    const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
+    const app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env });
+    const stream = await nextEvent(app, () => false);
+    const closed = await Promise.race([
+      app.close().then(() => "closed"),
+      new Promise((resolve) => setTimeout(() => resolve("still open"), 3_000)),
+    ]);
+    stream.close();
+    await rm(root, { recursive: true, force: true });
+    expect(closed).toBe("closed");
   });
 });

@@ -1,0 +1,54 @@
+/* The script the active language uses sets the face, the line height and the size step. */
+:root {
+  --app-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mantine-line-height: 1.5;
+}
+
+:root[data-script="arabic"],
+:root[data-script="devanagari"],
+:root[data-script="japanese"],
+:root[data-script="chinese"] {
+  --mantine-line-height: 1.7;
+}
+
+/* Arabic and Devanagari read one step larger at every size; nothing in Arabic goes below 13. */
+:root[data-script="arabic"],
+:root[data-script="devanagari"] {
+  --mantine-font-size-xs: 0.8125rem;
+  --mantine-font-size-sm: 0.875rem;
+  --mantine-font-size-md: 1rem;
+  --mantine-font-size-lg: 1.25rem;
+  --mantine-font-size-xl: 1.5rem;
+}
+
+/* Outside Latin and Cyrillic, emphasis is weight: no italics and no letter-spacing. */
+:root:not([data-script="latin"]):not([data-script="cyrillic"]) :is(em, i, cite, dfn, var) {
+  font-style: normal;
+  font-weight: 600;
+}
+
+:root:not([data-script="latin"]):not([data-script="cyrillic"]) * {
+  letter-spacing: normal !important;
+}
+
+body {
+  font-family: var(--app-font-family);
+  line-height: var(--mantine-line-height);
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

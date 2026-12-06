@@ -1,4 +1,9 @@
 {
+  "language": {
+    "name": "English",
+    "dir": "ltr",
+    "script": "latin"
+  },
   "app": {
     "name": "Nightshift"
   },
@@ -8,12 +13,60 @@
     "forbidden-host": "The app only answers on this computer's own address.",
     "not-found": "That page does not exist.",
     "internal": "Something went wrong on the app's side. The details are in the terminal where it runs.",
-    "network": "The app is not answering. Check that it is still running in the terminal."
+    "network": "The app is not answering. Check that it is still running in the terminal.",
+    "invalid-settings": "That setting cannot be saved. Pick one of the choices shown.",
+    "unsupported-image": "Use a WebP, PNG or JPEG image.",
+    "image-too-large": "That image is too large. Use one under 15 MB.",
+    "page": "This page failed to show. The rest of the app still works."
   },
   "actions": {
-    "retry": "Try again"
+    "retry": "Try again",
+    "close": "Close",
+    "save": "Save",
+    "remove": "Remove",
+    "cancel": "Cancel",
+    "leave": "Leave without saving",
+    "stay": "Stay"
   },
   "states": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "empty": "Nothing here yet.",
+    "noAccess": "You do not have access to this."
+  },
+  "unsaved": {
+    "title": "Unsaved changes",
+    "body": "You have changes that are not saved. Leaving now loses them."
+  },
+  "dock": {
+    "label": "Main",
+    "menu": "Dock options",
+    "sides": {
+      "bottom": "Bottom",
+      "top": "Top",
+      "left": "Left",
+      "right": "Right"
+    },
+    "show": "Show the dock",
+    "collapse": "Collapse",
+    "autoHide": "Hide until the pointer reaches the edge",
+    "expand": "Open the dock",
+    "grip": "Drag to move the dock"
+  },
+  "focus": {
+    "enter": "Focus mode",
+    "exit": "Leave focus mode"
+  },
+  "views": {
+    "label": "View",
+    "table": "Table",
+    "cards": "Cards",
+    "list": "List"
+  },
+  "search": {
+    "placeholder": "Search"
+  },
+  "nav": {
+    "projects": "Projects",
+    "settings": "Settings"
   }
 }

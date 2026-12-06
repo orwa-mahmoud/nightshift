@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.ui.json",
+  "compilerOptions": {
+    "types": [
+      "vite/client",
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ]
+  },
+  "include": [
+    "contracts/**/*.ts",
+    "ui/src/**/*.ts",
+    "ui/src/**/*.tsx",
+    "ui/src/**/*.json",
+    "ui/test/**/*.ts",
+    "ui/test/**/*.tsx"
+  ],
+  "exclude": []
+}

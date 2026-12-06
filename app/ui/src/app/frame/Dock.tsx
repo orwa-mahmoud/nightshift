@@ -1,0 +1,230 @@
+import type { DockSide, DockVisibility } from "@contracts/settings";
+import { DOCK_SIDES, DOCK_VISIBILITY } from "@contracts/settings";
+import { LAYOUT } from "@core/constants";
+import { ActionIcon, Indicator, Menu, Tooltip, useDirection } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
+import type { NavEntry } from "@shared/nav";
+import surfaces from "@shared/ui/surfaces.module.css";
+import {
+  IconChevronUp,
+  IconDots,
+  IconEye,
+  IconEyeOff,
+  IconGripVertical,
+  IconLayoutBottombarCollapse,
+  IconMaximize,
+} from "@tabler/icons-react";
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { NavLink, useLocation } from "react-router";
+import classes from "./dock.module.css";
+
+interface Props {
+  readonly entries: readonly NavEntry[];
+  readonly side: DockSide;
+  readonly visibility: DockVisibility;
+  readonly onChange: (change: { side?: DockSide; visibility?: DockVisibility }) => void;
+  readonly onFocusMode: () => void;
+}
+
+const isVertical = (side: DockSide): boolean => side === DOCK_SIDES.left || side === DOCK_SIDES.right;
+
+/** The logical side nearest a point; in right to left, the physical left edge is the dock's right. */
+export const nearestSide = (x: number, y: number, width: number, height: number, dir: "ltr" | "rtl"): DockSide => {
+  const distances: [DockSide, number][] = [
+    [DOCK_SIDES.top, y],
+    [DOCK_SIDES.bottom, height - y],
+    [dir === "rtl" ? DOCK_SIDES.right : DOCK_SIDES.left, x],
+    [dir === "rtl" ? DOCK_SIDES.left : DOCK_SIDES.right, width - x],
+  ];
+  distances.sort((a, b) => a[1] - b[1]);
+  return distances[0]?.[0] ?? DOCK_SIDES.bottom;
+};
+
+/** True when the pointer is within the reveal distance of the dock's edge. */
+const nearEdge = (side: DockSide, x: number, y: number, dir: "ltr" | "rtl"): boolean => {
+  const edge = LAYOUT.revealEdgePx;
+  const physicalLeft = (side === DOCK_SIDES.left) === (dir === "ltr");
+  if (side === DOCK_SIDES.top) return y <= edge;
+  if (side === DOCK_SIDES.bottom) return y >= window.innerHeight - edge;
+  return physicalLeft ? x <= edge : x >= window.innerWidth - edge;
+};
+
+const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const indicator = entry.useIndicator?.() ?? {};
+  const label = t(`nav.${entry.labelKey}`);
+  const active = entry.path === "/" ? location.pathname === "/" : location.pathname.startsWith(entry.path);
+  const Icon = entry.icon;
+  return (
+    <Tooltip label={label} openDelay={300}>
+      <Indicator
+        label={indicator.count}
+        disabled={indicator.count === undefined || indicator.count === 0}
+        size={16}
+        offset={4}
+      >
+        <ActionIcon
+          component={NavLink}
+          to={entry.path}
+          variant="subtle"
+          size="xl"
+          radius="md"
+          aria-label={label}
+          aria-current={active ? "page" : undefined}
+          data-active={active}
+          data-dock-item
+          className={classes.item}
+        >
+          <Icon size={20} stroke={1.6} />
+          {indicator.running === true && <span className={classes.runningDot} aria-hidden />}
+        </ActionIcon>
+      </Indicator>
+    </Tooltip>
+  );
+};
+
+/**
+ * The dock: one row or column of entries at the bottom, top, left or right. A person drags it by its
+ * grip or picks the side from its menu, and can collapse it or let it hide until the pointer reaches
+ * that edge. On a phone-sized screen it stays at the bottom.
+ */
+export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusMode }: Readonly<Props>) => {
+  const { t } = useTranslation();
+  const { dir } = useDirection();
+  const phone = useMediaQuery(`(max-width: ${LAYOUT.phoneMaxWidth}px)`) ?? false;
+  const side = phone ? DOCK_SIDES.bottom : chosenSide;
+  const vertical = isVertical(side);
+  const [revealed, setRevealed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (visibility !== DOCK_VISIBILITY.autoHide) return undefined;
+    const onMove = (event: globalThis.PointerEvent): void => {
+      const inside = event.target instanceof Node && (navRef.current?.contains(event.target) ?? false);
+      setRevealed(inside || nearEdge(side, event.clientX, event.clientY, dir));
+    };
+    window.addEventListener("pointermove", onMove);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [visibility, side, dir]);
+
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLElement>) => {
+      const items = [...(navRef.current?.querySelectorAll<HTMLElement>("[data-dock-item]") ?? [])];
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      if (index === -1) return;
+      const forward = vertical ? "ArrowDown" : dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+      const backward = vertical ? "ArrowUp" : dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+      const next =
+        event.key === forward ? (index + 1) % items.length
+        : event.key === backward ? (index - 1 + items.length) % items.length
+        : event.key === "Home" ? 0
+        : event.key === "End" ? items.length - 1
+        : undefined;
+      if (next === undefined) return;
+      event.preventDefault();
+      items[next]?.focus();
+    },
+    [vertical, dir],
+  );
+
+  const onGripDown = (event: PointerEvent<HTMLButtonElement>): void => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+  };
+  const onGripUp = (event: PointerEvent<HTMLButtonElement>): void => {
+    if (!dragging) return;
+    setDragging(false);
+    const next = nearestSide(event.clientX, event.clientY, window.innerWidth, window.innerHeight, dir);
+    if (next !== chosenSide) onChange({ side: next });
+  };
+
+  if (visibility === DOCK_VISIBILITY.collapsed) {
+    return (
+      <nav aria-label={t("dock.label")} className={`${classes.dock} ${classes[side]} ${surfaces.glass}`}>
+        <Tooltip label={t("dock.expand")}>
+          <ActionIcon variant="subtle" size="lg" aria-label={t("dock.expand")} onClick={() => onChange({ visibility: DOCK_VISIBILITY.shown })}>
+            <IconChevronUp size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </nav>
+    );
+  }
+
+  const hidden = visibility === DOCK_VISIBILITY.autoHide && !revealed && !menuOpen && !dragging;
+  return (
+    <nav
+      ref={navRef}
+      aria-label={t("dock.label")}
+      className={[
+        classes.dock,
+        classes[side],
+        vertical ? classes.vertical : classes.horizontal,
+        surfaces.glass,
+        hidden ? classes.hidden : "",
+        dragging ? classes.dragging : "",
+      ].join(" ")}
+      onKeyDown={onKeyDown}
+      onFocus={() => setRevealed(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setRevealed(false);
+      }}
+      data-side={side}
+      data-hidden={hidden}
+    >
+      {!phone && (
+        <Tooltip label={t("dock.grip")}>
+          <ActionIcon
+            variant="transparent"
+            size="md"
+            aria-label={t("dock.grip")}
+            className={classes.grip}
+            onPointerDown={onGripDown}
+            onPointerUp={onGripUp}
+          >
+            <IconGripVertical size={16} style={vertical ? undefined : { transform: "rotate(90deg)" }} />
+          </ActionIcon>
+        </Tooltip>
+      )}
+      {entries.map((entry) => (
+        <DockItem key={entry.id} entry={entry} />
+      ))}
+      <Menu position={vertical ? "right" : "top"} withinPortal onChange={setMenuOpen} transitionProps={{ duration: 160, transition: "pop" }}>
+        <Menu.Target>
+          <ActionIcon variant="subtle" size="xl" radius="md" aria-label={t("dock.menu")} data-dock-item>
+            <IconDots size={20} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {!phone &&
+            Object.values(DOCK_SIDES).map((value) => (
+              <Menu.Item key={value} onClick={() => onChange({ side: value })} disabled={value === side}>
+                {t(`dock.sides.${value}`)}
+              </Menu.Item>
+            ))}
+          <Menu.Divider />
+          {visibility !== DOCK_VISIBILITY.shown && (
+            <Menu.Item leftSection={<IconEye size={14} />} onClick={() => onChange({ visibility: DOCK_VISIBILITY.shown })}>
+              {t("dock.show")}
+            </Menu.Item>
+          )}
+          <Menu.Item leftSection={<IconLayoutBottombarCollapse size={14} />} onClick={() => onChange({ visibility: DOCK_VISIBILITY.collapsed })}>
+            {t("dock.collapse")}
+          </Menu.Item>
+          {visibility !== DOCK_VISIBILITY.autoHide && (
+            <Menu.Item leftSection={<IconEyeOff size={14} />} onClick={() => onChange({ visibility: DOCK_VISIBILITY.autoHide })}>
+              {t("dock.autoHide")}
+            </Menu.Item>
+          )}
+          <Menu.Divider />
+          <Menu.Item leftSection={<IconMaximize size={14} />} onClick={onFocusMode}>
+            {t("focus.enter")}
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </nav>
+  );
+};

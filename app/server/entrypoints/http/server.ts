@@ -7,12 +7,17 @@ import type { AreaServices } from "./area.js";
 import { HTTP_AREAS } from "./areas.js";
 import { registerEventStream } from "./events.js";
 import { createGuard, keyCookie, keysMatch } from "./guard.js";
+import { InvalidSettingsError } from "../../domain/settings.js";
+
+const hasCode = (error: unknown, code: string): boolean =>
+  typeof error === "object" && error !== null && "code" in error && error.code === code;
 
 const INDEX_FILE = "index.html";
 
 /** The bare server: its logger is what every other part logs through. */
 export const createHttpApp = (logger: FastifyServerOptions["logger"]): FastifyInstance =>
-  Fastify({ logger: logger ?? false });
+  // Open screens hold a live stream; closing ends those connections instead of waiting on them forever.
+  Fastify({ logger: logger ?? false, forceCloseConnections: true });
 
 export interface HttpRoutesOptions {
   readonly key: string;
@@ -36,6 +41,19 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
   });
 
   app.setErrorHandler(async (error, request, reply) => {
+    if (error instanceof InvalidSettingsError) {
+      request.log.warn({ field: error.field, url: request.url }, "refused an invalid settings change");
+      await reply.code(400).send({ error: ERROR_CODES.invalidSettings });
+      return;
+    }
+    if (hasCode(error, "FST_ERR_CTP_BODY_TOO_LARGE")) {
+      await reply.code(413).send({ error: ERROR_CODES.imageTooLarge });
+      return;
+    }
+    if (hasCode(error, "FST_ERR_CTP_INVALID_MEDIA_TYPE")) {
+      await reply.code(415).send({ error: ERROR_CODES.unsupportedImage });
+      return;
+    }
     request.log.error({ err: error, method: request.method, url: request.url }, "request failed");
     await reply.code(500).send({ error: ERROR_CODES.internal });
   });

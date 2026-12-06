@@ -34,7 +34,7 @@ export default tseslint.config(
     settings: {
       "boundaries/elements": layers,
       "import/resolver": {
-        typescript: { project: ["tsconfig.server.json", "tsconfig.ui.json", "tsconfig.test.json"] },
+        typescript: { project: ["tsconfig.server.json", "tsconfig.test.json", "tsconfig.ui.json", "tsconfig.ui-test.json"] },
       },
     },
     rules: {

@@ -19,6 +19,9 @@ export const ERROR_CODES = {
   forbiddenHost: "forbidden-host",
   notFound: "not-found",
   internal: "internal",
+  invalidSettings: "invalid-settings",
+  unsupportedImage: "unsupported-image",
+  imageTooLarge: "image-too-large",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

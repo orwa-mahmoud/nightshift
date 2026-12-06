@@ -29,14 +29,31 @@ const readBody = async (response: Response, path: string): Promise<unknown> => {
   }
 };
 
-export const getJson = async <T>(path: string): Promise<T> => {
-  let response: Response;
+const send = async (path: string, init: RequestInit): Promise<Response> => {
   try {
-    response = await fetch(path, { credentials: "same-origin", headers: { accept: "application/json" } });
+    return await fetch(path, { credentials: "same-origin", ...init, headers: { accept: "application/json", ...init.headers } });
   } catch (error) {
     throw new ApiError(NETWORK_ERROR, 0, path, error);
   }
+};
+
+export const getJson = async <T>(path: string): Promise<T> => {
+  const response = await send(path, {});
   const body = await readBody(response, path);
   if (!response.ok) throw new ApiError(isErrorBody(body) ? body.error : ERROR_CODES.internal, response.status, path);
   return body as T;
+};
+
+/** Sends a body (JSON, or bytes with their own type) and reads the JSON answer. */
+export const sendJson = async <T>(path: string, method: "PUT" | "POST" | "DELETE", body?: unknown, type?: string): Promise<T> => {
+  const isBytes = body instanceof Blob;
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.body = isBytes ? body : JSON.stringify(body);
+    init.headers = { "content-type": isBytes ? (type ?? body.type) : "application/json" };
+  }
+  const response = await send(path, init);
+  const answer = await readBody(response, path);
+  if (!response.ok) throw new ApiError(isErrorBody(answer) ? answer.error : ERROR_CODES.internal, response.status, path);
+  return answer as T;
 };

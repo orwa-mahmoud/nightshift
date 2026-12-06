@@ -24,7 +24,7 @@
     "build:ui": "vite build",
     "dev:ui": "vite",
     "start": "node dist/server/bootstrap/bin.js",
-    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.ui.json --noEmit && tsc -p tsconfig.ui-test.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "prepack": "npm run build"
@@ -45,7 +45,9 @@
     "@mantine/hooks": "9.9.0",
     "@tabler/icons-react": "3.55.0",
     "@tanstack/react-query": "5.108.5",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

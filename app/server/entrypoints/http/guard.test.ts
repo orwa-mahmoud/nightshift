@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../../../contracts/api.js";
 import { EventHub } from "../../application/event-hub.js";
 import type { ProjectsQuery } from "../../application/projects/projects-service.js";
+import { SettingsService, type SettingsStore } from "../../application/settings/settings-service.js";
 import { configureHttpApp, createHttpApp } from "./server.js";
 
 const KEY = "test-key-0123456789";
@@ -10,6 +11,14 @@ const PORT = 4848;
 const HOST = `127.0.0.1:${PORT}`;
 
 const projects: ProjectsQuery = { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
+const emptyStore: SettingsStore = {
+  readSettings: async () => undefined,
+  writeSettings: async () => undefined,
+  readBackground: async () => undefined,
+  writeBackground: async () => undefined,
+  removeBackground: async () => undefined,
+};
+const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 describe("the local server's guard", () => {
   let app: FastifyInstance;
@@ -20,7 +29,12 @@ describe("the local server's guard", () => {
       key: KEY,
       port: () => PORT,
       uiRoot: "/nonexistent-ui",
-      services: { projects, plugin: { locate: async () => ({ installed: false }) }, events: new EventHub() },
+      services: {
+        projects,
+        plugin: { locate: async () => ({ installed: false }) },
+        events: new EventHub(),
+        settings: new SettingsService(emptyStore, silent),
+      },
     });
   });
 

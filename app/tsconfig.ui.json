@@ -36,5 +36,9 @@
     "ui/src/**/*.ts",
     "ui/src/**/*.tsx",
     "ui/src/**/*.json"
+  ],
+  "exclude": [
+    "ui/src/**/*.test.ts",
+    "ui/src/**/*.test.tsx"
   ]
 }
