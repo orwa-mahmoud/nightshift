@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../../../contracts/api.js";
 import { EventHub } from "../../application/event-hub.js";
+import { PlansService } from "../../application/plans/plans-service.js";
 import type { ProjectsQuery } from "../../application/projects/projects-service.js";
 import { SettingsService, type SettingsStore } from "../../application/settings/settings-service.js";
 import { configureHttpApp, createHttpApp } from "./server.js";
@@ -11,6 +12,21 @@ const PORT = 4848;
 const HOST = `127.0.0.1:${PORT}`;
 
 const projects: ProjectsQuery = { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
+const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+const emptySeat = { host: "", model: "", effort: "" };
+const plans = new PlansService({
+  projects,
+  plugin: { locate: async () => ({ installed: false }) },
+  logger: silent,
+  records: {
+    plans: async () => [],
+    decisions: async () => [],
+    workers: async () => ({ coordinator: emptySeat, helper: emptySeat, reviewer: emptySeat }),
+    template: async () => null,
+    assignment: async () => undefined,
+  },
+  run: async () => ({ ok: false, stderr: "" }),
+});
 const emptyStore: SettingsStore = {
   readSettings: async () => undefined,
   writeSettings: async () => undefined,
@@ -18,7 +34,6 @@ const emptyStore: SettingsStore = {
   writeBackground: async () => undefined,
   removeBackground: async () => undefined,
 };
-const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 describe("the local server's guard", () => {
   let app: FastifyInstance;
@@ -34,6 +49,7 @@ describe("the local server's guard", () => {
         plugin: { locate: async () => ({ installed: false }) },
         events: new EventHub(),
         settings: new SettingsService(emptyStore, silent),
+        plans,
       },
     });
   });
