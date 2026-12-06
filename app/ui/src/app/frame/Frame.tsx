@@ -17,6 +17,7 @@ import { NAV_ENTRIES } from "../nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { CatalogBridge } from "../CatalogBridge";
+import { WebMcpDoor } from "../WebMcpDoor";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { useFocusMode } from "./focus-mode";
@@ -51,6 +52,7 @@ export const Frame = () => {
     <>
       <FrameActions />
       <CatalogBridge />
+      <WebMcpDoor />
       <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <main className={classes.content} data-dock={reserved ? side : "none"}>
