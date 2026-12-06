@@ -78,8 +78,8 @@ const useTableLabels = (language: string): TableLabels | undefined => {
 
 /** The built-in layouts, the app's cards first. */
 const CARDS = "cards";
-/** The cards layout's grid and card shell; a class the stylesheet lacks is left out rather than set empty. */
-const CARD_CLASSES = Object.fromEntries(Object.entries({ root: classes.root, card: classes.card }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+/** The table root the cards layout styles through; a class the stylesheet lacks is left out rather than set empty. */
+const CARD_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).filter((entry): entry is [string, string] => entry[1] !== undefined));
 
 const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
   [CARDS]: <IconCards size={16} />,
