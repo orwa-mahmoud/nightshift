@@ -14,6 +14,8 @@ DECIDE="$PLUGIN/runtime/decide.sh"
 lib() { bash -c 'set -u; . "$1"; shift; "$@"' _ "$LIB" "$@"; }
 
 field() { lib ns_record_header_get "$1" "$2"; }
+# A decision's id is the end of its file name; the header no longer carries it.
+decision_id() { lib _ns_decision_file_id "$1"; }
 
 title_of() {
   lib ns_record_header_body "$1" | awk 'NR == 1 { sub(/\r$/, ""); sub(/^# /, ""); print; exit }'
@@ -83,9 +85,9 @@ index_lists() {
   [ -n "$KEEP" ]
   [ -n "$DROP" ]
   [ -n "$SKIP" ]
-  keep_id="$(field "$KEEP" id)"
-  drop_id="$(field "$DROP" id)"
-  skip_id="$(field "$SKIP" id)"
+  keep_id="$(decision_id "$KEEP")"
+  drop_id="$(decision_id "$DROP")"
+  skip_id="$(decision_id "$SKIP")"
 
   cp "$DROP" "$BATS_TEST_TMPDIR/drop"
   cp "$SKIP" "$BATS_TEST_TMPDIR/skip"
@@ -95,7 +97,7 @@ index_lists() {
   [ "$(field "$KEEP" status)" = approved ]
   [ "$(field "$KEEP" by)" = Ada ]
   [ -n "$(field "$KEEP" answered)" ]
-  [ "$(field "$KEEP" id)" = "$keep_id" ]
+  [ "$(decision_id "$KEEP")" = "$keep_id" ]
   [ "$(answers "$KEEP")" -eq 1 ]
   grep -qF 'default keep it' "$KEEP"
   grep -qF 'approve-note' "$KEEP"
@@ -113,7 +115,7 @@ index_lists() {
   [ "$(field "$DROP" status)" = rejected ]
   [ "$(field "$DROP" by)" = Bea ]
   [ -n "$(field "$DROP" answered)" ]
-  [ "$(field "$DROP" id)" = "$drop_id" ]
+  [ "$(decision_id "$DROP")" = "$drop_id" ]
   grep -qF 'default drop it' "$DROP"
   grep -qF 'reject-note' "$DROP"
   cmp -s "$KEEP" "$BATS_TEST_TMPDIR/keep"
@@ -130,7 +132,7 @@ index_lists() {
   [ "$(field "$SKIP" status)" = ignored ]
   [ "$(field "$SKIP" by)" = Cy ]
   [ -n "$(field "$SKIP" answered)" ]
-  [ "$(field "$SKIP" id)" = "$skip_id" ]
+  [ "$(decision_id "$SKIP")" = "$skip_id" ]
   grep -qF 'default leave the name' "$SKIP"
   grep -qF 'ignore-note' "$SKIP"
   cmp -s "$KEEP" "$BATS_TEST_TMPDIR/keep"
@@ -144,7 +146,7 @@ index_lists() {
   site decide-follow 'Keep the flag name' 'default keep it' 'Drop the flag name' 'default drop it'
   KEEP="$(file_titled "$DIR" 'Keep the flag name')"
   DROP="$(file_titled "$DIR" 'Drop the flag name')"
-  keep_id="$(field "$KEEP" id)"
+  keep_id="$(decision_id "$KEEP")"
   plan="$(lib ns_plans_dir "$NS")/$(lib ns_receipt_slug 'Flag work').md"
   [ ! -e "$plan" ]
   cp "$DROP" "$BATS_TEST_TMPDIR/drop"
@@ -173,8 +175,8 @@ index_lists() {
   site decide-missing 'Keep the flag name' 'default keep it' 'Drop the flag name' 'default drop it'
   KEEP="$(file_titled "$DIR" 'Keep the flag name')"
   DROP="$(file_titled "$DIR" 'Drop the flag name')"
-  keep_id="$(field "$KEEP" id)"
-  drop_id="$(field "$DROP" id)"
+  keep_id="$(decision_id "$KEEP")"
+  drop_id="$(decision_id "$DROP")"
   cp "$KEEP" "$BATS_TEST_TMPDIR/keep"
   cp "$DROP" "$BATS_TEST_TMPDIR/drop"
 
@@ -196,7 +198,7 @@ index_lists() {
 @test "a bad answer writes nothing" {
   site decide-usage 'Keep the flag name' 'default keep it'
   KEEP="$(file_titled "$DIR" 'Keep the flag name')"
-  keep_id="$(field "$KEEP" id)"
+  keep_id="$(decision_id "$KEEP")"
   plan="$(lib ns_plans_dir "$NS")/$(lib ns_receipt_slug 'Flag work').md"
   cp "$KEEP" "$BATS_TEST_TMPDIR/keep"
 
@@ -214,7 +216,7 @@ index_lists() {
 @test "answering again keeps the earlier answer" {
   site decide-again 'Keep the flag name' 'default keep it'
   KEEP="$(file_titled "$DIR" 'Keep the flag name')"
-  keep_id="$(field "$KEEP" id)"
+  keep_id="$(decision_id "$KEEP")"
 
   ask "$keep_id" approve --by Ada --note first-note
   [ "$status" -eq 0 ]
@@ -223,7 +225,7 @@ index_lists() {
   [ "$status" -eq 0 ]
   [ "$(field "$KEEP" status)" = rejected ]
   [ "$(field "$KEEP" by)" = Bea ]
-  [ "$(field "$KEEP" id)" = "$keep_id" ]
+  [ "$(decision_id "$KEEP")" = "$keep_id" ]
   [ "$(answers "$KEEP")" -eq 2 ]
   grep -qF 'default keep it' "$KEEP"
   grep -qF 'first-note' "$KEEP"
@@ -235,7 +237,7 @@ index_lists() {
 @test "two answers at once are both kept" {
   site decide-race 'Keep the flag name' 'default keep it'
   KEEP="$(file_titled "$DIR" 'Keep the flag name')"
-  keep_id="$(field "$KEEP" id)"
+  keep_id="$(decision_id "$KEEP")"
 
   bash "$DECIDE" --project "$PROJ" "$keep_id" approve --by Ada --note alpha-note >"$BATS_TEST_TMPDIR/a.out" 2>"$BATS_TEST_TMPDIR/a.err" &
   p1=$!
@@ -262,7 +264,7 @@ index_lists() {
 @test "the answer records the Git user name when no name is given" {
   site decide-name 'Keep the flag name' 'default keep it'
   KEEP="$(file_titled "$DIR" 'Keep the flag name')"
-  keep_id="$(field "$KEEP" id)"
+  keep_id="$(decision_id "$KEEP")"
   page_snap "$LOT" "$BATS_TEST_TMPDIR/lot"
 
   ask "$keep_id" approve --note approve-note
