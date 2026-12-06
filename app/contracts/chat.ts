@@ -72,3 +72,5 @@ export const CHAT_PATHS = {
 /** The MCP server name sessions see; tools are named mcp__<server>__<tool>. */
 export const MCP_SERVER_NAME = "nightshift";
 export const PERMISSION_TOOL = "permission";
+/** The tool name an agent uses when it asks the person a question rather than for permission. */
+export const QUESTION_TOOL = "AskUserQuestion";

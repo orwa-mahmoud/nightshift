@@ -1,0 +1,7 @@
+{"id":1,"result":{"userAgent":"nightshift/0.172.0","codexHome":"/work/codex","platformFamily":"unix","platformOs":"macos"}}
+{"id":2,"result":{"thread":{"id":"00000000-0000-7000-8000-000000000014","cwd":"/work/project","ephemeral":false,"modelProvider":"openai","preview":"","status":{"type":"idle"}},"approvalPolicy":"untrusted","approvalsReviewer":"user","cwd":"/work/project","model":"gpt-test","modelProvider":"openai","sandbox":"workspace-write"}}
+{"method":"thread/started","params":{"thread":{"id":"00000000-0000-7000-8000-000000000014","cwd":"/work/project","preview":""}}}
+{"method":"turn/started","params":{"threadId":"00000000-0000-7000-8000-000000000014","turn":{"id":"turn-1","status":"inProgress"}}}
+{"method":"item/agentMessage/delta","params":{"delta":"hello from the recording","itemId":"item-1","threadId":"00000000-0000-7000-8000-000000000014","turnId":"turn-1"}}
+{"method":"item/completed","params":{"completedAtMs":1,"item":{"id":"item-1","type":"agentMessage","text":"hello from the recording"},"threadId":"00000000-0000-7000-8000-000000000014","turnId":"turn-1"}}
+{"method":"turn/completed","params":{"threadId":"00000000-0000-7000-8000-000000000014","turn":{"id":"turn-1","status":"completed","error":null}}}
