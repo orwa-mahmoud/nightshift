@@ -133,3 +133,9 @@ export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, re
 
 /** Agents see a catalog key as a tool name; tool names cannot hold dots, so `dock.move` is `dock_move`. */
 export const toolNameOf = (key: string): string => key.replaceAll(".", "_");
+
+/**
+ * Where an agent on this computer, outside the browser, lists, describes and calls the catalog.
+ * The app's key guards it, unlike a chat session's own endpoint.
+ */
+export const CATALOG_MCP_PATH = "/api/catalog/mcp";

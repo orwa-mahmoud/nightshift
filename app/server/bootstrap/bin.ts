@@ -3,11 +3,15 @@ import { parseArgs } from "node:util";
 import { startApp } from "./start.js";
 import { loadConfig } from "../infrastructure/config.js";
 import { openInBrowser } from "../infrastructure/browser.js";
+import { AUTH } from "../../contracts/api.js";
+import { CATALOG_MCP_PATH } from "../../contracts/catalog.js";
 import { PLUGIN_INSTALL_URL } from "../../contracts/plugin.js";
 
 const HELP = `Usage: nightshift-agents [--port <number>] [--no-open]
 
 Starts the Nightshift app on this computer and opens it in your browser.
+An agent on this computer uses the catalog over MCP at ${CATALOG_MCP_PATH}, with the
+header ${AUTH.headerName} and the key from the link the command prints.
 
   --port <number>  the first port to try (the next free one is used when it is taken)
   --no-open        print the link without opening the browser
@@ -35,6 +39,9 @@ const main = async (): Promise<void> => {
   const config = loadConfig({ ...(port === undefined ? {} : { port }), openBrowser: !values["no-open"] });
   const running = await startApp(config, { logger: { level: "warn" } });
   process.stdout.write(`Nightshift is running at ${running.url}\nOpen it with this link (it signs this browser in):\n${running.openUrl}\n`);
+  process.stdout.write(
+    `An agent on this computer reaches the catalog at ${running.url}${CATALOG_MCP_PATH} with the header ${AUTH.headerName} and the key from that link.\n`,
+  );
   if (!running.plugin.installed) {
     process.stdout.write(`The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: ${PLUGIN_INSTALL_URL}\n`);
   }
