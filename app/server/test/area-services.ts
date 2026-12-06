@@ -37,6 +37,7 @@ const emptyRuns: RunsApi = {
   start: notUsed,
   stop: notUsed,
   message: notUsed,
+  timeline: notUsed,
 };
 
 const emptyScheduler = (): Scheduler =>
