@@ -37,6 +37,11 @@ export class CatalogBridge {
     return this.#events.size === 0 ? [] : this.#descriptors;
   }
 
+  /** A screen has reported its catalog and is still connected, so a call can be forwarded to it. */
+  hasScreen(): boolean {
+    return this.#screenId !== undefined && this.#events.size > 0;
+  }
+
   call(call: ActionCall): Promise<Receipt> {
     const screenId = this.#screenId;
     if (this.#events.size === 0 || screenId === undefined) return Promise.reject(new NoScreenError());

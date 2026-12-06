@@ -6,6 +6,7 @@ import { AUTH, ERROR_CODES } from "../../../contracts/api.js";
 import type { AreaServices } from "./area.js";
 import { HTTP_AREAS } from "./areas.js";
 import { registerEventStream } from "./events.js";
+import { registerCatalogMcp } from "./catalog/mcp.js";
 import { createGuard, keyCookie, keysMatch } from "./guard.js";
 import { InvalidSettingsError } from "../../domain/settings.js";
 import { ChatRequestError, UnknownSessionError } from "../../application/chat/chat-service.js";
@@ -73,6 +74,7 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
   });
 
   for (const area of HTTP_AREAS) area.register(app, options.services);
+  registerCatalogMcp(app, options.services.bridge);
   registerEventStream(app, options.services.events);
 
   const hasUi = existsSync(join(options.uiRoot, INDEX_FILE));
