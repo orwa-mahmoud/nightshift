@@ -135,7 +135,7 @@ const SCREENS: readonly {
   { name: "run", pattern: "/projects/:projectId/runs/:runId", entry: "/projects/p1/runs/tidy-logs", element: <RunPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
-  { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "byProject", english: "By project" },
+  { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "board.projects", english: "Working time by project" },
   { name: "agents", pattern: "/agents", entry: "/agents", element: <AgentsPage />, namespace: "agents", key: "columns.agent", english: "Agent" },
   { name: "schedules", pattern: "/schedules", entry: "/schedules", element: <SchedulesPage />, namespace: "schedules", key: "onlyWhileOpen", english: "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed." },
   { name: "sessions", pattern: "/sessions", entry: "/sessions", element: <SessionsPage />, namespace: "chat", key: "noSessions", english: "No conversations yet." },
@@ -180,7 +180,7 @@ describe.each(LANGUAGES)("%s", (language) => {
     expect(document.documentElement).toHaveAttribute("lang", language);
     if (language === "ar" && screenCase.digits === true) {
       const text = document.body.textContent;
-      expect(text).toMatch(/500/);
+      expect(text).toMatch(/200/);
       expect(text).not.toMatch(EASTERN_ARABIC_DIGITS);
     }
   });

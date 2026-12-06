@@ -92,5 +92,32 @@
       "decision-answered": "Решение принято",
       "clock-out": "Смена окончена"
     }
-  }
+  },
+  "hero": {
+    "items": "Пункты",
+    "allDone": "Всё готово",
+    "toGo": "осталось {{count}}",
+    "ticked": "готово {{ticked}} из {{total}}",
+    "rest": "остановлено {{stopped}} · открыто {{open}}",
+    "time": "Время",
+    "atOnce": "до {{count}} пунктов одновременно",
+    "sideBySide": "Параллельно",
+    "oneAfterAnother": "Друг за другом",
+    "saved": "на {{percent}} быстрее",
+    "agents": "Агенты",
+    "out": "вывод {{amount}}",
+    "coordinator": "координатор"
+  },
+  "meta": {
+    "crew": "{{coordinator}} координирует",
+    "helpers": "помощники на {{hosts}}",
+    "decisions": "ответ дан на {{answered}} из {{total}} решений"
+  },
+  "tabs": {
+    "timeline": "Хронология",
+    "decisions": "Решения"
+  },
+  "noDecisions": "В этой смене решения не откладывались.",
+  "noMoments": "Пока не записано ни одного момента.",
+  "modelNotRecorded": "Модель не записана"
 }

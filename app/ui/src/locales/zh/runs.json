@@ -92,5 +92,32 @@
       "decision-answered": "决定已答复",
       "clock-out": "已下班"
     }
-  }
+  },
+  "hero": {
+    "items": "事项",
+    "allDone": "全部完成",
+    "toGo": "还剩 {{count}} 项",
+    "ticked": "已完成 {{ticked}} / {{total}}",
+    "rest": "{{stopped}} 项已停止 · {{open}} 项未完成",
+    "time": "时间",
+    "atOnce": "最多同时 {{count}} 项",
+    "sideBySide": "并行",
+    "oneAfterAnother": "逐一进行",
+    "saved": "节省 {{percent}} 的时间",
+    "agents": "代理",
+    "out": "输出 {{amount}}",
+    "coordinator": "协调者"
+  },
+  "meta": {
+    "crew": "{{coordinator}} 负责协调",
+    "helpers": "助手在 {{hosts}} 上",
+    "decisions": "已回答 {{answered}} / {{total}} 个决定"
+  },
+  "tabs": {
+    "timeline": "时间线",
+    "decisions": "决定"
+  },
+  "noDecisions": "本班次没有搁置任何决定。",
+  "noMoments": "还没有记录任何时刻。",
+  "modelNotRecorded": "未记录模型"
 }

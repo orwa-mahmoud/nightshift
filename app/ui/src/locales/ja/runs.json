@@ -92,5 +92,32 @@
       "decision-answered": "判断に回答",
       "clock-out": "終業"
     }
-  }
+  },
+  "hero": {
+    "items": "項目",
+    "allDone": "すべて完了",
+    "toGo": "残り {{count}} 件",
+    "ticked": "{{total}} 件中 {{ticked}} 件完了",
+    "rest": "停止 {{stopped}} 件 · 未完了 {{open}} 件",
+    "time": "時間",
+    "atOnce": "同時に最大 {{count}} 件",
+    "sideBySide": "並行",
+    "oneAfterAnother": "1件ずつ",
+    "saved": "時間を {{percent}} 短縮",
+    "agents": "エージェント",
+    "out": "出力 {{amount}}",
+    "coordinator": "コーディネーター"
+  },
+  "meta": {
+    "crew": "{{coordinator}} が調整",
+    "helpers": "ヘルパーは {{hosts}}",
+    "decisions": "{{total}} 件中 {{answered}} 件の判断に回答済み"
+  },
+  "tabs": {
+    "timeline": "タイムライン",
+    "decisions": "判断"
+  },
+  "noDecisions": "このシフトで保留された判断はありません。",
+  "noMoments": "記録された出来事はまだありません。",
+  "modelNotRecorded": "モデルの記録なし"
 }

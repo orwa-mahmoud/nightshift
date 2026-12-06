@@ -16,5 +16,35 @@
     "duration": "Took"
   },
   "unnamed": "Not recorded",
-  "empty": "No filed shifts yet."
+  "empty": "No filed shifts yet.",
+  "title": "History",
+  "subtitle": "Every filed shift, across all your projects",
+  "views": {
+    "projects": "Projects",
+    "models": "Models",
+    "teammates": "Teammates"
+  },
+  "tiles": {
+    "working": "Working",
+    "paused": "Paused",
+    "input": "Input tokens",
+    "output": "Output tokens",
+    "workingNote": "time the agents spent working",
+    "pausedNote": "time the shifts stood paused",
+    "inputNote": "read fresh, not from cache",
+    "outputNote": "written by the agents"
+  },
+  "board": {
+    "projects": "Working time by project",
+    "models": "Working time by model",
+    "teammates": "Working time by teammate",
+    "order": "longest first",
+    "share": "Share of working time",
+    "project": "Project",
+    "model": "Model",
+    "teammate": "Teammate"
+  },
+  "notRecorded": "not recorded",
+  "modelNotRecorded": "Model not recorded",
+  "teammatesLater": "By teammate appears once a second person files a shift"
 }

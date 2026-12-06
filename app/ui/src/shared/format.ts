@@ -7,6 +7,11 @@ export const useFormat = () => {
   const language = i18n.language;
   return {
     number: (value: number | null | undefined) => (value === null || value === undefined ? "—" : formatNumber(language, value)),
+    /** A large count in a few characters, such as 12.2 M. */
+    compact: (value: number | null | undefined) =>
+      value === null || value === undefined ? "—" : formatNumber(language, value, { notation: "compact", maximumFractionDigits: 1 }),
+    /** A share such as 0.74 as 74%. */
+    percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
     duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * 1000)),
     dateTime: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatDateTime(language, value)),
     /** A record's `start → end` span with each time in the active language; any other text as written. */

@@ -92,5 +92,32 @@
       "decision-answered": "أُجيب قرار",
       "clock-out": "انتهت الوردية"
     }
-  }
+  },
+  "hero": {
+    "items": "البنود",
+    "allDone": "اكتمل كل شيء",
+    "toGo": "بقي {{count}}",
+    "ticked": "{{ticked}} من {{total}} مكتمل",
+    "rest": "{{stopped}} متوقف · {{open}} مفتوح",
+    "time": "الوقت",
+    "atOnce": "حتى {{count}} بنود في وقت واحد",
+    "sideBySide": "جنبًا إلى جنب",
+    "oneAfterAnother": "واحدًا بعد الآخر",
+    "saved": "وقت أقل بنسبة {{percent}}",
+    "agents": "الوكلاء",
+    "out": "{{amount}} مُخرَج",
+    "coordinator": "المنسّق"
+  },
+  "meta": {
+    "crew": "{{coordinator}} ينسّق",
+    "helpers": "المساعدون على {{hosts}}",
+    "decisions": "أُجيب عن {{answered}} من {{total}} قرارات"
+  },
+  "tabs": {
+    "timeline": "الخط الزمني",
+    "decisions": "القرارات"
+  },
+  "noDecisions": "لم يُؤجَّل أي قرار في هذه الوردية.",
+  "noMoments": "لم تُسجَّل أي لحظات بعد.",
+  "modelNotRecorded": "نموذج غير مسجّل"
 }

@@ -16,5 +16,35 @@
     "duration": "用时"
   },
   "unnamed": "没有记录",
-  "empty": "还没有归档的班次。"
+  "empty": "还没有归档的班次。",
+  "title": "历史",
+  "subtitle": "你所有项目中每个已归档的班次",
+  "views": {
+    "projects": "项目",
+    "models": "模型",
+    "teammates": "队友"
+  },
+  "tiles": {
+    "working": "工作时长",
+    "paused": "暂停时长",
+    "input": "输入令牌",
+    "output": "输出令牌",
+    "workingNote": "代理工作所用的时间",
+    "pausedNote": "班次暂停的时间",
+    "inputNote": "新读取的，不含缓存",
+    "outputNote": "由代理写出"
+  },
+  "board": {
+    "projects": "按项目的工作时长",
+    "models": "按模型的工作时长",
+    "teammates": "按队友的工作时长",
+    "order": "最长在前",
+    "share": "工作时长占比",
+    "project": "项目",
+    "model": "模型",
+    "teammate": "队友"
+  },
+  "notRecorded": "未记录",
+  "modelNotRecorded": "未记录模型",
+  "teammatesLater": "当第二个人归档班次后，会出现按队友查看"
 }

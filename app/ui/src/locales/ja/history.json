@@ -16,5 +16,35 @@
     "duration": "所要"
   },
   "unnamed": "記録なし",
-  "empty": "記録済みのシフトはまだありません。"
+  "empty": "記録済みのシフトはまだありません。",
+  "title": "履歴",
+  "subtitle": "すべてのプロジェクトで保管済みのシフト",
+  "views": {
+    "projects": "プロジェクト",
+    "models": "モデル",
+    "teammates": "チームメイト"
+  },
+  "tiles": {
+    "working": "作業時間",
+    "paused": "一時停止",
+    "input": "入力トークン",
+    "output": "出力トークン",
+    "workingNote": "エージェントが作業した時間",
+    "pausedNote": "シフトが止まっていた時間",
+    "inputNote": "キャッシュではなく新たに読んだ分",
+    "outputNote": "エージェントが書いた分"
+  },
+  "board": {
+    "projects": "プロジェクト別の作業時間",
+    "models": "モデル別の作業時間",
+    "teammates": "チームメイト別の作業時間",
+    "order": "長い順",
+    "share": "作業時間の割合",
+    "project": "プロジェクト",
+    "model": "モデル",
+    "teammate": "チームメイト"
+  },
+  "notRecorded": "記録なし",
+  "modelNotRecorded": "モデルの記録なし",
+  "teammatesLater": "2人目がシフトを保管すると、チームメイト別の表示が出ます"
 }

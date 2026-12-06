@@ -92,5 +92,32 @@
       "decision-answered": "Decision answered",
       "clock-out": "Clocked out"
     }
-  }
+  },
+  "hero": {
+    "items": "Items",
+    "allDone": "All done",
+    "toGo": "{{count}} to go",
+    "ticked": "{{ticked}} of {{total}} done",
+    "rest": "{{stopped}} stopped · {{open}} open",
+    "time": "Time",
+    "atOnce": "up to {{count}} items at once",
+    "sideBySide": "Side by side",
+    "oneAfterAnother": "One after another",
+    "saved": "{{percent}} less time",
+    "agents": "Agents",
+    "out": "{{amount}} out",
+    "coordinator": "coordinator"
+  },
+  "meta": {
+    "crew": "{{coordinator}} coordinating",
+    "helpers": "helpers on {{hosts}}",
+    "decisions": "{{answered}} of {{total}} decisions answered"
+  },
+  "tabs": {
+    "timeline": "Timeline",
+    "decisions": "Decisions"
+  },
+  "noDecisions": "No decision was parked in this shift.",
+  "noMoments": "No moments recorded yet.",
+  "modelNotRecorded": "Model not recorded"
 }

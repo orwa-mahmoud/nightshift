@@ -1,0 +1,160 @@
+import type { RunDetail, RunModel, RunSummary, TokenCount } from "@contracts/runs";
+import type { TimelineEvent } from "@contracts/timeline";
+import { TIMELINE_KINDS } from "@contracts/timeline";
+import { parseRecordTime } from "@core/format";
+import { modelColourOf, modelNameOf } from "@shared/models/models";
+
+const SECOND_MS = 1000;
+
+/** How a run's night went, read from its timeline. */
+export interface RunPace {
+  readonly startAt: string | null;
+  readonly endAt: string | null;
+  /** From the first moment to clock-out, or to the last moment while it runs. */
+  readonly tookSeconds: number | null;
+  /** Every item's own time added up: how long the items would have taken one after another. */
+  readonly oneAfterAnotherSeconds: number | null;
+  /** The most items being worked at the same moment. */
+  readonly peak: number;
+  /** Each item's own time, from its start, or its helper joining, to its finish. */
+  readonly itemSeconds: ReadonlyMap<string, number>;
+  readonly decisionsParked: number;
+  readonly decisionsAnswered: number;
+}
+
+const STARTS = new Set<string>([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
+
+interface Moment {
+  readonly event: TimelineEvent;
+  readonly ms: number;
+}
+
+const momentsOf = (events: readonly TimelineEvent[]): readonly Moment[] =>
+  events
+    .map((event) => ({ event, ms: parseRecordTime(event.at).getTime() }))
+    .filter((moment) => !Number.isNaN(moment.ms))
+    .toSorted((left, right) => left.ms - right.ms);
+
+/** The most intervals open at one instant. */
+const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
+  const edges = intervals.flatMap(([from, to]) => [[from, 1] as const, [to, -1] as const]).toSorted((left, right) => left[0] - right[0] || left[1] - right[1]);
+  let open = 0;
+  let peak = 0;
+  for (const [, step] of edges) {
+    open += step;
+    peak = Math.max(peak, open);
+  }
+  return peak;
+};
+
+export const paceOf = (events: readonly TimelineEvent[]): RunPace => {
+  const moments = momentsOf(events);
+  const opened = new Map<string, number>();
+  const intervals: (readonly [number, number])[] = [];
+  const itemSeconds = new Map<string, number>();
+  let parked = 0;
+  let answered = 0;
+  for (const { event, ms } of moments) {
+    if (event.kind === TIMELINE_KINDS.decisionParked) parked += 1;
+    if (event.kind === TIMELINE_KINDS.decisionAnswered) answered += 1;
+    if (event.itemId === null) continue;
+    if (STARTS.has(event.kind) && !opened.has(event.itemId)) opened.set(event.itemId, ms);
+    const from = opened.get(event.itemId);
+    if (event.kind === TIMELINE_KINDS.itemFinished && from !== undefined) {
+      intervals.push([from, ms]);
+      itemSeconds.set(event.itemId, (itemSeconds.get(event.itemId) ?? 0) + (ms - from) / SECOND_MS);
+      opened.delete(event.itemId);
+    }
+  }
+  const first = moments.at(0);
+  const last = moments.find((moment) => moment.event.kind === TIMELINE_KINDS.clockOut) ?? moments.at(-1);
+  const oneAfterAnother = [...itemSeconds.values()].reduce((sum, seconds) => sum + seconds, 0);
+  return {
+    startAt: first?.event.at ?? null,
+    endAt: last?.event.at ?? null,
+    tookSeconds: first === undefined || last === undefined ? null : (last.ms - first.ms) / SECOND_MS,
+    oneAfterAnotherSeconds: intervals.length === 0 ? null : oneAfterAnother,
+    peak: peakOf(intervals),
+    itemSeconds,
+    decisionsParked: parked,
+    decisionsAnswered: answered,
+  };
+};
+
+/** One kind of worker in a run: the coordinator, or the helpers that ran one model. */
+export interface CrewGroup {
+  readonly key: string;
+  /** Null when the records never named the model. */
+  readonly name: string | null;
+  readonly colour: string;
+  readonly hosts: readonly string[];
+  /** How many helpers it was; zero for the coordinator. */
+  readonly helpers: number;
+  readonly seconds: number;
+  readonly output: number;
+}
+
+const modelKey = (model: RunModel): string => `${model.host}/${model.model}`;
+const NO_MODEL_COLOUR = modelColourOf("");
+
+const namesOf = (models: readonly RunModel[]): string | null => {
+  const names = [...new Set(models.map((model) => modelNameOf(model.model)).filter((name) => name !== null))];
+  return names.length === 0 ? null : names.join(" + ");
+};
+
+/**
+ * Who worked a run, the coordinator first. A shift's own time counts its helpers' sessions too, so the
+ * coordinator's share is what is left once the helpers' own time is taken out.
+ */
+export const crewOf = (run: RunDetail): readonly CrewGroup[] => {
+  const helperModels = new Set(run.helpers.flatMap((helper) => helper.models.map(modelKey)));
+  const ownModels = run.models.filter((model) => !helperModels.has(modelKey(model)));
+  const coordinatorModels = ownModels.length === 0 ? run.models : ownModels;
+  const helperSeconds = run.helpers.reduce((sum, helper) => sum + helper.time.workingSeconds, 0);
+  const coordinator: CrewGroup = {
+    key: "coordinator",
+    name: namesOf(coordinatorModels),
+    colour: coordinatorModels[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(coordinatorModels[0].model),
+    hosts: [...new Set(coordinatorModels.map((model) => model.host))],
+    helpers: 0,
+    seconds: Math.max(0, run.time.workingSeconds - helperSeconds),
+    output: run.tokens.output,
+  };
+  const groups = new Map<string, { name: string | null; colour: string; hosts: Set<string>; helpers: number; seconds: number; output: number }>();
+  for (const helper of run.helpers) {
+    const name = namesOf(helper.models);
+    const seen = groups.get(name ?? "");
+    if (seen === undefined) {
+      groups.set(name ?? "", {
+        name,
+        colour: helper.models[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(helper.models[0].model),
+        hosts: new Set(helper.models.map((model) => model.host)),
+        helpers: 1,
+        seconds: helper.time.workingSeconds,
+        output: helper.tokens.output,
+      });
+      continue;
+    }
+    for (const model of helper.models) seen.hosts.add(model.host);
+    seen.helpers += 1;
+    seen.seconds += helper.time.workingSeconds;
+    seen.output += helper.tokens.output;
+  }
+  return [coordinator, ...[...groups].map(([key, group]) => ({ key: `helpers-${key}`, ...group, hosts: [...group.hosts] }))];
+};
+
+const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({
+  input: left.input + right.input,
+  cacheWrite: left.cacheWrite + right.cacheWrite,
+  cacheRead: left.cacheRead + right.cacheRead,
+  output: left.output + right.output,
+  reasoning: left.reasoning + right.reasoning,
+});
+
+/** A shift as a whole: its own tokens and models with its helpers'. Its time already counts theirs. */
+export const withHelpers = (shift: RunSummary, all: readonly RunSummary[]): RunSummary => {
+  const helpers = all.filter((run) => run.parentId === shift.id);
+  const models = new Map(shift.models.map((model) => [modelKey(model), model]));
+  for (const helper of helpers) for (const model of helper.models) models.set(modelKey(model), model);
+  return { ...shift, tokens: helpers.reduce((sum, helper) => addTokens(sum, helper.tokens), shift.tokens), models: [...models.values()] };
+};

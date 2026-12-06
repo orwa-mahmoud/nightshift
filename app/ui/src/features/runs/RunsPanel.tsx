@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useRuns } from "./api";
 import { RUNS_PAGE_PATHS } from "./paths";
+import { withHelpers } from "./run-insights";
 
 export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
   [RUN_STATES.armed]: "teal",
@@ -54,7 +55,7 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const navigate = useNavigate();
   const all = runs.data?.runs ?? [];
   /** A helper or reviewer works one item of a shift, and shows on that shift's page, not as a run of its own. */
-  const shifts = all.filter((run) => run.role === RUN_ROLES.shift);
+  const shifts = all.filter((run) => run.role === RUN_ROLES.shift).map((shift) => withHelpers(shift, all));
   const ids = all.map((run) => run.id);
 
   useAction(

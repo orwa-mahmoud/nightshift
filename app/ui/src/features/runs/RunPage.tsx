@@ -1,23 +1,25 @@
-import type { ItemState, ReceiptDocument, RunDiffResponse, RunItem } from "@contracts/runs";
-import { ITEM_STATES, RUN_PATHS } from "@contracts/runs";
+import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
+import { RUN_PATHS } from "@contracts/runs";
+import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, Paper, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Button, Code, Group, ScrollArea, SegmentedControl, SimpleGrid, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
-import { useFormat } from "@shared/format";
 import { PageAction, PageTitle } from "@shared/ui/PageActions";
 import { IconCube } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { RUNS_PAGE_PATHS } from "./paths";
-import { useRun, useRunDiff } from "./api";
+import { useRun, useRunDiff, useTimeline } from "./api";
+import { paceOf } from "./run-insights";
+import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { ReceiptDrawer, RunActions, Section } from "./run-panels";
 import { withKeys } from "@shared/ui/keys";
@@ -25,47 +27,11 @@ import { withKeys } from "@shared/ui/keys";
 /** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
 const AGENT_PATCH_CHARS = 20_000;
 
-const ITEM_COLORS: Readonly<Record<ItemState, string>> = {
-  [ITEM_STATES.open]: "gray",
-  [ITEM_STATES.ticked]: "teal",
-  [ITEM_STATES.stopped]: "orange",
-};
-
-const Stat = ({ label, value }: Readonly<{ label: string; value: string }>) => (
-  <Stack gap={0}>
-    <Text size="xs" c="dimmed">
-      {label}
-    </Text>
-    <Text fw={600}>{value}</Text>
-  </Stack>
-);
-
-/** One item as a box, coloured by its state; a click opens its receipt. */
-const ItemBox = ({ item, onOpen }: Readonly<{ item: RunItem; onOpen: (receiptId: string) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const box = (
-    <Paper
-      withBorder
-      p="xs"
-      radius="md"
-      className={surfaces.lift}
-      style={{
-        borderInlineStart: `4px solid var(--mantine-color-${ITEM_COLORS[item.state]}-6)`,
-        cursor: item.receiptId === null ? "default" : "pointer",
-      }}
-      onClick={() => { if (item.receiptId !== null) onOpen(item.receiptId); }}
-      data-testid="run-item"
-    >
-      <Text size="xs" c="dimmed">
-        {item.number} · {t(`item.${item.state}`)}
-      </Text>
-      <Text size="sm" lineClamp={2}>
-        {item.title}
-      </Text>
-    </Paper>
-  );
-  return item.receiptId === null ? box : <Tooltip label={t("actions.openReceipt")}>{box}</Tooltip>;
-};
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", changes: "changes", log: "log" } as const;
+type RunSection = (typeof SECTIONS)[keyof typeof SECTIONS];
+const SECTION_PARAM = "section";
+const DECISION_KINDS = new Set<string>([TIMELINE_KINDS.decisionParked, TIMELINE_KINDS.decisionAnswered]);
+const isSection = (value: string | null): value is RunSection => Object.values<string | null>(SECTIONS).includes(value);
 
 /** What the run changed on its branch, read from Git when the person or an agent asks for it. */
 const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: string; runId: string; shown: boolean; onShow: () => void }>) => {
@@ -116,7 +82,10 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
   );
 };
 
-/** One run: its items as boxes, its time and tokens, receipts, evidence, snags, shift log and helpers. */
+/**
+ * One run: its name and state, then the night at a glance (items done, the time it took, who worked
+ * it), then one section at a time: its items, moments, decisions, receipts, changes and log.
+ */
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { projectId = "", runId = "" } = useParams();
@@ -136,7 +105,13 @@ export const RunPage = () => {
     [floorPath, navigate],
   );
   const run = useRun(projectId, runId);
-  const format = useFormat();
+  const timeline = useTimeline(projectId, runId);
+  const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
+  const pace = useMemo(() => paceOf(events), [events]);
+  const [params, setParams] = useSearchParams();
+  const asked = params.get(SECTION_PARAM);
+  const section: RunSection = isSection(asked) ? asked : SECTIONS.items;
+  const show = (next: RunSection) => { setParams(next === SECTIONS.items ? {} : { [SECTION_PARAM]: next }, { replace: true }); };
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [changesShown, setChangesShown] = useState(false);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
@@ -177,6 +152,7 @@ export const RunPage = () => {
       isAvailable: () => run.data !== undefined,
       run: async () => {
         setChangesShown(true);
+        show(SECTIONS.changes);
         const read = await getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId }));
         if (read.diff === null) return { problem: read.problem };
         // The agent gets the summary and the start of the patch; the person sees all of it on the page.
@@ -186,80 +162,89 @@ export const RunPage = () => {
     [run.data !== undefined, projectId, runId],
   );
   const data = run.data;
+  const sectionLabels: Readonly<Record<RunSection, string>> = {
+    [SECTIONS.items]: t("sections.items"),
+    [SECTIONS.timeline]: t("tabs.timeline"),
+    [SECTIONS.decisions]: t("tabs.decisions"),
+    [SECTIONS.receipts]: t("sections.receipts"),
+    [SECTIONS.changes]: t("sections.changes"),
+    [SECTIONS.log]: t("sections.log"),
+  };
 
   return (
     <QueryState isPending={run.isPending} error={run.error} onRetry={() => void run.refetch()}>
       {data !== undefined && (
-        <Stack gap="md">
-          <PageTitle
-            name={data.title}
-            status={
-              <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
-                {t(`state.${data.state}`)}
-              </Badge>
-            }
-          />
+        <Stack gap="lg">
+          <Stack gap={4}>
+            <PageTitle
+              name={data.title}
+              status={
+                <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
+                  {t(`state.${data.state}`)}
+                </Badge>
+              }
+            />
+            <RunMeta run={data} pace={pace} />
+          </Stack>
           <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
-          <Section title={t("sections.items")}>
-            <Group gap="xl">
-              <Stat label={t("stats.working")} value={format.duration(data.time.workingSeconds)} />
-              <Stat label={t("stats.paused")} value={format.duration(data.time.pausedSeconds)} />
-              <Stat label={t("stats.input")} value={format.number(data.tokens.input)} />
-              <Stat label={t("stats.output")} value={format.number(data.tokens.output)} />
-              <Stat label={t("stats.models")} value={data.models.map((model) => `${model.host} · ${model.model}`).join(", ") || t("none")} />
-            </Group>
-            <SimpleGrid cols={{ base: 1, sm: 2, md: 3, lg: 4 }} spacing="xs">
-              {data.items.map((item) => (
-                <ItemBox key={item.id} item={item} onOpen={setReceiptId} />
-              ))}
-            </SimpleGrid>
-          </Section>
+          <RunHero run={data} pace={pace} />
           <RunActions run={data} projectId={projectId} />
-          {data.helpers.length > 0 && (
-            <Section title={t("sections.helpers")}>
-              {data.helpers.map((helper) => (
-                <Text key={helper.id} size="sm">
-                  {helper.title} · {t(`state.${helper.state}`)} · {helper.models.map((model) => model.model).join(", ")}
-                </Text>
-              ))}
+          <SegmentedControl
+            className={surfaces.glass}
+            radius="md"
+            style={{ alignSelf: "flex-start" }}
+            aria-label={data.title}
+            value={section}
+            onChange={(value) => { if (isSection(value)) show(value); }}
+            data={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value] }))}
+          />
+          {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
+          {section === SECTIONS.timeline && <Moments run={data} events={events} empty={t("noMoments")} />}
+          {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}
+          {section === SECTIONS.receipts && (
+            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+              <Section title={t("sections.receipts")}>
+                {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
+                {data.receipts.map((receipt) => (
+                  <Button key={receipt.id} variant="subtle" size="xs" justify="flex-start" onClick={() => { setReceiptId(receipt.id); }}>
+                    {receipt.id}
+                  </Button>
+                ))}
+              </Section>
+              <Section title={t("sections.evidence")}>
+                {data.evidence.length === 0 && <Text c="dimmed">{t("none")}</Text>}
+                {data.evidence.map((item) => (
+                  <Text key={item.id} size="sm" ff="monospace" dir="ltr">
+                    {item.path}
+                  </Text>
+                ))}
+              </Section>
+            </SimpleGrid>
+          )}
+          {section === SECTIONS.changes && (
+            <Section title={t("sections.changes")}>
+              <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
             </Section>
           )}
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-            <Section title={t("sections.receipts")}>
-              {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-              {data.receipts.map((receipt) => (
-                <Button key={receipt.id} variant="subtle" size="xs" justify="flex-start" onClick={() => { setReceiptId(receipt.id); }}>
-                  {receipt.id}
-                </Button>
-              ))}
-            </Section>
-            <Section title={t("sections.evidence")}>
-              {data.evidence.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-              {data.evidence.map((item) => (
-                <Text key={item.id} size="sm" ff="monospace" dir="ltr">
-                  {item.path}
-                </Text>
-              ))}
-            </Section>
-          </SimpleGrid>
-          <Section title={t("sections.snags")}>
-            {(data.snags?.entries.length ?? 0) === 0 && <Text c="dimmed">{t("none")}</Text>}
-            {withKeys(data.snags?.entries ?? [], (entry) => entry.text).map(({ key, item }) => (
-              <Text key={key} size="sm">
-                {item.text}
-              </Text>
-            ))}
-          </Section>
-          <Section title={t("sections.changes")}>
-            <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
-          </Section>
-          <Section title={t("sections.log")}>
-            <ScrollArea.Autosize mah={320}>
-              <Code block dir="ltr" style={{ whiteSpace: "pre-wrap" }}>
-                {(data.shiftLog?.lines ?? []).join("\n")}
-              </Code>
-            </ScrollArea.Autosize>
-          </Section>
+          {section === SECTIONS.log && (
+            <>
+              <Section title={t("sections.snags")}>
+                {(data.snags?.entries.length ?? 0) === 0 && <Text c="dimmed">{t("none")}</Text>}
+                {withKeys(data.snags?.entries ?? [], (entry) => entry.text).map(({ key, item }) => (
+                  <Text key={key} size="sm">
+                    {item.text}
+                  </Text>
+                ))}
+              </Section>
+              <Section title={t("sections.log")}>
+                <ScrollArea.Autosize mah={480}>
+                  <Code block dir="ltr" style={{ whiteSpace: "pre-wrap" }}>
+                    {(data.shiftLog?.lines ?? []).join("\n")}
+                  </Code>
+                </ScrollArea.Autosize>
+              </Section>
+            </>
+          )}
           <ReceiptDrawer projectId={projectId} runId={runId} receiptId={receiptId} onClose={() => { setReceiptId(null); }} />
         </Stack>
       )}
