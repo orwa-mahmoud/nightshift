@@ -369,7 +369,7 @@ if ($Phase -eq 'worktree') {
         elseif ($branchExists) {
             if (Test-Path -LiteralPath $worktree) {
                 Write-Refuse "worktree $branch or $worktree already exists"
-                Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+                Write-Repair "a helper on item $helperItem already has a checkout at that path that is not its branch; leave that checkout as it is"
                 exit 1
             }
             $newBranch = $false
@@ -377,7 +377,7 @@ if ($Phase -eq 'worktree') {
         }
         elseif (Test-Path -LiteralPath $worktree) {
             Write-Refuse "worktree $branch or $worktree already exists"
-            Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+            Write-Repair "a helper on item $helperItem already has a checkout at that path that is not its branch; leave that checkout as it is"
             exit 1
         }
     }

@@ -352,14 +352,14 @@ if [ "$PHASE" = worktree ]; then
     elif git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
       if [ -e "$WT" ] || [ -L "$WT" ]; then
         refuse "worktree $BRANCH or $WT already exists"
-        repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+        repair "a helper on item $HELPER_ITEM already has a checkout at that path that is not its branch; leave that checkout as it is"
         exit 1
       fi
       NEW_BRANCH=0
       ok "worktree already done - branch $BRANCH already exists"
     elif [ -e "$WT" ] || [ -L "$WT" ]; then
       refuse "worktree $BRANCH or $WT already exists"
-      repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+      repair "a helper on item $HELPER_ITEM already has a checkout at that path that is not its branch; leave that checkout as it is"
       exit 1
     fi
   elif [ -n "$CHOSEN" ]; then

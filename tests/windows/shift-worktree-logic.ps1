@@ -769,7 +769,8 @@ try {
     Expect-True ($wrongPhase.ExitCode -eq 1 -and $wrongPhase.Text.Contains('refuse worktree')) "a path that is not the helper branch is refused: $($wrongPhase.Text)"
 
     # An ended helper that left no work is cleared and the start says so. One that is still
-    # running, or that left a commit, is still refused. The launch needs powershell.exe.
+    # running is refused. One that left uncommitted files, and one that left a commit, each
+    # resumes in the same worktree and keeps them. The launch needs powershell.exe.
     $spent = New-HelperParent (Join-Path $root 'helper spent')
     $spentRun = Join-Path $spent '.nightshift/runs/export-csv/helpers/helper-ab12/run'
     $null = New-Item -ItemType Directory -Path $spentRun -Force
@@ -781,7 +782,7 @@ try {
     if ($spentStart.ExitCode -eq 0) {
         $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
         try { $spentLive = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
-        Expect-True ($spentLive.ExitCode -eq 1 -and $spentLive.Text.Contains('already exists')) "a helper that is still running is refused: $($spentLive.Text)"
+        Expect-True ($spentLive.ExitCode -eq 1 -and $spentLive.Text.Contains('already exists') -and $spentLive.Text -notmatch 'remov') "a helper that is still running is refused: $($spentLive.Text)"
         $null = Stop-NSHelper (Join-Path $spent '.nightshift') 'export-csv-helper-ab12' 'test over'
         [IO.File]::WriteAllText((Join-Path $spentRun '.ended'), '', $utf8)
         if (Test-Path -LiteralPath (Join-Path $spentRun '.shift-armed')) { Remove-Item -LiteralPath (Join-Path $spentRun '.shift-armed') -Force }
@@ -789,16 +790,46 @@ try {
         try { $spentAgain = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
         Expect-True ($spentAgain.ExitCode -eq 0 -and $spentAgain.Text.Contains('already done')) "starting that helper again says it was already done: $($spentAgain.Text)"
         $spentTree = Get-RunValue 'export-csv-helper-ab12' { Resolve-NSWorkTarget $spent }
-        [IO.File]::WriteAllText((Join-Path $spentTree 'left.txt'), "left`n", $utf8)
-        $null = Invoke-NSGitCommand $spentTree @('add', 'left.txt')
-        $committed = Invoke-NSGitCommand $spentTree @('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'feat: left')
-        Expect-True ($committed.ExitCode -eq 0) "the helper's own commit is written: $($committed.Text)"
+        $spentBranch = (& git -C $spentTree symbolic-ref --short HEAD).Trim()
+        [IO.File]::WriteAllText((Join-Path $spentTree 'dirty.txt'), "dirty`n", $utf8)
         $null = Stop-NSHelper (Join-Path $spent '.nightshift') 'export-csv-helper-ab12' 'test over'
         [IO.File]::WriteAllText((Join-Path $spentRun '.ended'), '', $utf8)
         if (Test-Path -LiteralPath (Join-Path $spentRun '.shift-armed')) { Remove-Item -LiteralPath (Join-Path $spentRun '.shift-armed') -Force }
-        $env:NIGHTSHIFT_WATCH_AGENT = $blockingWorker
+        $promptLog = Join-Path $root 'resume-prompt.txt'
+        if (Test-NSWindows) {
+            [IO.File]::WriteAllText((Join-Path $stubDir 'resume-agent.cmd'), "@echo off`r`n>>`"$promptLog`" echo %*`r`npowershell.exe -NoProfile -NonInteractive -Command `"Start-Sleep -Seconds 30`"`r`n", $utf8)
+            $resumeWorker = 'resume-agent.cmd'
+        }
+        else {
+            $resumeBody = "#!/bin/sh`nprintf '%s\n' `"`$*`" >> '$promptLog'`nsleep 30`n"
+            [IO.File]::WriteAllText((Join-Path $stubDir 'resume-agent'), $resumeBody, $utf8)
+            & chmod +x (Join-Path $stubDir 'resume-agent')
+            $resumeWorker = 'resume-agent'
+        }
+        $env:NIGHTSHIFT_WATCH_AGENT = $resumeWorker
+        try { $spentDirty = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
+        $dirtyStatus = Invoke-NSGitCommand $spentTree @('status', '--porcelain')
+        Expect-True ($spentDirty.ExitCode -eq 0 -and $spentDirty.Text.Contains('resumed export-csv-helper-ab12 in its worktree') -and $spentDirty.Text -notmatch 'remov') "an ended helper with uncommitted files resumes: $($spentDirty.Text)"
+        Expect-True ((Get-RunValue 'export-csv-helper-ab12' { Resolve-NSWorkTarget $spent }) -ceq $spentTree) 'the resumed helper keeps its worktree'
+        Expect-True ((& git -C $spentTree symbolic-ref --short HEAD).Trim() -ceq $spentBranch) 'the resumed helper keeps its branch'
+        Expect-True (([IO.File]::ReadAllText((Join-Path $spentTree 'dirty.txt'))).Trim() -ceq 'dirty') 'the uncommitted file is kept'
+        Expect-True ($dirtyStatus.Text.Contains('dirty.txt')) "the uncommitted file is still uncommitted: $($dirtyStatus.Text)"
+        Expect-True ((Test-Path -LiteralPath $promptLog) -and ([IO.File]::ReadAllText($promptLog).Contains('Continue from the work already in this worktree'))) "the resumed worker is told to continue: $(if (Test-Path -LiteralPath $promptLog) { [IO.File]::ReadAllText($promptLog) })"
+        $null = Stop-NSHelper (Join-Path $spent '.nightshift') 'export-csv-helper-ab12' 'test over'
+        $null = Invoke-NSGitCommand $spentTree @('add', 'dirty.txt')
+        $committed = Invoke-NSGitCommand $spentTree @('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'feat: left')
+        Expect-True ($committed.ExitCode -eq 0) "the helper's own commit is written: $($committed.Text)"
+        $leftHead = (& git -C $spentTree rev-parse HEAD).Trim()
+        [IO.File]::WriteAllText((Join-Path $spentRun '.ended'), '', $utf8)
+        if (Test-Path -LiteralPath (Join-Path $spentRun '.shift-armed')) { Remove-Item -LiteralPath (Join-Path $spentRun '.shift-armed') -Force }
+        [IO.File]::WriteAllText($promptLog, '', $utf8)
+        $env:NIGHTSHIFT_WATCH_AGENT = $resumeWorker
         try { $spentLeft = Invoke-StartHelper $spent 'ab12' } finally { $env:NIGHTSHIFT_WATCH_AGENT = $null }
-        Expect-True ($spentLeft.ExitCode -eq 1 -and $spentLeft.Text.Contains('already exists')) "a helper that left a commit is refused: $($spentLeft.Text)"
+        Expect-True ($spentLeft.ExitCode -eq 0 -and $spentLeft.Text.Contains('resumed export-csv-helper-ab12 in its worktree') -and $spentLeft.Text -notmatch 'remov') "an ended helper with a commit resumes: $($spentLeft.Text)"
+        Expect-True ((& git -C $spentTree rev-parse HEAD).Trim() -ceq $leftHead) 'the resumed helper keeps its commit'
+        Expect-True ((Get-RunValue 'export-csv-helper-ab12' { Resolve-NSWorkTarget $spent }) -ceq $spentTree) 'the committed helper keeps its worktree'
+        Expect-True ((Test-Path -LiteralPath $promptLog) -and ([IO.File]::ReadAllText($promptLog).Contains('Continue from the work already in this worktree'))) 'the committed resume tells the worker to continue'
+        $null = Stop-NSHelper (Join-Path $spent '.nightshift') 'export-csv-helper-ab12' 'test over'
     }
 }
 finally {

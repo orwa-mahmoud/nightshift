@@ -1167,7 +1167,7 @@ helper_phase() { # <workspace>
   printf '%s\n' "$output" | grep -q 'refuse worktree'
 }
 
-@test "a helper that ended with no work is cleared, and one that left a commit is still refused" {
+@test "a helper that ended with no work is cleared, and one that left work resumes in place" {
   w="$(helper_parent "helper spent")"
   export FAKE_AGENT_CALLS="$BATS_TEST_TMPDIR/agent-calls-spent"
   NIGHTSHIFT_WATCH_AGENT="$(helper_agent)"
@@ -1182,6 +1182,7 @@ helper_phase() { # <workspace>
   run start_helper "$w" --item ab12
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q 'already exists'
+  ! printf '%s\n' "$output" | grep -i -q 'remov' || { echo "$output"; return 1; }
   stop_run_processes "$w" export-csv-helper-ab12
   : >"$hd/run/.ended"
   rm -f "$hd/run/.shift-armed"
@@ -1189,14 +1190,43 @@ helper_phase() { # <workspace>
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -q 'already done'
   hwt="$(NIGHTSHIFT_RUN=export-csv-helper-ab12 lib ns_work_target "$w")"
-  printf 'left\n' >"$hwt/left.txt"
-  git -C "$hwt" add left.txt
-  git -C "$hwt" -c user.name=t -c user.email=t@example.com commit -q -m 'feat: left'
+  branch="$(git -C "$hwt" symbolic-ref --short HEAD)"
+  printf 'dirty\n' >"$hwt/dirty.txt"
   stop_run_processes "$w" export-csv-helper-ab12
   : >"$hd/run/.ended"
   rm -f "$hd/run/.shift-armed"
+  prompts="$BATS_TEST_TMPDIR/resume-prompts"
+  cat >"$BATS_TEST_TMPDIR/bin/resume-agent" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>'$prompts'
+sleep 30
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/resume-agent"
+  NIGHTSHIFT_WATCH_AGENT="$BATS_TEST_TMPDIR/bin/resume-agent"
+  export NIGHTSHIFT_WATCH_AGENT
   run start_helper "$w" --item ab12
-  [ "$status" -eq 1 ]
-  printf '%s\n' "$output" | grep -q 'already exists'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'resumed export-csv-helper-ab12 in its worktree'
+  ! printf '%s\n' "$output" | grep -i -q 'remov' || { echo "$output"; return 1; }
+  [ "$(NIGHTSHIFT_RUN=export-csv-helper-ab12 lib ns_work_target "$w")" = "$hwt" ]
+  [ "$(git -C "$hwt" symbolic-ref --short HEAD)" = "$branch" ]
+  [ "$(cat "$hwt/dirty.txt")" = dirty ]
+  git -C "$hwt" status --porcelain | grep -q 'dirty.txt'
+  grep -q 'Continue from the work already in this worktree' "$prompts"
+  stop_run_processes "$w" export-csv-helper-ab12
+  git -C "$hwt" add dirty.txt
+  git -C "$hwt" -c user.name=t -c user.email=t@example.com commit -q -m 'feat: left'
+  committed="$(git -C "$hwt" rev-parse HEAD)"
+  : >"$hd/run/.ended"
+  rm -f "$hd/run/.shift-armed"
+  : >"$prompts"
+  run start_helper "$w" --item ab12
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -q 'resumed export-csv-helper-ab12 in its worktree'
+  ! printf '%s\n' "$output" | grep -i -q 'remov' || { echo "$output"; return 1; }
+  [ "$(NIGHTSHIFT_RUN=export-csv-helper-ab12 lib ns_work_target "$w")" = "$hwt" ]
+  [ "$(git -C "$hwt" rev-parse HEAD)" = "$committed" ]
+  [ "$(git -C "$hwt" symbolic-ref --short HEAD)" = "$branch" ]
+  grep -q 'Continue from the work already in this worktree' "$prompts"
   stop_run_processes "$w" export-csv-helper-ab12
 }
