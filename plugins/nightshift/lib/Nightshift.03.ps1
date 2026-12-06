@@ -1246,9 +1246,25 @@ function Get-NSElevationPattern {
     $entry = Get-NSRulesElevationEntry $Workspace $Category
     if ($null -ne $entry) {
         $pattern = Get-NSJsonProperty $entry 'pattern'
-        if (($pattern -is [string]) -and $pattern.Length -gt 0) { return $pattern }
+        if (($pattern -is [string]) -and $pattern.Length -gt 0 -and -not (Test-NSPreviousShippedPattern $Category $pattern)) { return $pattern }
     }
     return [string]$script:NSPolicyElevationPattern[$Category]
+}
+
+# True when the pattern is, byte for byte, one this plugin shipped earlier for that category. The
+# owner never edited such a pattern, so it reads as the current shipped one even before migrate
+# rewrites the file. Mirrors _ns_policy_previous_shipped.
+function Test-NSPreviousShippedPattern {
+    param(
+        [Parameter(Mandatory = $true)][string]$Category,
+        [Parameter(Mandatory = $true)][string]$Pattern
+    )
+    if (-not (Test-Path -LiteralPath $script:NSElevationPreviousTable -PathType Leaf)) { return $false }
+    $encoded = $Pattern.Replace('\', '\\').Replace('"', '\"')
+    foreach ($line in [IO.File]::ReadAllLines($script:NSElevationPreviousTable)) {
+        if ($line -ceq ($Category + "`t" + $encoded)) { return $true }
+    }
+    return $false
 }
 
 function Get-NSElevationRulePolicy {

@@ -472,11 +472,24 @@ EOF
 
 # _ns_policy_pattern_of <category> — the one place a category's pattern is chosen. The rules must
 # already be loaded. Both accessors come through here, so they cannot answer differently.
+# _ns_policy_previous_shipped <category> <pattern> — status 0 when the pattern is, byte for byte,
+# one this plugin shipped earlier for that category. The owner never edited such a pattern, so it
+# reads as the current shipped one even before migrate rewrites the file.
+_ns_policy_previous_shipped() {
+  local cat old encoded
+  encoded="${2//\\/\\\\}"
+  encoded="${encoded//\"/\\\"}"
+  while IFS="$NS_POLICY_TAB" read -r cat old || [ -n "${cat:-}" ]; do
+    [ "$cat" = "$1" ] && [ "$old" = "$encoded" ] && return 0
+  done <"${NS_POLICY_EMIT_JQ%/*}/shipped-elevation-previous.tsv"
+  return 1
+}
+
 _ns_policy_pattern_of() {
   local pat
   if [ "$NS_POLICY_RULES_STATE" = ok ]; then
     pat="$(_ns_policy_pick "$NS_POLICY_RULES_PAT" "$1")" || pat=""
-    if [ -n "$pat" ]; then
+    if [ -n "$pat" ] && ! _ns_policy_previous_shipped "$1" "$pat"; then
       printf '%s' "$pat"
       return 0
     fi
