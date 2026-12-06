@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatSessionSummary } from "../../../contracts/chat.js";
+import type { ChatEvent, ChatSessionSummary, TranscriptEntry } from "../../../contracts/chat.js";
 
 /** The transcript's opening lines for a new session. */
 export const transcriptHeader = (session: ChatSessionSummary): string =>
@@ -30,3 +30,57 @@ export const transcriptLines = (event: ChatEvent, at: string): string => {
 /** The note a transcript gets when the host changes mid-conversation. */
 export const hostChangeLine = (from: string, to: string, at: string): string =>
   `---\n\n_Moved from ${from} to ${to} · ${at}_\n\n`;
+
+const MESSAGE_HEADING = /^## (Person|Agent) · (\S+)$/;
+/** The note lines `transcriptLines` writes; a message's own list items never match them. */
+const NOTE_LINE = /^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error) · (\d{4}-\d{2}-\d{2}T[\d:.]+Z)(?:: (.*))?$/;
+const HOST_CHANGE = /^_Moved from (\S+) to (\S+) · (\S+)_$/;
+
+/** A transcript read back into turns and notes, oldest first; the opening header is left out. */
+export const parseTranscript = (markdown: string): TranscriptEntry[] => {
+  const entries: TranscriptEntry[] = [];
+  let message: { role: "person" | "agent"; at: string; lines: string[] } | null = null;
+  const close = () => {
+    if (message !== null) entries.push({ kind: "message", role: message.role, at: message.at, text: message.lines.join("\n").trim() });
+    message = null;
+  };
+  for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
+    const heading = MESSAGE_HEADING.exec(line);
+    if (heading?.[1] !== undefined && heading[2] !== undefined) {
+      close();
+      message = { role: heading[1] === "Person" ? "person" : "agent", at: heading[2], lines: [] };
+      continue;
+    }
+    const note = NOTE_LINE.exec(line);
+    if (note?.[1] !== undefined && note[2] !== undefined) {
+      close();
+      entries.push({ kind: "note", at: note[2], text: note[3] === undefined ? note[1] : `${note[1]}: ${note[3]}` });
+      continue;
+    }
+    const moved = HOST_CHANGE.exec(line);
+    if (moved?.[1] !== undefined && moved[2] !== undefined && moved[3] !== undefined) {
+      close();
+      entries.push({ kind: "note", at: moved[3], text: `moved from ${moved[1]} to ${moved[2]}` });
+      continue;
+    }
+    if (line === "---") {
+      close();
+      continue;
+    }
+    message?.lines.push(line);
+  }
+  close();
+  return entries;
+};
+
+/** How much of an earlier transcript a new agent is handed, from the end: enough to carry on, small enough to start fast. */
+export const HANDOFF_LIMIT_CHARS = 60_000;
+
+/** What an agent that takes over a conversation is told about it, or null when nothing was said yet. */
+export const handoffContext = (markdown: string, limit = HANDOFF_LIMIT_CHARS): string | null => {
+  const entries = parseTranscript(markdown).filter((entry) => entry.kind === "message");
+  if (entries.length === 0) return null;
+  const body = entries.map((entry) => `${entry.role === "person" ? "The person" : "The agent"} (${entry.at}):\n${entry.text}`).join("\n\n");
+  const kept = body.length > limit ? `…\n${body.slice(body.length - limit)}` : body;
+  return `This conversation started earlier, before you joined it. Carry it on from where it stands. What was said so far, oldest first:\n\n${kept}`;
+};

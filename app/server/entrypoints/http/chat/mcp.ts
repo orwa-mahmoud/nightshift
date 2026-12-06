@@ -83,7 +83,7 @@ export const registerSessionMcp = (app: FastifyInstance, chat: ChatService, brid
             args: { ...rest, ...tool.bound },
             ...(typeof expectedRevision === "number" ? { expectedRevision } : {}),
             idempotencyKey: `${sessionId}-${Date.now()}-${callCounter}`,
-          });
+          }, { sessionId, title: session.title });
           return text(receipt);
         },
       );

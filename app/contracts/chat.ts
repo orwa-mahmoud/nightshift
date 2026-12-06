@@ -28,6 +28,32 @@ export interface StartSessionRequest {
   readonly projectId?: string;
 }
 
+/** A change to a running conversation: another host, another model, or both. */
+export interface ChangeSessionRequest {
+  readonly host?: ChatHost;
+  /** A model of the session's host; null goes back to the host's own default. */
+  readonly model?: string | null;
+}
+
+/** One turn or note of a session's transcript, as the screen shows it when the session reopens. */
+export type TranscriptEntry =
+  | { readonly kind: "message"; readonly role: "person" | "agent"; readonly at: string; readonly text: string }
+  | { readonly kind: "note"; readonly at: string | null; readonly text: string };
+
+/** A permission or question the agent is waiting on. */
+export interface PendingAsk {
+  readonly requestId: string;
+  readonly tool: string;
+  readonly input: unknown;
+  readonly questions: readonly { readonly question: string; readonly options: readonly string[] }[] | null;
+}
+
+export interface SessionDetail {
+  readonly session: ChatSessionSummary;
+  readonly entries: readonly TranscriptEntry[];
+  readonly pending: readonly PendingAsk[];
+}
+
 export const PERMISSION_DECISIONS = { allow: "allow", deny: "deny" } as const;
 export type PermissionDecision = (typeof PERMISSION_DECISIONS)[keyof typeof PERMISSION_DECISIONS];
 
@@ -61,6 +87,7 @@ export const CHAT_PATHS = {
   messages: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/messages`,
   answers: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/answers`,
   transcript: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/transcript`,
+  stop: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/stop`,
   /** Each session's own MCP endpoint, reachable only with that session's token. */
   mcp: (id: string) => `/api/mcp/sessions/${encodeURIComponent(id)}`,
   mcpPrefix: "/api/mcp/",

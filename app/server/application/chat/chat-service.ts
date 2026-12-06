@@ -6,11 +6,14 @@ import type {
   ChatSessionSummary,
   SessionState,
   StartSessionRequest,
+  ChangeSessionRequest,
+  PendingAsk,
+  SessionDetail,
 } from "../../../contracts/chat.js";
 import { PERMISSION_DECISIONS, QUESTION_TOOL, SESSION_PURPOSES, SESSION_STATES } from "../../../contracts/chat.js";
 import { EVENT_TYPES } from "../../../contracts/events.js";
 import { sessionInstructions } from "../../domain/chat/instructions.js";
-import { transcriptHeader, transcriptLines } from "../../domain/chat/transcript.js";
+import { handoffContext, hostChangeLine, parseTranscript, transcriptHeader, transcriptLines } from "../../domain/chat/transcript.js";
 import type { EventHub } from "../event-hub.js";
 import type { Logger } from "../ports.js";
 import type { ChatConnector, ChatProcess, PersonAnswer, SessionStore, StoredSession } from "./ports.js";
@@ -36,6 +39,8 @@ interface LiveSession {
   process: ChatProcess | undefined;
   readonly token: string;
   readonly pending: Map<string, { resolve: (answer: PersonAnswer) => void; input: unknown; tool: string }>;
+  /** What the next agent is told about the conversation so far, when it cannot resume it itself. */
+  handoff: string | null;
 }
 
 interface Dependencies {
@@ -75,7 +80,7 @@ export class ChatService {
   async load(): Promise<void> {
     for (const stored of await this.#deps.store.list()) {
       const summary = { ...stored.summary, state: SESSION_STATES.ended };
-      this.#sessions.set(stored.summary.id, { stored: { ...stored, summary }, process: undefined, token: this.#newToken(), pending: new Map() });
+      this.#sessions.set(stored.summary.id, { stored: { ...stored, summary }, process: undefined, token: this.#newToken(), pending: new Map(), handoff: null });
     }
   }
 
@@ -107,7 +112,7 @@ export class ChatService {
     const stored: StoredSession = { summary, hostSessionId: null, cwd: folder.path };
     await this.#deps.store.save(stored);
     await this.#deps.store.appendTranscript(summary.id, transcriptHeader(summary));
-    this.#sessions.set(summary.id, { stored, process: undefined, token: this.#newToken(), pending: new Map() });
+    this.#sessions.set(summary.id, { stored, process: undefined, token: this.#newToken(), pending: new Map(), handoff: null });
     return summary;
   }
 
@@ -115,6 +120,9 @@ export class ChatService {
   async send(sessionId: string, text: string): Promise<void> {
     if (text.trim() === "") throw new ChatRequestError("a message needs some text");
     const session = this.#get(sessionId);
+    if (session.process === undefined && session.stored.hostSessionId === null) {
+      session.handoff = handoffContext((await this.#deps.store.readTranscript(sessionId)) ?? "");
+    }
     await this.#record(session, { kind: "message", role: "user", text });
     if (session.process === undefined) session.process = this.#launch(session);
     await this.#setState(session, SESSION_STATES.working);
@@ -168,6 +176,42 @@ export class ChatService {
     return this.#get(sessionId).stored.summary;
   }
 
+  /** The session with its turns so far and whatever its agent is waiting on. */
+  async detail(sessionId: string): Promise<SessionDetail> {
+    const session = this.#get(sessionId);
+    const pending: PendingAsk[] = [...session.pending.entries()].map(([requestId, waiting]) => ({
+      requestId,
+      tool: waiting.tool,
+      input: waiting.input,
+      questions:
+        waiting.tool === QUESTION_TOOL && isQuestionInput(waiting.input)
+          ? waiting.input.questions.map((question) => ({ question: question.question, options: question.options.map((option) => option.label) }))
+          : null,
+    }));
+    return { session: session.stored.summary, entries: parseTranscript((await this.#deps.store.readTranscript(sessionId)) ?? ""), pending };
+  }
+
+  /**
+   * Moves the conversation to another host or model. The running agent stops; the next message
+   * starts the new one. Another host cannot resume this host's conversation, so it is handed the
+   * transcript instead, and the transcript notes the move.
+   */
+  async change(sessionId: string, request: ChangeSessionRequest): Promise<ChatSessionSummary> {
+    const session = this.#get(sessionId);
+    const current = session.stored.summary;
+    const host = request.host ?? current.host;
+    if (!this.#deps.connectors.some((connector) => connector.host === host)) throw new ChatRequestError(`chat on ${host} is not available yet`);
+    const model = request.host !== undefined && request.host !== current.host && request.model === undefined ? null : request.model === undefined ? current.model : request.model;
+    if (host === current.host && model === current.model) return current;
+    await this.stopSession(sessionId);
+    const movedHost = host !== current.host;
+    if (movedHost) await this.#deps.store.appendTranscript(sessionId, hostChangeLine(current.host, host, this.#deps.now().toISOString()));
+    session.stored = { ...session.stored, hostSessionId: movedHost ? null : session.stored.hostSessionId, summary: { ...current, host, model, state: SESSION_STATES.idle } };
+    await this.#deps.store.save(session.stored);
+    this.#publish(session, { kind: "state", state: SESSION_STATES.idle }, this.#deps.now().toISOString());
+    return session.stored.summary;
+  }
+
   async transcript(sessionId: string): Promise<string> {
     this.#get(sessionId);
     return (await this.#deps.store.readTranscript(sessionId)) ?? "";
@@ -205,7 +249,7 @@ export class ChatService {
         model: summary.model,
         resumeHostSessionId: session.stored.hostSessionId,
         mcp: { url: this.#deps.mcpUrlFor(summary.id), token: session.token },
-        instructions: sessionInstructions(summary.purpose, folder?.name ?? null),
+        instructions: [sessionInstructions(summary.purpose, folder?.name ?? null), session.handoff].filter((part) => part !== null).join("\n\n"),
         env: this.#deps.environmentFor(summary.host),
       },
       {

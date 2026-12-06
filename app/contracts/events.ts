@@ -36,6 +36,8 @@ export type AppEvent =
       /** Only this screen runs the call, so a second open tab never runs it twice. */
       readonly screenId: string;
       readonly call: ActionCall;
+      /** The session whose agent made the call; absent for an agent outside the app. */
+      readonly by?: { readonly sessionId: string; readonly title: string };
       readonly at: string;
     }
   /** One new moment on a shift's timeline. The snapshot route has the ones already recorded. */

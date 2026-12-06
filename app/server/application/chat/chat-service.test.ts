@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ChatHost } from "../../../contracts/chat.js";
 import type { AppEvent } from "../../../contracts/events.js";
 import { EventHub } from "../event-hub.js";
 import { chosenAnswers, questionAsk } from "../../domain/chat/person-answer.js";
@@ -18,10 +19,10 @@ const memoryStore = () => {
 };
 
 /** A connector that records each launch and lets the test drive the agent's side. */
-const fakeConnector = () => {
+const fakeConnector = (host: ChatHost = "claude") => {
   const launches: { options: LaunchOptions; callbacks: ProcessCallbacks; sent: string[] }[] = [];
   const connector: ChatConnector = {
-    host: "claude",
+    host,
     launch(options, callbacks) {
       const launch = { options, callbacks, sent: [] as string[] };
       launches.push(launch);
@@ -33,9 +34,9 @@ const fakeConnector = () => {
 
 const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
-const service = (store: SessionStore, connector: ChatConnector, events = new EventHub()) =>
+const service = (store: SessionStore, connector: ChatConnector | readonly ChatConnector[], events = new EventHub()) =>
   new ChatService({
-    connectors: [connector],
+    connectors: Array.isArray(connector) ? connector : [connector],
     store,
     events,
     logger: silent,
@@ -173,5 +174,62 @@ describe("chat sessions", () => {
     expect(after.list().map((summary) => [summary.id, summary.state])).toEqual([[session.id, "ended"]]);
     await after.send(session.id, "what was the number?");
     expect(second.launches[0]?.options.resumeHostSessionId).toBe("host-abc");
+  });
+
+  it("moves a conversation to another host, which is handed what was said, and keeps one transcript", async () => {
+    const { store, transcripts } = memoryStore();
+    const claude = fakeConnector("claude");
+    const codex = fakeConnector("codex");
+    const chat = service(store, [claude.connector, codex.connector]);
+    const session = await chat.start({ host: "claude", model: "opus", purpose: "assistant" });
+    await chat.send(session.id, "Which runs ended last night?");
+    claude.launches[0]?.callbacks.onHostSessionId("claude-thread");
+    claude.launches[0]?.callbacks.onEvent({ kind: "message", role: "assistant", text: "Two runs:\n- tidy-logs\n- export-notes" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const moved = await chat.change(session.id, { host: "codex" });
+    expect(moved).toMatchObject({ host: "codex", model: null, state: "idle" });
+    await chat.send(session.id, "And which one had a snag?");
+    expect(codex.launches[0]?.options.resumeHostSessionId).toBeNull();
+    expect(codex.launches[0]?.options.instructions).toMatch(/started earlier, before you joined it/);
+    expect(codex.launches[0]?.options.instructions).toContain("- tidy-logs");
+    expect(codex.launches[0]?.options.instructions).not.toContain("And which one had a snag?");
+
+    const detail = await chat.detail(session.id);
+    expect(detail.entries.map((entry) => (entry.kind === "message" ? `${entry.role}: ${entry.text}` : `note: ${entry.text}`))).toEqual([
+      "person: Which runs ended last night?",
+      "agent: Two runs:\n- tidy-logs\n- export-notes",
+      "note: moved from claude to codex",
+      "person: And which one had a snag?",
+    ]);
+    expect(transcripts.get(session.id)).toContain("_Moved from claude to codex");
+  });
+
+  it("keeps the host's own conversation when only the model changes", async () => {
+    const { store } = memoryStore();
+    const { connector, launches } = fakeConnector();
+    const chat = service(store, connector);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(session.id, "Hello");
+    launches[0]?.callbacks.onHostSessionId("claude-thread");
+    await chat.change(session.id, { model: "haiku" });
+    await chat.send(session.id, "Again");
+    expect(launches[1]?.options).toMatchObject({ model: "haiku", resumeHostSessionId: "claude-thread" });
+    expect(launches[1]?.options.instructions).not.toMatch(/started earlier/);
+  });
+
+  it("shows a question the agent is waiting on when the session is opened again", async () => {
+    const { store } = memoryStore();
+    const { connector, launches } = fakeConnector();
+    const chat = service(store, connector);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(session.id, "Help me pick");
+    const ask = questionAsk([{ question: "Which plan?", options: ["Label the folders", "Retry a failed export"] }]);
+    void launches[0]?.callbacks.askPerson?.(ask.tool, ask.input);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const detail = await chat.detail(session.id);
+    expect(detail.pending).toEqual([
+      expect.objectContaining({ tool: ask.tool, questions: [{ question: "Which plan?", options: ["Label the folders", "Retry a failed export"] }] }),
+    ]);
   });
 });

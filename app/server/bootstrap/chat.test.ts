@@ -109,7 +109,7 @@ describe("a session's MCP endpoint", () => {
 
     const moved = client.callTool({ name: "dock_move", arguments: { side: "left" } });
     const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
-    expect(forwarded).toMatchObject({ screenId: "screen-1", call: { key: "dock.move", args: { side: "left" } } });
+    expect(forwarded).toMatchObject({ screenId: "screen-1", call: { key: "dock.move", args: { side: "left" } }, by: { sessionId: session.id, title: session.title } });
     const receipt: Receipt = {
       key: "dock.move",
       idempotencyKey: forwarded.call.idempotencyKey,

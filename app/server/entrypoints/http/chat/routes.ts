@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { ActionDescriptor, Receipt } from "../../../../contracts/catalog.js";
-import type { AnswerRequest, StartSessionRequest } from "../../../../contracts/chat.js";
+import type { AnswerRequest, ChangeSessionRequest, StartSessionRequest } from "../../../../contracts/chat.js";
 import { CHAT_HOSTS, CHAT_PATHS, PERMISSION_DECISIONS, SESSION_PURPOSES } from "../../../../contracts/chat.js";
 import { ChatRequestError } from "../../../application/chat/chat-service.js";
 import type { HttpArea } from "../area.js";
@@ -40,11 +40,29 @@ const parseAnswer = (body: unknown): AnswerRequest => {
   };
 };
 
+const parseChange = (body: unknown): ChangeSessionRequest => {
+  const input = (body ?? {}) as Record<string, unknown>;
+  if (input["host"] !== undefined && !oneOf(CHAT_HOSTS, input["host"])) throw new ChatRequestError("host must be one of the chat agents");
+  const model = input["model"];
+  if (model !== undefined && model !== null && typeof model !== "string") throw new ChatRequestError("model must be text, or null for the host's default");
+  if (input["host"] === undefined && model === undefined) throw new ChatRequestError("name a host, a model or both");
+  return {
+    ...(oneOf(CHAT_HOSTS, input["host"]) ? { host: input["host"] } : {}),
+    ...(model === undefined ? {} : { model: model === "" ? null : (model as string | null) }),
+  };
+};
+
 export const chatArea: HttpArea = {
   id: "chat",
   register(app: FastifyInstance, services) {
     app.get(CHAT_PATHS.sessions, async () => ({ hosts: services.chat.hosts(), sessions: services.chat.list() }));
     app.post(CHAT_PATHS.sessions, async (request) => services.chat.start(parseStart(request.body)));
+    app.get<{ Params: { id: string } }>("/api/chat/sessions/:id", async (request) => services.chat.detail(request.params.id));
+    app.patch<{ Params: { id: string } }>("/api/chat/sessions/:id", async (request) => services.chat.change(request.params.id, parseChange(request.body)));
+    app.post<{ Params: { id: string } }>("/api/chat/sessions/:id/stop", async (request, reply) => {
+      await services.chat.stopSession(request.params.id);
+      return reply.code(HTTP_STATUS.noContent).send();
+    });
     app.post<{ Params: { id: string } }>("/api/chat/sessions/:id/messages", async (request, reply) => {
       const text = (request.body as { text?: unknown } | undefined)?.text;
       if (typeof text !== "string") throw new ChatRequestError("text is required");
