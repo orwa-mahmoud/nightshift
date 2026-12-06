@@ -101,7 +101,7 @@ interface Props<TRow> {
 }
 
 /**
- * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too.
+ * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
  */
 export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, title }: Readonly<Props<TRow>>) => {
@@ -142,6 +142,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       locale={i18n.language}
       dir={dir}
       density="compact"
+      paginationMode="infinite"
       toolbarSlots={{ start: title, end: layoutSwitch }}
       classNames={TABLE_CLASSES}
       {...(card === undefined ? {} : { renderCard: (row: TRow) => card(row) })}
