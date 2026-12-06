@@ -1,12 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
-const LOCALES = fileURLToPath(new URL(".", import.meta.url));
+const LOCALES = import.meta.dirname;
 const SOURCE = "en";
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
-const SOURCE_CODE = fileURLToPath(new URL("..", import.meta.url));
+const SOURCE_CODE = join(import.meta.dirname, "..");
 
 const flatten = (value: unknown, prefix = ""): string[] =>
   typeof value === "object" && value !== null && !Array.isArray(value)
