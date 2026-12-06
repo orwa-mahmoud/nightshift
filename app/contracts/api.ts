@@ -26,6 +26,9 @@ export const ERROR_CODES = {
   imageTooLarge: "image-too-large",
   invalidRequest: "invalid-request",
   noScreen: "no-screen",
+  unknownProject: "unknown-project",
+  pluginMissing: "plugin-missing",
+  nsRefused: "ns-refused",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

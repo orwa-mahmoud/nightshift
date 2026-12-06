@@ -6,6 +6,7 @@ import type { PluginStatus } from "../../contracts/plugin.js";
 import { EventHub } from "../application/event-hub.js";
 import { HistoryService } from "../application/history/history-service.js";
 import type { Logger } from "../application/ports.js";
+import { PlansService } from "../application/plans/plans-service.js";
 import { ProjectsService } from "../application/projects/projects-service.js";
 import { RunsService } from "../application/runs/runs-service.js";
 import { SettingsService } from "../application/settings/settings-service.js";
@@ -31,6 +32,8 @@ import { nsShiftControl } from "../infrastructure/ns-shift-control.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { fileSystemRunReader } from "../infrastructure/run-store.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
+import { planRecords } from "../infrastructure/plans/read-records.js";
+import { runPlanCommand } from "../infrastructure/plans/run-ns.js";
 import { pluginLocator } from "../infrastructure/plugin-locator.js";
 import { fileSystemProjectProbe } from "../infrastructure/project-probe.js";
 import { projectListFile } from "../infrastructure/project-list-file.js";
@@ -143,11 +146,13 @@ export const startApp = async (
     projects,
   );
 
+  const plans = new PlansService({ projects, plugin, logger, records: planRecords, run: runPlanCommand });
+
   await configureHttpApp(app, {
     key,
     port: () => port,
     uiRoot: config.uiRoot,
-    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs, scheduler, schedules },
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs, scheduler, schedules, plans },
   });
   await projects.start();
   await chat.load();

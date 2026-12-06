@@ -5,6 +5,9 @@ import { ChatService } from "../application/chat/chat-service.js";
 import { EventHub } from "../application/event-hub.js";
 import type { HistoryQuery } from "../application/history/history-service.js";
 import type { RunsApi } from "../application/runs/runs-service.js";
+import { PlansService } from "../application/plans/plans-service.js";
+
+const emptySeat = { host: "", model: "", effort: "" };
 import { Scheduler } from "../application/schedules/scheduler.js";
 import { ScheduleCommands } from "../application/schedules/schedule-commands.js";
 import { SettingsService, type SettingsStore } from "../application/settings/settings-service.js";
@@ -72,6 +75,19 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
     bridge: new CatalogBridge(events),
     history: emptyHistory,
     runs: emptyRuns,
+    plans: new PlansService({
+      projects,
+      plugin: { locate: async () => ({ installed: false }) },
+      logger: silentLogger,
+      records: {
+        plans: async () => [],
+        decisions: async () => [],
+        workers: async () => ({ coordinator: emptySeat, helper: emptySeat, reviewer: emptySeat }),
+        template: async () => null,
+        assignment: async () => undefined,
+      },
+      run: async () => ({ ok: false, stderr: "" }),
+    }),
     agents: new AgentsService({
       readHosts: async () => [],
       pluginOf: async () => ({ installed: false, version: null }),
