@@ -29,6 +29,8 @@ export const RECORD_FOLDERS = [
   "schedules",
   "schedules/runs/*",
 ] as const;
+/** How long a chat agent may sit idle before its process ends; resuming its conversation costs one start. */
+export const CHAT_IDLE_STOP_MS = 10 * 60 * 1000;
 /** How long one `ns` command may run before it is stopped. */
 export const NS_TIMEOUT_MS = 60_000;
 
@@ -63,6 +65,15 @@ export const userNightshiftFolder = (env: Env, platform: NodeJS.Platform, home: 
   const xdg = env["XDG_CONFIG_HOME"];
   return join(xdg !== undefined && xdg !== "" ? xdg : join(home, ".config"), "nightshift");
 };
+
+/** The variables that place the person's Nightshift folder; `ns` gets the app's, so both read and write the same files. */
+const USER_FOLDER_VARIABLES = ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA"] as const;
+
+export const userFolderEnvOf = (env: Env): Record<string, string> =>
+  Object.fromEntries(USER_FOLDER_VARIABLES.flatMap((name) => {
+    const value = env[name];
+    return value === undefined || value === "" ? [] : [[name, value]];
+  }));
 
 /** The built UI ships beside the compiled server, in `dist/ui`. */
 const defaultUiRoot = (): string => fileURLToPath(new URL("../../ui", import.meta.url));

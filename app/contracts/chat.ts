@@ -3,7 +3,7 @@ export const CHAT_HOSTS = { claude: "claude", codex: "codex", cursor: "cursor", 
 export type ChatHost = (typeof CHAT_HOSTS)[keyof typeof CHAT_HOSTS];
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
-export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", run: "run", review: "review" } as const;
+export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", run: "run", review: "review", setup: "setup" } as const;
 export type SessionPurpose = (typeof SESSION_PURPOSES)[keyof typeof SESSION_PURPOSES];
 
 export const SESSION_STATES = { starting: "starting", working: "working", idle: "idle", ended: "ended" } as const;

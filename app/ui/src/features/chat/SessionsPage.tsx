@@ -11,8 +11,9 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { useSessions } from "./api";
-import { handBackToPanel, openSessionWindow, useChatPanel } from "./chat-panel";
+import { useSessions } from "@shared/chat/api";
+import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
+import { openSessionWindow } from "./chat-panel";
 import { type ChatPlace, ChatView } from "./ChatView";
 import { sessionPath } from "./paths";
 

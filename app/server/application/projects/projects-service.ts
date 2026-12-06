@@ -11,6 +11,11 @@ export interface ProjectsQuery {
   list(): ProjectsResponse;
 }
 
+/** The list as the projects screen reads it: with each folder checked again first. */
+export interface ProjectsList extends ProjectsQuery {
+  refreshed(): Promise<ProjectsResponse>;
+}
+
 interface Dependencies {
   readonly list: ProjectListSource;
   readonly probe: ProjectProbe;
@@ -49,6 +54,12 @@ export class ProjectsService implements ProjectsQuery {
 
   list(): ProjectsResponse {
     return { listPath: this.#deps.list.location, projects: this.#projects };
+  }
+
+  /** Reads the list and checks each folder again, so a folder deleted since shows as missing. */
+  async refreshed(): Promise<ProjectsResponse> {
+    await this.#reload();
+    return this.list();
   }
 
   async #reloadAndAnnounce(): Promise<void> {

@@ -2,14 +2,15 @@ import type { FastifyInstance } from "fastify";
 import { stubAreaServices } from "../../test/area-services.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../../../contracts/api.js";
-import type { ProjectsQuery } from "../../application/projects/projects-service.js";
+import type { ProjectsList } from "../../application/projects/projects-service.js";
 import { configureHttpApp, createHttpApp } from "./server.js";
 
 const KEY = "test-key-0123456789";
 const PORT = 4848;
 const HOST = `127.0.0.1:${PORT}`;
 
-const projects: ProjectsQuery = { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
+const EMPTY = { listPath: "/tmp/projects.md", projects: [] };
+const projects: ProjectsList = { list: () => EMPTY, refreshed: async () => EMPTY };
 
 describe("the local server's guard", () => {
   let app: FastifyInstance;

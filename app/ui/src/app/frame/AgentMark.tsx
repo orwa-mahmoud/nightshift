@@ -1,6 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Button, Group, Paper, Text } from "@mantine/core";
-import { useChatPanel } from "@features/chat/chat-panel";
+import { useChatPanel } from "@shared/chat/panel";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";

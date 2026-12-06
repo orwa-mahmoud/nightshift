@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { I18nextProvider } from "react-i18next";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { CatalogProvider } from "@shared/catalog/context";
-import { ChatPanelProvider } from "@features/chat/chat-panel";
+import { ChatPanelProvider } from "@shared/chat/panel";
 
 /** Renders inside the same providers the app uses, with a fresh query cache. */
 export const renderWithProviders = (

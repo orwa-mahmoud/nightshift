@@ -26,7 +26,8 @@
     "assistant": "Assistant",
     "plan": "Plan",
     "run": "Run",
-    "review": "Review"
+    "review": "Review",
+    "setup": "Setup"
   },
   "state": {
     "starting": "Starting",

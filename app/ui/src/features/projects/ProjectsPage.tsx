@@ -1,19 +1,27 @@
 import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
-import type { ProjectState, ProjectSummary } from "@contracts/projects";
+import type { AddProjectResponse, ProjectState, ProjectSummary } from "@contracts/projects";
 import { PROJECT_STATES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { NAMESPACES } from "@core/constants";
-import { Alert, Anchor, Badge, Group, Stack, Text } from "@mantine/core";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Alert, Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { SESSION_PURPOSES } from "@contracts/chat";
+import { useAgents } from "@shared/agents/use-agents";
+import { useChatPanel } from "@shared/chat/panel";
+import { sendMessage, startSession } from "@shared/chat/api";
+import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { reportError } from "@shared/api/report-error";
+import { useState } from "react";
+import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
-import { useAction } from "@shared/catalog/context";
+import { useQueryClient } from "@tanstack/react-query";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useProjects } from "@shared/projects/use-projects";
-import { usePlugin } from "./api";
+import { addProject, removeProject, usePlugin } from "./api";
 import { PROJECTS_PATHS } from "./paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
@@ -52,6 +60,100 @@ export const ProjectsPage = () => {
   const navigate = useNavigate();
   const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
   const open = (projectId: string) => navigate(fillPath(PROJECTS_PATHS.project, { projectId }));
+  const all = projects.data?.projects ?? [];
+  const waiting = all.filter((project) => project.state === PROJECT_STATES.notSetUp);
+  const queryClient = useQueryClient();
+  const catalog = useCatalog();
+  const panel = useChatPanel();
+  const agents = useAgents();
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "added" | "settingUp" | "needsPlugin"; name: string } | null>(null);
+  const setupHost = agents.data?.agents.find((agent) => agent.installed && agent.plugin.installed)?.host ?? null;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
+  const idEnum = (values: readonly ProjectSummary[]) => (values.length === 0 ? [""] : values.map((project) => project.id));
+
+  /** A setup session for a project not set up yet, on an agent that has the plugin, opened in the panel. */
+  const setUp = async (project: Pick<ProjectSummary, "id" | "name">) => {
+    if (setupHost === null) {
+      setNotice({ kind: "needsPlugin", name: project.name });
+      return { started: false, reason: "no agent has the Nightshift plugin; install it from the agents screen" };
+    }
+    const session = await startSession({ host: setupHost, purpose: SESSION_PURPOSES.setup, projectId: project.id });
+    await sendMessage(session.id, t("add.setUp", { name: project.name }));
+    panel.open({ sessionId: session.id });
+    setNotice({ kind: "settingUp", name: project.name });
+    return { started: true, sessionId: session.id };
+  };
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.add",
+        kind: ACTION_KINDS.write,
+        description:
+          "Add a folder to the person's projects by its whole path; ~ is their home. A folder that holds Nightshift joins ready; one without it joins as not set up, and project.setup starts its setup.",
+        arguments: {
+          type: "object",
+          properties: { path: { type: "string", description: "The folder's whole path, such as ~/Developer/api." } },
+          required: ["path"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args): Promise<AddProjectResponse> => {
+        const added = await addProject(String(args["path"]));
+        refresh();
+        return added;
+      },
+    }),
+    [],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.setup",
+        kind: ACTION_KINDS.write,
+        description: "Set Nightshift up in a project on the list that is not set up yet: a setup session opens in the panel and asks the person its questions.",
+        arguments: {
+          type: "object",
+          properties: { projectId: { type: "string", enum: idEnum(waiting), description: "The project." } },
+          required: ["projectId"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => waiting.length > 0,
+      run: async (args) => {
+        const project = waiting.find((candidate) => candidate.id === args["projectId"]);
+        if (project === undefined) throw new Error(`no project ${String(args["projectId"])} is waiting for its setup`);
+        return setUp(project);
+      },
+    }),
+    [waiting.map((project) => project.id).join("|"), setupHost],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.remove",
+        kind: ACTION_KINDS.write,
+        description: "Take a project off the person's list. Its folder and records stay where they are.",
+        arguments: {
+          type: "object",
+          properties: { projectId: { type: "string", enum: idEnum(all), description: "The project." } },
+          required: ["projectId"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => all.length > 0,
+      run: async (args) => {
+        await removeProject(String(args["projectId"]));
+        refresh();
+      },
+    }),
+    [all.map((project) => project.id).join("|")],
+  );
+
+  const click = (key: string, args: Record<string, unknown>) => catalog.execute(clickCall(key, args)).catch((error: unknown) => reportError(error, key));
 
   useAction(
     () => ({
@@ -75,7 +177,28 @@ export const ProjectsPage = () => {
 
   return (
     <Stack gap="md">
-      <PageToolbar actions={<PluginNotice />} />
+      <PageToolbar
+        actions={
+          <Group gap="sm">
+            <PluginNotice />
+            <Button size="xs" onClick={() => setAdding(true)}>
+              {t("add.open")}
+            </Button>
+          </Group>
+        }
+      />
+      {notice !== null && (
+        <Alert color={notice.kind === "needsPlugin" ? "yellow" : "teal"} variant="light" withCloseButton onClose={() => setNotice(null)} data-testid="projects-notice">
+          <Group gap="xs">
+            <Text size="sm">{t(`add.${notice.kind}`, { name: notice.name })}</Text>
+            {notice.kind === "needsPlugin" && (
+              <Anchor component={Link} to="/agents" size="sm">
+                {t("add.toAgents")}
+              </Anchor>
+            )}
+          </Group>
+        </Alert>
+      )}
       <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data !== undefined && (
@@ -105,11 +228,39 @@ export const ProjectsPage = () => {
                     </Badge>
                   ),
                 },
+                {
+                  key: "next",
+                  header: "",
+                  accessor: (project) =>
+                    project.state === PROJECT_STATES.notSetUp ? (
+                      <Button size="compact-xs" variant="light" onClick={(event) => {
+                          event.stopPropagation();
+                          void click("project.setup", { projectId: project.id });
+                        }}>
+                        {t("add.setUp", { name: project.name })}
+                      </Button>
+                    ) : project.state === PROJECT_STATES.missing ? (
+                      <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
+                          event.stopPropagation();
+                          void click("project.remove", { projectId: project.id });
+                        }}>
+                        {t("remove")}
+                      </Button>
+                    ) : null,
+                },
               ]}
             />
           )}
         </Stack>
       </QueryState>
+      <AddProjectDrawer
+        opened={adding}
+        onClose={() => setAdding(false)}
+        onAdded={(project) => {
+          if (project.state === PROJECT_STATES.notSetUp) void click("project.setup", { projectId: project.id });
+          else setNotice({ kind: "added", name: project.name });
+        }}
+      />
     </Stack>
   );
 };

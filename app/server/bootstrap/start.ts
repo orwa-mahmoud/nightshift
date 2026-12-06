@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { FastifyBaseLogger, FastifyInstance, FastifyServerOptions } from "fastify";
@@ -37,12 +38,15 @@ import { fileSystemRunReader } from "../infrastructure/run-store.js";
 import { fileSystemTimelineReader } from "../infrastructure/timeline-store.js";
 import { gitDiffReader } from "../infrastructure/git-diff.js";
 import { TimelineLive } from "../application/runs/timeline-live.js";
-import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
+import { CHAT_IDLE_STOP_MS, LISTEN_HOST, PORT_ATTEMPTS, type AppConfig, userFolderEnvOf } from "../infrastructure/config.js";
 import { planRecords } from "../infrastructure/plans/read-records.js";
 import { runPlanCommand } from "../infrastructure/plans/run-ns.js";
 import { pluginLocator } from "../infrastructure/plugin-locator.js";
 import { fileSystemProjectProbe } from "../infrastructure/project-probe.js";
 import { projectListFile } from "../infrastructure/project-list-file.js";
+import { PluginMissingError, ProjectCommands } from "../application/projects/project-commands.js";
+import { nsRunner } from "../infrastructure/ns-runner.js";
+import { fileSystemFolderBrowser } from "../infrastructure/folder-browser.js";
 
 const isChatHost = (value: string): value is ChatHost => (Object.values(CHAT_HOSTS) as string[]).includes(value);
 
@@ -97,6 +101,7 @@ export const startApp = async (
   const logger = asLogger(app.log);
   const events = new EventHub();
   const plugin = pluginLocator(options.env ?? process.env, config.home);
+  const userFolderEnv = userFolderEnvOf(options.env ?? process.env);
   const projects = new ProjectsService({
     list: projectListFile(config.projectListPath),
     probe: fileSystemProjectProbe,
@@ -116,11 +121,17 @@ export const startApp = async (
     now: () => new Date(),
     folderFor: (projectId) => {
       if (projectId === null) return { path: config.home, name: null };
-      const project = projects.list().projects.find((candidate) => candidate.id === projectId && candidate.state === PROJECT_STATES.ready);
+      // A project not set up yet still has a folder: its setup session works there.
+      const project = projects.list().projects.find((candidate) => candidate.id === projectId && candidate.state !== PROJECT_STATES.missing);
       return project === undefined ? undefined : { path: project.path, name: project.name };
     },
     mcpUrlFor: (sessionId) => `http://${LISTEN_HOST}:${port}${CHAT_PATHS.mcp(sessionId)}`,
     environmentFor: (host) => agents.environmentFor(host),
+    idleStopMs: CHAT_IDLE_STOP_MS,
+    setTimer: (callback, ms) => {
+      const timer = setTimeout(callback, ms);
+      return () => clearTimeout(timer);
+    },
   });
 
   const history = new HistoryService(projects, historyRecords(logger));
@@ -139,6 +150,7 @@ export const startApp = async (
     userFolder: config.userFolder,
     home: config.home,
     plugin,
+    env: userFolderEnv,
   });
   const scheduler = new Scheduler(
     schedulesStore,
@@ -159,14 +171,31 @@ export const startApp = async (
     projects,
   );
 
+  const projectCommands = new ProjectCommands({
+    home: config.home,
+    folders: fileSystemFolderBrowser,
+    probe: fileSystemProjectProbe,
+    projects,
+    list: {
+      run: async (args) => {
+        const status = await plugin.locate();
+        if (!status.installed) throw new PluginMissingError();
+        return (await nsRunner(status.root)(args, { cwd: config.home, env: userFolderEnv })).stdout;
+      },
+    },
+  });
+
   const plans = new PlansService({ projects, plugin, logger, records: planRecords, run: runPlanCommand });
 
   await configureHttpApp(app, {
     key,
     port: () => port,
     uiRoot: config.uiRoot,
-    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs, scheduler, schedules, plans },
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs, scheduler, schedules, plans, projectCommands },
   });
+  // The person's Nightshift folder holds the project list and the app's own folder; it exists before
+  // anything watches it, so the first project added from the app shows at once.
+  await mkdir(config.userFolder, { recursive: true });
   await projects.start();
   await timeline.start();
   await chat.load();

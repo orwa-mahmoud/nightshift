@@ -1,7 +1,7 @@
 import type { AnswerRequest, ChangeSessionRequest, ChatHost, ChatSessionSummary, SessionDetail, SessionPurpose } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
-import { getJson, sendJson } from "@shared/api/client";
+import { getJson, sendJson } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 
 export interface SessionsResponse {

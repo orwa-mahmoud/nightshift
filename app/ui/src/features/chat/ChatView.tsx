@@ -10,7 +10,7 @@ import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop 
 import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "./api";
+import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
 import { useLiveSession } from "./use-live-session";
 
 /** Where a conversation is shown; it moves between them without losing anything. */

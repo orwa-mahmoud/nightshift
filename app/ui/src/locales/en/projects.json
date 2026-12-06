@@ -1,6 +1,6 @@
 {
   "title": "Projects",
-  "empty": "No projects yet. Run Nightshift's setup in a project and it appears here.",
+  "empty": "No projects yet. Add a project folder, or run Nightshift's setup in one, and it appears here.",
   "listFile": "Read from {{path}}",
   "state": {
     "ready": "Ready",
@@ -18,5 +18,26 @@
     "name": "Project",
     "path": "Folder",
     "state": "State"
-  }
+  },
+  "add": {
+    "open": "Add a project",
+    "title": "Add a project",
+    "path": "Folder",
+    "pathHint": "Paste a folder's path, or pick one below.",
+    "go": "Open",
+    "up": "Up one folder",
+    "home": "Home",
+    "here": "Add this folder",
+    "pick": "Add",
+    "hasNightshift": "Nightshift",
+    "cut": "This folder holds more folders than the app lists. Paste the path of the one you want.",
+    "empty": "No folders here.",
+    "added": "{{name}} is on your list.",
+    "setUp": "Set up Nightshift in {{name}}",
+    "settingUp": "A setup session for {{name}} is open in the panel.",
+    "needsPlugin": "None of your agents has the Nightshift plugin yet, so none can set this project up. Install it from the agents screen first.",
+    "toAgents": "Open the agents screen"
+  },
+  "remove": "Remove from the list",
+  "removeHint": "Its folder and records stay where they are."
 }

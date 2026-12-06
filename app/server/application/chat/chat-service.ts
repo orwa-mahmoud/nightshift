@@ -53,6 +53,10 @@ interface LiveSession {
   readonly pending: Map<string, { resolve: (answer: PersonAnswer) => void; input: unknown; tool: string }>;
   /** What the next agent is told about the conversation so far, when it cannot resume it itself. */
   handoff: string | null;
+  /** Cancels the stop that ends an idle agent's process. */
+  idleTimer: (() => void) | undefined;
+  /** The process is ending because it sat idle; the conversation itself stays ready. */
+  stoppingIdle: boolean;
 }
 
 interface Dependencies {
@@ -66,6 +70,9 @@ interface Dependencies {
   readonly mcpUrlFor: (sessionId: string) => string;
   /** The environment an agent's CLI starts with, such as its saved API key. */
   readonly environmentFor: (host: ChatHost) => Readonly<Record<string, string>>;
+  /** How long an agent may sit idle before its process ends; the next message resumes the host's conversation. */
+  readonly idleStopMs: number;
+  readonly setTimer: (callback: () => void, ms: number) => () => void;
 }
 
 interface QuestionInput {
@@ -92,7 +99,7 @@ export class ChatService {
   async load(): Promise<void> {
     for (const stored of await this.#deps.store.list()) {
       const summary = { ...stored.summary, state: SESSION_STATES.ended };
-      this.#sessions.set(stored.summary.id, { stored: { ...stored, summary }, process: undefined, token: this.#newToken(), pending: new Map(), handoff: null });
+      this.#sessions.set(stored.summary.id, { stored: { ...stored, summary }, process: undefined, token: this.#newToken(), pending: new Map(), handoff: null, idleTimer: undefined, stoppingIdle: false });
     }
   }
 
@@ -124,7 +131,7 @@ export class ChatService {
     const stored: StoredSession = { summary, hostSessionId: null, cwd: folder.path };
     await this.#deps.store.save(stored);
     await this.#deps.store.appendTranscript(summary.id, transcriptHeader(summary));
-    this.#sessions.set(summary.id, { stored, process: undefined, token: this.#newToken(), pending: new Map(), handoff: null });
+    this.#sessions.set(summary.id, { stored, process: undefined, token: this.#newToken(), pending: new Map(), handoff: null, idleTimer: undefined, stoppingIdle: false });
     return summary;
   }
 
@@ -298,7 +305,9 @@ export class ChatService {
             this.#deps.logger.error({ session: summary.id, host: summary.host, code, detail }, "the chat agent exited with an error");
             void this.#record(session, { kind: "error", message: `${summary.host} stopped (exit ${code}): ${detail}` });
           }
-          void this.#setState(session, SESSION_STATES.ended);
+          const endedIdle = session.stoppingIdle;
+          session.stoppingIdle = false;
+          void this.#setState(session, endedIdle ? SESSION_STATES.idle : SESSION_STATES.ended);
         },
       },
     );
@@ -316,10 +325,27 @@ export class ChatService {
   }
 
   async #setState(session: LiveSession, state: SessionState): Promise<void> {
+    session.idleTimer?.();
+    session.idleTimer = undefined;
+    if (state === SESSION_STATES.idle && session.process !== undefined) {
+      session.idleTimer = this.#deps.setTimer(() => void this.#stopIdle(session), this.#deps.idleStopMs);
+    }
     if (session.stored.summary.state === state) return;
     session.stored = { ...session.stored, summary: { ...session.stored.summary, state } };
     this.#publish(session, { kind: "state", state }, this.#deps.now().toISOString());
     await this.#deps.store.save(session.stored);
+  }
+
+  /** An agent left idle long enough gives its process back; its conversation resumes on the next message. */
+  async #stopIdle(session: LiveSession): Promise<void> {
+    session.idleTimer = undefined;
+    if (session.process === undefined || session.pending.size > 0 || session.stored.summary.state !== SESSION_STATES.idle) return;
+    session.stoppingIdle = true;
+    try {
+      await session.process.stop();
+    } catch (error) {
+      this.#deps.logger.error({ err: error, session: session.stored.summary.id }, "stopping an idle agent failed");
+    }
   }
 
   #publish(session: LiveSession, event: ChatEvent, at: string): void {

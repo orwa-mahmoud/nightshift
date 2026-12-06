@@ -5,7 +5,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { useAppEvents } from "@shared/api/use-app-events";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { useSessionDetail } from "./api";
+import { useSessionDetail } from "@shared/chat/api";
 
 /**
  * One session as it is now: its transcript and waiting asks from the server, plus the reply the

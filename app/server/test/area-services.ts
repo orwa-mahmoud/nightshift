@@ -12,6 +12,7 @@ import { Scheduler } from "../application/schedules/scheduler.js";
 import { ScheduleCommands } from "../application/schedules/schedule-commands.js";
 import { SettingsService, type SettingsStore } from "../application/settings/settings-service.js";
 import type { AreaServices } from "../entrypoints/http/area.js";
+import { ProjectCommands } from "../application/projects/project-commands.js";
 
 export const silentLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
@@ -56,7 +57,8 @@ const emptyScheduler = (): Scheduler =>
 export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaServices => {
   const events = overrides.events ?? new EventHub();
   const scheduler = overrides.scheduler ?? emptyScheduler();
-  const projects = overrides.projects ?? { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
+  const empty = { listPath: "/tmp/projects.md", projects: [] };
+  const projects = overrides.projects ?? { list: () => empty, refreshed: async () => empty };
   return {
     scheduler,
     schedules: new ScheduleCommands({ ns: notUsed, runs: async () => [] }, scheduler, projects),
@@ -73,8 +75,17 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
       folderFor: () => undefined,
       mcpUrlFor: () => "",
       environmentFor: () => ({}),
+      idleStopMs: 60_000,
+      setTimer: () => () => undefined,
     }),
     bridge: new CatalogBridge(events),
+    projectCommands: new ProjectCommands({
+      home: "/home/test",
+      folders: { list: notUsed },
+      list: { run: notUsed },
+      probe: { stateOf: notUsed },
+      projects,
+    }),
     history: emptyHistory,
     runs: emptyRuns,
     plans: new PlansService({

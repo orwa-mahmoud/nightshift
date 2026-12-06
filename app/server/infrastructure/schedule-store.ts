@@ -59,6 +59,8 @@ export const scheduleStore = (options: {
   readonly userFolder: string;
   readonly home: string;
   readonly plugin: PluginLocator;
+  /** The variables that place the person's folder, so `ns` writes person schedules where the app reads them. */
+  readonly env: Readonly<Record<string, string>>;
 }): ScheduleStore & {
   folderOf(schedule: Pick<Schedule, "scope" | "projectPath">): string;
   ns(schedule: Pick<Schedule, "scope" | "projectPath">, args: readonly string[]): Promise<string>;
@@ -72,7 +74,7 @@ export const scheduleStore = (options: {
     const located = await options.plugin.locate();
     if (!located.installed) throw new Error("the Nightshift plugin is not installed, so schedules cannot be changed");
     const scoped = schedule.scope === "person" ? [...args, "--scope", "person"] : args;
-    const { stdout } = await nsRunner(located.root)(["schedule", ...scoped], { cwd: schedule.projectPath ?? options.home });
+    const { stdout } = await nsRunner(located.root)(["schedule", ...scoped], { cwd: schedule.projectPath ?? options.home, env: options.env });
     return stdout;
   };
 

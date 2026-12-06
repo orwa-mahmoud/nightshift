@@ -16,7 +16,7 @@ import { Preferences } from "./Preferences";
 import { router } from "./router";
 import { catalog } from "./catalog";
 import { CatalogProvider } from "@shared/catalog/context";
-import { ChatPanelProvider } from "@features/chat/chat-panel";
+import { ChatPanelProvider } from "@shared/chat/panel";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 

@@ -1,0 +1,91 @@
+import type { AgentsResponse } from "@contracts/agents";
+import type { FolderListing, ProjectsResponse } from "@contracts/projects";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../../test/render";
+import { ProjectsPage } from "./ProjectsPage";
+
+const PROJECTS: ProjectsResponse = {
+  listPath: "/home/ana/.config/nightshift/projects.md",
+  projects: [
+    { id: "p1", name: "harbor", path: "/work/harbor", state: "ready" },
+    { id: "p2", name: "fresh", path: "/work/fresh", state: "not-set-up" },
+    { id: "p3", name: "gone", path: "/work/gone", state: "missing" },
+  ],
+};
+const FOLDERS: FolderListing = {
+  path: "/work",
+  parent: "/",
+  home: "/home/ana",
+  entries: [
+    { name: "harbor", path: "/work/harbor", hasNightshift: true },
+    { name: "third", path: "/work/third", hasNightshift: false },
+  ],
+  cut: false,
+};
+const NO_PLUGIN: AgentsResponse = { keychainAvailable: true, agents: [] };
+
+let posts: { url: string; body: unknown }[];
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  renderWithProviders(
+    <MemoryRouter>
+      <ProjectsPage />
+    </MemoryRouter>,
+    { catalog },
+  );
+  return catalog;
+};
+
+describe("the projects screen", () => {
+  beforeEach(() => {
+    posts = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "POST") {
+          const body: unknown = init.body === undefined ? undefined : JSON.parse(String(init.body));
+          posts.push({ url, body });
+          if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
+          return new Response(null, { status: 204 });
+        }
+        if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
+        if (url === "/api/agents") return json(NO_PLUGIN);
+        if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+        return json(PROJECTS);
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("adds a folder picked from the server's listing", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+    const third = (await screen.findAllByTestId("folder-row")).find((row) => row.textContent?.includes("third"));
+    if (third === undefined) throw new Error("the third folder is not listed");
+    await userEvent.click(third.querySelector("button:last-of-type") ?? third);
+    await waitFor(() => expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/third" } }));
+    expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
+  });
+
+  it("sends a person to the agents screen when no agent can set a project up", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    expect(await screen.findByText(/None of your agents has the Nightshift plugin yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the agents screen" })).toHaveAttribute("href", "/agents");
+  });
+
+  it("removes a missing project from the list", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Remove from the list" }));
+    await waitFor(() => expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p3" } }));
+  });
+});

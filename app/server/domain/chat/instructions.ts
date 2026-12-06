@@ -7,6 +7,8 @@ const WHAT_FOR: Readonly<Record<SessionPurpose, string>> = {
   [SESSION_PURPOSES.plan]: "This is a planning session for one project: work out the plan with the person, using Nightshift's plan room.",
   [SESSION_PURPOSES.run]: "This session runs or steers a Nightshift shift for one project, from one of its plans.",
   [SESSION_PURPOSES.review]: "This session reviews a finished Nightshift run of one project with the person: its receipts, diff and evidence.",
+  [SESSION_PURPOSES.setup]:
+    "This session sets Nightshift up in one project: run Nightshift's setup skill there and put each of its questions to the person in this chat, then tell them the project is ready.",
 };
 
 /** What the agent is told when the session starts: its purpose, its reach, and how to drive the screen. */

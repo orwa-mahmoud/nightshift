@@ -33,6 +33,8 @@ const fakeConnector = (host: ChatHost = "claude") => {
 };
 
 const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+/** Idle stops the service has scheduled; a test runs them to stand for the time passing. */
+const idleStops: (() => void)[] = [];
 
 const service = (store: SessionStore, connector: ChatConnector | readonly ChatConnector[], events = new EventHub()) =>
   new ChatService({
@@ -44,6 +46,14 @@ const service = (store: SessionStore, connector: ChatConnector | readonly ChatCo
     folderFor: (projectId) => (projectId === null ? { path: "/home/ana", name: null } : projectId === "p1" ? { path: "/work/api", name: "api" } : undefined),
     mcpUrlFor: (id) => `http://127.0.0.1:4848/api/mcp/sessions/${id}`,
     environmentFor: () => ({ ANTHROPIC_API_KEY: "saved-key" }),
+    idleStopMs: 600_000,
+    setTimer: (callback) => {
+      idleStops.push(callback);
+      return () => {
+        const at = idleStops.indexOf(callback);
+        if (at >= 0) idleStops.splice(at, 1);
+      };
+    },
   });
 
 describe("chat sessions", () => {
@@ -264,5 +274,24 @@ describe("chat sessions", () => {
     expect(await answer).toEqual({ behavior: "deny", message: "The agent stopped waiting for an answer." });
     expect((await chat.detail(session.id)).pending).toEqual([]);
     expect(seen.some((event) => event.type === "chat" && event.event.kind === "ask-closed")).toBe(true);
+  });
+
+  it("ends an idle agent's process and resumes its conversation on the next message", async () => {
+    idleStops.length = 0;
+    const { store } = memoryStore();
+    const { connector, launches } = fakeConnector();
+    const chat = service(store, connector);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(session.id, "Hello");
+    launches[0]?.callbacks.onHostSessionId("claude-thread");
+    launches[0]?.callbacks.onEvent({ kind: "state", state: "idle" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(idleStops).toHaveLength(1);
+    idleStops[0]?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(chat.session(session.id).state).toBe("idle");
+    await chat.send(session.id, "Again");
+    expect(launches).toHaveLength(2);
+    expect(launches[1]?.options.resumeHostSessionId).toBe("claude-thread");
   });
 });

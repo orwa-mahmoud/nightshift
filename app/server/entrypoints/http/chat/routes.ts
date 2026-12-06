@@ -13,7 +13,7 @@ const oneOf = <T extends string>(values: Readonly<Record<string, T>>, value: unk
 const parseStart = (body: unknown): StartSessionRequest => {
   const input = (body ?? {}) as Record<string, unknown>;
   if (!oneOf(CHAT_HOSTS, input["host"])) throw new ChatRequestError("host must be one of the chat agents");
-  if (!oneOf(SESSION_PURPOSES, input["purpose"])) throw new ChatRequestError("purpose must be assistant, plan, run or review");
+  if (!oneOf(SESSION_PURPOSES, input["purpose"])) throw new ChatRequestError(`purpose must be one of ${Object.values(SESSION_PURPOSES).join(", ")}`);
   if (input["model"] !== undefined && typeof input["model"] !== "string") throw new ChatRequestError("model must be text");
   if (input["projectId"] !== undefined && typeof input["projectId"] !== "string") throw new ChatRequestError("projectId must be text");
   return {

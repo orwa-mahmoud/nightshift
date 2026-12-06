@@ -6,7 +6,7 @@ import { RunsPanel } from "@features/runs/RunsPanel";
 import { Button, Menu, Stack, Tabs } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { useChatPanel } from "@features/chat/chat-panel";
+import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, type ProjectTab } from "@shared/project-tabs";

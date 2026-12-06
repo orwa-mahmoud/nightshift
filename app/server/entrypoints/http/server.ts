@@ -12,6 +12,7 @@ import { InvalidSettingsError } from "../../domain/settings.js";
 import { ChatRequestError, UnknownSessionError } from "../../application/chat/chat-service.js";
 import { NoScreenError } from "../../application/chat/catalog-bridge.js";
 import { AgentRequestError } from "../../application/agents/agents-service.js";
+import { FolderRequestError, PluginMissingError } from "../../application/projects/project-commands.js";
 import { ScheduleRequestError } from "../../application/schedules/schedule-commands.js";
 import { NsCommandError } from "../../application/ns-command-error.js";
 
@@ -63,6 +64,14 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
     if (error instanceof NsCommandError) {
       request.log.warn({ err: error, url: request.url }, "the plugin refused a request");
       await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.stderr.trim() || error.message });
+      return;
+    }
+    if (error instanceof FolderRequestError) {
+      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      return;
+    }
+    if (error instanceof PluginMissingError) {
+      await reply.code(HTTP_STATUS.conflict).send({ error: ERROR_CODES.pluginMissing });
       return;
     }
     if (error instanceof AgentRequestError) {
