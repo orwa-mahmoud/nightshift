@@ -74,6 +74,8 @@ function Invoke-NSScaffold {
         if ($line.Length -gt 0) { $lines.Add($line) }
         # The runtime's markers land beside the shift log from the first arming on.
         New-NSLayoutParent $ns 'armed'
+        # The person's project list. A second scaffold does not add the workspace again.
+        Add-NSProjectsRemembered -Workspace $Workspace | Out-Null
     }
     return , $lines.ToArray()
 }

@@ -237,6 +237,21 @@ the live check that the filesystem can make an atomic private session claim and 
 remove `$NS/run/.shift-armed`, run Stop, and follow the stale-lease reset the preflight prints as a
 repair; do not begin item work or arm a watchman on an assumed claim.
 
+### Record the project
+
+After the probe has claimed the session, record this workspace on the person's project list.
+Running it again changes nothing.
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" projects add
+```
+
+Native Windows:
+
+```powershell
+& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" projects add
+```
+
 ### Plugin copies and Codex identity — before the watchman
 
 This runs after the probe and before the watchman, on every host:

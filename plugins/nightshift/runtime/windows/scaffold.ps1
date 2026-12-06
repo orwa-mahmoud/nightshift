@@ -8,7 +8,8 @@
     scaffold.ps1 [-Project DIR] [-List] [<file>...]
 
   With no file named it writes what every shift uses: the punch list, the parking
-  lot, the snag log, the drafting table, and the shift log's header. The rest waits
+  lot, the snag log, the drafting table, and the shift log's header, and records
+  the workspace once on the person's project list. The rest waits
   until something needs it: `work-orders` when Hunt stages an order, `product`
   (the opportunity map and the research notes) when a product-evolution item is
   cut, `plan-record` when the plan room opens, and `shared` (the site's .gitignore
