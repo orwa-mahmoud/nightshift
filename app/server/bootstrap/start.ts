@@ -10,6 +10,8 @@ import { ProjectsService } from "../application/projects/projects-service.js";
 import { SettingsService } from "../application/settings/settings-service.js";
 import { appFolderStore } from "../infrastructure/app-folder-store.js";
 import { CatalogBridge } from "../application/chat/catalog-bridge.js";
+import { AgentsService } from "../application/agents/agents-service.js";
+import { agentPorts } from "../infrastructure/agents/agent-ports.js";
 import { ChatService } from "../application/chat/chat-service.js";
 import type { ChatConnector } from "../application/chat/ports.js";
 import { claudeConnector } from "../infrastructure/chat/claude-connector.js";
@@ -83,6 +85,7 @@ export const startApp = async (
   });
 
   const bridge = new CatalogBridge(events);
+  const agents = new AgentsService(agentPorts({ home: config.home, plugin, logger }));
   const chat = new ChatService({
     connectors: options.connectors ?? [claudeConnector()],
     store: fileSessionStore(config.appFolder),
@@ -95,6 +98,7 @@ export const startApp = async (
       return project === undefined ? undefined : { path: project.path, name: project.name };
     },
     mcpUrlFor: (sessionId) => `http://${LISTEN_HOST}:${port}${CHAT_PATHS.mcp(sessionId)}`,
+    environmentFor: (host) => agents.environmentFor(host),
   });
 
   const history = new HistoryService(projects, historyRecords(logger));
@@ -103,7 +107,7 @@ export const startApp = async (
     key,
     port: () => port,
     uiRoot: config.uiRoot,
-    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history },
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents },
   });
   await projects.start();
   await chat.load();

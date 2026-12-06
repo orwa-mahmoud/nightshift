@@ -6,6 +6,7 @@ import type { ProjectsQuery } from "../../application/projects/projects-service.
 import type { SettingsService } from "../../application/settings/settings-service.js";
 import type { CatalogBridge } from "../../application/chat/catalog-bridge.js";
 import type { ChatService } from "../../application/chat/chat-service.js";
+import type { AgentsService } from "../../application/agents/agents-service.js";
 
 /** What every record area's routes can use. Each later area adds its own service here. */
 export interface AreaServices {
@@ -15,6 +16,7 @@ export interface AreaServices {
   readonly settings: SettingsService;
   readonly chat: ChatService;
   readonly bridge: CatalogBridge;
+  readonly agents: AgentsService;
   readonly history: HistoryQuery;
 }
 

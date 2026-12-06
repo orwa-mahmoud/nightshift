@@ -15,6 +15,8 @@ export interface LaunchOptions {
   readonly mcp: McpAccess;
   /** What the session is for and what it may touch, told to the agent at the start. */
   readonly instructions: string;
+  /** Extra environment for the agent's CLI, such as the API key the person saved for it. */
+  readonly env: Readonly<Record<string, string>>;
 }
 
 /** A running agent process for one session. */

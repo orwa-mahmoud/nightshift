@@ -30,6 +30,7 @@ const options = {
   resumeHostSessionId: "host-123",
   mcp: { url: "http://127.0.0.1:4848/api/mcp/sessions/s1", token: "secret" },
   instructions: "Be helpful.",
+  env: { ANTHROPIC_API_KEY: "saved-key" },
 };
 
 describe("the Claude Code connector", () => {
@@ -37,8 +38,10 @@ describe("the Claude Code connector", () => {
     const events: ChatEvent[] = [];
     const hostIds: string[] = [];
     let sentInput = "";
+    let startedWith: NodeJS.ProcessEnv = {};
     await new Promise<void>((resolve) => {
-      const process = claudeConnector(() => {
+      const process = claudeConnector((...[, , spawnOptions]) => {
+        startedWith = spawnOptions.env;
         const child = recordedProcess(readFileSync(RECORDING, "utf8"));
         child.stdin.on("data", (chunk: Buffer) => {
           sentInput += chunk.toString();
@@ -52,6 +55,7 @@ describe("the Claude Code connector", () => {
       process.send("Reply with exactly: hello from the recording");
     });
     expect(JSON.parse(sentInput)).toEqual({ type: "user", message: { role: "user", content: "Reply with exactly: hello from the recording" } });
+    expect(startedWith["ANTHROPIC_API_KEY"]).toBe("saved-key");
     expect(hostIds[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(events).toEqual([
       { kind: "state", state: "working" },

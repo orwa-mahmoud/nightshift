@@ -41,6 +41,7 @@ const service = (store: SessionStore, connector: ChatConnector, events = new Eve
     now: () => new Date("2026-12-06T05:00:00Z"),
     folderFor: (projectId) => (projectId === null ? { path: "/home/ana", name: null } : projectId === "p1" ? { path: "/work/api", name: "api" } : undefined),
     mcpUrlFor: (id) => `http://127.0.0.1:4848/api/mcp/sessions/${id}`,
+    environmentFor: () => ({ ANTHROPIC_API_KEY: "saved-key" }),
   });
 
 describe("chat sessions", () => {

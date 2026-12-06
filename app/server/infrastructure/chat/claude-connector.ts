@@ -42,15 +42,15 @@ export interface AgentProcess {
   kill(signal: NodeJS.Signals): boolean;
 }
 
-type Spawn = (command: string, args: string[], options: { cwd: string }) => AgentProcess;
+type Spawn = (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => AgentProcess;
 
-const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, stdio: ["pipe", "pipe", "pipe"] });
+const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
 
 /** Claude Code over its stream-json mode. */
 export const claudeConnector = (spawnProcess: Spawn = defaultSpawn): ChatConnector => ({
   host: CHAT_HOSTS.claude,
   launch(options: LaunchOptions, callbacks: ProcessCallbacks): ChatProcess {
-    const child = spawnProcess(CLAUDE_COMMAND, claudeArguments(options), { cwd: options.cwd });
+    const child = spawnProcess(CLAUDE_COMMAND, claudeArguments(options), { cwd: options.cwd, env: { ...process.env, ...options.env } });
     let stderr = "";
     let exited = false;
     child.stderr.setEncoding("utf8");

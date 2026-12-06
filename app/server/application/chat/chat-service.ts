@@ -54,6 +54,8 @@ interface Dependencies {
   /** The folder a session works in: its project, or the person's home for the assistant. */
   readonly folderFor: (projectId: string | null) => { readonly path: string; readonly name: string | null } | undefined;
   readonly mcpUrlFor: (sessionId: string) => string;
+  /** The environment an agent's CLI starts with, such as its saved API key. */
+  readonly environmentFor: (host: ChatHost) => Readonly<Record<string, string>>;
 }
 
 interface QuestionInput {
@@ -201,6 +203,7 @@ export class ChatService {
         resumeHostSessionId: session.stored.hostSessionId,
         mcp: { url: this.#deps.mcpUrlFor(summary.id), token: session.token },
         instructions: sessionInstructions(summary.purpose, folder?.name ?? null),
+        env: this.#deps.environmentFor(summary.host),
       },
       {
         onEvent: (event) => {

@@ -10,6 +10,7 @@ import { createGuard, keyCookie, keysMatch } from "./guard.js";
 import { InvalidSettingsError } from "../../domain/settings.js";
 import { ChatRequestError, UnknownSessionError } from "../../application/chat/chat-service.js";
 import { NoScreenError } from "../../application/chat/catalog-bridge.js";
+import { AgentRequestError } from "../../application/agents/agents-service.js";
 
 const hasCode = (error: unknown, code: string): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
@@ -49,6 +50,10 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
       return;
     }
     if (error instanceof ChatRequestError) {
+      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      return;
+    }
+    if (error instanceof AgentRequestError) {
       await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
       return;
     }

@@ -1,4 +1,5 @@
 import { EMPTY_USAGE } from "../../contracts/history.js";
+import { AgentsService } from "../application/agents/agents-service.js";
 import { CatalogBridge } from "../application/chat/catalog-bridge.js";
 import { ChatService } from "../application/chat/chat-service.js";
 import { EventHub } from "../application/event-hub.js";
@@ -37,9 +38,20 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
       now: () => new Date(),
       folderFor: () => undefined,
       mcpUrlFor: () => "",
+      environmentFor: () => ({}),
     }),
     bridge: new CatalogBridge(events),
     history: emptyHistory,
+    agents: new AgentsService({
+      readHosts: async () => [],
+      pluginOf: async () => ({ installed: false, version: null }),
+      canInstallPlugin: () => false,
+      installPlugin: async () => undefined,
+      keychainAvailable: () => false,
+      readKey: () => null,
+      saveKey: () => undefined,
+      removeKey: () => undefined,
+    }),
     ...overrides,
   };
 };
