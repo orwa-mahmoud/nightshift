@@ -66,8 +66,6 @@ The project inventory is a separate optional report the owner asks for by name:
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" inventory`. Status never prints it unasked — a table of
 packages is not a glance.
 
-When `npm view nightshift-agents version` prints a version, end with this line once:
+End the report with this line, once:
 
 The same records open in a local app with `npx nightshift-agents`.
-
-Otherwise omit it. Do not print the command's output, and do not install or start the app.
