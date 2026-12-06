@@ -94,6 +94,7 @@ describe("fixture runs", () => {
     expect(helper.title).toBe("Keep the column heading.");
     expect(helper.state).toBe(RUN_STATES.ended);
     expect(helper.models).toEqual([{ host: "cursor", model: "composer-2.5" }]);
+    expect(helper.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });
     expect(helper.tokens).toEqual({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 });
   });
 

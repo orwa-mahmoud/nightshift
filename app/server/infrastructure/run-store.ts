@@ -49,7 +49,7 @@ const loadRun = async (
   projectPath: string,
   runDir: string,
   identity: Pick<RawRun, "id" | "place" | "filedOn" | "role" | "parentId" | "itemId">,
-): Promise<RawRun> => {
+): Promise<Omit<RawRun, "runName" | "sessionMarkdowns">> => {
   const receiptsDir = join(runDir, "receipts");
   const receipts: RawReceipt[] = [];
   const evidenceFiles: RawEvidenceFile[] = [];
@@ -107,31 +107,31 @@ const collect = async (projectPath: string): Promise<RawRun[]> => {
   const addShift = async (dir: string, filedOn: string | null, name: string): Promise<void> => {
     if (!isLiveRunName(name)) return;
     const place = filedOn === null ? RUN_PLACES.live : RUN_PLACES.filed;
-    raw.push(
-      await loadRun(projectPath, dir, {
-        id: shiftRunId(filedOn, name),
-        place,
-        filedOn,
-        role: RUN_ROLES.shift,
-        parentId: null,
-        itemId: null,
-      }),
-    );
+    const shift = await loadRun(projectPath, dir, {
+      id: shiftRunId(filedOn, name),
+      place,
+      filedOn,
+      role: RUN_ROLES.shift,
+      parentId: null,
+      itemId: null,
+    });
+    // A helper writes its sessions into its shift's receipts, so both read them from there.
+    const sessionMarkdowns = shift.receipts.map((receipt) => receipt.markdown);
+    raw.push({ ...shift, runName: name, sessionMarkdowns });
     for (const helperName of await subdirs(join(dir, "helpers"))) {
       const match = HELPER_DIR.exec(helperName);
       const role = helperRole(match?.[1] ?? "");
       const itemId = match?.[2];
       if (role === undefined || itemId === undefined) continue;
-      raw.push(
-        await loadRun(projectPath, join(dir, "helpers", helperName), {
-          id: helperRunId(filedOn, name, role, itemId),
-          place,
-          filedOn,
-          role,
-          parentId: shiftRunId(filedOn, name),
-          itemId,
-        }),
-      );
+      const helper = await loadRun(projectPath, join(dir, "helpers", helperName), {
+        id: helperRunId(filedOn, name, role, itemId),
+        place,
+        filedOn,
+        role,
+        parentId: shiftRunId(filedOn, name),
+        itemId,
+      });
+      raw.push({ ...helper, runName: `${name}-${role}-${itemId}`, sessionMarkdowns });
     }
   };
 

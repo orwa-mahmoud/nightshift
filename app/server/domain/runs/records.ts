@@ -18,7 +18,7 @@ import type {
   TokenCount,
 } from "../../../contracts/runs.js";
 import { EVIDENCE_KINDS, ITEM_STATES, MESSAGE_SENDERS, RUN_STATES } from "../../../contracts/runs.js";
-import { evidenceFileId } from "./ids.js";
+import { evidenceFileId, helperNameParts } from "./ids.js";
 import { compareText } from "../text.js";
 
 export const EMPTY_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
@@ -27,6 +27,7 @@ const ITEM_LINE = /^- \[([ xX-])\] \*\*(\d+)\. (.+?)\*\*(?: <!-- id: ([a-z0-9]+)
 const RECEIPT_ITEM = /-([a-z0-9]+)$/;
 const SESSION_LINE = /^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+/;
 const PAUSED = /\bpaused=(\d+)\b/;
+const SESSION_RUN = /\brun=(\S+)/;
 
 export interface RunMarkers {
   readonly stop: boolean;
@@ -67,6 +68,10 @@ export interface RawRun {
   readonly shiftLogText: string | null;
   readonly shiftLogPath: string | null;
   readonly markers: RunMarkers;
+  /** The name `ns --run` takes for this run: the shift's folder, or `<shift>-<role>-<item>` for a helper. */
+  readonly runName: string;
+  /** The receipts its sessions are written in: its own for a shift, its shift's for a helper. */
+  readonly sessionMarkdowns: readonly string[];
 }
 
 const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({
@@ -184,8 +189,15 @@ const filedPointer = (line: string): NonNullable<SnagLog["filed"]> | undefined =
   return label === "" || path === "" ? undefined : { label, path };
 };
 
-/** Working time is the fourth field of a session-data line; paused is the `paused=` field on it. */
-export const parseSessionTime = (markdowns: readonly string[]): RunTime => {
+/** The shift a run belongs to: a helper's parent, or the run itself. */
+const shiftNameOf = (runName: string): string => helperNameParts(runName)?.parent ?? runName;
+
+/**
+ * Working time is the fourth field of a session-data line; paused is the `paused=` field on it. A
+ * shift counts every session in its receipts, its helpers' included; a helper counts the sessions
+ * whose `run=` field names it.
+ */
+export const parseSessionTime = (markdowns: readonly string[], runName: string, shiftName: string): RunTime => {
   let workingSeconds = 0;
   let pausedSeconds = 0;
   for (const markdown of markdowns) {
@@ -196,6 +208,7 @@ export const parseSessionTime = (markdowns: readonly string[]): RunTime => {
     for (const line of block.split(/\r?\n/)) {
       const match = SESSION_LINE.exec(line.trim());
       if (match?.[4] === undefined) continue;
+      if (runName !== shiftName && SESSION_RUN.exec(line)?.[1] !== runName) continue;
       workingSeconds += Number(match[4]);
       const paused = PAUSED.exec(line);
       if (paused?.[1] !== undefined) pausedSeconds += Number(paused[1]);
@@ -334,7 +347,7 @@ export const assembleRun = (raw: RawRun): RunDetail => {
     openItemId: openItem?.id ?? null,
     tokens: usage.tokens,
     models,
-    time: parseSessionTime(raw.receipts.map((receipt) => receipt.markdown)),
+    time: parseSessionTime(raw.sessionMarkdowns, raw.runName, shiftNameOf(raw.runName)),
     items: linked.items,
     receipts: [...linked.links].sort((left, right) => compareText(left.id, right.id)),
     evidence,

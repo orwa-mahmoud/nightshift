@@ -21,11 +21,19 @@ describe("run records", () => {
   });
 
   it("sums working time and a pause from session lines", () => {
-    const time = parseSessionTime([
-      "<!-- session-data\nid 1 2 10 1 1 ticked paused=0 host=claude/haiku\n-->",
-      "<!-- session-data\nid 3 4 5 1 1 ticked paused=7 host=cursor/composer\n-->",
-    ]);
+    const time = parseSessionTime(
+      ["<!-- session-data\nid 1 2 10 1 1 ticked paused=0 host=claude/haiku\n-->", "<!-- session-data\nid 3 4 5 1 1 ticked paused=7 host=cursor/composer\n-->"],
+      "nightly",
+      "nightly",
+    );
     expect(time).toEqual({ workingSeconds: 15, pausedSeconds: 7 });
+  });
+
+  it("gives a helper the sessions that name it, while its shift counts all of them", () => {
+    const receipts = ["<!-- session-data\nid 1 2 600 1 1 ticked paused=0 run=nightly\nid 3 4 900 1 1 switched-away paused=0 run=nightly-helper-ab12\nid 5 6 60 1 1 ticked paused=0\n-->"];
+    expect(parseSessionTime(receipts, "nightly", "nightly").workingSeconds).toBe(1560);
+    expect(parseSessionTime(receipts, "nightly-helper-ab12", "nightly").workingSeconds).toBe(900);
+    expect(parseSessionTime(receipts, "nightly-helper-cd34", "nightly").workingSeconds).toBe(0);
   });
 
   it("keeps a snag bullet and a filed pointer apart", () => {
