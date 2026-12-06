@@ -25,10 +25,17 @@ export interface ChatProcess {
   stop(): Promise<void>;
 }
 
+/** The person's answer to a permission or a question. */
+export type PersonAnswer =
+  | { readonly behavior: "allow"; readonly updatedInput?: unknown }
+  | { readonly behavior: "deny"; readonly message: string };
+
 export interface ProcessCallbacks {
   onEvent(event: ChatEvent): void;
   onHostSessionId(id: string): void;
   onExit(code: number | null, detail: string): void;
+  /** The host asked on its own stream, rather than through the permission tool. */
+  askPerson?(tool: string, input: unknown): Promise<PersonAnswer>;
 }
 
 /** One agent's way of running a conversation. Every host plugs in through this shape. */

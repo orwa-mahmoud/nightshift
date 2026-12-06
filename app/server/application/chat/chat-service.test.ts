@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppEvent } from "../../../contracts/events.js";
 import { EventHub } from "../event-hub.js";
 import { ChatService, ChatRequestError } from "./chat-service.js";
-import type { ChatConnector, LaunchOptions, ProcessCallbacks, SessionStore, StoredSession } from "./ports.js";
+import type { ChatConnector, LaunchOptions, PersonAnswer, ProcessCallbacks, SessionStore, StoredSession } from "./ports.js";
 
 const memoryStore = () => {
   const sessions = new Map<string, StoredSession>();
@@ -106,6 +106,29 @@ describe("chat sessions", () => {
     const chat = service(memoryStore().store, connector);
     const session = await chat.start({ host: "claude", purpose: "assistant" });
     await expect(chat.requestPermission(session.id, "not-the-token", "Bash", {})).rejects.toThrow(/token does not belong/);
+  });
+
+  it("answers a question the agent raises on its own stream", async () => {
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    let asked: Promise<PersonAnswer> | undefined;
+    const connector: ChatConnector = {
+      host: "codex",
+      launch(_options, callbacks) {
+        if (callbacks.askPerson === undefined) throw new Error("the connector was not given a way to ask");
+        asked = callbacks.askPerson("command", { command: "ls" });
+        return { send: () => undefined, stop: async () => undefined };
+      },
+    };
+    const chat = service(memoryStore().store, connector, events);
+    const session = await chat.start({ host: "codex", purpose: "assistant" });
+    await chat.send(session.id, "look around");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const request = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "permission-request" ? [event.event] : []))[0];
+    expect(request).toMatchObject({ tool: "command", input: { command: "ls" } });
+    await chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
+    expect(await asked).toEqual({ behavior: "allow" });
   });
 
   it("resumes the host's own conversation after the app restarts", async () => {

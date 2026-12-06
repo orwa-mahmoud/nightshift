@@ -7,16 +7,14 @@ import type {
   SessionState,
   StartSessionRequest,
 } from "../../../contracts/chat.js";
-import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "../../../contracts/chat.js";
+import { PERMISSION_DECISIONS, QUESTION_TOOL, SESSION_PURPOSES, SESSION_STATES } from "../../../contracts/chat.js";
 import { EVENT_TYPES } from "../../../contracts/events.js";
 import { sessionInstructions } from "../../domain/chat/instructions.js";
 import { transcriptHeader, transcriptLines } from "../../domain/chat/transcript.js";
 import type { EventHub } from "../event-hub.js";
 import type { Logger } from "../ports.js";
-import type { ChatConnector, ChatProcess, SessionStore, StoredSession } from "./ports.js";
+import type { ChatConnector, ChatProcess, PersonAnswer, SessionStore, StoredSession } from "./ports.js";
 
-/** The tool name Claude Code uses for questions it asks the person. */
-export const QUESTION_TOOL = "AskUserQuestion";
 const TOKEN_BYTES = 32;
 
 export class UnknownSessionError extends Error {
@@ -33,16 +31,11 @@ export class ChatRequestError extends Error {
   }
 }
 
-/** The answer a permission tool returns to the agent. */
-export type PermissionAnswer =
-  | { readonly behavior: "allow"; readonly updatedInput?: unknown }
-  | { readonly behavior: "deny"; readonly message: string };
-
 interface LiveSession {
   stored: StoredSession;
   process: ChatProcess | undefined;
   readonly token: string;
-  readonly pending: Map<string, { resolve: (answer: PermissionAnswer) => void; input: unknown; tool: string }>;
+  readonly pending: Map<string, { resolve: (answer: PersonAnswer) => void; input: unknown; tool: string }>;
 }
 
 interface Dependencies {
@@ -145,11 +138,11 @@ export class ChatService {
   }
 
   /** The agent's permission tool asks; the person answers on the screen. */
-  async requestPermission(sessionId: string, token: string, tool: string, input: unknown): Promise<PermissionAnswer> {
+  async requestPermission(sessionId: string, token: string, tool: string, input: unknown): Promise<PersonAnswer> {
     const session = this.#get(sessionId);
     if (!this.tokenMatches(sessionId, token)) throw new ChatRequestError(`the token does not belong to session ${sessionId}`);
     const requestId = randomUUID();
-    const answer = new Promise<PermissionAnswer>((resolve) => session.pending.set(requestId, { resolve, input, tool }));
+    const answer = new Promise<PersonAnswer>((resolve) => session.pending.set(requestId, { resolve, input, tool }));
     if (tool === QUESTION_TOOL && isQuestionInput(input)) {
       await this.#record(session, {
         kind: "question",
@@ -215,6 +208,7 @@ export class ChatService {
         env: this.#deps.environmentFor(summary.host),
       },
       {
+        askPerson: (tool, input) => this.requestPermission(summary.id, session.token, tool, input),
         onEvent: (event) => {
           void this.#record(session, event).catch((error: unknown) =>
             this.#deps.logger.error({ err: error, session: summary.id }, "recording a chat event failed"),
