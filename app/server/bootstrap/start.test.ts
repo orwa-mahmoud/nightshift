@@ -75,25 +75,31 @@ describe("the running app", () => {
   });
 
   it("streams a changed record to the screen", async () => {
-    const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await writeFile(join(projectPath, ".nightshift", "runs", "punch-list.md"), "# Punch List — test\n");
+    const changed = ".nightshift/runs/punch-list.md";
+    // The watch may first report the folders this test just created; wait for the record itself.
+    const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed));
+    await writeFile(join(projectPath, changed), "# Punch List — test\n");
     const event = await stream.event;
     stream.close();
     expect(event.type).toBe(EVENT_TYPES.recordsChanged);
-    if (event.type === EVENT_TYPES.recordsChanged) expect(event.paths).toContain(".nightshift/runs/punch-list.md");
   });
 
   it("shows a project added to the list without a restart", async () => {
     const added = join(root, "work", "web");
     await mkdir(join(added, ".nightshift"), { recursive: true });
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
-    await new Promise((resolve) => setTimeout(resolve, 300));
     await writeFile(listPath, `${projectPath}\n${added}\n`);
     await stream.event;
     stream.close();
-    const body = await getProjects(app);
-    expect(body.projects.map((project) => project.name)).toEqual(["api", "web"]);
+    // An announcement may belong to the list written before the app started; read until it settles.
+    const deadline = Date.now() + 5_000;
+    let names: string[] = [];
+    while (Date.now() < deadline) {
+      names = (await getProjects(app)).projects.map((project) => project.name);
+      if (names.includes("web")) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(names).toEqual(["api", "web"]);
   });
 
   it("refuses the API without the key", async () => {

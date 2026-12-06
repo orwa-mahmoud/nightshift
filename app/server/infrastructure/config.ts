@@ -9,8 +9,24 @@ export const DEFAULT_PORT = 4848;
 export const PORT_ATTEMPTS = 20;
 /** Records are written in bursts; changes inside this window reach the screen as one event. */
 export const CHANGE_BATCH_MS = 150;
-/** Folders under `.nightshift/` that hold code checkouts, not records. */
-export const WATCH_IGNORED_FOLDERS = ["worktrees"] as const;
+/**
+ * The folders under `.nightshift/` where records live, relative to it; `*` is each subfolder. The
+ * watcher watches these and nothing else: worktrees and saved evidence can hold whole code trees.
+ */
+export const RECORD_FOLDERS = [
+  "",
+  "runs",
+  "runs/*",
+  "runs/*/inbox",
+  "runs/*/inbox/decisions",
+  "runs/*/receipts",
+  "runs/*/run",
+  "staging",
+  "staging/plans",
+  "inbox",
+  "inbox/decisions",
+  "archive",
+] as const;
 /** How long one `ns` command may run before it is stopped. */
 export const NS_TIMEOUT_MS = 60_000;
 

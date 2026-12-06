@@ -7,7 +7,7 @@ import { EventHub } from "../application/event-hub.js";
 import type { Logger } from "../application/ports.js";
 import { ProjectsService } from "../application/projects/projects-service.js";
 import { configureHttpApp, createHttpApp } from "../entrypoints/http/server.js";
-import { chokidarWatcher } from "../infrastructure/chokidar-watcher.js";
+import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
 import { pluginLocator } from "../infrastructure/plugin-locator.js";
 import { fileSystemProjectProbe } from "../infrastructure/project-probe.js";
@@ -63,7 +63,7 @@ export const startApp = async (
   const projects = new ProjectsService({
     list: projectListFile(config.projectListPath),
     probe: fileSystemProjectProbe,
-    watcher: chokidarWatcher(logger),
+    watcher: recordWatcher(logger),
     events,
     logger,
     now: () => new Date(),
