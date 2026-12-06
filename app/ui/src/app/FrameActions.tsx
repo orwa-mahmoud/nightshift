@@ -1,15 +1,14 @@
-import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import { ACTION_KINDS } from "@contracts/catalog";
 import { BACKGROUND_CHOICES, DOCK_SIDES, DOCK_VISIBILITY, FOLLOW_BROWSER_LANGUAGE, THEME_MODES } from "@contracts/settings";
 import { LANGUAGES } from "@core/languages";
 import { useAction, useCatalog } from "@shared/catalog/context";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { useFocusMode } from "./frame/focus-mode";
 import { NAV_ENTRIES } from "./nav";
 
 /**
- * The frame's own actions: go to a page, move or hide the dock, focus mode, theme and language.
+ * The frame's own actions: go to a page, move or hide the dock, theme and language.
  * The dock and the settings page call these same actions, so a click and an agent's call take one path.
  */
 /** How long an action waits for the screen to show what it changed. */
@@ -28,7 +27,6 @@ export const FrameActions = () => {
   const catalog = useCatalog();
   const navigate = useNavigate();
   const location = useLocation();
-  const focus = useFocusMode();
   const settings = useSettings();
   const update = useUpdateSettings();
   const current = settings.data?.settings;
@@ -36,12 +34,11 @@ export const FrameActions = () => {
   useEffect(() => {
     catalog.setStateSource(() => ({
       path: location.pathname,
-      focusMode: focus.active,
       theme: current?.theme ?? null,
       language: current?.language ?? null,
       dock: current ? { side: current.dock.side, visibility: current.dock.visibility } : null,
     }));
-  }, [catalog, location.pathname, focus.active, current]);
+  }, [catalog, location.pathname, current]);
 
   useAction(
     () => ({
@@ -104,24 +101,6 @@ export const FrameActions = () => {
         update.mutateAsync({ dock: { visibility: args.visibility as (typeof DOCK_VISIBILITY)[keyof typeof DOCK_VISIBILITY] } }),
     }),
     [update.mutateAsync],
-  );
-
-  useAction(
-    () => ({
-      descriptor: { key: "focus.enter", kind: ACTION_KINDS.navigate, description: "Hide the dock to focus on the page.", arguments: NO_ARGUMENTS },
-      isAvailable: () => !focus.active,
-      run: () => { focus.enter(); },
-    }),
-    [focus.active, focus.enter],
-  );
-
-  useAction(
-    () => ({
-      descriptor: { key: "focus.exit", kind: ACTION_KINDS.navigate, description: "Leave focus mode and show the dock again.", arguments: NO_ARGUMENTS },
-      isAvailable: () => focus.active,
-      run: () => { focus.exit(); },
-    }),
-    [focus.active, focus.exit],
   );
 
   useAction(

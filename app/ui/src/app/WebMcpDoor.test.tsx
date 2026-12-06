@@ -1,5 +1,6 @@
 import type { SettingsResponse } from "@contracts/settings";
-import { toolNameOf } from "@contracts/catalog";
+import { ACTION_KINDS, NO_ARGUMENTS, toolNameOf } from "@contracts/catalog";
+import { useAction } from "@shared/catalog/context";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import type { WebMcpTool } from "@shared/catalog/webmcp";
 import { screen } from "@testing-library/react";
@@ -7,7 +8,6 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { stubFetch } from "../../test/fetch-stub";
-import { FocusModeProvider } from "./frame/focus-mode";
 import { Frame } from "./frame/Frame";
 import { abortReason } from "../../test/abort";
 
@@ -41,16 +41,26 @@ class StandIn {
   }
 }
 
+/** A stand-in Settings page with one action of its own, so the tools change with the screen. */
+const SettingsPage = () => {
+  useAction(
+    () => ({
+      descriptor: { key: "settings.reset", kind: ACTION_KINDS.write, description: "Reset the settings.", arguments: NO_ARGUMENTS },
+      run: () => Promise.resolve(),
+    }),
+    [],
+  );
+  return <p>Settings page</p>;
+};
+
 const namesOf = (catalog: ActionCatalog): string[] => catalog.list().map((entry) => toolNameOf(entry.key)).sort();
 
 const renderPage = (catalog: ActionCatalog) => {
-  const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/", element: <p>Projects page</p> }] }], {
+  const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/", element: <p>Projects page</p> }, { path: "/settings", element: <SettingsPage /> }] }], {
     initialEntries: ["/"],
   });
   renderWithProviders(
-    <FocusModeProvider>
-      <RouterProvider router={router} />
-    </FocusModeProvider>,
+    <RouterProvider router={router} />,
     { catalog },
   );
 };
@@ -87,18 +97,17 @@ describe("the WebMCP door on the page", () => {
     renderPage(catalog);
     expect(await screen.findByText("Projects page")).toBeInTheDocument();
     await expect.poll(() => standin.names(), { timeout: 3000 }).toEqual(namesOf(catalog));
-    expect(standin.names()).toContain("focus_enter");
-    expect(standin.names()).not.toContain("focus_exit");
+    expect(standin.names()).toContain("app_go");
+    expect(standin.names()).not.toContain("settings_reset");
 
     const revision = catalog.state().revision;
-    const receipt = await standin.execute("focus_enter", { expectedRevision: revision });
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ key: "focus.enter", args: {}, expectedRevision: revision }));
+    const receipt = await standin.execute("app_go", { page: "settings", expectedRevision: revision });
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ key: "app.go", args: { page: "settings" }, expectedRevision: revision }));
     expect(receipt).toBe(await execute.mock.results[0]?.value);
-    expect(receipt).toMatchObject({ status: "executed", key: "focus.enter", state: { focusMode: true } });
-    expect(await screen.findByRole("button", { name: "Leave focus mode" })).toBeInTheDocument();
+    expect(receipt).toMatchObject({ status: "executed", key: "app.go", state: { path: "/settings" } });
+    expect(await screen.findByText("Settings page")).toBeInTheDocument();
 
     await expect.poll(() => standin.names(), { timeout: 3000 }).toEqual(namesOf(catalog));
-    expect(standin.names()).toContain("focus_exit");
-    expect(standin.names()).not.toContain("focus_enter");
+    expect(standin.names()).toContain("settings_reset");
   });
 });

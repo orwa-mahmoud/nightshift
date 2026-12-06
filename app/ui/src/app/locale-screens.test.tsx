@@ -17,7 +17,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { stubFetch } from "../../test/fetch-stub";
 import { Frame } from "./frame/Frame";
-import { FocusModeProvider } from "./frame/focus-mode";
 import { Preferences } from "./Preferences";
 import { ProjectPage } from "./project/ProjectPage";
 
@@ -189,11 +188,9 @@ describe.each(LANGUAGES)("%s", (language) => {
   it("puts the dock on the frame in this language", async () => {
     const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/", element: <ProjectsPage /> }] }], { initialEntries: ["/"] });
     renderWithProviders(
-      <FocusModeProvider>
-        <Preferences>
-          <RouterProvider router={router} />
-        </Preferences>
-      </FocusModeProvider>,
+      <Preferences>
+        <RouterProvider router={router} />
+      </Preferences>,
     );
     const label = word(language, "common", "nav.projects");
     expect(await screen.findByRole("link", { name: label })).toBeInTheDocument();

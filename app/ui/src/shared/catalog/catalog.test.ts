@@ -18,15 +18,15 @@ const action = (key: string, kind: ActionKind, run = vi.fn()) => ({
   run,
 });
 
-const place = (path: string) => () => ({ path, focusMode: false, theme: null, language: null, dock: null });
+const place = (path: string) => () => ({ path, theme: null, language: null, dock: null });
 
 describe("the action catalog", () => {
   it("lists and describes only what is available now", () => {
     const catalog = new ActionCatalog();
     catalog.register(action("dock.move", ACTION_KINDS.preference));
-    catalog.register({ descriptor: { key: "focus.exit", kind: ACTION_KINDS.navigate, description: "x", arguments: NO_ARGUMENTS }, isAvailable: () => false, run: vi.fn() });
+    catalog.register({ descriptor: { key: "background.set", kind: ACTION_KINDS.navigate, description: "x", arguments: NO_ARGUMENTS }, isAvailable: () => false, run: vi.fn() });
     expect(catalog.list().map((entry) => entry.key)).toEqual(["dock.move"]);
-    expect(catalog.describe("focus.exit")).toBeUndefined();
+    expect(catalog.describe("background.set")).toBeUndefined();
     expect(catalog.describe("dock.move")?.arguments.required).toEqual(["side"]);
   });
 

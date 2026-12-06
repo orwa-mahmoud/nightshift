@@ -57,10 +57,6 @@
     "expand": "Open the dock",
     "grip": "Drag to move the dock"
   },
-  "focus": {
-    "enter": "Focus mode",
-    "exit": "Leave focus mode"
-  },
   "nav": {
     "projects": "Projects",
     "settings": "Settings",

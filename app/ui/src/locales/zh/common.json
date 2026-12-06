@@ -57,10 +57,6 @@
     "expand": "打开停靠栏",
     "grip": "拖动以移动停靠栏"
   },
-  "focus": {
-    "enter": "专注模式",
-    "exit": "退出专注模式"
-  },
   "nav": {
     "projects": "项目",
     "settings": "设置",

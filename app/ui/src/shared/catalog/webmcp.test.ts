@@ -5,7 +5,7 @@ import { ActionCatalog } from "./catalog";
 import { modelContextOf, WEB_MCP_SETTLE_MS, WebMcpRegistration, type WebMcpTool } from "./webmcp";
 import { abortReason } from "../../../test/abort";
 
-const place = (path: string) => () => ({ path, focusMode: false, theme: null, language: null, dock: null });
+const place = (path: string) => () => ({ path, theme: null, language: null, dock: null });
 
 const comparable = (receipt: Receipt): Receipt => ({ ...receipt, idempotencyKey: "same" });
 

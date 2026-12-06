@@ -118,7 +118,7 @@ describe("a session's MCP endpoint", () => {
       key: "dock.move",
       idempotencyKey: forwarded.call.idempotencyKey,
       status: "executed",
-      state: { revision: 3, path: "/", focusMode: false, theme: "light", language: null, dock: { side: "left", visibility: "shown" } },
+      state: { revision: 3, path: "/", theme: "light", language: null, dock: { side: "left", visibility: "shown" } },
     };
     expect((await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt })).status).toBe(204);
     expect(JSON.parse(((await moved).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "executed", state: { revision: 3 } });
@@ -153,7 +153,7 @@ describe("a session's MCP endpoint", () => {
       key: "table.runs.view.set",
       idempotencyKey: forwarded.call.idempotencyKey,
       status: "executed",
-      state: { revision: 1, path: "/", focusMode: false, theme: "light", language: null, dock: { side: "bottom", visibility: "shown" } },
+      state: { revision: 1, path: "/", theme: "light", language: null, dock: { side: "bottom", visibility: "shown" } },
     };
     await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt });
     expect(JSON.parse(((await set).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "executed" });
@@ -182,7 +182,7 @@ describe("a session's MCP endpoint", () => {
     const stale = client.callTool({ name: "execute", arguments: { key: "project.open", idempotencyKey: "stale-1" } });
     const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
     expect(forwarded.call.key).toBe("project.open");
-    const receipt: Receipt = { key: "project.open", idempotencyKey: forwarded.call.idempotencyKey, status: "rejected", reason: "unknown-action", state: { revision: 2, path: "/decisions", focusMode: false, theme: "light", language: null, dock: { side: "bottom", visibility: "shown" } } };
+    const receipt: Receipt = { key: "project.open", idempotencyKey: forwarded.call.idempotencyKey, status: "rejected", reason: "unknown-action", state: { revision: 2, path: "/decisions", theme: "light", language: null, dock: { side: "bottom", visibility: "shown" } } };
     await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt });
     expect(JSON.parse(((await stale).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "rejected", reason: "unknown-action" });
     await client.close();

@@ -92,7 +92,6 @@ export type ReceiptReason = (typeof RECEIPT_REASONS)[keyof typeof RECEIPT_REASON
 export interface AppState {
   readonly revision: number;
   readonly path: string;
-  readonly focusMode: boolean;
   readonly theme: string | null;
   readonly language: string | null;
   readonly dock: { readonly side: string; readonly visibility: string } | null;

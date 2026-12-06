@@ -6,6 +6,30 @@
   padding: 6px;
   border-radius: 18px;
   transition: transform 160ms ease, opacity 160ms ease;
+  animation: dock-land 180ms ease-out;
+}
+
+/* The dock settles onto a new side. Scale composes with each side's own transform. */
+@keyframes dock-land {
+  from { scale: 0.94; opacity: 0.6; }
+  to { scale: 1; opacity: 1; }
+}
+
+/* Where a dragged dock will land: an outline on that side, the shape it will take there. */
+.landing {
+  position: fixed;
+  z-index: 199;
+  border: 2px dashed var(--mantine-primary-color-filled);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
+  pointer-events: none;
+}
+
+.landingHorizontal { width: min(480px, 70vw); height: 60px; }
+.landingVertical { width: 60px; height: min(480px, 70vh); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dock { animation: none; transition: none; }
 }
 
 .toolbar {
@@ -78,7 +102,8 @@
 
 .dragging {
   cursor: grabbing;
-  opacity: 0.85;
+  opacity: 0.9;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
 }
 
 .runningDot {

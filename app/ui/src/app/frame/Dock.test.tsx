@@ -9,12 +9,11 @@ import { Dock, nearestSide } from "./Dock";
 
 const renderDock = (side: DockSide, visibility: DockVisibility, dir: "ltr" | "rtl" = "ltr") => {
   const onChange = vi.fn();
-  const onFocusMode = vi.fn();
   const router = createMemoryRouter([
-    { path: "*", element: <Dock entries={NAV_ENTRIES} side={side} visibility={visibility} onChange={onChange} onFocusMode={onFocusMode} /> },
+    { path: "*", element: <Dock entries={NAV_ENTRIES} side={side} visibility={visibility} onChange={onChange} /> },
   ]);
   renderWithProviders(<RouterProvider router={router} />, { dir });
-  return { onChange, onFocusMode };
+  return { onChange };
 };
 
 describe("nearestSide", () => {
@@ -73,10 +72,36 @@ describe("the dock", () => {
     await waitFor(() => { expect(nav).toHaveAttribute("data-hidden", "false"); });
   });
 
-  it("opens focus mode from its menu", async () => {
-    const { onFocusMode } = renderDock("bottom", "shown");
-    await userEvent.click(await screen.findByRole("button", { name: "Dock options" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Focus mode" }));
-    expect(onFocusMode).toHaveBeenCalled();
+  describe("dragged by its grip", () => {
+    const grab = async () => {
+      const grip = await screen.findByRole("button", { name: "Drag to move the dock" });
+      // jsdom has no pointer capture; the grip takes the pointer in a browser.
+      grip.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(grip, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.pointerMove(grip, { clientX: 15, clientY: 300, pointerId: 1 });
+      return grip;
+    };
+
+    it("follows the pointer, outlines the side it will land on, and lands there", async () => {
+      const { onChange } = renderDock("bottom", "shown");
+      const grip = await grab();
+      const nav = screen.getByRole("navigation", { name: "Main" });
+      expect(nav.style.left).not.toBe("");
+      expect(nav.style.top).not.toBe("");
+      expect(screen.getByTestId("dock-landing")).toHaveAttribute("data-side", "left");
+      fireEvent.pointerUp(grip, { clientX: 15, clientY: 300, pointerId: 1 });
+      expect(onChange).toHaveBeenCalledWith({ side: "left" });
+      expect(screen.queryByTestId("dock-landing")).not.toBeInTheDocument();
+    });
+
+    it("drops back where it started on Escape", async () => {
+      const { onChange } = renderDock("bottom", "shown");
+      const grip = await grab();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByTestId("dock-landing")).not.toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Main" }).style.left).toBe("");
+      fireEvent.pointerUp(grip, { clientX: 15, clientY: 300, pointerId: 1 });
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 });

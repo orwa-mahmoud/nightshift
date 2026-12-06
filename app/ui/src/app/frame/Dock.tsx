@@ -12,9 +12,8 @@ import {
   IconEyeOff,
   IconGripVertical,
   IconLayoutBottombarCollapse,
-  IconMaximize,
 } from "@tabler/icons-react";
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation } from "react-router";
 import classes from "./dock.module.css";
@@ -25,7 +24,6 @@ interface Props {
   readonly side: DockSide;
   readonly visibility: DockVisibility;
   readonly onChange: (change: { side?: DockSide; visibility?: DockVisibility }) => void;
-  readonly onFocusMode: () => void;
   /** Buttons the frame adds after the pages, such as the assistant. */
   readonly extra?: ReactNode;
 }
@@ -103,12 +101,25 @@ const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
   );
 };
 
+/** A dock being dragged: where its corner is, where the grip was taken, and the side it would land on. */
+interface Drag {
+  readonly left: number;
+  readonly top: number;
+  readonly grabX: number;
+  readonly grabY: number;
+  readonly target: DockSide;
+}
+
+/** While dragged, the dock leaves its side and follows the pointer, keeping the spot it was taken by. */
+const dragStyle = (drag: Drag): CSSProperties => ({ inset: "auto", left: drag.left, top: drag.top, transform: "none", transition: "none" });
+
 /**
  * The dock: one row or column of entries at the bottom, top, left or right. A person drags it by its
- * grip or picks the side from its menu, and can collapse it or let it hide until the pointer reaches
- * that edge. On a phone-sized screen it stays at the bottom.
+ * grip, and it follows the pointer with an outline on the side it will land on, or picks the side from
+ * its menu, and can collapse it or let it hide until the pointer reaches that edge. Escape drops a drag
+ * where it started. On a phone-sized screen it stays at the bottom.
  */
-export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusMode, extra }: Readonly<Props>) => {
+export const Dock = ({ entries, side: chosenSide, visibility, onChange, extra }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
@@ -116,7 +127,8 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusM
   const vertical = isVertical(side);
   const [revealed, setRevealed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragging = drag !== null;
   const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -142,14 +154,32 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusM
     [vertical, dir],
   );
 
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === "Escape") setDrag(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); };
+  }, [dragging]);
+
+  const targetOf = (event: PointerEvent<HTMLButtonElement>): DockSide =>
+    nearestSide(event.clientX, event.clientY, window.innerWidth, window.innerHeight, dir);
   const onGripDown = (event: PointerEvent<HTMLButtonElement>): void => {
     event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging(true);
+    const box = navRef.current?.getBoundingClientRect();
+    const left = box?.left ?? event.clientX;
+    const top = box?.top ?? event.clientY;
+    setDrag({ left, top, grabX: event.clientX - left, grabY: event.clientY - top, target: side });
+  };
+  const onGripMove = (event: PointerEvent<HTMLButtonElement>): void => {
+    if (drag === null) return;
+    setDrag({ ...drag, left: event.clientX - drag.grabX, top: event.clientY - drag.grabY, target: targetOf(event) });
   };
   const onGripUp = (event: PointerEvent<HTMLButtonElement>): void => {
-    if (!dragging) return;
-    setDragging(false);
-    const next = nearestSide(event.clientX, event.clientY, window.innerWidth, window.innerHeight, dir);
+    if (drag === null) return;
+    setDrag(null);
+    const next = targetOf(event);
     if (next !== chosenSide) onChange({ side: next });
   };
 
@@ -167,70 +197,80 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, onFocusM
 
   const hidden = visibility === DOCK_VISIBILITY.autoHide && !revealed && !menuOpen && !dragging;
   return (
-    <nav
-      ref={navRef}
-      aria-label={t("dock.label")}
-      className={classNames(classes.dock, classes[side], surfaces.glass, hidden ? classes.hidden : undefined, dragging ? classes.dragging : undefined)}
-      onFocus={() => { setRevealed(true); }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setRevealed(false);
-      }}
-      data-side={side}
-      data-hidden={hidden}
-    >
-      <div role="toolbar" aria-orientation={vertical ? "vertical" : "horizontal"} className={classNames(classes.toolbar, vertical ? classes.vertical : classes.horizontal)} onKeyDown={onKeyDown}>
-        {!phone && (
-          <Tooltip label={t("dock.grip")}>
-            <ActionIcon
-              variant="transparent"
-              size="md"
-              aria-label={t("dock.grip")}
-              className={classes.grip}
-              onPointerDown={onGripDown}
-              onPointerUp={onGripUp}
-            >
-              <IconGripVertical size={16} style={vertical ? undefined : { transform: "rotate(90deg)" }} />
-            </ActionIcon>
-          </Tooltip>
-        )}
-        {entries.map((entry) => (
-          <DockItem key={entry.id} entry={entry} />
-        ))}
-        {extra}
-        <Menu position={vertical ? "right" : "top"} withinPortal onChange={setMenuOpen} transitionProps={{ duration: 160, transition: "pop" }}>
-          <Menu.Target>
-            <ActionIcon variant="subtle" size="xl" radius="md" aria-label={t("dock.menu")} data-dock-item>
-              <IconDots size={20} />
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {!phone &&
-              Object.values(DOCK_SIDES).map((value) => (
-                <Menu.Item key={value} onClick={() => { onChange({ side: value }); }} disabled={value === side}>
-                  {t(`dock.sides.${value}`)}
+    <>
+      {drag !== null && (
+        <div
+          aria-hidden
+          className={classNames(classes.landing, classes[drag.target], isVertical(drag.target) ? classes.landingVertical : classes.landingHorizontal)}
+          data-testid="dock-landing"
+          data-side={drag.target}
+        />
+      )}
+      <nav
+        key={side}
+        ref={navRef}
+        style={drag === null ? undefined : dragStyle(drag)}
+        aria-label={t("dock.label")}
+        className={classNames(classes.dock, classes[side], surfaces.glass, hidden ? classes.hidden : undefined, dragging ? classes.dragging : undefined)}
+        onFocus={() => { setRevealed(true); }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setRevealed(false);
+        }}
+        data-side={side}
+        data-hidden={hidden}
+      >
+        <div role="toolbar" aria-orientation={vertical ? "vertical" : "horizontal"} className={classNames(classes.toolbar, vertical ? classes.vertical : classes.horizontal)} onKeyDown={onKeyDown}>
+          {!phone && (
+            <Tooltip label={t("dock.grip")}>
+              <ActionIcon
+                variant="transparent"
+                size="md"
+                aria-label={t("dock.grip")}
+                className={classes.grip}
+                onPointerDown={onGripDown}
+                onPointerMove={onGripMove}
+                onPointerUp={onGripUp}
+                onPointerCancel={() => { setDrag(null); }}
+              >
+                <IconGripVertical size={16} style={vertical ? undefined : { transform: "rotate(90deg)" }} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {entries.map((entry) => (
+            <DockItem key={entry.id} entry={entry} />
+          ))}
+          {extra}
+          <Menu position={vertical ? "right" : "top"} withinPortal onChange={setMenuOpen} transitionProps={{ duration: 160, transition: "pop" }}>
+            <Menu.Target>
+              <ActionIcon variant="subtle" size="xl" radius="md" aria-label={t("dock.menu")} data-dock-item>
+                <IconDots size={20} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {!phone &&
+                Object.values(DOCK_SIDES).map((value) => (
+                  <Menu.Item key={value} onClick={() => { onChange({ side: value }); }} disabled={value === side}>
+                    {t(`dock.sides.${value}`)}
+                  </Menu.Item>
+                ))}
+              <Menu.Divider />
+              {visibility !== DOCK_VISIBILITY.shown && (
+                <Menu.Item leftSection={<IconEye size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.shown }); }}>
+                  {t("dock.show")}
                 </Menu.Item>
-              ))}
-            <Menu.Divider />
-            {visibility !== DOCK_VISIBILITY.shown && (
-              <Menu.Item leftSection={<IconEye size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.shown }); }}>
-                {t("dock.show")}
+              )}
+              <Menu.Item leftSection={<IconLayoutBottombarCollapse size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.collapsed }); }}>
+                {t("dock.collapse")}
               </Menu.Item>
-            )}
-            <Menu.Item leftSection={<IconLayoutBottombarCollapse size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.collapsed }); }}>
-              {t("dock.collapse")}
-            </Menu.Item>
-            {visibility !== DOCK_VISIBILITY.autoHide && (
-              <Menu.Item leftSection={<IconEyeOff size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.autoHide }); }}>
-                {t("dock.autoHide")}
-              </Menu.Item>
-            )}
-            <Menu.Divider />
-            <Menu.Item leftSection={<IconMaximize size={14} />} onClick={onFocusMode}>
-              {t("focus.enter")}
-            </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
-      </div>
-    </nav>
+              {visibility !== DOCK_VISIBILITY.autoHide && (
+                <Menu.Item leftSection={<IconEyeOff size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.autoHide }); }}>
+                  {t("dock.autoHide")}
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
+        </div>
+      </nav>
+    </>
   );
 };

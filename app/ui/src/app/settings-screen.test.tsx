@@ -4,7 +4,6 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FocusModeProvider } from "./frame/focus-mode";
 import { Frame } from "./frame/Frame";
 import { stubFetch } from "../../test/fetch-stub";
 import { renderWithProviders } from "../../test/render";
@@ -19,9 +18,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const start = () => {
   const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/settings", element: <SettingsPage /> }] }], { initialEntries: ["/settings"] });
   renderWithProviders(
-    <FocusModeProvider>
-      <RouterProvider router={router} />
-    </FocusModeProvider>,
+    <RouterProvider router={router} />,
     { catalog: new ActionCatalog() },
   );
 };

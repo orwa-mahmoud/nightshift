@@ -10,7 +10,6 @@ import { I18nextProvider } from "react-i18next";
 import { RouterProvider } from "react-router";
 import { ErrorBoundary } from "./errors/ErrorBoundary";
 import { PageFailed } from "./errors/PageFailed";
-import { FocusModeProvider } from "./frame/focus-mode";
 import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
 import { router } from "./router";
@@ -35,12 +34,10 @@ export const App = () => (
           <Suspense fallback={null}>
             <Preferences>
               <CatalogProvider catalog={catalog}>
-                <FocusModeProvider>
-                  <ChatPanelProvider>
-                    <LiveUpdates />
-                    <RouterProvider router={router} />
-                  </ChatPanelProvider>
-                </FocusModeProvider>
+                <ChatPanelProvider>
+                  <LiveUpdates />
+                  <RouterProvider router={router} />
+                </ChatPanelProvider>
               </CatalogProvider>
             </Preferences>
           </Suspense>

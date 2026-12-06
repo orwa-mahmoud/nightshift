@@ -25,7 +25,6 @@ const revision = 4;
 const state: AppState = {
   revision,
   path: "/",
-  focusMode: false,
   theme: "light",
   language: null,
   dock: { side: "bottom", visibility: "shown" },

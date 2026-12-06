@@ -5,7 +5,6 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
-import { FocusModeProvider } from "./focus-mode";
 import { Frame } from "./Frame";
 
 const settings = (theme: "light" | "dark"): SettingsResponse => ({
@@ -25,9 +24,7 @@ const renderFrame = (path: string) => {
     { initialEntries: [path] },
   );
   renderWithProviders(
-    <FocusModeProvider>
-      <RouterProvider router={router} />
-    </FocusModeProvider>,
+    <RouterProvider router={router} />,
   );
   return router;
 };
@@ -55,15 +52,4 @@ describe("the frame", () => {
     expect(router.state.location.pathname).toBe("/settings");
   });
 
-  it("hides the dock in focus mode and returns with the unsaved text intact", async () => {
-    renderFrame("/");
-    const notes = await screen.findByRole("textbox", { name: "Notes" });
-    await userEvent.type(notes, "draft not saved yet");
-    await userEvent.click(screen.getByRole("button", { name: "Dock options" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Focus mode" }));
-    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Leave focus mode" }));
-    expect(await screen.findByRole("navigation", { name: "Main" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("draft not saved yet");
-  });
 });

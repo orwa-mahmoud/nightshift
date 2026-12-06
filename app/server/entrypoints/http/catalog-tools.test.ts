@@ -26,7 +26,7 @@ const connect = async (projectId: string | null, calls: ActionCall[]) => {
     tools: () => sessionTools([OPEN_PLAN], projectId),
     call: (call): Promise<Receipt> => {
       calls.push(call);
-      return Promise.resolve({ key: call.key, idempotencyKey: call.idempotencyKey, status: "executed", state: { revision: 1, path: "/", focusMode: false, theme: null, language: null, dock: null } });
+      return Promise.resolve({ key: call.key, idempotencyKey: call.idempotencyKey, status: "executed", state: { revision: 1, path: "/", theme: null, language: null, dock: null } });
     },
   });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

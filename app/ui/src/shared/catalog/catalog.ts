@@ -50,7 +50,6 @@ export class ActionCatalog {
   #fingerprint: string | undefined;
   #stateSource: () => Omit<AppState, "revision"> = () => ({
     path: "/",
-    focusMode: false,
     theme: null,
     language: null,
     dock: null,

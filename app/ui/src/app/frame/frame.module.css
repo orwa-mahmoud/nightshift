@@ -21,16 +21,23 @@
 }
 
 .content {
+  /* The room the dock takes from its edge, and the widest the page grows. */
+  --dock-room: 96px;
+  --content-max: 1440px;
+  /* A side dock is pushed against only by what it covers: its room less the empty margin beside the page. */
+  --side-room: max(var(--mantine-spacing-md), calc(var(--dock-room) - max(0px, (100vw - var(--content-max)) / 2)));
+
   min-height: 100vh;
-  max-width: 1440px;
+  max-width: var(--content-max);
   margin-inline: auto;
   padding: var(--mantine-spacing-md);
 }
 
-.content[data-dock="bottom"] { padding-block-end: 96px; }
-.content[data-dock="top"] { padding-block-start: 96px; }
-.content[data-dock="left"] { padding-inline-start: 96px; }
-.content[data-dock="right"] { padding-inline-end: 96px; }
+/* The page scrolls under a top or bottom dock, so its first and last rows always keep the dock's room. */
+.content[data-dock="bottom"] { padding-block-end: var(--dock-room); }
+.content[data-dock="top"] { padding-block-start: var(--dock-room); }
+.content[data-dock="left"] { padding-inline-start: var(--side-room); }
+.content[data-dock="right"] { padding-inline-end: var(--side-room); }
 
 /* A page's actions float in the corner, clear of the dock, under any drawer or dialog. */
 .pageActions {
@@ -40,17 +47,8 @@
   z-index: 190;
 }
 
-.pageActions[data-hidden] { display: none; }
-
 /* A page with floating actions and no name of its own starts below them, so they never sit on its
    first card. A page with a name puts it level with them instead. */
-.content:not([data-dock="top"]):not(:has([data-page-title])):has(+ .pageActions:not([data-hidden]) > *) {
+.content:not([data-dock="top"]):not(:has([data-page-title])):has(+ .pageActions > *) {
   padding-block-start: 64px;
-}
-
-.focusClose {
-  position: fixed;
-  inset-block-start: 12px;
-  inset-inline-end: 12px;
-  z-index: 300;
 }

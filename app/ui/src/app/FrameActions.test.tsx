@@ -6,7 +6,6 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { stubFetch } from "../../test/fetch-stub";
-import { FocusModeProvider } from "./frame/focus-mode";
 import { Frame } from "./frame/Frame";
 
 let current: SettingsResponse;
@@ -21,9 +20,7 @@ const start = () => {
     { initialEntries: ["/"] },
   );
   renderWithProviders(
-    <FocusModeProvider>
-      <RouterProvider router={router} />
-    </FocusModeProvider>,
+    <RouterProvider router={router} />,
     { catalog },
   );
   return { catalog, router };
@@ -56,8 +53,8 @@ describe("the frame's actions", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Left" }));
     await waitFor(() => { expect(saved).toHaveLength(1); });
     await userEvent.click(screen.getByRole("button", { name: "Dock options" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Focus mode" }));
-    await screen.findByRole("button", { name: "Leave focus mode" });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Collapse" }));
+    await waitFor(() => { expect(saved).toHaveLength(2); });
     const byClicks = { path: clicked.router.state.location.pathname, saved: [...saved], state: clicked.catalog.state() };
     document.body.innerHTML = "";
 
@@ -68,13 +65,13 @@ describe("the frame's actions", () => {
     const script = [
       { key: "app.go", args: { page: "settings" } },
       { key: "dock.move", args: { side: "left" } },
-      { key: "focus.enter", args: {} },
+      { key: "dock.visibility", args: { visibility: "collapsed" } },
     ];
     for (const [index, call] of script.entries()) {
       const receipt = await scripted.catalog.execute({ ...call, idempotencyKey: `script-${String(index)}` });
       expect(receipt.status).toBe("executed");
     }
-    await screen.findByRole("button", { name: "Leave focus mode" });
+    await waitFor(() => { expect(saved).toHaveLength(2); });
     expect(scripted.router.state.location.pathname).toBe(byClicks.path);
     expect(saved).toEqual(byClicks.saved);
     expect({ ...scripted.catalog.state(), revision: 0 }).toEqual({ ...byClicks.state, revision: 0 });
