@@ -1,0 +1,64 @@
+{
+  "table": "エージェント",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "エージェント",
+    "installed": "インストール",
+    "connection": "接続方法",
+    "models": "モデル",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "未インストール",
+    "version": "バージョン {{version}}",
+    "noVersion": "インストール済み"
+  },
+  "connection": {
+    "subscription": "サブスクリプション",
+    "api-key": "API キー",
+    "none": "未接続",
+    "unknown": "判別できない"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "インストール済み",
+    "old": "{{min}} 以降に更新",
+    "missing": "未インストール",
+    "installedLine": "Nightshift {{version}} がインストールされています。",
+    "oldLine": "Nightshift {{version}} は、このアプリが必要とする版より古いです（{{min}} 以降）。",
+    "missingLine": "{{agent}} に Nightshift はインストールされていません。",
+    "install": "Nightshift をインストール",
+    "update": "Nightshift を更新",
+    "manual": "アプリは {{agent}} に Nightshift をインストールできません。その手順に従ってください。",
+    "confirmTitle": "{{agent}} に Nightshift をインストールしますか？",
+    "confirmBody": "アプリは {{agent}} 自身のプラグインコマンドを実行し、そのマーケットプレイスから最新の Nightshift をインストールします。",
+    "confirm": "インストール"
+  },
+  "steps": {
+    "title": "手順",
+    "install": "このコンピュータに {{agent}} はインストールされていません。",
+    "signIn": "{{agent}} はサインインしていません。自身のコマンドでサインインするか、下に API キーを渡してください。",
+    "guide": "{{agent}} の手順を開く"
+  },
+  "key": {
+    "title": "API キー",
+    "saved": "{{agent}} の API キーが保存されています。サインインの代わりに使われます。",
+    "label": "{{agent}} の API キー",
+    "hint": "1 行、8 から 512 文字、空白なし。このコンピュータのキーチェーンに保管され、{{agent}} にだけ渡されます。",
+    "save": "キーを保存",
+    "remove": "キーを削除",
+    "noKeychain": "このコンピュータにはアプリが使えるキーチェーンがないため、API キーを保管できません。",
+    "notTaken": "{{agent}} はアプリ経由の API キーを受け取りません。"
+  },
+  "models": {
+    "title": "モデル",
+    "none": "モデルは一覧にありません",
+    "count_other": "{{count}} 件のモデル"
+  },
+  "done": "完了"
+}

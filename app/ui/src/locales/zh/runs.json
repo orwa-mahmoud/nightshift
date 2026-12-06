@@ -1,0 +1,61 @@
+{
+  "table": "运行",
+  "columns": {
+    "title": "运行",
+    "state": "状态",
+    "items": "条目",
+    "working": "工作",
+    "tokens": "令牌",
+    "models": "模型"
+  },
+  "state": {
+    "armed": "正在运行",
+    "stopped": "已停止",
+    "ended": "已结束",
+    "not-armed": "未开始"
+  },
+  "item": {
+    "open": "未完成",
+    "ticked": "完成",
+    "stopped": "已停止"
+  },
+  "itemCount": "{{ticked}} / {{total}} 已完成",
+  "empty": "这个项目还没有运行。",
+  "sections": {
+    "items": "条目",
+    "receipts": "回执",
+    "evidence": "证据",
+    "snags": "障碍",
+    "log": "班次日志",
+    "helpers": "助手",
+    "messages": "消息",
+    "changes": "更改了什么"
+  },
+  "changes": {
+    "show": "显示更改了什么",
+    "range": "{{branch}}，自 {{base}} 起",
+    "truncated": "更改比应用显示的更长；其余在 Git 里。",
+    "none": "这个分支上没有更改。"
+  },
+  "from": {
+    "owner": "你",
+    "worker": "班次"
+  },
+  "stats": {
+    "working": "工作时间",
+    "paused": "暂停",
+    "input": "输入令牌",
+    "output": "输出令牌",
+    "models": "模型"
+  },
+  "actions": {
+    "stop": "停止班次",
+    "stopReason": "原因（可选）",
+    "message": "给班次留言",
+    "messagePlaceholder": "班次需要知道什么？",
+    "send": "发送",
+    "openReceipt": "打开回执"
+  },
+  "filed": "归档于 {{date}}",
+  "none": "无"
+}

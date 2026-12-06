@@ -1,0 +1,69 @@
+{
+  "table": "الوكلاء",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "الوكيل",
+    "installed": "التثبيت",
+    "connection": "الاتصال",
+    "models": "النماذج",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "غير مثبّت",
+    "version": "الإصدار {{version}}",
+    "noVersion": "مثبّت"
+  },
+  "connection": {
+    "subscription": "اشتراك",
+    "api-key": "مفتاح API",
+    "none": "غير متصل",
+    "unknown": "يتعذّر الجزم"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "مثبّت",
+    "old": "حدّث إلى {{min}} أو أحدث",
+    "missing": "غير مثبّت",
+    "installedLine": "Nightshift {{version}} مثبّت.",
+    "oldLine": "Nightshift {{version}} أقدم مما يحتاجه هذا التطبيق ({{min}} أو أحدث).",
+    "missingLine": "Nightshift غير مثبّت في {{agent}}.",
+    "install": "تثبيت Nightshift",
+    "update": "تحديث Nightshift",
+    "manual": "لا يستطيع التطبيق تثبيت Nightshift في {{agent}}. اتبع خطواته الخاصة.",
+    "confirmTitle": "تثبيت Nightshift في {{agent}}؟",
+    "confirmBody": "يشغّل التطبيق أمر الإضافات الخاص بـ {{agent}} لتثبيت أحدث Nightshift من سوقه.",
+    "confirm": "تثبيت"
+  },
+  "steps": {
+    "title": "الخطوات",
+    "install": "{{agent}} غير مثبّت على هذا الحاسوب.",
+    "signIn": "{{agent}} غير مسجّل الدخول. سجّل الدخول بأمره الخاص، أو أعطه مفتاح API أدناه.",
+    "guide": "فتح خطوات {{agent}}"
+  },
+  "key": {
+    "title": "مفتاح API",
+    "saved": "مفتاح API محفوظ لـ {{agent}}. يُستخدم بدل تسجيل الدخول.",
+    "label": "مفتاح API لـ {{agent}}",
+    "hint": "سطر واحد، من 8 إلى 512 حرفًا، بلا مسافات. يُحفظ في سلسلة مفاتيح هذا الحاسوب ويُعطى فقط إلى {{agent}}.",
+    "save": "حفظ المفتاح",
+    "remove": "إزالة المفتاح",
+    "noKeychain": "لا توجد على هذا الحاسوب سلسلة مفاتيح يستطيع التطبيق استخدامها، فلا يمكنه الاحتفاظ بمفتاح API.",
+    "notTaken": "{{agent}} لا يقبل مفتاح API عبر التطبيق."
+  },
+  "models": {
+    "title": "النماذج",
+    "none": "لا نماذج في القائمة",
+    "count_zero": "{{count}} نموذج",
+    "count_one": "{{count}} نموذج",
+    "count_two": "{{count}} نموذجان",
+    "count_few": "{{count}} نماذج",
+    "count_many": "{{count}} نموذجًا",
+    "count_other": "{{count}} نموذج"
+  },
+  "done": "تم"
+}

@@ -1,0 +1,33 @@
+{
+  "table": "計画",
+  "columns": {
+    "name": "計画",
+    "items": "項目",
+    "open": "未了"
+  },
+  "empty": "このプロジェクトに待っている計画はありません。",
+  "contract": "契約",
+  "items": "項目",
+  "worker": "作る人",
+  "review": "レビューする人",
+  "fallback": "引き継ぐ人",
+  "reviewNone": "レビューなし",
+  "inherit": "プロジェクトの既定",
+  "defaults": {
+    "label": "プロジェクトの既定",
+    "coordinator": "コーディネーター",
+    "helper": "ヘルパー",
+    "reviewer": "レビュアー",
+    "notSet": "未設定"
+  },
+  "start": {
+    "label": "この計画を開始",
+    "host": "担当",
+    "go": "バックグラウンドで開始"
+  },
+  "saved": "保存しました",
+  "templates": {
+    "punch-list": "新しい計画の契約テンプレート",
+    "failed": "契約テンプレートを読めませんでした。"
+  }
+}

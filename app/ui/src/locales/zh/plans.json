@@ -1,0 +1,33 @@
+{
+  "table": "计划",
+  "columns": {
+    "name": "计划",
+    "items": "条目",
+    "open": "未完成"
+  },
+  "empty": "这个项目没有等待中的计划。",
+  "contract": "约定",
+  "items": "条目",
+  "worker": "由谁来做",
+  "review": "由谁复查",
+  "fallback": "由谁接手",
+  "reviewNone": "不复查",
+  "inherit": "项目默认",
+  "defaults": {
+    "label": "项目默认",
+    "coordinator": "协调者",
+    "helper": "助手",
+    "reviewer": "审阅者",
+    "notSet": "未设置"
+  },
+  "start": {
+    "label": "开始这个计划",
+    "host": "由",
+    "go": "在后台开始"
+  },
+  "saved": "已保存",
+  "templates": {
+    "punch-list": "新计划的约定模板",
+    "failed": "无法读取约定模板。"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "title": "プロジェクト",
+  "empty": "プロジェクトはまだありません。プロジェクトのフォルダーを追加するか、その中で Nightshift のセットアップを実行すると、ここに現れます。",
+  "listFile": "{{path}} から読む",
+  "state": {
+    "ready": "準備完了",
+    "missing": "フォルダーがない",
+    "not-set-up": "未セットアップ"
+  },
+  "plugin": {
+    "installed": "Nightshift {{version}} が見つかりました",
+    "installedNoVersion": "Nightshift が見つかりました",
+    "missing": "Nightshift プラグインはまだインストールされていません。",
+    "install": "インストール方法"
+  },
+  "lastChange": "最終変更 {{time}}",
+  "columns": {
+    "name": "プロジェクト",
+    "path": "フォルダー",
+    "state": "状態"
+  },
+  "add": {
+    "open": "プロジェクトを追加",
+    "title": "プロジェクトを追加",
+    "path": "フォルダー",
+    "pathHint": "フォルダーのパスを貼り付けるか、下から選んでください。",
+    "go": "開く",
+    "up": "一つ上のフォルダー",
+    "home": "ホーム",
+    "here": "このフォルダーを追加",
+    "pick": "追加",
+    "hasNightshift": "Nightshift",
+    "cut": "このフォルダーには、アプリが一覧するより多くのフォルダーがあります。欲しいもののパスを貼り付けてください。",
+    "empty": "ここにはフォルダーがありません。",
+    "added": "{{name}} が一覧に入りました。",
+    "setUp": "{{name}} で Nightshift をセットアップ",
+    "settingUp": "{{name}} のセットアップセッションがパネルで開いています。",
+    "needsPlugin": "どのエージェントにも Nightshift プラグインがまだないため、このプロジェクトをセットアップできません。先にエージェントの画面からインストールしてください。",
+    "toAgents": "エージェントの画面を開く"
+  },
+  "remove": "一覧から取り除く",
+  "removeHint": "フォルダーと記録はそのまま残ります。"
+}

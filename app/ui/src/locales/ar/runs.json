@@ -1,0 +1,61 @@
+{
+  "table": "التشغيلات",
+  "columns": {
+    "title": "التشغيل",
+    "state": "الحالة",
+    "items": "البنود",
+    "working": "العمل",
+    "tokens": "الرموز",
+    "models": "النماذج"
+  },
+  "state": {
+    "armed": "يعمل",
+    "stopped": "متوقف",
+    "ended": "انتهى",
+    "not-armed": "لم يبدأ"
+  },
+  "item": {
+    "open": "مفتوح",
+    "ticked": "تم",
+    "stopped": "متوقف"
+  },
+  "itemCount": "{{ticked}} من {{total}} تم",
+  "empty": "لا تشغيلات في هذا المشروع بعد.",
+  "sections": {
+    "items": "البنود",
+    "receipts": "الإيصالات",
+    "evidence": "الأدلة",
+    "snags": "العثرات",
+    "log": "سجل الوردية",
+    "helpers": "المعاونون",
+    "messages": "الرسائل",
+    "changes": "ما تغيّر"
+  },
+  "changes": {
+    "show": "عرض ما تغيّر",
+    "range": "{{branch}} منذ {{base}}",
+    "truncated": "التغييرات أطول مما يعرضه التطبيق؛ الباقي في Git.",
+    "none": "لم يتغير شيء على الفرع."
+  },
+  "from": {
+    "owner": "أنت",
+    "worker": "الوردية"
+  },
+  "stats": {
+    "working": "وقت العمل",
+    "paused": "التوقف",
+    "input": "رموز الإدخال",
+    "output": "رموز الإخراج",
+    "models": "النماذج"
+  },
+  "actions": {
+    "stop": "إيقاف الوردية",
+    "stopReason": "السبب (اختياري)",
+    "message": "مراسلة الوردية",
+    "messagePlaceholder": "ماذا ينبغي أن تعرف الوردية؟",
+    "send": "إرسال",
+    "openReceipt": "فتح الإيصال"
+  },
+  "filed": "أُرشف {{date}}",
+  "none": "لا شيء"
+}

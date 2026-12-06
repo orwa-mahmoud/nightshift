@@ -1,0 +1,61 @@
+{
+  "table": "रन",
+  "columns": {
+    "title": "रन",
+    "state": "स्थिति",
+    "items": "मदें",
+    "working": "काम",
+    "tokens": "टोकन",
+    "models": "मॉडल"
+  },
+  "state": {
+    "armed": "चल रहा है",
+    "stopped": "रुका",
+    "ended": "समाप्त",
+    "not-armed": "शुरू नहीं"
+  },
+  "item": {
+    "open": "खुला",
+    "ticked": "पूरा",
+    "stopped": "रुका"
+  },
+  "itemCount": "{{ticked}} पूरे, कुल {{total}}",
+  "empty": "इस परियोजना में अभी कोई रन नहीं।",
+  "sections": {
+    "items": "मदें",
+    "receipts": "रसीदें",
+    "evidence": "साक्ष्य",
+    "snags": "अड़चनें",
+    "log": "शिफ्ट लॉग",
+    "helpers": "सहयोगी",
+    "messages": "संदेश",
+    "changes": "क्या बदला"
+  },
+  "changes": {
+    "show": "क्या बदला, दिखाएँ",
+    "range": "{{branch}}, {{base}} से",
+    "truncated": "बदलाव ऐप जितना दिखाता है उससे लंबे हैं; बाकी Git में है।",
+    "none": "शाखा पर कुछ नहीं बदला।"
+  },
+  "from": {
+    "owner": "आप",
+    "worker": "शिफ्ट"
+  },
+  "stats": {
+    "working": "काम का समय",
+    "paused": "रुकावट",
+    "input": "इनपुट टोकन",
+    "output": "आउटपुट टोकन",
+    "models": "मॉडल"
+  },
+  "actions": {
+    "stop": "शिफ्ट रोकें",
+    "stopReason": "कारण (वैकल्पिक)",
+    "message": "शिफ्ट को संदेश",
+    "messagePlaceholder": "शिफ्ट को क्या जानना चाहिए?",
+    "send": "भेजें",
+    "openReceipt": "रसीद खोलें"
+  },
+  "filed": "{{date}} को दर्ज",
+  "none": "कोई नहीं"
+}

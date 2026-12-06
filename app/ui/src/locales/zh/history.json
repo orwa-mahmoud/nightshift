@@ -1,0 +1,20 @@
+{
+  "filed": "已归档的班次",
+  "usage": "用量",
+  "byProject": "按项目",
+  "byModel": "按模型",
+  "byTeammate": "按队友",
+  "byRun": "按运行",
+  "columns": {
+    "name": "名称",
+    "working": "工作",
+    "paused": "暂停",
+    "input": "输入",
+    "output": "输出",
+    "title": "班次",
+    "outcome": "结果",
+    "duration": "用时"
+  },
+  "unnamed": "没有记录",
+  "empty": "还没有归档的班次。"
+}

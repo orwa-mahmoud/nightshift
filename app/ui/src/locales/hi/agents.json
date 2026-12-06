@@ -1,0 +1,65 @@
+{
+  "table": "एजेंट",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "एजेंट",
+    "installed": "इंस्टॉल",
+    "connection": "कनेक्शन",
+    "models": "मॉडल",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "इंस्टॉल नहीं",
+    "version": "संस्करण {{version}}",
+    "noVersion": "इंस्टॉल है"
+  },
+  "connection": {
+    "subscription": "सदस्यता",
+    "api-key": "API कुंजी",
+    "none": "जुड़ा नहीं",
+    "unknown": "पता नहीं"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "इंस्टॉल है",
+    "old": "{{min}} या उसके बाद का संस्करण लगाएँ",
+    "missing": "इंस्टॉल नहीं",
+    "installedLine": "Nightshift {{version}} इंस्टॉल है।",
+    "oldLine": "Nightshift {{version}} इस ऐप की ज़रूरत से पुराना है ({{min}} या उसके बाद)।",
+    "missingLine": "{{agent}} में Nightshift इंस्टॉल नहीं है।",
+    "install": "Nightshift इंस्टॉल करें",
+    "update": "Nightshift अपडेट करें",
+    "manual": "ऐप {{agent}} में Nightshift इंस्टॉल नहीं कर सकता। उसके अपने चरणों का पालन करें।",
+    "confirmTitle": "{{agent}} में Nightshift इंस्टॉल करें?",
+    "confirmBody": "ऐप {{agent}} की अपनी प्लगइन कमांड चलाकर उसके बाज़ार से नवीनतम Nightshift इंस्टॉल करता है।",
+    "confirm": "इंस्टॉल करें"
+  },
+  "steps": {
+    "title": "चरण",
+    "install": "इस कंप्यूटर पर {{agent}} इंस्टॉल नहीं है।",
+    "signIn": "{{agent}} साइन इन नहीं है। उसकी अपनी कमांड से साइन इन करें, या नीचे API कुंजी दें।",
+    "guide": "{{agent}} के चरण खोलें"
+  },
+  "key": {
+    "title": "API कुंजी",
+    "saved": "{{agent}} के लिए API कुंजी सहेजी गई है। यह साइन-इन की जगह इस्तेमाल होती है।",
+    "label": "{{agent}} की API कुंजी",
+    "hint": "एक पंक्ति, 8 से 512 अक्षर, बिना रिक्त स्थान। यह इस कंप्यूटर के कुंजी भंडार में रहती है और केवल {{agent}} को दी जाती है।",
+    "save": "कुंजी सहेजें",
+    "remove": "कुंजी हटाएँ",
+    "noKeychain": "इस कंप्यूटर पर ऐसा कुंजी भंडार नहीं है जिसे ऐप इस्तेमाल कर सके, इसलिए API कुंजी नहीं रखी जा सकती।",
+    "notTaken": "{{agent}} ऐप के ज़रिए API कुंजी नहीं लेता।"
+  },
+  "models": {
+    "title": "मॉडल",
+    "none": "कोई मॉडल सूची में नहीं",
+    "count_one": "{{count}} मॉडल",
+    "count_other": "{{count}} मॉडल"
+  },
+  "done": "हो गया"
+}

@@ -1,0 +1,63 @@
+{
+  "assistant": "المساعد",
+  "openAssistant": "فتح المساعد",
+  "closePanel": "إغلاق اللوحة",
+  "allSessions": "كل الجلسات",
+  "newAssistant": "محادثة جديدة",
+  "sessions": "الجلسات",
+  "empty": "اسأل أي شيء عن مشاريعك. يستطيع المساعد أن يريك ما يقصده داخل التطبيق.",
+  "noSessions": "لا محادثات بعد.",
+  "placeholder": "اكتب رسالة",
+  "send": "إرسال",
+  "working": "يعمل…",
+  "you": "أنت",
+  "agent": "{{host}}",
+  "host": "الوكيل",
+  "model": "النموذج",
+  "defaultModel": "افتراضه",
+  "moveFailed": "تعذّر نقل المحادثة إلى ذلك الوكيل.",
+  "actions": {
+    "popOut": "فتح في نافذة خاصة",
+    "fullPage": "فتح كصفحة",
+    "toPanel": "عرض في اللوحة",
+    "stop": "إيقاف الوكيل"
+  },
+  "purpose": {
+    "assistant": "المساعد",
+    "plan": "خطة",
+    "run": "تشغيل",
+    "review": "مراجعة",
+    "setup": "إعداد"
+  },
+  "state": {
+    "starting": "يبدأ",
+    "working": "يعمل",
+    "idle": "جاهز",
+    "ended": "متوقف"
+  },
+  "ask": {
+    "permission": "{{agent}} يطلب استخدام {{tool}}",
+    "question": "{{agent}} يسأل",
+    "allow": "سماح",
+    "deny": "رفض",
+    "answer": "إجابة"
+  },
+  "columns": {
+    "title": "المحادثة",
+    "host": "الوكيل",
+    "state": "الحالة",
+    "started": "البداية"
+  },
+  "projectSession": {
+    "start": "بدء جلسة",
+    "plan": "التخطيط مع وكيل",
+    "run": "تشغيل خطة مع وكيل",
+    "review": "مراجعة تشغيل مع وكيل"
+  },
+  "marks": {
+    "moved": "{{title}} غيّر الشاشة.",
+    "movedOutside": "وكيل غيّر الشاشة.",
+    "takeBack": "استعادة الشاشة",
+    "dismiss": "إخفاء"
+  }
+}

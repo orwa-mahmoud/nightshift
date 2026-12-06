@@ -1,0 +1,25 @@
+{
+  "table": "决定",
+  "columns": {
+    "title": "决定",
+    "project": "项目",
+    "run": "运行",
+    "item": "条目",
+    "created": "搁置时间",
+    "status": "状态"
+  },
+  "empty": "没有等待处理的决定。",
+  "notices": "通知",
+  "noticesHint": "来自看守的信息。这些不需要你处理。",
+  "answer": {
+    "label": "回答",
+    "approve": "批准默认",
+    "reject": "拒绝",
+    "follow-up": "把后续加到一个计划",
+    "ignore": "忽略",
+    "note": "备注（可选）",
+    "plan": "后续所加入的计划",
+    "send": "回答"
+  },
+  "openReceipt": "打开它来自的回执"
+}

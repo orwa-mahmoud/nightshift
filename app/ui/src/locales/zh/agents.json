@@ -1,0 +1,64 @@
+{
+  "table": "代理",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "代理",
+    "installed": "安装情况",
+    "connection": "连接方式",
+    "models": "模型",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "未安装",
+    "version": "版本 {{version}}",
+    "noVersion": "已安装"
+  },
+  "connection": {
+    "subscription": "订阅",
+    "api-key": "API 密钥",
+    "none": "未连接",
+    "unknown": "无法判断"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "已安装",
+    "old": "请更新到 {{min}} 或更高版本",
+    "missing": "未安装",
+    "installedLine": "已安装 Nightshift {{version}}。",
+    "oldLine": "Nightshift {{version}} 低于这个应用的要求（需要 {{min}} 或更高版本）。",
+    "missingLine": "{{agent}} 里没有安装 Nightshift。",
+    "install": "安装 Nightshift",
+    "update": "更新 Nightshift",
+    "manual": "应用无法把 Nightshift 安装到 {{agent}}。请按它自己的步骤操作。",
+    "confirmTitle": "把 Nightshift 安装到 {{agent}}？",
+    "confirmBody": "应用会运行 {{agent}} 自己的插件命令，从它的市场安装最新的 Nightshift。",
+    "confirm": "安装"
+  },
+  "steps": {
+    "title": "步骤",
+    "install": "这台电脑上没有安装 {{agent}}。",
+    "signIn": "{{agent}} 尚未登录。用它自己的命令登录，或在下面提供 API 密钥。",
+    "guide": "打开 {{agent}} 的步骤"
+  },
+  "key": {
+    "title": "API 密钥",
+    "saved": "已为 {{agent}} 保存 API 密钥。它会代替登录使用。",
+    "label": "{{agent}} 的 API 密钥",
+    "hint": "一行，8 到 512 个字符，不能有空格。它保存在这台电脑的密钥库里，并且只交给 {{agent}}。",
+    "save": "保存密钥",
+    "remove": "移除密钥",
+    "noKeychain": "这台电脑没有应用能使用的密钥库，所以无法保存 API 密钥。",
+    "notTaken": "{{agent}} 不通过应用接受 API 密钥。"
+  },
+  "models": {
+    "title": "模型",
+    "none": "没有列出模型",
+    "count_other": "{{count}} 个模型"
+  },
+  "done": "完成"
+}

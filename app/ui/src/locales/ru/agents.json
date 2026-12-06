@@ -1,0 +1,67 @@
+{
+  "table": "Агенты",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "Агент",
+    "installed": "Установка",
+    "connection": "Подключение",
+    "models": "Модели",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "Не установлен",
+    "version": "Версия {{version}}",
+    "noVersion": "Установлен"
+  },
+  "connection": {
+    "subscription": "Подписка",
+    "api-key": "Ключ API",
+    "none": "Не подключён",
+    "unknown": "Неизвестно"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "Установлен",
+    "old": "Обновите до {{min}} или новее",
+    "missing": "Не установлен",
+    "installedLine": "Установлен Nightshift {{version}}.",
+    "oldLine": "Nightshift {{version}} старше, чем нужно этому приложению ({{min}} или новее).",
+    "missingLine": "Nightshift не установлен в {{agent}}.",
+    "install": "Установить Nightshift",
+    "update": "Обновить Nightshift",
+    "manual": "Приложение не может установить Nightshift в {{agent}}. Следуйте его собственным шагам.",
+    "confirmTitle": "Установить Nightshift в {{agent}}?",
+    "confirmBody": "Приложение запускает собственную команду плагинов {{agent}}, чтобы установить последний Nightshift из его каталога.",
+    "confirm": "Установить"
+  },
+  "steps": {
+    "title": "Шаги",
+    "install": "{{agent}} не установлен на этом компьютере.",
+    "signIn": "{{agent}} не вошёл в систему. Войдите его собственной командой или укажите ключ API ниже.",
+    "guide": "Открыть шаги {{agent}}"
+  },
+  "key": {
+    "title": "Ключ API",
+    "saved": "Для {{agent}} сохранён ключ API. Он используется вместо входа.",
+    "label": "Ключ API для {{agent}}",
+    "hint": "Одна строка, от 8 до 512 символов, без пробелов. Он хранится в хранилище ключей этого компьютера и передаётся только {{agent}}.",
+    "save": "Сохранить ключ",
+    "remove": "Удалить ключ",
+    "noKeychain": "На этом компьютере нет хранилища ключей, которым может пользоваться приложение, поэтому ключ API сохранить нельзя.",
+    "notTaken": "{{agent}} не принимает ключ API через приложение."
+  },
+  "models": {
+    "title": "Модели",
+    "none": "Модели не указаны",
+    "count_one": "{{count}} модель",
+    "count_few": "{{count}} модели",
+    "count_many": "{{count}} моделей",
+    "count_other": "{{count}} модели"
+  },
+  "done": "Готово"
+}
