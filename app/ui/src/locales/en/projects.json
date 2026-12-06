@@ -1,6 +1,11 @@
 {
   "title": "Projects",
   "empty": "No projects yet. Add a project folder, or run Nightshift's setup in one, and it appears here.",
+  "found": {
+    "title": "Projects you already work in",
+    "body": "Claude Code, Codex or Cursor has worked in these Nightshift projects. Add the ones you want here.",
+    "add": "Add selected"
+  },
   "listFile": "Read from {{path}}",
   "state": {
     "ready": "Ready",

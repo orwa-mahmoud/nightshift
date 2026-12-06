@@ -1,6 +1,6 @@
 import { API_PATHS } from "@contracts/api";
 import type { PluginStatus } from "@contracts/plugin";
-import type { AddProjectResponse, FolderListing } from "@contracts/projects";
+import type { AddProjectResponse, FolderListing, FoundProjectsResponse } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -13,6 +13,14 @@ export const useFolders = (path: string | null, wanted: boolean) =>
   useQuery({
     queryKey: QUERY_KEYS.folders(path),
     queryFn: () => getJson<FolderListing>(path === null ? PROJECT_PATHS.folders : `${PROJECT_PATHS.folders}?path=${encodeURIComponent(path)}`),
+    enabled: wanted,
+  });
+
+/** Nightshift projects the agents have worked in that the list does not hold yet. */
+export const useFoundProjects = (wanted: boolean) =>
+  useQuery({
+    queryKey: QUERY_KEYS.foundProjects,
+    queryFn: () => getJson<FoundProjectsResponse>(PROJECT_PATHS.found),
     enabled: wanted,
   });
 

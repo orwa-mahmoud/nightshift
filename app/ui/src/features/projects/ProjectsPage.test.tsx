@@ -28,8 +28,15 @@ const FOLDERS: FolderListing = {
   cut: false,
 };
 const NO_PLUGIN: AgentsOverview = { keychainAvailable: true, hosts: [] };
+const FOUND = {
+  projects: [
+    { name: "harbor", path: "/work/harbor" },
+    { name: "keel", path: "/work/keel" },
+  ],
+};
 
 let posts: { url: string; body: unknown }[];
+let listed: ProjectsResponse;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -47,6 +54,7 @@ const start = () => {
 describe("the projects screen", () => {
   beforeEach(() => {
     posts = [];
+    listed = PROJECTS;
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posts.push({ url, body });
@@ -54,9 +62,10 @@ describe("the projects screen", () => {
         return new Response(null, { status: 204 });
       }
       if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
+      if (url === "/api/projects/found") return json(FOUND);
       if (url === "/api/agents") return json(NO_PLUGIN);
       if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
-      return json(PROJECTS);
+      return json(listed);
     });
   });
 
@@ -77,6 +86,22 @@ describe("the projects screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
     expect(await screen.findByText(/None of your agents has the Nightshift plugin yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the agents screen" })).toHaveAttribute("href", "/agents");
+  });
+
+  it("offers the projects the agents already worked in when the list is empty, and adds the ticked ones", async () => {
+    listed = { listPath: PROJECTS.listPath, projects: [] };
+    start();
+    const found = await screen.findByTestId("found-projects");
+    expect(found).toHaveTextContent("Projects you already work in");
+    await userEvent.click(screen.getByRole("checkbox", { name: /keel/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add selected" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/add", body: { path: "/work/harbor" } }]); });
+  });
+
+  it("offers nothing found once the list holds a project", async () => {
+    start();
+    await screen.findByText("harbor");
+    expect(screen.queryByTestId("found-projects")).not.toBeInTheDocument();
   });
 
   it("removes a missing project from the list", async () => {

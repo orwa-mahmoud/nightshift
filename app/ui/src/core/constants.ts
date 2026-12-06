@@ -20,6 +20,7 @@ export const QUERY_KEYS = {
   timeline: (projectId: string, runId: string) => ["runs", projectId, runId, "timeline"] as const,
   chatSessions: ["chat", "sessions"],
   folders: (path: string | null) => ["folders", path ?? "~"] as const,
+  foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;

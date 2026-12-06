@@ -18,6 +18,7 @@ export const PROJECT_PATHS = {
   folders: "/api/projects/folders",
   add: "/api/projects/add",
   remove: "/api/projects/remove",
+  found: "/api/projects/found",
 } as const;
 
 /** One folder a person can pick as a project. */
@@ -40,6 +41,16 @@ export interface FolderListing {
 
 export interface AddProjectResponse {
   readonly project: ProjectSummary;
+}
+
+/** A Nightshift project an agent has worked in that the person's list does not hold yet. */
+export interface FoundProject {
+  readonly name: string;
+  readonly path: string;
+}
+
+export interface FoundProjectsResponse {
+  readonly projects: readonly FoundProject[];
 }
 
 export interface ProjectsResponse {

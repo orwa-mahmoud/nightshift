@@ -1,6 +1,11 @@
 {
   "title": "项目",
   "empty": "还没有项目。添加一个项目文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
+  "found": {
+    "title": "你已在使用的项目",
+    "body": "Claude Code、Codex 或 Cursor 曾在这些 Nightshift 项目中工作。把你想要的添加到这里。",
+    "add": "添加所选项目"
+  },
   "listFile": "读取自 {{path}}",
   "state": {
     "ready": "就绪",

@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../../contracts/api.js";
-import type { AddProjectResponse, FolderListing, ProjectsResponse } from "../../contracts/projects.js";
+import type { AddProjectResponse, FolderListing, FoundProjectsResponse, ProjectsResponse } from "../../contracts/projects.js";
 import { PROJECT_PATHS } from "../../contracts/projects.js";
 import { resolveFolder } from "../domain/folders.js";
 import { loadConfig } from "../infrastructure/config.js";
@@ -50,6 +50,17 @@ describe("adding projects from the app", () => {
       ["harbor", true],
     ]);
     expect(listing.parent).toBe(root);
+  });
+
+  it("finds the projects the agents worked in through ns projects, and drops one once it is on the list", async () => {
+    const sessions = join(root, ".claude", "projects", "-harbor");
+    await mkdir(sessions, { recursive: true });
+    await writeFile(join(sessions, "a.jsonl"), `${JSON.stringify({ type: "user", cwd: join(root, "work", "harbor", "src") })}\n`);
+    const harbor = await realpath(join(root, "work", "harbor"));
+    const found = (await (await call(PROJECT_PATHS.found)).json()) as FoundProjectsResponse;
+    expect(found.projects).toEqual([{ name: "harbor", path: harbor }]);
+    await call(PROJECT_PATHS.add, { path: harbor });
+    expect(((await (await call(PROJECT_PATHS.found)).json()) as FoundProjectsResponse).projects).toEqual([]);
   });
 
   it("adds a folder through ns projects, and removes it again", async () => {

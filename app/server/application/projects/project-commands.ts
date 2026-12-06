@@ -1,7 +1,7 @@
-import type { FolderListing, ProjectSummary } from "../../../contracts/projects.js";
+import type { FolderListing, FoundProject, ProjectSummary } from "../../../contracts/projects.js";
 import { PROJECT_STATES } from "../../../contracts/projects.js";
 import { FolderRequestError, listedPathOf, resolveFolder } from "../../domain/folders.js";
-import { toProjectSummary } from "../../domain/project.js";
+import { projectNameOf, toProjectSummary } from "../../domain/project.js";
 import type { ProjectProbe } from "../ports.js";
 import type { ProjectsQuery } from "./projects-service.js";
 
@@ -57,6 +57,19 @@ export class ProjectCommands {
     if (state === PROJECT_STATES.missing) throw new FolderRequestError(`there is no folder at ${folder}`);
     const printed = await this.#deps.list.run(["projects", "add", folder]);
     return toProjectSummary(listedPathOf(printed) ?? folder, state);
+  }
+
+  /**
+   * The Nightshift projects Claude Code, Codex and Cursor have worked in that the list does not
+   * hold yet, from `ns projects found`, which reads those agents' own records of their folders.
+   */
+  async found(): Promise<FoundProject[]> {
+    const printed = await this.#deps.list.run(["projects", "found"]);
+    return printed
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((path) => path !== "")
+      .map((path) => ({ name: projectNameOf(path), path }));
   }
 
   /** Takes a project off the list; its folder and records stay as they are. */

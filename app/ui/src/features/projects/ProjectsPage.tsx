@@ -3,7 +3,7 @@ import type { AddProjectResponse, ProjectState, ProjectSummary } from "@contract
 import { PROJECT_STATES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { useAgents } from "@shared/agents/use-agents";
 import { useChatPanel } from "@shared/chat/panel";
@@ -23,7 +23,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { useProjects } from "@shared/projects/use-projects";
-import { addProject, removeProject, usePlugin } from "./api";
+import { addProject, removeProject, useFoundProjects, usePlugin } from "./api";
 import { PROJECTS_PATHS } from "./paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
@@ -78,6 +78,58 @@ const NextStep = ({ project, click }: Readonly<{ project: ProjectSummary; click:
       }}>
       {t("remove")}
     </Button>
+  );
+};
+
+/** On an empty list: the Nightshift projects the agents already worked in, all ticked, added in one go. */
+const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const found = useFoundProjects(true);
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [adding, setAdding] = useState(false);
+  const projects = found.data?.projects ?? [];
+  if (projects.length === 0) return null;
+  const chosen = projects.filter((project) => !skipped.has(project.path));
+  const toggle = (path: string) => {
+    setSkipped((previous) => {
+      const next = new Set(previous);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+  const addChosen = async () => {
+    setAdding(true);
+    try {
+      for (const project of chosen) await click("project.add", { path: project.path });
+    } finally {
+      setAdding(false);
+    }
+  };
+  return (
+    <Alert color="blue" variant="light" title={t("found.title")} data-testid="found-projects">
+      <Stack gap="xs">
+        <Text size="sm">{t("found.body")}</Text>
+        {projects.map((project) => (
+          <Checkbox
+            key={project.path}
+            checked={!skipped.has(project.path)}
+            onChange={() => { toggle(project.path); }}
+            label={
+              <Group gap="xs" wrap="nowrap">
+                <Text span size="sm" fw={500}>{project.name}</Text>
+                <Text span size="xs" ff="monospace" c="dimmed" dir="ltr">{project.path}</Text>
+              </Group>
+            }
+          />
+        ))}
+        <Group>
+          <Button size="xs" loading={adding} disabled={chosen.length === 0} onClick={() => void addChosen()}>
+            {t("found.add")}
+          </Button>
+        </Group>
+      </Stack>
+    </Alert>
   );
 };
 
@@ -253,7 +305,10 @@ export const ProjectsPage = () => {
             </Text>
           )}
           {projects.data?.projects.length === 0 ? (
-            <StateView state={{ kind: "empty", message: t("empty") }} />
+            <Stack gap="md">
+              <FoundProjects click={click} />
+              <StateView state={{ kind: "empty", message: t("empty") }} />
+            </Stack>
           ) : (
             <CatalogTable<ProjectSummary>
               tableId="projects"
