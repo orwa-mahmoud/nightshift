@@ -21,6 +21,7 @@ import { EVENT_TYPES } from "../../contracts/events.js";
 import { join } from "node:path";
 import { ChatService } from "../application/chat/chat-service.js";
 import type { ChatConnector } from "../application/chat/ports.js";
+import { antigravityConnector } from "../infrastructure/chat/antigravity-connector.js";
 import { claudeConnector } from "../infrastructure/chat/claude-connector.js";
 import { fileSessionStore } from "../infrastructure/chat/session-store.js";
 import { CHAT_HOSTS, CHAT_PATHS, type ChatHost } from "../../contracts/chat.js";
@@ -100,7 +101,7 @@ export const startApp = async (
   const bridge = new CatalogBridge(events);
   const agents = new AgentsService(agentPorts({ home: config.home, plugin, logger }));
   const chat = new ChatService({
-    connectors: options.connectors ?? [claudeConnector()],
+    connectors: options.connectors ?? [claudeConnector(), antigravityConnector()],
     store: fileSessionStore(config.appFolder),
     events,
     logger,
