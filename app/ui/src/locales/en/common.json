@@ -19,7 +19,10 @@
     "image-too-large": "That image is too large. Use one under 15 MB.",
     "page": "This page failed to show. The rest of the app still works.",
     "invalid-request": "That request is missing something or has a value the app does not accept.",
-    "no-screen": "No screen of the app is open to carry out that action. Open the app in the browser and try again."
+    "no-screen": "No screen of the app is open to carry out that action. Open the app in the browser and try again.",
+    "unknown-project": "That project is not in your project list.",
+    "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
+    "ns-refused": "Nightshift refused that change. The reason is in the terminal where the app runs."
   },
   "actions": {
     "retry": "Try again",
