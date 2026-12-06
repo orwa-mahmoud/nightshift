@@ -1,17 +1,17 @@
 import type { BackgroundChoice, DockSide, DockVisibility, ThemeMode } from "@contracts/settings";
-import { BACKGROUND_CHOICES, BACKGROUND_IMAGE_TYPES, DOCK_SIDES, DOCK_VISIBILITY, THEME_MODES } from "@contracts/settings";
+import { BACKGROUND_CHOICES, BACKGROUND_IMAGE_TYPES, DOCK_SIDES, DOCK_VISIBILITY, FOLLOW_BROWSER_LANGUAGE, THEME_MODES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
 import { Button, Card, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
-import { useRemoveBackground, useSetBackground, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
+import { clickCallId, useCatalog } from "@shared/catalog/context";
+import { useRemoveBackground, useSetBackground, useSettings } from "@shared/settings/use-settings";
+import { useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-
-const BROWSER = "browser";
 
 const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
   <Card padding="md" className={surfaces.glass}>
@@ -35,7 +35,18 @@ export const SettingsPage = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
   const settings = useSettings();
-  const update = useUpdateSettings();
+  const catalog = useCatalog();
+  const [callError, setCallError] = useState<Error | null>(null);
+  /** Each control calls the same catalog action an agent would. */
+  const call = (key: string, args: Record<string, unknown>): void => {
+    setCallError(null);
+    catalog.execute({ key, args, idempotencyKey: clickCallId(key) }).then(
+      (receipt) => {
+        if (receipt.status === "failed" || receipt.status === "rejected") setCallError(new Error(receipt.detail ?? receipt.reason ?? receipt.status));
+      },
+      (error: unknown) => setCallError(error instanceof Error ? error : new Error(String(error))),
+    );
+  };
   const setBackground = useSetBackground();
   const removeBackground = useRemoveBackground();
   const current = settings.data?.settings;
@@ -47,18 +58,18 @@ export const SettingsPage = () => {
           <Section title={t("theme.label")}>
             <SegmentedControl
               value={current.theme}
-              onChange={(value) => update.mutate({ theme: value as ThemeMode })}
+              onChange={(value) => call("theme.set", { theme: value as ThemeMode })}
               data={Object.values(THEME_MODES).map((value) => ({ value, label: t(`theme.${value}`) }))}
             />
           </Section>
 
           <Section title={t("language.label")}>
             <Select
-              value={current.language ?? BROWSER}
-              onChange={(value) => update.mutate({ language: value === null || value === BROWSER ? null : value })}
+              value={current.language ?? FOLLOW_BROWSER_LANGUAGE}
+              onChange={(value) => call("language.set", { language: value ?? FOLLOW_BROWSER_LANGUAGE })}
               allowDeselect={false}
               data={[
-                { value: BROWSER, label: t("language.browser") },
+                { value: FOLLOW_BROWSER_LANGUAGE, label: t("language.browser") },
                 ...LANGUAGES.map((language) => ({ value: language.code, label: language.name })),
               ]}
             />
@@ -68,7 +79,7 @@ export const SettingsPage = () => {
             <Text size="sm" c="dimmed">
               {t("background.hint")}
             </Text>
-            <Radio.Group value={current.background} onChange={(value) => update.mutate({ background: value as BackgroundChoice })}>
+            <Radio.Group value={current.background} onChange={(value) => call("background.set", { background: value as BackgroundChoice })}>
               <Stack gap="xs">
                 <Radio value={BACKGROUND_CHOICES.shipped} label={t("background.shipped")} />
                 <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} disabled={!settings.data.hasOwnBackground} />
@@ -98,7 +109,7 @@ export const SettingsPage = () => {
                 <Text size="sm">{t("dock.side")}</Text>
                 <SegmentedControl
                   value={current.dock.side}
-                  onChange={(value) => update.mutate({ dock: { side: value as DockSide } })}
+                  onChange={(value) => call("dock.move", { side: value as DockSide })}
                   data={Object.values(DOCK_SIDES).map((value) => ({ value, label: tCommon(`dock.sides.${value}`) }))}
                 />
               </Stack>
@@ -106,14 +117,14 @@ export const SettingsPage = () => {
                 <Text size="sm">{t("dock.visibility")}</Text>
                 <SegmentedControl
                   value={current.dock.visibility}
-                  onChange={(value) => update.mutate({ dock: { visibility: value as DockVisibility } })}
+                  onChange={(value) => call("dock.visibility", { visibility: value as DockVisibility })}
                   data={Object.values(DOCK_VISIBILITY).map((value) => ({ value, label: t(`dock.${value}`) }))}
                 />
               </Stack>
             </Group>
           </Section>
 
-          <MutationError error={update.error} />
+          <MutationError error={callError} />
         </Stack>
       )}
     </QueryState>

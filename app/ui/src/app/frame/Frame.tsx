@@ -3,7 +3,9 @@ import { BACKGROUND_CHOICES, DOCK_SIDES, DOCK_VISIBILITY } from "@contracts/sett
 import { LAYOUT } from "@core/constants";
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
+import { clickCallId, useCatalog } from "@shared/catalog/context";
+import { reportError } from "@shared/api/report-error";
+import { useSettings } from "@shared/settings/use-settings";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconX } from "@tabler/icons-react";
 import { Suspense } from "react";
@@ -12,6 +14,8 @@ import { Outlet, useLocation } from "react-router";
 import { ErrorBoundary } from "../errors/ErrorBoundary";
 import { PageFailed } from "../errors/PageFailed";
 import { NAV_ENTRIES } from "../nav";
+import { ApprovalPrompt } from "../ApprovalPrompt";
+import { FrameActions } from "../FrameActions";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { useFocusMode } from "./focus-mode";
@@ -27,18 +31,25 @@ export const Frame = () => {
   const location = useLocation();
   const focus = useFocusMode();
   const settings = useSettings();
-  const update = useUpdateSettings();
+  const catalog = useCatalog();
   const phone = useMediaQuery(`(max-width: ${LAYOUT.phoneMaxWidth}px)`) ?? false;
   const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.bottom, visibility: DOCK_VISIBILITY.shown };
   const side: DockSide = phone ? DOCK_SIDES.bottom : dock.side;
   const reserved = !focus.active && dock.visibility === DOCK_VISIBILITY.shown;
 
+  /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
+  const call = (key: string, args: Record<string, unknown> = {}): void => {
+    catalog.execute({ key, args, idempotencyKey: clickCallId(key) }).catch((error: unknown) => reportError(error, key));
+  };
   const changeDock = (change: { side?: DockSide; visibility?: DockVisibility }): void => {
-    update.mutate({ dock: change });
+    if (change.side !== undefined) call("dock.move", { side: change.side });
+    if (change.visibility !== undefined) call("dock.visibility", { visibility: change.visibility });
   };
 
   return (
     <>
+      <FrameActions />
+      <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <main className={classes.content} data-dock={reserved ? side : "none"}>
         <ErrorBoundary key={location.pathname} where={location.pathname} fallback={(retry) => <PageFailed onRetry={retry} />}>
@@ -55,13 +66,13 @@ export const Frame = () => {
             size="lg"
             radius="xl"
             aria-label={t("focus.exit")}
-            onClick={focus.exit}
+            onClick={() => call("focus.exit")}
           >
             <IconX size={18} />
           </ActionIcon>
         </Tooltip>
       ) : (
-        <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} onFocusMode={focus.enter} />
+        <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} onFocusMode={() => call("focus.enter")} />
       )}
     </>
   );

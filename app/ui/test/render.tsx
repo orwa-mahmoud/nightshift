@@ -7,16 +7,24 @@ import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { I18nextProvider } from "react-i18next";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { CatalogProvider } from "@shared/catalog/context";
 
 /** Renders inside the same providers the app uses, with a fresh query cache. */
-export const renderWithProviders = (ui: ReactNode, options: { readonly dir?: "ltr" | "rtl" } = {}) => {
+export const renderWithProviders = (
+  ui: ReactNode,
+  options: { readonly dir?: "ltr" | "rtl"; readonly catalog?: ActionCatalog } = {},
+) => {
+  const catalog = options.catalog ?? new ActionCatalog();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <I18nextProvider i18n={i18n}>
       <MantineProvider theme={theme} env="test">
         <DirectionProvider initialDirection={options.dir ?? "ltr"} detectDirection={false}>
           <QueryClientProvider client={client}>
-            <Suspense fallback={null}>{ui}</Suspense>
+            <CatalogProvider catalog={catalog}>
+              <Suspense fallback={null}>{ui}</Suspense>
+            </CatalogProvider>
           </QueryClientProvider>
         </DirectionProvider>
       </MantineProvider>

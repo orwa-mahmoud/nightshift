@@ -68,5 +68,11 @@
   "nav": {
     "projects": "Projects",
     "settings": "Settings"
+  },
+  "approval": {
+    "title": "Allow this change?",
+    "body": "An agent asked to make this change. Nothing happens until you allow it.",
+    "approve": "Allow",
+    "decline": "Decline"
   }
 }

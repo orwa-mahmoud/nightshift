@@ -14,6 +14,8 @@ import { FocusModeProvider } from "./frame/focus-mode";
 import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
 import { router } from "./router";
+import { catalog } from "./catalog";
+import { CatalogProvider } from "@shared/catalog/context";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 
@@ -24,10 +26,12 @@ export const App = () => (
         <ErrorBoundary where="app" fallback={() => <PageFailed onRetry={() => window.location.reload()} />}>
           <Suspense fallback={null}>
             <Preferences>
-              <FocusModeProvider>
-                <LiveUpdates />
-                <RouterProvider router={router} />
-              </FocusModeProvider>
+              <CatalogProvider catalog={catalog}>
+                <FocusModeProvider>
+                  <LiveUpdates />
+                  <RouterProvider router={router} />
+                </FocusModeProvider>
+              </CatalogProvider>
             </Preferences>
           </Suspense>
         </ErrorBoundary>

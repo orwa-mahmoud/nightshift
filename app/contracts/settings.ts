@@ -11,6 +11,9 @@ export const BACKGROUND_CHOICES = { shipped: "shipped", own: "own", none: "none"
 export type BackgroundChoice = (typeof BACKGROUND_CHOICES)[keyof typeof BACKGROUND_CHOICES];
 
 /** The person's own choices for the app. They live in their app folder, never in a project. */
+/** The language choice that follows the browser instead of naming a language. */
+export const FOLLOW_BROWSER_LANGUAGE = "browser";
+
 export interface AppSettings {
   readonly theme: ThemeMode;
   /** A language folder's code, or null to follow the browser. */

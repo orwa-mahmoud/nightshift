@@ -1,0 +1,130 @@
+/**
+ * The action catalog: everything a person can do in the app, as actions an agent can list,
+ * describe and call. The screens' own buttons call the same actions, so an agent can do exactly
+ * what a person can and nothing more.
+ */
+
+/** How an action changes things, which decides whether the person is asked first. */
+export const ACTION_KINDS = {
+  /** Reads only. */
+  read: "read",
+  /** Moves the screen: a page, a list's view. */
+  navigate: "navigate",
+  /** Changes the person's own preferences, such as the theme or the dock. */
+  preference: "preference",
+  /** Changes a project's records. */
+  write: "write",
+  /** Changes records in a way that cannot simply be undone. */
+  destructive: "destructive",
+} as const;
+export type ActionKind = (typeof ACTION_KINDS)[keyof typeof ACTION_KINDS];
+
+/** The argument shapes an action can take: a flat object of named fields. */
+export type ArgumentField =
+  | { readonly type: "string"; readonly enum?: readonly string[]; readonly description: string }
+  | { readonly type: "number"; readonly minimum?: number; readonly maximum?: number; readonly description: string }
+  | { readonly type: "boolean"; readonly description: string };
+
+export interface ArgumentSchema {
+  readonly type: "object";
+  readonly properties: Readonly<Record<string, ArgumentField>>;
+  readonly required: readonly string[];
+  readonly additionalProperties: false;
+}
+
+export interface ActionDescriptor {
+  readonly key: string;
+  /** One sentence in English for agents; people see the screen's own words. */
+  readonly description: string;
+  readonly kind: ActionKind;
+  readonly arguments: ArgumentSchema;
+}
+
+/** A short entry in the catalog list; `describe` gives the full descriptor. */
+export interface CatalogEntry {
+  readonly key: string;
+  readonly kind: ActionKind;
+  readonly description: string;
+}
+
+export interface ActionCall {
+  readonly key: string;
+  readonly args: Readonly<Record<string, unknown>>;
+  /** The revision the call was planned against; a call against an older one is refused. */
+  readonly expectedRevision?: number;
+  /** The caller's own replay id: the same key twice runs once. */
+  readonly idempotencyKey: string;
+}
+
+export const RECEIPT_STATUSES = {
+  executed: "executed",
+  awaitingApproval: "awaiting-approval",
+  rejected: "rejected",
+  stale: "stale",
+  failed: "failed",
+} as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[keyof typeof RECEIPT_STATUSES];
+
+/** Why a call did not run, as a code; the screen and the agent each word it themselves. */
+export const RECEIPT_REASONS = {
+  unknownAction: "unknown-action",
+  invalidArguments: "invalid-arguments",
+  staleRevision: "stale-revision",
+  declinedByPerson: "declined-by-person",
+  notAvailable: "not-available",
+  error: "error",
+} as const;
+export type ReceiptReason = (typeof RECEIPT_REASONS)[keyof typeof RECEIPT_REASONS];
+
+/** Where the app is now, so a refused or finished call can say so. */
+export interface AppState {
+  readonly revision: number;
+  readonly path: string;
+  readonly focusMode: boolean;
+  readonly theme: string | null;
+  readonly language: string | null;
+  readonly dock: { readonly side: string; readonly visibility: string } | null;
+}
+
+export interface Receipt {
+  readonly key: string;
+  readonly idempotencyKey: string;
+  readonly status: ReceiptStatus;
+  readonly reason?: ReceiptReason;
+  /** For invalid arguments, which field and why. */
+  readonly detail?: string;
+  readonly state: AppState;
+  readonly result?: unknown;
+}
+
+/** Which kinds the person is asked about before they run. */
+export const APPROVAL_POLICIES = { writes: "writes", destructive: "destructive", never: "never" } as const;
+export type ApprovalPolicy = (typeof APPROVAL_POLICIES)[keyof typeof APPROVAL_POLICIES];
+
+export const needsApproval = (kind: ActionKind, policy: ApprovalPolicy): boolean => {
+  if (policy === APPROVAL_POLICIES.never) return false;
+  if (kind === ACTION_KINDS.destructive) return true;
+  return policy === APPROVAL_POLICIES.writes && kind === ACTION_KINDS.write;
+};
+
+/** Checks arguments against an action's schema; returns what is wrong, or undefined when they fit. */
+export const checkArguments = (schema: ArgumentSchema, args: Readonly<Record<string, unknown>>): string | undefined => {
+  for (const name of schema.required) if (!(name in args)) return `${name} is required`;
+  for (const [name, value] of Object.entries(args)) {
+    const field = schema.properties[name];
+    if (field === undefined) return `${name} is not an argument of this action`;
+    if (field.type === "string") {
+      if (typeof value !== "string") return `${name} must be text`;
+      if (field.enum !== undefined && !field.enum.includes(value)) return `${name} must be one of ${field.enum.join(", ")}`;
+    } else if (field.type === "number") {
+      if (typeof value !== "number" || !Number.isFinite(value)) return `${name} must be a number`;
+      if (field.minimum !== undefined && value < field.minimum) return `${name} must be at least ${field.minimum}`;
+      if (field.maximum !== undefined && value > field.maximum) return `${name} must be at most ${field.maximum}`;
+    } else if (typeof value !== "boolean") {
+      return `${name} must be true or false`;
+    }
+  }
+  return undefined;
+};
+
+export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
