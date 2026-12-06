@@ -130,8 +130,9 @@ export class ChatService {
       waiting.resolve({ behavior: "deny", message: request.message ?? "The person declined." });
       return;
     }
-    if (waiting.tool === QUESTION_TOOL && request.answers !== undefined) {
-      waiting.resolve({ behavior: "allow", updatedInput: { ...(waiting.input as object), answers: request.answers } });
+    if (request.answers !== undefined) {
+      const input = typeof waiting.input === "object" && waiting.input !== null && !Array.isArray(waiting.input) ? waiting.input : {};
+      waiting.resolve({ behavior: "allow", updatedInput: { ...input, answers: request.answers } });
       return;
     }
     waiting.resolve({ behavior: "allow" });

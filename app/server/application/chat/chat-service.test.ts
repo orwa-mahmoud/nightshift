@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppEvent } from "../../../contracts/events.js";
 import { EventHub } from "../event-hub.js";
+import { chosenAnswers, questionAsk } from "../../domain/chat/person-answer.js";
 import { ChatService, ChatRequestError } from "./chat-service.js";
 import type { ChatConnector, LaunchOptions, PersonAnswer, ProcessCallbacks, SessionStore, StoredSession } from "./ports.js";
 
@@ -129,6 +130,31 @@ describe("chat sessions", () => {
     expect(request).toMatchObject({ tool: "command", input: { command: "ls" } });
     await chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
     expect(await asked).toEqual({ behavior: "allow" });
+  });
+
+  it("returns the person's chosen answer when the connector asks a question", async () => {
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    let askPerson: ProcessCallbacks["askPerson"];
+    const connector: ChatConnector = {
+      host: "cursor",
+      launch(_options, callbacks) {
+        askPerson = callbacks.askPerson;
+        return { send: () => undefined, stop: async () => undefined };
+      },
+    };
+    const chat = service(memoryStore().store, connector, events);
+    const session = await chat.start({ host: "cursor", purpose: "assistant" });
+    await chat.send(session.id, "help me choose");
+    if (askPerson === undefined) throw new Error("the connector was not given a way to ask");
+    const ask = questionAsk([{ question: "Which file?", options: ["note.txt", "other.txt"] }]);
+    const pending = askPerson(ask.tool, ask.input);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const question = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "question" ? [event.event] : []))[0];
+    expect(question?.questions).toEqual([{ question: "Which file?", options: ["note.txt", "other.txt"] }]);
+    await chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which file?": "note.txt" } });
+    expect(chosenAnswers(await pending)).toEqual({ "Which file?": "note.txt" });
   });
 
   it("resumes the host's own conversation after the app restarts", async () => {

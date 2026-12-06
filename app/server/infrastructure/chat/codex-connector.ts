@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { CHAT_HOSTS } from "../../../contracts/chat.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, PersonAnswer, ProcessCallbacks } from "../../application/chat/ports.js";
 import type { CodexAnswer, CodexAsk, CodexResponse } from "../../domain/chat/codex-protocol.js";
+import { chosenAnswers } from "../../domain/chat/person-answer.js";
 import {
   CODEX_COMMAND,
   CODEX_MCP_TOKEN_ENV,
@@ -32,18 +33,10 @@ type Spawn = (command: string, args: readonly string[], options: { cwd: string; 
 
 const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
 
-const record = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined;
-
 const toCodexAnswer = (answer: PersonAnswer): CodexAnswer => {
   if (answer.behavior === "deny") return { behavior: "deny", message: answer.message };
-  const answers = record(record(answer.updatedInput)?.["answers"]);
-  if (answers === undefined) return { behavior: "allow" };
-  const chosen: Record<string, string> = {};
-  for (const [key, value] of Object.entries(answers)) {
-    if (typeof value === "string") chosen[key] = value;
-  }
-  return { behavior: "allow", answers: chosen };
+  const answers = chosenAnswers(answer);
+  return answers === undefined ? { behavior: "allow" } : { behavior: "allow", answers };
 };
 
 /**

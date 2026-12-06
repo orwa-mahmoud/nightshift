@@ -1,4 +1,5 @@
 import type { ChatEvent, ChatHost, ChatSessionSummary } from "../../../contracts/chat.js";
+import type { PersonAnswer } from "../../domain/chat/person-answer.js";
 
 /** How a session's agent reaches back into the app: its own MCP endpoint and token. */
 export interface McpAccess {
@@ -25,10 +26,7 @@ export interface ChatProcess {
   stop(): Promise<void>;
 }
 
-/** The person's answer to a permission or a question. */
-export type PersonAnswer =
-  | { readonly behavior: "allow"; readonly updatedInput?: unknown }
-  | { readonly behavior: "deny"; readonly message: string };
+export type { PersonAnswer };
 
 export interface ProcessCallbacks {
   onEvent(event: ChatEvent): void;
