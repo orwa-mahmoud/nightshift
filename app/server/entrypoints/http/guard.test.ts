@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../../../contracts/api.js";
+import { EMPTY_USAGE } from "../../../contracts/history.js";
 import { EventHub } from "../../application/event-hub.js";
+import type { HistoryQuery } from "../../application/history/history-service.js";
 import type { ProjectsQuery } from "../../application/projects/projects-service.js";
 import { SettingsService, type SettingsStore } from "../../application/settings/settings-service.js";
 import { configureHttpApp, createHttpApp } from "./server.js";
@@ -11,6 +13,10 @@ const PORT = 4848;
 const HOST = `127.0.0.1:${PORT}`;
 
 const projects: ProjectsQuery = { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
+const history: HistoryQuery = {
+  overview: async () => ({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [] }),
+  project: async () => undefined,
+};
 const emptyStore: SettingsStore = {
   readSettings: async () => undefined,
   writeSettings: async () => undefined,
@@ -34,6 +40,7 @@ describe("the local server's guard", () => {
         plugin: { locate: async () => ({ installed: false }) },
         events: new EventHub(),
         settings: new SettingsService(emptyStore, silent),
+        history,
       },
     });
   });

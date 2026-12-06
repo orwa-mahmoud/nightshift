@@ -3,6 +3,8 @@ export const API_PATHS = {
   projects: "/api/projects",
   plugin: "/api/plugin",
   events: "/api/events",
+  usage: "/api/usage",
+  projectHistory: "/api/projects/:projectId/history",
 } as const;
 
 /** The private key reaches the browser once, in this query parameter, and lives on in a cookie. */

@@ -4,11 +4,13 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyServerOptions } from "f
 import { AUTH } from "../../contracts/api.js";
 import type { PluginStatus } from "../../contracts/plugin.js";
 import { EventHub } from "../application/event-hub.js";
+import { HistoryService } from "../application/history/history-service.js";
 import type { Logger } from "../application/ports.js";
 import { ProjectsService } from "../application/projects/projects-service.js";
 import { SettingsService } from "../application/settings/settings-service.js";
 import { appFolderStore } from "../infrastructure/app-folder-store.js";
 import { configureHttpApp, createHttpApp } from "../entrypoints/http/server.js";
+import { historyRecords } from "../infrastructure/history-records.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
 import { pluginLocator } from "../infrastructure/plugin-locator.js";
@@ -71,7 +73,9 @@ export const startApp = async (
     now: () => new Date(),
   });
 
-  await configureHttpApp(app, { key, port: () => port, uiRoot: config.uiRoot, services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger) } });
+  const settings = new SettingsService(appFolderStore(config.appFolder), logger);
+  const history = new HistoryService(projects, historyRecords(logger));
+  await configureHttpApp(app, { key, port: () => port, uiRoot: config.uiRoot, services: { projects, plugin, events, settings, history } });
   await projects.start();
   try {
     port = await listen(app, config.port);
