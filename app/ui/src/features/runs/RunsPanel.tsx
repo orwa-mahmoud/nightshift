@@ -1,5 +1,5 @@
 import type { RunState, RunSummary } from "@contracts/runs";
-import { RUN_STATES } from "@contracts/runs";
+import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge } from "@mantine/core";
@@ -52,7 +52,10 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const format = useFormat();
   const runsColumns = useMemo(() => runsColumnsOf(t, format), [t, format]);
   const navigate = useNavigate();
-  const ids = (runs.data?.runs ?? []).map((run) => run.id);
+  const all = runs.data?.runs ?? [];
+  /** A helper or reviewer works one item of a shift, and shows on that shift's page, not as a run of its own. */
+  const shifts = all.filter((run) => run.role === RUN_ROLES.shift);
+  const ids = all.map((run) => run.id);
 
   useAction(
     () => ({
@@ -79,13 +82,13 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <QueryState isPending={runs.isPending} error={runs.error} onRetry={() => void runs.refetch()}>
-      {runs.data?.runs.length === 0 ? (
+      {shifts.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("empty") }} />
       ) : (
         <CatalogTable<RunSummary>
           tableId={`runs-${projectId}`}
           label={t("table")}
-          rows={runs.data?.runs ?? []}
+          rows={shifts}
           rowKey={(run) => run.id}
           onRowClick={(run) => void navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId, runId: run.id }))}
           columns={runsColumns}
