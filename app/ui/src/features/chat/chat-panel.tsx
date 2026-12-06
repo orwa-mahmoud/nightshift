@@ -33,7 +33,7 @@ export const ChatPanel = () => {
       className={surfaces.solid}
       p="sm"
       radius="lg"
-      style={{ position: "fixed", insetInlineEnd: 16, top: 16, bottom: 96, width: "min(420px, calc(100vw - 32px))", zIndex: 150, display: "flex", flexDirection: "column", gap: 8 }}
+      style={{ position: "fixed", insetInlineEnd: 16, top: 16, bottom: 96, width: "min(420px, calc(100vw - 32px))", zIndex: "var(--layer-chat-panel)", display: "flex", flexDirection: "column", gap: 8 }}
       data-testid="chat-panel"
     >
       <Group justify="space-between">

@@ -19,7 +19,7 @@ export const AgentMark = ({ move, onDone }: Readonly<{ move: AgentMove; onDone: 
       px="md"
       py="xs"
       radius="xl"
-      style={{ position: "fixed", bottom: 88, insetInlineStart: "50%", transform: "translateX(-50%)", zIndex: 160 }}
+      style={{ position: "fixed", bottom: 88, insetInlineStart: "50%", transform: "translateX(-50%)", zIndex: "var(--layer-agent-mark)" }}
       data-testid="agent-mark"
     >
       <Group gap="sm" wrap="nowrap">

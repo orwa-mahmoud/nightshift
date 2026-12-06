@@ -1,3 +1,14 @@
+/* The frame's layers, lowest first: a page's floating actions, the chat panel over them, the note an
+   agent's move leaves, then the dock and where a dragged dock will land. Drawers, dialogs and menus sit
+   above all of them. */
+:root {
+  --layer-page-actions: 140;
+  --layer-chat-panel: 150;
+  --layer-agent-mark: 160;
+  --layer-dock-landing: 199;
+  --layer-dock: 200;
+}
+
 /* The script the active language uses sets the face, the line height and the size step. */
 :root {
   --app-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

@@ -39,12 +39,12 @@
 .content[data-dock="left"] { padding-inline-start: var(--side-room); }
 .content[data-dock="right"] { padding-inline-end: var(--side-room); }
 
-/* A page's actions float in the corner, clear of the dock, under any drawer or dialog. */
+/* A page's actions float in the corner, clear of the dock, under the chat panel and any drawer or dialog. */
 .pageActions {
   position: fixed;
   inset-block-start: 16px;
   inset-inline-end: 16px;
-  z-index: 190;
+  z-index: var(--layer-page-actions);
 }
 
 /* A page with floating actions and no name of its own starts below them, so they never sit on its

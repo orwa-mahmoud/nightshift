@@ -1,6 +1,6 @@
 .dock {
   position: fixed;
-  z-index: 200;
+  z-index: var(--layer-dock);
   display: flex;
   gap: 4px;
   padding: 6px;
@@ -18,7 +18,7 @@
 /* Where a dragged dock will land: an outline on that side, the shape it will take there. */
 .landing {
   position: fixed;
-  z-index: 199;
+  z-index: var(--layer-dock-landing);
   border: 2px dashed var(--mantine-primary-color-filled);
   border-radius: 18px;
   background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
