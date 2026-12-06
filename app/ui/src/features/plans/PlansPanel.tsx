@@ -5,12 +5,13 @@ import { NAMESPACES } from "@core/constants";
 import { Accordion, Code, ScrollArea, Stack } from "@mantine/core";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
+import { usePlans } from "@shared/plans/use-plans";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { useContractTemplates, usePlans } from "./api";
+import { useContractTemplates } from "./api";
 import { PLANS_PAGE_PATHS } from "./paths";
 
 /** A project's waiting plans, each with how many items it holds and how many are open. */

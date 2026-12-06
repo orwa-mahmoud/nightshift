@@ -1,21 +1,17 @@
-import type { ProjectsResponse } from "@contracts/projects";
-import { API_PATHS } from "@contracts/api";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { QUERY_KEYS } from "@core/constants";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { RunsPanel } from "@features/runs/RunsPanel";
 import { Stack, Tabs } from "@mantine/core";
-import { getJson } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, type ProjectTab } from "@shared/project-tabs";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router";
+import { useProjects } from "@shared/projects/use-projects";
 
 /** One project: its runs, plans, decisions and history, each a tab. */
 export const ProjectPage = () => {
@@ -24,7 +20,7 @@ export const ProjectPage = () => {
   const [search, setSearch] = useSearchParams();
   const requested = search.get(PROJECT_TAB_PARAM);
   const tab: ProjectTab = isProjectTab(requested) ? requested : "runs";
-  const projects = useQuery({ queryKey: QUERY_KEYS.projects, queryFn: () => getJson<ProjectsResponse>(API_PATHS.projects) });
+  const projects = useProjects();
   const project = projects.data?.projects.find((candidate) => candidate.id === projectId);
   const show = (next: ProjectTab) => setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true });
 

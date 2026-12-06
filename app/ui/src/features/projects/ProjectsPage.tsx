@@ -12,7 +12,8 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { usePlugin, useProjects } from "./api";
+import { useProjects } from "@shared/projects/use-projects";
+import { usePlugin } from "./api";
 import { PROJECTS_PATHS } from "./paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {

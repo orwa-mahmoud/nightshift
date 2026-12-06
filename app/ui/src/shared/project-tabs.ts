@@ -1,6 +1,7 @@
 import { fillPath } from "@shared/api/paths";
 
 export const PROJECT_PATH = "/projects/:projectId";
+export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
 export const PROJECT_TABS = ["runs", "plans", "decisions", "history"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
@@ -10,3 +11,6 @@ export const isProjectTab = (value: string | null): value is ProjectTab => value
 /** The link to one tab of a project's page. */
 export const projectTabPath = (projectId: string, tab: ProjectTab): string =>
   `${fillPath(PROJECT_PATH, { projectId })}?${new URLSearchParams({ [PROJECT_TAB_PARAM]: tab }).toString()}`;
+
+/** The link to one run's page. */
+export const projectRunPath = (projectId: string, runId: string): string => fillPath(PROJECT_RUN_PATH, { projectId, runId });

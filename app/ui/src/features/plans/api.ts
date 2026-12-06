@@ -1,13 +1,10 @@
-import type { AssignmentResponse, ItemAssignment, PlanResponse, PlansResponse, Seat, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
+import type { AssignmentResponse, ItemAssignment, PlanResponse, Seat, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
 import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useQuery } from "@tanstack/react-query";
-
-export const usePlans = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.plans(projectId), queryFn: () => getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId })) });
 
 export const usePlan = (projectId: string, planKey: string) =>
   useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: () => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey })) });
