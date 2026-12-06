@@ -2,7 +2,7 @@ import type { Plan } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, Code, ScrollArea, Stack } from "@mantine/core";
+import { Accordion, Code, ScrollArea, Skeleton, Stack } from "@mantine/core";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { usePlans } from "@shared/plans/use-plans";
@@ -75,6 +75,7 @@ const ContractTemplates = ({ projectId }: Readonly<{ projectId: string }>) => {
   const templates = useContractTemplates(projectId);
   const list = templates.data?.templates ?? [];
   if (templates.error !== null) return <StateView state={{ kind: "failed", message: t("templates.failed") }} />;
+  if (templates.isPending) return <Skeleton height={48} radius="md" aria-busy="true" />;
   if (list.length === 0) return null;
   return (
     <Accordion variant="separated">

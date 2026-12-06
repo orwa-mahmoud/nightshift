@@ -4,7 +4,8 @@
   "found": {
     "title": "你已在使用的项目",
     "body": "Claude Code、Codex 或 Cursor 曾在这些 Nightshift 项目中工作。把你想要的添加到这里。",
-    "add": "添加所选项目"
+    "add": "添加所选项目",
+    "failed": "无法查找你已在使用的项目。"
   },
   "listFile": "读取自 {{path}}",
   "state": {

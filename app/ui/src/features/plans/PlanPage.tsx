@@ -2,7 +2,7 @@ import type { PlanItem, Seat, WorkerRole } from "@contracts/plans";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Badge, Button, Card, Code, Group, MultiSelect, ScrollArea, Select, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Card, Code, Group, MultiSelect, ScrollArea, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
@@ -240,6 +240,13 @@ export const PlanPage = () => {
           </PageActions>
           {start.error !== null && <StateView state={{ kind: "failed", message: start.error }} />}
           <Section title={t("defaults.label")}>
+            {workers.isPending && (
+              <Group grow align="flex-start" aria-busy="true">
+                {Object.values(WORKER_ROLES).map((role) => (
+                  <Skeleton key={role} height={88} radius="md" />
+                ))}
+              </Group>
+            )}
             {workers.data !== undefined && (
               <Group grow align="flex-start">
                 {Object.values(WORKER_ROLES).map((role) => (

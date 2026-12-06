@@ -4,7 +4,8 @@
   "found": {
     "title": "すでに作業しているプロジェクト",
     "body": "Claude Code、Codex、Cursor のいずれかがこれらの Nightshift プロジェクトで作業しました。必要なものをここに追加してください。",
-    "add": "選択したものを追加"
+    "add": "選択したものを追加",
+    "failed": "すでに作業しているプロジェクトを探せませんでした。"
   },
   "listFile": "{{path}} から読む",
   "state": {

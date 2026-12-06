@@ -37,6 +37,7 @@ const FOUND = {
 
 let posts: { url: string; body: unknown }[];
 let listed: ProjectsResponse;
+let foundAnswer: () => Response | Promise<Response>;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -55,6 +56,7 @@ describe("the projects screen", () => {
   beforeEach(() => {
     posts = [];
     listed = PROJECTS;
+    foundAnswer = () => json(FOUND);
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posts.push({ url, body });
@@ -62,7 +64,7 @@ describe("the projects screen", () => {
         return new Response(null, { status: 204 });
       }
       if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
-      if (url === "/api/projects/found") return json(FOUND);
+      if (url === "/api/projects/found") return foundAnswer();
       if (url === "/api/agents") return json(NO_PLUGIN);
       if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
       return json(listed);
@@ -97,6 +99,25 @@ describe("the projects screen", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /keel/ }));
     await userEvent.click(screen.getByRole("button", { name: "Add selected" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/add", body: { path: "/work/harbor" } }]); });
+  });
+
+  it("shows the hint's shape while the agents' records are read, then what they hold", async () => {
+    listed = { listPath: PROJECTS.listPath, projects: [] };
+    let answer: (response: Response) => void = () => undefined;
+    foundAnswer = () => new Promise<Response>((resolve) => { answer = resolve; });
+    start();
+    expect(await screen.findByTestId("found-projects-loading")).toBeInTheDocument();
+    answer(json(FOUND));
+    expect(await screen.findByTestId("found-projects")).toHaveTextContent("keel");
+    expect(screen.queryByTestId("found-projects-loading")).not.toBeInTheDocument();
+  });
+
+  it("says so when it cannot look for the projects", async () => {
+    listed = { listPath: PROJECTS.listPath, projects: [] };
+    foundAnswer = () => new Response(JSON.stringify({ error: "internal" }), { status: 500 });
+    start();
+    expect(await screen.findByText("Could not look for the projects you already work in.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("offers nothing found once the list holds a project", async () => {

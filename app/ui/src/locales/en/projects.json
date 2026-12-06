@@ -4,7 +4,8 @@
   "found": {
     "title": "Projects you already work in",
     "body": "Claude Code, Codex or Cursor has worked in these Nightshift projects. Add the ones you want here.",
-    "add": "Add selected"
+    "add": "Add selected",
+    "failed": "Could not look for the projects you already work in."
   },
   "listFile": "Read from {{path}}",
   "state": {

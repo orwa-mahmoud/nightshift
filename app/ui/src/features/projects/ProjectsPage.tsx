@@ -3,7 +3,7 @@ import type { AddProjectResponse, ProjectState, ProjectSummary } from "@contract
 import { PROJECT_STATES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { useAgents } from "@shared/agents/use-agents";
 import { useChatPanel } from "@shared/chat/panel";
@@ -88,6 +88,23 @@ const NextStep = ({ project, click }: Readonly<{ project: ProjectSummary; click:
   );
 };
 
+/** The hint's shape while the agents' records are read, so the wait shows. */
+const FoundProjectsSkeleton = () => {
+  const { t } = useTranslation();
+  return (
+    <Alert color="blue" variant="light" aria-busy="true" aria-label={t("states.loading")} data-testid="found-projects-loading">
+      <Stack gap="sm">
+        <Skeleton height={14} width="30%" />
+        <Skeleton height={12} width="65%" />
+        {[0, 1, 2].map((row) => (
+          <Skeleton key={row} height={18} width="45%" />
+        ))}
+        <Skeleton height={30} width={120} radius="sm" />
+      </Stack>
+    </Alert>
+  );
+};
+
 /** On an empty list: the Nightshift projects the agents already worked in, all ticked, added in one go. */
 const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -95,6 +112,8 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const projects = found.data?.projects ?? [];
+  if (found.isPending) return <FoundProjectsSkeleton />;
+  if (found.error !== null) return <StateView state={{ kind: "failed", message: t("found.failed"), onRetry: () => void found.refetch() }} />;
   if (projects.length === 0) return null;
   const chosen = projects.filter((project) => !skipped.has(project.path));
   const toggle = (path: string) => {
