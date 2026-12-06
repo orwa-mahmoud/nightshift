@@ -2632,6 +2632,7 @@ ns_carry_open_decisions() {
   [ ! -L "$dest" ] || return 2
   for f in "$src"/*.md; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
+    _ns_record_is_notice "$f" && continue
     status="$(ns_record_header_get "$f" status)"
     case "$status" in '' | open) ;; *) continue ;; esac
     base="${f##*/}"

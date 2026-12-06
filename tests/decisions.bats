@@ -36,6 +36,13 @@ file_titled() {
   return 1
 }
 
+# The id lives at the end of the file name. A new file does not repeat it in the header.
+file_id() {
+  local base="${1##*/}"
+  base="${base%.md}"
+  printf '%s' "${base##*-}"
+}
+
 @test "a lot with open, answered, rejected and wrapped entries becomes one file each" {
   proj="$(new_project decision-import)"
   ns="$proj/.nightshift"
@@ -88,9 +95,17 @@ file_titled() {
     [ "$(field "$f" kind)" = decision ]
     [ "$(field "$f" run)" = export-csv ]
     [ -z "$(field "$f" item)" ]
-    [ -z "$(field "$f" answered)" ]
+    [ -z "$(field "$f" id)" ]
+    ! grep -q '^id:' "$f"
     [ -n "$(field "$f" created)" ]
-    id="$(field "$f" id)"
+    if [ "$(field "$f" status)" = open ]; then
+      [ -z "$(field "$f" answered)" ]
+      ! grep -q '^answered:' "$f"
+      ! grep -q '^by:' "$f"
+    else
+      [ -n "$(field "$f" answered)" ]
+    fi
+    id="$(file_id "$f")"
     case "$id" in
       [a-z][a-z0-9][a-z0-9][a-z0-9]) ;;
       *) echo "$id"; return 1 ;;
@@ -109,7 +124,7 @@ file_titled() {
 
   openf="$(file_titled "$dir" "$open_title" || true)"
   [ -n "$openf" ]
-  [ "$(basename "$openf")" = "keep-the-old-export-format-$(field "$openf" id).md" ]
+  [ "$(basename "$openf")" = "keep-the-old-export-format-$(file_id "$openf").md" ]
   [ "$(field "$openf" status)" = open ]
   [ -z "$(field "$openf" by)" ]
   grep -qxF '  Default: CSV, because existing files still open' "$openf"
@@ -195,8 +210,8 @@ file_titled() {
   [ "$(field "$drop" status)" = open ]
   grep -qF 'default keep it' "$keep"
   grep -qF 'default drop it' "$drop"
-  id1="$(field "$keep" id)"
-  id2="$(field "$drop" id)"
+  id1="$(file_id "$keep")"
+  id2="$(file_id "$drop")"
   [ "$id1" != "$id2" ]
   [ "$(basename "$keep")" = "keep-the-flag-name-$id1.md" ]
   [ "$(basename "$drop")" = "drop-the-flag-name-$id2.md" ]
@@ -285,6 +300,13 @@ file_titled() {
   mkdir -p "$run/inbox/decisions"
   printf '%s\n' '---' 'kind: decision' 'id: ab12' 'run: export-csv' 'item: cd34' 'status: open' 'by:' \
     'created: 2026-12-01 09:00' 'answered:' '---' '# Keep the flag' >"$run/inbox/decisions/keep-the-flag-ab12.md"
+  printf '%s\n' '---' 'kind: notice' 'run: export-csv' 'during: Export rows.' 'created: 2026-12-01 11:00' '---' \
+    '# [notice] 2026-12-01 11:00 — the shift session died and the watchman revived it.' \
+    >"$run/inbox/decisions/the-shift-session-died-rv11.md"
+  printf '%s\n' '---' 'kind: decision' 'id: rv01' 'run: export-csv' 'item: cd34' 'status: open' 'by:' \
+    'created: 2026-12-01 10:00' 'answered:' '---' \
+    '# [notice] 2026-12-01 10:00 — the shift stopped at a usage limit and the watchman revived it.' \
+    >"$run/inbox/decisions/stopped-at-a-usage-limit-rv01.md"
   printf '%s\n' '---' '' 'A paragraph stays.' '' '- Paint the door' '- Keep the flag · answered by ada: yes' >"$lot"
   printf '%s\n' '---' '' '- Keep the old name · ignored' >"$ns/archive/2026-11-01/inbox/parking-lot.md"
   cp "$ns/archive/2026-11-01/inbox/parking-lot.md" "$BATS_TEST_TMPDIR/filed"
@@ -296,6 +318,11 @@ file_titled() {
   [ -n "$(file_titled "$run/inbox/decisions" 'Paint the door')" ]
   [ "$(field "$run/inbox/decisions/keep-the-flag-ab12.md" status)" = approved ]
   grep -qF '[Keep the old name](archive/2026-11-01/inbox/parking-lot.md) | 2026-11-01 | ignored' "$ns/decisions.md"
+  grep -qF '## Information' "$lot"
+  grep -qF '| Notice | During | Date |' "$lot"
+  grep -qF 'the watchman revived it.' "$lot"
+  grep -qF '| Export rows. | 2026-12-01 |' "$lot"
+  ! grep -qF 'revived' "$ns/decisions.md" || false
   cmp "$ns/archive/2026-11-01/inbox/parking-lot.md" "$BATS_TEST_TMPDIR/filed"
   for page in "$lot" "$ns/decisions.md"; do
     grep -o '](\([^)]*\))' "$page" | sed 's/^](//; s/)$//' | while IFS= read -r link; do
@@ -320,4 +347,103 @@ file_titled() {
   [ -n "$(file_titled "$dir" 'Still open')" ]
   [ -n "$(file_titled "$ns/archive/2026-12-05/runs/export-csv/inbox/decisions" 'Done')" ]
   ! file_titled "$dir" 'Done' || false
+}
+
+@test "a new decision names the item, and a watchman revival is information" {
+  proj="$(new_project decision-notice)"
+  ns="$proj/.nightshift"
+  lot="$(decision_dir "$proj")"
+  dir="$(lib ns_layout_path "$ns" parked)"
+  run="$ns/runs/export-csv"
+  dash="$(printf '\342\200\224')"
+  item="Item 11 ${dash} Set default hosts, models and fallbacks"
+  sep="$(printf ' \302\267 ')"
+  printf '%s\n' '## Items' '' \
+    '- [ ] **11. Set default hosts, models and fallbacks** <!-- id: zfds -->' >"$run/punch-list.md"
+  mkdir -p "$run/run"
+  : >"$run/run/.shift-armed"
+
+  lib ns_decision_park "$ns" '- Keep the flag name'
+  openf="$(file_titled "$dir" 'Keep the flag name')"
+  [ -n "$openf" ]
+  [ "$(field "$openf" kind)" = decision ]
+  [ "$(field "$openf" status)" = open ]
+  [ "$(field "$openf" item)" = "$item" ]
+  [ -z "$(field "$openf" id)" ]
+  [ -z "$(field "$openf" by)" ]
+  [ -z "$(field "$openf" answered)" ]
+  ! grep -q '^id:' "$openf"
+  ! grep -q '^by:' "$openf"
+  ! grep -q '^answered:' "$openf"
+  id="$(file_id "$openf")"
+  case "$id" in
+    [a-z][a-z0-9][a-z0-9][a-z0-9]) ;;
+    *) echo "$id"; return 1 ;;
+  esac
+  [ "$(basename "$openf")" = "keep-the-flag-name-$id.md" ]
+
+  lib ns_decision_park "$ns" "- Rename the column${sep}answered by ada: yes"
+  answered="$(file_titled "$dir" 'Rename the column')"
+  [ -n "$answered" ]
+  [ "$(field "$answered" status)" = approved ]
+  [ "$(field "$answered" by)" = ada ]
+  [ -n "$(field "$answered" answered)" ]
+  [ "$(field "$answered" item)" = "$item" ]
+  grep -q '^by: ada$' "$answered"
+  grep -q '^answered: ' "$answered"
+
+  lib ns_decision_park "$ns" "- Drop the column${sep}rejected-because: callers still send it"
+  rejected="$(file_titled "$dir" 'Drop the column')"
+  [ -n "$rejected" ]
+  [ "$(field "$rejected" status)" = rejected ]
+  [ -z "$(field "$rejected" by)" ]
+  [ -n "$(field "$rejected" answered)" ]
+  ! grep -q '^by:' "$rejected"
+  grep -q '^answered: ' "$rejected"
+
+  revival='- [notice] 2026-12-06 04:00 — the shift session died and the watchman revived it.'
+  limit='- [notice] 2026-12-06 05:00 — the shift stopped at a usage limit.'
+  hooks='- [notice] 2026-12-06 06:00 — the shift ran without Nightshift hooks.'
+  lib ns_decision_park "$ns" "$revival"
+  lib ns_decision_park "$ns" "$limit"
+  lib ns_decision_park "$ns" "$hooks"
+  note="$(file_titled "$dir" '[notice] 2026-12-06 04:00 — the shift session died and the watchman revived it.')"
+  stopped="$(file_titled "$dir" '[notice] 2026-12-06 05:00 — the shift stopped at a usage limit.')"
+  plain="$(file_titled "$dir" '[notice] 2026-12-06 06:00 — the shift ran without Nightshift hooks.')"
+  [ -n "$note" ]
+  [ -n "$stopped" ]
+  [ -n "$plain" ]
+  [ "$(field "$note" kind)" = notice ]
+  [ "$(field "$stopped" kind)" = notice ]
+  [ "$(field "$note" during)" = "$item" ]
+  [ "$(field "$stopped" during)" = "$item" ]
+  [ -z "$(field "$note" status)" ]
+  [ -z "$(field "$note" by)" ]
+  [ -z "$(field "$note" answered)" ]
+  [ -z "$(field "$note" id)" ]
+  ! grep -q '^status:' "$note"
+  ! grep -q '^by:' "$note"
+  ! grep -q '^answered:' "$note"
+  ! grep -q '^id:' "$note"
+  [ "$(field "$plain" kind)" = decision ]
+  [ "$(field "$plain" status)" = open ]
+
+  lib ns_decision_page "$ns"
+  grep -qF '## Information' "$lot"
+  grep -qF '| Notice | During | Date |' "$lot"
+  grep -qF 'the watchman revived it.' "$lot"
+  grep -qF 'usage limit.' "$lot"
+  grep -F 'without Nightshift hooks.' "$lot" | grep -qF '| open |'
+
+  run "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/status.sh" --project "$proj"
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qF 'parked 2'
+  parked="$(printf '%s\n' "$output" | grep -F 'parked entry' || true)"
+  printf '%s\n' "$parked" | grep -qF 'Keep the flag name'
+  ! printf '%s\n' "$parked" | grep -qF 'revived it' || false
+  ! printf '%s\n' "$parked" | grep -qF 'usage limit' || false
+
+  run "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/decide.sh" --project "$proj" --by ada "$(file_id "$note")" approve
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -qF "no decision $(file_id "$note")"
 }

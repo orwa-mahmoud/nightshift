@@ -963,6 +963,7 @@ function Move-NSOpenDecisions {
     $made = $false
     foreach ($file in @(Get-ChildItem -LiteralPath $src -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if (Test-NSRecordNotice $file.FullName) { continue }
         $status = [string](Get-NSRecordHeaderField $file.FullName 'status')
         if (@('', 'open') -notcontains $status) { continue }
         $target = Join-Path $destDir $file.Name

@@ -9,9 +9,13 @@
 # The first field of a key is the one that is read and written.
 #
 # A parked decision is one file under the run's inbox/decisions folder. Its name is the title's
-# slug and a new id. The text before the first ` · ` is the title; the rest is the body, including
-# any Default or Rollback line. A title that is already parked and still open keeps its file: a bullet
-# that answers it sets that file's status and adds the answer to its text.
+# slug and a new id, and that id is how `ns decide` finds the file. The text before the first ` · `
+# is the title; the rest is the body, including any Default or Rollback line. A title that is
+# already parked and still open keeps its file: a bullet that answers it sets that file's status
+# and adds the answer to its text. The header names the punch-list item by its number and title.
+# `by` and `answered` are written when the decision is answered. A watchman revival, or a stop at
+# a usage limit, is a notice instead: `kind: notice`, the item as `during`, and no status. An
+# older file that still carries an id, or a notice written as an open decision, still reads.
 # Readers that expect parking-lot bullets read ns_parking_entries, which writes those bullets from
 # the decision files into run/.parking-entries when a decision file or the folder is newer. With no
 # decisions folder the path is the parking lot, so a workspace that has not started keeping
@@ -125,6 +129,62 @@ _ns_decision_item_id() {
   printf '%s' "$id"
 }
 
+# _ns_decision_file_id <file> — the id at the end of the file name, when it is one. The header's
+# id, on a file that still has one, is read by the caller.
+_ns_decision_file_id() {
+  local base="${1##*/}"
+  base="${base%.md}"
+  case "$base" in
+    *-*) base="${base##*-}" ;;
+  esac
+  case "$base" in
+    [a-z][a-z0-9][a-z0-9][a-z0-9]) printf '%s' "$base" ;;
+  esac
+}
+
+# _ns_decision_item_label <ns> — the item as a person reads it: `Item 11 — title`. The title's
+# own words when it has no number to split off. Nothing when the shift has no item to name.
+_ns_decision_item_label() {
+  local ns="$1" id="" punch="" label="" nn="" title="" dash
+  id="$(_ns_decision_item_id "$ns")"
+  [ -n "$id" ] || return 0
+  ns_layout_set punch "$ns" punch-list 2>/dev/null || return 0
+  [ -f "$punch" ] && [ ! -L "$punch" ] || return 0
+  label="$(ns_item_rows "$punch" | awk -F '\t' -v id="$id" '$2 == id { printf "%s", $1; exit }')"
+  [ -n "$label" ] || return 0
+  nn="$(ns_receipt_nn "$label")"
+  title="$(ns_receipt_title "$label")"
+  [ -n "$title" ] || title="$label"
+  dash="$(printf '\342\200\224')"
+  if [ -n "$nn" ] && [ "$title" != "$label" ]; then
+    printf 'Item %s %s %s' "$nn" "$dash" "$title"
+  else
+    printf '%s' "$label"
+  fi
+}
+
+# _ns_watch_notice_title <title> — status 0 when the title is a watchman revival or a stop at a
+# usage limit. Those notes are information. A different note stays a decision.
+_ns_watch_notice_title() {
+  case "$1" in
+    '[notice]'*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *revived*|*'usage limit'*) return 0 ;;
+  esac
+  return 1
+}
+
+# _ns_record_is_notice <file> — status 0 for a notice, including one an older shift wrote as an
+# open decision. The caller has a regular file.
+_ns_record_is_notice() {
+  local title
+  [ "$(ns_record_header_get "$1" kind)" = notice ] && return 0
+  title="$(ns_record_header_body "$1" | awk 'NR == 1 { sub(/\r$/, ""); sub(/^# /, ""); print; exit }')"
+  _ns_watch_notice_title "$title"
+}
+
 # _ns_decision_parse <bullet> — title, status, by, the rest of the prose, and each Default or
 # Rollback line. A line break and the indentation after it read as one space, the way the inbox
 # reader joins a wrapped bullet. status is open when the bullet carries no disposition.
@@ -225,14 +285,57 @@ _ns_decision_taken() {
   for f in "$dir"/*.md; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     id="$(ns_record_header_get "$f" id)"
+    [ -n "$id" ] || id="$(_ns_decision_file_id "$f")"
     [ -n "$id" ] || continue
     taken="$taken $id"
   done
   printf '%s' "${taken# }"
 }
 
+# _ns_notice_store <ns> <dir> <title> <rest> <markers> — one notice file. The caller holds the lock
+# and has already checked the directory. No status, by or answered: a notice asks nothing.
+_ns_notice_store() {
+  local ns="$1" dir="$2" title="$3" rest="$4" markers="$5"
+  local run during created id taken slug base dest tmp tries=0
+  mkdir -p "$dir" || return 1
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
+  run="$(_ns_decision_run_name "$ns")"
+  during="$(_ns_decision_item_label "$ns")"
+  created="$(ns_local_now 2>/dev/null || true)"
+  case "$run$during$created" in *$'\n'*|*$'\r'*) return 1 ;; esac
+  taken="$(_ns_decision_taken "$dir")"
+  dest=""
+  while [ "$tries" -lt 8 ]; do
+    tries=$((tries + 1))
+    id="$(ns_item_new_id "$ns" "$taken")" || return 1
+    taken="$taken $id"
+    slug="$(ns_receipt_slug "$title")"
+    if [ -n "$slug" ]; then base="${slug}-${id}.md"; else base="${id}.md"; fi
+    case "$base" in */* | *\\*) return 1 ;; esac
+    dest="$dir/$base"
+    [ -e "$dest" ] || break
+    dest=""
+  done
+  [ -n "$dest" ] || return 1
+  tmp="$dir/.$base.tmp.$$"
+  {
+    printf '%s\n' '---' 'kind: notice'
+    _ns_decision_field run "$run"
+    [ -z "$during" ] || _ns_decision_field during "$during"
+    _ns_decision_field created "$created"
+    printf '%s\n' '---'
+    printf '# %s\n' "$title"
+    if [ -n "$rest" ] || [ -n "$markers" ]; then printf '\n'; fi
+    if [ -n "$rest" ]; then printf '%s\n' "$rest"; fi
+    if [ -n "$rest" ] && [ -n "$markers" ]; then printf '\n'; fi
+    if [ -n "$markers" ]; then printf '%s\n' "$markers"; fi
+  } >"$tmp" || { rm -f "$tmp"; return 1; }
+  mv "$tmp" "$dest" || { rm -f "$tmp"; return 1; }
+}
+
 # _ns_decision_store <ns> <bullet> — write one decision file. The caller holds the lock. An open
-# decision with that title keeps its file, and takes the answer the bullet carries.
+# decision with that title keeps its file, and takes the answer the bullet carries. A watchman
+# revival, or a stop at a usage limit, is a notice instead.
 _ns_decision_store() {
   local ns="$1" bullet="${2-}" parsed title="" status="open" by="" rest="" markers=""
   local row kind val dir run item created id taken slug base dest tmp tries=0 known
@@ -261,17 +364,22 @@ _ns_decision_store() {
   case "$title$by$rest" in *$'\n'*|*$'\r'*) return 1 ;; esac
   dir="$(ns_layout_path "$ns" parked)" || return 1
   if [ -L "$dir" ]; then return 1; fi
+  if _ns_watch_notice_title "$title"; then
+    _ns_notice_store "$ns" "$dir" "$title" "$rest" "$markers"
+    return
+  fi
   if known="$(_ns_decision_stored "$dir" "$title")"; then
     [ "$status" != open ] || return 0
     [ -z "$rest" ] || printf '\n%s\n' "$rest" >>"$known" || return 1
-    ns_record_header_set "$known" by "$by" && ns_record_header_set "$known" answered "$(ns_local_now)" &&
+    if [ -n "$by" ]; then ns_record_header_set "$known" by "$by" || return 1; fi
+    ns_record_header_set "$known" answered "$(ns_local_now)" &&
       ns_record_header_set "$known" status "$status"
     return
   fi
   mkdir -p "$dir" || return 1
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
   run="$(_ns_decision_run_name "$ns")"
-  item="$(_ns_decision_item_id "$ns")"
+  item="$(_ns_decision_item_label "$ns")"
   created="$(ns_local_now 2>/dev/null || true)"
   case "$run$item$created" in *$'\n'*|*$'\r'*) return 1 ;; esac
   taken="$(_ns_decision_taken "$dir")"
@@ -291,13 +399,12 @@ _ns_decision_store() {
   tmp="$dir/.$base.tmp.$$"
   {
     printf '%s\n' '---' 'kind: decision'
-    _ns_decision_field id "$id"
     _ns_decision_field run "$run"
-    _ns_decision_field item "$item"
+    [ -z "$item" ] || _ns_decision_field item "$item"
     _ns_decision_field status "$status"
-    _ns_decision_field by "$by"
+    [ "$status" = open ] || [ -z "$by" ] || _ns_decision_field by "$by"
     _ns_decision_field created "$created"
-    _ns_decision_field answered ""
+    [ "$status" = open ] || _ns_decision_field answered "$created"
     printf '%s\n' '---'
     printf '# %s\n' "$title"
     if [ -n "$rest" ] || [ -n "$markers" ]; then printf '\n'; fi
@@ -401,9 +508,10 @@ _ns_parking_fresh() {
 # _ns_parking_bullet <file> — one decision file as the bullet a parking-lot reader expects.
 # An open decision has no disposition. An approved or follow-up one ends
 # ` · answered by <by>: …`, a rejected one ` · rejected-because …`, an ignored one ` · ignored`.
-# A disposition already in the prose is left as it is.
+# A disposition already in the prose is left as it is. A notice asks nothing, so it is not a bullet.
 _ns_parking_bullet() {
   local file="$1" status by answered body
+  _ns_record_is_notice "$file" && return 0
   status="$(ns_record_header_get "$file" status)"
   by="$(ns_record_header_get "$file" by)"
   answered="$(ns_record_header_get "$file" answered)"
@@ -480,6 +588,7 @@ _ns_parking_bullets() {
   } | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 | while IFS= read -r row; do
     path="${row#*$'\t'}"
     [ -n "$path" ] || continue
+    _ns_record_is_notice "$path" && continue
     _ns_parking_bullet "$path" || true
     printf '\n'
   done
