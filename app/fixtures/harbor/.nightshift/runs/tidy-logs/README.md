@@ -1,0 +1,23 @@
+# Tidy the logs
+
+- State: armed
+- Started: 2026-12-01 22:00 (UTC+04:00)
+- Branch: shift/tidy-logs
+- Items: 1 done, 2 total
+
+## Items
+
+| Item | State | Receipt |
+| --- | --- | --- |
+| 1. Drop empty log lines. | ticked | [receipts/01-drop-empty-log-lines-t1dy.md](receipts/01-drop-empty-log-lines-t1dy.md) |
+| 2. Leave the running shift a note. | open |  |
+
+## Open decisions
+
+- Keep the column name · The notes already use "Title" as the column heading. Renaming it would break the one reader.
+
+## Records
+
+- [Receipts](receipts/README.md)
+- [Parking lot](inbox/parking-lot.md)
+- [Snag log](inbox/snag-log.md)
