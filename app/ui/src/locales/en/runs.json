@@ -57,5 +57,40 @@
     "openReceipt": "Open the receipt"
   },
   "filed": "Filed {{date}}",
-  "none": "None"
+  "none": "None",
+  "floor": {
+    "open": "Show on the floor",
+    "back": "Back to the lists",
+    "play": "Play",
+    "pause": "Pause",
+    "live": "Follow live",
+    "speed": "Speed",
+    "speeds": {
+      "minute": "1 min/s",
+      "tenMinutes": "10 min/s",
+      "hour": "1 h/s"
+    },
+    "noWebgl": "This browser cannot draw the floor. Everything it shows is in the lists.",
+    "empty": "This shift has no recorded moments yet.",
+    "paused": "Waiting out a usage limit",
+    "ended": "Clocked out",
+    "moments": "Moments",
+    "item": "Item {{number}}",
+    "noReceipt": "This item has no receipt yet.",
+    "coordinator": "Coordinator",
+    "helper": "Helper on item {{number}}",
+    "openHelper": "Open the helper's run",
+    "kinds": {
+      "start": "Shift started",
+      "item-started": "Item started",
+      "item-finished": "Item finished",
+      "helper-joined": "Helper joined",
+      "helper-ended": "Helper ended",
+      "usage-limit": "Usage limit",
+      "revival": "Brought back",
+      "decision-parked": "Decision parked",
+      "decision-answered": "Decision answered",
+      "clock-out": "Clocked out"
+    }
+  }
 }

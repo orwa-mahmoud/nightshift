@@ -4,7 +4,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { DecisionsList, type ProjectDecision } from "./DecisionsList";
+import type { ProjectDecision } from "@shared/decisions/answer";
+import { DecisionsList } from "./DecisionsList";
 
 const DECISION: ProjectDecision = {
   id: "k7qm",

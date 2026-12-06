@@ -1,5 +1,7 @@
 import type { ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "@contracts/runs";
 import { RUN_PATHS } from "@contracts/runs";
+import type { TimelineResponse } from "@contracts/timeline";
+import { TIMELINE_PATH } from "@contracts/timeline";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -33,3 +35,6 @@ export const messageRun = (projectId: string, runId: string, text: string) =>
 
 export const startRun = (projectId: string, plan: string, host: string, model: string | null) =>
   sendJson<RunActionReceipt>(fillPath(RUN_PATHS.runs, { projectId }), "POST", { plan, host, background: true, ...(model === null ? {} : { model }) });
+
+export const useTimeline = (projectId: string, runId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.timeline(projectId, runId), queryFn: () => getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, runId })) });

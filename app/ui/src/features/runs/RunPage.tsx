@@ -1,23 +1,24 @@
-import type { ItemState, ReceiptDocument, RunDetail, RunDiffResponse, RunItem, RunMessage } from "@contracts/runs";
-import { ITEM_STATES, MESSAGE_SENDERS, RUN_PATHS, RUN_STATES } from "@contracts/runs";
+import type { ItemState, ReceiptDocument, RunDiffResponse, RunItem } from "@contracts/runs";
+import { ITEM_STATES, RUN_PATHS } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Badge, Button, Card, Code, Drawer, Group, Paper, ScrollArea, SimpleGrid, Stack, Text, Textarea, TextInput, Title, Tooltip } from "@mantine/core";
-import { ApiError, getJson } from "@shared/api/client";
+import { NAMESPACES } from "@core/constants";
+import { Badge, Button, Code, Group, Paper, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router";
-import { messageRun, stopRun, useReceipt, useRun, useRunDiff } from "./api";
+import { useNavigate, useParams } from "react-router";
+import { RUNS_PAGE_PATHS } from "./paths";
+import { useRun, useRunDiff } from "./api";
 import { RUN_STATE_COLORS } from "./RunsPanel";
+import { ReceiptDrawer, RunActions, Section } from "./run-panels";
 
 /** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
 const AGENT_PATCH_CHARS = 20_000;
@@ -27,17 +28,6 @@ const ITEM_COLORS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.ticked]: "teal",
   [ITEM_STATES.stopped]: "orange",
 };
-
-const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
-  <Card padding="md" className={surfaces.glass}>
-    <Stack gap="xs">
-      <Title order={2} size="h4">
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  </Card>
-);
 
 const Stat = ({ label, value }: Readonly<{ label: string; value: string }>) => (
   <Stack gap={0}>
@@ -73,156 +63,6 @@ const ItemBox = ({ item, onOpen }: Readonly<{ item: RunItem; onOpen: (receiptId:
     </Paper>
   );
   return item.receiptId === null ? box : <Tooltip label={t("actions.openReceipt")}>{box}</Tooltip>;
-};
-
-const ReceiptDrawer = ({
-  projectId,
-  runId,
-  receiptId,
-  onClose,
-}: Readonly<{
-  projectId: string;
-  runId: string;
-  receiptId: string | null;
-  onClose: () => void;
-}>) => {
-  const receipt = useReceipt(projectId, runId, receiptId);
-  return (
-    <Drawer opened={receiptId !== null} onClose={onClose} position="right" size="xl" title={receiptId ?? ""}>
-      <QueryState isPending={receipt.isPending && receiptId !== null} error={receipt.error} onRetry={() => void receipt.refetch()}>
-        <Code block style={{ whiteSpace: "pre-wrap" }}>
-          {readableMarkdown(receipt.data?.markdown ?? "")}
-        </Code>
-      </QueryState>
-    </Drawer>
-  );
-};
-
-const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projectId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const { t: tCommon } = useTranslation();
-  const catalog = useCatalog();
-  const queryClient = useQueryClient();
-  const [message, setMessage] = useState("");
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const live = run.place === "live" && run.state === RUN_STATES.armed;
-  const refresh = () =>
-    void queryClient.invalidateQueries({
-      queryKey: QUERY_KEYS.runs(projectId),
-    });
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "run.stop",
-        kind: ACTION_KINDS.destructive,
-        description: "Issue a stop-work order to the open run; unfinished items stay open.",
-        arguments: {
-          type: "object",
-          properties: {
-            reason: {
-              type: "string",
-              description: "Why the shift is stopped, in one line.",
-            },
-          },
-          required: [],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => live,
-      run: async (args) => {
-        const result = await stopRun(projectId, run.id, typeof args["reason"] === "string" && args["reason"] !== "" ? args["reason"] : null);
-        refresh();
-        return result;
-      },
-    }),
-    [projectId, run.id, live],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "run.message",
-        kind: ACTION_KINDS.write,
-        description: "Send the open run a message; the shift reads it at its next step.",
-        arguments: {
-          type: "object",
-          properties: { text: { type: "string", description: "The message." } },
-          required: ["text"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => live,
-      run: async (args) => messageRun(projectId, run.id, String(args["text"])),
-    }),
-    [projectId, run.id, live],
-  );
-
-  const call = (key: string, args: Record<string, unknown>, after: () => void) => {
-    setError(null);
-    catalog.execute(clickCall(key, args)).then(
-      (receipt) => {
-        if (receipt.status === "executed") after();
-        else setError(receipt.detail ?? receipt.reason ?? receipt.status);
-      },
-      (cause: unknown) => setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)),
-    );
-  };
-
-  const messages = run.messages?.messages ?? [];
-  if (!live && messages.length === 0) return null;
-  return (
-    <Section title={live ? t("actions.message") : t("sections.messages")}>
-      <MessageThread messages={messages} />
-      {live && (
-        <>
-          <Textarea value={message} onChange={(event) => setMessage(event.currentTarget.value)} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} />
-          <Group justify="space-between">
-            <Group gap="xs">
-              <TextInput size="xs" value={reason} onChange={(event) => setReason(event.currentTarget.value)} placeholder={t("actions.stopReason")} />
-              <Button size="xs" color="red" variant="light" onClick={() => call("run.stop", reason === "" ? {} : { reason }, () => setReason(""))}>
-                {t("actions.stop")}
-              </Button>
-            </Group>
-            <Button size="xs" disabled={message.trim() === ""} onClick={() => call("run.message", { text: message }, () => setMessage(""))}>
-              {t("actions.send")}
-            </Button>
-          </Group>
-        </>
-      )}
-      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-    </Section>
-  );
-};
-
-/** The run's messages, the person's and the shift's replies, oldest first. */
-const MessageThread = ({ messages }: Readonly<{ messages: readonly RunMessage[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const format = useFormat();
-  if (messages.length === 0) return null;
-  return (
-    <Stack gap="xs" data-testid="run-messages">
-      {messages.map((message, index) => (
-        <Paper
-          key={index}
-          withBorder
-          p="xs"
-          radius="md"
-          style={{
-            borderInlineStart: `4px solid var(--mantine-color-${message.from === MESSAGE_SENDERS.owner ? "blue" : "teal"}-6)`,
-          }}
-        >
-          <Text size="xs" c="dimmed">
-            {t(`from.${message.from}`)} · {format.dateTime(message.time)}
-          </Text>
-          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-            {message.text}
-          </Text>
-        </Paper>
-      ))}
-    </Stack>
-  );
 };
 
 /** What the run changed on its branch, read from Git when the person or an agent asks for it. */
@@ -278,6 +118,21 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { projectId = "", runId = "" } = useParams();
+  const navigate = useNavigate();
+  const floorPath = fillPath(RUNS_PAGE_PATHS.floor, { projectId, runId });
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "run.floor",
+        kind: ACTION_KINDS.navigate,
+        description: "Show the open run on the 3D floor, where its night replays from its timeline.",
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      run: async () => navigate(floorPath),
+    }),
+    [floorPath, navigate],
+  );
   const run = useRun(projectId, runId);
   const format = useFormat();
   const [receiptId, setReceiptId] = useState<string | null>(null);
@@ -337,9 +192,14 @@ export const RunPage = () => {
           <PageToolbar
             name={data.title}
             actions={
+              <Group gap="xs">
+              <Button size="xs" variant="light" onClick={() => void navigate(floorPath)}>
+                {t("floor.open")}
+              </Button>
               <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
                 {t(`state.${data.state}`)}
               </Badge>
+              </Group>
             }
           />
           <Section title={t("sections.items")}>

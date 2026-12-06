@@ -16,6 +16,7 @@ export const QUERY_KEYS = {
   usage: ["usage"],
   schedules: ["schedules"],
   runDiff: (projectId: string, runId: string) => ["runs", projectId, runId, "diff"] as const,
+  timeline: (projectId: string, runId: string) => ["runs", projectId, runId, "timeline"] as const,
   chatSessions: ["chat", "sessions"],
   folders: (path: string | null) => ["folders", path ?? "~"] as const,
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
