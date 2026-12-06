@@ -65,10 +65,10 @@ export const ProjectsPage = () => {
   const queryClient = useQueryClient();
   const catalog = useCatalog();
   const panel = useChatPanel();
-  const agents = useAgents();
+  const { agents } = useAgents();
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<{ kind: "added" | "settingUp" | "needsPlugin"; name: string } | null>(null);
-  const setupHost = agents.data?.agents.find((agent) => agent.installed && agent.plugin.installed)?.host ?? null;
+  const setupHost = agents.find((agent) => agent.installed && agent.plugin.installed)?.host ?? null;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
   const idEnum = (values: readonly ProjectSummary[]) => (values.length === 0 ? [""] : values.map((project) => project.id));
 

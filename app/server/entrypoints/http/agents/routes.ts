@@ -6,7 +6,8 @@ import type { HttpArea } from "../area.js";
 export const agentsArea: HttpArea = {
   id: "agents",
   register(app: FastifyInstance, services) {
-    app.get("/api/agents", async () => services.agents.list());
+    app.get("/api/agents", async () => services.agents.overview());
+    app.get<{ Params: { host: string } }>("/api/agents/:host", async (request) => services.agents.agent(request.params.host));
     app.put<{ Params: { host: string } }>("/api/agents/:host/key", async (request) => {
       const key = (request.body as { key?: unknown } | undefined)?.key;
       if (typeof key !== "string") throw new AgentRequestError("key is required");

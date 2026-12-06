@@ -32,14 +32,16 @@ export interface AgentInfo {
   readonly guideUrl: string;
 }
 
-export interface AgentsResponse {
-  readonly agents: readonly AgentInfo[];
+/** Which agents there are, answered at once; each agent's own facts come from its own request. */
+export interface AgentsOverview {
+  readonly hosts: readonly ChatHost[];
   /** False when the operating system has no keychain the app can use; keys are then refused. */
   readonly keychainAvailable: boolean;
 }
 
 export const AGENT_PATHS = {
   agents: "/api/agents",
+  agent: (host: string) => `/api/agents/${encodeURIComponent(host)}`,
   key: (host: string) => `/api/agents/${encodeURIComponent(host)}/key`,
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
 } as const;

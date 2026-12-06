@@ -76,21 +76,19 @@ const payload = (url: string, language: string): unknown => {
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
   if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };
-  if (path === "/api/agents") {
+  if (path === "/api/agents") return { keychainAvailable: true, hosts: ["claude"] };
+  if (path === "/api/agents/claude") {
     return {
-      keychainAvailable: true,
-      agents: [{
-        host: "claude",
-        cli: "claude",
-        installed: true,
-        version: "1.0.0",
-        signedIn: "yes",
-        connection: "subscription",
-        models: ["opus"],
-        plugin: { installed: true, version: "0.53.0", compatible: true, installable: true },
-        takesApiKey: true,
-        guideUrl: "https://code.claude.com/docs/en/setup",
-      }],
+      host: "claude",
+      cli: "claude",
+      installed: true,
+      version: "1.0.0",
+      signedIn: "yes",
+      connection: "subscription",
+      models: ["opus"],
+      plugin: { installed: true, version: "0.53.0", compatible: true, installable: true },
+      takesApiKey: true,
+      guideUrl: "https://code.claude.com/docs/en/setup",
     };
   }
   if (path === "/api/usage") return USAGE;

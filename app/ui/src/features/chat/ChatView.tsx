@@ -98,10 +98,10 @@ const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: P
 const HostModelPicker = ({ host, model, onChange }: Readonly<{ host: ChatHost; model: string | null; onChange: (change: { host?: ChatHost; model?: string | null }) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const sessions = useSessions();
-  const agents = useAgents();
+  const { agents } = useAgents();
   const hosts = sessions.data?.hosts ?? [];
-  const usable = hosts.filter((candidate) => agents.data?.agents.find((agent) => agent.host === candidate)?.installed ?? true);
-  const models = agents.data?.agents.find((agent) => agent.host === host)?.models ?? [];
+  const usable = hosts.filter((candidate) => agents.find((agent) => agent.host === candidate)?.installed ?? true);
+  const models = agents.find((agent) => agent.host === host)?.models ?? [];
   return (
     <Group gap="xs" grow>
       <Select size="xs" aria-label={t("host")} data={usable.map((value) => ({ value, label: value }))} value={host} onChange={(value) => value !== null && value !== host && onChange({ host: value as ChatHost })} allowDeselect={false} />

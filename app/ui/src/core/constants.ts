@@ -4,6 +4,7 @@ export const QUERY_KEYS = {
   plugin: ["plugin"],
   settings: ["settings"],
   agents: ["agents"],
+  agent: (host: string) => ["agents", host] as const,
   runs: (projectId: string) => ["runs", projectId] as const,
   run: (projectId: string, runId: string) => ["runs", projectId, runId] as const,
   receipt: (projectId: string, runId: string, receiptId: string) => ["runs", projectId, runId, "receipt", receiptId] as const,

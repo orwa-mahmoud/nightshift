@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentsResponse } from "@contracts/agents";
+import type { AgentInfo } from "@contracts/agents";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -20,17 +20,25 @@ const agent = (overrides: Partial<AgentInfo> & Pick<AgentInfo, "host">): AgentIn
   ...overrides,
 });
 
-const AGENTS: AgentsResponse = {
-  keychainAvailable: true,
-  agents: [
-    agent({ host: "claude", plugin: { installed: false, version: null, compatible: false, installable: true } }),
-    agent({ host: "codex", connection: "api-key" }),
-    agent({ host: "cursor", signedIn: "no", connection: "none" }),
-    agent({ host: "antigravity", installed: false, version: null, signedIn: "unknown", connection: "none" }),
-  ],
+const AGENTS: readonly AgentInfo[] = [
+  agent({ host: "claude", plugin: { installed: false, version: null, compatible: false, installable: true } }),
+  agent({ host: "codex", connection: "api-key" }),
+  agent({ host: "cursor", signedIn: "no", connection: "none" }),
+  agent({ host: "antigravity", installed: false, version: null, signedIn: "unknown", connection: "none" }),
+];
+const OVERVIEW = { hosts: AGENTS.map((entry) => entry.host), keychainAvailable: true };
+
+/** The agent a request names, or the overview; a held host answers only when the test lets it. */
+const answer = (url: string, held: ReadonlyMap<string, Promise<void>>) => {
+  const host = /^\/api\/agents\/([a-z]+)/.exec(url)?.[1];
+  const body = host === undefined ? OVERVIEW : AGENTS.find((entry) => entry.host === host);
+  const wait = host === undefined ? undefined : held.get(host);
+  const reply = () => new Response(JSON.stringify(body), { status: 200 });
+  return wait === undefined ? reply() : wait.then(reply);
 };
 
 let calls: { method: string; url: string; body: unknown }[];
+let held: Map<string, Promise<void>>;
 
 const start = () => {
   const catalog = new ActionCatalog();
@@ -53,12 +61,13 @@ const rowOf = async (name: string) => {
 describe("the agents screen", () => {
   beforeEach(() => {
     calls = [];
+    held = new Map();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const method = init?.method ?? "GET";
         if (method !== "GET") calls.push({ method, url: String(input), body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
-        return new Response(JSON.stringify(AGENTS), { status: 200 });
+        return answer(String(input), held);
       }),
     );
   });
@@ -72,6 +81,18 @@ describe("the agents screen", () => {
     expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("Not connected");
     expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Can't tell");
     expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
+  });
+
+  it("shows each agent as soon as it answers, while a slow one is still loading", async () => {
+    let release: (() => void) | undefined;
+    held.set("cursor", new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    start();
+    expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
+    expect(within(await rowOf("Cursor")).getAllByTestId("agent-loading").length).toBeGreaterThan(0);
+    release?.();
+    expect(await within(await rowOf("Cursor")).findByTestId("agent-connection")).toHaveTextContent("Not connected");
   });
 
   it("gives a missing agent its install step and a signed-out one its sign-in step", async () => {

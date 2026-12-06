@@ -1,4 +1,4 @@
-import type { AgentsResponse } from "@contracts/agents";
+import type { AgentsOverview } from "@contracts/agents";
 import type { FolderListing, ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor } from "@testing-library/react";
@@ -26,7 +26,7 @@ const FOLDERS: FolderListing = {
   ],
   cut: false,
 };
-const NO_PLUGIN: AgentsResponse = { keychainAvailable: true, agents: [] };
+const NO_PLUGIN: AgentsOverview = { keychainAvailable: true, hosts: [] };
 
 let posts: { url: string; body: unknown }[];
 

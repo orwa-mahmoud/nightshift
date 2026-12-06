@@ -1,10 +1,10 @@
-import type { AgentInfo, AgentsResponse } from "@contracts/agents";
+import type { AgentInfo } from "@contracts/agents";
 import { CONNECTIONS, PLUGIN_COMPATIBLE_FROM, SIGN_IN_STATES } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { ChatHost } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Anchor, Badge, Button, Drawer, Group, Modal, PasswordInput, ScrollArea, Stack, Text, Title } from "@mantine/core";
-import { useAgents } from "@shared/agents/use-agents";
+import { Anchor, Badge, Button, Drawer, Group, Modal, PasswordInput, ScrollArea, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { type AgentEntry, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -31,10 +31,10 @@ const useFailure = () => {
   return (cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause));
 };
 
-/** Keeps the agents list current from an answer that already carries it. */
-const useStoreAgents = () => {
+/** Keeps an agent's row current from an answer that already carries it. */
+const useStoreAgent = () => {
   const queryClient = useQueryClient();
-  return (response: AgentsResponse) => queryClient.setQueryData(QUERY_KEYS.agents, response);
+  return (agent: AgentInfo) => queryClient.setQueryData(QUERY_KEYS.agent(agent.host), agent);
 };
 
 const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
@@ -62,7 +62,7 @@ const KeySection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: Ag
   const name = t(`hosts.${agent.host}`);
   const catalog = useCatalog();
   const failure = useFailure();
-  const store = useStoreAgents();
+  const store = useStoreAgent();
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,9 +75,9 @@ const KeySection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: Ag
     setBusy(true);
     saveKey(agent.host, key.trim())
       .then(
-        (response) => {
+        (saved) => {
           setKey("");
-          store(response);
+          store(saved);
         },
         (cause: unknown) => setError(failure(cause)),
       )
@@ -189,64 +189,91 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-/** One agent: what it needs next, its key, the Nightshift plugin in it, and its models. */
-const AgentDrawer = ({ agent, keychainAvailable, focusKey, onClose }: Readonly<{ agent: AgentInfo | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
+const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
-  if (agent === null) return <Drawer opened={false} onClose={onClose} />;
   const name = t(`hosts.${agent.host}`);
   const needsSignIn = agent.installed && agent.signedIn === SIGN_IN_STATES.no && agent.connection === CONNECTIONS.none;
   return (
-    <Drawer opened onClose={onClose} position="right" size="lg" title={name}>
-      <Stack gap="lg">
-        {(!agent.installed || needsSignIn) && (
-          <Section title={t("steps.title")}>
-            <Text size="sm">{agent.installed ? t("steps.signIn", { agent: name }) : t("steps.install", { agent: name })}</Text>
-            <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
-              {t("steps.guide", { agent: name })}
-            </Anchor>
-          </Section>
-        )}
-        {agent.installed && (
-          <Section title={t("key.title")}>
-            <KeySection agent={agent} keychainAvailable={keychainAvailable} focusKey={focusKey} />
-          </Section>
-        )}
-        <Section title={t("columns.plugin")}>
-          <PluginSection agent={agent} />
+    <Stack gap="lg">
+      {(!agent.installed || needsSignIn) && (
+        <Section title={t("steps.title")}>
+          <Text size="sm">{agent.installed ? t("steps.signIn", { agent: name }) : t("steps.install", { agent: name })}</Text>
+          <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
+            {t("steps.guide", { agent: name })}
+          </Anchor>
         </Section>
-        {agent.installed && (
-          <Section title={t("models.title")}>
-            {agent.models.length === 0 ? (
-              <Text size="sm" c="dimmed">
-                {t("models.none")}
-              </Text>
-            ) : (
-              <ScrollArea.Autosize mah={200}>
-                <Group gap={4}>
-                  {agent.models.map((model) => (
-                    <Badge key={model} variant="default" tt="none" dir="ltr">
-                      {model}
-                    </Badge>
-                  ))}
-                </Group>
-              </ScrollArea.Autosize>
-            )}
-          </Section>
-        )}
-      </Stack>
+      )}
+      {agent.installed && (
+        <Section title={t("key.title")}>
+          <KeySection agent={agent} keychainAvailable={keychainAvailable} focusKey={focusKey} />
+        </Section>
+      )}
+      <Section title={t("columns.plugin")}>
+        <PluginSection agent={agent} />
+      </Section>
+      {agent.installed && (
+        <Section title={t("models.title")}>
+          {agent.models.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              {t("models.none")}
+            </Text>
+          ) : (
+            <ScrollArea.Autosize mah={200}>
+              <Group gap={4}>
+                {agent.models.map((model) => (
+                  <Badge key={model} variant="default" tt="none" dir="ltr">
+                    {model}
+                  </Badge>
+                ))}
+              </Group>
+            </ScrollArea.Autosize>
+          )}
+        </Section>
+      )}
+    </Stack>
+  );
+};
+
+/** One agent: what it needs next, its key, the Nightshift plugin in it, and its models. */
+const AgentDrawer = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{ entry: AgentEntry | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  if (entry === null) return <Drawer opened={false} onClose={onClose} />;
+  const { query } = entry;
+  return (
+    <Drawer opened onClose={onClose} position="right" size="lg" title={t(`hosts.${entry.host}`)}>
+      <QueryState isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}>
+        {query.data !== undefined && <AgentDetails agent={query.data} keychainAvailable={keychainAvailable} focusKey={focusKey} />}
+      </QueryState>
     </Drawer>
+  );
+};
+
+/** A cell of an agent's row: its own loading mark until that agent answers, and nothing once it failed. */
+const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: (agent: AgentInfo) => ReactNode }>) => {
+  const { t } = useTranslation();
+  if (entry.query.data !== undefined) return <>{children(entry.query.data)}</>;
+  if (entry.query.isPending) return <Skeleton height={14} width={80} radius="sm" aria-label={t("states.loading")} data-testid="agent-loading" />;
+  return null;
+};
+
+/** The failed agent's reason, in the row's first data column; the drawer offers a retry. */
+const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
+  const failure = useFailure();
+  return (
+    <Text size="sm" c="red" data-testid="agent-failed">
+      {failure(entry.query.error)}
+    </Text>
   );
 };
 
 /** Every agent on the computer: installed or not, how it is connected, its models, and Nightshift in it. */
 export const AgentsPage = () => {
   const { t } = useTranslation(NAMESPACES.agents);
-  const agents = useAgents();
-  const store = useStoreAgents();
+  const { overview, entries, agents: list } = useAgents();
+  const store = useStoreAgent();
   const [openHost, setOpenHost] = useState<ChatHost | null>(null);
   const [focusKey, setFocusKey] = useState(false);
-  const list = agents.data?.agents ?? [];
-  const hosts = list.map((agent) => agent.host);
+  const hosts = entries.map((entry) => entry.host);
   const keyHosts = list.filter((agent) => agent.installed && agent.takesApiKey).map((agent) => agent.host);
   const savedKeyHosts = list.filter((agent) => agent.connection === CONNECTIONS.apiKey).map((agent) => agent.host);
   const installHosts = list.filter((agent) => agent.installed && agent.plugin.installable && !(agent.plugin.installed && agent.plugin.compatible)).map((agent) => agent.host);
@@ -309,9 +336,9 @@ export const AgentsPage = () => {
       },
       isAvailable: () => savedKeyHosts.length > 0,
       run: async (args) => {
-        const response = await removeKey(args["host"] as ChatHost);
-        store(response);
-        return response.agents.find((agent) => agent.host === args["host"])?.connection;
+        const agent = await removeKey(args["host"] as ChatHost);
+        store(agent);
+        return agent.connection;
       },
     }),
     [savedKeyHosts.join("|")],
@@ -332,48 +359,58 @@ export const AgentsPage = () => {
       },
       isAvailable: () => installHosts.length > 0,
       run: async (args) => {
-        const response = await installPlugin(args["host"] as ChatHost);
-        store(response);
-        return response.agents.find((agent) => agent.host === args["host"])?.plugin;
+        const agent = await installPlugin(args["host"] as ChatHost);
+        store(agent);
+        return agent.plugin;
       },
     }),
     [installHosts.join("|")],
   );
 
-  const opened = list.find((agent) => agent.host === openHost) ?? null;
+  const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="md">
       <PageToolbar />
-      <QueryState isPending={agents.isPending} error={agents.error} onRetry={() => void agents.refetch()}>
-        <CatalogTable<AgentInfo>
+      <QueryState isPending={overview.isPending} error={overview.error} onRetry={() => void overview.refetch()}>
+        <CatalogTable<AgentEntry>
           tableId="agents"
           label={t("table")}
-          rows={list}
-          rowKey={(agent) => agent.host}
-          onRowClick={(agent) => open(agent.host, false)}
+          rows={entries}
+          rowKey={(entry) => entry.host}
+          onRowClick={(entry) => open(entry.host, false)}
           columns={[
-            { key: "host", header: t("columns.agent"), sortable: true, accessor: (agent) => t(`hosts.${agent.host}`) },
+            { key: "host", header: t("columns.agent"), sortable: true, accessor: (entry) => t(`hosts.${entry.host}`) },
             {
               key: "version",
               header: t("columns.installed"),
-              accessor: (agent) =>
-                !agent.installed ? t("installed.no") : agent.version === null ? t("installed.noVersion") : t("installed.version", { version: agent.version }),
+              accessor: (entry) =>
+                entry.query.isError ? (
+                  <AgentFailure entry={entry} />
+                ) : (
+                  <AgentCell entry={entry}>
+                    {(agent) => (!agent.installed ? t("installed.no") : agent.version === null ? t("installed.noVersion") : t("installed.version", { version: agent.version }))}
+                  </AgentCell>
+                ),
             },
             {
               key: "connection",
               header: t("columns.connection"),
-              accessor: (agent) => (
-                <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-                  {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-                </Badge>
+              accessor: (entry) => (
+                <AgentCell entry={entry}>
+                  {(agent) => (
+                    <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
+                      {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
+                    </Badge>
+                  )}
+                </AgentCell>
               ),
             },
-            { key: "models", header: t("columns.models"), accessor: (agent) => t("models.count", { count: agent.models.length }) },
-            { key: "plugin", header: t("columns.plugin"), accessor: (agent) => <PluginState agent={agent} /> },
+            { key: "models", header: t("columns.models"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => t("models.count", { count: agent.models.length })}</AgentCell> },
+            { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
           ]}
         />
       </QueryState>
-      <AgentDrawer agent={opened} keychainAvailable={agents.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => setOpenHost(null)} />
+      <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => setOpenHost(null)} />
     </Stack>
   );
 };

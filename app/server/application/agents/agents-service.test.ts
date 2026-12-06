@@ -10,7 +10,7 @@ const SAMPLE = readFileSync(fileURLToPath(new URL("../../../fixtures/agents/ns-h
 const ports = (overrides: Partial<AgentPorts> = {}) => {
   const keys = new Map<ChatHost, string>();
   const base: AgentPorts = {
-    readHosts: async () => parseHostsOutput(SAMPLE),
+    readHost: async (host) => parseHostsOutput(SAMPLE).find((fact) => fact.host === host) ?? null,
     pluginOf: async (host) => (host === "claude" ? { installed: true, version: "0.53.0" } : host === "codex" ? { installed: true, version: "0.40.1" } : { installed: false, version: null }),
     canInstallPlugin: (host) => host === "claude" || host === "codex",
     installPlugin: vi.fn(async () => undefined),
@@ -43,19 +43,42 @@ describe("ns hosts output", () => {
 });
 
 describe("the agents", () => {
-  it("lists each agent with how it is connected and its plugin", async () => {
-    const { agents } = await new AgentsService(ports()).list();
-    const claude = agents.find((agent) => agent.host === "claude");
-    expect(claude).toMatchObject({ connection: "subscription", plugin: { installed: true, compatible: true, installable: true } });
-    expect(agents.find((agent) => agent.host === "codex")?.plugin).toMatchObject({ installed: true, compatible: false });
-    expect(agents.find((agent) => agent.host === "cursor")?.plugin).toMatchObject({ installed: false, installable: false });
-    expect(agents.find((agent) => agent.host === "antigravity")?.connection).toBe("none");
+  it("reads each agent on its own, with how it is connected and its plugin", async () => {
+    const readHost = vi.fn(ports().readHost);
+    const service = new AgentsService(ports({ readHost }));
+    expect(service.overview()).toEqual({ hosts: ["claude", "codex", "cursor", "antigravity"], keychainAvailable: true });
+    expect(await service.agent("claude")).toMatchObject({ connection: "subscription", plugin: { installed: true, compatible: true, installable: true } });
+    expect(readHost.mock.calls).toEqual([["claude"]]);
+    expect((await service.agent("codex")).plugin).toMatchObject({ installed: true, compatible: false });
+    expect((await service.agent("cursor")).plugin).toMatchObject({ installed: false, installable: false });
+    expect((await service.agent("antigravity")).connection).toBe("none");
+    await expect(service.agent("robot")).rejects.toThrow(/no agent called robot/);
+  });
+
+  it("answers a fast agent while a slow one is still being read", async () => {
+    let releaseCursor: (() => void) | undefined;
+    const cursorRead = new Promise<void>((resolve) => {
+      releaseCursor = resolve;
+    });
+    const base = ports();
+    const service = new AgentsService(
+      ports({
+        readHost: async (host) => {
+          if (host === "cursor") await cursorRead;
+          return base.readHost(host);
+        },
+      }),
+    );
+    const cursor = service.agent("cursor");
+    expect((await service.agent("codex")).installed).toBe(true);
+    releaseCursor?.();
+    expect((await cursor).installed).toBe(true);
   });
 
   it("keeps a key only in the keychain, hands it only to its own agent, and forgets it on removal", async () => {
     const service = new AgentsService(ports());
     const saved = await service.saveKey("codex", "  sk-test-0123456789  ");
-    expect(saved.agents.find((agent) => agent.host === "codex")?.connection).toBe("api-key");
+    expect(saved.connection).toBe("api-key");
     expect(JSON.stringify(saved)).not.toContain("sk-test-0123456789");
     expect(service.environmentFor("codex")).toEqual({ CODEX_API_KEY: "sk-test-0123456789" });
     expect(service.environmentFor("claude")).toEqual({});

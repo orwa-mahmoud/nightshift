@@ -43,7 +43,7 @@ describe("a conversation", () => {
           return method === "PATCH" ? json({ ...DETAIL.session, host: "codex" }) : new Response(null, { status: 204 });
         }
         if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [DETAIL.session] });
-        if (url === "/api/agents") return json({ keychainAvailable: true, agents: [] });
+        if (url === "/api/agents") return json({ keychainAvailable: true, hosts: [] });
         return json(DETAIL);
       }),
     );

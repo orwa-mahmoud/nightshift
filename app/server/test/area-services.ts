@@ -102,7 +102,7 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
       run: async () => ({ ok: false, stderr: "" }),
     }),
     agents: new AgentsService({
-      readHosts: async () => [],
+      readHost: async () => null,
       pluginOf: async () => ({ installed: false, version: null }),
       canInstallPlugin: () => false,
       installPlugin: async () => undefined,
