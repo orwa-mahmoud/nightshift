@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatHost, ChatSessionSummary } from "../../../contracts/chat.js";
+import type { ChatEvent, ChatHost, ChatSessionSummary, PermissionDecision } from "../../../contracts/chat.js";
 
 /** How a session's agent reaches back into the app: its own MCP endpoint and token. */
 export interface McpAccess {
@@ -25,10 +25,26 @@ export interface ChatProcess {
   stop(): Promise<void>;
 }
 
+/** What an agent asks the person directly, when it does not go through the session's permission tool. */
+export interface AgentAsk {
+  readonly tool: string;
+  readonly input: unknown;
+  readonly questions?: readonly { readonly question: string; readonly options: readonly string[] }[];
+}
+
+/** The person's answer. Allow is this once; a question's chosen options are keyed by the question text. */
+export interface AgentAnswer {
+  readonly decision: PermissionDecision;
+  readonly message?: string;
+  readonly answers?: Readonly<Record<string, string>>;
+}
+
 export interface ProcessCallbacks {
   onEvent(event: ChatEvent): void;
   onHostSessionId(id: string): void;
   onExit(code: number | null, detail: string): void;
+  /** Hosts that ask on their own stream use this. Claude asks through the session's MCP tool instead. */
+  requestPermission?(ask: AgentAsk): Promise<AgentAnswer>;
 }
 
 /** One agent's way of running a conversation. Every host plugs in through this shape. */

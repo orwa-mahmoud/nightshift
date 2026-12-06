@@ -15,6 +15,7 @@ import { agentPorts } from "../infrastructure/agents/agent-ports.js";
 import { ChatService } from "../application/chat/chat-service.js";
 import type { ChatConnector } from "../application/chat/ports.js";
 import { claudeConnector } from "../infrastructure/chat/claude-connector.js";
+import { cursorConnector } from "../infrastructure/chat/cursor-connector.js";
 import { fileSessionStore } from "../infrastructure/chat/session-store.js";
 import { CHAT_PATHS } from "../../contracts/chat.js";
 import { PROJECT_STATES } from "../../contracts/projects.js";
@@ -87,7 +88,7 @@ export const startApp = async (
   const bridge = new CatalogBridge(events);
   const agents = new AgentsService(agentPorts({ home: config.home, plugin, logger }));
   const chat = new ChatService({
-    connectors: options.connectors ?? [claudeConnector()],
+    connectors: options.connectors ?? [claudeConnector(), cursorConnector()],
     store: fileSessionStore(config.appFolder),
     events,
     logger,

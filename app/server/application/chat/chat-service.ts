@@ -13,7 +13,7 @@ import { sessionInstructions } from "../../domain/chat/instructions.js";
 import { transcriptHeader, transcriptLines } from "../../domain/chat/transcript.js";
 import type { EventHub } from "../event-hub.js";
 import type { Logger } from "../ports.js";
-import type { ChatConnector, ChatProcess, SessionStore, StoredSession } from "./ports.js";
+import type { AgentAnswer, AgentAsk, ChatConnector, ChatProcess, SessionStore, StoredSession } from "./ports.js";
 
 /** The tool name Claude Code uses for questions it asks the person. */
 export const QUESTION_TOOL = "AskUserQuestion";
@@ -137,11 +137,31 @@ export class ChatService {
       waiting.resolve({ behavior: "deny", message: request.message ?? "The person declined." });
       return;
     }
-    if (waiting.tool === QUESTION_TOOL && request.answers !== undefined) {
-      waiting.resolve({ behavior: "allow", updatedInput: { ...(waiting.input as object), answers: request.answers } });
+    if (request.answers !== undefined) {
+      const input = typeof waiting.input === "object" && waiting.input !== null && !Array.isArray(waiting.input) ? waiting.input : {};
+      waiting.resolve({ behavior: "allow", updatedInput: { ...input, answers: request.answers } });
       return;
     }
     waiting.resolve({ behavior: "allow" });
+  }
+
+  /** An agent that asks on its own stream, rather than through the permission tool. */
+  async #askPerson(session: LiveSession, ask: AgentAsk): Promise<AgentAnswer> {
+    const requestId = randomUUID();
+    const answer = new Promise<PermissionAnswer>((resolve) => session.pending.set(requestId, { resolve, input: ask.input, tool: ask.tool }));
+    if (ask.questions !== undefined && ask.questions.length > 0) {
+      await this.#record(session, { kind: "question", requestId, questions: ask.questions });
+    } else {
+      await this.#record(session, { kind: "permission-request", requestId, tool: ask.tool, input: ask.input });
+    }
+    const settled = await answer;
+    if (settled.behavior === "deny") return { decision: "deny", message: settled.message };
+    const updated = settled.behavior === "allow" ? settled.updatedInput : undefined;
+    const answers = updated !== undefined && typeof updated === "object" && updated !== null && "answers" in updated ? updated.answers : undefined;
+    if (typeof answers !== "object" || answers === null || Array.isArray(answers)) return { decision: "allow" };
+    const entries = Object.entries(answers);
+    if (entries.some(([, value]) => typeof value !== "string")) return { decision: "allow" };
+    return { decision: "allow", answers: Object.fromEntries(entries) as Record<string, string> };
   }
 
   /** The agent's permission tool asks; the person answers on the screen. */
@@ -211,6 +231,7 @@ export class ChatService {
             this.#deps.logger.error({ err: error, session: summary.id }, "recording a chat event failed"),
           );
         },
+        requestPermission: (ask) => this.#askPerson(session, ask),
         onHostSessionId: (id) => {
           if (session.stored.hostSessionId === id) return;
           session.stored = { ...session.stored, hostSessionId: id };

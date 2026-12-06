@@ -108,6 +108,54 @@ describe("chat sessions", () => {
     await expect(chat.requestPermission(session.id, "not-the-token", "Bash", {})).rejects.toThrow(/token does not belong/);
   });
 
+  it("puts a permission the connector asks for itself to the person", async () => {
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    let ask: ProcessCallbacks["requestPermission"];
+    const connector: ChatConnector = {
+      host: "cursor",
+      launch(_options, callbacks) {
+        ask = callbacks.requestPermission;
+        return { send: () => undefined, stop: async () => undefined };
+      },
+    };
+    const chat = service(memoryStore().store, connector, events);
+    const session = await chat.start({ host: "cursor", purpose: "assistant" });
+    await chat.send(session.id, "write note.txt");
+    if (ask === undefined) throw new Error("the connector was not given a way to ask");
+    const pending = ask({ tool: "Write note.txt", input: { path: "note.txt" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const request = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "permission-request" ? [event.event] : []))[0];
+    expect(request).toMatchObject({ tool: "Write note.txt", input: { path: "note.txt" } });
+    await chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
+    expect(await pending).toEqual({ decision: "allow" });
+  });
+
+  it("returns the person's chosen answer when the connector asks a question", async () => {
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    let ask: ProcessCallbacks["requestPermission"];
+    const connector: ChatConnector = {
+      host: "cursor",
+      launch(_options, callbacks) {
+        ask = callbacks.requestPermission;
+        return { send: () => undefined, stop: async () => undefined };
+      },
+    };
+    const chat = service(memoryStore().store, connector, events);
+    const session = await chat.start({ host: "cursor", purpose: "assistant" });
+    await chat.send(session.id, "help me choose");
+    if (ask === undefined) throw new Error("the connector was not given a way to ask");
+    const pending = ask({ tool: "Which file?", input: {}, questions: [{ question: "Which file?", options: ["note.txt", "other.txt"] }] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const question = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "question" ? [event.event] : []))[0];
+    expect(question?.questions).toEqual([{ question: "Which file?", options: ["note.txt", "other.txt"] }]);
+    await chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which file?": "note.txt" } });
+    expect(await pending).toEqual({ decision: "allow", answers: { "Which file?": "note.txt" } });
+  });
+
   it("resumes the host's own conversation after the app restarts", async () => {
     const { store } = memoryStore();
     const first = fakeConnector();
