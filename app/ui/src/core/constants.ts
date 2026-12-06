@@ -14,6 +14,8 @@ export const QUERY_KEYS = {
   decisions: (projectId: string) => ["decisions", projectId] as const,
   history: (projectId: string) => ["history", projectId] as const,
   usage: ["usage"],
+  schedules: ["schedules"],
+  scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;
 
 /** Word files: one per feature area, plus `common`. */
@@ -26,6 +28,7 @@ export const NAMESPACES = {
   decisions: "decisions",
   history: "history",
   agents: "agents",
+  schedules: "schedules",
 } as const;
 
 export const LAYOUT = {

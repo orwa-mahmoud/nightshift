@@ -1,0 +1,103 @@
+{
+  "table": "Schedules",
+  "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
+  "problems": "These schedule files could not be read:",
+  "empty": "No schedules yet.",
+  "add": "Add a schedule",
+  "columns": {
+    "name": "Schedule",
+    "where": "Belongs to",
+    "repeats": "Repeats",
+    "next": "Next run",
+    "state": "State"
+  },
+  "person": "You, across projects",
+  "cadence": {
+    "minutes": "Every few minutes",
+    "hours": "Every few hours",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "once": "Once"
+  },
+  "state": {
+    "running": "Running",
+    "active": "Active",
+    "paused": "Paused"
+  },
+  "noNext": "Not again",
+  "whenResumed": "When resumed",
+  "runs": {
+    "title": "Last runs",
+    "none": "It has not run yet.",
+    "started": "Started",
+    "outcome": "Ended",
+    "took": "Took",
+    "tokens": "Tokens",
+    "link": "Opened",
+    "session": "Session {{id}}",
+    "shift": "Shift {{id}}",
+    "unfinished": "Still running"
+  },
+  "outcome": {
+    "done": "Done",
+    "stopped": "Stopped",
+    "skipped": "Skipped",
+    "missed": "Missed",
+    "failed": "Failed"
+  },
+  "actions": {
+    "runNow": "Run now",
+    "pause": "Pause",
+    "resume": "Resume",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeBody": "The schedule and the record of its runs are deleted. This cannot be undone.",
+    "started": "Started."
+  },
+  "form": {
+    "title": "Add a schedule",
+    "name": "Name",
+    "where": "Belongs to",
+    "repeats": "Repeats",
+    "every": "Every",
+    "everyMinutes": "minutes",
+    "everyHours": "hours",
+    "time": "At",
+    "weekdays": "On",
+    "monthday": "Day of the month",
+    "date": "On",
+    "what": "What to do",
+    "prompt": "A prompt",
+    "plan": "A plan",
+    "promptLabel": "Prompt",
+    "promptPlaceholder": "What should the agent do each time?",
+    "planLabel": "Plan",
+    "planOnlyProject": "A plan runs in a project. Pick a project above to start one.",
+    "more": "More options",
+    "less": "Fewer options",
+    "skill": "Skill",
+    "context": "Context",
+    "host": "Agent",
+    "model": "Model",
+    "effort": "Effort",
+    "overlap": "If it is still running",
+    "overlapSkip": "Skip the new run",
+    "overlapQueue": "Run it after",
+    "missed": "If a time is missed",
+    "missedRun": "Run once when the app opens",
+    "missedSkip": "Skip it",
+    "limit": "Time limit (minutes)",
+    "timezone": "Time zone",
+    "save": "Add the schedule"
+  },
+  "weekdays": {
+    "sun": "Sun",
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat"
+  }
+}

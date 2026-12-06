@@ -170,7 +170,10 @@ export const startApp = async (
   await chat.load();
   await scheduler.start();
   const reloadSchedules = (): void => {
-    scheduler.reload().catch((error: unknown) => logger.error({ err: error }, "reading the schedules again failed"));
+    scheduler
+      .reload()
+      .then(() => events.publish({ type: EVENT_TYPES.schedulesChanged, at: new Date().toISOString() }))
+      .catch((error: unknown) => logger.error({ err: error }, "reading the schedules again failed"));
   };
   const unsubscribeSchedules = events.subscribe((event) => {
     if (event.type === EVENT_TYPES.projectsChanged) reloadSchedules();

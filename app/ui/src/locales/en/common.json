@@ -75,7 +75,8 @@
     "settings": "Settings",
     "decisions": "Decisions",
     "history": "History",
-    "agents": "Agents"
+    "agents": "Agents",
+    "schedules": "Schedules"
   },
   "approval": {
     "title": "Allow this change?",

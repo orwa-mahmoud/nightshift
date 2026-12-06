@@ -12,6 +12,7 @@ export const LiveUpdates = () => {
     (event: AppEvent) => {
       if (event.type === EVENT_TYPES.projectsChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
       if (event.type === EVENT_TYPES.recordsChanged) void queryClient.invalidateQueries();
+      if (event.type === EVENT_TYPES.schedulesChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });
     },
     [queryClient],
   );
