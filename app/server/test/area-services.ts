@@ -45,7 +45,7 @@ const emptyRuns: RunsApi = {
 
 const emptyScheduler = (): Scheduler =>
   new Scheduler(
-    { list: async () => ({ schedules: [], problems: [] }), lastRun: async () => null, addRun: async () => "run", finishRun: async () => undefined },
+    { list: async () => ({ schedules: [], problems: [] }), lastRun: async () => null, addRun: async () => "run", finishRun: async () => undefined, openRuns: async () => [] },
     { startPrompt: notUsed, startPlan: notUsed },
     { now: () => new Date(), setTimer: () => () => undefined, zone: "UTC" },
     silentLogger,

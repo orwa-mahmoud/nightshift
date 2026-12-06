@@ -65,6 +65,7 @@ const fakeStore = (schedules: Schedule[], lastRun: Date | null = null) => {
       return id;
     },
     finishRun: async (_s, runId, run) => void finished.set(runId, run.outcome),
+    openRuns: async (s) => runs.filter((run) => run.schedule === s.id && run.outcome === undefined && !finished.has(run.id)).map((run) => run.id),
   };
   return { store, runs, finished, replace: (next: Schedule[]) => (listing = next) };
 };
@@ -113,6 +114,27 @@ describe("the scheduler", () => {
     launch.prompts[0]?.end("done");
     await settle();
     expect(store.finished.get("r1")).toBe("done");
+  });
+
+  it("records a run the app left open when it last stopped as stopped", async () => {
+    const time = manualClock("2026-12-06T03:00:00Z");
+    const store = fakeStore([schedule({ cadence: "daily", time: "04:05" })], new Date("2026-12-06T02:00:00Z"));
+    await store.store.addRun(schedule({ cadence: "daily", time: "04:05" }), { started: new Date("2026-12-06T02:00:00Z"), session: "gone" });
+    const scheduler = new Scheduler(store.store, fakeLauncher().launcher, time.clock, silent);
+    await scheduler.start();
+    expect(store.finished.get("r1")).toBe("stopped");
+  });
+
+  it("arms nothing for a paused schedule and arms it again once it is resumed", async () => {
+    const time = manualClock("2026-12-06T03:00:00Z");
+    const store = fakeStore([schedule({ cadence: "weekly", weekdays: "mon,fri", time: "03:00", status: "paused" })], new Date("2026-12-05T03:00:00Z"));
+    const scheduler = new Scheduler(store.store, fakeLauncher().launcher, time.clock, silent);
+    await scheduler.start();
+    expect(time.live()).toEqual([]);
+    expect(scheduler.summaries()[0]?.nextDue).toBeNull();
+    store.replace([schedule({ cadence: "weekly", weekdays: "mon,fri", time: "03:00" })]);
+    await scheduler.reload();
+    expect(time.live()).toEqual(["2026-12-07T03:00:00.000Z"]);
   });
 
   it("skips a time while the last run is still going, or queues one, as the record says", async () => {

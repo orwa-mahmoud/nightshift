@@ -1,9 +1,9 @@
 import type { Schedule } from "./schedule.js";
+import { WEEKDAYS } from "../../../contracts/schedules.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
-const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 /** How far ahead to look for the next due time before deciding there is none. */
 const SEARCH_DAYS = 400;
 

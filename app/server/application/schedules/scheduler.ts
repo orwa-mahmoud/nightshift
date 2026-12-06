@@ -3,6 +3,7 @@ import { RUN_OUTCOMES } from "../../../contracts/schedules.js";
 import { dueBetween, nextDue, pausedAt } from "../../domain/schedules/next-due.js";
 import type { Schedule } from "../../domain/schedules/schedule.js";
 import type { Logger } from "../ports.js";
+import { projectIdOf } from "../../domain/project.js";
 
 /** The longest a timer can wait in Node; a later due time is re-armed when this one fires. */
 const MAX_TIMER_MS = 2_147_483_647;
@@ -21,6 +22,8 @@ export interface ScheduleStore {
   lastRun(schedule: Schedule): Promise<Date | null>;
   addRun(schedule: Schedule, run: { readonly started: Date; readonly outcome?: ScheduleRunOutcome; readonly session?: string; readonly shift?: string }): Promise<string>;
   finishRun(schedule: Schedule, runId: string, run: { readonly ended: Date; readonly outcome: ScheduleRunOutcome }): Promise<void>;
+  /** The schedule's runs that have no end recorded. */
+  openRuns(schedule: Schedule): Promise<readonly string[]>;
 }
 
 export interface PromptRun {
@@ -78,8 +81,17 @@ export class Scheduler {
     this.#listing = await this.#store.list();
     for (const problem of this.#listing.problems) this.#logger.warn(problem, "a schedule record cannot be read and will not run");
     for (const schedule of this.#listing.schedules) {
+      await this.#closeLeftOpen(schedule);
       await this.#catchUp(schedule);
       this.#arm(schedule);
+    }
+  }
+
+  /** A run the app was running when it last stopped, without recording its end, ended then: nothing runs it now. */
+  async #closeLeftOpen(schedule: Schedule): Promise<void> {
+    for (const runId of await this.#store.openRuns(schedule)) {
+      await this.#store.finishRun(schedule, runId, { ended: this.#clock.now(), outcome: RUN_OUTCOMES.stopped });
+      this.#logger.info({ schedule: schedule.id, run: runId }, "a run left open when the app last stopped is recorded as stopped");
     }
   }
 
@@ -107,6 +119,7 @@ export class Scheduler {
         id: schedule.id,
         scope: schedule.scope,
         projectPath: schedule.projectPath,
+        projectId: schedule.projectPath === null ? null : projectIdOf(schedule.projectPath),
         name: schedule.name,
         active: schedule.active,
         cadence: schedule.cadence,
@@ -172,7 +185,8 @@ export class Scheduler {
     this.#timers.get(key)?.();
     this.#timers.delete(key);
     this.#fingerprints.set(key, JSON.stringify(schedule));
-    if (this.#stopped) return;
+    // A paused schedule waits for its resume, which writes the record and arms it again.
+    if (this.#stopped || !schedule.active) return;
     const now = this.#clock.now();
     let due = nextDue(schedule, now, this.#clock.zone);
     while (due !== null && pausedAt(schedule, due, this.#clock.zone)) due = nextDue(schedule, due, this.#clock.zone);

@@ -6,12 +6,17 @@ export const SCHEDULE_SCOPES = { project: "project", person: "person" } as const
 export type ScheduleScope = (typeof SCHEDULE_SCOPES)[keyof typeof SCHEDULE_SCOPES];
 
 export const CADENCES = ["minutes", "hours", "daily", "weekly", "monthly", "once"] as const;
+/** The weekday names a weekly schedule lists, in the order `Date.getDay()` numbers them. */
+export const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
 export type Cadence = (typeof CADENCES)[number];
 
 export interface ScheduleSummary {
   readonly id: string;
   readonly scope: ScheduleScope;
   readonly projectPath: string | null;
+  /** The app's id for the schedule's project; null for a person-wide schedule. */
+  readonly projectId: string | null;
   readonly name: string;
   readonly active: boolean;
   readonly cadence: Cadence;

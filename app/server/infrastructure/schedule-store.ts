@@ -111,6 +111,9 @@ export const scheduleStore = (options: {
       if (id === undefined) throw new Error(`ns schedule add did not name the new run for ${schedule.id}: ${stdout.slice(0, 200)}`);
       return id;
     },
+    async openRuns(schedule) {
+      return (await readRuns(join(folderOf(schedule), RUNS_FOLDER, schedule.id))).filter((run) => run.ended === null).map((run) => run.id);
+    },
     async finishRun(schedule, runId, run) {
       await ns(schedule, ["change", "--run", runId, "--schedule", schedule.id, "--ended", utc(run.ended), "--outcome", run.outcome]);
     },
