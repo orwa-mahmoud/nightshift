@@ -1,0 +1,339 @@
+import type {
+  EvidenceLink,
+  ItemState,
+  ReceiptLink,
+  RunDetail,
+  RunItem,
+  RunModel,
+  RunPlace,
+  RunRole,
+  RunState,
+  RunSummary,
+  RunTime,
+  ShiftLog,
+  SnagLog,
+  TokenCount,
+} from "../../../contracts/runs.js";
+import { EVIDENCE_KINDS, ITEM_STATES, RUN_STATES } from "../../../contracts/runs.js";
+import { evidenceFileId } from "./ids.js";
+
+export const EMPTY_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
+
+const ITEM_LINE = /^- \[([ xX-])\] \*\*(\d+)\. (.+?)\*\*(?: <!-- id: ([a-z0-9]+) -->)?\s*$/;
+const RECEIPT_ITEM = /-([a-z0-9]+)$/;
+const SESSION_LINE = /^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+/;
+const PAUSED = /\bpaused=(\d+)\b/;
+
+export interface RunMarkers {
+  readonly stop: boolean;
+  readonly ended: boolean;
+  readonly armed: boolean;
+}
+
+export interface RawReceipt {
+  readonly id: string;
+  readonly path: string;
+  readonly markdown: string;
+}
+
+export interface RawEvidenceFile {
+  readonly runRelative: string;
+  readonly path: string;
+}
+
+/** One run folder, as read from disk, before it is turned into the API shape. */
+export interface RawRun {
+  readonly id: string;
+  readonly place: RunPlace;
+  readonly filedOn: string | null;
+  readonly role: RunRole;
+  readonly parentId: string | null;
+  readonly itemId: string | null;
+  readonly punchList: string | null;
+  readonly segments: string | null;
+  readonly workerResult: string | null;
+  readonly receipts: readonly RawReceipt[];
+  readonly findings: string | null;
+  readonly findingsPath: string | null;
+  readonly evidenceFiles: readonly RawEvidenceFile[];
+  readonly snagText: string | null;
+  readonly snagPath: string | null;
+  readonly shiftLogText: string | null;
+  readonly shiftLogPath: string | null;
+  readonly markers: RunMarkers;
+}
+
+const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({
+  input: left.input + right.input,
+  cacheWrite: left.cacheWrite + right.cacheWrite,
+  cacheRead: left.cacheRead + right.cacheRead,
+  output: left.output + right.output,
+  reasoning: left.reasoning + right.reasoning,
+});
+
+const tokenFields = (field: string): TokenCount => {
+  const totals: { -readonly [K in keyof TokenCount]: TokenCount[K] } = { ...EMPTY_TOKENS };
+  if (field === "") return totals;
+  for (const part of field.split(",")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const value = Number(part.slice(eq + 1));
+    if (!Number.isInteger(value) || value < 0) continue;
+    const key = part.slice(0, eq);
+    if (key === "input") totals.input = value;
+    else if (key === "cache_write") totals.cacheWrite = value;
+    else if (key === "cache_read") totals.cacheRead = value;
+    else if (key === "output") totals.output = value;
+    else if (key === "reasoning") totals.reasoning = value;
+  }
+  return totals;
+};
+
+const spent = (current: TokenCount, start: TokenCount): TokenCount => ({
+  input: Math.max(0, current.input - start.input),
+  cacheWrite: Math.max(0, current.cacheWrite - start.cacheWrite),
+  cacheRead: Math.max(0, current.cacheRead - start.cacheRead),
+  output: Math.max(0, current.output - start.output),
+  reasoning: Math.max(0, current.reasoning - start.reasoning),
+});
+
+/** A segment contributes what it spent after its start line. The model is the host and model columns. */
+export const parseSegments = (text: string | null): { tokens: TokenCount; models: readonly RunModel[] } => {
+  if (text === null || text.trim() === "") return { tokens: EMPTY_TOKENS, models: [] };
+  let tokens = EMPTY_TOKENS;
+  const models: RunModel[] = [];
+  const seen = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    if (line === "") continue;
+    const columns = line.split("\t");
+    const host = columns[1] ?? "";
+    const model = columns[2] ?? "";
+    tokens = addTokens(tokens, spent(tokenFields(columns[6] ?? ""), tokenFields(columns[5] ?? "")));
+    if (host === "" || model === "") continue;
+    const key = `${host}\0${model}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    models.push({ host, model });
+  }
+  return { tokens, models };
+};
+
+const workerModel = (text: string | null): readonly RunModel[] => {
+  if (text === null) return [];
+  let host = "";
+  let model = "";
+  for (const line of text.split(/\r?\n/)) {
+    const eq = line.indexOf("=");
+    if (eq < 0) continue;
+    const key = line.slice(0, eq);
+    const value = line.slice(eq + 1).trim();
+    if (key === "host") host = value;
+    else if (key === "model") model = value;
+  }
+  return host === "" || model === "" ? [] : [{ host, model }];
+};
+
+const itemState = (mark: string): ItemState => {
+  if (mark === "x" || mark === "X") return ITEM_STATES.ticked;
+  if (mark === "-") return ITEM_STATES.stopped;
+  return ITEM_STATES.open;
+};
+
+export const parseItems = (markdown: string | null): RunItem[] => {
+  if (markdown === null) return [];
+  const items: RunItem[] = [];
+  for (const line of markdown.split(/\r?\n/)) {
+    const match = ITEM_LINE.exec(line);
+    if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) continue;
+    const number = Number(match[2]);
+    if (!Number.isInteger(number)) continue;
+    items.push({
+      number,
+      id: match[4] ?? String(number),
+      title: match[3],
+      state: itemState(match[1]),
+      receiptId: null,
+    });
+  }
+  return items;
+};
+
+const punchTitle = (markdown: string | null): string | null => {
+  if (markdown === null) return null;
+  const heading = markdown.split(/\r?\n/).find((line) => line.startsWith("# "));
+  if (heading === undefined) return null;
+  const text = heading.slice(2).trim();
+  const marker = "Punch List — ";
+  return text.startsWith(marker) ? text.slice(marker.length) : text;
+};
+
+/** Working time is the fourth field of a session-data line; paused is the `paused=` field on it. */
+export const parseSessionTime = (markdowns: readonly string[]): RunTime => {
+  let workingSeconds = 0;
+  let pausedSeconds = 0;
+  for (const markdown of markdowns) {
+    const start = markdown.indexOf("<!-- session-data");
+    if (start < 0) continue;
+    const end = markdown.indexOf("-->", start);
+    const block = markdown.slice(start, end < 0 ? undefined : end);
+    for (const line of block.split(/\r?\n/)) {
+      const match = SESSION_LINE.exec(line.trim());
+      if (match?.[4] === undefined) continue;
+      workingSeconds += Number(match[4]);
+      const paused = PAUSED.exec(line);
+      if (paused?.[1] !== undefined) pausedSeconds += Number(paused[1]);
+    }
+  }
+  return { workingSeconds, pausedSeconds };
+};
+
+export const parseSnags = (text: string | null, path: string | null): SnagLog | null => {
+  if (text === null || path === null) return null;
+  const divided = text.split(/\r?\n---\r?\n/);
+  const body = divided.length > 1 ? divided.slice(1).join("\n---\n") : text;
+  const entries: { text: string }[] = [];
+  let filed: SnagLog["filed"] = null;
+  for (const line of body.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("- ")) entries.push({ text: trimmed.slice(2) });
+    const pointer = /^Filed:\s*(.+?);\s*(\S.*)$/.exec(trimmed);
+    if (pointer?.[1] !== undefined && pointer[2] !== undefined) filed = { label: pointer[1], path: pointer[2] };
+  }
+  return { path, entries, filed };
+};
+
+export const parseShiftLog = (text: string | null, path: string | null): ShiftLog | null => {
+  if (text === null || path === null) return null;
+  const lines: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "" || line.startsWith("# ")) continue;
+    lines.push(line);
+  }
+  return { path, lines };
+};
+
+export const findingRecord = (text: string, id: string): Readonly<Record<string, unknown>> | undefined => {
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (typeof parsed !== "object" || parsed === null || !("id" in parsed) || parsed.id !== id) continue;
+      return parsed as Readonly<Record<string, unknown>>;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Stop, then ended, then armed, matching `ns status`. A filed run no longer has the armed marker;
+ * the archive folder is what says it ended.
+ */
+export const runStateOf = (markers: RunMarkers, place: RunPlace): RunState => {
+  if (markers.stop) return RUN_STATES.stopped;
+  if (markers.ended) return RUN_STATES.ended;
+  if (markers.armed) return RUN_STATES.armed;
+  if (place === "filed") return RUN_STATES.ended;
+  return RUN_STATES.notArmed;
+};
+
+const linkItems = (items: readonly RunItem[], receipts: readonly RawReceipt[]): { items: RunItem[]; links: ReceiptLink[] } => {
+  const known = new Set(items.map((item) => item.id));
+  const receiptFor = new Map<string, string>();
+  const links: ReceiptLink[] = [];
+  for (const receipt of receipts) {
+    const suffix = RECEIPT_ITEM.exec(receipt.id);
+    const itemId = suffix?.[1] !== undefined && known.has(suffix[1]) ? suffix[1] : null;
+    if (itemId !== null && !receiptFor.has(itemId)) receiptFor.set(itemId, receipt.id);
+    links.push({ id: receipt.id, itemId, path: receipt.path });
+  }
+  return {
+    items: items.map((item) => ({ ...item, receiptId: receiptFor.get(item.id) ?? null })),
+    links,
+  };
+};
+
+const findingLinks = (text: string | null, path: string | null): EvidenceLink[] => {
+  if (text === null || path === null) return [];
+  const links: EvidenceLink[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (typeof parsed !== "object" || parsed === null || !("id" in parsed) || typeof parsed.id !== "string") continue;
+      links.push({ id: parsed.id, path, kind: EVIDENCE_KINDS.finding });
+    } catch {
+      continue;
+    }
+  }
+  return links;
+};
+
+export const assembleRun = (raw: RawRun): RunDetail => {
+  const parsedItems = parseItems(raw.punchList);
+  const linked = linkItems(parsedItems, raw.receipts);
+  const usage = parseSegments(raw.segments);
+  const models = usage.models.length > 0 ? usage.models : workerModel(raw.workerResult);
+  const openItem = linked.items.find((item) => item.state === ITEM_STATES.open);
+  const evidence = [
+    ...findingLinks(raw.findings, raw.findingsPath),
+    ...raw.evidenceFiles.map((file) => ({ id: evidenceFileId(file.runRelative), path: file.path, kind: EVIDENCE_KINDS.file })),
+  ].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+  return {
+    id: raw.id,
+    place: raw.place,
+    filedOn: raw.filedOn,
+    role: raw.role,
+    parentId: raw.parentId,
+    itemId: raw.itemId,
+    state: runStateOf(raw.markers, raw.place),
+    title: punchTitle(raw.punchList) ?? raw.itemId ?? raw.id,
+    open: linked.items.filter((item) => item.state === ITEM_STATES.open).length,
+    ticked: linked.items.filter((item) => item.state === ITEM_STATES.ticked).length,
+    stopped: linked.items.filter((item) => item.state === ITEM_STATES.stopped).length,
+    openItemId: openItem?.id ?? null,
+    tokens: usage.tokens,
+    models,
+    time: parseSessionTime(raw.receipts.map((receipt) => receipt.markdown)),
+    items: linked.items,
+    receipts: [...linked.links].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)),
+    evidence,
+    snags: parseSnags(raw.snagText, raw.snagPath),
+    shiftLog: parseShiftLog(raw.shiftLogText, raw.shiftLogPath),
+    helpers: [],
+  };
+};
+
+export const toSummary = (run: RunDetail): RunSummary => ({
+  id: run.id,
+  place: run.place,
+  filedOn: run.filedOn,
+  role: run.role,
+  parentId: run.parentId,
+  itemId: run.itemId,
+  state: run.state,
+  title: run.title,
+  open: run.open,
+  ticked: run.ticked,
+  stopped: run.stopped,
+  openItemId: run.openItemId,
+  tokens: run.tokens,
+  models: run.models,
+  time: run.time,
+});
+
+/** Give each helper its item's title, and hang those helpers off the shift they belong to. */
+export const finishRuns = (runs: readonly RunDetail[]): readonly RunDetail[] => {
+  const titled = runs.map((run) => {
+    if (run.parentId === null || run.itemId === null) return run;
+    const parent = runs.find((candidate) => candidate.id === run.parentId);
+    const item = parent?.items.find((candidate) => candidate.id === run.itemId);
+    return item === undefined ? run : { ...run, title: item.title };
+  });
+  const sorted = [...titled].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+  return sorted.map((run) => ({
+    ...run,
+    helpers: sorted.filter((candidate) => candidate.parentId === run.id).map(toSummary),
+  }));
+};

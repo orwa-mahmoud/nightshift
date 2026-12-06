@@ -4,6 +4,7 @@ import { CatalogBridge } from "../application/chat/catalog-bridge.js";
 import { ChatService } from "../application/chat/chat-service.js";
 import { EventHub } from "../application/event-hub.js";
 import type { HistoryQuery } from "../application/history/history-service.js";
+import type { RunsApi } from "../application/runs/runs-service.js";
 import { SettingsService, type SettingsStore } from "../application/settings/settings-service.js";
 import type { AreaServices } from "../entrypoints/http/area.js";
 
@@ -20,6 +21,20 @@ const emptySettingsStore: SettingsStore = {
 const emptyHistory: HistoryQuery = {
   overview: async () => ({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [] }),
   project: async () => undefined,
+};
+
+const notUsed = async (): Promise<never> => {
+  throw new Error("this test does not use runs");
+};
+
+const emptyRuns: RunsApi = {
+  list: async () => ({ projectId: "unused", runs: [] }),
+  get: notUsed,
+  receipt: notUsed,
+  evidence: notUsed,
+  start: notUsed,
+  stop: notUsed,
+  message: notUsed,
 };
 
 /** Every service a route test needs, each empty; a test replaces the ones it exercises. */
@@ -42,6 +57,7 @@ export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaSer
     }),
     bridge: new CatalogBridge(events),
     history: emptyHistory,
+    runs: emptyRuns,
     agents: new AgentsService({
       readHosts: async () => [],
       pluginOf: async () => ({ installed: false, version: null }),

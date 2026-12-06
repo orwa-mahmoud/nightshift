@@ -1,0 +1,179 @@
+/** Paths the runs area serves. The UI and the server read them from here only. */
+export const RUN_PATHS = {
+  runs: "/api/projects/:projectId/runs",
+  run: "/api/projects/:projectId/runs/:runId",
+  receipt: "/api/projects/:projectId/runs/:runId/receipts/:receiptId",
+  evidence: "/api/projects/:projectId/runs/:runId/evidence/:evidenceId",
+  stop: "/api/projects/:projectId/runs/:runId/stop",
+  message: "/api/projects/:projectId/runs/:runId/messages",
+} as const;
+
+export const RUN_PLACES = {
+  live: "live",
+  filed: "filed",
+} as const;
+
+export type RunPlace = (typeof RUN_PLACES)[keyof typeof RUN_PLACES];
+
+export const RUN_ROLES = {
+  shift: "shift",
+  helper: "helper",
+  review: "review",
+} as const;
+
+export type RunRole = (typeof RUN_ROLES)[keyof typeof RUN_ROLES];
+
+/** The same states `ns status` reports for a run, plus a filed run that has left the live folder. */
+export const RUN_STATES = {
+  armed: "armed",
+  stopped: "stopped",
+  ended: "ended",
+  notArmed: "not-armed",
+} as const;
+
+export type RunState = (typeof RUN_STATES)[keyof typeof RUN_STATES];
+
+export const ITEM_STATES = {
+  open: "open",
+  ticked: "ticked",
+  stopped: "stopped",
+} as const;
+
+export type ItemState = (typeof ITEM_STATES)[keyof typeof ITEM_STATES];
+
+export const EVIDENCE_KINDS = {
+  finding: "finding",
+  file: "file",
+} as const;
+
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[keyof typeof EVIDENCE_KINDS];
+
+export const RUN_OUTCOMES = {
+  started: "started",
+  stopped: "stopped",
+  sent: "sent",
+} as const;
+
+export type RunOutcome = (typeof RUN_OUTCOMES)[keyof typeof RUN_OUTCOMES];
+
+/** Codes for a run action that did not change the records. */
+export const RUN_ERROR_CODES = {
+  invalidAction: "invalid-run-action",
+  pluginMissing: "plugin-missing",
+  actionFailed: "run-action-failed",
+} as const;
+
+export type RunErrorCode = (typeof RUN_ERROR_CODES)[keyof typeof RUN_ERROR_CODES];
+
+/** Token counts as the plugin's usage segments record them. */
+export interface TokenCount {
+  readonly input: number;
+  readonly cacheWrite: number;
+  readonly cacheRead: number;
+  readonly output: number;
+  readonly reasoning: number;
+}
+
+export interface RunModel {
+  readonly host: string;
+  readonly model: string;
+}
+
+/** Working and paused seconds summed from the receipt session lines. */
+export interface RunTime {
+  readonly workingSeconds: number;
+  readonly pausedSeconds: number;
+}
+
+export interface RunItem {
+  readonly number: number;
+  readonly id: string;
+  readonly title: string;
+  readonly state: ItemState;
+  readonly receiptId: string | null;
+}
+
+export interface ReceiptLink {
+  readonly id: string;
+  readonly itemId: string | null;
+  readonly path: string;
+}
+
+export interface EvidenceLink {
+  readonly id: string;
+  readonly path: string;
+  readonly kind: EvidenceKind;
+}
+
+export interface SnagEntry {
+  readonly text: string;
+}
+
+export interface SnagFilePointer {
+  readonly label: string;
+  readonly path: string;
+}
+
+export interface SnagLog {
+  readonly path: string;
+  readonly entries: readonly SnagEntry[];
+  readonly filed: SnagFilePointer | null;
+}
+
+export interface ShiftLog {
+  readonly path: string;
+  readonly lines: readonly string[];
+}
+
+export interface RunSummary {
+  readonly id: string;
+  readonly place: RunPlace;
+  readonly filedOn: string | null;
+  readonly role: RunRole;
+  readonly parentId: string | null;
+  readonly itemId: string | null;
+  readonly state: RunState;
+  readonly title: string;
+  readonly open: number;
+  readonly ticked: number;
+  readonly stopped: number;
+  readonly openItemId: string | null;
+  readonly tokens: TokenCount;
+  readonly models: readonly RunModel[];
+  readonly time: RunTime;
+}
+
+export interface RunDetail extends RunSummary {
+  readonly items: readonly RunItem[];
+  readonly receipts: readonly ReceiptLink[];
+  readonly evidence: readonly EvidenceLink[];
+  readonly snags: SnagLog | null;
+  readonly shiftLog: ShiftLog | null;
+  readonly helpers: readonly RunSummary[];
+}
+
+export interface RunsResponse {
+  readonly projectId: string;
+  readonly runs: readonly RunSummary[];
+}
+
+export interface ReceiptDocument {
+  readonly id: string;
+  readonly itemId: string | null;
+  readonly path: string;
+  readonly markdown: string;
+}
+
+export type EvidenceDocument =
+  | {
+    readonly kind: typeof EVIDENCE_KINDS.finding;
+    readonly id: string;
+    readonly path: string;
+    readonly record: Readonly<Record<string, unknown>>;
+  }
+  | { readonly kind: typeof EVIDENCE_KINDS.file; readonly id: string; readonly path: string; readonly text: string };
+
+export interface RunActionReceipt {
+  readonly outcome: RunOutcome;
+  readonly runId: string;
+}

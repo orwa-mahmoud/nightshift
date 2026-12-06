@@ -3,6 +3,7 @@ import type { EventHub } from "../../application/event-hub.js";
 import type { HistoryQuery } from "../../application/history/history-service.js";
 import type { PluginLocator } from "../../application/ports.js";
 import type { ProjectsQuery } from "../../application/projects/projects-service.js";
+import type { RunsApi } from "../../application/runs/runs-service.js";
 import type { SettingsService } from "../../application/settings/settings-service.js";
 import type { CatalogBridge } from "../../application/chat/catalog-bridge.js";
 import type { ChatService } from "../../application/chat/chat-service.js";
@@ -18,6 +19,7 @@ export interface AreaServices {
   readonly bridge: CatalogBridge;
   readonly agents: AgentsService;
   readonly history: HistoryQuery;
+  readonly runs: RunsApi;
 }
 
 /** One record area's HTTP routes, registered from the list in `areas.ts`. */

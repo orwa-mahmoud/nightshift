@@ -7,6 +7,7 @@ import { EventHub } from "../application/event-hub.js";
 import { HistoryService } from "../application/history/history-service.js";
 import type { Logger } from "../application/ports.js";
 import { ProjectsService } from "../application/projects/projects-service.js";
+import { RunsService } from "../application/runs/runs-service.js";
 import { SettingsService } from "../application/settings/settings-service.js";
 import { appFolderStore } from "../infrastructure/app-folder-store.js";
 import { CatalogBridge } from "../application/chat/catalog-bridge.js";
@@ -16,15 +17,19 @@ import { ChatService } from "../application/chat/chat-service.js";
 import type { ChatConnector } from "../application/chat/ports.js";
 import { claudeConnector } from "../infrastructure/chat/claude-connector.js";
 import { fileSessionStore } from "../infrastructure/chat/session-store.js";
-import { CHAT_PATHS } from "../../contracts/chat.js";
+import { CHAT_HOSTS, CHAT_PATHS, type ChatHost } from "../../contracts/chat.js";
 import { PROJECT_STATES } from "../../contracts/projects.js";
 import { configureHttpApp, createHttpApp } from "../entrypoints/http/server.js";
 import { historyRecords } from "../infrastructure/history-records.js";
+import { nsShiftControl } from "../infrastructure/ns-shift-control.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
+import { fileSystemRunReader } from "../infrastructure/run-store.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
 import { pluginLocator } from "../infrastructure/plugin-locator.js";
 import { fileSystemProjectProbe } from "../infrastructure/project-probe.js";
 import { projectListFile } from "../infrastructure/project-list-file.js";
+
+const isChatHost = (value: string): value is ChatHost => (Object.values(CHAT_HOSTS) as string[]).includes(value);
 
 const KEY_BYTES = 32;
 
@@ -103,11 +108,13 @@ export const startApp = async (
 
   const history = new HistoryService(projects, historyRecords(logger));
 
+  const runs = new RunsService({ projects, reader: fileSystemRunReader, control: nsShiftControl(plugin, logger, (host) => (isChatHost(host) ? agents.environmentFor(host) : {})) });
+
   await configureHttpApp(app, {
     key,
     port: () => port,
     uiRoot: config.uiRoot,
-    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents },
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs },
   });
   await projects.start();
   await chat.load();
