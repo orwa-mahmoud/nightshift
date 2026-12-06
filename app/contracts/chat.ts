@@ -37,7 +37,14 @@ export interface ChangeSessionRequest {
 
 /** One turn or note of a session's transcript, as the screen shows it when the session reopens. */
 export type TranscriptEntry =
-  | { readonly kind: "message"; readonly role: "person" | "agent"; readonly at: string; readonly text: string }
+  | {
+      readonly kind: "message";
+      readonly role: "person" | "agent";
+      /** The agent that wrote a reply; null for the person, and for replies recorded before hosts were named. */
+      readonly host: string | null;
+      readonly at: string;
+      readonly text: string;
+    }
   | { readonly kind: "note"; readonly at: string | null; readonly text: string };
 
 /** A permission or question the agent is waiting on. */
@@ -78,6 +85,8 @@ export type ChatEvent =
       readonly questions: readonly { readonly question: string; readonly options: readonly string[] }[];
     }
   | { readonly kind: "state"; readonly state: SessionState }
+  /** The agent stopped waiting for this permission or question, so it no longer needs an answer. */
+  | { readonly kind: "ask-closed"; readonly requestId: string }
   | { readonly kind: "turn-end"; readonly isError: boolean; readonly text: string }
   | { readonly kind: "error"; readonly message: string };
 
@@ -95,6 +104,9 @@ export const CHAT_PATHS = {
   catalogEntries: "/api/catalog/entries",
   catalogReceipts: "/api/catalog/receipts",
 } as const;
+
+/** How long an agent may wait on the person's answer to a permission or a question. */
+export const PERSON_WAIT_MS = 24 * 60 * 60 * 1000;
 
 /** The MCP server name sessions see; tools are named mcp__<server>__<tool>. */
 export const MCP_SERVER_NAME = "nightshift";

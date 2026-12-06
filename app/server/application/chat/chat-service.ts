@@ -19,6 +19,18 @@ import type { Logger } from "../ports.js";
 import type { ChatConnector, ChatProcess, PersonAnswer, SessionStore, StoredSession } from "./ports.js";
 
 const TOKEN_BYTES = 32;
+/** How much of the first message becomes the conversation's title. */
+const TITLE_CHARS = 60;
+
+/** A new conversation's title until its first message names it: its purpose, and its project. */
+const startingTitle = (purpose: string, projectName: string | null): string => (projectName === null ? purpose : `${purpose} · ${projectName}`);
+
+/** The title a conversation takes from its first message, keeping its project in front. */
+const titleFrom = (text: string, projectName: string | null): string => {
+  const line = text.replace(/\s+/g, " ").trim();
+  const short = line.length > TITLE_CHARS ? `${line.slice(0, TITLE_CHARS - 1)}…` : line;
+  return projectName === null ? short : `${projectName}: ${short}`;
+};
 
 export class UnknownSessionError extends Error {
   constructor(readonly sessionId: string) {
@@ -105,7 +117,7 @@ export class ChatService {
       model: request.model ?? null,
       purpose: request.purpose,
       projectId,
-      title: folder.name === null ? request.purpose : `${request.purpose} · ${folder.name}`,
+      title: startingTitle(request.purpose, folder.name),
       state: SESSION_STATES.idle,
       createdAt,
     };
@@ -122,6 +134,11 @@ export class ChatService {
     const session = this.#get(sessionId);
     if (session.process === undefined && session.stored.hostSessionId === null) {
       session.handoff = handoffContext((await this.#deps.store.readTranscript(sessionId)) ?? "");
+    }
+    const projectName = this.#deps.folderFor(session.stored.summary.projectId)?.name ?? null;
+    if (session.stored.summary.title === startingTitle(session.stored.summary.purpose, projectName)) {
+      session.stored = { ...session.stored, summary: { ...session.stored.summary, title: titleFrom(text, projectName) } };
+      await this.#deps.store.save(session.stored);
     }
     await this.#record(session, { kind: "message", role: "user", text });
     if (session.process === undefined) session.process = this.#launch(session);
@@ -147,11 +164,18 @@ export class ChatService {
   }
 
   /** The agent's permission tool asks; the person answers on the screen. */
-  async requestPermission(sessionId: string, token: string, tool: string, input: unknown): Promise<PersonAnswer> {
+  async requestPermission(sessionId: string, token: string, tool: string, input: unknown, signal?: AbortSignal): Promise<PersonAnswer> {
     const session = this.#get(sessionId);
     if (!this.tokenMatches(sessionId, token)) throw new ChatRequestError(`the token does not belong to session ${sessionId}`);
     const requestId = randomUUID();
     const answer = new Promise<PersonAnswer>((resolve) => session.pending.set(requestId, { resolve, input, tool }));
+    signal?.addEventListener("abort", () => {
+      const waiting = session.pending.get(requestId);
+      if (waiting === undefined) return;
+      session.pending.delete(requestId);
+      waiting.resolve({ behavior: "deny", message: "The agent stopped waiting for an answer." });
+      this.#publish(session, { kind: "ask-closed", requestId }, this.#deps.now().toISOString());
+    });
     if (tool === QUESTION_TOOL && isQuestionInput(input)) {
       await this.#record(session, {
         kind: "question",
@@ -287,7 +311,7 @@ export class ChatService {
       return;
     }
     this.#publish(session, event, at);
-    const lines = transcriptLines(event, at);
+    const lines = transcriptLines(event, at, session.stored.summary.host);
     if (lines !== "") await this.#deps.store.appendTranscript(session.stored.summary.id, lines);
   }
 

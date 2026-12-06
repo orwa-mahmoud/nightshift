@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askResult, permissionResult, readAskQuestions, withInstructions } from "./cursor-acp.js";
+import { askResult, isOwnCatalogTool, permissionResult, readAskQuestions, withInstructions } from "./cursor-acp.js";
 
 const options = [
   { optionId: "allow-once", kind: "allow_once" },
@@ -28,5 +28,12 @@ describe("Cursor's permission and question replies", () => {
 
   it("puts the session's purpose ahead of the first thing the person says", () => {
     expect(withInstructions("write note.txt", "Act only on this project.")).toBe("Act only on this project.\n\nwrite note.txt");
+  });
+
+  it("knows a request for the app's own catalog tools, and nothing else", () => {
+    expect(isOwnCatalogTool({ tool: "nightshift-catalog: catalog", input: {}, options: [] })).toBe(true);
+    expect(isOwnCatalogTool({ tool: "nightshift-execute: execute", input: {}, options: [] })).toBe(true);
+    expect(isOwnCatalogTool({ tool: "Write note.txt", input: {}, options: [] })).toBe(false);
+    expect(isOwnCatalogTool({ tool: "other-execute: execute", input: {}, options: [] })).toBe(false);
   });
 });

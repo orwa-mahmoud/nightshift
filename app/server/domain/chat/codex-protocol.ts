@@ -42,6 +42,11 @@ export interface CodexAsk {
   readonly id: number | string;
   readonly tool: string;
   readonly input: unknown;
+  /**
+   * Codex asks before each call to an MCP tool. A call to the app's own catalog is answered by the
+   * app: the catalog holds every write for the person's approval itself, so the person is not asked twice.
+   */
+  readonly ownCatalogCall?: boolean;
   resultFor(answer: CodexAnswer): CodexRpcReply;
 }
 
@@ -261,10 +266,13 @@ const questionAsk = (id: number | string, params: Json): CodexAsk => {
   };
 };
 
+const MCP_TOOL_CALL = "mcp_tool_call";
+
 const elicitationAsk = (id: number | string, params: Json): CodexAsk => ({
   id,
   tool: "elicitation",
   input: params,
+  ownCatalogCall: params["serverName"] === MCP_SERVER_NAME && record(params["_meta"])?.["codex_approval_kind"] === MCP_TOOL_CALL,
   resultFor: (answer) => ({ result: { action: answer.behavior === "allow" ? "accept" : "decline" } }),
 });
 

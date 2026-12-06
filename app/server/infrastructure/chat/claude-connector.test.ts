@@ -4,6 +4,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "../../../contracts/chat.js";
+import { PERSON_WAIT_MS } from "../../../contracts/chat.js";
 import { claudeArguments, claudeConnector } from "./claude-connector.js";
 
 const RECORDING = fileURLToPath(new URL("../../../fixtures/chat/claude-hello.jsonl", import.meta.url));
@@ -73,7 +74,8 @@ describe("the Claude Code connector", () => {
     expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__nightshift__*");
     expect(args[args.indexOf("--resume") + 1]).toBe("host-123");
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
-    const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { headers: Record<string, string> }> };
+    const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { headers: Record<string, string>; timeout: number }> };
     expect(config.mcpServers["nightshift"]?.headers["Authorization"]).toBe("Bearer secret");
+    expect(config.mcpServers["nightshift"]?.timeout).toBe(PERSON_WAIT_MS);
   });
 });

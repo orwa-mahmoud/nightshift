@@ -113,6 +113,10 @@ export const codexConnector = (spawnProcess: Spawn = defaultSpawn): ChatConnecto
       }
     };
     const answerAsk = (ask: CodexAsk): void => {
+      if (ask.ownCatalogCall === true) {
+        write({ id: ask.id, ...ask.resultFor({ behavior: "allow" }) });
+        return;
+      }
       const askPerson = callbacks.askPerson;
       if (askPerson === undefined) {
         write({ id: ask.id, ...ask.resultFor({ behavior: "deny", message: "The app cannot ask the person." }) });

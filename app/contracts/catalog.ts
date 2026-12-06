@@ -142,6 +142,9 @@ export const checkArguments = (schema: ArgumentSchema, args: Readonly<Record<str
 export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
 
 /** Agents see a catalog key as a tool name; tool names cannot hold dots, so `dock.move` is `dock_move`. */
+/** The three MCP tools every door onto the catalog offers; they stay the same while the screen changes. */
+export const CATALOG_TOOLS = { catalog: "catalog", describe: "describe", execute: "execute" } as const;
+
 export const toolNameOf = (key: string): string => key.replaceAll(".", "_");
 
 /**

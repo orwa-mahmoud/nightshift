@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { createInterface } from "node:readline";
-import { CHAT_HOSTS, MCP_SERVER_NAME, PERMISSION_TOOL } from "../../../contracts/chat.js";
+import { CHAT_HOSTS, MCP_SERVER_NAME, PERMISSION_TOOL, PERSON_WAIT_MS } from "../../../contracts/chat.js";
 import type { ChatConnector, ChatProcess, LaunchOptions, ProcessCallbacks } from "../../application/chat/ports.js";
 import { claudeUserMessage, parseClaudeLine } from "../../domain/chat/claude-stream.js";
 
@@ -22,7 +22,8 @@ export const claudeArguments = (options: LaunchOptions): string[] => [
   "--include-partial-messages",
   "--mcp-config",
   JSON.stringify({
-    mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: options.mcp.url, headers: { Authorization: `Bearer ${options.mcp.token}` } } },
+    // The permission tool waits on the person, so its calls may take as long as the person does.
+    mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: options.mcp.url, headers: { Authorization: `Bearer ${options.mcp.token}` }, timeout: PERSON_WAIT_MS } },
   }),
   "--permission-prompt-tool",
   `mcp__${MCP_SERVER_NAME}__${PERMISSION_TOOL}`,
@@ -53,7 +54,10 @@ const defaultSpawn: Spawn = (command, args, options) => spawn(command, args, { c
 export const claudeConnector = (spawnProcess: Spawn = defaultSpawn): ChatConnector => ({
   host: CHAT_HOSTS.claude,
   launch(options: LaunchOptions, callbacks: ProcessCallbacks): ChatProcess {
-    const child = spawnProcess(CLAUDE_COMMAND, claudeArguments(options), { cwd: options.cwd, env: { ...process.env, ...options.env } });
+    const child = spawnProcess(CLAUDE_COMMAND, claudeArguments(options), {
+      cwd: options.cwd,
+      env: { ...process.env, ...options.env, CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: String(PERSON_WAIT_MS) },
+    });
     let stderr = "";
     let exited = false;
     child.stderr.setEncoding("utf8");

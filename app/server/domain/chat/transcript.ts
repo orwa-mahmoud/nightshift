@@ -4,11 +4,11 @@ import type { ChatEvent, ChatSessionSummary, TranscriptEntry } from "../../../co
 export const transcriptHeader = (session: ChatSessionSummary): string =>
   `# ${session.title}\n\n- host: ${session.host}${session.model === null ? "" : ` · model ${session.model}`}\n- purpose: ${session.purpose}${session.projectId === null ? "" : ` · project ${session.projectId}`}\n- started: ${session.createdAt}\n`;
 
-/** What an event adds to the transcript, as Markdown; streaming deltas add nothing, the full message does. */
-export const transcriptLines = (event: ChatEvent, at: string): string => {
+/** What an event adds to the transcript, as Markdown; streaming deltas add nothing, the full message does. A reply names its agent. */
+export const transcriptLines = (event: ChatEvent, at: string, host: string): string => {
   switch (event.kind) {
     case "message":
-      return `\n## ${event.role === "user" ? "Person" : "Agent"} · ${at}\n\n${event.text}\n\n`;
+      return event.role === "user" ? `\n## Person · ${at}\n\n${event.text}\n\n` : `\n## Agent · ${host} · ${at}\n\n${event.text}\n\n`;
     case "tool-call":
       return `- tool \`${event.name}\` · ${at}\n`;
     case "tool-result":
@@ -23,6 +23,7 @@ export const transcriptLines = (event: ChatEvent, at: string): string => {
       return `- error · ${at}: ${event.message}\n\n`;
     case "text-delta":
     case "state":
+    case "ask-closed":
       return "";
   }
 };
@@ -31,7 +32,7 @@ export const transcriptLines = (event: ChatEvent, at: string): string => {
 export const hostChangeLine = (from: string, to: string, at: string): string =>
   `---\n\n_Moved from ${from} to ${to} · ${at}_\n\n`;
 
-const MESSAGE_HEADING = /^## (Person|Agent) · (\S+)$/;
+const MESSAGE_HEADING = /^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$/;
 /** The note lines `transcriptLines` writes; a message's own list items never match them. */
 const NOTE_LINE = /^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error) · (\d{4}-\d{2}-\d{2}T[\d:.]+Z)(?:: (.*))?$/;
 const HOST_CHANGE = /^_Moved from (\S+) to (\S+) · (\S+)_$/;
@@ -39,16 +40,16 @@ const HOST_CHANGE = /^_Moved from (\S+) to (\S+) · (\S+)_$/;
 /** A transcript read back into turns and notes, oldest first; the opening header is left out. */
 export const parseTranscript = (markdown: string): TranscriptEntry[] => {
   const entries: TranscriptEntry[] = [];
-  let message: { role: "person" | "agent"; at: string; lines: string[] } | null = null;
+  let message: { role: "person" | "agent"; host: string | null; at: string; lines: string[] } | null = null;
   const close = () => {
-    if (message !== null) entries.push({ kind: "message", role: message.role, at: message.at, text: message.lines.join("\n").trim() });
+    if (message !== null) entries.push({ kind: "message", role: message.role, host: message.host, at: message.at, text: message.lines.join("\n").trim() });
     message = null;
   };
   for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
     const heading = MESSAGE_HEADING.exec(line);
-    if (heading?.[1] !== undefined && heading[2] !== undefined) {
+    if (heading?.[1] !== undefined && heading[3] !== undefined) {
       close();
-      message = { role: heading[1] === "Person" ? "person" : "agent", at: heading[2], lines: [] };
+      message = { role: heading[1] === "Person" ? "person" : "agent", host: heading[2] ?? null, at: heading[3], lines: [] };
       continue;
     }
     const note = NOTE_LINE.exec(line);
@@ -80,7 +81,7 @@ export const HANDOFF_LIMIT_CHARS = 60_000;
 export const handoffContext = (markdown: string, limit = HANDOFF_LIMIT_CHARS): string | null => {
   const entries = parseTranscript(markdown).filter((entry) => entry.kind === "message");
   if (entries.length === 0) return null;
-  const body = entries.map((entry) => `${entry.role === "person" ? "The person" : "The agent"} (${entry.at}):\n${entry.text}`).join("\n\n");
+  const body = entries.map((entry) => `${entry.role === "person" ? "The person" : `The agent${entry.host === null ? "" : ` (${entry.host})`}`} at ${entry.at}:\n${entry.text}`).join("\n\n");
   const kept = body.length > limit ? `…\n${body.slice(body.length - limit)}` : body;
   return `This conversation started earlier, before you joined it. Carry it on from where it stands. What was said so far, oldest first:\n\n${kept}`;
 };

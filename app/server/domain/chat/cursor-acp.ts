@@ -1,5 +1,6 @@
 import type { ChatEvent } from "../../../contracts/chat.js";
 import { MCP_SERVER_NAME } from "../../../contracts/chat.js";
+import { CATALOG_TOOLS } from "../../../contracts/catalog.js";
 
 interface McpEndpoint {
   readonly url: string;
@@ -160,6 +161,14 @@ const readOptions = (value: unknown): readonly PermissionOption[] => {
     return [{ optionId: item["optionId"], kind: item["kind"] }];
   });
 };
+
+/**
+ * True when Cursor asks to use one of the app's own catalog tools. Cursor titles such a request
+ * `<server>-<tool>: <tool>`. The catalog holds every write for the person's approval itself, so the
+ * app does not ask twice.
+ */
+export const isOwnCatalogTool = (request: PermissionRequest): boolean =>
+  Object.values(CATALOG_TOOLS).some((name) => request.tool === `${MCP_SERVER_NAME}-${name}: ${name}`);
 
 export const readPermissionRequest = (params: unknown): PermissionRequest | undefined => {
   const toolCall = asRecord(asRecord(params)?.["toolCall"]);

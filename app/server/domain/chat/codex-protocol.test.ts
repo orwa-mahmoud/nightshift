@@ -76,4 +76,13 @@ describe("Codex app-server messages", () => {
       ).events,
     ).toEqual([{ kind: "tool-result", id: "c1", isError: true, text: "no" }]);
   });
+
+  it("marks Codex's approval for a call to the app's own catalog, and no other MCP server's", () => {
+    const ask = (serverName: string) =>
+      parseCodexLine(
+        JSON.stringify({ id: 7, method: "mcpServer/elicitation/request", params: { serverName, mode: "form", _meta: { codex_approval_kind: "mcp_tool_call" } } }),
+      ).ask;
+    expect(ask("nightshift")?.ownCatalogCall).toBe(true);
+    expect(ask("github")?.ownCatalogCall).toBe(false);
+  });
 });

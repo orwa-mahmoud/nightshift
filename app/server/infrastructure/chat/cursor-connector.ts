@@ -6,18 +6,19 @@ import type { ChatConnector, ChatProcess, LaunchOptions, PersonAnswer, ProcessCa
 import { chosenAnswers, questionAsk } from "../../domain/chat/person-answer.js";
 import {
   ASK_QUESTION_METHOD,
-  CURSOR_COMMAND,
-  type RpcMessage,
   askResult,
+  CURSOR_COMMAND,
   cursorArguments,
   cursorInitializeParams,
   cursorPromptParams,
   cursorSessionParams,
   eventsFromUpdate,
+  isOwnCatalogTool,
   parseRpcLine,
   permissionResult,
   readAskQuestions,
   readPermissionRequest,
+  type RpcMessage,
   sessionIdFrom,
   withInstructions,
 } from "../../domain/chat/cursor-acp.js";
@@ -230,7 +231,7 @@ class CursorSession {
           this.#write({ jsonrpc: "2.0", id, result: { outcome: { outcome: "cancelled" } } });
           return;
         }
-        const answer = await this.#ask(request.tool, request.input);
+        const answer = isOwnCatalogTool(request) ? ({ behavior: "allow" } as const) : await this.#ask(request.tool, request.input);
         this.#write({ jsonrpc: "2.0", id, result: permissionResult(request.options, answer.behavior) });
         return;
       }

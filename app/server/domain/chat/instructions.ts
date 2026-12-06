@@ -14,7 +14,7 @@ export const sessionInstructions = (purpose: SessionPurpose, projectName: string
   [
     WHAT_FOR[purpose],
     projectName === null ? "" : `The project is ${projectName}. Act only on this project.`,
-    `The app's own actions are tools on the ${MCP_SERVER_NAME} MCP server: use them to go to a page, open a record or change a list's view while you talk about it, so the person sees what you mean. Each call returns a receipt; plan the next call on the revision it reports.`,
+    `The app's screen is yours to drive through three tools on the ${MCP_SERVER_NAME} MCP server: catalog lists what the open screen offers right now, describe gives one action's arguments, and execute runs it. Use them to go to a page, open a record or filter a list while you talk about it, so the person sees what you mean. The actions change with the page, so read catalog again after a page changes. Each call returns a receipt; plan the next call on the revision it reports.`,
   ]
     .filter((line) => line !== "")
     .join("\n\n");

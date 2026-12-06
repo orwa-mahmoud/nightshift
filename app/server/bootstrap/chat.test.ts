@@ -98,7 +98,7 @@ describe("a session's MCP endpoint", () => {
 
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
-    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(["dock_move", "permission"]);
+    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(["catalog", "describe", "execute", "permission"]);
 
     const permission = client.callTool({ name: "permission", arguments: { tool_name: "Bash", input: { command: "ls" } } });
     const requestId = await stream.waitFor((event) =>
@@ -107,9 +107,10 @@ describe("a session's MCP endpoint", () => {
     expect((await call(CHAT_PATHS.answers(session.id), { requestId, decision: "deny", message: "not now" })).status).toBe(204);
     expect(((await permission).content as { text: string }[])[0]?.text).toBe(JSON.stringify({ behavior: "deny", message: "not now" }));
 
-    const moved = client.callTool({ name: "dock_move", arguments: { side: "left" } });
+    const moved = client.callTool({ name: "execute", arguments: { key: "dock.move", args: { side: "left" }, idempotencyKey: "move-1" } });
     const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
-    expect(forwarded).toMatchObject({ screenId: "screen-1", call: { key: "dock.move", args: { side: "left" } }, by: { sessionId: session.id, title: session.title } });
+    expect(forwarded).toMatchObject({ screenId: "screen-1", call: { key: "dock.move", args: { side: "left" } }, by: { sessionId: session.id, title: "hello" } });
+    expect(forwarded.call.idempotencyKey).toBe(`${session.id}:move-1`);
     const receipt: Receipt = {
       key: "dock.move",
       idempotencyKey: forwarded.call.idempotencyKey,
@@ -138,11 +139,11 @@ describe("a session's MCP endpoint", () => {
     if (launched === undefined) throw new Error("the agent was not launched");
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
-    const tool = (await client.listTools()).tools.find((candidate) => candidate.name === "table_runs_view_set");
-    expect(tool?.description).toContain("Set the runs table's view.");
+    const described = JSON.parse(((await client.callTool({ name: "describe", arguments: { key: "table.runs.view.set" } })).content as { text: string }[])[0]?.text ?? "{}");
+    expect(described).toMatchObject({ key: "table.runs.view.set", jsonSchema: { type: "object" } });
 
     const filters = [{ column: "state", value: "armed" }];
-    const set = client.callTool({ name: "table_runs_view_set", arguments: { args: { filters } } });
+    const set = client.callTool({ name: "execute", arguments: { key: "table.runs.view.set", args: { filters }, idempotencyKey: "view-1" } });
     const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
     expect(forwarded.call).toMatchObject({ key: "table.runs.view.set", args: { filters } });
     const receipt: Receipt = {
@@ -154,6 +155,33 @@ describe("a session's MCP endpoint", () => {
     await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt });
     expect(JSON.parse(((await set).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "executed" });
 
+    await client.close();
+    stream.close();
+  });
+
+  it("keeps the same tools while the screen changes, and lists what the screen offers now", async () => {
+    const stream = await openStream(app);
+    const action = (key: string) => ({ key, kind: "navigate", description: `${key}.`, arguments: { type: "object", properties: {}, required: [], additionalProperties: false } });
+    await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [action("project.open")] });
+    const session = (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
+    await call(CHAT_PATHS.messages(session.id), { text: "hello" });
+    if (launched === undefined) throw new Error("the agent was not launched");
+    const client = new Client({ name: "agent", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
+    const keys = async () =>
+      (JSON.parse(((await client.callTool({ name: "catalog", arguments: {} })).content as { text: string }[])[0]?.text ?? "{}") as { actions: { key: string }[] }).actions.map(
+        (entry) => entry.key,
+      );
+    expect(await keys()).toEqual(["project.open"]);
+    await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [action("decision.open")] });
+    expect(await keys()).toEqual(["decision.open"]);
+    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(["catalog", "describe", "execute", "permission"]);
+    const stale = client.callTool({ name: "execute", arguments: { key: "project.open", idempotencyKey: "stale-1" } });
+    const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
+    expect(forwarded.call.key).toBe("project.open");
+    const receipt: Receipt = { key: "project.open", idempotencyKey: forwarded.call.idempotencyKey, status: "rejected", reason: "unknown-action", state: { revision: 2, path: "/decisions", focusMode: false, theme: "light", language: null, dock: { side: "bottom", visibility: "shown" } } };
+    await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt });
+    expect(JSON.parse(((await stale).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "rejected", reason: "unknown-action" });
     await client.close();
     stream.close();
   });

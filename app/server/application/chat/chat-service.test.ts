@@ -232,4 +232,37 @@ describe("chat sessions", () => {
       expect.objectContaining({ tool: ask.tool, questions: [{ question: "Which plan?", options: ["Label the folders", "Retry a failed export"] }] }),
     ]);
   });
+
+  it("names a conversation from its first message, keeping its project in front", async () => {
+    const { store } = memoryStore();
+    const { connector } = fakeConnector();
+    const chat = service(store, connector);
+    const assistant = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(assistant.id, "Show me the open decisions and filter them to the harbor project, then open the oldest one");
+    await chat.send(assistant.id, "Thanks");
+    expect(chat.session(assistant.id).title).toBe("Show me the open decisions and filter them to the harbor pr…");
+    const review = await chat.start({ host: "claude", purpose: "review", projectId: "p1" });
+    expect(review.title).toBe("review · api");
+    await chat.send(review.id, "What changed overnight?");
+    expect(chat.session(review.id).title).toBe("api: What changed overnight?");
+  });
+
+  it("closes an ask the agent stopped waiting for, so no stale card stays", async () => {
+    const { store } = memoryStore();
+    const { connector, launches } = fakeConnector();
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    const chat = service(store, connector, events);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(session.id, "Write a note");
+    const stopped = new AbortController();
+    const answer = chat.requestPermission(session.id, launches[0]?.options.mcp.token ?? "", "Write", { file_path: "note.txt" }, stopped.signal);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await chat.detail(session.id)).pending).toHaveLength(1);
+    stopped.abort();
+    expect(await answer).toEqual({ behavior: "deny", message: "The agent stopped waiting for an answer." });
+    expect((await chat.detail(session.id)).pending).toEqual([]);
+    expect(seen.some((event) => event.type === "chat" && event.event.kind === "ask-closed")).toBe(true);
+  });
 });
