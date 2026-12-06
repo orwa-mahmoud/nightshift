@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { AUTH, ERROR_CODES } from "../../../contracts/api.js";
+import { CHAT_PATHS } from "../../../contracts/chat.js";
 
 const LOCAL_NAMES = ["127.0.0.1", "localhost"] as const;
 const API_PREFIX = "/api/";
@@ -43,6 +44,8 @@ export const createGuard = (port: () => number, key: string) => {
       return;
     }
     if (!request.url.startsWith(API_PREFIX)) return;
+    // A session's MCP endpoint checks that session's own token instead of the app's key.
+    if (request.url.startsWith(CHAT_PATHS.mcpPrefix)) return;
     const headerKey = request.headers[AUTH.headerName];
     const given = typeof headerKey === "string" ? headerKey : cookieValue(request.headers.cookie, AUTH.cookieName);
     if (!keysMatch(given, key)) {

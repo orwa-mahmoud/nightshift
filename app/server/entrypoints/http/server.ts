@@ -8,6 +8,8 @@ import { HTTP_AREAS } from "./areas.js";
 import { registerEventStream } from "./events.js";
 import { createGuard, keyCookie, keysMatch } from "./guard.js";
 import { InvalidSettingsError } from "../../domain/settings.js";
+import { ChatRequestError, UnknownSessionError } from "../../application/chat/chat-service.js";
+import { NoScreenError } from "../../application/chat/catalog-bridge.js";
 
 const hasCode = (error: unknown, code: string): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
@@ -44,6 +46,18 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
     if (error instanceof InvalidSettingsError) {
       request.log.warn({ field: error.field, url: request.url }, "refused an invalid settings change");
       await reply.code(400).send({ error: ERROR_CODES.invalidSettings });
+      return;
+    }
+    if (error instanceof ChatRequestError) {
+      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      return;
+    }
+    if (error instanceof UnknownSessionError) {
+      await reply.code(404).send({ error: ERROR_CODES.notFound });
+      return;
+    }
+    if (error instanceof NoScreenError) {
+      await reply.code(409).send({ error: ERROR_CODES.noScreen });
       return;
     }
     if (hasCode(error, "FST_ERR_CTP_BODY_TOO_LARGE")) {

@@ -22,10 +22,14 @@ export const ERROR_CODES = {
   invalidSettings: "invalid-settings",
   unsupportedImage: "unsupported-image",
   imageTooLarge: "image-too-large",
+  invalidRequest: "invalid-request",
+  noScreen: "no-screen",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
 export interface ErrorBody {
   readonly error: ErrorCode;
+  /** For a refused request, what was wrong with it, in English for logs and agents. */
+  readonly detail?: string;
 }

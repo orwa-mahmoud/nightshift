@@ -16,6 +16,7 @@ import { PageFailed } from "../errors/PageFailed";
 import { NAV_ENTRIES } from "../nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
+import { CatalogBridge } from "../CatalogBridge";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { useFocusMode } from "./focus-mode";
@@ -49,6 +50,7 @@ export const Frame = () => {
   return (
     <>
       <FrameActions />
+      <CatalogBridge />
       <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <main className={classes.content} data-dock={reserved ? side : "none"}>

@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import type { AppEvent } from "../../../contracts/events.js";
+import { EventHub } from "../event-hub.js";
+import { ChatService, ChatRequestError } from "./chat-service.js";
+import type { ChatConnector, LaunchOptions, ProcessCallbacks, SessionStore, StoredSession } from "./ports.js";
+
+const memoryStore = () => {
+  const sessions = new Map<string, StoredSession>();
+  const transcripts = new Map<string, string>();
+  const store: SessionStore = {
+    list: async () => [...sessions.values()],
+    save: async (session) => void sessions.set(session.summary.id, session),
+    appendTranscript: async (id, markdown) => void transcripts.set(id, (transcripts.get(id) ?? "") + markdown),
+    readTranscript: async (id) => transcripts.get(id),
+  };
+  return { store, transcripts };
+};
+
+/** A connector that records each launch and lets the test drive the agent's side. */
+const fakeConnector = () => {
+  const launches: { options: LaunchOptions; callbacks: ProcessCallbacks; sent: string[] }[] = [];
+  const connector: ChatConnector = {
+    host: "claude",
+    launch(options, callbacks) {
+      const launch = { options, callbacks, sent: [] as string[] };
+      launches.push(launch);
+      return { send: (text) => void launch.sent.push(text), stop: async () => callbacks.onExit(0, "") };
+    },
+  };
+  return { connector, launches };
+};
+
+const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+
+const service = (store: SessionStore, connector: ChatConnector, events = new EventHub()) =>
+  new ChatService({
+    connectors: [connector],
+    store,
+    events,
+    logger: silent,
+    now: () => new Date("2026-12-06T05:00:00Z"),
+    folderFor: (projectId) => (projectId === null ? { path: "/home/ana", name: null } : projectId === "p1" ? { path: "/work/api", name: "api" } : undefined),
+    mcpUrlFor: (id) => `http://127.0.0.1:4848/api/mcp/sessions/${id}`,
+  });
+
+describe("chat sessions", () => {
+  it("starts an agent on the first message, in the project's folder, and keeps the transcript", async () => {
+    const { store, transcripts } = memoryStore();
+    const { connector, launches } = fakeConnector();
+    const chat = service(store, connector);
+    const session = await chat.start({ host: "claude", purpose: "review", projectId: "p1" });
+    expect(launches).toHaveLength(0);
+    await chat.send(session.id, "What changed overnight?");
+    expect(launches[0]?.options).toMatchObject({ cwd: "/work/api", resumeHostSessionId: null });
+    expect(launches[0]?.options.instructions).toMatch(/reviews a finished Nightshift run/);
+    expect(launches[0]?.sent).toEqual(["What changed overnight?"]);
+    launches[0]?.callbacks.onEvent({ kind: "message", role: "assistant", text: "Two items finished." });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(transcripts.get(session.id)).toMatch(/## Person · .*\n\nWhat changed overnight\?/);
+    expect(transcripts.get(session.id)).toMatch(/## Agent · .*\n\nTwo items finished\./);
+  });
+
+  it("refuses a project session without a project, and a project not in the list", async () => {
+    const chat = service(memoryStore().store, fakeConnector().connector);
+    await expect(chat.start({ host: "claude", purpose: "plan" })).rejects.toThrow(ChatRequestError);
+    await expect(chat.start({ host: "claude", purpose: "plan", projectId: "nope" })).rejects.toThrow(/no project nope/);
+  });
+
+  it("puts each permission request to the person and gives the agent their answer", async () => {
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    const { connector, launches } = fakeConnector();
+    const chat = service(memoryStore().store, connector, events);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(session.id, "run the tests");
+    const token = launches[0]?.options.mcp.token ?? "";
+    const answer = chat.requestPermission(session.id, token, "Bash", { command: "npm test" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const request = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "permission-request" ? [event.event] : []))[0];
+    expect(request).toMatchObject({ tool: "Bash", input: { command: "npm test" } });
+    await chat.answer(session.id, { requestId: request?.requestId ?? "", decision: "allow" });
+    expect(await answer).toEqual({ behavior: "allow" });
+  });
+
+  it("turns a question into choices and returns the person's answers to the agent", async () => {
+    const events = new EventHub();
+    const seen: AppEvent[] = [];
+    events.subscribe((event) => seen.push(event));
+    const { connector, launches } = fakeConnector();
+    const chat = service(memoryStore().store, connector, events);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await chat.send(session.id, "help me plan");
+    const input = { questions: [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }] };
+    const answer = chat.requestPermission(session.id, launches[0]?.options.mcp.token ?? "", "AskUserQuestion", input);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const question = seen.flatMap((event) => (event.type === "chat" && event.event.kind === "question" ? [event.event] : []))[0];
+    expect(question?.questions).toEqual([{ question: "Which branch?", options: ["main", "dev"] }]);
+    await chat.answer(session.id, { requestId: question?.requestId ?? "", decision: "allow", answers: { "Which branch?": "dev" } });
+    expect(await answer).toEqual({ behavior: "allow", updatedInput: { ...input, answers: { "Which branch?": "dev" } } });
+  });
+
+  it("refuses a permission request with another session's token", async () => {
+    const { connector } = fakeConnector();
+    const chat = service(memoryStore().store, connector);
+    const session = await chat.start({ host: "claude", purpose: "assistant" });
+    await expect(chat.requestPermission(session.id, "not-the-token", "Bash", {})).rejects.toThrow(/token does not belong/);
+  });
+
+  it("resumes the host's own conversation after the app restarts", async () => {
+    const { store } = memoryStore();
+    const first = fakeConnector();
+    const before = service(store, first.connector);
+    const session = await before.start({ host: "claude", purpose: "assistant" });
+    await before.send(session.id, "remember the number 7");
+    first.launches[0]?.callbacks.onHostSessionId("host-abc");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await before.stopAll();
+
+    const second = fakeConnector();
+    const after = service(store, second.connector);
+    await after.load();
+    expect(after.list().map((summary) => [summary.id, summary.state])).toEqual([[session.id, "ended"]]);
+    await after.send(session.id, "what was the number?");
+    expect(second.launches[0]?.options.resumeHostSessionId).toBe("host-abc");
+  });
+});

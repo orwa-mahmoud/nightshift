@@ -1,0 +1,125 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AUTH } from "../../contracts/api.js";
+import type { Receipt } from "../../contracts/catalog.js";
+import type { ChatSessionSummary } from "../../contracts/chat.js";
+import { CHAT_PATHS } from "../../contracts/chat.js";
+import type { AppEvent } from "../../contracts/events.js";
+import type { ChatConnector, LaunchOptions } from "../application/chat/ports.js";
+import { loadConfig } from "../infrastructure/config.js";
+import { type RunningApp, startApp } from "./start.js";
+
+/** Reads the live stream as the screen would, keeping every event. */
+const openStream = async (app: RunningApp) => {
+  const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
+  const reader = response.body?.getReader();
+  if (reader === undefined) throw new Error("the live stream has no body");
+  const events: AppEvent[] = [];
+  let buffer = "";
+  let closed = false;
+  void (async () => {
+    const decoder = new TextDecoder();
+    while (!closed) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() ?? "";
+      for (const block of blocks) {
+        const data = block.split("\n").find((line) => line.startsWith("data: "));
+        if (data !== undefined) events.push(JSON.parse(data.slice(6)) as AppEvent);
+      }
+    }
+  })();
+  const waitFor = async <T>(pick: (event: AppEvent) => T | undefined): Promise<T> => {
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      for (const event of events) {
+        const found = pick(event);
+        if (found !== undefined) return found;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("the expected event never arrived");
+  };
+  return { waitFor, close: () => void ((closed = true), reader.cancel()) };
+};
+
+describe("a session's MCP endpoint", () => {
+  let root: string;
+  let app: RunningApp;
+  let launched: LaunchOptions | undefined;
+  const call = (path: string, body: unknown) =>
+    fetch(`${app.url}${path}`, {
+      method: path === CHAT_PATHS.catalogEntries ? "PUT" : "POST",
+      headers: { [AUTH.headerName]: app.key, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-chat-"));
+    const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
+    const connector: ChatConnector = {
+      host: "claude",
+      launch: (options) => {
+        launched = options;
+        return { send: () => undefined, stop: async () => undefined };
+      },
+    };
+    app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env, connectors: [connector] });
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("asks the person through the permission tool and runs the screen's actions for the agent", async () => {
+    const stream = await openStream(app);
+    const descriptor = {
+      key: "dock.move",
+      kind: "preference",
+      description: "Move the dock.",
+      arguments: { type: "object", properties: { side: { type: "string", enum: ["left", "right"], description: "edge" } }, required: ["side"], additionalProperties: false },
+    };
+    expect((await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [descriptor] })).status).toBe(204);
+    const session = (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
+    expect((await call(CHAT_PATHS.messages(session.id), { text: "hello" })).status).toBe(202);
+    if (launched === undefined) throw new Error("the agent was not launched");
+
+    const outsider = new Client({ name: "outsider", version: "1" });
+    await expect(
+      outsider.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: "Bearer wrong" } } })),
+    ).rejects.toThrow();
+
+    const client = new Client({ name: "agent", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
+    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(["dock_move", "permission"]);
+
+    const permission = client.callTool({ name: "permission", arguments: { tool_name: "Bash", input: { command: "ls" } } });
+    const requestId = await stream.waitFor((event) =>
+      event.type === "chat" && event.event.kind === "permission-request" ? event.event.requestId : undefined,
+    );
+    expect((await call(CHAT_PATHS.answers(session.id), { requestId, decision: "deny", message: "not now" })).status).toBe(204);
+    expect(((await permission).content as { text: string }[])[0]?.text).toBe(JSON.stringify({ behavior: "deny", message: "not now" }));
+
+    const moved = client.callTool({ name: "dock_move", arguments: { side: "left" } });
+    const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
+    expect(forwarded).toMatchObject({ screenId: "screen-1", call: { key: "dock.move", args: { side: "left" } } });
+    const receipt: Receipt = {
+      key: "dock.move",
+      idempotencyKey: forwarded.call.idempotencyKey,
+      status: "executed",
+      state: { revision: 3, path: "/", focusMode: false, theme: "light", language: null, dock: { side: "left", visibility: "shown" } },
+    };
+    expect((await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt })).status).toBe(204);
+    expect(JSON.parse(((await moved).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "executed", state: { revision: 3 } });
+
+    await client.close();
+    stream.close();
+  });
+});

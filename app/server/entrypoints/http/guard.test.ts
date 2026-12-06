@@ -4,6 +4,8 @@ import { API_PATHS, AUTH, ERROR_CODES } from "../../../contracts/api.js";
 import { EventHub } from "../../application/event-hub.js";
 import type { ProjectsQuery } from "../../application/projects/projects-service.js";
 import { SettingsService, type SettingsStore } from "../../application/settings/settings-service.js";
+import { ChatService } from "../../application/chat/chat-service.js";
+import { CatalogBridge } from "../../application/chat/catalog-bridge.js";
 import { configureHttpApp, createHttpApp } from "./server.js";
 
 const KEY = "test-key-0123456789";
@@ -34,6 +36,16 @@ describe("the local server's guard", () => {
         plugin: { locate: async () => ({ installed: false }) },
         events: new EventHub(),
         settings: new SettingsService(emptyStore, silent),
+        chat: new ChatService({
+          connectors: [],
+          store: { list: async () => [], save: async () => undefined, appendTranscript: async () => undefined, readTranscript: async () => undefined },
+          events: new EventHub(),
+          logger: silent,
+          now: () => new Date(),
+          folderFor: () => undefined,
+          mcpUrlFor: () => "",
+        }),
+        bridge: new CatalogBridge(new EventHub()),
       },
     });
   });

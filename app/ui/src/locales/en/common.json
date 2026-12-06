@@ -17,7 +17,9 @@
     "invalid-settings": "That setting cannot be saved. Pick one of the choices shown.",
     "unsupported-image": "Use a WebP, PNG or JPEG image.",
     "image-too-large": "That image is too large. Use one under 15 MB.",
-    "page": "This page failed to show. The rest of the app still works."
+    "page": "This page failed to show. The rest of the app still works.",
+    "invalid-request": "That request is missing something or has a value the app does not accept.",
+    "no-screen": "No screen of the app is open to carry out that action. Open the app in the browser and try again."
   },
   "actions": {
     "retry": "Try again",

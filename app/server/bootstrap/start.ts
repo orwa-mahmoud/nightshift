@@ -8,6 +8,13 @@ import type { Logger } from "../application/ports.js";
 import { ProjectsService } from "../application/projects/projects-service.js";
 import { SettingsService } from "../application/settings/settings-service.js";
 import { appFolderStore } from "../infrastructure/app-folder-store.js";
+import { CatalogBridge } from "../application/chat/catalog-bridge.js";
+import { ChatService } from "../application/chat/chat-service.js";
+import type { ChatConnector } from "../application/chat/ports.js";
+import { claudeConnector } from "../infrastructure/chat/claude-connector.js";
+import { fileSessionStore } from "../infrastructure/chat/session-store.js";
+import { CHAT_PATHS } from "../../contracts/chat.js";
+import { PROJECT_STATES } from "../../contracts/projects.js";
 import { configureHttpApp, createHttpApp } from "../entrypoints/http/server.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
@@ -54,6 +61,8 @@ export const startApp = async (
   options: {
     readonly logger?: FastifyServerOptions["logger"];
     readonly env?: Readonly<Record<string, string | undefined>>;
+    /** The chat agents; the installed CLIs unless a test supplies its own. */
+    readonly connectors?: readonly ChatConnector[];
   } = {},
 ): Promise<RunningApp> => {
   const key = randomBytes(KEY_BYTES).toString("base64url");
@@ -71,8 +80,29 @@ export const startApp = async (
     now: () => new Date(),
   });
 
-  await configureHttpApp(app, { key, port: () => port, uiRoot: config.uiRoot, services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger) } });
+  const bridge = new CatalogBridge(events);
+  const chat = new ChatService({
+    connectors: options.connectors ?? [claudeConnector()],
+    store: fileSessionStore(config.appFolder),
+    events,
+    logger,
+    now: () => new Date(),
+    folderFor: (projectId) => {
+      if (projectId === null) return { path: config.home, name: null };
+      const project = projects.list().projects.find((candidate) => candidate.id === projectId && candidate.state === PROJECT_STATES.ready);
+      return project === undefined ? undefined : { path: project.path, name: project.name };
+    },
+    mcpUrlFor: (sessionId) => `http://${LISTEN_HOST}:${port}${CHAT_PATHS.mcp(sessionId)}`,
+  });
+
+  await configureHttpApp(app, {
+    key,
+    port: () => port,
+    uiRoot: config.uiRoot,
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge },
+  });
   await projects.start();
+  await chat.load();
   try {
     port = await listen(app, config.port);
   } catch (error) {
@@ -87,6 +117,7 @@ export const startApp = async (
     key,
     plugin: await plugin.locate(),
     async close() {
+      await chat.stopAll();
       await projects.stop();
       await app.close();
     },

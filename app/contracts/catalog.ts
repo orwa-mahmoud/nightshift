@@ -38,6 +38,8 @@ export interface ActionDescriptor {
   readonly description: string;
   readonly kind: ActionKind;
   readonly arguments: ArgumentSchema;
+  /** The argument naming the project the action acts on; a project session binds it to its own project. */
+  readonly projectArgument?: string;
 }
 
 /** A short entry in the catalog list; `describe` gives the full descriptor. */
@@ -128,3 +130,6 @@ export const checkArguments = (schema: ArgumentSchema, args: Readonly<Record<str
 };
 
 export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
+
+/** Agents see a catalog key as a tool name; tool names cannot hold dots, so `dock.move` is `dock_move`. */
+export const toolNameOf = (key: string): string => key.replaceAll(".", "_");

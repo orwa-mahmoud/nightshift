@@ -26,3 +26,19 @@ window.ResizeObserver = NoopResizeObserver;
 Element.prototype.scrollIntoView = () => undefined;
 
 afterEach(() => cleanup());
+
+/** jsdom has no EventSource; screens under test open the live stream and get a quiet one. */
+class QuietEventSource extends EventTarget {
+  readonly url: string;
+  readonly withCredentials: boolean;
+  readyState = 1;
+  constructor(url: string | URL, init?: EventSourceInit) {
+    super();
+    this.url = String(url);
+    this.withCredentials = init?.withCredentials ?? false;
+  }
+  close(): void {
+    this.readyState = 2;
+  }
+}
+Object.defineProperty(window, "EventSource", { writable: true, value: QuietEventSource });
