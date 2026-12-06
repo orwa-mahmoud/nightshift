@@ -1,0 +1,28 @@
+/** Paths the local server serves; the UI and the server read them from here only. */
+export const API_PATHS = {
+  projects: "/api/projects",
+  plugin: "/api/plugin",
+  events: "/api/events",
+} as const;
+
+/** The private key reaches the browser once, in this query parameter, and lives on in a cookie. */
+export const AUTH = {
+  queryParam: "key",
+  cookieName: "nightshift_key",
+  headerName: "x-nightshift-key",
+} as const;
+
+/** Codes the server sends instead of words; the UI turns each into a sentence from its locale files. */
+export const ERROR_CODES = {
+  unauthorized: "unauthorized",
+  forbiddenOrigin: "forbidden-origin",
+  forbiddenHost: "forbidden-host",
+  notFound: "not-found",
+  internal: "internal",
+} as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
+
+export interface ErrorBody {
+  readonly error: ErrorCode;
+}

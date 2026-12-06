@@ -1,0 +1,17 @@
+{
+  "title": "Projects",
+  "empty": "No projects yet. Run Nightshift's setup in a project and it appears here.",
+  "listFile": "Read from {{path}}",
+  "state": {
+    "ready": "Ready",
+    "missing": "Folder missing",
+    "not-set-up": "Not set up"
+  },
+  "plugin": {
+    "installed": "Nightshift {{version}} found",
+    "installedNoVersion": "Nightshift found",
+    "missing": "The Nightshift plugin is not installed yet.",
+    "install": "How to install it"
+  },
+  "lastChange": "Last change {{time}}"
+}

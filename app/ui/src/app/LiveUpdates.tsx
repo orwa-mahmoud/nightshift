@@ -1,0 +1,20 @@
+import type { AppEvent } from "@contracts/events";
+import { EVENT_TYPES } from "@contracts/events";
+import { QUERY_KEYS } from "@core/constants";
+import { useAppEvents } from "@shared/api/use-app-events";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+
+/** A live event marks what it changed as stale; the screens refetch what they show. */
+export const LiveUpdates = () => {
+  const queryClient = useQueryClient();
+  const onEvent = useCallback(
+    (event: AppEvent) => {
+      if (event.type === EVENT_TYPES.projectsChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
+      if (event.type === EVENT_TYPES.recordsChanged) void queryClient.invalidateQueries();
+    },
+    [queryClient],
+  );
+  useAppEvents(onEvent);
+  return null;
+};
