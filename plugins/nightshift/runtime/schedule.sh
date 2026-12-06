@@ -19,6 +19,31 @@
 #   --preflight  check the site and both hosts; print a report; write nothing
 #                (no --at required). Exit 0 when the shared site is schedulable.
 #
+# Record verbs write and read Markdown schedule records, and the record of each run.
+# They start nothing and register nothing. --at, --list, --remove and --preflight
+# are unchanged.
+#
+#   schedule.sh add --name NAME --cadence CADENCE (--prompt TEXT | --plan NAME)
+#               [--scope project|person] [--every N] [--time HH:MM]
+#               [--weekdays LIST] [--monthday D] [--date YYYY-MM-DD]
+#               [--timezone ZONE] [--skill NAME] [--context TEXT]
+#               [--host H] [--model M] [--effort E]
+#               [--overlap skip|queue] [--missed run|skip]
+#               [--limit MINUTES] [--until YYYY-MM-DD] [--projects LIST] [--id ID]
+#   schedule.sh add --schedule ID [--scope project|person]
+#               [--outcome done|stopped|skipped|missed|failed]
+#               [--started UTC] [--ended UTC] [--minutes N] [--tokens N]
+#               [--session REF] [--shift REF] [--note TEXT] [--id ID]
+#   schedule.sh list [--scope project|person|all] [--schedule ID]
+#   schedule.sh show ID [--scope project|person]
+#   schedule.sh show --run ID [--schedule ID] [--scope project|person]
+#   schedule.sh change ID [the same fields as add]
+#   schedule.sh change --run ID [--schedule ID] [the same run fields as add]
+#   schedule.sh pause ID [--until YYYY-MM-DD] [--scope project|person]
+#   schedule.sh resume ID [--scope project|person]
+#   schedule.sh remove ID [--scope project|person]
+#   schedule.sh remove --run ID [--schedule ID] [--scope project|person]
+#
 # It runs offline and spends no model tokens — a session that has exhausted its credit can still
 # register the run that starts when the credit returns.
 #
@@ -41,6 +66,31 @@ usage() {
   exit 1
 }
 need_value() { [ "$2" -ge 2 ] || { printf 'schedule: %s needs a value\n' "$1" >&2; usage; }; }
+
+# A bare record verb selects the record commands. A value of a flag is not a verb:
+# `--at add` is a bad time, not a request to add a schedule.
+ns_sched_argv_is_record() {
+  local arg take=0
+  for arg in "$@"; do
+    if [ "$take" -eq 1 ]; then
+      take=0
+      continue
+    fi
+    case "$arg" in
+      --project | --at | --agent | --target | --scope | --name | --cadence | --every | --time | --weekdays | --monthday | --date | --timezone | --prompt | --skill | --plan | --context | --host | --model | --effort | --overlap | --missed | --limit | --until | --projects | --schedule | --id | --outcome | --started | --ended | --minutes | --tokens | --session | --shift | --note)
+        take=1
+        ;;
+      add | list | show | change | pause | resume | remove) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+if ns_sched_argv_is_record "$@"; then
+  # shellcheck source=plugins/nightshift/lib/schedule-records.sh
+  . "$_here/../lib/schedule-records.sh"
+  ns_schedule_records_main "$@"
+fi
 
 # Generated entries are shell source. Quote every value Nightshift supplies; --agent deliberately
 # remains an owner-supplied shell command (it may contain its own arguments and redirections).

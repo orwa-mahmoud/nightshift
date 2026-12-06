@@ -1,3 +1,4 @@
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$Project = [Environment]::CurrentDirectory,
     [string]$At = '',
@@ -6,7 +7,42 @@ param(
     [switch]$List,
     [switch]$Remove,
     [switch]$Preflight,
-    [switch]$AsJson
+    [switch]$AsJson,
+    [Parameter(Position = 0)][string]$Command = '',
+    [Parameter(Position = 1)][string]$RecordId = '',
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @(),
+    [string]$Scope = '',
+    [string]$Name = '',
+    [string]$Cadence = '',
+    [string]$Every = '',
+    [string]$Time = '',
+    [string]$Weekdays = '',
+    [string]$Monthday = '',
+    [string]$Date = '',
+    [string]$Timezone = '',
+    [string]$Skill = '',
+    [string]$Plan = '',
+    [string]$Context = '',
+    # --host. $Host is the automatic variable, so the dispatcher matches this by prefix.
+    [string]$HostName = '',
+    [string]$Model = '',
+    [string]$Effort = '',
+    [string]$Overlap = '',
+    [string]$Missed = '',
+    [string]$Limit = '',
+    [string]$Until = '',
+    [string]$Projects = '',
+    [string]$Schedule = '',
+    [string]$Id = '',
+    [string]$Outcome = '',
+    [string]$Started = '',
+    [string]$Ended = '',
+    [string]$Minutes = '',
+    [string]$Tokens = '',
+    [string]$Session = '',
+    [string]$Shift = '',
+    [string]$Note = '',
+    [switch]$Run
 )
 
 Set-StrictMode -Version 2.0
@@ -14,6 +50,69 @@ $ErrorActionPreference = 'Stop'
 
 $pluginRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Import-Module (Join-Path $pluginRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
+
+$nsScheduleVerbs = @('add', 'list', 'show', 'change', 'pause', 'resume', 'remove')
+if ($nsScheduleVerbs -contains $Command) {
+    . (Join-Path $pluginRoot 'lib/schedule-records.ps1')
+    Invoke-NSScheduleRecords -Bound $PSBoundParameters -Arg @{
+        Project = $Project
+        Command = $Command
+        RecordId = $RecordId
+        Rest = @($Rest)
+        Scope = $Scope
+        Name = $Name
+        Cadence = $Cadence
+        Every = $Every
+        Time = $Time
+        Weekdays = $Weekdays
+        Monthday = $Monthday
+        Date = $Date
+        Timezone = $Timezone
+        Prompt = $Prompt
+        Skill = $Skill
+        Plan = $Plan
+        Context = $Context
+        HostName = $HostName
+        Model = $Model
+        Effort = $Effort
+        Overlap = $Overlap
+        Missed = $Missed
+        Limit = $Limit
+        Until = $Until
+        Projects = $Projects
+        Schedule = $Schedule
+        Id = $Id
+        Outcome = $Outcome
+        Started = $Started
+        Ended = $Ended
+        Minutes = $Minutes
+        Tokens = $Tokens
+        Session = $Session
+        Shift = $Shift
+        Note = $Note
+        Run = [bool]$Run
+    }
+}
+if (-not [string]::IsNullOrEmpty($Command)) {
+    [Console]::Error.WriteLine("schedule: unknown argument: $Command")
+    exit 1
+}
+foreach ($nsScheduleKey in @(
+        'Scope', 'Name', 'Cadence', 'Every', 'Time', 'Weekdays', 'Monthday', 'Date', 'Timezone',
+        'Skill', 'Plan', 'Context', 'HostName', 'Model', 'Effort', 'Overlap', 'Missed', 'Limit',
+        'Until', 'Projects', 'Schedule', 'Id', 'Outcome', 'Started', 'Ended', 'Minutes', 'Tokens',
+        'Session', 'Shift', 'Note', 'Run', 'RecordId'
+    )) {
+    if ($PSBoundParameters.ContainsKey($nsScheduleKey)) {
+        [Console]::Error.WriteLine('schedule: missing a record command')
+        exit 1
+    }
+}
+if (@($Rest).Count -gt 0) {
+    [Console]::Error.WriteLine("schedule: unknown argument: $($Rest[0])")
+    exit 1
+}
+
 # The default entry runs the default host's headless command, from its descriptor.
 if ([string]::IsNullOrEmpty($Agent)) { $Agent = [string](Get-NSHostDescriptor "$pluginRoot" 'claude')['SCHEDULE_AGENT'] }
 
