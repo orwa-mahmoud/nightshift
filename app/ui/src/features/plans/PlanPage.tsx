@@ -7,7 +7,8 @@ import { useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { projectTabPath } from "@shared/project-tabs";
-import { PageActions, PageTitle } from "@shared/ui/PageActions";
+import { PageActions, PageHeading } from "@shared/ui/PageActions";
+import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -120,6 +121,7 @@ export const PlanPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId = "", planKey = "" } = useParams();
   const plan = usePlan(projectId, planKey);
+  const trail = useProjectTrail(projectId);
   const workers = useWorkers(projectId);
   const choices = useModelChoices();
   const queryClient = useQueryClient();
@@ -221,7 +223,7 @@ export const PlanPage = () => {
     <QueryState isPending={plan.isPending} error={plan.error} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
         <Stack gap="lg">
-          <PageTitle name={plan.data.plan.name} />
+          <PageHeading name={plan.data.plan.name} trail={trail} />
           <PageActions label={t("start.label")} icon={<IconPlayerPlay size={16} />}>
             <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
             <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>

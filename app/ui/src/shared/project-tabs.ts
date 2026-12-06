@@ -1,5 +1,6 @@
 import { fillPath } from "@shared/api/paths";
 
+export const PROJECTS_LIST_PATH = "/";
 export const PROJECT_PATH = "/projects/:projectId";
 export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
 export const PROJECT_TABS = ["runs", "plans", "decisions", "history"] as const;

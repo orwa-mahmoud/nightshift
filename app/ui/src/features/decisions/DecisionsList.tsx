@@ -11,7 +11,6 @@ import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
-import { PageName, PageRow } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
 import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
 import { useQueries } from "@tanstack/react-query";
@@ -72,15 +71,7 @@ export const DecisionsList = ({
   decisions,
   plans,
   showProject,
-  name,
-}: Readonly<{
-  tableId: string;
-  decisions: readonly ProjectDecision[];
-  plans: readonly string[];
-  showProject: boolean;
-  /** The page's name, when the list is the page: in the list's toolbar, or above it when nothing waits. */
-  name?: string;
-}>) => {
+}: Readonly<{ tableId: string; decisions: readonly ProjectDecision[]; plans: readonly string[]; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const [opened, setOpened] = useState<ProjectDecision | null>(null);
@@ -118,10 +109,7 @@ export const DecisionsList = ({
   return (
     <Stack gap="md">
       {open.length === 0 ? (
-        <>
-          {name !== undefined && <PageRow name={name} />}
-          <StateView state={{ kind: "empty", message: t("empty") }} />
-        </>
+        <StateView state={{ kind: "empty", message: t("empty") }} />
       ) : (
         <CatalogTable<ProjectDecision>
           tableId={tableId}
@@ -137,7 +125,6 @@ export const DecisionsList = ({
             { key: "created", header: t("columns.created"), sortable: true, accessor: (decision: ProjectDecision) => format.dateTime(decision.created) },
           ]}
           card={decisionCard}
-          {...(name === undefined ? {} : { title: <PageName name={name} /> })}
         />
       )}
       {notices.length > 0 && (

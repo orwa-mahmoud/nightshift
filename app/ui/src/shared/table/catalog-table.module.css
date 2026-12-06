@@ -1,12 +1,17 @@
 /*
- * Every list sits straight on the page: the toolbar and the footer carry no panel. In the table
- * layout the rows sit on one glass panel; in the cards layout each card is its own surface.
+ * The app draws the list's tools itself, so the table's own toolbar stays out of sight. Every list
+ * sits straight on the page: in the table layout the rows sit on one glass panel, and in the cards
+ * layout each card is its own surface.
  */
 .root {
   background: transparent;
   border: none;
   box-shadow: none;
   padding: 0;
+}
+
+.root :global([data-adapttable-part="toolbar"]) {
+  display: none;
 }
 
 .root :global([data-adapttable-part="scroll-box"]:has([data-adapttable-part="table"])) {

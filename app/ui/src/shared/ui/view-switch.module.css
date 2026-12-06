@@ -1,13 +1,24 @@
-/* The view switch as the design draws it: a glass bar, the chosen view a raised pill, each label with its icon. */
+/* The view switch: the chosen view a raised pill, each label with its icon. */
 .root {
   padding: 4px;
-  border-radius: 14px;
   gap: 2px;
-  background: color-mix(in srgb, var(--mantine-color-body) 70%, transparent);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 60%, transparent);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 10px 30px rgb(40 40 120 / 8%);
+}
+
+/* On its own over the page: a glass bar. */
+.glass {
+  border-radius: 14px;
+  background: var(--surface-glass);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
+/* Inside the page bar, which is glass already: a flat well. */
+.bar {
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mantine-color-default-border) 35%, transparent);
 }
 
 .indicator {
@@ -17,10 +28,14 @@
 }
 
 .label {
-  padding: 8px 14px;
+  padding: 6px 12px;
   font-size: var(--mantine-font-size-sm);
   font-weight: 500;
   color: var(--mantine-color-dimmed);
+}
+
+.icon {
+  padding: 6px 8px;
 }
 
 .label[data-active] { color: var(--mantine-color-text); }

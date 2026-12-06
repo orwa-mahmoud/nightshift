@@ -7,7 +7,7 @@ import { clickCall, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { useSettings } from "@shared/settings/use-settings";
 import { IconMessageCircle } from "@tabler/icons-react";
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
 import { ErrorBoundary } from "../errors/ErrorBoundary";
@@ -24,13 +24,13 @@ import { Background } from "./Background";
 import { Dock } from "./Dock";
 import classes from "./frame.module.css";
 import { StateView } from "@shared/ui/StateView";
-import { PageActionsSlotProvider } from "@shared/ui/PageActions";
+import { PageBarProvider, type PageBarSlots } from "@shared/ui/PageActions";
 
 /** A page that failed to draw, with a way to draw it again. */
 const pageFailed = (retry: () => void) => <PageFailed onRetry={retry} />;
 
 /**
- * Every screen sits in this frame: the background, the page, and the dock. A page that breaks shows
+ * Every screen sits in this frame: the background, the bar across the top that each page fills, the page, and the dock. A page that breaks shows
  * its failure in place; the boundary is keyed by the path, so the dock stays and the next page renders.
  */
 export const Frame = () => {
@@ -44,8 +44,12 @@ export const Frame = () => {
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
   const panel = useChatPanel();
   const [move, setMove] = useState<AgentMove | null>(null);
-  /** The corner a page's actions float in. */
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  /** The bar's places a page fills: its name, its list's tools, its sections and its actions. */
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  const [sections, setSections] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, actions }), [title, tools, sections, actions]);
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
@@ -65,15 +69,22 @@ export const Frame = () => {
       <ApprovalPrompt />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <main className={classes.content} data-dock={reserved ? side : "none"}>
-        <PageActionsSlotProvider value={actionsSlot}>
+        <header className={classes.bar} data-page-bar>
+          <div ref={setTitle} className={classes.barTitle} />
+          <div className={classes.barEnd}>
+            <div ref={setTools} className={classes.barGroup} />
+            <div ref={setSections} className={classes.barGroup} />
+            <div ref={setActions} className={classes.barGroup} />
+          </div>
+        </header>
+        <PageBarProvider value={bar}>
           <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
             <Suspense fallback={<StateView state={{ kind: "loading" }} />}>
               <Outlet />
             </Suspense>
           </ErrorBoundary>
-        </PageActionsSlotProvider>
+        </PageBarProvider>
       </main>
-      <div ref={setActionsSlot} className={classes.pageActions} />
       <ChatPanel />
       {move !== null && <AgentMark move={move} onDone={() => { setMove(null); }} />}
       <Dock

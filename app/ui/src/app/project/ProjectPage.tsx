@@ -9,8 +9,8 @@ import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, type ProjectTab } from "@shared/project-tabs";
-import { PageActions, PageTitle } from "@shared/ui/PageActions";
+import { InPageBar, PageActions, PageHeading } from "@shared/ui/PageActions";
+import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
 import { IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
@@ -85,11 +85,14 @@ export const ProjectPage = () => {
         <StateView state={{ kind: "failed", message: t("project.missing") }} />
       ) : (
         <Stack gap="lg">
-          <PageTitle
+          <PageHeading
             name={project.name}
-            subtitle={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
-            aside={<ViewSwitch label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />}
+            trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
+            info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
           />
+          <InPageBar slot="sections">
+            <ViewSwitch inBar label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
+          </InPageBar>
           <PageActions label={tChat("projectSession.start")} icon={<IconMessagePlus size={16} />}>
             {(close) => (
               <Stack gap={4}>

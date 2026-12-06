@@ -24,6 +24,17 @@
     "plugin-missing": "إضافة Nightshift غير مثبّتة بعد. ثبّتها في وكيلك، ثم حاول مرة أخرى.",
     "ns-refused": "رفض Nightshift هذا التغيير. السبب في الطرفية التي يعمل فيها التطبيق."
   },
+  "tableTools": {
+    "search": "بحث",
+    "sort": "ترتيب",
+    "sortBy": "ترتيب حسب",
+    "order": "الاتجاه",
+    "ascending": "تصاعدي",
+    "descending": "تنازلي",
+    "filter": "تصفية",
+    "all": "الكل",
+    "layout": "طريقة العرض"
+  },
   "pageInfo": "عن هذه الصفحة",
   "actions": {
     "retry": "حاول مرة أخرى",

@@ -1,20 +1,24 @@
 import { Button } from "@mantine/core";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { PageAction, PageActions, PageActionsSlotProvider, PageTitle } from "./PageActions";
+import { PageAction, PageActions, PageBarProvider, PageHeading } from "./PageActions";
 
-/** A frame stand-in: a corner for the actions, and a page that fills it. */
+/** A frame stand-in: a bar with a place for the page's name and one for its actions, and a page that fills them. */
 const Framed = ({ onStop, onFloor }: Readonly<{ onStop: () => void; onFloor: () => void }>) => {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const bar = useMemo(() => ({ title, tools: null, sections: null, actions }), [title, actions]);
   return (
-    <>
-      <div data-testid="corner" ref={setSlot} />
-      <PageActionsSlotProvider value={slot}>
+    <MemoryRouter>
+      <div data-testid="bar-title" ref={setTitle} />
+      <div data-testid="bar-actions" ref={setActions} />
+      <PageBarProvider value={bar}>
         <main data-testid="page">
-          <PageTitle name="Tidy the logs" status={<span>Running</span>} />
+          <PageHeading name="Tidy the logs" trail={[{ label: "Projects", to: "/" }]} status={<span>Running</span>} />
           <PageAction label="Open the floor" onClick={onFloor} />
           <PageActions label="More">
             {(close) => (
@@ -29,20 +33,23 @@ const Framed = ({ onStop, onFloor }: Readonly<{ onStop: () => void; onFloor: () 
             )}
           </PageActions>
         </main>
-      </PageActionsSlotProvider>
-    </>
+      </PageBarProvider>
+    </MemoryRouter>
   );
 };
 
-describe("a page's floating actions", () => {
-  it("float in the frame's corner by name, while the page's name and state stay on the page", async () => {
+describe("the page bar", () => {
+  it("holds the page's name and path at its start and its actions at its end, and the actions work", async () => {
     const calls: string[] = [];
     renderWithProviders(<Framed onStop={() => calls.push("stop")} onFloor={() => calls.push("floor")} />);
-    const corner = screen.getByTestId("corner");
-    expect(corner).toContainElement(await screen.findByRole("button", { name: "Open the floor" }));
-    expect(corner).toContainElement(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByTestId("page")).toHaveTextContent("Tidy the logs");
-    expect(screen.getByTestId("page")).toHaveTextContent("Running");
+    const title = screen.getByTestId("bar-title");
+    expect(title).toContainElement(await screen.findByRole("heading", { name: "Tidy the logs" }));
+    expect(title).toContainElement(screen.getByRole("link", { name: "Projects" }));
+    expect(title).toHaveTextContent("Running");
+    const actions = screen.getByTestId("bar-actions");
+    expect(actions).toContainElement(screen.getByRole("button", { name: "Open the floor" }));
+    expect(actions).toContainElement(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByTestId("page")).toBeEmptyDOMElement();
 
     await userEvent.click(screen.getByRole("button", { name: "Open the floor" }));
     expect(calls).toEqual(["floor"]);

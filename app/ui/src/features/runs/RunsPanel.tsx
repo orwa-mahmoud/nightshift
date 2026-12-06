@@ -37,6 +37,7 @@ const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<
     key: "state",
     header: t("columns.state"),
     sortable: true,
+    filter: { type: "select", external: true, options: Object.values(RUN_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
     accessor: (run) => (
       <Badge variant="light" color={RUN_STATE_COLORS[run.state]}>
         {t(`state.${run.state}`)}

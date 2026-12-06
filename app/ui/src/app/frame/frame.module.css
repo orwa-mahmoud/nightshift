@@ -39,29 +39,66 @@
 .content[data-dock="left"] { padding-inline-start: var(--side-room); }
 .content[data-dock="right"] { padding-inline-end: var(--side-room); }
 
-/* A page's actions float in the corner, clear of the dock, under the chat panel and any drawer or dialog. */
-.pageActions {
-  position: fixed;
-  inset-block-start: 16px;
-  inset-inline-end: 16px;
-  z-index: var(--layer-page-actions);
+/*
+ * The bar across the top of every page: the page's name and the pages above it at the start; its
+ * list's tools, its sections and its actions at the end. It stays in reach while the page scrolls.
+ */
+.bar {
+  position: sticky;
+  inset-block-start: var(--mantine-spacing-sm);
+  z-index: var(--layer-page-bar);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  min-height: 52px;
+  margin-block-end: var(--mantine-spacing-lg);
+  padding: 6px 8px 6px var(--mantine-spacing-md);
+  border-radius: 18px;
+  background: var(--surface-glass);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
 }
 
-/* A page's first row, its name in a row of its own or in a list's toolbar, sits level with its
-   floating actions, stopping short of them. */
-.content:has(+ .pageActions > *) :global(:is([data-page-title], [data-adapttable-part="toolbar"]:has([data-page-name]))) {
-  padding-inline-end: 260px;
+/* A screen that puts nothing in the bar, such as a failed page, shows no empty bar. */
+.bar:has(> .barTitle:empty):not(:has(.barGroup:not(:empty))) {
+  display: none;
 }
 
-@media (max-width: 640px) {
-  .content:has(+ .pageActions > *) :global(:is([data-page-title], [data-adapttable-part="toolbar"]:has([data-page-name]))) {
-    padding-inline-end: 0;
-    padding-block-start: 44px;
-  }
+/* Under a top dock the bar stops below it. */
+.content[data-dock="top"] .bar {
+  inset-block-start: calc(var(--dock-room) - var(--mantine-spacing-md));
 }
 
-/* A page with floating actions and no name of its own starts below them, so they never sit on its
-   first card. */
-.content:not([data-dock="top"]):not(:has([data-page-title], [data-page-name])):has(+ .pageActions > *) {
-  padding-block-start: 64px;
+.barTitle {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.barEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* Each place lines up what a page put in it; a place the page left empty takes no room. */
+.barGroup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.barGroup:empty {
+  display: none;
+}
+
+/* Between the places that hold something, a thin rule, as a toolbar groups its buttons. */
+.barGroup:not(:empty) ~ .barGroup:not(:empty) {
+  padding-inline-start: var(--mantine-spacing-sm);
+  border-inline-start: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 70%, transparent);
 }

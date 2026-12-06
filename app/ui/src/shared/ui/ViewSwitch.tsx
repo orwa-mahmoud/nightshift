@@ -1,4 +1,5 @@
-import { Group, SegmentedControl } from "@mantine/core";
+import { classNames } from "@core/class-names";
+import { Group, SegmentedControl, Tooltip } from "@mantine/core";
 import type { ReactNode } from "react";
 import classes from "./view-switch.module.css";
 
@@ -8,28 +9,52 @@ export interface ViewOption<V extends string> {
   readonly icon?: ReactNode;
 }
 
-/** One view of a page at a time: a glass switch between its views, each with its icon. */
-export const ViewSwitch = <V extends string>({ label, value, options, onChange }: Readonly<{ label: string; value: V; options: readonly ViewOption<V>[]; onChange: (value: V) => void }>) => (
+interface Props<V extends string> {
+  readonly label: string;
+  readonly value: V;
+  readonly options: readonly ViewOption<V>[];
+  readonly onChange: (value: V) => void;
+  /** Flat, for inside the page bar, rather than a glass switch of its own. */
+  readonly inBar?: boolean;
+  /** Each view as its icon alone, named on hover and to a screen reader. */
+  readonly iconsOnly?: boolean;
+}
+
+const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean): ReactNode => {
+  if (option.icon === undefined) return option.label;
+  if (iconsOnly) {
+    return (
+      <Tooltip label={option.label}>
+        <Group gap={0} justify="center" aria-label={option.label}>
+          {option.icon}
+        </Group>
+      </Tooltip>
+    );
+  }
+  return (
+    <Group gap={6} wrap="nowrap" justify="center">
+      {option.icon}
+      {option.label}
+    </Group>
+  );
+};
+
+/** One view of a page at a time: a switch between its views, each with its icon. */
+export const ViewSwitch = <V extends string>({ label, value, options, onChange, inBar = false, iconsOnly = false }: Readonly<Props<V>>) => (
   <SegmentedControl
-    classNames={{ root: classes.root, indicator: classes.indicator, label: classes.label, control: classes.control }}
-    style={{ alignSelf: "flex-start" }}
+    classNames={{
+      root: classNames(classes.root, inBar ? classes.bar : classes.glass),
+      indicator: classes.indicator,
+      label: classNames(classes.label, iconsOnly ? classes.icon : undefined),
+      control: classes.control,
+    }}
+    style={{ alignSelf: inBar ? "center" : "flex-start" }}
     aria-label={label}
     value={value}
     onChange={(chosen) => {
       const option = options.find((candidate) => candidate.value === chosen);
       if (option !== undefined) onChange(option.value);
     }}
-    data={options.map((option) => ({
-      value: option.value,
-      label:
-        option.icon === undefined ? (
-          option.label
-        ) : (
-          <Group gap={6} wrap="nowrap" justify="center">
-            {option.icon}
-            {option.label}
-          </Group>
-        ),
-    }))}
+    data={options.map((option) => ({ value: option.value, label: optionLabel(option, iconsOnly) }))}
   />
 );

@@ -5,7 +5,7 @@ import { Badge, Box, Stack } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageAction } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -69,6 +69,7 @@ export const SessionsPage = () => {
 
   return (
     <Stack gap="md">
+      <PageHeading name={t("sessions")} />
       <PageAction label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
       <QueryState isPending={sessions.isPending} error={sessions.error} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (

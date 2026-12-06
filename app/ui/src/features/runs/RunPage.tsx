@@ -7,7 +7,8 @@ import { Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text } from 
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
-import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { useProjectTrail } from "@shared/projects/project-trail";
 import { IconCube, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
@@ -96,6 +97,7 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { projectId = "", runId = "" } = useParams();
+  const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
   const floorPath = fillPath(RUNS_PAGE_PATHS.floor, { projectId, runId });
 
@@ -179,15 +181,16 @@ export const RunPage = () => {
     <QueryState isPending={run.isPending} error={run.error} onRetry={() => void run.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
-          <PageTitle
+          <PageHeading
             name={data.title}
+            trail={trail}
             status={
-              <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
+              <Badge variant="light" color={RUN_STATE_COLORS[data.state]} style={{ flex: "none" }}>
                 {t(`state.${data.state}`)}
               </Badge>
             }
-            subtitle={<RunMeta run={data} pace={pace} />}
           />
+          <RunMeta run={data} pace={pace} />
           <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
           <RunHero run={data} pace={pace} />
           <RunActions run={data} projectId={projectId} />

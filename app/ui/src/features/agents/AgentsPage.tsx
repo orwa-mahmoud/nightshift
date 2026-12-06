@@ -12,7 +12,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { PageName } from "@shared/ui/PageActions";
+import { PageHeading } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
@@ -339,6 +339,12 @@ const agentColumns = (t: AgentsT): ColumnInput<AgentEntry>[] => [
   {
     key: "connection",
     header: t("columns.connection"),
+    filter: {
+      type: "select",
+      external: true,
+      options: Object.values(CONNECTIONS).map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
+      getValue: (entry) => entry.query.data?.connection,
+    },
     accessor: (entry) => (
       <AgentCell entry={entry}>
         {(agent) => (
@@ -459,6 +465,7 @@ export const AgentsPage = () => {
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="lg">
+      <PageHeading name={t("table")} />
       <QueryState isPending={overview.isPending} error={overview.error} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
           tableId="agents"
@@ -468,7 +475,6 @@ export const AgentsPage = () => {
           onRowClick={(entry) => { open(entry.host, false); }}
           columns={columns}
           card={agentCard}
-          title={<PageName name={t("table")} />}
         />
       </QueryState>
       <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />

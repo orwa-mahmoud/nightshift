@@ -17,7 +17,8 @@ import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } 
 import { useFormat } from "@shared/format";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
-import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { useProjectTrail } from "@shared/projects/project-trail";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQuery } from "@tanstack/react-query";
@@ -85,6 +86,7 @@ export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const { projectId = "", runId = "" } = useParams();
+  const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
   const run = useRun(projectId, runId);
   const timeline = useTimeline(projectId, runId);
@@ -255,8 +257,9 @@ export const FloorPage = () => {
     <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
       {run.data !== undefined && (
         <Stack gap="sm" h="calc(100vh - 140px)">
-          <PageTitle
+          <PageHeading
             name={run.data.title}
+            trail={trail}
             status={
               (state.paused || state.ended) && (
                 <Group gap="xs">

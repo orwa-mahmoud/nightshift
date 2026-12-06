@@ -50,6 +50,7 @@ describe("the plan screen", () => {
         if (url.endsWith("/runs")) return json({ outcome: "started", runId: "alpha-run" });
         return json({ assignment: {} });
       }
+      if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json({ keychainAvailable: true, hosts: ["claude", "codex"] });
       if (url === "/api/agents/claude") return json({ ...AGENT, host: "claude", cli: "claude", models: ["opus"] });
       if (url === "/api/agents/codex") return json({ ...AGENT, host: "codex", cli: "codex", models: ["gpt-5"] });

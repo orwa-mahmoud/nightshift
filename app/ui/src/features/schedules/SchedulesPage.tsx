@@ -11,7 +11,7 @@ import { usePlans } from "@shared/plans/use-plans";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageAction, PageName, PageRow } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { IconCalendarRepeat, IconClock, IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -292,6 +292,7 @@ const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
           rows={[...(runs.data?.runs ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
           rowKey={(run) => run.id}
           columns={columns}
+          toolsIn="list"
         />
       )}
     </QueryState>
@@ -548,6 +549,7 @@ export const SchedulesPage = () => {
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
     <Stack gap="lg">
+      <PageHeading name={t("table")} />
       <PageAction label={t("add")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
       {(schedules.data?.problems.length ?? 0) > 0 && (
         <Alert color="orange" variant="light">
@@ -561,10 +563,7 @@ export const SchedulesPage = () => {
       )}
       <QueryState isPending={schedules.isPending} error={schedules.error} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
-          <Stack gap="md">
-            <PageRow name={t("table")} />
-            <StateView state={{ kind: "empty", message: t("empty") }} />
-          </Stack>
+          <StateView state={{ kind: "empty", message: t("empty") }} />
         ) : (
           <CatalogTable<ScheduleSummary>
             tableId="schedules"
@@ -574,7 +573,6 @@ export const SchedulesPage = () => {
             onRowClick={(schedule) => { setOpenKey(scheduleKeyOf(schedule)); }}
             columns={scheduleColumnsOf(t, format, projectName)}
             card={scheduleCard}
-            title={<PageName name={t("table")} />}
           />
         )}
       </QueryState>

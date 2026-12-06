@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
-import { PageRow } from "@shared/ui/PageActions";
+import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -38,13 +38,14 @@ export const HistoryPage = () => {
   const icons = { [VIEWS.projects]: <IconStack2 size={16} />, [VIEWS.models]: <IconSparkles size={16} />, [VIEWS.teammates]: <IconUsers size={16} /> };
   const names = { [VIEWS.projects]: t("board.project"), [VIEWS.models]: t("board.model"), [VIEWS.teammates]: t("board.teammate") };
   return (
-    <QueryState isPending={usage.isPending} error={usage.error} onRetry={() => void usage.refetch()}>
+    <>
+      <PageHeading name={t("title")} />
+      <QueryState isPending={usage.isPending} error={usage.error} onRetry={() => void usage.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
-          <PageRow
-            name={t("title")}
-            aside={<ViewSwitch label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />}
-          />
+          <InPageBar slot="sections">
+            <ViewSwitch inBar label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
+          </InPageBar>
           <StatTiles>
             <StatTile icon={<IconClock size={14} />} label={t("tiles.working")} value={format.duration(data.total.workingSeconds)} note={t("tiles.workingNote")} />
             <StatTile icon={<IconPlayerPause size={14} />} label={t("tiles.paused")} value={format.duration(data.total.pausedSeconds)} note={t("tiles.pausedNote")} />
@@ -67,6 +68,7 @@ export const HistoryPage = () => {
           />
         </Stack>
       )}
-    </QueryState>
+      </QueryState>
+    </>
   );
 };

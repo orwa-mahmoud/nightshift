@@ -2,13 +2,15 @@ import type { AgentSession } from "@adapttable/ai";
 import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
 import { type ColumnInput, DataTable, type TableLabels } from "@adapttable/mantine";
-import { useTableLink, useViews, views } from "@adapttable/react/features";
+import { filters, useTableLink, useViews, views } from "@adapttable/react/features";
 import { IconCards, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
+import { InPageBar } from "../ui/PageActions";
+import { FilterTool, SearchTool, SortTool } from "./TableTools";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { useDirection } from "@mantine/core";
+import { Group, Stack, useDirection } from "@mantine/core";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportError } from "../api/report-error";
@@ -86,6 +88,13 @@ const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
   table: <IconTable size={16} />,
 };
 
+/** The keys of every column, nested ones too, that declares a filter. */
+const filterKeysOf = <TRow,>(columns: readonly ColumnInput<TRow>[]): string[] =>
+  columns.flatMap((column) => {
+    if ("children" in column) return filterKeysOf(column.children);
+    return column.filter === undefined ? [] : [column.key];
+  });
+
 interface Props<TRow> {
   /** Names the table in the catalog: its actions are `table.<tableId>.<capability>`. */
   readonly tableId: string;
@@ -96,44 +105,64 @@ interface Props<TRow> {
   readonly label: string;
   /** The row as the app's own card. With one, the list opens as cards drawn this way, and the table is a switch away. */
   readonly card?: (row: TRow) => ReactNode;
-  /** The page's name, at the start of the table's toolbar, when the table is the page. */
-  readonly title?: ReactNode;
+  /**
+   * Where the list's search, sort, filter and layout tools sit: in the page bar when the list is the
+   * page, or in a row above the list when it is one part of a drawer or panel.
+   */
+  readonly toolsIn?: "bar" | "list";
 }
 
 /**
  * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
+ * The table's own toolbar stays off: the app's tools drive the same table state through its link. A column whose
+ * filter is marked `external` gets a place in the filter menu.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, title }: Readonly<Props<TRow>>) => {
-  const { i18n } = useTranslation();
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar" }: Readonly<Props<TRow>>) => {
+  const { t, i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
   const layouts = useViews(link);
+  const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const features = useMemo(
     () => [
       tableAgent({ tableId, writePolicy: "deny", bridge: { attach: setSession } }),
-      ...(card === undefined
-        ? []
-        : [
-            link.feature,
-            views<TRow>({ defaultMode: CARDS }),
-          ]),
+      link.feature,
+      // The filter engine reads each column's own filter; the list declares none beyond them.
+      ...(filterKeys.length === 0 ? [] : [filters<TRow>([])]),
+      ...(card === undefined ? [] : [views<TRow>({ defaultMode: CARDS })]),
     ],
-    [tableId, card, link.feature],
+    [tableId, card, link.feature, filterKeys.length],
   );
   const layoutSwitch = layouts.ready && (
     <ViewSwitch
-      label={label}
+      inBar
+      iconsOnly
+      label={t("tableTools.layout")}
       value={layouts.mode}
       onChange={layouts.setMode}
       options={[...layouts.modes].sort((left, right) => (left.key === CARDS ? -1 : right.key === CARDS ? 1 : 0)).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
     />
   );
+  const tools = (
+    <Group gap={4} wrap="nowrap">
+      <SearchTool link={link} />
+      <SortTool link={link} />
+      <FilterTool link={link} keys={filterKeys} />
+      {layoutSwitch}
+    </Group>
+  );
   useTableInCatalog(tableId, session);
   return (
-    <DataTable<TRow>
+    <Stack gap="sm">
+      {toolsIn === "bar" ? (
+        <InPageBar slot="tools">{tools}</InPageBar>
+      ) : (
+        <Group justify="flex-end">{tools}</Group>
+      )}
+      <DataTable<TRow>
       data={rows}
       columns={columns}
       rowKey={rowKey}
@@ -143,11 +172,13 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       dir={dir}
       density="compact"
       paginationMode="infinite"
-      toolbarSlots={{ start: title, end: layoutSwitch }}
+      searchable={false}
+      sortByOptions={[]}
       classNames={TABLE_CLASSES}
       {...(card === undefined ? {} : { renderCard: (row: TRow) => card(row) })}
       {...(labels === undefined ? {} : { labels })}
       {...(onRowClick === undefined ? {} : { onRowClick })}
-    />
+      />
+    </Stack>
   );
 };

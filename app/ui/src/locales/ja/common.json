@@ -24,6 +24,17 @@
     "plugin-missing": "Nightshift プラグインはまだインストールされていません。エージェントにインストールしてから、もう一度試してください。",
     "ns-refused": "Nightshift がその変更を拒否しました。理由はアプリを動かしているターミナルにあります。"
   },
+  "tableTools": {
+    "search": "検索",
+    "sort": "並べ替え",
+    "sortBy": "並べ替えの基準",
+    "order": "順序",
+    "ascending": "昇順",
+    "descending": "降順",
+    "filter": "絞り込み",
+    "all": "すべて",
+    "layout": "レイアウト"
+  },
   "pageInfo": "このページについて",
   "actions": {
     "retry": "もう一度試す",

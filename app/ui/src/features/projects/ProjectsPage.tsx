@@ -17,7 +17,7 @@ import type { TFunction } from "i18next";
 import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
-import { PageAction, PageName, PageRow } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -167,6 +167,7 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Clic
     key: "state",
     header: t("columns.state"),
     sortable: true,
+    filter: { type: "select", external: true, options: Object.values(PROJECT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
     accessor: (project) => (
       <Badge color={STATE_COLORS[project.state]} variant="light" data-testid="project-state">
         {t(`state.${project.state}`)}
@@ -340,12 +341,12 @@ export const ProjectsPage = () => {
 
   return (
     <Stack gap="lg">
+      <PageHeading name={t("title")} info={info} />
       <PageAction label={t("add.open")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
       <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">
-              <PageRow name={t("title")} info={info} />
               <FoundProjects click={click} />
               <StateView state={{ kind: "empty", message: t("empty") }} />
             </Stack>
@@ -358,7 +359,6 @@ export const ProjectsPage = () => {
               onRowClick={openReady}
               columns={projectsColumns}
               card={projectCard}
-              title={<PageName name={t("title")} info={info} />}
             />
           )}
         </Stack>
