@@ -1,12 +1,6 @@
 {
   "filed": "दर्ज शिफ्ट",
-  "usage": "उपयोग",
-  "byProject": "परियोजना के अनुसार",
-  "byModel": "मॉडल के अनुसार",
-  "byTeammate": "साथी के अनुसार",
-  "byRun": "रन के अनुसार",
   "columns": {
-    "name": "नाम",
     "working": "काम",
     "paused": "रुका",
     "input": "इनपुट",
@@ -22,7 +16,9 @@
   "views": {
     "projects": "प्रोजेक्ट",
     "models": "मॉडल",
-    "teammates": "टीम के साथी"
+    "teammates": "टीम के साथी",
+    "shifts": "शिफ़्ट",
+    "runs": "रन"
   },
   "tiles": {
     "working": "काम का समय",
@@ -42,7 +38,9 @@
     "share": "काम के समय में हिस्सा",
     "project": "प्रोजेक्ट",
     "model": "मॉडल",
-    "teammate": "टीम का साथी"
+    "teammate": "टीम का साथी",
+    "runs": "रन के हिसाब से काम का समय",
+    "run": "रन"
   },
   "notRecorded": "दर्ज नहीं",
   "modelNotRecorded": "मॉडल दर्ज नहीं",

@@ -10,17 +10,17 @@ import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
 import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
-import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageAction } from "@shared/ui/PageActions";
-import { IconPlus } from "@tabler/icons-react";
+import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import type { ColumnInput } from "@adapttable/mantine";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { useProjects } from "@shared/projects/use-projects";
@@ -176,13 +176,40 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Clic
   { key: "next", header: "", accessor: (project) => <NextStep project={project} click={click} /> },
 ];
 
+/** One project's card: its name, folder and state; a ready one opens its page, any other offers its next step. */
+const ProjectCard = ({ project, click }: Readonly<{ project: ProjectSummary; click: Click }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const ready = project.state === PROJECT_STATES.ready;
+  return (
+    <Stack gap="xs" data-testid="project-card" style={{ cursor: ready ? "pointer" : "default" }}>
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap={8} wrap="nowrap">
+          <IconFolder size={18} color="var(--mantine-primary-color-filled)" />
+          <Text fw={600} truncate>
+            {project.name}
+          </Text>
+        </Group>
+        <Badge color={STATE_COLORS[project.state]} variant="light" data-testid="project-state">
+          {t(`state.${project.state}`)}
+        </Badge>
+      </Group>
+      <Text size="xs" c="dimmed" ff="monospace" dir="ltr" truncate>
+        {project.path}
+      </Text>
+      <Group justify="flex-end" mih={22}>
+        <NextStep project={project} click={click} />
+      </Group>
+    </Stack>
+  );
+};
+
 /** Every project on the person's list, ready, missing or not set up; a ready one opens its page. */
 export const ProjectsPage = () => {
   const { t } = useTranslation(NAMESPACES.projects);
   const projects = useProjects();
   const navigate = useNavigate();
   const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
-  const open = (projectId: string) => navigate(fillPath(PROJECTS_PATHS.project, { projectId }));
+  const open = useCallback((projectId: string) => navigate(fillPath(PROJECTS_PATHS.project, { projectId })), [navigate]);
   const all = projects.data?.projects ?? [];
   const waiting = all.filter((project) => project.state === PROJECT_STATES.notSetUp);
   const queryClient = useQueryClient();
@@ -276,8 +303,13 @@ export const ProjectsPage = () => {
     [all.map((project) => project.id).join("|")],
   );
 
-  const click = (key: string, args: Record<string, unknown>) => catalog.execute(clickCall(key, args)).catch((error: unknown) => { reportError(error, key); });
+  const click = useCallback(
+    (key: string, args: Record<string, unknown>) => catalog.execute(clickCall(key, args)).catch((error: unknown) => { reportError(error, key); }),
+    [catalog],
+  );
   const projectsColumns = useMemo(() => projectsColumnsOf(t, click), [t, click]);
+  const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} click={click} />, [click]);
+  const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
   useAction(
     () => ({
@@ -300,7 +332,18 @@ export const ProjectsPage = () => {
   );
 
   return (
-    <Stack gap="md">
+    <Stack gap="lg">
+      <PageTitle
+        name={t("title")}
+        subtitle={
+          projects.data !== undefined && (
+            <Group gap="md">
+              <span>{t("listFile", { path: projects.data.listPath })}</span>
+              <PluginVersion />
+            </Group>
+          )
+        }
+      />
       <PageAction label={t("add.open")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
       <PluginMissing />
       {notice !== null && (
@@ -317,14 +360,6 @@ export const ProjectsPage = () => {
       )}
       <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
-          {projects.data !== undefined && (
-            <Group gap="md">
-              <Text size="xs" c="dimmed">
-                {t("listFile", { path: projects.data.listPath })}
-              </Text>
-              <PluginVersion />
-            </Group>
-          )}
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">
               <FoundProjects click={click} />
@@ -336,8 +371,9 @@ export const ProjectsPage = () => {
               label={t("title")}
               rows={projects.data?.projects ?? []}
               rowKey={(project) => project.id}
-              onRowClick={(project) => project.state === PROJECT_STATES.ready && void open(project.id)}
+              onRowClick={openReady}
               columns={projectsColumns}
+              card={projectCard}
             />
           )}
         </Stack>

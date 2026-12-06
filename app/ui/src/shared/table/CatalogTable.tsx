@@ -2,10 +2,14 @@ import type { AgentSession } from "@adapttable/ai";
 import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
 import { type ColumnInput, DataTable, type TableLabels } from "@adapttable/mantine";
+import { useTableLink, useViews, views } from "@adapttable/react/features";
+import { IconCards, IconTable } from "@tabler/icons-react";
+import classes from "./catalog-table.module.css";
+import { ViewSwitch } from "../ui/ViewSwitch";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { useDirection } from "@mantine/core";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportError } from "../api/report-error";
 import { useCatalog } from "../catalog/context";
@@ -72,6 +76,16 @@ const useTableLabels = (language: string): TableLabels | undefined => {
   return labels;
 };
 
+/** The built-in layouts, the app's cards first. */
+const CARDS = "cards";
+/** The cards layout's grid and card shell; a class the stylesheet lacks is left out rather than set empty. */
+const CARD_CLASSES = Object.fromEntries(Object.entries({ root: classes.root, card: classes.card }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+
+const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
+  [CARDS]: <IconCards size={16} />,
+  table: <IconTable size={16} />,
+};
+
 interface Props<TRow> {
   /** Names the table in the catalog: its actions are `table.<tableId>.<capability>`. */
   readonly tableId: string;
@@ -80,15 +94,41 @@ interface Props<TRow> {
   readonly rowKey: (row: TRow) => string;
   readonly onRowClick?: (row: TRow) => void;
   readonly label: string;
+  /** The row as the app's own card. With one, the list opens as cards drawn this way, and the table is a switch away. */
+  readonly card?: (row: TRow) => ReactNode;
 }
 
-/** Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too. */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label }: Readonly<Props<TRow>>) => {
+/**
+ * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too.
+ * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
+ */
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
-  const features = useMemo(() => [tableAgent({ tableId, writePolicy: "deny", bridge: { attach: setSession } })], [tableId]);
+  const link = useTableLink<TRow>();
+  const layouts = useViews(link);
+  const features = useMemo(
+    () => [
+      tableAgent({ tableId, writePolicy: "deny", bridge: { attach: setSession } }),
+      ...(card === undefined
+        ? []
+        : [
+            link.feature,
+            views<TRow>({ defaultMode: CARDS }),
+          ]),
+    ],
+    [tableId, card, link.feature],
+  );
+  const layoutSwitch = layouts.ready && (
+    <ViewSwitch
+      label={label}
+      value={layouts.mode}
+      onChange={layouts.setMode}
+      options={[...layouts.modes].sort((left, right) => (left.key === CARDS ? -1 : right.key === CARDS ? 1 : 0)).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
+    />
+  );
   useTableInCatalog(tableId, session);
   return (
     <DataTable<TRow>
@@ -100,6 +140,8 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       locale={i18n.language}
       dir={dir}
       density="compact"
+      toolbarSlots={{ end: layoutSwitch }}
+      {...(card === undefined ? {} : { renderCard: (row: TRow) => card(row), classNames: CARD_CLASSES })}
       {...(labels === undefined ? {} : { labels })}
       {...(onRowClick === undefined ? {} : { onRowClick })}
     />

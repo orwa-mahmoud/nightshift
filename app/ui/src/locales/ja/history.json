@@ -1,12 +1,6 @@
 {
   "filed": "記録済みのシフト",
-  "usage": "使用量",
-  "byProject": "プロジェクト別",
-  "byModel": "モデル別",
-  "byTeammate": "メンバー別",
-  "byRun": "実行別",
   "columns": {
-    "name": "名前",
     "working": "作業",
     "paused": "一時停止",
     "input": "入力",
@@ -22,7 +16,9 @@
   "views": {
     "projects": "プロジェクト",
     "models": "モデル",
-    "teammates": "チームメイト"
+    "teammates": "チームメイト",
+    "shifts": "シフト",
+    "runs": "ラン"
   },
   "tiles": {
     "working": "作業時間",
@@ -42,7 +38,9 @@
     "share": "作業時間の割合",
     "project": "プロジェクト",
     "model": "モデル",
-    "teammate": "チームメイト"
+    "teammate": "チームメイト",
+    "runs": "ラン別の作業時間",
+    "run": "ラン"
   },
   "notRecorded": "記録なし",
   "modelNotRecorded": "モデルの記録なし",

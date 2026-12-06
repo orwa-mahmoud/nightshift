@@ -3,17 +3,18 @@ import { PLAN_PATHS } from "@contracts/plans";
 import type { ProjectsResponse } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Stack, Text, Title } from "@mantine/core";
+import { Group, Stack, Text, Title } from "@mantine/core";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import { IconGavel } from "@tabler/icons-react";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
-import { CatalogTable } from "@shared/table/CatalogTable";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
 import { useQueries } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** Every open decision and notice in the given projects, each tagged with its project. */
@@ -37,6 +38,33 @@ export const useProjectDecisions = (projects: ProjectsResponse["projects"]) => {
   };
 };
 
+/** One parked decision's card: the question, where it came from and when, and that a click answers it. */
+const DecisionCard = ({ decision, showProject }: Readonly<{ decision: ProjectDecision; showProject: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  const format = useFormat();
+  return (
+    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="decision-card">
+      <Group gap={8} wrap="nowrap" align="flex-start">
+        <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
+        <Text fw={600} lineClamp={3}>
+          {decision.title}
+        </Text>
+      </Group>
+      <Text size="xs" c="dimmed">
+        {[showProject ? decision.projectName : null, decision.run === "" ? null : decision.run, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
+      </Text>
+      <Group justify="space-between">
+        <Text size="xs" c="dimmed">
+          {t("columns.created")} {format.dateTime(decision.created)}
+        </Text>
+        <Text size="xs" fw={600} c="var(--mantine-primary-color-filled)">
+          {t("answer.label")}
+        </Text>
+      </Group>
+    </Stack>
+  );
+};
+
 /** The open decisions, and the notices apart from them, with a drawer to answer each. */
 export const DecisionsList = ({
   tableId,
@@ -50,6 +78,7 @@ export const DecisionsList = ({
   const open = decisions.filter((decision) => !decision.notice && decision.status === DECISION_OPEN);
   const notices = decisions.filter((decision) => decision.notice);
   const ids = open.map((decision) => decision.id);
+  const decisionCard = useCallback((decision: ProjectDecision) => <DecisionCard decision={decision} showProject={showProject} />, [showProject]);
 
   useDecisionAnswer(open);
 
@@ -95,6 +124,7 @@ export const DecisionsList = ({
             { key: "item", header: t("columns.item") },
             { key: "created", header: t("columns.created"), sortable: true, accessor: (decision: ProjectDecision) => format.dateTime(decision.created) },
           ]}
+          card={decisionCard}
         />
       )}
       {notices.length > 0 && (

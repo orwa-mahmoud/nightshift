@@ -29,5 +29,6 @@
   "templates": {
     "punch-list": "新しい計画の契約テンプレート",
     "failed": "契約テンプレートを読めませんでした。"
-  }
+  },
+  "openOfTotal": "{{total}} 項目中 {{open}} 件が未完了"
 }

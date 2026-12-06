@@ -51,9 +51,7 @@ describe("a project's runs", () => {
         <RunsPanel projectId="p1" />
       </MemoryRouter>,
     );
-    const table = await screen.findByRole("table");
-    expect(within(table).getByText("Tidy the logs")).toBeInTheDocument();
-    expect(within(table).queryByText("Drop empty log lines.")).not.toBeInTheDocument();
-    expect(within(table).queryByText("Review the dropped lines.")).not.toBeInTheDocument();
+    const cards = await screen.findAllByTestId("run-card");
+    expect(cards.map((card) => within(card).getByText(/Tidy the logs|Drop empty log lines\.|Review the dropped lines\./).textContent)).toEqual(["Tidy the logs"]);
   });
 });

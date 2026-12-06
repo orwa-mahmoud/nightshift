@@ -1,0 +1,25 @@
+import { useSearchParams } from "react-router";
+
+/**
+ * The view a page shows, kept in the address under `param` so a reload or a shared link opens the
+ * same one. The first allowed view is the default and leaves the address clean.
+ */
+export const useViewParam = <V extends string>(param: string, allowed: readonly V[]): readonly [V, (view: V) => void] => {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get(param);
+  const fallback = allowed[0];
+  if (fallback === undefined) throw new Error(`the ${param} view has no views to choose from`);
+  const view = allowed.find((candidate) => candidate === asked) ?? fallback;
+  const show = (next: V) => {
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        if (next === fallback) updated.delete(param);
+        else updated.set(param, next);
+        return updated;
+      },
+      { replace: true },
+    );
+  };
+  return [view, show] as const;
+};

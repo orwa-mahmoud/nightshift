@@ -29,5 +29,6 @@
   "templates": {
     "punch-list": "新计划的约定模板",
     "failed": "无法读取约定模板。"
-  }
+  },
+  "openOfTotal": "{{total}} 项中有 {{open}} 项未完成"
 }

@@ -1,9 +1,43 @@
-/* A page's name sits level with its floating actions and stops short of them. */
-.title {
+/* A page's name and its one quiet line, with an optional control level with them at the far side. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
   min-height: 36px;
-  padding-inline-end: 260px;
 }
 
-@media (max-width: 640px) {
-  .title { padding-inline-end: 0; padding-block-start: 44px; }
+/* Figures at a glance, as tiles that share the row. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.tile {
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+/* Objects such as projects, runs or agents, as cards that fill the row. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.card {
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.card[data-clickable] { cursor: pointer; }
+
+.board {
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-lg);
 }

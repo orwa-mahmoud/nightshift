@@ -3,7 +3,7 @@ import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { RunsPanel } from "@features/runs/RunsPanel";
-import { Button, Stack, Tabs } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
@@ -11,14 +11,23 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, type ProjectTab } from "@shared/project-tabs";
 import { PageActions, PageTitle } from "@shared/ui/PageActions";
-import { IconMessagePlus } from "@tabler/icons-react";
+import { IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
+import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router";
 import { useProjects } from "@shared/projects/use-projects";
 
-/** One project: its runs, plans, decisions and history, each a tab. */
+const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
+  runs: <IconListCheck size={16} />,
+  plans: <IconClipboardList size={16} />,
+  decisions: <IconGavel size={16} />,
+  history: <IconHistory size={16} />,
+};
+
+/** One project: its runs, plans, decisions and history, one view at a time. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -75,8 +84,12 @@ export const ProjectPage = () => {
       {project === undefined ? (
         <StateView state={{ kind: "failed", message: t("project.missing") }} />
       ) : (
-        <Stack gap="md">
-          <PageTitle name={project.name} />
+        <Stack gap="lg">
+          <PageTitle
+            name={project.name}
+            subtitle={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
+            aside={<ViewSwitch label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />}
+          />
           <PageActions label={tChat("projectSession.start")} icon={<IconMessagePlus size={16} />}>
             {(close) => (
               <Stack gap={4}>
@@ -97,27 +110,10 @@ export const ProjectPage = () => {
               </Stack>
             )}
           </PageActions>
-          <Tabs value={tab} onChange={(value) => { if (isProjectTab(value)) show(value); }} keepMounted={false}>
-            <Tabs.List>
-              {PROJECT_TABS.map((value) => (
-                <Tabs.Tab key={value} value={value}>
-                  {t(`project.tabs.${value}`)}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-            <Tabs.Panel value="runs" pt="md">
-              <RunsPanel projectId={projectId} />
-            </Tabs.Panel>
-            <Tabs.Panel value="plans" pt="md">
-              <PlansPanel projectId={projectId} />
-            </Tabs.Panel>
-            <Tabs.Panel value="decisions" pt="md">
-              <DecisionsPanel projectId={projectId} />
-            </Tabs.Panel>
-            <Tabs.Panel value="history" pt="md">
-              <HistoryPanel projectId={projectId} />
-            </Tabs.Panel>
-          </Tabs>
+          {tab === "runs" && <RunsPanel projectId={projectId} />}
+          {tab === "plans" && <PlansPanel projectId={projectId} />}
+          {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
+          {tab === "history" && <HistoryPanel projectId={projectId} />}
         </Stack>
       )}
     </QueryState>

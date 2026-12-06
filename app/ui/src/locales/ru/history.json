@@ -1,12 +1,6 @@
 {
   "filed": "Сданные смены",
-  "usage": "Расход",
-  "byProject": "По проектам",
-  "byModel": "По моделям",
-  "byTeammate": "По участникам",
-  "byRun": "По запускам",
   "columns": {
-    "name": "Имя",
     "working": "Работа",
     "paused": "Пауза",
     "input": "Ввод",
@@ -22,7 +16,9 @@
   "views": {
     "projects": "Проекты",
     "models": "Модели",
-    "teammates": "Участники"
+    "teammates": "Участники",
+    "shifts": "Смены",
+    "runs": "Запуски"
   },
   "tiles": {
     "working": "Работа",
@@ -42,7 +38,9 @@
     "share": "Доля времени работы",
     "project": "Проект",
     "model": "Модель",
-    "teammate": "Участник"
+    "teammate": "Участник",
+    "runs": "Время работы по запускам",
+    "run": "Запуск"
   },
   "notRecorded": "не записано",
   "modelNotRecorded": "Модель не записана",

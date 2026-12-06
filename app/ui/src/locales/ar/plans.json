@@ -29,5 +29,6 @@
   "templates": {
     "punch-list": "قالب العقد لخطة جديدة",
     "failed": "تعذّر قراءة قالب العقد."
-  }
+  },
+  "openOfTotal": "{{open}} مفتوحة من {{total}} بنود"
 }

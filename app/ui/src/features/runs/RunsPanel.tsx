@@ -2,16 +2,17 @@ import type { RunState, RunSummary } from "@contracts/runs";
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge } from "@mantine/core";
+import { Badge, Group, Progress, Stack, Text } from "@mantine/core";
+import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import type { ColumnInput } from "@adapttable/mantine";
+import type { TFunction } from "i18next";
+import { useCallback, useMemo } from "react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { CatalogTable } from "@shared/table/CatalogTable";
-import type { ColumnInput } from "@adapttable/mantine";
-import type { TFunction } from "i18next";
-import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useRuns } from "./api";
@@ -24,6 +25,8 @@ export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
   [RUN_STATES.ended]: "gray",
   [RUN_STATES.notArmed]: "gray",
 };
+
+const PERCENT = 100;
 
 const tokensOf = (run: RunSummary): number => run.tokens.input + run.tokens.output;
 
@@ -46,13 +49,50 @@ const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<
   { key: "models", header: t("columns.models"), accessor: (run) => run.models.map((model) => model.model).join(", ") || "—" },
 ];
 
+/** One run's card: its name and state, its items done, its time and tokens, and the models that worked it. */
+const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const total = run.open + run.ticked + run.stopped;
+  const names = [...new Map(run.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
+  return (
+    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="run-card">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Text fw={600} lineClamp={2}>
+          {run.title}
+        </Text>
+        <Badge variant="light" color={RUN_STATE_COLORS[run.state]} style={{ flex: "none" }}>
+          {t(`state.${run.state}`)}
+        </Badge>
+      </Group>
+      <Progress value={total === 0 ? 0 : (run.ticked / total) * PERCENT} color="teal" size="sm" radius="xl" />
+      <Group justify="space-between" c="dimmed">
+        <Text size="xs">{t("itemCount", { ticked: run.ticked, total })}</Text>
+        <Text size="xs">
+          {format.duration(run.time.workingSeconds)} · {format.compact(run.tokens.input + run.tokens.output)}
+        </Text>
+      </Group>
+      <Group gap={10}>
+        {names.map(([name, model]) => (
+          <Group key={name} gap={5}>
+            <span style={{ width: 8, height: 8, borderRadius: "50%", background: modelColourOf(model) }} />
+            <Text size="xs">{name === "" ? t("modelNotRecorded") : name}</Text>
+          </Group>
+        ))}
+      </Group>
+    </Stack>
+  );
+};
+
 /** A project's runs, live and filed, with each run's state, progress, time and tokens. */
 export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const runs = useRuns(projectId);
+  const navigate = useNavigate();
   const format = useFormat();
   const runsColumns = useMemo(() => runsColumnsOf(t, format), [t, format]);
-  const navigate = useNavigate();
+  const openRun = useCallback((run: RunSummary) => void navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId, runId: run.id })), [navigate, projectId]);
+  const runCard = useCallback((run: RunSummary) => <RunCard run={run} />, []);
   const all = runs.data?.runs ?? [];
   /** A helper or reviewer works one item of a shift, and shows on that shift's page, not as a run of its own. */
   const shifts = all.filter((run) => run.role === RUN_ROLES.shift).map((shift) => withHelpers(shift, all));
@@ -91,8 +131,9 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           label={t("table")}
           rows={shifts}
           rowKey={(run) => run.id}
-          onRowClick={(run) => void navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId, runId: run.id }))}
+          onRowClick={openRun}
           columns={runsColumns}
+          card={runCard}
         />
       )}
     </QueryState>

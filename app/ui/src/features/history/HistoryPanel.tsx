@@ -1,29 +1,77 @@
 import type { FiledShift } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
-import { Stack, Title } from "@mantine/core";
-import { useFormat } from "@shared/format";
+import { Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import type { ColumnInput } from "@adapttable/mantine";
+import { useCallback, useMemo } from "react";
+import { useFormat } from "@shared/format";
+import { useViewParam } from "@shared/hooks/use-view-param";
 import { QueryState } from "@shared/ui/QueryState";
+import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { StateView } from "@shared/ui/StateView";
+import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { IconArchive, IconArrowUpRight, IconClock, IconListCheck, IconPlayerPause, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useProjectHistory } from "./api";
-import { UsageTable } from "./UsageTable";
+import { UsageBoard } from "./UsageBoard";
+import { byWorkingTime, modelEntries } from "./usage-views";
 
-/** One project's filed shifts and its usage by run, model and teammate. */
+const VIEWS = { shifts: "shifts", runs: "runs", models: "models" } as const;
+type View = (typeof VIEWS)[keyof typeof VIEWS];
+
+/** One filed shift's card: its title, how it ended and how long it took. */
+const ShiftCard = ({ shift }: Readonly<{ shift: FiledShift }>) => {
+  const format = useFormat();
+  return (
+    <Stack gap="xs" data-testid="filed-shift">
+      <Group gap={8} wrap="nowrap">
+        <IconArchive size={16} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
+        <Text fw={600} lineClamp={2}>
+          {shift.title}
+        </Text>
+      </Group>
+      {shift.outcome !== null && (
+        <Text size="sm" lineClamp={3}>
+          {shift.outcome}
+        </Text>
+      )}
+      <Text size="xs" c="dimmed">
+        {format.span(shift.duration)}
+      </Text>
+    </Stack>
+  );
+};
+
+/** One project's history: its totals, then its filed shifts, or its usage by run or model, one view at a time. */
 export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.history);
-  const history = useProjectHistory(projectId);
   const format = useFormat();
+  const history = useProjectHistory(projectId);
+  const [view, show] = useViewParam<View>("by", Object.values(VIEWS));
+  const shiftCard = useCallback((shift: FiledShift) => <ShiftCard shift={shift} />, []);
+  const shiftColumns = useMemo<ColumnInput<FiledShift>[]>(
+    () => [
+      { key: "title", header: t("columns.title"), sortable: true },
+      { key: "outcome", header: t("columns.outcome"), accessor: (entry) => entry.outcome ?? "—" },
+      { key: "duration", header: t("columns.duration"), accessor: (entry) => format.span(entry.duration) },
+    ],
+    [t, format],
+  );
   const data = history.data;
+  const icons = { [VIEWS.shifts]: <IconArchive size={16} />, [VIEWS.runs]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} /> };
   return (
     <QueryState isPending={history.isPending} error={history.error} onRetry={() => void history.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
-          <Stack gap={4}>
-            <Title order={3} size="h4">
-              {t("filed")}
-            </Title>
-            {data.entries.length === 0 ? (
+          <StatTiles>
+            <StatTile icon={<IconClock size={14} />} label={t("tiles.working")} value={format.duration(data.usage.total.workingSeconds)} />
+            <StatTile icon={<IconPlayerPause size={14} />} label={t("tiles.paused")} value={format.duration(data.usage.total.pausedSeconds)} />
+            <StatTile icon={<IconArrowUpRight size={14} />} label={t("tiles.input")} value={format.compact(data.usage.total.input)} />
+            <StatTile icon={<IconSparkles size={14} />} label={t("tiles.output")} value={format.compact(data.usage.total.output)} />
+          </StatTiles>
+          <ViewSwitch label={t("filed")} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
+          {view === VIEWS.shifts &&
+            (data.entries.length === 0 ? (
               <StateView state={{ kind: "empty", message: t("empty") }} />
             ) : (
               <CatalogTable<FiledShift>
@@ -31,21 +79,19 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
                 label={t("filed")}
                 rows={data.entries}
                 rowKey={(entry) => entry.folder}
-                columns={[
-                  { key: "title", header: t("columns.title"), sortable: true },
-                  { key: "outcome", header: t("columns.outcome"), accessor: (entry) => entry.outcome ?? "—" },
-                  { key: "duration", header: t("columns.duration"), accessor: (entry) => format.span(entry.duration) },
-                ]}
+                columns={shiftColumns}
+                card={shiftCard}
               />
-            )}
-          </Stack>
-          <UsageTable tableId={`usage-runs-${projectId}`} title={t("byRun")} rows={data.usage.byRun.map((run) => ({ key: run.run, name: run.run, totals: run.totals }))} />
-          <UsageTable tableId={`usage-models-${projectId}`} title={t("byModel")} rows={data.usage.byModel.map((model) => ({ key: `${model.host ?? ""}-${model.model}`, name: model.model, totals: model.totals }))} />
-          <UsageTable
-            tableId={`usage-teammates-${projectId}`}
-            title={t("byTeammate")}
-            rows={data.usage.byTeammate.map((teammate) => ({ key: teammate.teammate ?? "", name: teammate.teammate ?? t("unnamed"), totals: teammate.totals }))}
-          />
+            ))}
+          {view === VIEWS.runs && (
+            <UsageBoard
+              title={t("board.runs")}
+              nameHeader={t("board.run")}
+              unnamed={t("unnamed")}
+              entries={byWorkingTime(data.usage.byRun.map((run) => ({ key: run.run, name: run.run, colour: null, hosts: [], totals: run.totals })))}
+            />
+          )}
+          {view === VIEWS.models && <UsageBoard title={t("board.models")} nameHeader={t("board.model")} unnamed={t("modelNotRecorded")} entries={modelEntries(data.usage.byModel)} />}
         </Stack>
       )}
     </QueryState>

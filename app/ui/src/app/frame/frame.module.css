@@ -47,8 +47,17 @@
   z-index: var(--layer-page-actions);
 }
 
+/* A page with a name puts it level with its floating actions, stopping short of them. */
+.content:has(+ .pageActions > *) :global([data-page-title]) {
+  padding-inline-end: 260px;
+}
+
+@media (max-width: 640px) {
+  .content:has(+ .pageActions > *) :global([data-page-title]) { padding-inline-end: 0; padding-block-start: 44px; }
+}
+
 /* A page with floating actions and no name of its own starts below them, so they never sit on its
-   first card. A page with a name puts it level with them instead. */
+   first card. */
 .content:not([data-dock="top"]):not(:has([data-page-title])):has(+ .pageActions > *) {
   padding-block-start: 64px;
 }

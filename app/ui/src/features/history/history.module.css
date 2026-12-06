@@ -1,20 +1,4 @@
-/* Usage at a glance: totals first, then one ranked view at a time. */
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--mantine-spacing-md);
-}
-
-.tile {
-  border-radius: var(--mantine-radius-lg);
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
-}
-
-.board {
-  border-radius: var(--mantine-radius-lg);
-  padding: var(--mantine-spacing-lg);
-}
-
+/* A ranked usage board: a bar for each row's share, then its figures. */
 .row {
   display: grid;
   grid-template-columns: minmax(180px, 1.3fr) minmax(120px, 2fr) repeat(4, minmax(90px, 0.8fr));

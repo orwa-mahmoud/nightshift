@@ -29,5 +29,6 @@
   "templates": {
     "punch-list": "Contract template for a new plan",
     "failed": "The contract template could not be read."
-  }
+  },
+  "openOfTotal": "{{open}} open of {{total}} items"
 }

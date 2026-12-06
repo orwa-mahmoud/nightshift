@@ -3,19 +3,20 @@ import { RUN_PATHS } from "@contracts/runs";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, ScrollArea, SegmentedControl, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { PageAction, PageTitle } from "@shared/ui/PageActions";
-import { IconCube } from "@tabler/icons-react";
+import { IconCube, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
-import surfaces from "@shared/ui/surfaces.module.css";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
+import { useViewParam } from "@shared/hooks/use-view-param";
+import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { useRun, useRunDiff, useTimeline } from "./api";
 import { paceOf } from "./run-insights";
@@ -29,9 +30,15 @@ const AGENT_PATCH_CHARS = 20_000;
 
 const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", changes: "changes", log: "log" } as const;
 type RunSection = (typeof SECTIONS)[keyof typeof SECTIONS];
-const SECTION_PARAM = "section";
+const SECTION_ICONS: Readonly<Record<RunSection, ReactNode>> = {
+  [SECTIONS.items]: <IconLayoutGrid size={16} />,
+  [SECTIONS.timeline]: <IconTimelineEvent size={16} />,
+  [SECTIONS.decisions]: <IconGavel size={16} />,
+  [SECTIONS.receipts]: <IconReceipt size={16} />,
+  [SECTIONS.changes]: <IconGitCompare size={16} />,
+  [SECTIONS.log]: <IconFileText size={16} />,
+};
 const DECISION_KINDS = new Set<string>([TIMELINE_KINDS.decisionParked, TIMELINE_KINDS.decisionAnswered]);
-const isSection = (value: string | null): value is RunSection => Object.values<string | null>(SECTIONS).includes(value);
 
 /** What the run changed on its branch, read from Git when the person or an agent asks for it. */
 const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: string; runId: string; shown: boolean; onShow: () => void }>) => {
@@ -108,10 +115,7 @@ export const RunPage = () => {
   const timeline = useTimeline(projectId, runId);
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
   const pace = useMemo(() => paceOf(events), [events]);
-  const [params, setParams] = useSearchParams();
-  const asked = params.get(SECTION_PARAM);
-  const section: RunSection = isSection(asked) ? asked : SECTIONS.items;
-  const show = (next: RunSection) => { setParams(next === SECTIONS.items ? {} : { [SECTION_PARAM]: next }, { replace: true }); };
+  const [section, show] = useViewParam<RunSection>("section", Object.values(SECTIONS));
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [changesShown, setChangesShown] = useState(false);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
@@ -175,29 +179,19 @@ export const RunPage = () => {
     <QueryState isPending={run.isPending} error={run.error} onRetry={() => void run.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
-          <Stack gap={4}>
-            <PageTitle
-              name={data.title}
-              status={
-                <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
-                  {t(`state.${data.state}`)}
-                </Badge>
-              }
-            />
-            <RunMeta run={data} pace={pace} />
-          </Stack>
+          <PageTitle
+            name={data.title}
+            status={
+              <Badge variant="light" color={RUN_STATE_COLORS[data.state]}>
+                {t(`state.${data.state}`)}
+              </Badge>
+            }
+            subtitle={<RunMeta run={data} pace={pace} />}
+          />
           <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
           <RunHero run={data} pace={pace} />
           <RunActions run={data} projectId={projectId} />
-          <SegmentedControl
-            className={surfaces.glass}
-            radius="md"
-            style={{ alignSelf: "flex-start" }}
-            aria-label={data.title}
-            value={section}
-            onChange={(value) => { if (isSection(value)) show(value); }}
-            data={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value] }))}
-          />
+          <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
           {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
           {section === SECTIONS.timeline && <Moments run={data} events={events} empty={t("noMoments")} />}
           {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}

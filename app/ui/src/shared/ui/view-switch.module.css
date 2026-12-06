@@ -1,0 +1,28 @@
+/* The view switch as the design draws it: a glass bar, the chosen view a raised pill, each label with its icon. */
+.root {
+  padding: 4px;
+  border-radius: 14px;
+  gap: 2px;
+  background: color-mix(in srgb, var(--mantine-color-body) 70%, transparent);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 60%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 10px 30px rgb(40 40 120 / 8%);
+}
+
+.indicator {
+  border-radius: 10px;
+  background: var(--mantine-color-body);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+
+.label {
+  padding: 8px 14px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  color: var(--mantine-color-dimmed);
+}
+
+.label[data-active] { color: var(--mantine-color-text); }
+
+.control::before { display: none; }

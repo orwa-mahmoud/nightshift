@@ -63,15 +63,30 @@ export const PageActions = ({ label, icon, children }: Readonly<MenuProps>) => {
 
 interface TitleProps {
   readonly name: string;
+  /** The page's state beside its name, such as a run's. */
   readonly status?: ReactNode;
+  /** One quiet line under the name: what the page holds, or a run's window and crew. */
+  readonly subtitle?: ReactNode;
+  /** A control level with the name at the far side, such as the page's view switch. */
+  readonly aside?: ReactNode;
 }
 
 /** A page's own name and state, as plain text at the top of its content, beside its floating actions. */
-export const PageTitle = ({ name, status }: Readonly<TitleProps>) => (
-  <Group className={page.title} gap="sm" wrap="wrap" data-page-title>
-    <Text size="lg" fw={600}>
-      {name}
-    </Text>
-    {status}
-  </Group>
+export const PageTitle = ({ name, status, subtitle, aside }: Readonly<TitleProps>) => (
+  <div className={page.header} data-page-title>
+    <Stack gap={2}>
+      <Group gap="sm" wrap="wrap">
+        <Text fz={22} fw={600} style={{ letterSpacing: "-0.01em" }}>
+          {name}
+        </Text>
+        {status}
+      </Group>
+      {subtitle !== undefined && (
+        <Text size="sm" c="dimmed" component="div">
+          {subtitle}
+        </Text>
+      )}
+    </Stack>
+    {aside}
+  </div>
 );

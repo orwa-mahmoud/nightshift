@@ -1,12 +1,6 @@
 {
   "filed": "Filed shifts",
-  "usage": "Usage",
-  "byProject": "By project",
-  "byModel": "By model",
-  "byTeammate": "By teammate",
-  "byRun": "By run",
   "columns": {
-    "name": "Name",
     "working": "Working",
     "paused": "Paused",
     "input": "Input",
@@ -22,7 +16,9 @@
   "views": {
     "projects": "Projects",
     "models": "Models",
-    "teammates": "Teammates"
+    "teammates": "Teammates",
+    "shifts": "Shifts",
+    "runs": "Runs"
   },
   "tiles": {
     "working": "Working",
@@ -42,7 +38,9 @@
     "share": "Share of working time",
     "project": "Project",
     "model": "Model",
-    "teammate": "Teammate"
+    "teammate": "Teammate",
+    "runs": "Working time by run",
+    "run": "Run"
   },
   "notRecorded": "not recorded",
   "modelNotRecorded": "Model not recorded",
