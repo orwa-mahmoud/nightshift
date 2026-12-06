@@ -30,6 +30,14 @@ function px(h,    n, f) {
   return sprintf("%d.%02d", n, f)
 }
 
+# chars <text> — how many characters it has. Run under LC_ALL=C, where length counts bytes, so a
+# UTF-8 continuation byte is not counted.
+function chars(s,    t) {
+  t = s
+  gsub(/[\200-\277]/, "", t)
+  return length(t)
+}
+
 function xml(s) {
   gsub(/&/, "\\&amp;", s)
   gsub(/</, "\\&lt;", s)
@@ -304,7 +312,14 @@ END {
     }
   }
 
-  plot_left = 35000
+  # The name column is as wide as the longest item name, at 7px a character, so no name is cut.
+  label_w = 29800
+  for (ix = 1; ix <= env_n; ix++) {
+    if (item_lanes[ix] < 1) continue
+    if (chars(env_label[ix]) * 700 > label_w) label_w = chars(env_label[ix]) * 700
+  }
+  label_right = 2000 + label_w
+  plot_left = label_right + 3200
   plot_w = 60000
   span = tmax - tmin
   if (span < 1) span = 1
@@ -359,7 +374,7 @@ END {
     if (nl < 1) continue
     row = item_y[ix]
     label_y = row + nl * 600 + 400
-    print "<text x=\"318.00\" y=\"" px(label_y) "\" text-anchor=\"end\" fill=\"#222\">" xml(env_label[ix]) "</text>"
+    print "<text x=\"" px(label_right) "\" y=\"" px(label_y) "\" text-anchor=\"end\" fill=\"#222\">" xml(env_label[ix]) "</text>"
     minx = ""
     maxx = ""
     for (L = 1; L <= nl; L++) {

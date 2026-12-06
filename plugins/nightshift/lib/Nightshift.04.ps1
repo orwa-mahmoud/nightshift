@@ -3289,7 +3289,16 @@ function Get-NSReceiptsTimeline {
         }
         $itemLanes.Add($lanes)
     }
-    $plotLeft = [long]35000
+    # The name column is as wide as the longest item name, at 7px a character, so no name is cut.
+    # Characters are code points, as the awk renderer counts them.
+    $labelW = [long]29800
+    for ($ix = 0; $ix -lt $envLabel.Count; $ix++) {
+        if ($itemLanes[$ix].Count -lt 1) { continue }
+        $chars = [long]@(([string]$envLabel[$ix]).ToCharArray() | Where-Object { -not [char]::IsLowSurrogate($_) }).Count
+        if ($chars * 700 -gt $labelW) { $labelW = $chars * 700 }
+    }
+    $labelRight = [long]2000 + $labelW
+    $plotLeft = $labelRight + 3200
     $plotW = [long]60000
     $span = $tmax - $tmin
     if ($span -lt 1) { $span = [long]1 }
@@ -3340,7 +3349,7 @@ function Get-NSReceiptsTimeline {
         if ($lanes.Count -lt 1) { continue }
         $row = $itemY[$ix]
         $labelY = $row + [long]($lanes.Count * 600 + 400)
-        $lines.Add('<text x="318.00" y="' + (Format-NSTimelinePx $labelY) + '" text-anchor="end" fill="#222">' + (ConvertTo-NSTimelineXml $envLabel[$ix]) + '</text>')
+        $lines.Add('<text x="' + (Format-NSTimelinePx $labelRight) + '" y="' + (Format-NSTimelinePx $labelY) + '" text-anchor="end" fill="#222">' + (ConvertTo-NSTimelineXml $envLabel[$ix]) + '</text>')
         $minx = $null
         $maxx = $null
         for ($L = 0; $L -lt $lanes.Count; $L++) {
