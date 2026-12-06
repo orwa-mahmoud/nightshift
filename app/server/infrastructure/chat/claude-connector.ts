@@ -26,6 +26,9 @@ export const claudeArguments = (options: LaunchOptions): string[] => [
   }),
   "--permission-prompt-tool",
   `mcp__${MCP_SERVER_NAME}__${PERMISSION_TOOL}`,
+  // The app's own tools carry their own approval: the catalog holds every write for the person.
+  "--allowedTools",
+  `mcp__${MCP_SERVER_NAME}__*`,
   "--append-system-prompt",
   options.instructions,
   ...(options.model === null ? [] : ["--model", options.model]),

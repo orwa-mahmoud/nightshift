@@ -70,6 +70,7 @@ describe("the Claude Code connector", () => {
     const args = claudeArguments(options);
     expect(args).toEqual(expect.arrayContaining(["--input-format", "stream-json", "--output-format", "stream-json"]));
     expect(args[args.indexOf("--permission-prompt-tool") + 1]).toBe("mcp__nightshift__permission");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__nightshift__*");
     expect(args[args.indexOf("--resume") + 1]).toBe("host-123");
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
     const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { headers: Record<string, string> }> };
