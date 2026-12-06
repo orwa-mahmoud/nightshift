@@ -246,6 +246,9 @@ do not leave an empty order heading behind), put only the item under `## Items` 
   `New-Item -ItemType File -Force (& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" path armed)` in native Windows PowerShell;
 - log the start and run the binding probe (`: nightshift-binding-probe` on POSIX,
   `$null = 'nightshift-binding-probe'` on native Windows);
+- record this project once with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" projects add` on POSIX, or
+  `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" projects add` in native Windows PowerShell
+  (a second time changes nothing);
 - run `ns start-preflight --phase bind` and act on its verdicts as the Start skill does, before
   arming the watchman or beginning item work;
 - **arm the watchman** as the Start skill requires, with `ns start-watchman` for this host; never

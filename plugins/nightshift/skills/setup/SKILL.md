@@ -101,8 +101,9 @@ a conflict leaves the existing layout in place. A new site's scaffold writes the
 
 It writes the files every shift uses that are not already there (the punch list, the parking lot,
 the snag log, the drafting table and the shift log) and reports `wrote <path>` or `kept <path>`, so
-a name the owner already has is left exactly as it is and a second run is a safe repair. Read its
-output back. The work orders and the product notebook wait until something needs them: Hunt runs
+a name the owner already has is left exactly as it is and a second run is a safe repair. The same
+run records this project once on the person's project list; a second run does not add it again.
+Read its output back. The work orders and the product notebook wait until something needs them: Hunt runs
 `ns scaffold work-orders` when it stages an order, and cutting a product-evolution item runs
 `ns scaffold product`. The copies carry resolved absolute paths — a person pasting a command out of
 their own punch list has no `$NS` — and the shipped templates are unchanged. Never write those

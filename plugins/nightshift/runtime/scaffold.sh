@@ -4,7 +4,8 @@
 #   scaffold.sh --project <ws> [--list] [<file>...]
 #
 # With no file named it writes what every shift uses: the punch list, the parking lot, the snag
-# log, the drafting table, and the shift log's header. The rest waits until something needs it:
+# log, the drafting table, and the shift log's header, and records the workspace once on the
+# person's project list. The rest waits until something needs it:
 # `work-orders` when Hunt stages an order, `product` (the opportunity map and the research notes)
 # when a product-evolution item is cut, `plan-record` when the plan room opens, and `shared` (the
 # site's .gitignore and .gitattributes) when a team shares its records through Git. Each file lands
@@ -31,6 +32,8 @@ _here="${BASH_SOURCE[0]%/*}"
 _here="$(cd -P "$_here" && pwd)" || exit 2
 # shellcheck source=plugins/nightshift/lib/lib.sh
 . "$_here/../lib/lib.sh"
+# shellcheck source=plugins/nightshift/lib/projects.sh
+. "$_here/../lib/projects.sh"
 
 PROJECT="${CLAUDE_PROJECT_DIR:-${CODEX_PROJECT_DIR:-$PWD}}"
 LIST=no
@@ -178,6 +181,7 @@ case " $NAMES " in
     write shift-log line '# Shift Log'
     # The runtime's markers land beside the shift log from the first arming on.
     ns_layout_parent "$NS" armed || :
+    ns_projects_remember "$WORKSPACE" || :
     ;;
 esac
 exit 0
