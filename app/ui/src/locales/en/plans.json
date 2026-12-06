@@ -1,6 +1,5 @@
 {
   "table": "Plans",
-  "subtitle": "Who builds each item, who reviews it and what takes over, then start the plan",
   "columns": {
     "name": "Plan",
     "items": "Items",

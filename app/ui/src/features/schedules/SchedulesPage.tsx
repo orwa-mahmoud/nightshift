@@ -11,7 +11,7 @@ import { usePlans } from "@shared/plans/use-plans";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { PageAction, PageName, PageRow } from "@shared/ui/PageActions";
 import { IconCalendarRepeat, IconClock, IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -548,11 +548,7 @@ export const SchedulesPage = () => {
   const opened = list.find((schedule) => scheduleKeyOf(schedule) === openKey) ?? null;
   return (
     <Stack gap="lg">
-      <PageTitle name={t("table")} subtitle={t("subtitle")} />
       <PageAction label={t("add")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
-      <Alert color="blue" variant="light">
-        <Text size="sm">{t("onlyWhileOpen")}</Text>
-      </Alert>
       {(schedules.data?.problems.length ?? 0) > 0 && (
         <Alert color="orange" variant="light">
           <Text size="sm">{t("problems")}</Text>
@@ -565,7 +561,10 @@ export const SchedulesPage = () => {
       )}
       <QueryState isPending={schedules.isPending} error={schedules.error} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty") }} />
+          <Stack gap="md">
+            <PageRow name={t("table")} />
+            <StateView state={{ kind: "empty", message: t("empty") }} />
+          </Stack>
         ) : (
           <CatalogTable<ScheduleSummary>
             tableId="schedules"
@@ -575,9 +574,13 @@ export const SchedulesPage = () => {
             onRowClick={(schedule) => { setOpenKey(scheduleKeyOf(schedule)); }}
             columns={scheduleColumnsOf(t, format, projectName)}
             card={scheduleCard}
+            title={<PageName name={t("table")} />}
           />
         )}
       </QueryState>
+      <Alert color="blue" variant="light">
+        <Text size="sm">{t("onlyWhileOpen")}</Text>
+      </Alert>
       {/* Mounted only while open, so each new schedule starts from an empty form. */}
       {adding && <AddScheduleDrawer opened onClose={() => { setAdding(false); }} />}
       <ScheduleDrawer schedule={opened} onClose={() => { setOpenKey(null); }} />

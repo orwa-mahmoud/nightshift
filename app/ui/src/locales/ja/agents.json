@@ -61,6 +61,5 @@
     "count_other": "{{count}} 件のモデル",
     "ownDefault": "自身の既定モデルを使用"
   },
-  "done": "完了",
-  "subtitle": "コンピューター上のコーディングエージェント、それぞれの接続方法、それぞれの Nightshift"
+  "done": "完了"
 }

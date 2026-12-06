@@ -78,8 +78,8 @@ const useTableLabels = (language: string): TableLabels | undefined => {
 
 /** The built-in layouts, the app's cards first. */
 const CARDS = "cards";
-/** The table root the cards layout styles through; a class the stylesheet lacks is left out rather than set empty. */
-const CARD_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+/** The table root the app's styles hang from; a class the stylesheet lacks is left out rather than set empty. */
+const TABLE_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).filter((entry): entry is [string, string] => entry[1] !== undefined));
 
 const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
   [CARDS]: <IconCards size={16} />,
@@ -96,13 +96,15 @@ interface Props<TRow> {
   readonly label: string;
   /** The row as the app's own card. With one, the list opens as cards drawn this way, and the table is a switch away. */
   readonly card?: (row: TRow) => ReactNode;
+  /** The page's name, at the start of the table's toolbar, when the table is the page. */
+  readonly title?: ReactNode;
 }
 
 /**
  * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, title }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -140,8 +142,9 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       locale={i18n.language}
       dir={dir}
       density="compact"
-      toolbarSlots={{ end: layoutSwitch }}
-      {...(card === undefined ? {} : { renderCard: (row: TRow) => card(row), classNames: CARD_CLASSES })}
+      toolbarSlots={{ start: title, end: layoutSwitch }}
+      classNames={TABLE_CLASSES}
+      {...(card === undefined ? {} : { renderCard: (row: TRow) => card(row) })}
       {...(labels === undefined ? {} : { labels })}
       {...(onRowClick === undefined ? {} : { onRowClick })}
     />

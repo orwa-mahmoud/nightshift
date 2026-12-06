@@ -10,7 +10,7 @@ import { useRemoveBackground, useSetBackground, useSettings } from "@shared/sett
 import { useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { PageTitle } from "@shared/ui/PageActions";
+import { PageRow } from "@shared/ui/PageActions";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
 
@@ -49,7 +49,7 @@ export const SettingsPage = () => {
     <QueryState isPending={settings.isPending} error={settings.error} onRetry={() => void settings.refetch()}>
       {current && settings.data && (
         <Stack gap="lg" maw={720}>
-          <PageTitle name={t("title")} subtitle={t("subtitle")} />
+          <PageRow name={t("title")} />
           <Section title={t("theme.label")}>
             <SegmentedControl
               value={current.theme}

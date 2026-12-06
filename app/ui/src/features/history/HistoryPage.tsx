@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
-import { PageTitle } from "@shared/ui/PageActions";
+import { PageRow } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -41,9 +41,8 @@ export const HistoryPage = () => {
     <QueryState isPending={usage.isPending} error={usage.error} onRetry={() => void usage.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
-          <PageTitle
+          <PageRow
             name={t("title")}
-            subtitle={t("subtitle")}
             aside={<ViewSwitch label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />}
           />
           <StatTiles>

@@ -24,6 +24,7 @@
     "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
     "ns-refused": "Nightshift 拒绝了这项更改。原因在运行应用的终端里。"
   },
+  "pageInfo": "关于此页面",
   "actions": {
     "retry": "重试",
     "close": "关闭",

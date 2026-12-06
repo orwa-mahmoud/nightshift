@@ -75,6 +75,7 @@ describe("the projects screen", () => {
 
   it("adds a folder picked from the server's listing", async () => {
     start();
+    await userEvent.hover(await screen.findByRole("button", { name: "About this page" }));
     expect(await screen.findByText("Nightshift 0.53.0 found")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add a project" }));
     const third = (await screen.findAllByTestId("folder-row")).find((row) => row.textContent.includes("third"));

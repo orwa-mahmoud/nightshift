@@ -1,6 +1,5 @@
 {
   "title": "Settings",
-  "subtitle": "How the app looks and where its parts sit; each change saves at once",
   "theme": {
     "label": "Appearance",
     "light": "Light",

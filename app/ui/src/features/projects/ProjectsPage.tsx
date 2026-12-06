@@ -17,7 +17,7 @@ import type { TFunction } from "i18next";
 import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
-import { PageAction, PageTitle } from "@shared/ui/PageActions";
+import { PageAction, PageName, PageRow } from "@shared/ui/PageActions";
 import { IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -56,7 +56,7 @@ const PluginVersion = () => {
   const plugin = usePlugin();
   if (!plugin.data?.installed) return null;
   return (
-    <Text size="xs" c="dimmed">
+    <Text size="xs">
       {plugin.data.version === null ? t("plugin.installedNoVersion") : t("plugin.installed", { version: plugin.data.version })}
     </Text>
   );
@@ -331,20 +331,38 @@ export const ProjectsPage = () => {
     [ready.map((project) => project.id).join("|"), navigate],
   );
 
+  const info = projects.data === undefined ? undefined : (
+    <Stack gap={2}>
+      <Text size="xs">{t("listFile", { path: projects.data.listPath })}</Text>
+      <PluginVersion />
+    </Stack>
+  );
+
   return (
     <Stack gap="lg">
-      <PageTitle
-        name={t("title")}
-        subtitle={
-          projects.data !== undefined && (
-            <Group gap="md">
-              <span>{t("listFile", { path: projects.data.listPath })}</span>
-              <PluginVersion />
-            </Group>
-          )
-        }
-      />
       <PageAction label={t("add.open")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
+      <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
+        <Stack gap="xs">
+          {projects.data?.projects.length === 0 ? (
+            <Stack gap="md">
+              <PageRow name={t("title")} info={info} />
+              <FoundProjects click={click} />
+              <StateView state={{ kind: "empty", message: t("empty") }} />
+            </Stack>
+          ) : (
+            <CatalogTable<ProjectSummary>
+              tableId="projects"
+              label={t("title")}
+              rows={projects.data?.projects ?? []}
+              rowKey={(project) => project.id}
+              onRowClick={openReady}
+              columns={projectsColumns}
+              card={projectCard}
+              title={<PageName name={t("title")} info={info} />}
+            />
+          )}
+        </Stack>
+      </QueryState>
       <PluginMissing />
       {notice !== null && (
         <Alert color={notice.kind === "needsPlugin" ? "yellow" : "teal"} variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
@@ -358,26 +376,6 @@ export const ProjectsPage = () => {
           </Group>
         </Alert>
       )}
-      <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
-        <Stack gap="xs">
-          {projects.data?.projects.length === 0 ? (
-            <Stack gap="md">
-              <FoundProjects click={click} />
-              <StateView state={{ kind: "empty", message: t("empty") }} />
-            </Stack>
-          ) : (
-            <CatalogTable<ProjectSummary>
-              tableId="projects"
-              label={t("title")}
-              rows={projects.data?.projects ?? []}
-              rowKey={(project) => project.id}
-              onRowClick={openReady}
-              columns={projectsColumns}
-              card={projectCard}
-            />
-          )}
-        </Stack>
-      </QueryState>
       <AddProjectDrawer
         opened={adding}
         onClose={() => { setAdding(false); }}

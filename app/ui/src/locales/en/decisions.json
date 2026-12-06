@@ -1,6 +1,5 @@
 {
   "table": "Decisions",
-  "subtitle": "Questions your shifts parked for you, across every project",
   "columns": {
     "title": "Decision",
     "project": "Project",

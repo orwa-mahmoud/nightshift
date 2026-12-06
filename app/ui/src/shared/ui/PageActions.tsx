@@ -1,7 +1,8 @@
-import { Button, Group, Popover, Stack, Text } from "@mantine/core";
-import { IconChevronDown } from "@tabler/icons-react";
+import { ActionIcon, Button, Group, Popover, Stack, Text, Tooltip } from "@mantine/core";
+import { IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import classes from "./surfaces.module.css";
 import page from "./page.module.css";
 
@@ -87,6 +88,39 @@ export const PageTitle = ({ name, status, subtitle, aside }: Readonly<TitleProps
         </Text>
       )}
     </Stack>
+    {aside}
+  </div>
+);
+
+interface NameProps {
+  readonly name: string;
+  /** What the page reads from or how it behaves, shown on hover or focus of an info mark beside the name. */
+  readonly info?: ReactNode | undefined;
+}
+
+/** A page's name, small, at the start of its controls row: in a list's toolbar, or in a row of its own. */
+export const PageName = ({ name, info }: Readonly<NameProps>) => {
+  const { t } = useTranslation();
+  return (
+    <Group gap={4} wrap="nowrap" data-page-name>
+      <Text component="h1" m={0} fz={18} fw={600} style={{ letterSpacing: "-0.01em", whiteSpace: "nowrap" }}>
+        {name}
+      </Text>
+      {info !== undefined && info !== null && info !== false && (
+        <Tooltip label={info} multiline maw={460} position="bottom-start" withArrow>
+          <ActionIcon variant="subtle" color="gray" size="sm" radius="xl" aria-label={t("pageInfo")}>
+            <IconInfoCircle size={16} />
+          </ActionIcon>
+        </Tooltip>
+      )}
+    </Group>
+  );
+};
+
+/** A page's controls row when no list carries its name: the name, then the page's own controls at the far side. */
+export const PageRow = ({ name, info, aside }: Readonly<NameProps & { aside?: ReactNode }>) => (
+  <div className={page.header} data-page-title>
+    <PageName name={name} info={info} />
     {aside}
   </div>
 );

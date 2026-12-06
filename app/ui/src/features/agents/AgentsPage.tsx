@@ -12,7 +12,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { PageTitle } from "@shared/ui/PageActions";
+import { PageName } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
@@ -459,7 +459,6 @@ export const AgentsPage = () => {
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="lg">
-      <PageTitle name={t("table")} subtitle={t("subtitle")} />
       <QueryState isPending={overview.isPending} error={overview.error} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
           tableId="agents"
@@ -469,6 +468,7 @@ export const AgentsPage = () => {
           onRowClick={(entry) => { open(entry.host, false); }}
           columns={columns}
           card={agentCard}
+          title={<PageName name={t("table")} />}
         />
       </QueryState>
       <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />

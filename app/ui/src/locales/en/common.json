@@ -24,6 +24,7 @@
     "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
     "ns-refused": "Nightshift refused that change. The reason is in the terminal where the app runs."
   },
+  "pageInfo": "About this page",
   "actions": {
     "retry": "Try again",
     "close": "Close",

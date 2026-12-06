@@ -1,12 +1,44 @@
 /*
- * In the cards layout the cards are the only surface: the table's own panel and the grid that holds
- * the cards stay clear, so the toolbar and the cards sit straight on the page.
+ * Every list sits straight on the page: the toolbar and the footer carry no panel. In the table
+ * layout the rows sit on one glass panel; in the cards layout each card is its own surface.
  */
-.root:has(:global([data-adapttable-part="cards"])) {
+.root {
   background: transparent;
   border: none;
   box-shadow: none;
   padding: 0;
+}
+
+.root :global([data-adapttable-part="scroll-box"]:has([data-adapttable-part="table"])) {
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+  overflow: hidden;
+}
+
+.root :global([data-adapttable-part="table"]) {
+  background: transparent;
+}
+
+/* A sortable header draws its name in a button of its own, so the header's type reaches inside it too. */
+.root :global([data-adapttable-part="table"] thead th),
+.root :global([data-adapttable-part="table"] thead th *) {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+.root :global([data-adapttable-part="table"] :is(th, td)) {
+  padding-inline: var(--mantine-spacing-md);
+}
+
+.root :global([data-adapttable-part="table"] tbody tr:last-child td) {
+  border-block-end: none;
 }
 
 .root :global([data-adapttable-part="cards"]) {
@@ -20,14 +52,14 @@
 
 .root :global([data-adapttable-part="card"]) {
   border-radius: var(--mantine-radius-lg);
-  background: color-mix(in srgb, var(--mantine-color-body) 92%, transparent);
-  border: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 70%, transparent);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 6%);
+  background: var(--surface-card);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
   padding: var(--mantine-spacing-md);
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 .root :global([data-adapttable-part="card"]):hover {
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 6%), 0 12px 28px rgb(0 0 0 / 8%);
+  box-shadow: var(--surface-shadow-lifted);
 }

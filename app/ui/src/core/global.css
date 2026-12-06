@@ -9,6 +9,18 @@
   --layer-dock: 200;
 }
 
+/* The app's surfaces: glass over the page, a nearly opaque one for reading matter, and their edge,
+   shadow and lift. Every panel and card reads them from here. */
+:root {
+  --surface-glass: color-mix(in srgb, var(--mantine-color-body) 72%, transparent);
+  --surface-card: color-mix(in srgb, var(--mantine-color-body) 92%, transparent);
+  --surface-solid: color-mix(in srgb, var(--mantine-color-body) 96%, transparent);
+  --surface-blur: blur(14px) saturate(140%);
+  --surface-border: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 70%, transparent);
+  --surface-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 6%);
+  --surface-shadow-lifted: 0 2px 4px rgb(0 0 0 / 6%), 0 12px 28px rgb(0 0 0 / 8%);
+}
+
 /* The script the active language uses sets the face, the line height and the size step. */
 :root {
   --app-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

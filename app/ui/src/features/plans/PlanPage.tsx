@@ -221,7 +221,7 @@ export const PlanPage = () => {
     <QueryState isPending={plan.isPending} error={plan.error} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
         <Stack gap="lg">
-          <PageTitle name={plan.data.plan.name} subtitle={t("subtitle")} />
+          <PageTitle name={plan.data.plan.name} />
           <PageActions label={t("start.label")} icon={<IconPlayerPlay size={16} />}>
             <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
             <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>
