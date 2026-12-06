@@ -3,7 +3,7 @@ import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
 import { type ColumnInput, DataTable, type TableLabels } from "@adapttable/mantine";
 import { filters, useTableLink, useViews, views } from "@adapttable/react/features";
-import { IconCards, IconTable } from "@tabler/icons-react";
+import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
 import { InPageBar } from "../ui/PageActions";
@@ -84,7 +84,7 @@ const CARDS = "cards";
 const TABLE_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).filter((entry): entry is [string, string] => entry[1] !== undefined));
 
 const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
-  [CARDS]: <IconCards size={16} />,
+  [CARDS]: <IconLayoutGrid size={16} />,
   table: <IconTable size={16} />,
 };
 
