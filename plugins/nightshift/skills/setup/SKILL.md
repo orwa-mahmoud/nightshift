@@ -7,8 +7,7 @@ metadata:
 ---
 
 Set up Nightshift in this project in at most four questions. Scaffold first, then ask the
-questions in section 3, apply every answer in the same turn, then print a summary that ends with
-the one sentence that starts a shift.
+questions in section 3, apply every answer in the same turn, then print the summary in section 7.
 
 The four state files and what each holds are in
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Ordinary plans belong in the drafting table, never in Hunt or the parking lot.
@@ -332,11 +331,18 @@ Never rewrite without an explicit yes.
 
 Print the workspace-state path and resolved work target, what was scaffolded, whether a receipts
 repo was created, the gates that were written (or that none were), and the defaults now in
-`$NS/rules.json`. End with the one sentence that starts a shift, for example: say *"improve this
-project for 5 hours"*. Hunt composes it from the catalog and starts. Hand-written work goes in
-`$NS/staging/drafting-table.md`, is promoted into the punch list, and starts with
-`/nightshift:start` on Claude Code, or by asking Nightshift to start on Codex. Name
+`$NS/rules.json`. Close that summary with the one sentence that starts a shift, for example:
+say *"improve this project for 5 hours"*. Hunt composes it from the catalog and starts.
+Hand-written work goes in `$NS/staging/drafting-table.md`, is promoted into the punch list,
+and starts with `/nightshift:start` on Claude Code, or by asking Nightshift to start on Codex. Name
 `/nightshift:customize` for every other setting; editing `$NS/rules.json` by hand or asking in
 plain words works the same. The open-ended product-evolution shift keeps its evidence and ranked
 work in `$NS/product/product-research.md` and `$NS/product/opportunity-map.md`, written the first
 time such an item is cut.
+
+After that sentence, run `npm view nightshift-agents version` (the same command on Windows).
+When it prints a version, end the reply with this one line and no other mention of the app:
+
+The same records open in a local app with `npx nightshift-agents`.
+
+Otherwise omit it. Do not print the command's output, and do not install or start the app.
