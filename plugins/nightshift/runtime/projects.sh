@@ -4,6 +4,8 @@
 #   projects.sh [--project DIR] [list]
 #   projects.sh [--project DIR] add [DIR]
 #   projects.sh [--project DIR] remove DIR
+#   projects.sh found
+#   projects.sh import
 #
 # The list lives in the per-user folder: $XDG_CONFIG_HOME/nightshift/projects.md, or
 # ~/.config/nightshift/projects.md when that is unset. On Windows it is
@@ -13,6 +15,8 @@
 #
 # list prints one path per line, then a tab and the word missing when the folder is gone.
 # add prints added or already, and the path. remove prints removed and the path.
+# found prints the Nightshift projects Claude Code, Codex and Cursor have worked in that the list
+# does not hold yet, one per line, read from those agents' own records; import adds them all.
 # Exit: 0 done · 1 usage · 2 refused
 set -u
 
@@ -36,7 +40,7 @@ while [ $# -gt 0 ]; do
       PROJECT="$2"
       shift 2
       ;;
-    list | add | remove)
+    list | add | remove | found | import)
       [ -z "$CMD" ] || {
         printf 'projects: unknown argument: %s\n' "$1" >&2
         exit 1
@@ -64,10 +68,14 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$CMD" ] || CMD=list
 
-if [ "$CMD" = list ] && [ -n "$FOLDER" ]; then
-  printf 'projects: list takes no folder\n' >&2
-  exit 1
-fi
+case "$CMD" in
+  list | found | import)
+    if [ -n "$FOLDER" ]; then
+      printf 'projects: %s takes no folder\n' "$CMD" >&2
+      exit 1
+    fi
+    ;;
+esac
 if [ "$CMD" = add ] && [ -z "$FOLDER" ]; then
   if [ -z "$PROJECT" ]; then
     PROJECT="$(pwd -P)" || {
@@ -86,5 +94,7 @@ case "$CMD" in
   list) ns_projects_list ;;
   add) ns_projects_add "$FOLDER" ;;
   remove) ns_projects_remove "$FOLDER" ;;
+  found) ns_projects_found ;;
+  import) ns_projects_import ;;
 esac
 exit $?

@@ -8,6 +8,8 @@
     projects.ps1 [-Project DIR] [list]
     projects.ps1 [-Project DIR] add [DIR]
     projects.ps1 [-Project DIR] remove DIR
+    projects.ps1 found
+    projects.ps1 import
 
   The list lives in %APPDATA%\nightshift\projects.md. Setup and a shift add their
   project once. A path that is no longer a folder is listed as missing and stays
@@ -16,7 +18,9 @@
 
   list prints one path per line, then a tab and the word missing when the folder
   is gone. add prints added or already, and the path. remove prints removed and
-  the path.
+  the path. found prints the Nightshift projects Claude Code, Codex and Cursor
+  have worked in that the list does not hold yet, read from those agents' own
+  records; import adds them all.
   Exit: 0 done - 1 usage - 2 refused
 #>
 [CmdletBinding(PositionalBinding = $false)]
@@ -39,6 +43,8 @@ if ($Help) {
 projects.ps1 [-Project DIR] [list]
 projects.ps1 [-Project DIR] add [DIR]
 projects.ps1 [-Project DIR] remove DIR
+projects.ps1 found
+projects.ps1 import
 
 The list lives in %APPDATA%\nightshift\projects.md. Setup and a shift add their
 project once. A path that is no longer a folder is listed as missing and stays
@@ -58,7 +64,7 @@ $command = 'list'
 $folder = ''
 if ($Rest.Count -ge 1) {
     switch ($Rest[0]) {
-        { $_ -in @('list', 'add', 'remove') } { $command = $Rest[0] }
+        { $_ -in @('list', 'add', 'remove', 'found', 'import') } { $command = $Rest[0] }
         default {
             [Console]::Error.WriteLine('projects: unknown argument: ' + $Rest[0])
             exit 1
@@ -71,8 +77,8 @@ if ($Rest.Count -gt 2) {
     exit 1
 }
 
-if ($command -eq 'list' -and -not [string]::IsNullOrEmpty($folder)) {
-    [Console]::Error.WriteLine('projects: list takes no folder')
+if ($command -in @('list', 'found', 'import') -and -not [string]::IsNullOrEmpty($folder)) {
+    [Console]::Error.WriteLine('projects: ' + $command + ' takes no folder')
     exit 1
 }
 if ($command -eq 'add' -and [string]::IsNullOrEmpty($folder)) {
@@ -96,6 +102,29 @@ if ($command -eq 'list') {
         [Console]::Out.WriteLine([string]$line)
     }
     exit 0
+}
+
+if ($command -in @('found', 'import')) {
+    try { $found = Get-NSProjectsFound }
+    catch {
+        [Console]::Error.WriteLine($_.Exception.Message)
+        exit 2
+    }
+    $code = 0
+    foreach ($path in $found) {
+        if ($command -eq 'found') {
+            [Console]::Out.WriteLine([string]$path)
+            continue
+        }
+        $added = Update-NSProjects -Operation add -Path ([string]$path)
+        if (-not $added.Ok) {
+            [Console]::Error.WriteLine($added.Error)
+            $code = 2
+            continue
+        }
+        if (-not [string]::IsNullOrEmpty($added.Line)) { [Console]::Out.WriteLine($added.Line) }
+    }
+    exit $code
 }
 
 $result = Update-NSProjects -Operation $command -Path $folder

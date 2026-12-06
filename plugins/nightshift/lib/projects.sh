@@ -392,3 +392,153 @@ ns_projects_list() {
   done <"$file"
   return 0
 }
+
+# ---------------------------------------------------------------------------------------------
+# Projects the person already works in
+#
+# The agents record the folders they run in. Claude Code keeps one folder of session files per
+# project, each line carrying the session's cwd. Codex opens each session file with the folder the
+# session ran in. Cursor keeps a workspace.json for every folder it opened. Those records are read,
+# never the disk: a folder they name is a Nightshift project when it, or a folder above it short
+# of the home folder, holds .nightshift/ or a .nightshift-link to one.
+
+# ns_projects_unjson — a JSON string body on stdin, with \\, \/ and \" undone.
+ns_projects_unjson() {
+  sed 's/\\\//\//g; s/\\"/"/g; s/\\\\/\\/g'
+}
+
+# ns_projects_claude_folders — each Claude Code project's cwd, from its newest session that names one.
+ns_projects_claude_folders() {
+  local root dir file cwd
+  local -a when
+  root="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/projects"
+  [ -d "$root" ] || return 0
+  # Modification time, a tab, then the path: one stat call for each project's sessions.
+  case "$(uname -s)" in
+    Darwin | *BSD) when=(-f '%m%t%N') ;;
+    *) when=(-c $'%Y\t%n') ;;
+  esac
+  for dir in "$root"/*/; do
+    [ -d "$dir" ] || continue
+    while IFS=$'\t' read -r _ file; do
+      [ -f "$file" ] || continue
+      cwd="$(grep -m 1 -o '"cwd":"[^"]*"' "$file" 2>/dev/null)" || continue
+      cwd="${cwd#\"cwd\":\"}"
+      printf '%s\n' "${cwd%\"}" | ns_projects_unjson
+      break
+    done < <(stat "${when[@]}" "$dir"*.jsonl 2>/dev/null | sort -rn | head -n 3)
+  done
+}
+
+# ns_projects_codex_folders — the folder each Codex session ran in, from its first line.
+ns_projects_codex_folders() {
+  local root dir
+  root="${CODEX_HOME:-${HOME:-}/.codex}"
+  for dir in "$root/sessions" "$root/archived_sessions"; do
+    [ -d "$dir" ] || continue
+    find "$dir" -type f -name 'rollout-*.jsonl' -print0 2>/dev/null |
+      xargs -0 awk 'FNR == 1 { print; nextfile }' 2>/dev/null |
+      grep -o '"cwd":"[^"]*"' | sed 's/^"cwd":"//; s/"$//' | ns_projects_unjson
+  done
+}
+
+# ns_projects_cursor_storage_for <uname> — Cursor's workspace storage folder on that system.
+ns_projects_cursor_storage_for() {
+  case "$1" in
+    Darwin) printf '%s/Library/Application Support/Cursor/User/workspaceStorage' "${HOME:-}" ;;
+    MINGW* | MSYS* | CYGWIN*)
+      [ -n "${APPDATA:-}" ] || return 1
+      printf '%s/Cursor/User/workspaceStorage' "${APPDATA%\\}"
+      ;;
+    *) printf '%s/Cursor/User/workspaceStorage' "${XDG_CONFIG_HOME:-${HOME:-}/.config}" ;;
+  esac
+}
+
+# ns_projects_cursor_folders — every local folder Cursor opened. A Windows drive comes back as C:/...
+ns_projects_cursor_folders() {
+  local root file url path
+  root="$(ns_projects_cursor_storage_for "$(uname -s)")" || return 0
+  [ -d "$root" ] || return 0
+  for file in "$root"/*/workspace.json; do
+    [ -f "$file" ] || continue
+    url="$(grep -m 1 -o '"folder"[[:space:]]*:[[:space:]]*"file://[^"]*"' "$file" 2>/dev/null)" || continue
+    url="${url#*\"file://}"
+    url="${url%\"}"
+    path="$(printf '%b' "${url//%/\\x}")"
+    case "$path" in /[A-Za-z]:/*) path="${path#/}" ;; esac
+    printf '%s\n' "$path"
+  done
+}
+
+# ns_projects_workspace_of <folder> — the Nightshift workspace that folder belongs to. Status 1
+# when there is none below the home folder.
+ns_projects_workspace_of() {
+  local d="${1//\\//}" parent
+  case "$d" in
+    */.nightshift/*) d="${d%%/.nightshift/*}" ;;
+    */.nightshift) d="${d%/.nightshift}" ;;
+  esac
+  d="$(ns_projects_strip "$d")"
+  while [ -n "$d" ] && [ "$d" != "${HOME:-}" ]; do
+    if [ -f "$d/.nightshift-link" ] && [ ! -L "$d/.nightshift-link" ]; then
+      ns_workspace_root "$d"
+      return
+    fi
+    if [ -d "$d/.nightshift" ] && [ ! -L "$d/.nightshift" ]; then
+      printf '%s' "$d"
+      return 0
+    fi
+    parent="${d%/*}"
+    case "$parent" in '' | [A-Za-z]:) return 1 ;; esac
+    [ "$parent" != "$d" ] || return 1
+    d="$parent"
+  done
+  return 1
+}
+
+# ns_projects_found — the Nightshift projects the agents worked in that the list does not hold yet,
+# one canonical path per line. A temporary folder is left out unless the list itself is temporary.
+ns_projects_found() {
+  local file folder ws canon key k dup
+  local -a seen
+  file="$(ns_projects_file)" || {
+    printf 'projects: no per-user folder for the project list\n' >&2
+    return 2
+  }
+  seen=()
+  while IFS= read -r folder; do
+    folder="${folder%$'\t'missing}"
+    [ -n "$folder" ] || continue
+    seen[${#seen[@]}]="$(ns_projects_match "$folder")"
+  done < <(ns_projects_list)
+  while IFS= read -r folder; do
+    [ -n "$folder" ] || continue
+    ws="$(ns_projects_workspace_of "$folder" 2>/dev/null)" || continue
+    canon="$(ns_projects_canon "$ws")" || continue
+    [ -d "$canon" ] || continue
+    ns_projects_auto "$canon" "$file" || continue
+    key="$(ns_projects_match "$canon")"
+    dup=0
+    if [ "${#seen[@]}" -gt 0 ]; then
+      for k in "${seen[@]}"; do
+        [ "$k" = "$key" ] || continue
+        dup=1
+        break
+      done
+    fi
+    [ "$dup" -eq 0 ] || continue
+    seen[${#seen[@]}]="$key"
+    printf '%s\n' "$(ns_projects_store "$canon")"
+  done < <({ ns_projects_claude_folders; ns_projects_codex_folders; ns_projects_cursor_folders; } 2>/dev/null | LC_ALL=C sort -u)
+  return 0
+}
+
+# ns_projects_import — add every project ns_projects_found names; prints added and the path for each.
+ns_projects_import() {
+  local folder rc=0
+  while IFS= read -r folder; do
+    [ -n "$folder" ] || continue
+    ns_projects_add "$folder" || rc=2
+  done < <(ns_projects_found)
+  return "$rc"
+}

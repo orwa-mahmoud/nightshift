@@ -309,3 +309,142 @@ function Get-NSProjectsListing {
     }
     return ,$out
 }
+
+# Projects the person already works in. Mirrors ns_projects_found: the folders Claude Code, Codex
+# and Cursor recorded are read, never the disk, and a folder that is, or sits below, a Nightshift
+# workspace short of the home folder names that workspace.
+
+function ConvertFrom-NSProjectsJsonString {
+    param([AllowEmptyString()][string]$Text)
+    return $Text.Replace('\/', '/').Replace('\"', '"').Replace('\\', '\')
+}
+
+function Get-NSProjectsHome {
+    $homePath = [string]$HOME
+    if ([string]::IsNullOrEmpty($homePath)) { $homePath = [Environment]::GetFolderPath('UserProfile') }
+    return (Format-NSProjectsPath $homePath)
+}
+
+function Get-NSProjectsClaudeFolders {
+    $out = New-Object Collections.Generic.List[string]
+    $base = $env:CLAUDE_CONFIG_DIR
+    if ([string]::IsNullOrEmpty($base)) { $base = Join-Path (Get-NSProjectsHome) '.claude' }
+    $root = Join-Path $base 'projects'
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { return ,$out }
+    foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
+        $files = @(Get-ChildItem -LiteralPath $dir.FullName -Filter '*.jsonl' -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 3)
+        foreach ($file in $files) {
+            $hit = Select-String -LiteralPath $file.FullName -Pattern '"cwd":"([^"]*)"' -List -ErrorAction SilentlyContinue
+            if ($null -eq $hit) { continue }
+            $out.Add((ConvertFrom-NSProjectsJsonString $hit.Matches[0].Groups[1].Value))
+            break
+        }
+    }
+    return ,$out
+}
+
+function Get-NSProjectsCodexFolders {
+    $out = New-Object Collections.Generic.List[string]
+    $root = $env:CODEX_HOME
+    if ([string]::IsNullOrEmpty($root)) { $root = Join-Path (Get-NSProjectsHome) '.codex' }
+    foreach ($name in @('sessions', 'archived_sessions')) {
+        $dir = Join-Path $root $name
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+        foreach ($file in @(Get-ChildItem -LiteralPath $dir -Recurse -File -Filter 'rollout-*.jsonl' -ErrorAction SilentlyContinue)) {
+            $first = ''
+            $reader = $null
+            try {
+                $reader = New-Object IO.StreamReader($file.FullName)
+                $first = [string]$reader.ReadLine()
+            }
+            catch { continue }
+            finally { if ($null -ne $reader) { $reader.Dispose() } }
+            foreach ($m in [regex]::Matches($first, '"cwd":"([^"]*)"')) {
+                $out.Add((ConvertFrom-NSProjectsJsonString $m.Groups[1].Value))
+            }
+        }
+    }
+    return ,$out
+}
+
+function Get-NSProjectsCursorStorage {
+    if (Test-NSWindows) {
+        if ([string]::IsNullOrEmpty($env:APPDATA)) { return '' }
+        return (Join-Path (Format-NSProjectsPath $env:APPDATA) 'Cursor/User/workspaceStorage')
+    }
+    $uname = ''
+    try { $uname = [string](& uname -s 2>$null) } catch { $uname = '' }
+    if ($uname.Trim() -eq 'Darwin') {
+        return (Join-Path (Get-NSProjectsHome) 'Library/Application Support/Cursor/User/workspaceStorage')
+    }
+    $config = $env:XDG_CONFIG_HOME
+    if ([string]::IsNullOrEmpty($config)) { $config = Join-Path (Get-NSProjectsHome) '.config' }
+    return (Join-Path $config 'Cursor/User/workspaceStorage')
+}
+
+function Get-NSProjectsCursorFolders {
+    $out = New-Object Collections.Generic.List[string]
+    $root = Get-NSProjectsCursorStorage
+    if ([string]::IsNullOrEmpty($root) -or -not (Test-Path -LiteralPath $root -PathType Container)) { return ,$out }
+    foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
+        $file = Join-Path $dir.FullName 'workspace.json'
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        $hit = Select-String -LiteralPath $file -Pattern '"folder"\s*:\s*"file://([^"]*)"' -List -ErrorAction SilentlyContinue
+        if ($null -eq $hit) { continue }
+        $path = [Uri]::UnescapeDataString($hit.Matches[0].Groups[1].Value)
+        if ($path -match '^/[A-Za-z]:/') { $path = $path.Substring(1) }
+        $out.Add($path)
+    }
+    return ,$out
+}
+
+function Get-NSProjectsWorkspaceOf {
+    param([AllowEmptyString()][string]$Folder)
+    if ([string]::IsNullOrEmpty($Folder)) { return '' }
+    $d = $Folder.Replace('\', '/')
+    $inside = $d.IndexOf('/.nightshift/', [StringComparison]::Ordinal)
+    if ($inside -ge 0) { $d = $d.Substring(0, $inside) }
+    elseif ($d.EndsWith('/.nightshift', [StringComparison]::Ordinal)) { $d = $d.Substring(0, $d.Length - '/.nightshift'.Length) }
+    $d = Format-NSProjectsPath $d
+    $homePath = (Get-NSProjectsHome).Replace('\', '/')
+    while (-not [string]::IsNullOrEmpty($d) -and $d -cne $homePath) {
+        $link = $d + '/.nightshift-link'
+        if ((Test-Path -LiteralPath $link -PathType Leaf) -and -not (Test-NSReparsePoint $link)) {
+            try { return (Resolve-NSWorkspaceRoot $d) } catch { return '' }
+        }
+        $folder = $d + '/.nightshift'
+        if ((Test-Path -LiteralPath $folder -PathType Container) -and -not (Test-NSReparsePoint $folder)) { return $d }
+        $cut = $d.LastIndexOf('/')
+        if ($cut -le 0) { return '' }
+        $parent = $d.Substring(0, $cut)
+        if ($parent -match '^[A-Za-z]:$') { return '' }
+        $d = $parent
+    }
+    return ''
+}
+
+# Get-NSProjectsFound - the Nightshift projects the agents worked in that the list does not hold yet.
+function Get-NSProjectsFound {
+    $out = New-Object Collections.Generic.List[string]
+    $file = Get-NSProjectsFile
+    if ([string]::IsNullOrEmpty($file)) { throw 'projects: no per-user folder for the project list' }
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($entry in (Get-NSProjectsListing)) {
+        $null = $seen.Add((Get-NSProjectsMatch (([string]$entry) -replace "`tmissing$", '')))
+    }
+    $folders = New-Object 'System.Collections.Generic.SortedSet[string]' ([StringComparer]::Ordinal)
+    foreach ($source in @((Get-NSProjectsClaudeFolders), (Get-NSProjectsCodexFolders), (Get-NSProjectsCursorFolders))) {
+        foreach ($folder in $source) { if (-not [string]::IsNullOrEmpty($folder)) { $null = $folders.Add($folder) } }
+    }
+    foreach ($folder in $folders) {
+        $workspace = Get-NSProjectsWorkspaceOf $folder
+        if ([string]::IsNullOrEmpty($workspace)) { continue }
+        $canon = Resolve-NSProjectsPath $workspace
+        if ([string]::IsNullOrEmpty($canon) -or -not (Test-Path -LiteralPath $canon -PathType Container)) { continue }
+        if (-not (Test-NSProjectsAuto -Workspace $canon -File $file)) { continue }
+        if (-not $seen.Add((Get-NSProjectsMatch $canon))) { continue }
+        $out.Add($canon)
+    }
+    return ,$out
+}

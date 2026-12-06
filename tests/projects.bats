@@ -182,6 +182,57 @@ ws() {
   grep -qF 'Get-NSScaffoldKeys @()' "$PLUGIN/runtime/windows/start-run.ps1"
 }
 
+# agent_records <claude-cwd> <codex-cwd> <cursor-folder> — what each agent keeps of the folders it ran in.
+agent_records() {
+  local claude="$HOME/.claude/projects/-one" codex="$HOME/.codex/sessions/2026/12/06" cursor
+  mkdir -p "$claude" "$codex"
+  printf '{"type":"summary"}\n{"type":"user","cwd":"%s","message":"hi"}\n' "$1" >"$claude/a.jsonl"
+  printf '{"type":"session_meta","payload":{"cwd":"%s"}}\n{"type":"event"}\n' "$2" >"$codex/rollout-1.jsonl"
+  # shellcheck disable=SC1090
+  cursor="$(. "$LIB"; ns_projects_cursor_storage_for "$(uname -s)")/abc"
+  mkdir -p "$cursor"
+  printf '{\n  "folder": "file://%s"\n}\n' "$(printf '%s' "$3" | sed 's/ /%20/g')" >"$cursor/workspace.json"
+}
+
+@test "found names the workspaces the agents worked in, and import adds them once" {
+  one="$(ws one)"
+  mkdir -p "$one/repo/src"
+  two="$(ws two)"
+  three="$(ws 'three spaced')"
+  four="$(ws four)"
+  linked="$BATS_TEST_TMPDIR/linked-repo"
+  mkdir -p "$linked" "$BATS_TEST_TMPDIR/plain"
+  printf '%s\n' "$four" >"$linked/.nightshift-link"
+  agent_records "$one/repo/src" "$two/.nightshift/worktrees/abc" "$three"
+  mkdir -p "$HOME/.claude/projects/-linked"
+  printf '{"type":"user","cwd":"%s"}\n' "$linked" >"$HOME/.claude/projects/-linked/b.jsonl"
+  mkdir -p "$HOME/.claude/projects/-plain"
+  printf '{"type":"user","cwd":"%s"}\n' "$BATS_TEST_TMPDIR/plain" >"$HOME/.claude/projects/-plain/c.jsonl"
+  bash "$PROJECTS" add "$four" >/dev/null
+  run bash "$PROJECTS" found
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(canon "$one")"$'\n'"$(canon "$three")"$'\n'"$(canon "$two")" ] || { echo "$output"; return 1; }
+  run bash "$PROJECTS" import
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -c '^added	')" -eq 3 ]
+  run bash "$PROJECTS" found
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(bash "$PROJECTS" list | wc -l | tr -d ' ')" -eq 4 ]
+  run bash "$PROJECTS" found "$one"
+  [ "$status" -eq 1 ]
+  [ "$output" = 'projects: found takes no folder' ]
+}
+
+@test "the PowerShell runtime finds the same workspaces" {
+  ps_ready
+  one="$(ws one)"
+  two="$(ws two)"
+  three="$(ws 'three spaced')"
+  agent_records "$one" "$two/.nightshift" "$three"
+  [ "$(pwsh -NoProfile -File "$PS_PROJECTS" found)" = "$(bash "$PROJECTS" found)" ]
+  [ -n "$(bash "$PROJECTS" found)" ]
+}
+
 @test "the PowerShell runtime lists, adds and removes the same file" {
   ps_ready
   cfg="$BATS_TEST_TMPDIR/shared"
