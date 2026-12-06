@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../../../contracts/api.js";
 import { EventHub } from "../../application/event-hub.js";
 import type { ProjectsQuery } from "../../application/projects/projects-service.js";
+import type { RunsApi } from "../../application/runs/runs-service.js";
 import { SettingsService, type SettingsStore } from "../../application/settings/settings-service.js";
 import { configureHttpApp, createHttpApp } from "./server.js";
 
@@ -11,6 +12,18 @@ const PORT = 4848;
 const HOST = `127.0.0.1:${PORT}`;
 
 const projects: ProjectsQuery = { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
+const unused = async (): Promise<never> => {
+  throw new Error("unused");
+};
+const runs: RunsApi = {
+  list: async () => ({ projectId: "unused", runs: [] }),
+  get: unused,
+  receipt: unused,
+  evidence: unused,
+  start: unused,
+  stop: unused,
+  message: unused,
+};
 const emptyStore: SettingsStore = {
   readSettings: async () => undefined,
   writeSettings: async () => undefined,
@@ -34,6 +47,7 @@ describe("the local server's guard", () => {
         plugin: { locate: async () => ({ installed: false }) },
         events: new EventHub(),
         settings: new SettingsService(emptyStore, silent),
+        runs,
       },
     });
   });
