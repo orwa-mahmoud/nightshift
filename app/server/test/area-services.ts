@@ -1,0 +1,45 @@
+import { EMPTY_USAGE } from "../../contracts/history.js";
+import { CatalogBridge } from "../application/chat/catalog-bridge.js";
+import { ChatService } from "../application/chat/chat-service.js";
+import { EventHub } from "../application/event-hub.js";
+import type { HistoryQuery } from "../application/history/history-service.js";
+import { SettingsService, type SettingsStore } from "../application/settings/settings-service.js";
+import type { AreaServices } from "../entrypoints/http/area.js";
+
+export const silentLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
+
+const emptySettingsStore: SettingsStore = {
+  readSettings: async () => undefined,
+  writeSettings: async () => undefined,
+  readBackground: async () => undefined,
+  writeBackground: async () => undefined,
+  removeBackground: async () => undefined,
+};
+
+const emptyHistory: HistoryQuery = {
+  overview: async () => ({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [] }),
+  project: async () => undefined,
+};
+
+/** Every service a route test needs, each empty; a test replaces the ones it exercises. */
+export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaServices => {
+  const events = overrides.events ?? new EventHub();
+  return {
+    projects: { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) },
+    plugin: { locate: async () => ({ installed: false }) },
+    events,
+    settings: new SettingsService(emptySettingsStore, silentLogger),
+    chat: new ChatService({
+      connectors: [],
+      store: { list: async () => [], save: async () => undefined, appendTranscript: async () => undefined, readTranscript: async () => undefined },
+      events,
+      logger: silentLogger,
+      now: () => new Date(),
+      folderFor: () => undefined,
+      mcpUrlFor: () => "",
+    }),
+    bridge: new CatalogBridge(events),
+    history: emptyHistory,
+    ...overrides,
+  };
+};

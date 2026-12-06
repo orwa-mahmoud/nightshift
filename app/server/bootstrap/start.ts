@@ -4,6 +4,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyServerOptions } from "f
 import { AUTH } from "../../contracts/api.js";
 import type { PluginStatus } from "../../contracts/plugin.js";
 import { EventHub } from "../application/event-hub.js";
+import { HistoryService } from "../application/history/history-service.js";
 import type { Logger } from "../application/ports.js";
 import { ProjectsService } from "../application/projects/projects-service.js";
 import { SettingsService } from "../application/settings/settings-service.js";
@@ -16,6 +17,7 @@ import { fileSessionStore } from "../infrastructure/chat/session-store.js";
 import { CHAT_PATHS } from "../../contracts/chat.js";
 import { PROJECT_STATES } from "../../contracts/projects.js";
 import { configureHttpApp, createHttpApp } from "../entrypoints/http/server.js";
+import { historyRecords } from "../infrastructure/history-records.js";
 import { recordWatcher } from "../infrastructure/record-watcher.js";
 import { type AppConfig, LISTEN_HOST, PORT_ATTEMPTS } from "../infrastructure/config.js";
 import { pluginLocator } from "../infrastructure/plugin-locator.js";
@@ -95,11 +97,13 @@ export const startApp = async (
     mcpUrlFor: (sessionId) => `http://${LISTEN_HOST}:${port}${CHAT_PATHS.mcp(sessionId)}`,
   });
 
+  const history = new HistoryService(projects, historyRecords(logger));
+
   await configureHttpApp(app, {
     key,
     port: () => port,
     uiRoot: config.uiRoot,
-    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge },
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history },
   });
   await projects.start();
   await chat.load();
