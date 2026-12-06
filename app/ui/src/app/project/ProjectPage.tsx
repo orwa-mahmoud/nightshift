@@ -3,13 +3,13 @@ import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { RunsPanel } from "@features/runs/RunsPanel";
-import { Button, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { InPageBar, PageActions, PageHeading } from "@shared/ui/PageActions";
+import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
 import { IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -93,26 +93,15 @@ export const ProjectPage = () => {
           <InPageBar slot="sections">
             <ViewSwitch inBar label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
           </InPageBar>
-          <PageActions label={tChat("projectSession.start")} icon={<IconMessagePlus size={16} />}>
-            {(close) => (
-              <Stack gap={4}>
-                {purposes.map((purpose) => (
-                  <Button
-                    key={purpose}
-                    variant="light"
-                    justify="start"
-                    fullWidth
-                    onClick={() => {
-                      close();
-                      void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); });
-                    }}
-                  >
-                    {tChat(`projectSession.${purpose}`)}
-                  </Button>
-                ))}
-              </Stack>
-            )}
-          </PageActions>
+          {purposes.map((purpose) => (
+            <PageAction
+              key={purpose}
+              group={tChat("projectSession.start")}
+              label={tChat(`projectSession.${purpose}`)}
+              icon={<IconMessagePlus size={16} />}
+              onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}
+            />
+          ))}
           {tab === "runs" && <RunsPanel projectId={projectId} />}
           {tab === "plans" && <PlansPanel projectId={projectId} />}
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}

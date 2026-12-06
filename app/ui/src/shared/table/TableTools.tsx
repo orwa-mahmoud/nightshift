@@ -1,8 +1,9 @@
 import { type SortDirection, type TableLink, useFilter, useSearch, useSort } from "@adapttable/react/features";
 import { ActionIcon, CloseButton, Indicator, Menu, TextInput, Tooltip } from "@mantine/core";
 import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import bar from "../ui/page-bar.module.css";
 
 const ICON = 18;
 const SEARCH_WIDTH = 220;
@@ -24,7 +25,7 @@ export const SearchTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>)
   if (!open && search.value === "") {
     return (
       <Tooltip label={t("tableTools.search")}>
-        <ActionIcon variant="subtle" color="gray" size="lg" radius="md" aria-label={t("tableTools.search")} onClick={() => { setOpen(true); }}>
+        <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={t("tableTools.search")} onClick={() => { setOpen(true); }}>
           <IconSearch size={ICON} />
         </ActionIcon>
       </Tooltip>
@@ -34,7 +35,7 @@ export const SearchTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>)
     <TextInput
       autoFocus={open}
       size="sm"
-      radius="md"
+      radius="xl"
       w={SEARCH_WIDTH}
       aria-label={t("tableTools.search")}
       placeholder={t("tableTools.search")}
@@ -52,6 +53,9 @@ export const SearchTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>)
   );
 };
 
+/** Sort and filter side by side in one pill, as tools that both shape the list. */
+export const ShapeTools = ({ children }: Readonly<{ children: ReactNode }>) => <span className={bar.pill}>{children}</span>;
+
 /** The list's sort: one menu with what to sort by, then which way. */
 export const SortTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>) => {
   const { t } = useTranslation();
@@ -63,7 +67,7 @@ export const SortTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>) =
     <Menu position="bottom-end" width={220} shadow="md" radius="md">
       <Menu.Target>
         <Tooltip label={t("tableTools.sort")}>
-          <ActionIcon {...toolLook(value !== undefined)} size="lg" radius="md" aria-label={t("tableTools.sort")}>
+          <ActionIcon {...toolLook(value !== undefined)} size={32} radius="xl" aria-label={t("tableTools.sort")}>
             <IconArrowsSort size={ICON} />
           </ActionIcon>
         </Tooltip>
@@ -139,7 +143,7 @@ export const FilterTool = <TRow,>({ link, keys }: Readonly<{ link: TableLink<TRo
       <Menu position="bottom-end" width={240} shadow="md" radius="md" keepMounted>
         <Menu.Target>
           <Tooltip label={t("tableTools.filter")}>
-            <ActionIcon {...toolLook(active.size > 0)} size="lg" radius="md" aria-label={t("tableTools.filter")}>
+            <ActionIcon {...toolLook(active.size > 0)} size={32} radius="xl" aria-label={t("tableTools.filter")}>
               <IconFilter size={ICON} />
             </ActionIcon>
           </Tooltip>

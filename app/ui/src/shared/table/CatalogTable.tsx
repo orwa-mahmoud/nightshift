@@ -7,7 +7,7 @@ import { IconCards, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
 import { InPageBar } from "../ui/PageActions";
-import { FilterTool, SearchTool, SortTool } from "./TableTools";
+import { FilterTool, SearchTool, ShapeTools, SortTool } from "./TableTools";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { Group, Stack, useDirection } from "@mantine/core";
@@ -147,10 +147,11 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     />
   );
   const tools = (
-    <Group gap={4} wrap="nowrap">
-      <SearchTool link={link} />
-      <SortTool link={link} />
-      <FilterTool link={link} keys={filterKeys} />
+    <Group gap="xs" wrap="nowrap">
+      <ShapeTools>
+        <SortTool link={link} />
+        <FilterTool link={link} keys={filterKeys} />
+      </ShapeTools>
       {layoutSwitch}
     </Group>
   );
@@ -158,9 +159,17 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   return (
     <Stack gap="sm">
       {toolsIn === "bar" ? (
-        <InPageBar slot="tools">{tools}</InPageBar>
+        <>
+          <InPageBar slot="tools">{tools}</InPageBar>
+          <InPageBar slot="search">
+            <SearchTool link={link} />
+          </InPageBar>
+        </>
       ) : (
-        <Group justify="flex-end">{tools}</Group>
+        <Group justify="flex-end" gap="xs">
+          {tools}
+          <SearchTool link={link} />
+        </Group>
       )}
       <DataTable<TRow>
       data={rows}

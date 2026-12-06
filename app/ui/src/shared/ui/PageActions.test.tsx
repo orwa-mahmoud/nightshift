@@ -1,63 +1,61 @@
-import { Button } from "@mantine/core";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMemo, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { PageAction, PageActions, PageBarProvider, PageHeading } from "./PageActions";
+import { PageAction, PageBarProvider, PageHeading, PageMenu, PageMenuProvider, usePageMenuRegistry } from "./PageActions";
 
-/** A frame stand-in: a bar with a place for the page's name and one for its actions, and a page that fills them. */
-const Framed = ({ onStop, onFloor }: Readonly<{ onStop: () => void; onFloor: () => void }>) => {
+/** A page with a name, one plain action and two grouped ones. */
+const Page = ({ calls }: Readonly<{ calls: string[] }>) => (
+  <main data-testid="page">
+    <PageHeading name="Tidy the logs" trail={[{ label: "Projects", to: "/" }]} status={<span>Running</span>} />
+    <PageAction label="Open the floor" onClick={() => calls.push("floor")} />
+    <PageAction group="Start a session" label="Plan" onClick={() => calls.push("plan")} />
+    <PageAction group="Start a session" label="Review" onClick={() => calls.push("review")} />
+  </main>
+);
+
+/** A frame stand-in: the bar's name place, its menu of actions, and a page that can leave. */
+const Framed = ({ calls }: Readonly<{ calls: string[] }>) => {
   const [title, setTitle] = useState<HTMLElement | null>(null);
-  const [actions, setActions] = useState<HTMLElement | null>(null);
-  const bar = useMemo(() => ({ title, tools: null, sections: null, actions }), [title, actions]);
+  const [shown, setShown] = useState(true);
+  const menu = usePageMenuRegistry();
+  const bar = useMemo(() => ({ title, tools: null, sections: null, search: null }), [title]);
   return (
     <MemoryRouter>
       <div data-testid="bar-title" ref={setTitle} />
-      <div data-testid="bar-actions" ref={setActions} />
-      <PageBarProvider value={bar}>
-        <main data-testid="page">
-          <PageHeading name="Tidy the logs" trail={[{ label: "Projects", to: "/" }]} status={<span>Running</span>} />
-          <PageAction label="Open the floor" onClick={onFloor} />
-          <PageActions label="More">
-            {(close) => (
-              <Button
-                onClick={() => {
-                  close();
-                  onStop();
-                }}
-              >
-                Stop the shift
-              </Button>
-            )}
-          </PageActions>
-        </main>
-      </PageBarProvider>
+      {menu.count > 0 && <PageMenu entries={menu.entries} />}
+      <button type="button" onClick={() => { setShown(false); }}>
+        Leave the page
+      </button>
+      <PageMenuProvider value={menu.registry}>
+        <PageBarProvider value={bar}>{shown && <Page calls={calls} />}</PageBarProvider>
+      </PageMenuProvider>
     </MemoryRouter>
   );
 };
 
 describe("the page bar", () => {
-  it("holds the page's name and path at its start and its actions at its end, and the actions work", async () => {
+  it("holds the page's name and path, puts its actions in one grouped menu, and drops them when the page leaves", async () => {
     const calls: string[] = [];
-    renderWithProviders(<Framed onStop={() => calls.push("stop")} onFloor={() => calls.push("floor")} />);
+    renderWithProviders(<Framed calls={calls} />);
     const title = screen.getByTestId("bar-title");
     expect(title).toContainElement(await screen.findByRole("heading", { name: "Tidy the logs" }));
     expect(title).toContainElement(screen.getByRole("link", { name: "Projects" }));
     expect(title).toHaveTextContent("Running");
-    const actions = screen.getByTestId("bar-actions");
-    expect(actions).toContainElement(screen.getByRole("button", { name: "Open the floor" }));
-    expect(actions).toContainElement(screen.getByRole("button", { name: "More" }));
     expect(screen.getByTestId("page")).toBeEmptyDOMElement();
 
-    await userEvent.click(screen.getByRole("button", { name: "Open the floor" }));
-    expect(calls).toEqual(["floor"]);
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    expect(await screen.findByText("Start a session")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Review" }));
+    expect(calls).toEqual(["review"]);
 
-    expect(screen.queryByRole("button", { name: "Stop the shift" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Stop the shift" }));
-    expect(calls).toEqual(["floor", "stop"]);
-    expect(screen.queryByRole("button", { name: "Stop the shift" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Open the floor" }));
+    expect(calls).toEqual(["review", "floor"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Leave the page" }));
+    expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
   });
 });

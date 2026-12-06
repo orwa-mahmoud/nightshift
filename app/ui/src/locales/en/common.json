@@ -35,6 +35,7 @@
     "all": "All",
     "layout": "Layout"
   },
+  "moreActions": "More actions",
   "pageInfo": "About this page",
   "actions": {
     "retry": "Try again",

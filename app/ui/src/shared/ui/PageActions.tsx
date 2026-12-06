@@ -1,23 +1,23 @@
-import { ActionIcon, Anchor, Button, Group, Popover, Stack, Text, Tooltip } from "@mantine/core";
-import { IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
-import { createContext, Fragment, type ReactNode, useContext, useState } from "react";
+import { ActionIcon, Anchor, Group, Menu, Text, Tooltip } from "@mantine/core";
+import { IconDots, IconInfoCircle } from "@tabler/icons-react";
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import classes from "./surfaces.module.css";
+import bar from "./page-bar.module.css";
 
 /**
- * The frame's bar across the top of every page, in four places from start to end: the page's name,
- * the tools for its list, its sections, and its actions.
+ * The frame's bar across the top of every page, in places from start to end: the page's name, the
+ * tools for its list, its sections, its menu of actions (the frame draws that one), and the search.
  */
 export interface PageBarSlots {
   readonly title: HTMLElement | null;
   readonly tools: HTMLElement | null;
   readonly sections: HTMLElement | null;
-  readonly actions: HTMLElement | null;
+  readonly search: HTMLElement | null;
 }
 
-const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, actions: null };
+const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, search: null };
 const PageBarContext = createContext<PageBarSlots>(NO_BAR);
 export const PageBarProvider = PageBarContext.Provider;
 
@@ -27,53 +27,95 @@ export const InPageBar = ({ slot, children }: Readonly<{ slot: keyof PageBarSlot
   return target === null ? children : createPortal(children, target);
 };
 
-interface ActionProps {
+/** One entry of the page's menu of actions. */
+export interface PageMenuEntry {
   readonly label: string;
   readonly icon?: ReactNode;
+  /** The heading the entry sits under, such as "Start a session"; entries without one come first. */
+  readonly group?: string;
   readonly onClick: () => void;
 }
 
-/** A page's one main action, as a labelled button at the end of the bar: one click does it. */
-export const PageAction = ({ label, icon, onClick }: Readonly<ActionProps>) => (
-  <InPageBar slot="actions">
-    <Button className={classes.glass} variant="default" radius="xl" leftSection={icon} onClick={onClick}>
-      {label}
-    </Button>
-  </InPageBar>
-);
-
-interface MenuProps {
-  readonly label: string;
-  readonly icon?: ReactNode;
-  /** The choices, or a function given the panel's close for a choice that leaves it. */
-  readonly children: ReactNode | ((close: () => void) => ReactNode);
+/** Where pages add their actions: the frame keeps each one's latest entry, under an id, until the page leaves. */
+export interface PageMenuRegistry {
+  readonly add: (id: string, read: () => PageMenuEntry) => () => void;
 }
 
-/** A page's actions that need a choice first: a labelled button at the end of the bar that opens them in a panel. */
-export const PageActions = ({ label, icon, children }: Readonly<MenuProps>) => {
-  const [opened, setOpened] = useState(false);
-  const close = () => { setOpened(false); };
+const PageMenuContext = createContext<PageMenuRegistry | null>(null);
+export const PageMenuProvider = PageMenuContext.Provider;
+
+/** The actions pages have added, read fresh each time the menu draws. */
+export const usePageMenuRegistry = (): { registry: PageMenuRegistry; entries: () => readonly PageMenuEntry[]; count: number } => {
+  const readers = useRef(new Map<string, () => PageMenuEntry>());
+  const [count, setCount] = useState(0);
+  const [registry] = useState<PageMenuRegistry>(() => ({
+    add: (id, read) => {
+      readers.current.set(id, read);
+      setCount(readers.current.size);
+      return () => {
+        readers.current.delete(id);
+        setCount(readers.current.size);
+      };
+    },
+  }));
+  return { registry, entries: () => [...readers.current.values()].map((read) => read()), count };
+};
+
+/**
+ * One of the page's actions, as an entry in the bar's menu of actions. Without the frame, such as on a
+ * screen drawn on its own, it is a plain button where the page draws it.
+ */
+export const PageAction = (entry: Readonly<PageMenuEntry>) => {
+  const registry = useContext(PageMenuContext);
+  const latest = useRef(entry);
+  latest.current = entry;
+  const id = useId();
+  useEffect(() => registry?.add(id, () => latest.current), [registry, id]);
+  if (registry !== null) return null;
   return (
-    <InPageBar slot="actions">
-      <Popover opened={opened} onChange={setOpened} position="bottom-end" width={300} shadow="md" radius="md">
-        <Popover.Target>
-          <Button
-            className={classes.glass}
-            variant="default"
-            radius="xl"
-            leftSection={icon}
-            rightSection={<IconChevronDown size={14} />}
-            aria-expanded={opened}
-            onClick={() => { setOpened((open) => !open); }}
-          >
-            {label}
-          </Button>
-        </Popover.Target>
-        <Popover.Dropdown className={classes.solid}>
-          <Stack gap="xs">{typeof children === "function" ? children(close) : children}</Stack>
-        </Popover.Dropdown>
-      </Popover>
-    </InPageBar>
+    <Anchor component="button" type="button" onClick={entry.onClick}>
+      {entry.label}
+    </Anchor>
+  );
+};
+
+/** The entries in their groups, the ungrouped ones first, each group under its heading. */
+const groupsOf = (entries: readonly PageMenuEntry[]): readonly { name: string | undefined; entries: PageMenuEntry[] }[] => {
+  const groups = new Map<string | undefined, PageMenuEntry[]>([[undefined, []]]);
+  for (const entry of entries) {
+    const group = groups.get(entry.group) ?? [];
+    group.push(entry);
+    groups.set(entry.group, group);
+  }
+  return [...groups].filter(([, members]) => members.length > 0).map(([name, members]) => ({ name, entries: members }));
+};
+
+/** The page's actions behind one round button in the bar, grouped under their headings. */
+export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMenuEntry[] }>) => {
+  const { t } = useTranslation();
+  return (
+    <Menu position="bottom-end" width={280} shadow="md" radius="lg">
+      <Menu.Target>
+        <Tooltip label={t("moreActions")}>
+          <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={t("moreActions")}>
+            <IconDots size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {groupsOf(entries()).map((group, index) => (
+          <Fragment key={group.name ?? ""}>
+            {index > 0 && <Menu.Divider />}
+            {group.name !== undefined && <Menu.Label>{group.name}</Menu.Label>}
+            {group.entries.map((entry) => (
+              <Menu.Item key={`${group.name ?? ""}-${entry.label}`} leftSection={entry.icon} onClick={entry.onClick}>
+                {entry.label}
+              </Menu.Item>
+            ))}
+          </Fragment>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
   );
 };
 

@@ -2,12 +2,12 @@ import type { PlanItem, Seat, WorkerRole } from "@contracts/plans";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Badge, Button, Code, Group, MultiSelect, Paper, ScrollArea, Select, Skeleton, Stack, Text } from "@mantine/core";
+import { Badge, Button, Code, Group, Modal, MultiSelect, Paper, ScrollArea, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { projectTabPath } from "@shared/project-tabs";
-import { PageActions, PageHeading } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { IconPlayerPlay } from "@tabler/icons-react";
@@ -128,6 +128,8 @@ export const PlanPage = () => {
   const navigate = useNavigate();
   const start = useClick();
   const [startOn, setStartOn] = useState<string | null>(null);
+  /** The start dialog is open, to pick the agent the plan starts on. */
+  const [starting, setStarting] = useState(false);
   const items = plan.data?.plan.items ?? [];
   const choiceValues = choices.map((choice) => choice.value);
   const refreshPlan = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
@@ -224,12 +226,15 @@ export const PlanPage = () => {
       {plan.data !== undefined && (
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
-          <PageActions label={t("start.label")} icon={<IconPlayerPlay size={16} />}>
-            <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
-            <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>
-              {t("start.go")}
-            </Button>
-          </PageActions>
+          <PageAction label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
+          <Modal opened={starting} onClose={() => { setStarting(false); }} title={t("start.label")} radius="lg">
+            <Stack gap="sm">
+              <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
+              <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>
+                {t("start.go")}
+              </Button>
+            </Stack>
+          </Modal>
           {start.error !== null && <StateView state={{ kind: "failed", message: start.error }} />}
           <Section title={t("defaults.label")}>
             {workers.isPending && (

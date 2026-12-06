@@ -35,6 +35,7 @@
     "all": "全部",
     "layout": "布局"
   },
+  "moreActions": "更多操作",
   "pageInfo": "关于此页面",
   "actions": {
     "retry": "重试",

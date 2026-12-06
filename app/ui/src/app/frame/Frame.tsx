@@ -24,7 +24,7 @@ import { Background } from "./Background";
 import { Dock } from "./Dock";
 import classes from "./frame.module.css";
 import { StateView } from "@shared/ui/StateView";
-import { PageBarProvider, type PageBarSlots } from "@shared/ui/PageActions";
+import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
 
 /** A page that failed to draw, with a way to draw it again. */
 const pageFailed = (retry: () => void) => <PageFailed onRetry={retry} />;
@@ -44,12 +44,13 @@ export const Frame = () => {
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
   const panel = useChatPanel();
   const [move, setMove] = useState<AgentMove | null>(null);
-  /** The bar's places a page fills: its name, its list's tools, its sections and its actions. */
+  /** The bar's places a page fills: its name, its list's tools, its sections and its search; its actions go in the menu. */
   const [title, setTitle] = useState<HTMLElement | null>(null);
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const [sections, setSections] = useState<HTMLElement | null>(null);
-  const [actions, setActions] = useState<HTMLElement | null>(null);
-  const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, actions }), [title, tools, sections, actions]);
+  const [search, setSearch] = useState<HTMLElement | null>(null);
+  const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search }), [title, tools, sections, search]);
+  const menu = usePageMenuRegistry();
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
@@ -74,9 +75,15 @@ export const Frame = () => {
           <div className={classes.barEnd}>
             <div ref={setTools} className={classes.barGroup} />
             <div ref={setSections} className={classes.barGroup} />
-            <div ref={setActions} className={classes.barGroup} />
+            {menu.count > 0 && (
+              <div className={classes.barGroup}>
+                <PageMenu entries={menu.entries} />
+              </div>
+            )}
+            <div ref={setSearch} className={classes.barGroup} />
           </div>
         </header>
+        <PageMenuProvider value={menu.registry}>
         <PageBarProvider value={bar}>
           <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
             <Suspense fallback={<StateView state={{ kind: "loading" }} />}>
@@ -84,6 +91,7 @@ export const Frame = () => {
             </Suspense>
           </ErrorBoundary>
         </PageBarProvider>
+        </PageMenuProvider>
       </main>
       <ChatPanel />
       {move !== null && <AgentMark move={move} onDone={() => { setMove(null); }} />}

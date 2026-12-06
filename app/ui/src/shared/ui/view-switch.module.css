@@ -18,7 +18,7 @@
 .bar {
   padding: 3px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--mantine-color-default-border) 35%, transparent);
+  background: var(--bar-well);
 }
 
 .indicator {

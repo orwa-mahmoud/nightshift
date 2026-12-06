@@ -19,6 +19,9 @@
   --surface-border: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 70%, transparent);
   --surface-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 6%);
   --surface-shadow-lifted: 0 2px 4px rgb(0 0 0 / 6%), 0 12px 28px rgb(0 0 0 / 8%);
+  /* The well the bar's own buttons, pills and switches sit in. */
+  --bar-well: color-mix(in srgb, var(--mantine-color-default-border) 35%, transparent);
+  --bar-well-hover: color-mix(in srgb, var(--mantine-color-default-border) 55%, transparent);
 }
 
 /* The script the active language uses sets the face, the line height and the size step. */

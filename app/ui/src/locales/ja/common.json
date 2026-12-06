@@ -35,6 +35,7 @@
     "all": "すべて",
     "layout": "レイアウト"
   },
+  "moreActions": "その他の操作",
   "pageInfo": "このページについて",
   "actions": {
     "retry": "もう一度試す",
