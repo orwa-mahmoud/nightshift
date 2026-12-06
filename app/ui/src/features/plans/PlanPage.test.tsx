@@ -1,0 +1,110 @@
+import type { Plan, WorkerDefaults } from "@contracts/plans";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "../../../test/fetch-stub";
+import { renderWithProviders } from "../../../test/render";
+import { PlanPage } from "./PlanPage";
+
+const PLAN: Plan = {
+  key: "alpha",
+  name: "Alpha",
+  contract: "# Punch List — Alpha\n\nKeep the contract.\n",
+  items: [{ id: "aa11", title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] }],
+  record: null,
+};
+const SEAT = { host: "", model: "", effort: "" };
+const WORKERS: WorkerDefaults = { coordinator: { host: "claude", model: "opus", effort: "" }, helper: SEAT, reviewer: SEAT };
+const AGENT = { installed: true, version: "1.0.0", signedIn: "yes", connection: "subscription", plugin: { installed: true, version: "0.53.0", compatible: true, installable: true }, takesApiKey: true, guideUrl: "https://example.com" };
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+let posts: { url: string; body: unknown }[];
+let refuseAssignment: boolean;
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  const router = createMemoryRouter(
+    [
+      { path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> },
+      { path: "/projects/:projectId", element: <p>Runs of the project</p> },
+    ],
+    { initialEntries: ["/projects/p1/plans/alpha"] },
+  );
+  renderWithProviders(<RouterProvider router={router} />, { catalog });
+  return { catalog, router };
+};
+
+describe("the plan screen", () => {
+  beforeEach(() => {
+    posts = [];
+    refuseAssignment = false;
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        posts.push({ url, body });
+        if (url.endsWith("/assignment") && refuseAssignment) return json({ error: "invalid-request", detail: "no item aa11" }, 400);
+        if (url.endsWith("/workers")) return json({ workers: WORKERS });
+        if (url.endsWith("/runs")) return json({ outcome: "started", runId: "alpha-run" });
+        return json({ assignment: {} });
+      }
+      if (url === "/api/agents") return json({ keychainAvailable: true, hosts: ["claude", "codex"] });
+      if (url === "/api/agents/claude") return json({ ...AGENT, host: "claude", cli: "claude", models: ["opus"] });
+      if (url === "/api/agents/codex") return json({ ...AGENT, host: "codex", cli: "codex", models: ["gpt-5"] });
+      if (url.endsWith("/workers")) return json({ workers: WORKERS });
+      return json({ plan: PLAN });
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the contract and saves an item's seats as they stand", async () => {
+    start();
+    expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
+    const item = await screen.findByTestId("plan-item");
+    await userEvent.click(within(item).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] } }]);
+    });
+    expect(await within(item).findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("says why an item's seats were not saved", async () => {
+    refuseAssignment = true;
+    start();
+    const item = await screen.findByTestId("plan-item");
+    await userEvent.click(within(item).getByRole("button", { name: "Save" }));
+    expect(await within(item).findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
+  });
+
+  it("saves a project default that is set, and offers no save for one that is not", async () => {
+    start();
+    const saves = await screen.findAllByRole("button", { name: "Save" });
+    const [coordinator, helper] = saves;
+    expect(helper).toBeDisabled();
+    if (coordinator === undefined) throw new Error("no save for the coordinator");
+    await userEvent.click(coordinator);
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/workers", body: { role: "coordinator", host: "claude", model: "opus", effort: "" } }]); });
+  });
+
+  it("clears or sets every seat from one call, and starts the plan on the chosen agent", async () => {
+    const { catalog, router } = start();
+    await screen.findByTestId("plan-item");
+    await catalog.execute(clickCall("plan.assign", { itemId: "aa11", worker: "", review: "codex model gpt-5", fallback: "claude; codex model gpt-5 ;" }));
+    await waitFor(() => {
+      expect(posts[0]).toEqual({
+        url: "/api/projects/p1/plans/alpha/items/aa11/assignment",
+        body: { worker: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude" }, { host: "codex", model: "gpt-5" }] },
+      });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Start in the background" }));
+    expect(posts).toHaveLength(1);
+    await catalog.execute(clickCall("plan.start", { seat: "codex model gpt-5" }));
+    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/runs", body: { plan: "Alpha", host: "codex", background: true, model: "gpt-5" } }); });
+    await catalog.execute(clickCall("workers.set", { role: "reviewer", seat: "codex" }));
+    await waitFor(() => { expect(posts[2]).toEqual({ url: "/api/projects/p1/workers", body: { role: "reviewer", host: "codex", model: "", effort: "" } }); });
+    expect(router.state.location.pathname).toBe("/projects/p1/plans/alpha");
+  });
+});
