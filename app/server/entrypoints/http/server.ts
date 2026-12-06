@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import { AUTH, ERROR_CODES } from "../../../contracts/api.js";
+import { AUTH, ERROR_CODES, HTTP_STATUS } from "../../../contracts/api.js";
 import type { AreaServices } from "./area.js";
 import { HTTP_AREAS } from "./areas.js";
 import { registerEventStream } from "./events.js";
@@ -49,44 +49,44 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
   app.setErrorHandler(async (error, request, reply) => {
     if (error instanceof InvalidSettingsError) {
       request.log.warn({ field: error.field, url: request.url }, "refused an invalid settings change");
-      await reply.code(400).send({ error: ERROR_CODES.invalidSettings });
+      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidSettings });
       return;
     }
     if (error instanceof ChatRequestError) {
-      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
       return;
     }
     if (error instanceof ScheduleRequestError) {
-      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
       return;
     }
     if (error instanceof NsCommandError) {
       request.log.warn({ err: error, url: request.url }, "the plugin refused a request");
-      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.stderr.trim() || error.message });
+      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.stderr.trim() || error.message });
       return;
     }
     if (error instanceof AgentRequestError) {
-      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      await reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
       return;
     }
     if (error instanceof UnknownSessionError) {
-      await reply.code(404).send({ error: ERROR_CODES.notFound });
+      await reply.code(HTTP_STATUS.notFound).send({ error: ERROR_CODES.notFound });
       return;
     }
     if (error instanceof NoScreenError) {
-      await reply.code(409).send({ error: ERROR_CODES.noScreen });
+      await reply.code(HTTP_STATUS.conflict).send({ error: ERROR_CODES.noScreen });
       return;
     }
     if (hasCode(error, "FST_ERR_CTP_BODY_TOO_LARGE")) {
-      await reply.code(413).send({ error: ERROR_CODES.imageTooLarge });
+      await reply.code(HTTP_STATUS.payloadTooLarge).send({ error: ERROR_CODES.imageTooLarge });
       return;
     }
     if (hasCode(error, "FST_ERR_CTP_INVALID_MEDIA_TYPE")) {
-      await reply.code(415).send({ error: ERROR_CODES.unsupportedImage });
+      await reply.code(HTTP_STATUS.unsupportedMediaType).send({ error: ERROR_CODES.unsupportedImage });
       return;
     }
     request.log.error({ err: error, method: request.method, url: request.url }, "request failed");
-    await reply.code(500).send({ error: ERROR_CODES.internal });
+    await reply.code(HTTP_STATUS.internalError).send({ error: ERROR_CODES.internal });
   });
 
   for (const area of HTTP_AREAS) area.register(app, options.services);
@@ -98,7 +98,7 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
 
   app.setNotFoundHandler(async (request, reply) => {
     if (request.url.startsWith("/api/") || request.method !== "GET" || !hasUi) {
-      await reply.code(404).send({ error: ERROR_CODES.notFound });
+      await reply.code(HTTP_STATUS.notFound).send({ error: ERROR_CODES.notFound });
       return;
     }
     // Every screen is one page; the router in the browser picks the view.

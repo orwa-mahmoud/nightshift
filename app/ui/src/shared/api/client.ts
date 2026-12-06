@@ -1,5 +1,5 @@
 import type { ErrorBody, ErrorCode } from "@contracts/api";
-import { ERROR_CODES } from "@contracts/api";
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 
 export const NETWORK_ERROR = "network";
 export type ApiErrorCode = ErrorCode | typeof NETWORK_ERROR;
@@ -21,6 +21,7 @@ const isErrorBody = (value: unknown): value is ErrorBody =>
   typeof value === "object" && value !== null && "error" in value && typeof value.error === "string";
 
 const readBody = async (response: Response, path: string): Promise<unknown> => {
+  if (response.status === HTTP_STATUS.noContent) return undefined;
   try {
     return await response.json();
   } catch (error) {

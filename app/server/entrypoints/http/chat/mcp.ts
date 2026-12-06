@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { ArgumentField, ArgumentSchema, Receipt } from "../../../../contracts/catalog.js";
 import { toolNameOf } from "../../../../contracts/catalog.js";
 import { CHAT_PATHS, MCP_SERVER_NAME, PERMISSION_TOOL } from "../../../../contracts/chat.js";
-import { ERROR_CODES } from "../../../../contracts/api.js";
+import { ERROR_CODES, HTTP_STATUS } from "../../../../contracts/api.js";
 import type { CatalogBridge } from "../../../application/chat/catalog-bridge.js";
 import type { ChatService } from "../../../application/chat/chat-service.js";
 import { sessionTools } from "../../../domain/chat/session-tools.js";
@@ -45,7 +45,7 @@ export const registerSessionMcp = (app: FastifyInstance, chat: ChatService, brid
     const sessionId = request.params.id;
     const token = BEARER.exec(request.headers.authorization ?? "")?.[1] ?? "";
     if (!chat.tokenMatches(sessionId, token)) {
-      await reply.code(401).send({ error: ERROR_CODES.unauthorized });
+      await reply.code(HTTP_STATUS.unauthorized).send({ error: ERROR_CODES.unauthorized });
       return;
     }
     const session = chat.session(sessionId);
@@ -93,6 +93,6 @@ export const registerSessionMcp = (app: FastifyInstance, chat: ChatService, brid
   };
 
   app.post<{ Params: { id: string } }>(`${CHAT_PATHS.mcpPrefix}sessions/:id`, handle);
-  app.get<{ Params: { id: string } }>(`${CHAT_PATHS.mcpPrefix}sessions/:id`, async (_request, reply) => reply.code(405).send());
-  app.delete<{ Params: { id: string } }>(`${CHAT_PATHS.mcpPrefix}sessions/:id`, async (_request, reply) => reply.code(405).send());
+  app.get<{ Params: { id: string } }>(`${CHAT_PATHS.mcpPrefix}sessions/:id`, async (_request, reply) => reply.code(HTTP_STATUS.methodNotAllowed).send());
+  app.delete<{ Params: { id: string } }>(`${CHAT_PATHS.mcpPrefix}sessions/:id`, async (_request, reply) => reply.code(HTTP_STATUS.methodNotAllowed).send());
 };

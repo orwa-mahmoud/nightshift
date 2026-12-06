@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { ERROR_CODES } from "../../../../contracts/api.js";
+import { ERROR_CODES, HTTP_STATUS } from "../../../../contracts/api.js";
 import type { BackgroundImageType, ClientErrorReport } from "../../../../contracts/settings.js";
 import { BACKGROUND_IMAGE_TYPES, BACKGROUND_MAX_BYTES, SETTINGS_PATHS } from "../../../../contracts/settings.js";
 import { parseSettingsPatch } from "../../../domain/settings.js";
@@ -30,14 +30,14 @@ export const settingsArea: HttpArea = {
 
     app.get(SETTINGS_PATHS.background, async (_request, reply) => {
       const image = await services.settings.background();
-      if (image === undefined) return reply.code(404).send({ error: ERROR_CODES.notFound });
+      if (image === undefined) return reply.code(HTTP_STATUS.notFound).send({ error: ERROR_CODES.notFound });
       return reply.type(image.type).header("cache-control", "no-store").send(image.bytes);
     });
 
     app.put(SETTINGS_PATHS.background, async (request, reply) => {
       const type = (request.headers["content-type"] ?? "").split(";")[0]?.trim() ?? "";
       if (!isImageType(type) || !Buffer.isBuffer(request.body) || request.body.length === 0) {
-        return reply.code(415).send({ error: ERROR_CODES.unsupportedImage });
+        return reply.code(HTTP_STATUS.unsupportedMediaType).send({ error: ERROR_CODES.unsupportedImage });
       }
       return services.settings.setBackground({ bytes: request.body, type });
     });
@@ -47,9 +47,9 @@ export const settingsArea: HttpArea = {
     // A screen that breaks reports here, so the full error lands in the terminal's log.
     app.post(SETTINGS_PATHS.clientErrors, async (request, reply) => {
       const report = parseClientError(request.body);
-      if (report === undefined) return reply.code(400).send({ error: ERROR_CODES.invalidSettings });
+      if (report === undefined) return reply.code(HTTP_STATUS.badRequest).send({ error: ERROR_CODES.invalidSettings });
       request.log.error({ clientError: report }, "a screen failed in the browser");
-      return reply.code(204).send();
+      return reply.code(HTTP_STATUS.noContent).send();
     });
   },
 };

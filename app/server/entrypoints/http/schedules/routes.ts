@@ -3,6 +3,7 @@ import type { ScheduleFields, ScheduleTarget, SchedulesResponse } from "../../..
 import { SCHEDULE_PATHS, SCHEDULE_SCOPES } from "../../../../contracts/schedules.js";
 import { ScheduleRequestError } from "../../../application/schedules/schedule-commands.js";
 import type { HttpArea } from "../area.js";
+import { HTTP_STATUS } from "../../../../contracts/api.js";
 
 interface Body {
   readonly target?: unknown;
@@ -44,7 +45,7 @@ export const schedulesArea: HttpArea = {
     app.post(SCHEDULE_PATHS.schedules, async (request, reply) => {
       const body = (request.body ?? {}) as Body;
       await services.schedules.add(targetOf(body), fieldsOf(body));
-      return reply.code(201).send({ schedules: services.scheduler.summaries() });
+      return reply.code(HTTP_STATUS.created).send({ schedules: services.scheduler.summaries() });
     });
     app.post(SCHEDULE_PATHS.action("change"), async (request) => {
       const body = (request.body ?? {}) as Body;
@@ -70,7 +71,7 @@ export const schedulesArea: HttpArea = {
     app.post(SCHEDULE_PATHS.action("run"), async (request, reply) => {
       const body = (request.body ?? {}) as Body;
       await services.schedules.runNow(targetOf(body), idOf(body));
-      return reply.code(202).send({ schedules: services.scheduler.summaries() });
+      return reply.code(HTTP_STATUS.accepted).send({ schedules: services.scheduler.summaries() });
     });
   },
 };

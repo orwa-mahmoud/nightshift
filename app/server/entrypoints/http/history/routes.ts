@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { API_PATHS, ERROR_CODES } from "../../../../contracts/api.js";
+import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "../../../../contracts/api.js";
 import type { HttpArea } from "../area.js";
 
 export const historyArea: HttpArea = {
@@ -9,7 +9,7 @@ export const historyArea: HttpArea = {
 
     app.get<{ Params: { projectId: string } }>(API_PATHS.projectHistory, async (request, reply) => {
       const history = await services.history.project(request.params.projectId);
-      if (history === undefined) return reply.code(404).send({ error: ERROR_CODES.notFound });
+      if (history === undefined) return reply.code(HTTP_STATUS.notFound).send({ error: ERROR_CODES.notFound });
       return history;
     });
   },

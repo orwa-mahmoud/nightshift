@@ -1,14 +1,14 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { ERROR_CODES } from "../../../../contracts/api.js";
+import { ERROR_CODES, HTTP_STATUS } from "../../../../contracts/api.js";
 import { RUN_ERROR_CODES, RUN_PATHS } from "../../../../contracts/runs.js";
 import { InvalidRunActionError, parseMessage, parseStart, parseStop } from "../../../domain/runs/actions.js";
 import { RunActionFailed, RunNotFoundError } from "../../../application/runs/runs-service.js";
 import type { HttpArea } from "../area.js";
 
 const fail = (reply: FastifyReply, error: unknown): FastifyReply | undefined => {
-  if (error instanceof RunNotFoundError) return reply.code(404).send({ error: ERROR_CODES.notFound });
-  if (error instanceof InvalidRunActionError) return reply.code(400).send({ error: RUN_ERROR_CODES.invalidAction });
-  if (error instanceof RunActionFailed) return reply.code(409).send({ error: error.code });
+  if (error instanceof RunNotFoundError) return reply.code(HTTP_STATUS.notFound).send({ error: ERROR_CODES.notFound });
+  if (error instanceof InvalidRunActionError) return reply.code(HTTP_STATUS.badRequest).send({ error: RUN_ERROR_CODES.invalidAction });
+  if (error instanceof RunActionFailed) return reply.code(HTTP_STATUS.conflict).send({ error: error.code });
   return undefined;
 };
 

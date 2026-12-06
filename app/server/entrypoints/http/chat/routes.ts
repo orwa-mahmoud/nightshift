@@ -5,6 +5,7 @@ import { CHAT_HOSTS, CHAT_PATHS, PERMISSION_DECISIONS, SESSION_PURPOSES } from "
 import { ChatRequestError } from "../../../application/chat/chat-service.js";
 import type { HttpArea } from "../area.js";
 import { registerSessionMcp } from "./mcp.js";
+import { HTTP_STATUS } from "../../../../contracts/api.js";
 
 const oneOf = <T extends string>(values: Readonly<Record<string, T>>, value: unknown): value is T =>
   typeof value === "string" && (Object.values(values) as string[]).includes(value);
@@ -48,11 +49,11 @@ export const chatArea: HttpArea = {
       const text = (request.body as { text?: unknown } | undefined)?.text;
       if (typeof text !== "string") throw new ChatRequestError("text is required");
       await services.chat.send(request.params.id, text);
-      return reply.code(202).send({ accepted: true });
+      return reply.code(HTTP_STATUS.accepted).send({ accepted: true });
     });
     app.post<{ Params: { id: string } }>("/api/chat/sessions/:id/answers", async (request, reply) => {
       await services.chat.answer(request.params.id, parseAnswer(request.body));
-      return reply.code(204).send();
+      return reply.code(HTTP_STATUS.noContent).send();
     });
     app.get<{ Params: { id: string } }>("/api/chat/sessions/:id/transcript", async (request, reply) =>
       reply.type("text/markdown; charset=utf-8").send(await services.chat.transcript(request.params.id)),
@@ -62,7 +63,7 @@ export const chatArea: HttpArea = {
       const body = (request.body ?? {}) as { screenId?: unknown; descriptors?: unknown };
       if (typeof body.screenId !== "string" || !Array.isArray(body.descriptors)) throw new ChatRequestError("screenId and a list of descriptors are required");
       services.bridge.report(body.screenId, body.descriptors as ActionDescriptor[]);
-      return reply.code(204).send();
+      return reply.code(HTTP_STATUS.noContent).send();
     });
     app.post(CHAT_PATHS.catalogReceipts, async (request, reply) => {
       const body = (request.body ?? {}) as { callId?: unknown; receipt?: unknown };
@@ -70,7 +71,7 @@ export const chatArea: HttpArea = {
         throw new ChatRequestError("callId and receipt are required");
       }
       services.bridge.resolve(body.callId, body.receipt as Receipt);
-      return reply.code(204).send();
+      return reply.code(HTTP_STATUS.noContent).send();
     });
 
     registerSessionMcp(app, services.chat, services.bridge);

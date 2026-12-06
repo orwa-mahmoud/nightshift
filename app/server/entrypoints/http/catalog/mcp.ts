@@ -6,6 +6,7 @@ import type { ActionDescriptor, CatalogEntry } from "../../../../contracts/catal
 import { CATALOG_MCP_PATH } from "../../../../contracts/catalog.js";
 import { MCP_SERVER_NAME } from "../../../../contracts/chat.js";
 import { NoScreenError, type CatalogBridge } from "../../../application/chat/catalog-bridge.js";
+import { HTTP_STATUS } from "../../../../contracts/api.js";
 
 const text = (value: unknown, isError = false) => ({
   content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value) }],
@@ -91,6 +92,6 @@ export const registerCatalogMcp = (app: FastifyInstance, bridge: CatalogBridge):
   };
 
   app.post(CATALOG_MCP_PATH, handle);
-  app.get(CATALOG_MCP_PATH, async (_request, reply) => reply.code(405).send());
-  app.delete(CATALOG_MCP_PATH, async (_request, reply) => reply.code(405).send());
+  app.get(CATALOG_MCP_PATH, async (_request, reply) => reply.code(HTTP_STATUS.methodNotAllowed).send());
+  app.delete(CATALOG_MCP_PATH, async (_request, reply) => reply.code(HTTP_STATUS.methodNotAllowed).send());
 };

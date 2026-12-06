@@ -7,6 +7,22 @@ export const API_PATHS = {
   projectHistory: "/api/projects/:projectId/history",
 } as const;
 
+/** The HTTP statuses the server answers with, by name. */
+export const HTTP_STATUS = {
+  created: 201,
+  accepted: 202,
+  noContent: 204,
+  badRequest: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  notFound: 404,
+  methodNotAllowed: 405,
+  conflict: 409,
+  payloadTooLarge: 413,
+  unsupportedMediaType: 415,
+  internalError: 500,
+} as const;
+
 /** The private key reaches the browser once, in this query parameter, and lives on in a cookie. */
 export const AUTH = {
   queryParam: "key",

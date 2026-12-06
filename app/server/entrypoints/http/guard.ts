@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { AUTH, ERROR_CODES } from "../../../contracts/api.js";
+import { AUTH, ERROR_CODES, HTTP_STATUS } from "../../../contracts/api.js";
 import { CHAT_PATHS } from "../../../contracts/chat.js";
 
 const LOCAL_NAMES = ["127.0.0.1", "localhost"] as const;
@@ -34,13 +34,13 @@ export const createGuard = (port: () => number, key: string) => {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const currentPort = port();
     if (!allowedHosts(currentPort).includes(request.headers.host ?? "")) {
-      await reply.code(403).send({ error: ERROR_CODES.forbiddenHost });
+      await reply.code(HTTP_STATUS.forbidden).send({ error: ERROR_CODES.forbiddenHost });
       return;
     }
     const origin = request.headers.origin;
     const fetchSite = request.headers["sec-fetch-site"];
     if ((origin !== undefined && !allowedOrigins(currentPort).includes(origin)) || fetchSite === "cross-site") {
-      await reply.code(403).send({ error: ERROR_CODES.forbiddenOrigin });
+      await reply.code(HTTP_STATUS.forbidden).send({ error: ERROR_CODES.forbiddenOrigin });
       return;
     }
     if (!request.url.startsWith(API_PREFIX)) return;
@@ -49,7 +49,7 @@ export const createGuard = (port: () => number, key: string) => {
     const headerKey = request.headers[AUTH.headerName];
     const given = typeof headerKey === "string" ? headerKey : cookieValue(request.headers.cookie, AUTH.cookieName);
     if (!keysMatch(given, key)) {
-      await reply.code(401).send({ error: ERROR_CODES.unauthorized });
+      await reply.code(HTTP_STATUS.unauthorized).send({ error: ERROR_CODES.unauthorized });
     }
   };
 };
