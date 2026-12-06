@@ -26,6 +26,8 @@ export const RECORD_FOLDERS = [
   "inbox",
   "inbox/decisions",
   "archive",
+  "schedules",
+  "schedules/runs/*",
 ] as const;
 /** How long one `ns` command may run before it is stopped. */
 export const NS_TIMEOUT_MS = 60_000;
@@ -40,6 +42,8 @@ export interface AppConfig {
   readonly openBrowser: boolean;
   readonly projectListPath: string;
   readonly appFolder: string;
+  /** The person's own Nightshift folder: the project list, person-wide schedules, the app folder. */
+  readonly userFolder: string;
   readonly uiRoot: string;
   readonly home: string;
 }
@@ -75,6 +79,7 @@ export const loadConfig = (
     openBrowser: options.openBrowser ?? true,
     projectListPath: join(userFolder, PROJECT_LIST_FILE),
     appFolder: join(userFolder, APP_FOLDER),
+    userFolder,
     uiRoot: env["NIGHTSHIFT_APP_UI_ROOT"] ?? defaultUiRoot(),
     home,
   };

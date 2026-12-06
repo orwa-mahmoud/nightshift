@@ -179,6 +179,15 @@ export class ChatService {
     return (await this.#deps.store.readTranscript(sessionId)) ?? "";
   }
 
+  /** Ends one session's agent, as closing the app would; its transcript stays. */
+  async stopSession(sessionId: string): Promise<void> {
+    const session = this.#get(sessionId);
+    for (const waiting of session.pending.values()) waiting.resolve({ behavior: "deny", message: "The run was stopped." });
+    session.pending.clear();
+    await session.process?.stop();
+    session.process = undefined;
+  }
+
   async stopAll(): Promise<void> {
     await Promise.all(
       [...this.#sessions.values()].map(async (session) => {

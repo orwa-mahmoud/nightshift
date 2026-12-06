@@ -12,6 +12,8 @@ import { InvalidSettingsError } from "../../domain/settings.js";
 import { ChatRequestError, UnknownSessionError } from "../../application/chat/chat-service.js";
 import { NoScreenError } from "../../application/chat/catalog-bridge.js";
 import { AgentRequestError } from "../../application/agents/agents-service.js";
+import { ScheduleRequestError } from "../../application/schedules/schedule-commands.js";
+import { NsCommandError } from "../../application/ns-command-error.js";
 
 const hasCode = (error: unknown, code: string): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
@@ -52,6 +54,15 @@ export const configureHttpApp = async (app: FastifyInstance, options: HttpRoutes
     }
     if (error instanceof ChatRequestError) {
       await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      return;
+    }
+    if (error instanceof ScheduleRequestError) {
+      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.message });
+      return;
+    }
+    if (error instanceof NsCommandError) {
+      request.log.warn({ err: error, url: request.url }, "the plugin refused a request");
+      await reply.code(400).send({ error: ERROR_CODES.invalidRequest, detail: error.stderr.trim() || error.message });
       return;
     }
     if (error instanceof AgentRequestError) {

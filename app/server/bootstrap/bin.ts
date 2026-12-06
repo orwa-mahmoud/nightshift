@@ -53,6 +53,8 @@ const main = async (): Promise<void> => {
     });
   }
   const stop = (): void => {
+    const stopping = running.runningScheduledPrompts();
+    if (stopping.length > 0) process.stdout.write(`Closing the app stops these scheduled runs: ${stopping.join(", ")}\n`);
     running.close().then(
       () => process.exit(0),
       (error: unknown) => {

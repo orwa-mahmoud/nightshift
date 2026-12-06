@@ -1,5 +1,5 @@
 import { type FSWatcher, watch } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { ChangeListener, ChangeWatcher, Logger, Unwatch } from "../application/ports.js";
 import { CHANGE_BATCH_MS, NIGHTSHIFT_FOLDER, RECORD_FOLDERS } from "./config.js";
@@ -78,6 +78,37 @@ export const recordWatcher = (logger: Logger): ChangeWatcher => ({
       logger.warn({ folder }, "the project list's folder does not exist yet; restart the app once Nightshift has created it");
     }
     return async () => {
+      batch.cancel();
+      watcher?.close();
+    };
+  },
+
+  async watchFolder(path, onChange): Promise<Unwatch> {
+    const batch = batcher(() => onChange());
+    let watcher: FSWatcher | undefined;
+    let closed = false;
+    const attach = async (): Promise<void> => {
+      if (closed) return;
+      watcher?.close();
+      try {
+        watcher = watch(path, () => batch.add(path));
+        watcher.on("error", (error) => logger.error({ err: error, folder: path }, "watching a folder failed"));
+        return;
+      } catch (error) {
+        if (!isMissing(error)) throw new Error(`watching ${path} failed`, { cause: error });
+      }
+      // The folder does not exist yet: watch its parent, made if need be, and attach once it appears.
+      await mkdir(dirname(path), { recursive: true });
+      watcher = watch(dirname(path), (_event, changed) => {
+        if (changed === null || changed.toString() !== basename(path)) return;
+        batch.add(path);
+        attach().catch((error: unknown) => logger.error({ err: error, folder: path }, "watching a folder failed"));
+      });
+      watcher.on("error", (error) => logger.error({ err: error, folder: dirname(path) }, "watching a folder failed"));
+    };
+    await attach();
+    return async () => {
+      closed = true;
       batch.cancel();
       watcher?.close();
     };

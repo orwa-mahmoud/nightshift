@@ -2,6 +2,9 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { NS_TIMEOUT_MS } from "./config.js";
 import { NS_RELATIVE_PATH } from "./plugin-locator.js";
+import { NsCommandError } from "../application/ns-command-error.js";
+
+export { NsCommandError };
 
 export interface NsResult {
   readonly stdout: string;
@@ -32,17 +35,6 @@ const exitCode = (error: Error | null): number => {
   return typeof code === "number" ? code : 1;
 };
 
-export class NsCommandError extends Error {
-  constructor(
-    readonly args: readonly string[],
-    readonly cwd: string,
-    readonly stderr: string,
-    cause: unknown,
-  ) {
-    super(`ns ${args.join(" ")} failed in ${cwd}: ${stderr.trim() || String(cause)}`, { cause });
-    this.name = "NsCommandError";
-  }
-}
 
 /** Runs the installed plugin's `ns` with arguments, never through a shell. */
 export const nsRunner = (pluginRoot: string) => {
@@ -52,7 +44,7 @@ export const nsRunner = (pluginRoot: string) => {
       execFile(
         command,
         [...args],
-        { cwd: options.cwd, env: { ...process.env, ...options.env }, timeout: NS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+        { cwd: options.cwd, env: { ...nsChildEnv(), ...options.env }, timeout: NS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
         (error, stdout, stderr) => {
           if (error) {
             reject(new NsCommandError(args, options.cwd, stderr, error));

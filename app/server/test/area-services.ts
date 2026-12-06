@@ -5,6 +5,8 @@ import { ChatService } from "../application/chat/chat-service.js";
 import { EventHub } from "../application/event-hub.js";
 import type { HistoryQuery } from "../application/history/history-service.js";
 import type { RunsApi } from "../application/runs/runs-service.js";
+import { Scheduler } from "../application/schedules/scheduler.js";
+import { ScheduleCommands } from "../application/schedules/schedule-commands.js";
 import { SettingsService, type SettingsStore } from "../application/settings/settings-service.js";
 import type { AreaServices } from "../entrypoints/http/area.js";
 
@@ -37,11 +39,23 @@ const emptyRuns: RunsApi = {
   message: notUsed,
 };
 
+const emptyScheduler = (): Scheduler =>
+  new Scheduler(
+    { list: async () => ({ schedules: [], problems: [] }), lastRun: async () => null, addRun: async () => "run", finishRun: async () => undefined },
+    { startPrompt: notUsed, startPlan: notUsed },
+    { now: () => new Date(), setTimer: () => () => undefined, zone: "UTC" },
+    silentLogger,
+  );
+
 /** Every service a route test needs, each empty; a test replaces the ones it exercises. */
 export const stubAreaServices = (overrides: Partial<AreaServices> = {}): AreaServices => {
   const events = overrides.events ?? new EventHub();
+  const scheduler = overrides.scheduler ?? emptyScheduler();
+  const projects = overrides.projects ?? { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) };
   return {
-    projects: { list: () => ({ listPath: "/tmp/projects.md", projects: [] }) },
+    scheduler,
+    schedules: new ScheduleCommands({ ns: notUsed, runs: async () => [] }, scheduler, projects),
+    projects,
     plugin: { locate: async () => ({ installed: false }) },
     events,
     settings: new SettingsService(emptySettingsStore, silentLogger),

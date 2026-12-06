@@ -27,6 +27,8 @@ export interface Unwatch {
 export interface ChangeWatcher {
   /** Watches one file. */
   watchFile(path: string, onChange: () => void): Promise<Unwatch>;
+  /** Watches one folder's own entries, and waits for it to appear when it does not exist yet. */
+  watchFolder(path: string, onChange: () => void): Promise<Unwatch>;
   /** Watches a project's Nightshift records. */
   watchProject(projectPath: string, onChange: ChangeListener): Promise<Unwatch>;
 }

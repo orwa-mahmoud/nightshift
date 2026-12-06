@@ -8,6 +8,8 @@ import type { SettingsService } from "../../application/settings/settings-servic
 import type { CatalogBridge } from "../../application/chat/catalog-bridge.js";
 import type { ChatService } from "../../application/chat/chat-service.js";
 import type { AgentsService } from "../../application/agents/agents-service.js";
+import type { Scheduler } from "../../application/schedules/scheduler.js";
+import type { ScheduleCommands } from "../../application/schedules/schedule-commands.js";
 
 /** What every record area's routes can use. Each later area adds its own service here. */
 export interface AreaServices {
@@ -18,6 +20,8 @@ export interface AreaServices {
   readonly chat: ChatService;
   readonly bridge: CatalogBridge;
   readonly agents: AgentsService;
+  readonly scheduler: Scheduler;
+  readonly schedules: ScheduleCommands;
   readonly history: HistoryQuery;
   readonly runs: RunsApi;
 }

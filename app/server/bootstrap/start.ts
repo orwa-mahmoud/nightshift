@@ -13,6 +13,12 @@ import { appFolderStore } from "../infrastructure/app-folder-store.js";
 import { CatalogBridge } from "../application/chat/catalog-bridge.js";
 import { AgentsService } from "../application/agents/agents-service.js";
 import { agentPorts } from "../infrastructure/agents/agent-ports.js";
+import { Scheduler } from "../application/schedules/scheduler.js";
+import { scheduleLauncher } from "../application/schedules/launcher.js";
+import { ScheduleCommands } from "../application/schedules/schedule-commands.js";
+import { readRuns, scheduleStore } from "../infrastructure/schedule-store.js";
+import { EVENT_TYPES } from "../../contracts/events.js";
+import { join } from "node:path";
 import { ChatService } from "../application/chat/chat-service.js";
 import type { ChatConnector } from "../application/chat/ports.js";
 import { claudeConnector } from "../infrastructure/chat/claude-connector.js";
@@ -39,6 +45,8 @@ export interface RunningApp {
   readonly port: number;
   readonly key: string;
   readonly plugin: PluginStatus;
+  /** The scheduled prompt runs that closing the app will stop, by schedule name. */
+  runningScheduledPrompts(): string[];
   close(): Promise<void>;
 }
 
@@ -110,14 +118,48 @@ export const startApp = async (
 
   const runs = new RunsService({ projects, reader: fileSystemRunReader, control: nsShiftControl(plugin, logger, (host) => (isChatHost(host) ? agents.environmentFor(host) : {})) });
 
+  const schedulesStore = scheduleStore({
+    projectPaths: () => projects.list().projects.filter((project) => project.state === PROJECT_STATES.ready).map((project) => project.path),
+    userFolder: config.userFolder,
+    home: config.home,
+    plugin,
+  });
+  const scheduler = new Scheduler(
+    schedulesStore,
+    scheduleLauncher({ chat, events, runs }),
+    {
+      now: () => new Date(),
+      setTimer: (callback, ms) => {
+        const timer = setTimeout(callback, ms);
+        return () => clearTimeout(timer);
+      },
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
+    logger,
+  );
+  const schedules = new ScheduleCommands(
+    { ns: (place, args) => schedulesStore.ns(place, args), runs: (place, id) => readRuns(join(schedulesStore.folderOf(place), "runs", id)) },
+    scheduler,
+    projects,
+  );
+
   await configureHttpApp(app, {
     key,
     port: () => port,
     uiRoot: config.uiRoot,
-    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs },
+    services: { projects, plugin, events, settings: new SettingsService(appFolderStore(config.appFolder), logger), chat, bridge, history, agents, runs, scheduler, schedules },
   });
   await projects.start();
   await chat.load();
+  await scheduler.start();
+  const reloadSchedules = (): void => {
+    scheduler.reload().catch((error: unknown) => logger.error({ err: error }, "reading the schedules again failed"));
+  };
+  const unsubscribeSchedules = events.subscribe((event) => {
+    if (event.type === EVENT_TYPES.projectsChanged) reloadSchedules();
+    if (event.type === EVENT_TYPES.recordsChanged && event.paths.some((path) => path.startsWith(".nightshift/schedules"))) reloadSchedules();
+  });
+  const unwatchPersonSchedules = await recordWatcher(logger).watchFolder(schedulesStore.folderOf({ scope: "person", projectPath: null }), reloadSchedules);
   try {
     port = await listen(app, config.port);
   } catch (error) {
@@ -131,7 +173,11 @@ export const startApp = async (
     port,
     key,
     plugin: await plugin.locate(),
+    runningScheduledPrompts: () => scheduler.runningPromptNames(),
     async close() {
+      unsubscribeSchedules();
+      await unwatchPersonSchedules();
+      await scheduler.stop();
       await chat.stopAll();
       await projects.stop();
       await app.close();
