@@ -1,0 +1,54 @@
+{
+  "table": "Runs",
+  "columns": {
+    "title": "Run",
+    "state": "State",
+    "items": "Items",
+    "working": "Working",
+    "tokens": "Tokens",
+    "models": "Models"
+  },
+  "state": {
+    "armed": "Running",
+    "stopped": "Stopped",
+    "ended": "Ended",
+    "not-armed": "Not started"
+  },
+  "item": {
+    "open": "Open",
+    "ticked": "Done",
+    "stopped": "Stopped"
+  },
+  "itemCount": "{{ticked}} of {{total}} done",
+  "empty": "No runs in this project yet.",
+  "sections": {
+    "items": "Items",
+    "receipts": "Receipts",
+    "evidence": "Evidence",
+    "snags": "Snags",
+    "log": "Shift log",
+    "helpers": "Helpers",
+    "messages": "Messages"
+  },
+  "from": {
+    "owner": "You",
+    "worker": "The shift"
+  },
+  "stats": {
+    "working": "Working time",
+    "paused": "Paused",
+    "input": "Input tokens",
+    "output": "Output tokens",
+    "models": "Models"
+  },
+  "actions": {
+    "stop": "Stop the shift",
+    "stopReason": "Why (optional)",
+    "message": "Message the shift",
+    "messagePlaceholder": "What should the shift know?",
+    "send": "Send",
+    "openReceipt": "Open the receipt"
+  },
+  "filed": "Filed {{date}}",
+  "none": "None"
+}

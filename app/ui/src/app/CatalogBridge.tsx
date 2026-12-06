@@ -42,8 +42,9 @@ export const CatalogBridge = () => {
   const onEvent = useCallback(
     (event: AppEvent) => {
       if (event.type !== EVENT_TYPES.catalogCall || event.screenId !== SCREEN_ID) return;
+      // A forwarded call comes from an agent, so it always goes through approval.
       catalog
-        .execute(event.call)
+        .execute({ ...event.call, byPerson: false })
         .then((receipt) => sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt }))
         .catch((error: unknown) => reportError(error, `catalog:${event.call.key}`));
     },

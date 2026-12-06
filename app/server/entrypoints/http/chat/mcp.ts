@@ -65,10 +65,18 @@ export const registerSessionMcp = (app: FastifyInstance, chat: ChatService, brid
         toolNameOf(tool.descriptor.key),
         {
           description: `${tool.descriptor.description} Returns a receipt; pass its state.revision as expectedRevision on your next call.`,
-          inputSchema: { ...zodShape(tool.schema), expectedRevision: z.number().int().optional() },
+          inputSchema:
+            tool.descriptor.jsonSchema === undefined
+              ? { ...zodShape(tool.schema), expectedRevision: z.number().int().optional() }
+              : {
+                  args: z.record(z.string(), z.unknown()).describe(`The action's arguments, as this JSON schema says: ${JSON.stringify(tool.descriptor.jsonSchema)}`),
+                  expectedRevision: z.number().int().optional(),
+                },
         },
-        async (args: Record<string, unknown>) => {
-          const { expectedRevision, ...rest } = args;
+        async (input: Record<string, unknown>) => {
+          const { expectedRevision, ...fields } = input;
+          // A nested action's arguments arrive under `args`; flat ones arrive as the input itself.
+          const rest = tool.descriptor.jsonSchema === undefined ? fields : ((fields["args"] as Record<string, unknown> | undefined) ?? {});
           callCounter += 1;
           const receipt: Receipt = await bridge.call({
             key: tool.descriptor.key,

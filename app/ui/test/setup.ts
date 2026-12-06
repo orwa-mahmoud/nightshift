@@ -24,6 +24,8 @@ class NoopResizeObserver {
 }
 window.ResizeObserver = NoopResizeObserver;
 Element.prototype.scrollIntoView = () => undefined;
+// jsdom has no font loading; Mantine's growing text areas listen for it.
+Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
 
 afterEach(() => cleanup());
 

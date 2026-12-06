@@ -69,6 +69,24 @@ const fieldSchema = (field: ArgumentField): Record<string, unknown> => {
 };
 
 /** The action's arguments, plus the catalog revision the call was planned against. */
+/** A nested schema the action's owner checks, with the revision argument every tool takes added. */
+export const withRevision = (schema: unknown): WebMcpInputSchema => {
+  const base = typeof schema === "object" && schema !== null ? (schema as { properties?: Record<string, unknown>; required?: unknown }) : {};
+  return {
+    type: "object",
+    properties: {
+      ...(base.properties ?? {}),
+      [REVISION_ARGUMENT]: { type: "number", description: "The revision this call was planned against, from the last receipt. An older one is refused." },
+    },
+    required: Array.isArray(base.required) ? base.required.filter((name): name is string => typeof name === "string") : [],
+    additionalProperties: false,
+  };
+};
+
+/** The schema an agent sees for an action: its flat arguments, or its own nested schema. */
+export const schemaFor = (descriptor: ActionDescriptor): WebMcpInputSchema =>
+  descriptor.jsonSchema === undefined ? inputSchemaOf(descriptor.arguments) : withRevision(descriptor.jsonSchema);
+
 export const inputSchemaOf = (schema: ArgumentSchema): WebMcpInputSchema => {
   const properties: Record<string, unknown> = Object.fromEntries(
     Object.entries(schema.properties).map(([name, field]) => [name, fieldSchema(field)]),
@@ -97,7 +115,7 @@ const fingerprintOf = (descriptors: readonly ActionDescriptor[]): string =>
     descriptors.map((descriptor) => ({
       name: toolNameOf(descriptor.key),
       description: descriptionOf(descriptor),
-      inputSchema: inputSchemaOf(descriptor.arguments),
+      inputSchema: schemaFor(descriptor),
       annotations: annotationsOf(descriptor.kind) ?? null,
     })),
   );
@@ -205,7 +223,7 @@ export class WebMcpRegistration {
     return {
       name: toolNameOf(descriptor.key),
       description: descriptionOf(descriptor),
-      inputSchema: inputSchemaOf(descriptor.arguments),
+      inputSchema: schemaFor(descriptor),
       ...(annotations === undefined ? {} : { annotations }),
       execute: (input, options) => this.#call(descriptor.key, input, options),
     };

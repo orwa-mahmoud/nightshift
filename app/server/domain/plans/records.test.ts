@@ -43,6 +43,7 @@ describe("plan and decision records", () => {
       await read("runs/tidy-logs/inbox/decisions/ship-the-tidy-pass-tonight-a9ns.md"),
     );
     expect(open).toMatchObject({ id: "k7qm", title: "Keep the column name", status: "open", run: "export-notes", item: "n2co", notice: false });
+    expect(open?.text).toBe('The notes already use "Title" as the column heading. Renaming it would break the one reader.\n\n**Default:** keep the heading.\n**Rollback:** rename the column and update the reader.');
     expect(notice?.notice).toBe(true);
     expect(notice?.status).toBe("open");
     expect(isNotice("decision", notice?.title ?? "")).toBe(true);

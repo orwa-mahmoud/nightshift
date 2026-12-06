@@ -72,12 +72,23 @@
   },
   "nav": {
     "projects": "Projects",
-    "settings": "Settings"
+    "settings": "Settings",
+    "decisions": "Decisions",
+    "history": "History"
   },
   "approval": {
     "title": "Allow this change?",
     "body": "An agent asked to make this change. Nothing happens until you allow it.",
     "approve": "Allow",
     "decline": "Decline"
+  },
+  "project": {
+    "tabs": {
+      "runs": "Runs",
+      "plans": "Plans",
+      "decisions": "Decisions",
+      "history": "History"
+    },
+    "missing": "That project is not in your project list."
   }
 }

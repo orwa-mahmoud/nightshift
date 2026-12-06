@@ -122,4 +122,39 @@ describe("a session's MCP endpoint", () => {
     await client.close();
     stream.close();
   });
+
+  it("hands a table action's nested arguments to the screen as they were sent", async () => {
+    const stream = await openStream(app);
+    const descriptor = {
+      key: "table.runs.view.set",
+      kind: "navigate",
+      description: "Set the runs table's view.",
+      arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      jsonSchema: { type: "object", properties: { filters: { type: "array" } } },
+    };
+    expect((await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [descriptor] })).status).toBe(204);
+    const session = (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
+    await call(CHAT_PATHS.messages(session.id), { text: "hello" });
+    if (launched === undefined) throw new Error("the agent was not launched");
+    const client = new Client({ name: "agent", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
+    const tool = (await client.listTools()).tools.find((candidate) => candidate.name === "table_runs_view_set");
+    expect(tool?.description).toContain("Set the runs table's view.");
+
+    const filters = [{ column: "state", value: "armed" }];
+    const set = client.callTool({ name: "table_runs_view_set", arguments: { args: { filters } } });
+    const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
+    expect(forwarded.call).toMatchObject({ key: "table.runs.view.set", args: { filters } });
+    const receipt: Receipt = {
+      key: "table.runs.view.set",
+      idempotencyKey: forwarded.call.idempotencyKey,
+      status: "executed",
+      state: { revision: 1, path: "/", focusMode: false, theme: "light", language: null, dock: { side: "bottom", visibility: "shown" } },
+    };
+    await call(CHAT_PATHS.catalogReceipts, { callId: forwarded.callId, receipt });
+    expect(JSON.parse(((await set).content as { text: string }[])[0]?.text ?? "{}")).toMatchObject({ status: "executed" });
+
+    await client.close();
+    stream.close();
+  });
 });

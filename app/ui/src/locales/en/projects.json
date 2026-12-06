@@ -13,5 +13,10 @@
     "missing": "The Nightshift plugin is not installed yet.",
     "install": "How to install it"
   },
-  "lastChange": "Last change {{time}}"
+  "lastChange": "Last change {{time}}",
+  "columns": {
+    "name": "Project",
+    "path": "Folder",
+    "state": "State"
+  }
 }

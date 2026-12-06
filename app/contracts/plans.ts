@@ -63,6 +63,8 @@ export interface Decision {
   readonly created: string;
   readonly answered: string;
   readonly notice: boolean;
+  /** The record's Markdown below its title: the question, its default and how to undo it. */
+  readonly text: string;
   readonly path: string;
   readonly receipt: string | null;
 }

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EVIDENCE_KINDS, ITEM_STATES, RUN_PLACES, RUN_ROLES, RUN_STATES } from "../../contracts/runs.js";
+import { EVIDENCE_KINDS, ITEM_STATES, MESSAGE_SENDERS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "../../contracts/runs.js";
 import type { RunDetail } from "../../contracts/runs.js";
 import { fileSystemRunReader } from "./run-store.js";
 
@@ -44,6 +44,11 @@ describe("fixture runs", () => {
     ]);
     expect(tidy.snags?.entries).toEqual([
       { text: "A blank log line was counted as an entry · a two-line sample · fixed in the tidy pass · 2026-12-01" },
+    ]);
+    expect(tidy.messages?.path).toBe(".nightshift/runs/tidy-logs/inbox/messages.md");
+    expect(tidy.messages?.messages).toEqual([
+      { from: MESSAGE_SENDERS.owner, time: "2026-12-01 22:10:00 (UTC+04:00)", text: "Leave the blank lines out of the tidy pass." },
+      { from: MESSAGE_SENDERS.worker, time: "2026-12-01 22:12:00 (UTC+04:00)", text: "The tidy pass drops them. The decision is answered, and the next item is still open." },
     ]);
     expect(tidy.evidence).toEqual([]);
 

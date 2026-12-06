@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_STATES } from "../../../contracts/runs.js";
+import { ITEM_STATES, MESSAGE_SENDERS } from "../../../contracts/runs.js";
 import { InvalidRunActionError, parseMessage, parseStart } from "./actions.js";
-import { parseItems, parseSegments, parseSessionTime, parseSnags } from "./records.js";
+import { parseItems, parseMessages, parseSegments, parseSessionTime, parseSnags } from "./records.js";
 
 describe("run records", () => {
   it("reads a stopped item and a ticked one", () => {
@@ -32,6 +32,18 @@ describe("run records", () => {
     const log = parseSnags("# Snag log\n\n---\n\n- The count was off · a sample · fixed · 2026-11-18\n\nFiled: open snags; ../inbox/snag-log.md\n", "snag-log.md");
     expect(log?.entries).toEqual([{ text: "The count was off · a sample · fixed · 2026-11-18" }]);
     expect(log?.filed).toEqual({ label: "open snags", path: "../inbox/snag-log.md" });
+  });
+
+  it("reads a thread of messages, keeping a message's own lines and headings", () => {
+    const thread = parseMessages(
+      "# Messages\n\n## Owner · 2026-12-06 07:00:00 (UTC+04:00)\n\nFirst line.\n\n### Not a sender\nSecond line.\n\n## Worker · 2026-12-06 07:05:00 (UTC+04:00)\n\nDone.\n",
+      "runs/x/inbox/messages.md",
+    );
+    expect(thread?.messages).toEqual([
+      { from: MESSAGE_SENDERS.owner, time: "2026-12-06 07:00:00 (UTC+04:00)", text: "First line.\n\n### Not a sender\nSecond line." },
+      { from: MESSAGE_SENDERS.worker, time: "2026-12-06 07:05:00 (UTC+04:00)", text: "Done." },
+    ]);
+    expect(parseMessages(null, null)).toBeNull();
   });
 
   it("refuses a start that names no plan and a message with no text", () => {

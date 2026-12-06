@@ -4,7 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
 import { Button, Card, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
-import { clickCallId, useCatalog } from "@shared/catalog/context";
+import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useRemoveBackground, useSetBackground, useSettings } from "@shared/settings/use-settings";
 import { useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -40,7 +40,7 @@ export const SettingsPage = () => {
   /** Each control calls the same catalog action an agent would. */
   const call = (key: string, args: Record<string, unknown>): void => {
     setCallError(null);
-    catalog.execute({ key, args, idempotencyKey: clickCallId(key) }).then(
+    catalog.execute(clickCall(key, args)).then(
       (receipt) => {
         if (receipt.status === "failed" || receipt.status === "rejected") setCallError(new Error(receipt.detail ?? receipt.reason ?? receipt.status));
       },

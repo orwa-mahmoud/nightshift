@@ -1,15 +1,19 @@
 import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
-import type { ProjectState } from "@contracts/projects";
+import type { ProjectState, ProjectSummary } from "@contracts/projects";
 import { PROJECT_STATES } from "@contracts/projects";
+import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Anchor, Badge, Card, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Group, Stack, Text } from "@mantine/core";
+import { fillPath } from "@shared/api/paths";
+import { useAction } from "@shared/catalog/context";
+import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageToolbar } from "@shared/ui/PageToolbar";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import surfaces from "@shared/ui/surfaces.module.css";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { usePlugin, useProjects } from "./api";
+import { PROJECTS_PATHS } from "./paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.ready]: "teal",
@@ -40,17 +44,37 @@ const PluginNotice = () => {
   );
 };
 
+/** Every project on the person's list, ready, missing or not set up; a ready one opens its page. */
 export const ProjectsPage = () => {
   const { t } = useTranslation(NAMESPACES.projects);
   const projects = useProjects();
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLowerCase();
-  const shown = (projects.data?.projects ?? []).filter(
-    (project) => query === "" || project.name.toLowerCase().includes(query) || project.path.toLowerCase().includes(query),
+  const navigate = useNavigate();
+  const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
+  const open = (projectId: string) => navigate(fillPath(PROJECTS_PATHS.project, { projectId }));
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.open",
+        kind: ACTION_KINDS.navigate,
+        description: "Open a project's page: its runs, plans, decisions and history.",
+        projectArgument: "projectId",
+        arguments: {
+          type: "object",
+          properties: { projectId: { type: "string", enum: ready.length === 0 ? [""] : ready.map((project) => project.id), description: "The project to open." } },
+          required: ["projectId"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => ready.length > 0,
+      run: async (args) => open(String(args["projectId"])),
+    }),
+    [ready.map((project) => project.id).join("|"), navigate],
   );
+
   return (
     <Stack gap="md">
-      <PageToolbar search={{ value: search, onChange: setSearch }} actions={<PluginNotice />} />
+      <PageToolbar actions={<PluginNotice />} />
       <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data !== undefined && (
@@ -58,22 +82,31 @@ export const ProjectsPage = () => {
               {t("listFile", { path: projects.data.listPath })}
             </Text>
           )}
-          {shown.length === 0 && <StateView state={{ kind: "empty", message: t("empty") }} />}
-          {shown.map((project) => (
-            <Card key={project.id} padding="sm" className={`${surfaces.glass} ${surfaces.lift}`} data-testid="project">
-              <Group justify="space-between" wrap="nowrap">
-                <Stack gap={2}>
-                  <Text fw={600}>{project.name}</Text>
-                  <Text size="xs" c="dimmed" ff="monospace" dir="ltr">
-                    {project.path}
-                  </Text>
-                </Stack>
-                <Badge color={STATE_COLORS[project.state]} variant="light">
-                  {t(`state.${project.state}`)}
-                </Badge>
-              </Group>
-            </Card>
-          ))}
+          {projects.data !== undefined && projects.data.projects.length === 0 ? (
+            <StateView state={{ kind: "empty", message: t("empty") }} />
+          ) : (
+            <CatalogTable<ProjectSummary>
+              tableId="projects"
+              label={t("title")}
+              rows={projects.data?.projects ?? []}
+              rowKey={(project) => project.id}
+              onRowClick={(project) => project.state === PROJECT_STATES.ready && void open(project.id)}
+              columns={[
+                { key: "name", header: t("columns.name"), sortable: true },
+                { key: "path", header: t("columns.path"), accessor: (project) => <Text size="xs" ff="monospace" dir="ltr">{project.path}</Text> },
+                {
+                  key: "state",
+                  header: t("columns.state"),
+                  sortable: true,
+                  accessor: (project) => (
+                    <Badge color={STATE_COLORS[project.state]} variant="light" data-testid="project-state">
+                      {t(`state.${project.state}`)}
+                    </Badge>
+                  ),
+                },
+              ]}
+            />
+          )}
         </Stack>
       </QueryState>
     </Stack>

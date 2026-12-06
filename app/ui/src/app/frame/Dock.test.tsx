@@ -39,7 +39,7 @@ describe("the dock", () => {
     const projects = await screen.findByRole("link", { name: "Projects" });
     projects.focus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: /^Decisions/ })).toHaveFocus();
     await userEvent.keyboard("{End}");
     expect(screen.getByRole("button", { name: "Dock options" })).toHaveFocus();
     await userEvent.keyboard("{Home}");
@@ -51,7 +51,7 @@ describe("the dock", () => {
     const projects = await screen.findByRole("link", { name: "Projects" });
     projects.focus();
     await userEvent.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: /^Decisions/ })).toHaveFocus();
   });
 
   it("shows only an open button while collapsed", async () => {

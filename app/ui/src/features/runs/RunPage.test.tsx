@@ -1,0 +1,107 @@
+import type { RunDetail } from "@contracts/runs";
+import { ITEM_STATES, MESSAGE_SENDERS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../../test/render";
+import { RUNS_PAGE_PATHS } from "./paths";
+import { RunPage } from "./RunPage";
+
+const RUN: RunDetail = {
+  id: "tidy-logs",
+  place: RUN_PLACES.live,
+  filedOn: null,
+  role: RUN_ROLES.shift,
+  parentId: null,
+  itemId: null,
+  state: RUN_STATES.armed,
+  title: "Tidy the logs",
+  open: 1,
+  ticked: 1,
+  stopped: 0,
+  openItemId: "r0un",
+  tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
+  models: [{ host: "claude", model: "claude-haiku" }],
+  time: { workingSeconds: 1800, pausedSeconds: 0 },
+  items: [
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy" },
+    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null },
+  ],
+  receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md" }],
+  evidence: [],
+  snags: null,
+  messages: {
+    path: ".nightshift/runs/tidy-logs/inbox/messages.md",
+    messages: [
+      { from: MESSAGE_SENDERS.owner, time: "2026-12-01 22:10:00 (UTC+04:00)", text: "Leave the blank lines out." },
+      { from: MESSAGE_SENDERS.worker, time: "2026-12-01 22:12:00 (UTC+04:00)", text: "The tidy pass drops them." },
+    ],
+  },
+  shiftLog: null,
+  helpers: [],
+};
+
+const RECEIPT = "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nA blank line is no longer kept.\n\n<!-- session-data\nb22d 1 2 ticked\n-->\n";
+
+let sent: { url: string; body: unknown }[];
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  const router = createMemoryRouter([{ path: RUNS_PAGE_PATHS.run, element: <RunPage /> }], { initialEntries: ["/projects/p1/runs/tidy-logs"] });
+  renderWithProviders(<RouterProvider router={router} />, { catalog });
+  return catalog;
+};
+
+describe("the run page", () => {
+  beforeEach(() => {
+    sent = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "POST") {
+          sent.push({ url, body: JSON.parse(String(init.body)) });
+          return json({ ok: true, output: "" });
+        }
+        if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: "x", markdown: RECEIPT });
+        if (url.endsWith("/runs/tidy-logs")) return json(RUN);
+        return new Response(null, { status: 204 });
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the thread, and sends a message by click without asking for approval", async () => {
+    const catalog = start();
+    const thread = await screen.findByTestId("run-messages");
+    expect(within(thread).getByText("Leave the blank lines out.")).toBeInTheDocument();
+    expect(within(thread).getByText(/^The shift ·/)).toBeInTheDocument();
+    expect(catalog.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(["run.stop", "run.message"]));
+
+    await userEvent.type(screen.getByPlaceholderText("What should the shift know?"), "Keep going.");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toEqual([{ url: "/api/projects/p1/runs/tidy-logs/messages", body: { text: "Keep going." } }]));
+    expect(screen.queryByText("Allow this change?")).toBeNull();
+  });
+
+  it("opens an item's receipt without the blocks kept for tools", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Drop empty log lines."));
+    expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
+    expect(screen.queryByText(/session-data/)).toBeNull();
+    expect(screen.queryByText(/nightshift:nav/)).toBeNull();
+  });
+
+  it("holds an agent's message for the person's approval", async () => {
+    const catalog = start();
+    await screen.findByTestId("run-messages");
+    const receipt = await catalog.execute({ key: "run.message", args: { text: "From an agent." }, idempotencyKey: "agent-1" });
+    expect(receipt.status).toBe("awaiting-approval");
+    expect(sent).toEqual([]);
+  });
+});

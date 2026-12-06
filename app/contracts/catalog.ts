@@ -40,6 +40,11 @@ export interface ActionDescriptor {
   readonly arguments: ArgumentSchema;
   /** The argument naming the project the action acts on; a project session binds it to its own project. */
   readonly projectArgument?: string;
+  /**
+   * A full JSON schema for actions whose arguments nest, such as a table's filters. Its owner checks
+   * such arguments itself, so the catalog passes them through.
+   */
+  readonly jsonSchema?: unknown;
 }
 
 /** A short entry in the catalog list; `describe` gives the full descriptor. */
@@ -56,6 +61,11 @@ export interface ActionCall {
   readonly expectedRevision?: number;
   /** The caller's own replay id: the same key twice runs once. */
   readonly idempotencyKey: string;
+  /**
+   * The person made this call with their own click, so it needs no approval. Only the screen sets
+   * it; the doors for agents build their calls without it.
+   */
+  readonly byPerson?: boolean;
 }
 
 export const RECEIPT_STATUSES = {

@@ -1,6 +1,10 @@
 import type common from "../locales/en/common.json";
 import type projects from "../locales/en/projects.json";
 import type settings from "../locales/en/settings.json";
+import type runs from "../locales/en/runs.json";
+import type plans from "../locales/en/plans.json";
+import type decisions from "../locales/en/decisions.json";
+import type history from "../locales/en/history.json";
 
 /** Keys are typed from the English files: a key that does not exist fails the typecheck. */
 declare module "i18next" {
@@ -10,6 +14,10 @@ declare module "i18next" {
       common: typeof common;
       projects: typeof projects;
       settings: typeof settings;
+      runs: typeof runs;
+      plans: typeof plans;
+      decisions: typeof decisions;
+      history: typeof history;
     };
   }
 }

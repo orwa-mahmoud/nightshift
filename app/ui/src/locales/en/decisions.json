@@ -1,0 +1,25 @@
+{
+  "table": "Decisions",
+  "columns": {
+    "title": "Decision",
+    "project": "Project",
+    "run": "Run",
+    "item": "Item",
+    "created": "Parked",
+    "status": "Status"
+  },
+  "empty": "No decision is waiting.",
+  "notices": "Notices",
+  "noticesHint": "Information from the watchman. Nothing waits on these.",
+  "answer": {
+    "label": "Answer",
+    "approve": "Approve the default",
+    "reject": "Reject",
+    "follow-up": "Add a follow-up to a plan",
+    "ignore": "Ignore",
+    "note": "Note (optional)",
+    "plan": "Plan for the follow-up",
+    "send": "Answer"
+  },
+  "openReceipt": "Open the receipt it came from"
+}

@@ -1,5 +1,10 @@
 import { projectsRoutes } from "@features/projects/routes";
 import { settingsRoutes } from "@features/settings/routes";
+import { runsRoutes } from "@features/runs/routes";
+import { plansRoutes } from "@features/plans/routes";
+import { decisionsRoutes } from "@features/decisions/routes";
+import { historyRoutes } from "@features/history/routes";
+import { PROJECTS_PATHS } from "@features/projects/paths";
 import { createBrowserRouter } from "react-router";
 import { RouteError } from "./errors/RouteError";
 import { Frame } from "./frame/Frame";
@@ -9,6 +14,14 @@ export const router = createBrowserRouter([
   {
     element: <Frame />,
     errorElement: <RouteError />,
-    children: [...projectsRoutes, ...settingsRoutes],
+    children: [
+      ...projectsRoutes,
+      { path: PROJECTS_PATHS.project, lazy: async () => ({ Component: (await import("./project/ProjectPage")).ProjectPage }) },
+      ...runsRoutes,
+      ...plansRoutes,
+      ...decisionsRoutes,
+      ...historyRoutes,
+      ...settingsRoutes,
+    ],
   },
 ]);

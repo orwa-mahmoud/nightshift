@@ -44,3 +44,6 @@ export const clickCallId = (key: string): string => {
   counter += 1;
   return `click-${key}-${Date.now()}-${counter}`;
 };
+
+/** A call made by the person's own click: its own replay id, and no approval asked of them. */
+export const clickCall = (key: string, args: Readonly<Record<string, unknown>> = {}) => ({ key, args, idempotencyKey: clickCallId(key), byPerson: true });

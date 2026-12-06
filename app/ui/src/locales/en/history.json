@@ -1,0 +1,20 @@
+{
+  "filed": "Filed shifts",
+  "usage": "Usage",
+  "byProject": "By project",
+  "byModel": "By model",
+  "byTeammate": "By teammate",
+  "byRun": "By run",
+  "columns": {
+    "name": "Name",
+    "working": "Working",
+    "paused": "Paused",
+    "input": "Input",
+    "output": "Output",
+    "title": "Shift",
+    "outcome": "Outcome",
+    "duration": "Took"
+  },
+  "unnamed": "Not recorded",
+  "empty": "No filed shifts yet."
+}

@@ -3,7 +3,7 @@ import { BACKGROUND_CHOICES, DOCK_SIDES, DOCK_VISIBILITY } from "@contracts/sett
 import { LAYOUT } from "@core/constants";
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import { clickCallId, useCatalog } from "@shared/catalog/context";
+import { clickCall, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { useSettings } from "@shared/settings/use-settings";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -41,7 +41,7 @@ export const Frame = () => {
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
   const call = (key: string, args: Record<string, unknown> = {}): void => {
-    catalog.execute({ key, args, idempotencyKey: clickCallId(key) }).catch((error: unknown) => reportError(error, key));
+    catalog.execute(clickCall(key, args)).catch((error: unknown) => reportError(error, key));
   };
   const changeDock = (change: { side?: DockSide; visibility?: DockVisibility }): void => {
     if (change.side !== undefined) call("dock.move", { side: change.side });

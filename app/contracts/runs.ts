@@ -120,6 +120,22 @@ export interface SnagLog {
   readonly filed: SnagFilePointer | null;
 }
 
+/** Who wrote a message in a run's thread: the person through `ns send-message`, or the shift's worker. */
+export const MESSAGE_SENDERS = { owner: "owner", worker: "worker" } as const;
+export type MessageSender = (typeof MESSAGE_SENDERS)[keyof typeof MESSAGE_SENDERS];
+
+export interface RunMessage {
+  readonly from: MessageSender;
+  /** The local time the heading records, as written. */
+  readonly time: string;
+  readonly text: string;
+}
+
+export interface MessageThread {
+  readonly path: string;
+  readonly messages: readonly RunMessage[];
+}
+
 export interface ShiftLog {
   readonly path: string;
   readonly lines: readonly string[];
@@ -148,6 +164,7 @@ export interface RunDetail extends RunSummary {
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];
   readonly snags: SnagLog | null;
+  readonly messages: MessageThread | null;
   readonly shiftLog: ShiftLog | null;
   readonly helpers: readonly RunSummary[];
 }

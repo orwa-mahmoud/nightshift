@@ -117,6 +117,8 @@ const loadRun = async (
   const snagFile = join(runDir, "inbox", "snag-log.md");
   const shiftLogFile = join(runDir, "run", "shift-log.md");
   const snagText = await readText(snagFile);
+  const messagesFile = join(runDir, "inbox", "messages.md");
+  const messagesText = await readText(messagesFile);
   const shiftLogText = await readText(shiftLogFile);
   const findings = await readText(findingsFile);
   return {
@@ -130,6 +132,8 @@ const loadRun = async (
     evidenceFiles,
     snagText,
     snagPath: snagText === null ? null : projectRelative(projectPath, snagFile),
+    messagesText,
+    messagesPath: messagesText === null ? null : projectRelative(projectPath, messagesFile),
     shiftLogText,
     shiftLogPath: shiftLogText === null ? null : projectRelative(projectPath, shiftLogFile),
     markers: await markersOf(runDir),

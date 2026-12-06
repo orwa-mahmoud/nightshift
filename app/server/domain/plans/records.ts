@@ -142,14 +142,9 @@ export const parseDecision = (path: string, markdown: string): Decision | undefi
   const id = field(fields, "id");
   if (!/^[a-z0-9]+$/.test(id)) return undefined;
   const body = text.slice(end + "\n---\n".length);
-  let title = id;
-  for (const line of body.split("\n")) {
-    const heading = /^#\s+(.*)$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      title = heading[1].trim();
-      break;
-    }
-  }
+  const lines = body.split("\n");
+  const headingAt = lines.findIndex((line) => /^#\s+/.test(line));
+  const title = headingAt === -1 ? id : lines[headingAt]?.replace(/^#\s+/, "").trim() || id;
   const kind = field(fields, "kind") || "decision";
   return {
     id,
@@ -162,6 +157,7 @@ export const parseDecision = (path: string, markdown: string): Decision | undefi
     created: field(fields, "created"),
     answered: field(fields, "answered"),
     notice: isNotice(kind, title),
+    text: lines.slice(headingAt + 1).join("\n").trim(),
     path,
     receipt: null,
   };

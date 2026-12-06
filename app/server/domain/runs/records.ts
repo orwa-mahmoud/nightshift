@@ -11,10 +11,13 @@ import type {
   RunSummary,
   RunTime,
   ShiftLog,
+  MessageSender,
+  MessageThread,
+  RunMessage,
   SnagLog,
   TokenCount,
 } from "../../../contracts/runs.js";
-import { EVIDENCE_KINDS, ITEM_STATES, RUN_STATES } from "../../../contracts/runs.js";
+import { EVIDENCE_KINDS, ITEM_STATES, MESSAGE_SENDERS, RUN_STATES } from "../../../contracts/runs.js";
 import { evidenceFileId } from "./ids.js";
 
 export const EMPTY_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
@@ -58,6 +61,8 @@ export interface RawRun {
   readonly evidenceFiles: readonly RawEvidenceFile[];
   readonly snagText: string | null;
   readonly snagPath: string | null;
+  readonly messagesText: string | null;
+  readonly messagesPath: string | null;
   readonly shiftLogText: string | null;
   readonly shiftLogPath: string | null;
   readonly markers: RunMarkers;
@@ -202,6 +207,29 @@ export const parseSnags = (text: string | null, path: string | null): SnagLog | 
   return { path, entries, filed };
 };
 
+const MESSAGE_HEADING = /^##\s+(Owner|Worker)\s+·\s+(.+)$/;
+const SENDER_OF: Readonly<Record<string, MessageSender>> = { Owner: MESSAGE_SENDERS.owner, Worker: MESSAGE_SENDERS.worker };
+
+/** A run's `inbox/messages.md`: each `## Owner · <time>` or `## Worker · <time>` section, in order. */
+export const parseMessages = (text: string | null, path: string | null): MessageThread | null => {
+  if (text === null || path === null) return null;
+  const messages: RunMessage[] = [];
+  let current: { from: MessageSender; time: string; lines: string[] } | null = null;
+  const close = () => {
+    if (current !== null) messages.push({ from: current.from, time: current.time, text: current.lines.join("\n").trim() });
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const heading = MESSAGE_HEADING.exec(line);
+    const sender = heading?.[1] === undefined ? undefined : SENDER_OF[heading[1]];
+    if (sender !== undefined && heading?.[2] !== undefined) {
+      close();
+      current = { from: sender, time: heading[2].trim(), lines: [] };
+    } else current?.lines.push(line);
+  }
+  close();
+  return { path, messages };
+};
+
 export const parseShiftLog = (text: string | null, path: string | null): ShiftLog | null => {
   if (text === null || path === null) return null;
   const lines: string[] = [];
@@ -300,6 +328,7 @@ export const assembleRun = (raw: RawRun): RunDetail => {
     receipts: [...linked.links].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)),
     evidence,
     snags: parseSnags(raw.snagText, raw.snagPath),
+    messages: parseMessages(raw.messagesText, raw.messagesPath),
     shiftLog: parseShiftLog(raw.shiftLogText, raw.shiftLogPath),
     helpers: [],
   };

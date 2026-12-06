@@ -119,12 +119,12 @@ export class ActionCatalog {
     if (action === undefined || !(action.isAvailable?.() ?? true)) {
       return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: action === undefined ? RECEIPT_REASONS.unknownAction : RECEIPT_REASONS.notAvailable });
     }
-    const problem = checkArguments(action.descriptor.arguments, call.args);
+    const problem = action.descriptor.jsonSchema === undefined ? checkArguments(action.descriptor.arguments, call.args) : undefined;
     if (problem !== undefined) return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.invalidArguments, detail: problem });
     if (call.expectedRevision !== undefined && call.expectedRevision !== this.#revision) {
       return this.#answer(call, RECEIPT_STATUSES.stale, { reason: RECEIPT_REASONS.staleRevision });
     }
-    if (needsApproval(action.descriptor.kind, this.policy)) {
+    if (call.byPerson !== true && needsApproval(action.descriptor.kind, this.policy)) {
       this.#pending.set(call.idempotencyKey, { call, descriptor: action.descriptor });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval);
     }

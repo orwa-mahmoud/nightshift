@@ -4,8 +4,25 @@ const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 export const formatNumber = (language: string, value: number, options: Intl.NumberFormatOptions = {}): string =>
   new Intl.NumberFormat(language, { ...options, ...LATIN_DIGITS }).format(value);
 
+const RECORD_TIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?) \(UTC([+-]\d{2}:\d{2})\)$/;
+
+/** A time as Nightshift records write it, `2026-12-01 22:10 (UTC+04:00)`, or any ISO time, as the instant it names. */
+export const parseRecordTime = (value: string): Date => {
+  const match = RECORD_TIME.exec(value.trim());
+  return new Date(match === null ? value : `${match[1]}T${match[2]}${match[3]}`);
+};
+
 export const formatDateTime = (language: string, value: Date | string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).format(new Date(value));
+  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+
+const SPAN_ARROW = " → ";
+const isTime = (text: string) => !Number.isNaN(parseRecordTime(text).getTime()) && /^\d{4}-\d{2}-\d{2}[T ]/.test(text);
+
+/** A record's `start → end` span with each time in the language; any other text as written. */
+export const formatSpan = (language: string, value: string): string => {
+  const parts = value.split(SPAN_ARROW);
+  return parts.length === 2 && parts.every(isTime) ? parts.map((part) => formatDateTime(language, part)).join(SPAN_ARROW) : value;
+};
 
 const MINUTE_MS = 60_000;
 const HOUR_MINUTES = 60;

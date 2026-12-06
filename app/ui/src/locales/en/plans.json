@@ -1,0 +1,29 @@
+{
+  "table": "Plans",
+  "columns": {
+    "name": "Plan",
+    "items": "Items",
+    "open": "Open"
+  },
+  "empty": "No plans waiting in this project.",
+  "contract": "Contract",
+  "items": "Items",
+  "worker": "Builds it",
+  "review": "Reviews it",
+  "fallback": "Takes over",
+  "reviewNone": "No review",
+  "inherit": "Project default",
+  "defaults": {
+    "label": "Project defaults",
+    "coordinator": "Coordinator",
+    "helper": "Helper",
+    "reviewer": "Reviewer",
+    "notSet": "Not set"
+  },
+  "start": {
+    "label": "Start this plan",
+    "host": "On",
+    "go": "Start in the background"
+  },
+  "saved": "Saved"
+}
