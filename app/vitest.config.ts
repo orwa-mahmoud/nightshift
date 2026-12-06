@@ -17,6 +17,13 @@ export default defineConfig({
   },
   test: {
     testTimeout: 20000,
+    coverage: {
+      provider: "v8",
+      reporter: ["lcov", "text-summary"],
+      reportsDirectory: "coverage",
+      include: ["contracts/**/*.ts", "server/**/*.ts", "ui/src/**/*.{ts,tsx}"],
+      exclude: ["**/*.test.{ts,tsx}", "**/*.d.ts", "server/test/**"],
+    },
     projects: [
       {
         extends: true,

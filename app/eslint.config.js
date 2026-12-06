@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import { defineConfig } from "eslint/config";
 import boundaries from "eslint-plugin-boundaries";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -16,15 +17,30 @@ const layers = [
   { type: "ui-core", pattern: "ui/src/core" },
 ];
 
+const projects = [
+  "tsconfig.server.json",
+  "tsconfig.test.json",
+  "tsconfig.ui.json",
+  "tsconfig.ui-test.json",
+  "tsconfig.tools.json",
+];
+
 const allow = (from, to) => ({
   from: { element: { type: from } },
   allow: { to: { element: { types: to } } },
 });
 
-export default tseslint.config(
+export default defineConfig(
   { ignores: ["dist/**", "node_modules/**", "fixtures/**"] },
   js.configs.recommended,
-  ...tseslint.configs.strict,
+  ...tseslint.configs.strictTypeChecked,
+  ...tseslint.configs.stylisticTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: { project: projects, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  { files: ["**/*.js"], ...tseslint.configs.disableTypeChecked },
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
@@ -34,7 +50,7 @@ export default tseslint.config(
     settings: {
       "boundaries/elements": layers,
       "import/resolver": {
-        typescript: { project: ["tsconfig.server.json", "tsconfig.test.json", "tsconfig.ui.json", "tsconfig.ui-test.json"] },
+        typescript: { project: projects },
       },
     },
     rules: {
