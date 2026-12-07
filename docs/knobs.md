@@ -285,7 +285,23 @@ Off by default. When on, a decision that is the owner's to make is still parked 
 
 Only the shift's own significant calls ping: a data model, public API or behaviour users rely on. Library picks, naming and internal structure never do, and a reply never authorises anything outside the punch list's boundary (publishing, merging, deploying, deleting production data, spending money, a licensing change). The question tools stay denied; the ping replaces them.
 
-This needs a host that reaches your phone and carries the reply back, which today means Claude Code with Remote Control connected. Elsewhere, and in a session the watchman revived, decisions are parked as usual. Start reports which case you are in; Doctor reports the setting. `notifyCommand` stays the shift-end ping and is not involved.
+This needs a host that reaches your phone and carries the reply back, which today means Claude Code with Remote Control connected; [Setting up your phone on Claude Code](#setting-up-your-phone-on-claude-code) below covers it. Elsewhere, and in a session the watchman revived, decisions are parked as usual. Start reports which case you are in; Doctor reports the setting. `notifyCommand` stays the shift-end ping and is not involved.
+
+#### Setting up your phone on Claude Code
+
+Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` without asking in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before it sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
+
+| `/config` toggle | Setting | Notes |
+|---|---|---|
+| Enable Remote Control for all sessions | `remoteControlAtStartup` | A `true` counts only in user settings; a `false` in a project's settings turns it off there |
+| Push when Claude decides | `agentPushNotifEnabled` | The one phone questions need |
+| Push when actions required | `inputNeededNotifEnabled` | Nightshift does not set it, and phone questions do not need it |
+
+The last two are read from any settings file and, when unset, fall back to what your account has saved.
+
+With phone questions on, Start prints one `warn ask-owner-phone` line when either setting is missing or `false` in the files, and Doctor lists the same as facts; Customize offers the fix when you ask it to set up your phone. They report what the files say: a session you connected by hand, or a toggle saved with your account, still works.
+
+With `DISABLE_TELEMETRY` or `DO_NOT_TRACK` set, Claude Code ignores the startup setting until you turn the `/config` toggle on yourself. A session the watchman revived is headless and is never connected, so its questions are parked at once. Turning phone questions off changes neither setting; `/config` turns them off. `NIGHTSHIFT_ASK_OWNER=1` turns the feature on without this setup, and Start's line is how you find out.
 
 ## Shift, handoff and archive
 

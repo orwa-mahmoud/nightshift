@@ -93,6 +93,11 @@ Write through the existing helpers, and nothing else:
   prints, so a later check can tell when the plugin's file has changed.
 - **Any other setting** — keep a copy of `$NS/rules.json`, then edit it in the skill, changing
   only the keys the owner named and keeping every other value byte for byte.
+- **Phone questions on Claude Code** — when the host is Claude Code and the change turns
+  `askOwner.enabled` on or off, or the owner asks to set up phone questions or their phone, or
+  Start printed `warn ask-owner-phone`, follow "Phone questions" in
+  `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/hosts/claude.md`. That page names the only
+  two Claude Code settings Nightshift may write.
 
 Show each change as it stands afterwards, from `ns shift-policy resolve --table`. That command is
 also the check: exit 5 means the runtime cannot load the edited file, and its message says why.

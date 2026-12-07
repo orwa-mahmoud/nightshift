@@ -502,7 +502,33 @@ elif json_is_object "$RULES"; then
     '' | *[!0-9]*) warn "watchMinutes missing or not a whole number"; act confirm "restore watchMinutes from the shipped template (10, or 0 to disarm)" ;;
     *) fact "watchMinutes $wm" ;;
   esac
-  if ns_ask_owner_enabled "$WORKSPACE"; then fact "askOwner on (wait $(ns_ask_owner_wait "$WORKSPACE") min)"; else fact "askOwner off"; fi
+  if ns_ask_owner_enabled "$WORKSPACE"; then
+    fact "askOwner on (wait $(ns_ask_owner_wait "$WORKSPACE") min)"
+    # Each host that reads its phone settings names what is missing: only the recorded host when a
+    # shift recorded one, else every host. The command substitution keeps the descriptor it loads
+    # out of Doctor's own state; status 3 is a host with no such reader.
+    phone_hosts="$(ns_host_names)"
+    if [ -f "$SESSION_FILE" ] && [ ! -L "$SESSION_FILE" ]; then
+      phone_hosts="$(printf '%s\n' "$phone_hosts" | grep -Fx -- "$(ns_session_host "$NS")" || :)"
+    fi
+    while IFS= read -r h; do
+      gaps="$(ns_host_call "$h" host_owner_ping_gaps "$HOST" 2>/dev/null)" || continue
+      title="$(ns_host_field "$h" TITLE)"
+      if [ -z "$gaps" ]; then
+        fact "askOwner phone ($title): Remote Control at startup and push notifications are set"
+        continue
+      fi
+      while IFS= read -r gap; do
+        [ -z "$gap" ] || fact "askOwner phone ($title): $gap"
+      done <<EOF
+$gaps
+EOF
+    done <<EOF
+$phone_hosts
+EOF
+  else
+    fact "askOwner off"
+  fi
   retry="$(rule "$WORKSPACE" watchRetrySeconds "${NIGHTSHIFT_WATCH_RETRY:-}")"
   resume="$(ns_expand_injected_paths "$WORKSPACE" "$(rule "$WORKSPACE" revivalPrompt "${NIGHTSHIFT_REVIVAL_PROMPT:-}")")"
   fresh="$(ns_expand_injected_paths "$WORKSPACE" "$(rule "$WORKSPACE" freshRevivalPrompt "${NIGHTSHIFT_FRESH_PROMPT:-}")")"

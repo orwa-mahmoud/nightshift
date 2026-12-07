@@ -502,7 +502,35 @@ else {
         else {
             Add-NSFact "watchMinutes $wm"
         }
-        if (Test-NSAskOwnerEnabled -Workspace $workspace) { Add-NSFact "askOwner on (wait $(Get-NSAskOwnerWaitMinutes -Workspace $workspace) min)" }
+        if (Test-NSAskOwnerEnabled -Workspace $workspace) {
+            Add-NSFact "askOwner on (wait $(Get-NSAskOwnerWaitMinutes -Workspace $workspace) min)"
+            # Each host that reads its phone settings names what is missing: only the recorded host
+            # when a shift recorded one, else every host. An empty answer and a host with no reader
+            # both come back as nothing, so the host file is asked first.
+            $phoneHosts = @(Get-NSHostNames)
+            $phoneSessionPath = Get-NSLayoutPath $ns 'session'
+            if (-not (Test-NSReparsePoint $phoneSessionPath) -and (Test-Path -LiteralPath $phoneSessionPath -PathType Leaf)) {
+                $phoneRecorded = 'claude'
+                try {
+                    $phoneLines = [IO.File]::ReadAllLines($phoneSessionPath)
+                    if ($phoneLines.Count -gt 4 -and -not [string]::IsNullOrEmpty(([string]$phoneLines[4]).Trim())) {
+                        $phoneRecorded = ([string]$phoneLines[4]).Trim()
+                    }
+                }
+                catch { $phoneRecorded = 'claude' }
+                $phoneHosts = @($phoneHosts | Where-Object { $_ -eq $phoneRecorded })
+            }
+            foreach ($phoneHost in $phoneHosts) {
+                $phoneHostFile = Join-Path $pluginRoot "hosts/$phoneHost.ps1"
+                $readsPhone = (Test-Path -LiteralPath $phoneHostFile -PathType Leaf) -and
+                    [bool](& { param([string]$HostFile) . $HostFile; Test-Path -LiteralPath 'function:Get-NSHostOwnerPingGaps' } $phoneHostFile)
+                if (-not $readsPhone) { continue }
+                $phoneTitle = [string](Get-NSHostDescriptor $pluginRoot $phoneHost)['TITLE']
+                $phoneGaps = @(Invoke-NSHostBehaviour $phoneHost 'Get-NSHostOwnerPingGaps' @($hostPath) | Where-Object { -not [string]::IsNullOrEmpty($_) })
+                if ($phoneGaps.Count -eq 0) { Add-NSFact "askOwner phone ($phoneTitle): Remote Control at startup and push notifications are set" }
+                foreach ($gap in $phoneGaps) { Add-NSFact "askOwner phone ($phoneTitle): $gap" }
+            }
+        }
         else { Add-NSFact 'askOwner off' }
         $retrySpacing = Get-NSRule $workspace 'watchRetrySeconds' ([string]$env:NIGHTSHIFT_WATCH_RETRY)
         $revivalPrompt = Expand-NSInjectedPaths $workspace (Get-NSRule $workspace 'revivalPrompt' ([string]$env:NIGHTSHIFT_REVIVAL_PROMPT))

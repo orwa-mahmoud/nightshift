@@ -1016,6 +1016,9 @@ if ($null -ne $rules -and (Test-NSAskOwnerEnabled -Workspace $workspace)) {
     $ownerPing = if ($HostName -cin (Get-NSHostNames)) { [string](Get-NSHostDescriptor "$pluginRoot" $HostName)['OWNER_PING'] } else { '' }
     if ($ownerPing.Length -gt 0) {
         Write-Ok ("ask-owner on: wait $(Get-NSAskOwnerWaitMinutes -Workspace $workspace) minutes for a reply; ping with $ownerPing")
+        # The host's phone settings, read where the host opened (its project settings), not the work target.
+        $phoneGaps = @(Invoke-NSHostBehaviour $HostName 'Get-NSHostOwnerPingGaps' @($hostRoot) | Where-Object { -not [string]::IsNullOrEmpty($_) })
+        if ($phoneGaps.Count -gt 0) { Write-Warn ("ask-owner-phone $($phoneGaps -join '; ') - Customize offers the fix") }
     }
     else {
         Write-Warn 'ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual'
