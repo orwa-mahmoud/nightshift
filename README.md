@@ -18,20 +18,26 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 
 <table>
 <tr>
-<td width="33%" valign="top">
+<td width="25%" valign="top">
 <p align="center"><strong><a href="#plan">Plan</a></strong></p>
 <p>Take your plan further. Before the first write, bring the <strong>hard questions</strong> into the <strong>plan room</strong>. <strong>Compare approaches</strong>, <strong>set the boundaries</strong>, and <strong>choose the evidence</strong> for each task. Record decisions and a <strong>clear definition of done</strong> so your agent carries the agreed plan into execution.</p>
 </td>
-<td width="33%" valign="top">
+<td width="25%" valign="top">
 <p align="center"><strong><a href="#execute">Execute</a></strong></p>
 <p>Step away while Nightshift keeps your agent on the job. You choose when to start. It <strong>keeps your agent working</strong> through the <strong>punch list</strong> until <strong>every item is checked off</strong>. Decisions don’t block progress. The agent picks a default answer and records it in the <strong>parking lot</strong> for you to review.</p>
 </td>
-<td width="33%" valign="top">
+<td width="25%" valign="top">
+<p align="center"><strong><a href="#orchestrate">Orchestrate</a></strong></p>
+<p>Hand independent items to <strong>helper agents</strong> that work <strong>side by side</strong>, each in <strong>its own worktree</strong>, on Claude Code, Codex, Cursor or Antigravity. A <strong>coordinator</strong> merges, checks and ticks their work, and a <strong>reviewer</strong> can read each finished item. One shift finished <strong>31 items in 11h 36m instead of 39h 50m</strong>.</p>
+</td>
+<td width="25%" valign="top">
 <p align="center"><strong><a href="#review">Review</a></strong></p>
 <p>Get reviewable results, not a marathon chat. <strong>Each item gets its own receipt.</strong> See what the agent <strong>delivered</strong>, what it <strong>tried and rejected</strong>, and which <strong>checks ran</strong>, alongside <strong>evidence</strong>, <strong>duration</strong>, and <strong>token usage</strong>. Decisions come back with <strong>the default chosen and why</strong>.</p>
 </td>
 </tr>
 </table>
+
+[![Timeline of a 31-item shift: Claude Code (Opus 5.5) coordinating and Cursor (Grok 4.7) helpers working up to 15 items at once, 11h 36m instead of 39h 50m](docs/assets/parallel-shift-timeline.svg)](docs/assets/parallel-shift-timeline.svg)
 
 [![Nine finished items with receipts, working time, and measured token usage](docs/assets/finished-shift-receipts.png)](docs/assets/finished-shift-receipts.png)
 
@@ -108,6 +114,12 @@ A shift runs one of **two ways**:
 You don't need a **backlog** to start. Nightshift ships **ready-made shifts**: **open-ended** ones (coverage hunt, defect hunt, product evolution, and your own objective) and **finite** ones such as dependency upgrades, vulnerability sweeps, flaky-test repair, accessibility repair, documentation drift, and release readiness. Pick entries yourself or let **Hunt** choose them for your goal, and review the composed shift first or run it directly. `/nightshift:quality` surveys tests, accessibility, dependencies, and other **quality debt**, and you choose what to **fix now** or **draft for later**. [Ready-made shifts](docs/shift-modes.md#ready-made-shifts) · [Shift modes](docs/shift-modes.md)
 
 While the shift runs, `/nightshift:status` shows the open item, the deadline, parked decisions, snags, and whether the watchman is on duty. Decisions go in the **parking lot** with the default the agent used and its reason. Use `/nightshift:stop` to pause and keep unfinished items open. `/nightshift:doctor` diagnoses the workspace and changes nothing. [Preparing for an unattended shift](docs/first-night-checklist.md)
+
+### Orchestrate
+
+Let a shift work several items at once by allowing helpers in the contract above `## Items`, for example "use at most three helpers". The agent then becomes the **coordinator**. It hands an item that touches different files, and needs nothing from the work in hand, to a **helper** with `ns start-helper --item <id> --host <host>`. Each helper gets its own run, its own **worktree** branched from the coordinator's commit, and a headless agent on a host you allow: **Claude Code, Codex, Cursor, or Antigravity**, or a CLI you add. The coordinator keeps working, then merges each helper's branch, runs the item's gates on the combined tree, and ticks the item when they pass.
+
+An item can name who builds it, who reviews it, and what takes over when that agent gets stuck, errors, or runs out of usage, in `Worker:`, `Review:` and `Fallback:` lines, each a host with an optional model and effort. When an item names a reviewer, or the contract asks for a review of each finished item, a **reviewer** reads the item, its diff, its receipt and its evidence, changes nothing, and adds what it finds to the snag log. Every receipt names who built and who reviewed its item, and the index draws the whole shift on one timeline, a bar per session in each model's colour. [Helpers and reviewers](plugins/nightshift/skills/nightshift/references/shift/helpers.md) · [Receipts and the timeline](docs/receipts.md)
 
 ### Review
 
