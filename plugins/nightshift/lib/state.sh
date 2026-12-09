@@ -1294,8 +1294,18 @@ EOF
 # The runtime section is read when there is one: its totals already cover every session. An older
 # receipt with several stacked usage blocks is read block by block (receipt-legacy.awk), summing
 # the ones that are sessions of their own and skipping the ones a newer block already holds.
+# _ns_receipt_exact_time <receipt> — `<working-seconds> <paused-seconds>` summed from the item's
+# session records, the same figures the timeline's legend adds up. Nothing when no session carries
+# a working figure, so the caller keeps what the receipt's text says.
+_ns_receipt_exact_time() {
+  ns_receipt_session_data "$1" 2>/dev/null | awk '
+    $4 ~ /^[0-9]+$/ { work += $4; seen = 1
+      for (i = 5; i <= NF; i++) if ($i ~ /^paused=[0-9]+$/) pause += substr($i, 8) }
+    END { if (seen) printf "%d %d", work, pause }'
+}
+
 ns_receipt_usage_cells() {
-  local f="$1" dir base sidecar exact comment in=0 cw=0 cr=0 out=0 rea=0 tok_sum=0
+  local f="$1" receipt="$1" exact_time dir base sidecar exact comment in=0 cw=0 cr=0 out=0 rea=0 tok_sum=0
   local usage='—' time='—' work=0 pause=0 raw work_s pause_s section="" legacy="" measured=00000 _
   dir="${f%/*}"
   base="${f##*/}"
@@ -1383,6 +1393,15 @@ ns_receipt_usage_cells() {
     if grep -qE '^\| (input|output) \| unavailable \|' "$f" && [ "$measured" = 11111 ]; then
       usage=unavailable
       measured=00000
+    fi
+    # The text rounds an hour or more to the minute; the totals add the exact seconds.
+    if [ "$time" != '—' ]; then
+      exact_time="$(_ns_receipt_exact_time "$receipt")"
+      if [ -n "$exact_time" ]; then
+        work="${exact_time%% *}"
+        pause="${exact_time##* }"
+        time="$(ns_receipts_time_cell "$work" "$pause")"
+      fi
     fi
     # A measurement the owner turned off says so, rather than reading as one nobody reported.
     grep -qx '\*\*Tokens:\*\* off' "$f" 2>/dev/null && usage=off

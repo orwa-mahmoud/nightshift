@@ -1307,6 +1307,26 @@ timeline_item() {
   diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
 }
 
+@test "the index totals the exact seconds its timeline adds up, not each item's rounded time" {
+  p="$(two_runs index-exact-time)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. Add auth.** <!-- id: aa11 -->\n- [x] **2. Add comments.** <!-- id: bb22 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  # Each item works 1h 0m 40s, which its receipt writes as 1h 0m; together they are 2h 1m 20s.
+  timeline_item "$p" a '1. Add auth.' aa11 1795880000 1795883640 100 50 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a '2. Add comments.' bb22 1795883640 1795887280 300 40 'host=claude/claude-opus-5-5'
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  grep -qF '| **2h 1m working** |' "$idx" || { cat "$idx"; return 1; }
+  # The chart's legend adds the same seconds.
+  grep -qF '2h 01m ·' "$p/.nightshift/runs/a/receipts/timeline.svg"
+  ps_ready
+  mv "$idx" "$p/bash-index.md"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-index.md" "$idx"
+}
+
 @test "the timeline's name column fits the longest item name, counted in characters" {
   p="$(two_runs index-timeline-names)"
   long='1. Decision files a person can read, and notices that ask nothing, café naïve.'
@@ -1426,6 +1446,30 @@ timeline_item() {
     "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
   diff -u "$p/bash-index.md" "$idx"
   diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
+}
+
+@test "a coordinator's closing tick is not a bar, but its time and tokens count in its model's legend" {
+  p="$(two_runs index-closing-tick)"
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. Helper work.** <!-- id: aa11 -->\n- [x] **2. Own work.** <!-- id: bb22 -->\n' \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a-helper-aa11 '1. Helper work.' aa11 1795880000 1795883600 10 5 'host=cursor/composer-2'
+  # The coordinator merges, gates and ticks the helper's item: 30 minutes and tokens of its own.
+  timeline_item "$p" a '1. Helper work.' aa11 1795883600 1795885400 200 20 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a '2. Own work.' bb22 1795885400 1795889000 300 40 'host=claude/claude-opus-5-5'
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  idx="$p/.nightshift/runs/a/receipts/README.md"
+  svg="$p/.nightshift/runs/a/receipts/timeline.svg"
+  # Opus worked 1h 30m in all: the 30-minute tick and the hour on its own item.
+  grep -qF '1h 30m · 500 in · 60 out' "$svg" || { grep -o '<text[^>]*>[^<]*' "$svg" | sed 's/<text[^>]*>//'; return 1; }
+  grep -qF '| **2h 30m working** |' "$idx" || { cat "$idx"; return 1; }
+  ps_ready
+  mv "$idx" "$p/bash-index.md"
+  mv "$svg" "$p/bash-timeline.svg"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-index.md" "$idx"
+  diff -u "$p/bash-timeline.svg" "$svg"
 }
 
 @test "time a coordinator spends waiting on another item's helper is one Coordination row" {

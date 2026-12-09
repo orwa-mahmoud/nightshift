@@ -6,7 +6,8 @@
 #
 # One row per item. Each session is a piece in its model's colour, from model-colours.tsv (-v colours).
 # Pieces that follow each other share a line and run on to the next start; pieces that overlap take
-# the next line. A coordinator tick recorded after a helper worked the item is not a piece.
+# the next line. A coordinator tick recorded after a helper worked the item is not a piece, but its
+# time and tokens count toward its model's legend total.
 # Positions are integer hundredths of a pixel. The shift's span fills a plot 600 pixels wide, and
 # the axis steps so its labels stay at least 60 pixels apart. -v tzoff is the local offset in
 # seconds. The shift name and date come from the environment (NS_TL_SHIFT, NS_TL_DATE).
@@ -186,14 +187,10 @@ END {
       if (ss[i] < env_s[ix]) env_s[ix] = ss[i]
       if (se[i] > env_e[ix]) env_e[ix] = se[i]
     }
+    # A coordinator's closing tick on an item a helper worked is not drawn. Every session counts
+    # toward its model's legend total, and the legend lists a model that has a bar or a closing tick
+    # that recorded tokens.
     book = has_other[lab[i]] && srole[i] == "owner" && sended[i] == "ticked"
-    if (book) continue
-    draw_n++
-    draw[draw_n] = i
-    ix = item_ord[lab[i]]
-    item_count[ix]++
-    item_at[ix, item_count[ix]] = i
-    sd[i] = (se[i] <= ss[i]) ? ss[i] + 60 : se[i]
     sname[i] = model_name(shost[i], srole[i] == "other")
     if (sname[i] == "") sname[i] = "unknown"
     tin = token_sum(sin_[i], scw[i], scr[i])
@@ -202,10 +199,11 @@ END {
     sout_ok[i] = (sout[i] ~ /^[0-9]+$/)
     stout[i] = sout_ok[i] ? sout[i] + 0 : 0
     name = sname[i]
+    if (!book || stin[i] + stout[i] > 0) listed[name] = 1
     if (!(name in seen_model)) {
       seen_model[name] = 1
-      mcount++
-      mname[mcount] = name
+      acount++
+      aname[acount] = name
       mwork[name] = 0
       mtin[name] = 0
       mtout[name] = 0
@@ -215,7 +213,15 @@ END {
     mwork[name] += sw[i]
     if (sin_ok[i]) { mtin[name] += stin[i]; min_ok[name] = 1 }
     if (sout_ok[i]) { mtout[name] += stout[i]; mout_ok[name] = 1 }
+    if (book) continue
+    draw_n++
+    draw[draw_n] = i
+    ix = item_ord[lab[i]]
+    item_count[ix]++
+    item_at[ix, item_count[ix]] = i
+    sd[i] = (se[i] <= ss[i]) ? ss[i] + 60 : se[i]
   }
+  for (i = 1; i <= acount; i++) if (aname[i] in listed) { mcount++; mname[mcount] = aname[i] }
 
   for (i = 1; i <= env_n; i++) if (env_e[i] <= env_s[i]) env_e[i] = env_s[i] + 60
   for (i = 1; i <= env_n; i++) { order[i] = i; total += env_e[i] - env_s[i] }
