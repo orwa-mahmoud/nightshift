@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1334.00" height="950.00" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="20.00" y="30.00" font-size="16" font-weight="600">2026-12-06</text>
+<text x="20.00" y="52.00" fill="#666">Work done one after another sits on one line; work done at the same time stacks.</text>
+<line x1="710.88" y1="88.00" x2="710.88" y2="900.00" stroke="#e5e5e5"/><text x="710.88" y="918.00" text-anchor="middle" fill="#777">16:00</text>
+<line x1="814.31" y1="88.00" x2="814.31" y2="900.00" stroke="#e5e5e5"/><text x="814.31" y="918.00" text-anchor="middle" fill="#777">18:00</text>
+<line x1="917.73" y1="88.00" x2="917.73" y2="900.00" stroke="#e5e5e5"/><text x="917.73" y="918.00" text-anchor="middle" fill="#777">20:00</text>
+<line x1="1021.16" y1="88.00" x2="1021.16" y2="900.00" stroke="#e5e5e5"/><text x="1021.16" y="918.00" text-anchor="middle" fill="#777">22:00</text>
+<line x1="1124.59" y1="88.00" x2="1124.59" y2="900.00" stroke="#e5e5e5"/><text x="1124.59" y="918.00" text-anchor="middle" fill="#777">00:00</text>
+<line x1="1228.01" y1="88.00" x2="1228.01" y2="900.00" stroke="#e5e5e5"/><text x="1228.01" y="918.00" text-anchor="middle" fill="#777">02:00</text>
+<text x="650.00" y="106.00" text-anchor="end" fill="#222">1. The guard judges what a command does, not the words in it.</text>
+<rect x="682.00" y="96.00" width="0.44" height="12.00" fill="#D97757"><title>1. The guard judges what a command does, not the words in it. · Opus 5.5 · 15:26–15:26 · 1.6M in · 1.1k out</title></rect>
+<rect x="682.44" y="96.00" width="65.13" height="12.00" fill="#3B82C4"><title>1. The guard judges what a command does, not the words in it. · Grok-4.7-256K-Extra-High · 15:27–16:39</title></rect>
+<rect x="747.57" y="96.00" width="0.01" height="12.00" fill="#D97757"><title>1. The guard judges what a command does, not the words in it. · Opus 5.5 · 16:42–16:42 · 0 in · 0 out</title></rect>
+<rect x="682.00" y="96.00" width="65.58" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="136.00" text-anchor="end" fill="#222">2. A broken rules file never stops a shift.</text>
+<rect x="682.40" y="120.00" width="50.02" height="12.00" fill="#D97757"><title>2. A broken rules file never stops a shift. · Opus 5.5 · 15:26–15:27 · 1.6M in · 1.3k out</title></rect>
+<rect x="732.42" y="120.00" width="0.02" height="12.00" fill="#D97757"><title>2. A broken rules file never stops a shift. · Opus 5.5 · 16:24–16:25 · 0 in · 0 out</title></rect>
+<rect x="683.12" y="132.00" width="42.03" height="12.00" fill="#3B82C4"><title>2. A broken rules file never stops a shift. · Grok-4.7-256K-Extra-High · 15:27–16:16</title></rect>
+<rect x="682.40" y="120.00" width="50.04" height="24.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="166.00" text-anchor="end" fill="#222">3. The model can fix a worker that will not start.</text>
+<rect x="683.23" y="156.00" width="41.07" height="12.00" fill="#3B82C4"><title>3. The model can fix a worker that will not start. · Grok-4.7-256K-Extra-High · 15:27–16:14</title></rect>
+<rect x="724.30" y="156.00" width="0.01" height="12.00" fill="#D97757"><title>3. The model can fix a worker that will not start. · Opus 5.5 · 16:15–16:15 · 0 in · 0 out</title></rect>
+<rect x="683.23" y="156.00" width="41.08" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="190.00" text-anchor="end" fill="#222">4. Start asks only when there is a real choice.</text>
+<rect x="683.19" y="180.00" width="0.16" height="12.00" fill="#D97757"><title>4. Start asks only when there is a real choice. · Opus 5.5 · 15:27–15:27 · 814.2k in · 1.7k out</title></rect>
+<rect x="683.35" y="180.00" width="25.41" height="12.00" fill="#3B82C4"><title>4. Start asks only when there is a real choice. · Grok-4.7-256K-Extra-High · 15:28–15:44</title></rect>
+<rect x="708.76" y="180.00" width="0.03" height="12.00" fill="#D97757"><title>4. Start asks only when there is a real choice. · Opus 5.5 · 15:57–15:57 · 0 in · 0 out</title></rect>
+<rect x="683.19" y="180.00" width="25.60" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="214.00" text-anchor="end" fill="#222">5. Start repairs what it can instead of giving up.</text>
+<rect x="683.26" y="204.00" width="25.53" height="12.00" fill="#D97757"><title>5. Start repairs what it can instead of giving up. · Opus 5.5 · 15:27–15:57 · 8.2M in · 6.5k out</title></rect>
+<rect x="708.79" y="204.00" width="0.89" height="12.00" fill="#D97757"><title>5. Start repairs what it can instead of giving up. · Opus 5.5 · 15:57–15:58 · 1.7M in · 2.4k out</title></rect>
+<rect x="709.68" y="204.00" width="0.77" height="12.00" fill="#D97757"><title>5. Start repairs what it can instead of giving up. · Opus 5.5 · 15:58–15:59 · 842.1k in · 928 out</title></rect>
+<rect x="710.45" y="204.00" width="60.72" height="12.00" fill="#3B82C4"><title>5. Start repairs what it can instead of giving up. · Grok-4.7-256K-Extra-High · 15:59–17:01</title></rect>
+<rect x="771.17" y="204.00" width="0.02" height="12.00" fill="#D97757"><title>5. Start repairs what it can instead of giving up. · Opus 5.5 · 17:09–17:09 · 0 in · 0 out</title></rect>
+<rect x="683.26" y="204.00" width="87.93" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="238.00" text-anchor="end" fill="#222">6. The watchman reads the usage-limit reset Codex reports.</text>
+<rect x="683.50" y="228.00" width="38.30" height="12.00" fill="#3B82C4"><title>6. The watchman reads the usage-limit reset Codex reports. · Grok-4.7-256K-Extra-High · 15:28–16:04</title></rect>
+<rect x="721.80" y="228.00" width="0.03" height="12.00" fill="#D97757"><title>6. The watchman reads the usage-limit reset Codex reports. · Opus 5.5 · 16:12–16:12 · 0 in · 0 out</title></rect>
+<rect x="683.50" y="228.00" width="38.33" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="262.00" text-anchor="end" fill="#222">7. The owner is told when a worker runs without Nightshift's hooks.</text>
+<rect x="683.65" y="252.00" width="40.66" height="12.00" fill="#3B82C4"><title>7. The owner is told when a worker runs without Nightshift's hooks. · Grok-4.7-256K-Extra-High · 15:28–16:15</title></rect>
+<rect x="724.31" y="252.00" width="0.46" height="12.00" fill="#D97757"><title>7. The owner is told when a worker runs without Nightshift's hooks. · Opus 5.5 · 16:15–16:16 · 1.7M in · 1.3k out</title></rect>
+<rect x="683.65" y="252.00" width="41.12" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="286.00" text-anchor="end" fill="#222">8. A damaged lease does not end the night.</text>
+<rect x="683.75" y="276.00" width="56.18" height="12.00" fill="#3B82C4"><title>8. A damaged lease does not end the night. · Grok-4.7-256K-Extra-High · 15:28–16:32</title></rect>
+<rect x="739.93" y="276.00" width="0.01" height="12.00" fill="#D97757"><title>8. A damaged lease does not end the night. · Opus 5.5 · 16:33–16:33 · 0 in · 0 out</title></rect>
+<rect x="683.75" y="276.00" width="56.19" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="310.00" text-anchor="end" fill="#222">9. The watchman starts a fresh worker when it cannot resume the old one.</text>
+<rect x="710.18" y="300.00" width="11.72" height="12.00" fill="#D97757"><title>9. The watchman starts a fresh worker when it cannot resume the old one. · Opus 5.5 · 15:59–16:12 · 1.7M in · 1.6k out</title></rect>
+<rect x="721.90" y="300.00" width="2.87" height="12.00" fill="#D97757"><title>9. The watchman starts a fresh worker when it cannot resume the old one. · Opus 5.5 · 16:12–16:15 · 846.4k in · 326 out</title></rect>
+<rect x="724.77" y="300.00" width="0.35" height="12.00" fill="#D97757"><title>9. The watchman starts a fresh worker when it cannot resume the old one. · Opus 5.5 · 16:16–16:16 · 0 in · 0 out</title></rect>
+<rect x="725.12" y="300.00" width="38.39" height="12.00" fill="#3B82C4"><title>9. The watchman starts a fresh worker when it cannot resume the old one. · Grok-4.7-256K-Extra-High · 16:16–16:53</title></rect>
+<rect x="763.51" y="300.00" width="0.02" height="12.00" fill="#D97757"><title>9. The watchman starts a fresh worker when it cannot resume the old one. · Opus 5.5 · 17:01–17:01 · 0 in · 0 out</title></rect>
+<rect x="710.18" y="300.00" width="53.35" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="334.00" text-anchor="end" fill="#222">9a. A Cursor revival that did nothing never releases the chat.</text>
+<rect x="743.56" y="324.00" width="35.07" height="12.00" fill="#3B82C4"><title>9a. A Cursor revival that did nothing never releases the chat. · Grok-4.7-256K-Extra-High · 16:37–17:15</title></rect>
+<rect x="778.63" y="324.00" width="0.03" height="12.00" fill="#D97757"><title>9a. A Cursor revival that did nothing never releases the chat. · Opus 5.5 · 17:18–17:18 · 0 in · 0 out</title></rect>
+<rect x="743.56" y="324.00" width="35.10" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="358.00" text-anchor="end" fill="#222">9b. Closing a finished helper ends its process and keeps the reason.</text>
+<rect x="751.39" y="348.00" width="34.98" height="12.00" fill="#3B82C4"><title>9b. Closing a finished helper ends its process and keeps the reason. · Grok-4.7-256K-Extra-High · 16:47–17:19</title></rect>
+<rect x="786.37" y="348.00" width="0.01" height="12.00" fill="#D97757"><title>9b. Closing a finished helper ends its process and keeps the reason. · Opus 5.5 · 17:27–17:27 · 0 in · 0 out</title></rect>
+<rect x="751.39" y="348.00" width="34.99" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="382.00" text-anchor="end" fill="#222">10. Archive moves a finished run's folder into the archive whole.</text>
+<rect x="683.93" y="372.00" width="58.51" height="12.00" fill="#3B82C4"><title>10. Archive moves a finished run's folder into the archive whole. · Grok-4.7-256K-Extra-High · 15:28–16:34</title></rect>
+<rect x="742.44" y="372.00" width="0.03" height="12.00" fill="#D97757"><title>10. Archive moves a finished run's folder into the archive whole. · Opus 5.5 · 16:36–16:36 · 0 in · 0 out</title></rect>
+<rect x="683.93" y="372.00" width="58.54" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="406.00" text-anchor="end" fill="#222">10a. A shift's helpers live inside its own folder.</text>
+<rect x="754.68" y="396.00" width="95.70" height="12.00" fill="#3B82C4"><title>10a. A shift's helpers live inside its own folder. · Grok-4.7-256K-Extra-High · 16:50–18:41</title></rect>
+<rect x="850.38" y="396.00" width="0.03" height="12.00" fill="#D97757"><title>10a. A shift's helpers live inside its own folder. · Opus 5.5 · 18:41–18:41 · 0 in · 0 out</title></rect>
+<rect x="754.68" y="396.00" width="95.73" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="436.00" text-anchor="end" fill="#222">11. Archive files every evidence folder its receipt links to.</text>
+<rect x="725.02" y="420.00" width="7.51" height="12.00" fill="#D97757"><title>11. Archive files every evidence folder its receipt links to. · Opus 5.5 · 16:16–16:24 · 852.9k in · 154 out</title></rect>
+<rect x="732.53" y="420.00" width="7.41" height="12.00" fill="#D97757"><title>11. Archive files every evidence folder its receipt links to. · Opus 5.5 · 16:25–16:33 · 855.5k in · 225 out</title></rect>
+<rect x="739.94" y="420.00" width="2.53" height="12.00" fill="#D97757"><title>11. Archive files every evidence folder its receipt links to. · Opus 5.5 · 16:33–16:36 · 856.1k in · 132 out</title></rect>
+<rect x="742.47" y="420.00" width="36.19" height="12.00" fill="#D97757"><title>11. Archive files every evidence folder its receipt links to. · Opus 5.5 · 16:36–16:37 · 859.2k in · 1.1k out</title></rect>
+<rect x="778.66" y="420.00" width="0.11" height="12.00" fill="#D97757"><title>11. Archive files every evidence folder its receipt links to. · Opus 5.5 · 17:18–17:18 · 0 in · 0 out</title></rect>
+<rect x="740.82" y="432.00" width="31.36" height="12.00" fill="#3B82C4"><title>11. Archive files every evidence folder its receipt links to. · Grok-4.7-256K-Extra-High · 16:34–17:11</title></rect>
+<rect x="725.02" y="420.00" width="53.75" height="24.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="466.00" text-anchor="end" fill="#222">12. Every filed stretch of a run is in the history.</text>
+<rect x="684.06" y="456.00" width="25.49" height="12.00" fill="#3B82C4"><title>12. Every filed stretch of a run is in the history. · Grok-4.7-256K-Extra-High · 15:28–15:40</title></rect>
+<rect x="709.55" y="456.00" width="0.03" height="12.00" fill="#D97757"><title>12. Every filed stretch of a run is in the history. · Opus 5.5 · 15:58–15:58 · 0 in · 0 out</title></rect>
+<rect x="684.06" y="456.00" width="25.52" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="490.00" text-anchor="end" fill="#222">13. A paused run's open items can go back to staging as a plan.</text>
+<rect x="684.29" y="480.00" width="37.54" height="12.00" fill="#3B82C4"><title>13. A paused run's open items can go back to staging as a plan. · Grok-4.7-256K-Extra-High · 15:29–16:04</title></rect>
+<rect x="721.83" y="480.00" width="0.07" height="12.00" fill="#D97757"><title>13. A paused run's open items can go back to staging as a plan. · Opus 5.5 · 16:12–16:12 · 0 in · 0 out</title></rect>
+<rect x="684.29" y="480.00" width="37.61" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="514.00" text-anchor="end" fill="#222">14. A migration brings old records up to date.</text>
+<rect x="684.51" y="504.00" width="63.07" height="12.00" fill="#3B82C4"><title>14. A migration brings old records up to date. · Grok-4.7-256K-Extra-High · 15:29–16:40</title></rect>
+<rect x="747.58" y="504.00" width="0.08" height="12.00" fill="#D97757"><title>14. A migration brings old records up to date. · Opus 5.5 · 16:42–16:42 · 0 in · 0 out</title></rect>
+<rect x="684.51" y="504.00" width="63.15" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="544.00" text-anchor="end" fill="#222">15. History cleanup records what it removed.</text>
+<rect x="742.77" y="528.00" width="20.76" height="12.00" fill="#D97757"><title>15. History cleanup records what it removed. · Opus 5.5 · 16:37–16:42 · 2.6M in · 2.3k out</title></rect>
+<rect x="763.53" y="528.00" width="0.10" height="12.00" fill="#D97757"><title>15. History cleanup records what it removed. · Opus 5.5 · 17:01–17:01 · 0 in · 0 out</title></rect>
+<rect x="745.95" y="540.00" width="16.59" height="12.00" fill="#3B82C4"><title>15. History cleanup records what it removed. · Grok-4.7-256K-Extra-High · 16:40–16:59</title></rect>
+<rect x="742.77" y="528.00" width="20.86" height="24.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="574.00" text-anchor="end" fill="#222">16. The morning page ends when the shift ended.</text>
+<rect x="684.72" y="564.00" width="47.72" height="12.00" fill="#3B82C4"><title>16. The morning page ends when the shift ended. · Grok-4.7-256K-Extra-High · 15:29–16:17</title></rect>
+<rect x="732.44" y="564.00" width="0.09" height="12.00" fill="#D97757"><title>16. The morning page ends when the shift ended. · Opus 5.5 · 16:25–16:25 · 0 in · 0 out</title></rect>
+<rect x="684.72" y="564.00" width="47.81" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="598.00" text-anchor="end" fill="#222">17. The receipts index shows the local day.</text>
+<rect x="685.00" y="588.00" width="24.58" height="12.00" fill="#3B82C4"><title>17. The receipts index shows the local day. · Grok-4.7-256K-Extra-High · 15:29–15:41</title></rect>
+<rect x="709.58" y="588.00" width="0.10" height="12.00" fill="#D97757"><title>17. The receipts index shows the local day. · Opus 5.5 · 15:58–15:58 · 0 in · 0 out</title></rect>
+<rect x="685.00" y="588.00" width="24.68" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="622.00" text-anchor="end" fill="#222">18. Time and tokens no hook recorded are read from the host's own log.</text>
+<rect x="685.28" y="612.00" width="62.38" height="12.00" fill="#3B82C4"><title>18. Time and tokens no hook recorded are read from the host's own log. · Grok-4.7-256K-Extra-High · 15:30–16:41</title></rect>
+<rect x="747.66" y="612.00" width="0.05" height="12.00" fill="#D97757"><title>18. Time and tokens no hook recorded are read from the host's own log. · Opus 5.5 · 16:42–16:42 · 0 in · 0 out</title></rect>
+<rect x="685.28" y="612.00" width="62.43" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="646.00" text-anchor="end" fill="#222">19. Windows refuses the settings files other systems refuse.</text>
+<rect x="725.43" y="636.00" width="38.20" height="12.00" fill="#3B82C4"><title>19. Windows refuses the settings files other systems refuse. · Grok-4.7-256K-Extra-High · 16:16–16:54</title></rect>
+<rect x="763.63" y="636.00" width="0.09" height="12.00" fill="#D97757"><title>19. Windows refuses the settings files other systems refuse. · Opus 5.5 · 17:01–17:01 · 0 in · 0 out</title></rect>
+<rect x="725.43" y="636.00" width="38.29" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="670.00" text-anchor="end" fill="#222">19a. The receipts index is short and says who did the work.</text>
+<rect x="751.52" y="660.00" width="57.99" height="12.00" fill="#3B82C4"><title>19a. The receipts index is short and says who did the work. · Grok-4.7-256K-Extra-High · 16:47–17:51</title></rect>
+<rect x="809.51" y="660.00" width="0.03" height="12.00" fill="#D97757"><title>19a. The receipts index is short and says who did the work. · Opus 5.5 · 17:54–17:54 · 0 in · 0 out</title></rect>
+<rect x="751.52" y="660.00" width="58.02" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="694.00" text-anchor="end" fill="#222">19b. Cursor workers report their model and tokens.</text>
+<rect x="751.65" y="684.00" width="74.35" height="12.00" fill="#3B82C4"><title>19b. Cursor workers report their model and tokens. · Grok-4.7-256K-Extra-High · 16:47–18:13</title></rect>
+<rect x="826.00" y="684.00" width="0.69" height="12.00" fill="#D97757"><title>19b. Cursor workers report their model and tokens. · Opus 5.5 · 18:13–18:14 · 910.8k in · 1.1k out</title></rect>
+<rect x="751.65" y="684.00" width="75.04" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="724.00" text-anchor="end" fill="#222">20. Test everything once.</text>
+<rect x="747.71" y="708.00" width="16.01" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 16:42–17:01 · 8.0M in · 11.7k out</title></rect>
+<rect x="763.72" y="708.00" width="7.47" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 17:01–17:09 · 900.6k in · 148 out</title></rect>
+<rect x="771.19" y="708.00" width="7.58" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 17:09–17:18 · 901.2k in · 208 out</title></rect>
+<rect x="778.77" y="708.00" width="7.61" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 17:18–17:27 · 901.9k in · 300 out</title></rect>
+<rect x="786.38" y="708.00" width="23.16" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 17:27–17:54 · 3.6M in · 1.1k out</title></rect>
+<rect x="809.54" y="708.00" width="17.15" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 17:54–18:13 · 3.6M in · 965 out</title></rect>
+<rect x="826.69" y="708.00" width="23.72" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 18:14–18:41 · 8.3M in · 4.1k out</title></rect>
+<rect x="850.41" y="708.00" width="87.19" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 18:41–18:58 · 8.6M in · 17.6k out</title></rect>
+<rect x="937.60" y="708.00" width="92.67" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 20:23–21:58 · 4.7M in · 7.2k out</title></rect>
+<rect x="1030.27" y="708.00" width="2.51" height="12.00" fill="#D97757"><title>20. Test everything once. · Opus 5.5 · 22:10–22:13 · 1.2M in · 2.1k out</title></rect>
+<rect x="864.90" y="720.00" width="72.51" height="12.00" fill="#3B82C4"><title>20. Test everything once. · Grok-4.7-256K-Extra-High · 18:58–20:22</title></rect>
+<rect x="747.71" y="708.00" width="285.07" height="24.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="754.00" text-anchor="end" fill="#222">21. Claude Code reviews the whole branch once.</text>
+<rect x="865.10" y="744.00" width="154.60" height="12.00" fill="#3B82C4"><title>21. Claude Code reviews the whole branch once. · Grok-4.7-256K-Extra-High · 18:58–21:54</title></rect>
+<rect x="1019.70" y="744.00" width="13.08" height="12.00" fill="#D97757"><title>21. Claude Code reviews the whole branch once. · Opus 5.5 · 21:58–22:10 · 2.7M in · 6.0k out</title></rect>
+<rect x="1032.78" y="744.00" width="0.07" height="12.00" fill="#D97757"><title>21. Claude Code reviews the whole branch once. · Opus 5.5 · 22:13–22:13 · 0 in · 0 out</title></rect>
+<rect x="865.10" y="744.00" width="167.75" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="784.00" text-anchor="end" fill="#222">22. Push the branch, open the pull request and get it green.</text>
+<rect x="865.09" y="768.00" width="167.76" height="12.00" fill="#D97757"><title>22. Push the branch, open the pull request and get it green. · Opus 5.5 · 18:58–20:23 · 10.8M in · 24.5k out</title></rect>
+<rect x="1032.85" y="768.00" width="200.74" height="12.00" fill="#D97757"><title>22. Push the branch, open the pull request and get it green. · Opus 5.5 · 22:13–02:06 · 29.3M in · 54.6k out</title></rect>
+<rect x="883.76" y="780.00" width="22.04" height="12.00" fill="#3B82C4"><title>22. Push the branch, open the pull request and get it green. · Grok-4.7-256K-Extra-High · 19:20–19:46</title></rect>
+<rect x="865.09" y="768.00" width="368.50" height="24.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="814.00" text-anchor="end" fill="#222">23. A coordinator waiting on its helpers is not told to update an item it has not started.</text>
+<rect x="1233.59" y="804.00" width="17.89" height="12.00" fill="#D97757"><title>23. A coordinator waiting on its helpers is not told to update an item it has not started. · Opus 5.5 · 02:06–02:27 · 5.8M in · 13.8k out</title></rect>
+<rect x="1233.59" y="804.00" width="17.89" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="838.00" text-anchor="end" fill="#222">24. Status shows when a running helper has finished.</text>
+<rect x="1251.48" y="828.00" width="0.06" height="12.00" fill="#D97757"><title>24. Status shows when a running helper has finished. · Opus 5.5 · 02:27–02:27</title></rect>
+<rect x="1251.48" y="828.00" width="0.06" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="862.00" text-anchor="end" fill="#222">25. The release notes list everything this shift fixed.</text>
+<rect x="1251.54" y="852.00" width="0.07" height="12.00" fill="#D97757"><title>25. The release notes list everything this shift fixed. · Opus 5.5 · 02:27–02:27</title></rect>
+<rect x="1251.54" y="852.00" width="0.07" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<text x="650.00" y="886.00" text-anchor="end" fill="#222">26. Push these fixes and get the pull request green.</text>
+<rect x="1251.61" y="876.00" width="30.39" height="12.00" fill="#D97757"><title>26. Push these fixes and get the pull request green. · Opus 5.5 · 02:27–03:02 · 2.4M in · 2.9k out</title></rect>
+<rect x="1251.61" y="876.00" width="30.39" height="12.00" rx="1" fill="none" stroke="#9ca3af" stroke-width="0.6"/>
+<rect x="964.00" y="14.00" width="350.00" height="60.00" rx="6" fill="#fafafa" stroke="#ddd"/>
+<rect x="976.00" y="24.00" width="12.00" height="12.00" rx="2" fill="#D97757"/><text x="994.00" y="34.00" font-weight="600">Opus 5.5</text><text x="1304.00" y="34.00" text-anchor="end" fill="#444">11h 36m · 117.6M in · 169.2k out</text>
+<rect x="976.00" y="46.00" width="12.00" height="12.00" rx="2" fill="#3B82C4"/><text x="994.00" y="56.00" font-weight="600">Grok-4.7-256K-Extra-High</text><text x="1304.00" y="56.00" text-anchor="end" fill="#444">24h 14m</text>
+</svg>
