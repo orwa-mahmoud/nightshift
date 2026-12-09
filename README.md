@@ -18,19 +18,21 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 
 <table>
 <tr>
-<td width="25%" valign="top">
+<td width="50%" valign="top">
 <p align="center"><strong><a href="#plan">Plan</a></strong></p>
 <p>Take your plan further. Before the first write, bring the <strong>hard questions</strong> into the <strong>plan room</strong>. <strong>Compare approaches</strong>, <strong>set the boundaries</strong>, and <strong>choose the evidence</strong> for each task. Record decisions and a <strong>clear definition of done</strong> so your agent carries the agreed plan into execution.</p>
 </td>
-<td width="25%" valign="top">
+<td width="50%" valign="top">
 <p align="center"><strong><a href="#execute">Execute</a></strong></p>
 <p>Step away while Nightshift keeps your agent on the job. You choose when to start. It <strong>keeps your agent working</strong> through the <strong>punch list</strong> until <strong>every item is checked off</strong>. Decisions don’t block progress. The agent picks a default answer and records it in the <strong>parking lot</strong> for you to review.</p>
 </td>
-<td width="25%" valign="top">
+</tr>
+<tr>
+<td width="50%" valign="top">
 <p align="center"><strong><a href="#orchestrate">Orchestrate</a></strong></p>
 <p>Hand independent items to <strong>helper agents</strong> that work <strong>side by side</strong>, each in <strong>its own worktree</strong>, on Claude Code, Codex, Cursor or Antigravity. A <strong>coordinator</strong> merges, checks and ticks their work, and a <strong>reviewer</strong> can read each finished item. One shift finished <strong>31 items in 11h 36m instead of 39h 50m</strong>.</p>
 </td>
-<td width="25%" valign="top">
+<td width="50%" valign="top">
 <p align="center"><strong><a href="#review">Review</a></strong></p>
 <p>Get reviewable results, not a marathon chat. <strong>Each item gets its own receipt.</strong> See what the agent <strong>delivered</strong>, what it <strong>tried and rejected</strong>, and which <strong>checks ran</strong>, alongside <strong>evidence</strong>, <strong>duration</strong>, and <strong>token usage</strong>. Decisions come back with <strong>the default chosen and why</strong>.</p>
 </td>
