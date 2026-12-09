@@ -162,6 +162,30 @@ try {
     Expect-True ($auto.ExitCode -eq 0) ("unattended archives: " + $auto.Stderr + $auto.Stdout)
     if ($auto.ExitCode -eq 0) { Assert-Carried $pending 'unattended' }
 
+    $noted = New-CarrySite -Project (Join-Path $root 'notice') -OpenItem $true
+    $noteDir = Join-Path $noted '.nightshift/runs/alpha/inbox/decisions'
+    $noticeName = 'the-shift-session-died-nt01.md'
+    $legacyName = 'revived-again-nt02.md'
+    [IO.File]::WriteAllText((Join-Path $noteDir $noticeName), "---`nkind: notice`nrun: alpha`nduring: Item 2${dash}alpha second.`ncreated: 2026-12-01 10:00`n---`n# [notice] 2026-12-01 10:00${dash}the shift session died and the watchman revived it.`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $noteDir $legacyName), "---`nkind: decision`nid: nt02`nrun: alpha`nitem: a002`nstatus: open`nby:`ncreated: 2026-12-01 10:05`nanswered:`n---`n# [notice] 2026-12-01 10:05${dash}the shift session died and the watchman revived it again.`n", $utf8)
+    $notedRun = Invoke-Native $archive @('-Project', $noted, '-Date', '2026-12-05', '-Run', 'alpha', '-CarryForward')
+    Expect-True ($notedRun.ExitCode -eq 0) ("notice archives: " + $notedRun.Stderr + $notedRun.Stdout)
+    if ($notedRun.ExitCode -eq 0) {
+        $ns = Join-Path $noted '.nightshift'
+        Expect-True (Test-Path -LiteralPath (Join-Path $ns 'inbox/decisions/keep-the-flag-kf01.md')) 'a notice carry still moves the open decision'
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $ns "inbox/decisions/$noticeName"))) 'a notice is not carried to the project inbox'
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $ns "inbox/decisions/$legacyName"))) 'a revival written as an open decision is not carried'
+        $arc = @(Get-ChildItem -LiteralPath (Join-Path $ns 'archive') -Directory)
+        Expect-True ($arc.Count -ge 1) 'a notice carry files an archive folder'
+        if ($arc.Count -ge 1) {
+            $filedNotice = Join-Path $arc[0].FullName "runs/alpha/inbox/decisions/$noticeName"
+            $filedLegacy = Join-Path $arc[0].FullName "runs/alpha/inbox/decisions/$legacyName"
+            Expect-True ((Test-Path -LiteralPath $filedNotice) -and (Select-String -LiteralPath $filedNotice -Pattern 'kind: notice' -Quiet)) 'a notice is filed with the run'
+            Expect-True ((Test-Path -LiteralPath $filedLegacy) -and (Select-String -LiteralPath $filedLegacy -Pattern 'revived it again' -Quiet)) 'a revival written as an open decision is filed with the run'
+        }
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $ns 'runs/alpha'))) 'a notice carry removes the finished run'
+    }
+
     $v3 = Join-Path $root 'v3'
     $v3ns = Join-Path $v3 '.nightshift'
     New-Item -ItemType Directory -Path (Join-Path $v3ns 'inbox') -Force | Out-Null

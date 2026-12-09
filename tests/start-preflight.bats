@@ -708,10 +708,18 @@ open_label() { bash -c '. "$1"; ns_item_rows "$2" open | head -n1 | cut -f1' _ "
   printf '%s\n' "$output" | grep -qF 'ok codex-identity resumable'
 
   printf 'thread_abc123\n/tmp/r.jsonl\n\n\ncodex\n' >"$p/.nightshift/.shift-session"
+  : >"$p/.nightshift/.shift-armed"
+  printf 'lease\n' >"$p/.nightshift/.shift-lease"
   run bash "$PREFLIGHT" --project "$p" --phase bind
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qF 'refuse codex-identity unsupported'
   printf '%s\n' "$output" | grep -qF 'before the watchman or item work'
+  # The refused start is taken back in the same process: no marker, no session claim, no lease.
+  printf '%s\n' "$output" | grep -qF 'ok disarmed'
+  [ ! -e "$p/.nightshift/.shift-armed" ]
+  [ ! -e "$p/.nightshift/.shift-session" ]
+  [ ! -e "$p/.nightshift/.shift-lease" ]
+  grep -qF 'start: refused at bind (session-identity)' "$p/.nightshift/shift-log.md"
 
   printf 'sid\n/tmp/t.jsonl\n\n\nclaude\n' >"$p/.nightshift/.shift-session"
   run bash "$PREFLIGHT" --project "$p" --phase bind
@@ -758,7 +766,9 @@ probe_from() {
   run bash "$PREFLIGHT" --project "$p" --phase bind
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qF "refuse copies 2 Nightshift copies answer this codex session: $a (0.25.3) and $b (0.28.0)"
-  printf '%s\n' "$output" | grep -qF 'repair remove the markers this start created'
+  printf '%s\n' "$output" | grep -qF 'ok disarmed'
+  [ ! -e "$p/.nightshift/.shift-armed" ]
+  [ ! -e "$p/.nightshift/.shift-session" ]
   run bash "$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/doctor.sh" --project "$p"
   printf '%s\n' "$output" | grep -qF "2 Nightshift copies answered one codex session: $a (0.25.3) and $b (0.28.0) - disable the extra copy in this host's plugin settings"
 }

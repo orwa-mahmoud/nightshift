@@ -70,7 +70,7 @@ function Write-NSReceiptsIndex {
                 -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
                 -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
                 -Morning (Get-NSReceiptsMorningNames $dir) -ShiftMap:(Test-NSShiftMapPage $dir) `
-                -Sessions $sessions -Directory $dir -ShiftName (Get-NSShiftName $punch)), $utf8)
+                -Sessions $sessions -Directory $dir -ShiftName (Get-NSShiftName $punch) -ReceiptPaths $navPaths.ToArray()), $utf8)
         Move-Item -LiteralPath $aside -Destination $index -Force
     }
     finally { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }

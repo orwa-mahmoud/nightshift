@@ -160,6 +160,22 @@ STUB
   grep -q 'never clocked out' "$P/.nightshift/shift-log.md"
 }
 
+@test "every box ticked while the Codex session still works waits, then clocks out once it is quiet" {
+  printf '## Items\n- [x] **1.**\n' >"$P/.nightshift/punch-list.md"
+  : >"$P/.nightshift/.shift-armed"
+  printf '%s sid-shift\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
+  run watch --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  grep -q 'clock-out waits — session still working' "$P/.nightshift/shift-log.md"
+  # The session stopped working: its last pulse is older than two intervals.
+  printf '%s sid-shift\n' "$(($(date +%s) - 7200))" >"$P/.nightshift/.shift-pulse"
+  run watch --max-wakes 3
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 1 ]
+  [ -f "$P/.nightshift/.ended" ]
+}
+
 @test "a failed Codex terminal clock-out stands down after one attempt" {
   cat >"$BIN/fail.sh" <<'STUB'
 #!/usr/bin/env bash

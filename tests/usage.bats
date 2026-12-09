@@ -1307,6 +1307,29 @@ timeline_item() {
   diff -u "$p/bash-timeline.svg" "$p/.nightshift/runs/a/receipts/timeline.svg"
 }
 
+@test "the timeline's name column fits the longest item name, counted in characters" {
+  p="$(two_runs index-timeline-names)"
+  long='1. Decision files a person can read, and notices that ask nothing, café naïve.'
+  printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **%s** <!-- id: aa11 -->\n- [x] **2. Short.** <!-- id: bb22 -->\n' "$long" \
+    >"$p/.nightshift/runs/a/punch-list.md"
+  mkdir -p "$p/.nightshift/runs/a/receipts"
+  timeline_item "$p" a "$long" aa11 1795880000 1795882100 100 50 'host=claude/claude-opus-5-5'
+  timeline_item "$p" a '2. Short.' bb22 1795882100 1795885100 300 40 'host=claude/claude-opus-5-5'
+  TZ=UTC NIGHTSHIFT_RUN=a lib ns_receipts_write_index "$p"
+  svg="$p/.nightshift/runs/a/receipts/timeline.svg"
+  # 78 characters, each accented letter one: 20px of margin and 7px a character.
+  grep -qF '<text x="566.00" y="' "$svg" || { grep '<text' "$svg"; return 1; }
+  [ "$(grep -c 'text-anchor="end" fill="#222"' "$svg")" -eq 2 ]
+  [ "$(grep -c '<text x="566.00" y="[0-9.]*" text-anchor="end" fill="#222"' "$svg")" -eq 2 ]
+  first_bar="$(grep -o '<rect x="[0-9.]*" y="[0-9.]*" width="[0-9.]*" height="12.00" fill' "$svg" | head -1 | sed 's/<rect x="\([0-9.]*\)".*/\1/')"
+  [ "${first_bar%.*}" -ge 598 ] || { echo "first bar at $first_bar"; return 1; }
+  ps_ready
+  mv "$svg" "$p/bash-timeline.svg"
+  TZ=UTC NIGHTSHIFT_RUN=a pwsh -NoProfile -NonInteractive -Command \
+    "Import-Module '$BATS_TEST_DIRNAME/../plugins/nightshift/lib/Nightshift.psm1' -Force -DisableNameChecking; Write-NSReceiptsIndex '$p'"
+  diff -u "$p/bash-timeline.svg" "$svg"
+}
+
 @test "timeline pieces in sequence share a line and pieces at the same time stack" {
   p="$(two_runs index-timeline-lanes)"
   printf '# Punch List — a\n\nDate: 2026-11-29\n\n## Items\n- [x] **1. One after another.** <!-- id: aa11 -->\n- [x] **2. At once.** <!-- id: bb22 -->\n' \

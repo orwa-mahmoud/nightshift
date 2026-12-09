@@ -1477,6 +1477,22 @@ CMDS
   is_allow || { echo "denied unquoted heredoc: $output"; return 1; }
 }
 
+@test "an elevation pattern shipped earlier and never edited reads as the current one" {
+  p="$(new_guarded_project elev-previous)"
+  punch_open "$p"
+  previous="$(awk -F '\t' '$1 == "daemons" { sub(/^[^\t]*\t/, ""); print }' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/shipped-elevation-previous.tsv")"
+  python3 -c 'import json, sys
+path, encoded = sys.argv[1:]
+rules = json.load(open(path))
+rules["elevation"]["daemons"]["pattern"] = json.loads("\"" + encoded + "\"")
+json.dump(rules, open(path, "w"))' "$p/.nightshift/rules.json" "$previous"
+  # The earlier pattern matched the bare word; the current one needs a verb that changes state.
+  run hardhat_bash "$p" "$(printf "python3 - <<'PY'\n# No keychain service is running.\nprint(1)\nPY")"
+  is_allow || { echo "denied: $output"; return 1; }
+  run hardhat_bash "$p" "systemctl start nginx"
+  is_deny "$output"
+}
+
 @test "a state-changing elevation command stays denied" {
   p="$(new_guarded_project elev-verbs)"
   punch_open "$p"
@@ -1591,12 +1607,26 @@ ROWS
   is_deny "$output"
 }
 
-@test "a command list on the opening line keeps its body visible" {
+@test "a write at the end of a command list is still documentation" {
   p="$(new_guarded_project hd-list)"
   punch_open "$p"
+  run hardhat_bash "$p" "$(printf "mkdir -p docs && cat > docs/e.md <<'EOF'\nsudo and doas, docker run, systemctl\nEOF")"
+  is_allow || { echo "denied: $output"; return 1; }
   run hardhat_bash "$p" "$(printf "true; cat > d.md <<'EOF'\nsudo id\nEOF")"
+  is_allow || { echo "denied: $output"; return 1; }
+}
+
+@test "a command list keeps its body visible when the heredoc feeds anything but a write" {
+  p="$(new_guarded_project hd-list-code)"
+  punch_open "$p"
+  run hardhat_bash "$p" "$(printf "true && bash <<'EOF'\nsudo id\nEOF")"
+  is_deny "$output"
+  run hardhat_bash "$p" "$(printf "mkdir -p d && cat <<'EOF' | sh\nsudo id\nEOF")"
   is_deny "$output"
   run hardhat_bash "$p" "$(printf "cat > d.md <<'EOF' &\nsudo id\nEOF")"
+  is_deny "$output"
+  # The commands before the write are still commands.
+  run hardhat_bash "$p" "$(printf "sudo id && cat > d.md <<'EOF'\nharmless\nEOF")"
   is_deny "$output"
 }
 

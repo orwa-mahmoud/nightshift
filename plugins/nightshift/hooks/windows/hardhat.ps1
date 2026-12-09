@@ -1394,6 +1394,10 @@ function Get-NSSubstitutions {
 function Test-NSHeredocDataWrite {
     param([AllowEmptyString()][string]$Line)
     if ([regex]::Matches($Line, '<<').Count -ne 1) { return $false }
+    # The body goes to the command the heredoc is on: after &&, || or ;, that is the last one in
+    # the list. Earlier commands are inspected as the opening line, which is always kept.
+    $Line = ([regex]::Split($Line, '&&|\|\||;'))[-1]
+    if ($Line.IndexOf('<<') -lt 0) { return $false }
     if ($Line -match '[|;$()]') { return $false }
     if ($Line.IndexOf([char]96) -ge 0) { return $false }
     if ($Line.Contains('&')) { return $false }

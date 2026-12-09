@@ -421,6 +421,7 @@ ns_gate_usage_handback() {
   ns_usage_mark "$ns" "$owner" switch || return 1
   ns_gate_session_row "$ns" "$project" "$owner" switched-away
   ns_usage_set_active "$ns"
+  ns_receipts_write_index "$project"
 }
 
 # ns_gate_usage_flush <nightshift-dir> <project-dir> [epoch] — a shift ending with an item open closes that

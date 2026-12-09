@@ -213,6 +213,10 @@ if [ -f "$lib" ]; then
     ns_custom_usage_record "$nsdir" "$worker" "$log" "$fmt" "$inpath" "$outpath" >/dev/null 2>&1 || true
   fi
   if [ "$rc" -eq 0 ]; then
+    if command -v _ns_usage_ensure_gate >/dev/null 2>&1 && _ns_usage_ensure_gate >/dev/null 2>&1; then
+      ns_gate_usage_handback "$nsdir" "${nsdir%/.nightshift}" >/dev/null 2>&1 ||
+        NIGHTSHIFT_RUN="$parent" ns_shift_log "$nsdir" "helper $helper could not close its item's session" || true
+    fi
     : >"$ended" 2>/dev/null || :
     rm -f "$armed" 2>/dev/null || :
     if command -v ns_shift_log >/dev/null 2>&1; then

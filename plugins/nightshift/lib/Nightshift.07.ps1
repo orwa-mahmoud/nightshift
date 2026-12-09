@@ -2510,6 +2510,7 @@ function Invoke-NSGateUsageHandback {
     $null = Write-NSUsageMark $NightshiftDir $owner 'switch'
     Invoke-NSGateSessionRow $NightshiftDir $Project $owner 'switched-away'
     Set-NSUsageActive $NightshiftDir
+    Write-NSReceiptsIndex $Project
 }
 
 # Invoke-NSGateUsageFlush <nightshift-dir> <project> [epoch] - a shift ending with an item open closes that
@@ -2933,14 +2934,26 @@ function Get-NSItemOrderNotice {
     return ('order: this item says "' + $quote + '" ' + [string][char]0x2014 + ' ' + $state + '.')
 }
 
+# Get-NSPulseDatabaseNotice <workspace> - the item-start notice's database step, while the receipts
+# follow the shipped template; an owner's template decides its own sections. Mirrors
+# ns_pulse_database_notice.
+function Get-NSPulseDatabaseNotice {
+    param([string]$Workspace)
+    if (([string](Get-NSReceiptsField $Workspace 'templatePath')).Length -gt 0) { return '' }
+    return ('if this item changes a database, add a Database changes section after Verification and redraw ' +
+        (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') + '/database.svg, as the database-changes guide of the nightshift skill says')
+}
+
 # Get-NSPulseReceiptsStartLine <workspace> <label> - with the architecture diagram on, the notice also
-# carries the step the item owes it.
+# carries the step the item owes it, and with the shipped template the database step.
 function Get-NSPulseReceiptsStartLine {
     param([string]$Workspace, [string]$Label)
     $dash = [string][char]0x2014
     $sections = Get-NSPulseReceiptsSections $Workspace $Label
     $diagram = Get-NSArchitectureNotice $Workspace
     if ($diagram.Length -gt 0) { $sections = $sections.TrimEnd('.') + '; ' + $diagram + '.' }
+    $database = Get-NSPulseDatabaseNotice $Workspace
+    if ($database.Length -gt 0) { $sections = $sections.TrimEnd('.') + '; ' + $database + '.' }
     # A coordinator whose contract allows helpers hears it at every item; a helper never hands out.
     $pulseNs = Join-Path $Workspace '.nightshift'
     if ((Test-NSContractAllowsHelpers (Get-NSLayoutPath $pulseNs 'punch-list')) -and (Get-NSHelperParent $pulseNs).Length -eq 0) {
@@ -4416,7 +4429,8 @@ function Invoke-NSArchitectureTick {
         else { $body = "**Architecture after this item:** unavailable $dash the diagram could not be copied`n" }
     }
     else {
-        $body = "**Architecture after this item:** no diagram yet.`n"
+        # No item has drawn the diagram yet, so the receipt has nothing to link.
+        return
     }
     Write-NSReceiptBlock $receipt 'architecture' $body
 }

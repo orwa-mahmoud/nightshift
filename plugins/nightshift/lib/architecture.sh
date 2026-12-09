@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # architecture.sh — one diagram of what the shift touched, kept current item by item.
 #
-# With receipts.evidence.architecture on, the model keeps receipts/architecture.md (Mermaid, with a
+# With receipts.evidence.architecture on (the default), the model keeps receipts/architecture.md (Mermaid, with a
 # short legend) covering only the components the shift touched, and each receipt says whether its
 # item changed it: `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>`. At the tick
 # the runtime copies the diagram into the item's evidence folder when it differs from the last copy,
 # and links the receipt to the diagram as it stood after that item. run/architecture records the
 # shift and the receipt whose folder holds the last copy. PowerShell does the same (Nightshift.07.ps1).
 
-# ns_architecture_enabled <project> — status 0 when the owner asked for the diagram.
+# ns_architecture_enabled <project> — status 0 while the diagram is on, as it is unless the owner turned it off.
 ns_architecture_enabled() {
   [ "$(ns_receipts "$1" evidence.architecture 2>/dev/null)" = on ]
 }
@@ -26,23 +26,21 @@ ns_architecture_tick() {
   sid="$(ns_policy_shift_id "$project" 2>/dev/null)" || sid=""
   last=""
   [ "$(ns_record_get "$state" shift)" != "$sid" ] || last="$(ns_record_get "$state" last)"
+  # No item has drawn the diagram yet, so the receipt has nothing to link.
+  { [ -f "$page" ] && [ ! -L "$page" ]; } || return 0
   body="$(mktemp "${TMPDIR:-/tmp}/ns-architecture.XXXXXX")" || return 0
-  if [ -f "$page" ] && [ ! -L "$page" ]; then
-    base="${receipt##*/}"
-    base="${base%.md}"
-    if [ -z "$last" ] || ! cmp -s "$page" "$dir/$last/architecture.md"; then
-      if mkdir -p "$dir/$base" && [ ! -L "$dir/$base" ] && cp "$page" "$dir/$base/architecture.md"; then
-        last="$base"
-        ns_record_set "$state" shift "$sid" && ns_record_set "$state" last "$last" || :
-      fi
+  base="${receipt##*/}"
+  base="${base%.md}"
+  if [ -z "$last" ] || ! cmp -s "$page" "$dir/$last/architecture.md"; then
+    if mkdir -p "$dir/$base" && [ ! -L "$dir/$base" ] && cp "$page" "$dir/$base/architecture.md"; then
+      last="$base"
+      ns_record_set "$state" shift "$sid" && ns_record_set "$state" last "$last" || :
     fi
-    if [ -n "$last" ]; then
-      printf '**Architecture after this item:** [architecture.md](./%s/architecture.md)\n' "$last" >"$body"
-    else
-      printf '**Architecture after this item:** unavailable — the diagram could not be copied\n' >"$body"
-    fi
+  fi
+  if [ -n "$last" ]; then
+    printf '**Architecture after this item:** [architecture.md](./%s/architecture.md)\n' "$last" >"$body"
   else
-    printf '**Architecture after this item:** no diagram yet.\n' >"$body"
+    printf '**Architecture after this item:** unavailable — the diagram could not be copied\n' >"$body"
   fi
   ns_receipt_write_block "$receipt" architecture "$body" || :
   rm -f "$body"

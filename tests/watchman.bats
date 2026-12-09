@@ -195,6 +195,23 @@ STUB
   [ ! -f "$P/.nightshift/.shift-lease" ]
 }
 
+@test "every box ticked while the session still works waits, then clocks out once it is quiet" {
+  printf '## Items\n- [x] **1.**\n' >"$P/.nightshift/punch-list.md"
+  : >"$P/.nightshift/.shift-armed"
+  printf '%s sid-shift\n' "$(date +%s)" >"$P/.nightshift/.shift-pulse"
+  run watch --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  [ "$(grep -c 'clock-out waits — session still working' "$P/.nightshift/shift-log.md")" -eq 1 ]
+  [ -f "$P/.nightshift/.shift-armed" ]
+  # The session stopped working: its last pulse is older than two intervals.
+  printf '%s sid-shift\n' "$(($(date +%s) - 7200))" >"$P/.nightshift/.shift-pulse"
+  run watch --agent "bash $BIN/tick.sh" --max-wakes 3
+  [ "$status" -eq 0 ]
+  [ "$(calls)" -eq 1 ]
+  [ -f "$P/.nightshift/.ended" ]
+}
+
 @test "a failed terminal clock-out stands down after one attempt" {
   printf '## Items\n- [x] **1.**\n' >"$P/.nightshift/punch-list.md"
   printf 'shift-session\n/tmp/t.jsonl\n%s\n\nclaude\n' "$$" >"$P/.nightshift/.shift-session"

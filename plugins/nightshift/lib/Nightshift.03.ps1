@@ -1056,7 +1056,7 @@ $script:NSPolicyGroupDefaults['handoff.view'] = 'owner'
 $script:NSPolicyGroupDefaults['recovery.launchScope'] = 'host-default'
 $script:NSPolicyGroupDefaults['receipts.duration'] = 'on'
 $script:NSPolicyGroupDefaults['receipts.enabled'] = $true
-$script:NSPolicyGroupDefaults['receipts.evidence.architecture'] = 'off'
+$script:NSPolicyGroupDefaults['receipts.evidence.architecture'] = 'on'
 $script:NSPolicyGroupDefaults['receipts.evidence.check'] = 'off'
 $script:NSPolicyGroupDefaults['receipts.evidence.default'] = ''
 $script:NSPolicyGroupDefaults['receipts.evidence.fileMap'] = 'off'
@@ -1246,9 +1246,25 @@ function Get-NSElevationPattern {
     $entry = Get-NSRulesElevationEntry $Workspace $Category
     if ($null -ne $entry) {
         $pattern = Get-NSJsonProperty $entry 'pattern'
-        if (($pattern -is [string]) -and $pattern.Length -gt 0) { return $pattern }
+        if (($pattern -is [string]) -and $pattern.Length -gt 0 -and -not (Test-NSPreviousShippedPattern $Category $pattern)) { return $pattern }
     }
     return [string]$script:NSPolicyElevationPattern[$Category]
+}
+
+# True when the pattern is, byte for byte, one this plugin shipped earlier for that category. The
+# owner never edited such a pattern, so it reads as the current shipped one even before migrate
+# rewrites the file. Mirrors _ns_policy_previous_shipped.
+function Test-NSPreviousShippedPattern {
+    param(
+        [Parameter(Mandatory = $true)][string]$Category,
+        [Parameter(Mandatory = $true)][string]$Pattern
+    )
+    if (-not (Test-Path -LiteralPath $script:NSElevationPreviousTable -PathType Leaf)) { return $false }
+    $encoded = $Pattern.Replace('\', '\\').Replace('"', '\"')
+    foreach ($line in [IO.File]::ReadAllLines($script:NSElevationPreviousTable)) {
+        if ($line -ceq ($Category + "`t" + $encoded)) { return $true }
+    }
+    return $false
 }
 
 function Get-NSElevationRulePolicy {
@@ -1962,14 +1978,30 @@ function Write-NSEndedRecord {
 function Get-NSShiftName {
     param([Parameter(Mandatory = $true)][string]$PunchList)
     if (-not (Test-Path -LiteralPath $PunchList -PathType Leaf) -or (Test-NSReparsePoint $PunchList)) { return '' }
-    # Only the title line is read, and the reader is closed before returning: a handle left open
-    # would stop the list being replaced when Archive trims it.
+    # The title is the first line after any opening note: blank lines, `>` quote lines and HTML
+    # comment blocks before it are passed over. Only those lines are read, and the reader is closed
+    # before returning: a handle left open would stop the list being replaced when Archive trims it.
+    $title = ''
+    $inComment = $false
     $reader = New-Object IO.StreamReader($PunchList)
-    try { $first = $reader.ReadLine() } finally { $reader.Dispose() }
-    if ($null -eq $first) { $first = '' }
-    $first = $first.TrimEnd([char]"`r")
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $line = $line.TrimEnd([char]"`r")
+            if ($inComment) {
+                if ($line.Contains('-->')) { $inComment = $false }
+                continue
+            }
+            if ($line -match '^\s*$' -or $line -match '^\s*>') { continue }
+            if ($line -match '^\s*<!--') {
+                if (-not $line.Contains('-->')) { $inComment = $true }
+                continue
+            }
+            $title = $line
+            break
+        }
+    } finally { $reader.Dispose() }
     $dashes = [string][char]0x2014 + [char]0x2013
-    if ($first -cmatch ('^#[ \t]+Punch[ \t]+List[ \t]*([' + $dashes + ']|-|:)[ \t]*(.*[^ \t])[ \t]*$')) { return $Matches[2] }
+    if ($title -cmatch ('^#[ \t]+Punch[ \t]+List[ \t]*([' + $dashes + ']|-|:)[ \t]*(.*[^ \t])[ \t]*$')) { return $Matches[2] }
     return ''
 }
 

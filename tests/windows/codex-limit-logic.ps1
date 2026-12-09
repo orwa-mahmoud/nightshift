@@ -103,7 +103,8 @@ function Start-Process {
 }
 
 function Invoke-QuotaWatch {
-    param([string]$Fixture, [long[]]$Polls, [switch]$OptOut, [switch]$FailLaunch, [switch]$OwnerStop)
+    param([string]$Fixture, [long[]]$Polls, [switch]$OptOut, [switch]$FailLaunch, [switch]$OwnerStop, [switch]$Ticked,
+        [AllowEmptyString()][string]$RolloutPath = '')
     $workspace = Join-Path ([IO.Path]::GetTempPath()) ('ns-codex-quota-' + [guid]::NewGuid().ToString('N'))
     $nightshift = Join-Path $workspace '.nightshift'
     $test = @{
@@ -122,7 +123,8 @@ function Invoke-QuotaWatch {
         $rules.recovery.launchScope = 'host-default'
         $rules.watchAfterUsageLimit = -not $OptOut.IsPresent
         [IO.File]::WriteAllText((Get-NSLayoutPath $nightshift 'rules'), ($rules | ConvertTo-Json -Depth 20))
-        [IO.File]::WriteAllText((Get-NSLayoutPath $nightshift 'punch-list'), "## Items`n- [ ] Item`n")
+        $box = $(if ($Ticked) { 'x' } else { ' ' })
+        [IO.File]::WriteAllText((Get-NSLayoutPath $nightshift 'punch-list'), "## Items`n- [$box] Item`n")
         [IO.File]::WriteAllText((Get-NSLayoutPath $nightshift 'armed'), '')
         if ($OwnerStop) { [IO.File]::WriteAllText((Get-NSLayoutPath $nightshift 'stop'), '') }
         # A pulse from the failed turn can still be fresh on the reset poll.
@@ -131,7 +133,8 @@ function Invoke-QuotaWatch {
             [IO.File]::WriteAllText((Get-NSLayoutPath $nightshift 'pulse'), $pulse)
             Assert-Equal $true (Test-NSPulseFresh $nightshift 1) 'fixture has a fresh pulse at watchman start'
         }
-        $null = Write-NSSession $nightshift $test.SessionId (Join-Path $fixtures "$Fixture.jsonl") '' '' 'codex'
+        $rollout = $(if ($RolloutPath.Length -gt 0) { $RolloutPath } else { Join-Path $fixtures "$Fixture.jsonl" })
+        $null = Write-NSSession $nightshift $test.SessionId $rollout '' '' 'codex'
         $env:NIGHTSHIFT_WATCH_SLEEP = '123'
         $env:NIGHTSHIFT_WATCH_RETRY = '0 0'
         & $watchman -Project $workspace -HostName codex -IntervalMinutes 1 -MaxWakes $Polls.Count
@@ -140,7 +143,7 @@ function Invoke-QuotaWatch {
         return @{
             SessionId = $test.SessionId
             Launches = $test.Launches.ToArray()
-            Reason = [IO.File]::ReadAllLines($reasonFile)
+            Reason = $(if (Test-Path -LiteralPath $reasonFile) { [IO.File]::ReadAllLines($reasonFile) } else { @() })
             Log = [IO.File]::ReadAllText((Get-NSLayoutPath $nightshift 'shift-log'))
         }
     }
@@ -179,5 +182,15 @@ Assert-Equal 'usage-limit' $off.Reason[0] 'owner opt-out keeps the usage-limit v
 $stopped = Invoke-QuotaWatch primary @(2000001921) -OwnerStop
 Assert-Equal 0 $stopped.Launches.Count 'STOP prevents revival at reset'
 Assert-Equal 'owner-stop' $stopped.Reason[0] 'STOP takes precedence over quota recovery'
+
+# Every box ticked while the session still works: the clock-out waits, and no second agent starts.
+$workingRollout = Join-Path ([IO.Path]::GetTempPath()) ('ns-codex-working-' + [guid]::NewGuid().ToString('N') + '.jsonl')
+[IO.File]::WriteAllText($workingRollout, '{"type":"event_msg","payload":{"type":"task_started","turn_id":"synthetic"}}' + "`n")
+try {
+    $working = Invoke-QuotaWatch primary @(2000000001) -Ticked -RolloutPath $workingRollout
+    Assert-Equal 0 $working.Launches.Count 'a finished shift whose session still works gets no clock-out'
+    if (-not $working.Log.Contains('clock-out waits - session still working')) { throw "missing clock-out wait line: $($working.Log)" }
+}
+finally { Remove-Item -LiteralPath $workingRollout -Force -ErrorAction SilentlyContinue }
 
 Write-Host 'codex-limit-logic ok'

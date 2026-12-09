@@ -167,6 +167,36 @@ assert_decided() {
   done
 }
 
+@test "a carry-forward files a notice with the run, on both hosts" {
+  local shell p n arc notice legacy
+  notice='the-shift-session-died-nt01.md'
+  legacy='revived-again-nt02.md'
+  for shell in posix windows; do
+    if [ "$shell" = windows ]; then command -v pwsh >/dev/null 2>&1 || continue; fi
+    p="$(layout3 "carry-notice-$shell")"
+    seed_alpha "$p" open
+    n="$p/.nightshift"
+    printf '%s\n' '---' 'kind: notice' 'run: alpha' 'during: Item 2 — alpha second.' \
+      'created: 2026-12-01 10:00' '---' \
+      '# [notice] 2026-12-01 10:00 — the shift session died and the watchman revived it.' \
+      >"$n/runs/alpha/inbox/decisions/$notice"
+    printf '%s\n' '---' 'kind: decision' 'id: nt02' 'run: alpha' 'item: a002' 'status: open' 'by:' \
+      'created: 2026-12-01 10:05' 'answered:' '---' \
+      '# [notice] 2026-12-01 10:05 — the shift session died and the watchman revived it again.' \
+      >"$n/runs/alpha/inbox/decisions/$legacy"
+    file_alpha "$p" "$shell" yes
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    [ -f "$n/inbox/decisions/keep-the-flag-kf01.md" ]
+    [ ! -e "$n/inbox/decisions/$notice" ]
+    [ ! -e "$n/inbox/decisions/$legacy" ]
+    arc="$(find "$n/archive" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+    [ -n "$arc" ]
+    grep -qF 'kind: notice' "$arc/runs/alpha/inbox/decisions/$notice"
+    grep -qF 'revived it again' "$arc/runs/alpha/inbox/decisions/$legacy"
+    [ ! -e "$n/runs/alpha" ]
+  done
+}
+
 @test "a layout 3 workspace does not migrate its project inbox, and a layout 2 one still moves the old inbox" {
   local p n
   p="$(layout3 carry-migrate-v3)"

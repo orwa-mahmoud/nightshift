@@ -36,9 +36,12 @@
 # that spelling. A flag the command omits comes from workers.helper, or from workers.reviewer
 # when --review is set. An empty value there leaves that flag off. An explicit flag wins over
 # the role, and anything after -- wins over both.
-# A worker that exits at once is cleared: its worktree goes,
-# and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
-# own message and the command to retry with.
+# A first launch whose worker exits at once is cleared: its worktree goes, and its branch too
+# when that branch has no commit of its own, and the refusal prints the CLI's own message and
+# the command to retry with. Starting a helper that has ended resumes it: the same worktree and
+# branch, commits and uncommitted files kept, and a fresh worker told to continue from what is
+# there. A helper that is still running is refused. No refusal tells anyone to delete a worktree
+# or a run folder. A resume whose worker exits at once leaves that worktree and branch as they are.
 #
 # Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
 # followed by its `repair`.
@@ -120,7 +123,8 @@ PARENT="$NIGHTSHIFT_RUN"
 ns_layout_live "$NS" || refuse "run $PARENT is not on shift" "start the shift first; a helper works an item of a running shift"
 [ ! -e "$(ns_layout_path "$NS" stop)" ] ||
   refuse "stop a stop-work order is in place for $PARENT, so no helper starts" "start the shift again first"
-ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | cut -f2 | grep -qx "$ITEM" ||
+ITEM_LABEL="$(ns_item_rows "$(ns_layout_path "$NS" punch-list)" open | awk -F '\t' -v id="$ITEM" '$2 == id { print $1; exit }')"
+[ -n "$ITEM_LABEL" ] ||
   refuse "item no open item with id $ITEM in $(ns_layout_name "$NS" punch-list)" "pass the id of an open item, from its <!-- id: --> comment"
 # A model or effort the command did not name comes from this role. Resolved while the parent run
 # is still current, so a member file selected for that shift still applies. --host stays required.
@@ -162,11 +166,18 @@ LEGACY="$NS/runs/$HELPER"
 # undo — take back the run folder. Once the helper has a worktree, take that back too, and its
 # branch when that branch has no commit of its own, so a retry is not blocked by an empty branch.
 # UNDO_KEPT_BRANCH names a branch that was left because it has a commit, or because it is the
-# checkout's current branch.
+# checkout's current branch. RESUME is 1 when this launch continues an ended helper in place:
+# nothing that fails then takes the worktree, the branch or the run folder away.
 UNDO_KEPT_BRANCH=""
+RESUME=0
 undo() {
-  local record="" wt="" branch="" base="" checkout="" tip="" current=""
+  local record="" wt="" branch="" base="" checkout="" tip="" current="" armed=""
   UNDO_KEPT_BRANCH=""
+  if [ "$RESUME" -eq 1 ]; then
+    armed="$(ns_layout_path "$NS" armed 2>/dev/null || true)"
+    [ -n "$armed" ] && rm -f "$armed"
+    return 0
+  fi
   record="$(ns_layout_path "$NS" shift-worktree 2>/dev/null || true)"
   if [ -n "$record" ] && [ -f "$record" ] && [ ! -L "$record" ]; then
     wt="$(ns_shift_worktree_field "$WORKSPACE" path 2>/dev/null || true)"
@@ -211,20 +222,55 @@ spent_helper() {
   [ -z "$tip" ] || [ "$tip" = "$base" ]
 }
 # A helper that ended with no work is cleared, so its item can be handed out again.
+# One that ended and left commits or uncommitted files is resumed in place: the same folder,
+# worktree and branch, with the previous ending and stop-work order lifted so this launch is
+# the one a later start sees as running.
+RUNNING="check its status; a helper that is still running is left as it is"
 if spent_helper; then
   NIGHTSHIFT_RUN="$HELPER" undo
   ok "helper $HELPER already done - it had ended with no work; cleared it to start again"
 fi
 if [ -e "$DIR" ] || [ -L "$DIR" ] || [ -e "$LEGACY" ] || [ -L "$LEGACY" ]; then
-  refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
-fi
-mkdir -p "${DIR%/*}" ||
-  refuse "helper could not make ${DIR%/*}" "check that .nightshift/ is writable, then run this again"
-if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
-  if [ -e "$DIR" ] || [ -L "$DIR" ]; then
-    refuse "helper $HELPER already exists" "check its status; to rerun a finished $ROLE, resolve its branch and remove its worktree and run folder first"
+  if NIGHTSHIFT_RUN="$HELPER" ns_layout_live "$NS"; then
+    refuse "helper $HELPER already exists" "$RUNNING"
   fi
-  refuse "helper could not make $DIR: $MKDIR_ERR" "check that .nightshift/ is writable, then run this again"
+  home_rel="$(ns_layout_run_dir "$NS" "$HELPER" 2>/dev/null)" || home_rel=""
+  if [ -z "$home_rel" ]; then
+    refuse "helper $HELPER already exists" "$RUNNING"
+  fi
+  RESUME=1
+  lock="$NS/$home_rel/run/.resume-lock"
+  if ! ns_pid_lock "$lock"; then
+    RESUME=0
+    refuse "helper $HELPER could not claim its run folder" "check its status and try again"
+  fi
+  if NIGHTSHIFT_RUN="$HELPER" ns_layout_live "$NS"; then
+    ns_pid_unlock "$lock"
+    RESUME=0
+    refuse "helper $HELPER already exists" "$RUNNING"
+  fi
+  saved_run="${NIGHTSHIFT_RUN-}"
+  export NIGHTSHIFT_RUN="$HELPER"
+  rm -f "$(ns_layout_path "$NS" ended)" "$(ns_layout_path "$NS" stop)"
+  armed="$(ns_layout_path "$NS" armed)"
+  if ! : >"$armed"; then
+    ns_pid_unlock "$lock"
+    if [ -n "$saved_run" ]; then export NIGHTSHIFT_RUN="$saved_run"; else unset NIGHTSHIFT_RUN; fi
+    RESUME=0
+    refuse "armed could not write $armed" "check that .nightshift/ is writable, then run this again"
+  fi
+  ns_pid_unlock "$lock"
+  if [ -n "$saved_run" ]; then export NIGHTSHIFT_RUN="$saved_run"; else unset NIGHTSHIFT_RUN; fi
+fi
+if [ "$RESUME" -eq 0 ]; then
+  mkdir -p "${DIR%/*}" ||
+    refuse "helper could not make ${DIR%/*}" "check that .nightshift/ is writable, then run this again"
+  if ! MKDIR_ERR="$(mkdir "$DIR" 2>&1)"; then
+    if [ -e "$DIR" ] || [ -L "$DIR" ]; then
+      refuse "helper $HELPER already exists" "$RUNNING"
+    fi
+    refuse "helper could not make $DIR: $MKDIR_ERR" "check that .nightshift/ is writable, then run this again"
+  fi
 fi
 export NIGHTSHIFT_RUN="$HELPER"
 RECORD="$(ns_layout_path "$NS" helper)"
@@ -289,10 +335,23 @@ fi
 
 # ---------------------------------------------------------------- the helper's worker
 PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT. Work only item $ITEM of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
-[ "$ROLE" = helper ] ||
+if [ "$RESUME" -eq 1 ]; then
+  PROMPT="Nightshift helper: you are run $HELPER, a helper of the shift $PARENT, resuming item $ITEM. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item $ITEM, commit on this branch, write the item's receipt, never tick it, then stop."
+fi
+if [ "$ROLE" != helper ]; then
   PROMPT="Nightshift reviewer: you are run $HELPER, the reviewer of item $ITEM of the shift $PARENT, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $ITEM, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
+  if [ "$RESUME" -eq 1 ]; then
+    PROMPT="Nightshift reviewer: you are run $HELPER, the reviewer of item $ITEM of the shift $PARENT, resuming that review, as the Helpers section of the nightshift skill says. Continue from what is already in this worktree. Read the item with ns punch-list item $ITEM, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
+  fi
+fi
 ARMED="$(ns_layout_path "$NS" armed)"
 : >"$ARMED" || refuse "armed could not write $ARMED" "check that .nightshift/ is writable, then run this again"
+# The helper's run is billed to its one item from here. No hook of the helper's own marks it: the
+# headless worker holds no session, so its time and tokens close on this item when it clocks out.
+if ns_receipts_enabled "$WORKSPACE" &&
+  ! { ns_usage_mark_arm "$NS" && ns_usage_set_active "$NS" "$ITEM_LABEL"; }; then
+  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER: its usage could not be armed, so item $ITEM's receipt will not show its time and tokens"
+fi
 OUT="$(ns_layout_path "$NS" worker-output)"
 if [ -n "$WORKER" ]; then
   if ! PID="$(ns_custom_worker_launch "$NS" "$WORKER" "$WORK" "$PROMPT" "$PARENT" "$HELPER")"; then
@@ -336,15 +395,25 @@ if [ -z "$WORKER" ]; then
   if ! kill -0 "$PID" 2>/dev/null; then
     MSG="$(ns_worker_cli_text "$OUT")"
     NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER exited at once: $MSG"
+    if [ "$RESUME" -eq 1 ]; then
+      undo
+      refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
+        "the worktree and branch were left as they are; read the message and the CLI's --help, add the option after --, and retry: $(retry_command)"
+    fi
     undo
     if [ -n "$UNDO_KEPT_BRANCH" ]; then
       refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
-        "its branch $UNDO_KEPT_BRANCH has a commit of its own and was kept; the worktree was removed"
+        "its branch $UNDO_KEPT_BRANCH has a commit of its own and was kept"
     fi
     refuse "worker the $HOST_NAME CLI exited at once: $MSG" \
       "read the message and the CLI's --help, add the option after --, and retry: $(retry_command)"
   fi
 fi
-NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER started on item $ITEM (pid $PID, worktree $WORK)"
+if [ "$RESUME" -eq 1 ]; then
+  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER resumed on item $ITEM (pid $PID, worktree $WORK)"
+else
+  NIGHTSHIFT_RUN="$PARENT" ns_shift_log "$NS" "helper $HELPER started on item $ITEM (pid $PID, worktree $WORK)"
+fi
 ok "worker started for $HELPER (pid $PID) in $WORK"
+[ "$RESUME" -eq 0 ] || ok "resumed $HELPER in its worktree"
 exit 0

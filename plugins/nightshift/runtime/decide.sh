@@ -27,11 +27,27 @@ refuse() {
   exit 1
 }
 
+# ns_decide_id_of <file> — the id `ns decide` matches. The header, when an older file still carries
+# one, else the id at the end of the file name. Nothing for a notice.
+ns_decide_id_of() {
+  local hid
+  _ns_record_is_notice "$1" && return 1
+  hid="$(ns_record_header_get "$1" id)"
+  if [ -n "$hid" ]; then
+    printf '%s' "$hid"
+    return 0
+  fi
+  hid="$(_ns_decision_file_id "$1")"
+  [ -n "$hid" ] || return 1
+  printf '%s' "$hid"
+}
+
 # ns_decide_file <id> — the decision file with that id, in any run or in the project inbox.
 ns_decide_file() {
   local f
   for f in "$NS"/runs/*/inbox/decisions/*"$1".md "$NS"/inbox/decisions/*"$1".md; do
-    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(ns_record_header_get "$f" id)" = "$1" ] || continue
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    [ "$(ns_decide_id_of "$f")" = "$1" ] || continue
     printf '%s\n' "$f"
     return 0
   done
@@ -40,11 +56,12 @@ ns_decide_file() {
 
 # ns_decide_open — the ids of every open decision, in the runs and in the project inbox.
 ns_decide_open() {
-  local f
+  local f id
   for f in "$NS"/runs/*/inbox/decisions/*.md "$NS"/inbox/decisions/*.md; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     [ "$(ns_record_header_get "$f" status)" = open ] || continue
-    printf ' %s' "$(ns_record_header_get "$f" id)"
+    id="$(ns_decide_id_of "$f")" || continue
+    printf ' %s' "$id"
   done
 }
 

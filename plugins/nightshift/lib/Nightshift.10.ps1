@@ -229,7 +229,12 @@ $script:NSDecisionsHead = 'Answer a decision in its own file, or with `ns decide
 # Get-NSDecisionRows <folder> <run|project> <path>... - the table rows for the records under those
 # paths. Mirrors decisions-table.awk.
 function Get-NSDecisionRows {
-    param([string]$Folder, [string]$Page, [string[]]$Paths)
+    param(
+        [string]$Folder,
+        [string]$Page,
+        [string[]]$Paths,
+        [ValidateSet('decision', 'notice')][string]$Mode = 'decision'
+    )
     $base = $Folder.TrimEnd('\', '/')
     $names = New-Object Collections.Generic.List[string]
     foreach ($path in $Paths) {
@@ -262,32 +267,56 @@ function Get-NSDecisionRows {
             if ($name -cmatch '[0-9]{4}-[0-9]{2}-[0-9]{2}') { $day = $Matches[0] }
             foreach ($entry in (Get-NSDecisionLotEntries $full)) {
                 $parts = Get-NSDecisionParts $entry
-                $found.Add(@{ Title = $parts.Title; Status = $parts.Status; Item = ''; By = ''; Day = $day })
+                $notice = Test-NSWatchNoticeTitle $parts.Title
+                if ($Mode -ceq 'notice' -and -not $notice) { continue }
+                if ($Mode -ceq 'decision' -and $notice) { continue }
+                $found.Add(@{ Title = $parts.Title; Status = $parts.Status; Item = ''; During = ''; By = ''; Day = $day; Notice = $notice })
             }
         }
         else {
-            $day = Get-NSRecordHeaderField $full 'answered'
+            $title = Get-NSDecisionTitleOf $full
+            $kind = [string](Get-NSRecordHeaderField $full 'kind')
+            $notice = ($kind -ceq 'notice') -or (Test-NSWatchNoticeTitle $title)
+            if ($Mode -ceq 'notice' -and -not $notice) { continue }
+            if ($Mode -ceq 'decision' -and $notice) { continue }
+            $day = [string](Get-NSRecordHeaderField $full 'answered')
             if ([string]::IsNullOrEmpty($day)) { $day = [string](Get-NSRecordHeaderField $full 'created') }
-            $found.Add(@{ Title = (Get-NSDecisionTitleOf $full); Status = [string](Get-NSRecordHeaderField $full 'status')
-                    Item = [string](Get-NSRecordHeaderField $full 'item'); By = [string](Get-NSRecordHeaderField $full 'by'); Day = $day })
+            $during = [string](Get-NSRecordHeaderField $full 'during')
+            if ($during.Length -eq 0) { $during = [string](Get-NSRecordHeaderField $full 'item') }
+            $found.Add(@{ Title = $title; Status = [string](Get-NSRecordHeaderField $full 'status')
+                    Item = [string](Get-NSRecordHeaderField $full 'item'); During = $during
+                    By = [string](Get-NSRecordHeaderField $full 'by'); Day = $day; Notice = $notice })
         }
         foreach ($one in $found) {
             if ([string]::IsNullOrEmpty($one.Title)) { continue }
-            $item = ''
-            $id = $root + '|' + $one.Item
-            if ($one.Item.Length -gt 0 -and $receipt.ContainsKey($id)) {
-                $first = [string](@(Get-Content -LiteralPath (Join-NSPath $base $receipt[$id]) -TotalCount 1 -Encoding UTF8) + '')[0]
-                $item = & $link ($first -creplace '^# ', '') $receipt[$id]
+            $dayText = ''
+            if ($one.Day.Length -gt 0) { $dayText = $one.Day.Substring(0, [Math]::Min(10, $one.Day.Length)) }
+            if ($Mode -ceq 'notice') {
+                $during = [string]$one.During
+                if ($during -cmatch '^[a-z][a-z0-9]{3}$') { $during = '' }
+                $row = '| ' + (& $link $one.Title $name) + ' | ' + $during.Replace('|', '\|') + ' | ' + $dayText + ' |'
+                $key = [string]$one.Day
             }
-            $shift = ''
-            if ($Page -cne 'run') {
-                $shiftName = ($root.TrimEnd('/') -creplace '^.*/', '')
-                if ($shiftName.Length -eq 0 -and $name.Contains('inbox/decisions/')) { $shiftName = 'live' }
-                $shift = $shiftName.Replace('|', '\|') + ' | '
+            else {
+                $item = ''
+                $id = $root + '|' + $one.Item
+                if ($one.Item.Length -gt 0 -and $receipt.ContainsKey($id)) {
+                    $first = [string](@(Get-Content -LiteralPath (Join-NSPath $base $receipt[$id]) -TotalCount 1 -Encoding UTF8) + '')[0]
+                    $item = & $link ($first -creplace '^# ', '') $receipt[$id]
+                }
+                elseif ($one.Item.Length -gt 0 -and $one.Item -cnotmatch '^[a-z][a-z0-9]{3}$') {
+                    $item = $one.Item.Replace('|', '\|')
+                }
+                $shift = ''
+                if ($Page -cne 'run') {
+                    $shiftName = ($root.TrimEnd('/') -creplace '^.*/', '')
+                    if ($shiftName.Length -eq 0 -and $name.Contains('inbox/decisions/')) { $shiftName = 'live' }
+                    $shift = $shiftName.Replace('|', '\|') + ' | '
+                }
+                $row = '| ' + (& $link $one.Title $name) + ' | ' + $shift + $one.Status + ' | ' + $item + ' | ' +
+                    $one.By.Replace('|', '\|') + ' | ' + $dayText + ' |'
+                $key = $(if ($Page -ceq 'run' -and $one.Status -ceq 'open') { '1' } else { '0' }) + $one.Day
             }
-            $row = '| ' + (& $link $one.Title $name) + ' | ' + $shift + $one.Status + ' | ' + $item + ' | ' +
-                $one.By.Replace('|', '\|') + ' | ' + $one.Day.Substring(0, [Math]::Min(10, $one.Day.Length)) + ' |'
-            $key = $(if ($Page -ceq 'run' -and $one.Status -ceq 'open') { '1' } else { '0' }) + $one.Day
             $place = $rows.Count
             while ($place -gt 0 -and [string]::CompareOrdinal($rows[$place - 1].Key, $key) -lt 0) { $place-- }
             $rows.Insert($place, [pscustomobject]@{ Key = $key; Row = $row })
@@ -310,9 +339,12 @@ function Update-NSDecisionPage {
     if ($null -eq $mutex) { throw 'the decisions page was not written: the nightshift lock is held' }
     try { $left = Read-NSDecisionLot $NightshiftDir }
     finally { Exit-NSMutex $mutex }
-    $rows = Get-NSDecisionRows (Split-Path -Parent (Split-Path -Parent $lot)) 'run' @('receipts', 'inbox/decisions')
+    $root = Split-Path -Parent (Split-Path -Parent $lot)
+    $rows = Get-NSDecisionRows $root 'run' @('receipts', 'inbox/decisions') 'decision'
+    $notes = Get-NSDecisionRows $root 'run' @('receipts', 'inbox/decisions') 'notice'
     $text = "# Parking lot`n`n" + $script:NSDecisionsHead + " A bullet below the line becomes a decision.`n`n"
     if ($rows.Length -gt 0) { $text += "| Decision | Status | Item | By | Date |`n| --- | --- | --- | --- | --- |`n" + $rows + "`n" }
+    if ($notes.Length -gt 0) { $text += "## Information`n`n| Notice | During | Date |`n| --- | --- | --- |`n" + $notes + "`n" }
     $text += "---`n"
     if ($left.Length -gt 0) { $text += "`n" + $left + "`n" }
     Write-NSPage $lot $text
@@ -334,7 +366,7 @@ function Update-NSDecisionPages {
     $scan.Add($root.Substring($ns.Length + 1).Replace('\', '/'))
     $inbox = Join-Path $ns 'inbox'
     if ((Test-Path -LiteralPath $inbox -PathType Container) -and -not (Test-NSReparsePoint $inbox)) { $scan.Add('inbox') }
-    $rows = Get-NSDecisionRows $ns 'project' $scan.ToArray()
+    $rows = Get-NSDecisionRows $ns 'project' $scan.ToArray() 'decision'
     if ($rows.Length -eq 0) { return }
     Write-NSPage $index ("# Decisions`n`n" + $script:NSDecisionsHead +
         "`n`n| Decision | Shift | Status | Item | By | Date |`n| --- | --- | --- | --- | --- | --- |`n" + $rows)

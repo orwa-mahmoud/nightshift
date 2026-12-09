@@ -111,7 +111,9 @@ host_env() {
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -qF 'refuse copies 2'
 
+  # The refused bind took that start back; the next checks run on a shift armed again.
   rm -f "$copies" "$p/.nightshift/.shift-session"
+  : >"$p/.nightshift/.shift-armed"
   claude_payload="$(jq -nc --arg w "$p" \
     '{session_id:"sess-own",cwd:$w,tool_name:"Bash",tool_input:{command:"true"}}')"
   run hook_payload "$claude_payload" host_env "$home" \

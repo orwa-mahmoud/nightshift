@@ -145,6 +145,23 @@ if (-not ($siteKeys | Where-Object { Test-NSPathEntry (Get-NSLayoutPath $ns $_) 
 # Codex exposes task identity through hook payloads, so the recorded id can only
 # be classified after the binding probe has written .shift-session.
 if ($Phase -eq 'bind') {
+    # A refused bind takes back what this start armed: its marker, the session the probe claimed and
+    # the lease, in this one process, so no hook call in between can claim the lease again.
+    function Undo-NSStart {
+        param([Parameter(Mandatory = $true)][string]$Topic)
+        if ($DryRun) { return }
+        Remove-NSFile (Get-NSLayoutPath $ns 'armed')
+        Remove-NSFile (Get-NSLayoutPath $ns 'session')
+        if (Reset-NSStaleLease $ns) {
+            Write-NSControlLog -NightshiftDir $ns -Line "start: refused at bind ($Topic) - removed .shift-armed and .shift-session and reset the lease; nothing was armed"
+            Write-Ok 'disarmed removed .shift-armed and .shift-session and reset the lease'
+        }
+        else {
+            Write-NSControlLog -NightshiftDir $ns -Line "start: refused at bind ($Topic) - removed .shift-armed and .shift-session; the lease could not be reset"
+            Write-Refuse ("lease could not be reset after the refused start at {0}" -f (Get-NSLayoutPath $ns 'lease'))
+            Write-Repair 'run Nightshift reset to clear the lease, then run Start again'
+        }
+    }
     $session = Read-NSSession $ns
     $recordedHost = if ($null -eq $session) { 'claude' } else { [string]$session.HostName }
     Write-Ok "session-host $recordedHost"
@@ -154,20 +171,18 @@ if ($Phase -eq 'bind') {
     if ($copies.Count -gt 1) {
         $named = ($copies | ForEach-Object { $f = $_.Split("`t"); $f[0] + ' (' + $f[1] + ')' }) -join ' and '
         Write-Refuse ("copies {0} Nightshift copies answer this {1} session: {2} - each writes every usage mark and receipt again" -f $copies.Count, $recordedHost, $named)
-        Write-Repair "remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, then disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again"
+        Write-Repair "disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again"
+        Undo-NSStart 'copies'
         exit 1
     }
     $sid = if ($null -eq $session) { '' } else { [string]$session.SessionId }
     $verdicts = Invoke-NSHostBehaviour $recordedHost 'Get-NSHostIdentityVerdicts' @($sid)
     if ($null -eq $verdicts) { Write-Ok 'session-identity not-applicable' }
     else { foreach ($line in @($verdicts)) { Write-NSVerdictLine $line } }
-    if ($script:Refused) { exit 1 }
-    exit 0
-    else {
-        Write-Refuse "codex-identity $kind - the watchman must not claim it resumed that thread"
-        Write-Repair 'remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, append one failed-preflight line to shift-log.md, and stop before the watchman or item work'
+    if ($script:Refused) {
+        Undo-NSStart 'session-identity'
+        exit 1
     }
-    if ($script:Refused) { exit 1 }
     exit 0
 }
 
@@ -369,7 +384,7 @@ if ($Phase -eq 'worktree') {
         elseif ($branchExists) {
             if (Test-Path -LiteralPath $worktree) {
                 Write-Refuse "worktree $branch or $worktree already exists"
-                Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+                Write-Repair "a helper on item $helperItem already has a checkout at that path that is not its branch; leave that checkout as it is"
                 exit 1
             }
             $newBranch = $false
@@ -377,7 +392,7 @@ if ($Phase -eq 'worktree') {
         }
         elseif (Test-Path -LiteralPath $worktree) {
             Write-Refuse "worktree $branch or $worktree already exists"
-            Write-Repair "a helper on item $helperItem already ran: merge or remove its branch and worktree, then start the helper again"
+            Write-Repair "a helper on item $helperItem already has a checkout at that path that is not its branch; leave that checkout as it is"
             exit 1
         }
     }

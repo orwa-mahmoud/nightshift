@@ -846,12 +846,12 @@ try {
     Expect-Equal '4' ([string]$noneAfter['shift']['hours']) 'a missing shift block still receives the hours'
     Expect-Equal 'fast' ([string]$noneAfter['shift']['verificationProfile']) 'a missing shift block still receives the profile'
 
-    # === the evidence settings: off by default, fixed per shift, and a bad value named ===
+    # === the evidence settings: their defaults, fixed per shift, and a bad value named ===
     $evidence = Join-Path $root 'evidence'
     $evidenceNs = New-PolicyProject $evidence
     $evidenceTable = (Invoke-Helper @('-Project', $evidence, '-Command', 'resolve', '-Table')).StdoutText.TrimEnd("`n")
-    Expect-Equal 'receipts.evidence.architecture=off (rules, permanent)' (Get-SettingLine $evidenceTable 'receipts.evidence.architecture') `
-        'the diagram is off by default'
+    Expect-Equal 'receipts.evidence.architecture=on (rules, permanent)' (Get-SettingLine $evidenceTable 'receipts.evidence.architecture') `
+        'the diagram is on by default'
     Expect-Equal 'receipts.evidence.default= (rules, permanent)' (Get-SettingLine $evidenceTable 'receipts.evidence.default') `
         'no shift-wide evidence by default'
     Expect-Equal 'receipts.evidence.fileMap=off (rules, permanent)' (Get-SettingLine $evidenceTable 'receipts.evidence.fileMap') `
@@ -883,12 +883,12 @@ try {
     $null = New-NSStartSnapshot $evidence
     $frozen = [IO.File]::ReadAllText((Join-Path $evidenceNs 'shift-policy.json'))
     $frozenEvidence = (ConvertFrom-Json $frozen).receipts.evidence
-    Expect-True ($null -ne $frozenEvidence -and $frozenEvidence.fileMap -ceq 'off' -and $frozenEvidence.architecture -ceq 'off' -and
+    Expect-True ($null -ne $frozenEvidence -and $frozenEvidence.fileMap -ceq 'off' -and $frozenEvidence.architecture -ceq 'on' -and
         $frozenEvidence.default -ceq '' -and $null -eq (ConvertFrom-Json $frozen).receipts.PSObject.Properties['evidence.fileMap']) `
         "the snapshot nests the evidence block: $frozen"
     Remove-Item -LiteralPath (Join-Path $evidenceNs 'shift-policy.json') -Force
     $rulesFile = Join-Path $evidenceNs 'rules.json'
-    $rulesText = [IO.File]::ReadAllText($rulesFile).Replace('"architecture": "off"', '"architecture": "sometimes"')
+    $rulesText = [IO.File]::ReadAllText($rulesFile).Replace('"architecture": "on"', '"architecture": "sometimes"')
     [IO.File]::WriteAllText($rulesFile, $rulesText, $utf8)
     $evidenceDoctor = Invoke-Script -Path $doctor -Arguments @('-Project', $evidence)
     Expect-True $evidenceDoctor.StdoutText.Contains('rules.json receipts.evidence.architecture is "sometimes"; it must be off or on') `

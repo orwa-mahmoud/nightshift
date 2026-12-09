@@ -92,7 +92,7 @@ host_check_identity() { # <sid>
       warn "codex-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list" ;;
     *)
       refuse "codex-identity $KIND - the watchman must not claim it resumed that thread"
-      repair "remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, append one failed-preflight line to shift-log.md, and stop before the watchman or item work" ;;
+      repair "stop before the watchman or item work; the bind phase has taken this start back and nothing is armed" ;;
   esac
 }
 

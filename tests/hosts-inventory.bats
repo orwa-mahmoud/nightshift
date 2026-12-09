@@ -158,6 +158,17 @@ EOF
   printf '%s\n' "$output" | grep -q '^model gemini-4-hydrogen-high$'
 }
 
+@test "a named host prints only its own block" {
+  bin="$BATS_TEST_TMPDIR/bin-one"
+  install_fakes "$bin"
+  run env PATH="$bin:/usr/bin:/bin" "$HOSTS" cursor
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(table | awk '/^host cursor$/ { on = 1 } on')" ]
+  run env PATH="$bin:/usr/bin:/bin" "$HOSTS" robot
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q 'unknown argument: robot'
+}
+
 @test "ns hosts does not announce a workspace, and an unknown argument is refused" {
   bin="$BATS_TEST_TMPDIR/bin-dispatch"
   install_fakes "$bin"

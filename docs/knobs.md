@@ -398,7 +398,7 @@ plus a runtime-written index. It never reaches a public commit message.
 | `templatePath` | `""` | A Markdown template for each item receipt, on the same terms as the handoff template: wording only |
 | `evidence.default` | `""` | Evidence every item should carry when its own `Evidence:` line says nothing, such as `before/after screenshots for UI items`. Empty asks for none |
 | `evidence.fileMap` | `off` | `on` writes, at each tick, the item's changed files as a tree in its receipt and the whole shift's in `.nightshift/receipts/shift-map.md`, built from git |
-| `evidence.architecture` | `off` | `on` keeps one diagram of the components the shift touched, `.nightshift/receipts/architecture.md`, updated by the item that changes the structure |
+| `evidence.architecture` | `on` | Keeps one Mermaid diagram of the components the shift touched, `.nightshift/receipts/architecture.md`, updated by the item that changes the structure. `off` keeps none |
 | `evidence.check` | `off` | What a missing named evidence file does to the tick. `off` leaves the tick alone. `report` lists each missing file on the receipt and the morning receipt, and the tick stands. `block` counts that ticked item as open until the files are present |
 | `evidence.review` | `off` | `on` means the agent opens the evidence it produced, compares it with the item and its catalog entry, fixes it, and says in the receipt what it saw. It never affects the tick |
 | `evidence.unavailable` | `""` | What happens when the evidence cannot be produced. `hold` closes the item as stopped. `park` records the decision and keeps working. `note` ticks the item and the receipt says why. Empty means `hold` when `check` is `block`, and `note` otherwise |

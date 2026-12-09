@@ -329,10 +329,17 @@ while :; do
   fi
   if [ -n "$clock_why" ]; then
     # A clock-out the host's agent runs would spend its one attempt on a usage limit that has not
-    # reset: it waits for the reset, then clocks out.
+    # reset: it waits for the reset, then clocks out. A session still working after its last tick
+    # is left to finish: a second agent beside it would work the same files.
     if [ "${WATCH_STOP_CLOCKS_OUT:-0}" != 1 ]; then
       WATCH_LIMIT_RESET=""
       watch_verdict peek
+      if [ "$WATCH_VERDICT" = alive ]; then
+        [ "${NS_CLOCK_WAIT_SAID:-}" = 1 ] || log_line "watchman: clock-out waits — session still working"
+        NS_CLOCK_WAIT_SAID=1
+        end_wake
+        continue
+      fi
       if [ "$WATCH_VERDICT" = wait ]; then
         standby wait usage-limit "the session stopped on a usage limit that has not reset — the clock-out waits for the reset" "$WATCH_LIMIT_RESET"
         end_wake

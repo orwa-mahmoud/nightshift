@@ -38,9 +38,12 @@
   -- are not added. A command written on an item line is never read. A custom worker that finishes
   at once keeps its worktree; its worker-result records the exit.
 
-  A host worker that exits at once is cleared: its worktree goes,
-  and its branch too when that branch has no commit of its own, and the refusal prints the CLI's
-  own message and the command to retry with.
+  A first launch whose worker exits at once is cleared: its worktree goes, and its branch too
+  when that branch has no commit of its own, and the refusal prints the CLI's own message and
+  the command to retry with. Starting a helper that has ended resumes it: the same worktree and
+  branch, commits and uncommitted files kept, and a fresh worker told to continue from what is
+  there. A helper that is still running is refused. No refusal tells anyone to delete a worktree
+  or a run folder. A resume whose worker exits at once leaves that worktree and branch as they are.
 
   Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
   followed by its `repair`.
@@ -115,8 +118,8 @@ if (-not (Test-NSLayoutLive $ns)) { Stop-Refused "run $parent is not on shift" '
 if (Test-Path -LiteralPath (Get-NSLayoutPath $ns 'stop')) {
     Stop-Refused "stop a stop-work order is in place for $parent, so no helper starts" 'start the shift again first'
 }
-$openIds = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | ForEach-Object { $_.Id })
-if ($openIds -cnotcontains $Item) {
+$itemRow = @(Get-NSItemRows (Get-NSLayoutPath $ns 'punch-list') 'open' | Where-Object { $_.Id -ceq $Item }) | Select-Object -First 1
+if ($null -eq $itemRow) {
     Stop-Refused ("item no open item with id $Item in " + (Get-NSLayoutName $ns 'punch-list')) 'pass the id of an open item, from its <!-- id: --> comment'
 }
 # A model or effort the command did not name comes from this role. Resolved while the parent run
@@ -159,10 +162,19 @@ $dir = Join-NSPath $ns ($dirRel.Replace('/', [IO.Path]::DirectorySeparatorChar))
 $legacy = [IO.Path]::Combine($ns, 'runs', $helper)
 # Undo-NSHelperRun - take back the run folder. Once the helper has a worktree, take that back too,
 # and its branch when that branch has no commit of its own. KeptHelperBranch names a branch that was
-# left because it has a commit, or because it is the checkout's current branch.
+# left because it has a commit, or because it is the checkout's current branch. Resume is true when
+# this launch continues an ended helper in place: a failure then leaves the worktree, the branch
+# and the run folder, and only drops the armed marker so a later start can resume again.
 $script:KeptHelperBranch = ''
+$script:Resume = $false
 function Undo-NSHelperRun {
     $script:KeptHelperBranch = ''
+    if ($script:Resume) {
+        $armedPath = ''
+        try { $armedPath = Get-NSLayoutPath $ns 'armed' } catch { $armedPath = '' }
+        if ($armedPath.Length -gt 0) { Remove-Item -LiteralPath $armedPath -Force -ErrorAction SilentlyContinue }
+        return
+    }
     $recordPath = ''
     try { $recordPath = Get-NSLayoutPath $ns 'shift-worktree' } catch { $recordPath = '' }
     $wt = ''
@@ -237,16 +249,34 @@ try {
             Undo-NSHelperRun
             Write-Verdict 'ok' "helper $helper already done - it had ended with no work; cleared it to start again"
         }
+        # An ended helper that still has a run folder left commits or uncommitted files. Resume it
+        # in place. A helper that is still running is refused, and nothing tells anyone to delete it.
+        $running = 'check its status; a helper that is still running is left as it is'
+        if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
+            if (Test-NSLayoutLive $ns) { Stop-Refused "helper $helper already exists" $running }
+            if ((Get-NSLayoutRunDir $ns $helper).Length -eq 0) { Stop-Refused "helper $helper already exists" $running }
+            $script:Resume = $true
+            foreach ($stale in @((Get-NSLayoutPath $ns 'ended'), (Get-NSLayoutPath $ns 'stop'))) {
+                if ((Test-Path -LiteralPath $stale) -or (Test-NSReparsePoint $stale)) {
+                    Remove-Item -LiteralPath $stale -Force -ErrorAction SilentlyContinue
+                }
+            }
+            $armedNow = Get-NSLayoutPath $ns 'armed'
+            try { [IO.File]::WriteAllText($armedNow, '', (New-Object Text.UTF8Encoding($false))) }
+            catch {
+                $script:Resume = $false
+                Stop-Refused "armed could not write $armedNow" 'check that .nightshift/ is writable, then run this again'
+            }
+        }
+        else {
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
+            $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
+        }
     }
     finally {
         if ([string]::IsNullOrEmpty($savedRun)) { Remove-Item Env:NIGHTSHIFT_RUN -ErrorAction SilentlyContinue }
         else { $env:NIGHTSHIFT_RUN = $savedRun }
     }
-    if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $legacy)) {
-        Stop-Refused "helper $helper already exists" "check its status; to rerun a finished $role, resolve its branch and remove its worktree and run folder first"
-    }
-    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $dir) -Force -ErrorAction Stop
-    $null = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
 }
 catch {
     Stop-Refused ("helper could not make ${dir}: " + $_.Exception.Message) 'check that .nightshift/ is writable, then run this again'
@@ -287,8 +317,14 @@ catch {
 # Resolve the host with the helper's inherited policy before preparing a worktree.
 # A custom worker was resolved from rules.json above; it has no host program and no scope.
 $prompt = "Nightshift helper: you are run $helper, a helper of the shift $parent. Work only item $Item of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item $Item, commit on this branch, write the item's receipt, never tick it, then stop."
+if ($script:Resume) {
+    $prompt = "Nightshift helper: you are run $helper, a helper of the shift $parent, resuming item $Item. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read it with ns punch-list item $Item, commit on this branch, write the item's receipt, never tick it, then stop."
+}
 if ($Review) {
     $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
+    if ($script:Resume) {
+        $prompt = "Nightshift reviewer: you are run $helper, the reviewer of item $Item of the shift $parent, resuming that review, as the Helpers section of the nightshift skill says. Continue from what is already in this worktree. Read the item with ns punch-list item $Item, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."
+    }
 }
 $worker = $null
 $scope = ''
@@ -337,6 +373,19 @@ if ($WorkerName.Length -eq 0 -and $worker.Arguments.Count -eq 0) {
 $armed = Get-NSLayoutPath $ns 'armed'
 try { [IO.File]::WriteAllText($armed, '', (New-Object Text.UTF8Encoding($false))) }
 catch { Stop-Refused "armed could not write $armed" 'check that .nightshift/ is writable, then run this again' }
+# The helper's run is billed to its one item from here. No hook of the helper's own marks it: the
+# headless worker holds no session, so its time and tokens close on this item when it clocks out.
+if (Test-NSReceiptsEnabled $workspace) {
+    try {
+        $null = Write-NSUsageMarkArm $ns
+        Set-NSUsageActive $ns ([string]$itemRow.Label)
+    }
+    catch {
+        $env:NIGHTSHIFT_RUN = $parent
+        try { Write-NSControlLog $ns "helper ${helper}: its usage could not be armed, so item $Item's receipt will not show its time and tokens ($($_.Exception.Message))" }
+        finally { $env:NIGHTSHIFT_RUN = $helper }
+    }
+}
 if ($WorkerName.Length -gt 0) {
     $workerPid = Start-NSCustomWorker -NightshiftDir $ns -Name $WorkerName -Work $workTarget -Prompt $prompt `
         -Parent $parent -Helper $helper -Command $custom.Command -Format $custom.Format `
@@ -369,15 +418,21 @@ if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid
     $last = Get-NSWorkerCliText (Get-NSLayoutPath $ns 'worker-output')
     $env:NIGHTSHIFT_RUN = $parent
     try { Write-NSControlLog $ns "helper $helper exited at once: $last" } finally { $env:NIGHTSHIFT_RUN = $helper }
+    if ($script:Resume) {
+        Undo-NSHelperRun
+        Stop-Refused "worker the $HostName CLI exited at once: $last" "the worktree and branch were left as they are; read the message and the CLI's --help, add the option after --, and retry: $(Get-HelperRetryCommand)"
+    }
     Undo-NSHelperRun
     if ($script:KeptHelperBranch.Length -gt 0) {
-        Stop-Refused "worker the $HostName CLI exited at once: $last" "its branch $($script:KeptHelperBranch) has a commit of its own and was kept; the worktree was removed"
+        Stop-Refused "worker the $HostName CLI exited at once: $last" "its branch $($script:KeptHelperBranch) has a commit of its own and was kept"
     }
     Stop-Refused "worker the $HostName CLI exited at once: $last" "read the message and the CLI's --help, add the option after --, and retry: $(Get-HelperRetryCommand)"
 }
 }
 $env:NIGHTSHIFT_RUN = $parent
-try { Write-NSControlLog $ns "helper $helper started on item $Item (pid $workerPid, worktree $workTarget)" }
+$startedWord = $(if ($script:Resume) { 'resumed' } else { 'started' })
+try { Write-NSControlLog $ns "helper $helper $startedWord on item $Item (pid $workerPid, worktree $workTarget)" }
 finally { $env:NIGHTSHIFT_RUN = $helper }
 Write-Verdict 'ok' "worker started for $helper (pid $workerPid) in $workTarget"
+if ($script:Resume) { Write-Verdict 'ok' "resumed $helper in its worktree" }
 exit 0

@@ -1508,6 +1508,15 @@ ns_hardhat_heredoc_is_data_write() {
   case "$line" in
     *'<<'*'<<'*) return 1 ;;
   esac
+  # The body goes to the command the heredoc is on: after `&&`, `||` or `;`, that is the last
+  # one in the list. Earlier commands are inspected as the opening line, which is always kept.
+  line="${line##*&&}"
+  line="${line##*||}"
+  line="${line##*;}"
+  case "$line" in
+    *'<<'*) ;;
+    *) return 1 ;;
+  esac
   case "$line" in
     *'|'* | *';'* | *'&'* | *'`'* | *'$'* | *'('*) return 1 ;;
   esac

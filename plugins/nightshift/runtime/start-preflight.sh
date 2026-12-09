@@ -171,6 +171,22 @@ fi
 # Codex exposes task identity through hook payloads, so the recorded id can only be classified
 # after the binding probe has written .shift-session.
 if [ "$PHASE" = bind ]; then
+  # A refused bind takes back what this start armed: its marker, the session the probe claimed and
+  # the lease, in this one process, so no hook call in between can claim the lease again.
+  undo_start() { # <topic>
+    local session_file
+    [ "$DRY_RUN" -eq 0 ] || return 0
+    ns_layout_set session_file "$NS" session
+    rm -f "$ARMED" "$session_file"
+    if ns_lease_reset_stale "$NS"; then
+      ns_shift_log "$NS" "start: refused at bind ($1) - removed .shift-armed and .shift-session and reset the lease; nothing was armed"
+      ok "disarmed removed .shift-armed and .shift-session and reset the lease"
+    else
+      ns_shift_log "$NS" "start: refused at bind ($1) - removed .shift-armed and .shift-session; the lease could not be reset"
+      refuse "lease could not be reset after the refused start at $LEASE"
+      repair "run Nightshift reset to clear the lease, then run Start again"
+    fi
+  }
   SID="$(ns_session_line "$NS" 1)"
   REC_HOST="$(ns_session_host "$NS")"
   ok "session-host $REC_HOST"
@@ -179,13 +195,17 @@ if [ "$PHASE" = bind ]; then
   COPIES="$(ns_hook_copies "$NS" "$REC_HOST" 600)"
   if [ "$(printf '%s' "$COPIES" | grep -c .)" -gt 1 ]; then
     refuse "copies $(printf '%s' "$COPIES" | grep -c .) Nightshift copies answer this $REC_HOST session: $(printf '%s\n' "$COPIES" | awk -F '\t' 'NF { printf "%s%s (%s)", sep, $1, $2; sep = " and " }') - each writes every usage mark and receipt again"
-    repair "remove the markers this start created (.shift-armed and its new .shift-session) and reset the lease in the same call, then disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again"
+    repair "disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again"
+    undo_start copies
     exit 1
   fi
   # A host whose recorded identity decides how a revival resumes checks it here.
   ns_host_call "$REC_HOST" host_check_identity "$SID"
   [ "$?" -ne 3 ] || ok "session-identity not-applicable"
-  [ "$REFUSED" -eq 0 ] || exit 1
+  if [ "$REFUSED" -ne 0 ]; then
+    undo_start session-identity
+    exit 1
+  fi
   exit 0
 fi
 
@@ -352,14 +372,14 @@ if [ "$PHASE" = worktree ]; then
     elif git -C "$CHECKOUT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
       if [ -e "$WT" ] || [ -L "$WT" ]; then
         refuse "worktree $BRANCH or $WT already exists"
-        repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+        repair "a helper on item $HELPER_ITEM already has a checkout at that path that is not its branch; leave that checkout as it is"
         exit 1
       fi
       NEW_BRANCH=0
       ok "worktree already done - branch $BRANCH already exists"
     elif [ -e "$WT" ] || [ -L "$WT" ]; then
       refuse "worktree $BRANCH or $WT already exists"
-      repair "a helper on item $HELPER_ITEM already ran: merge or remove its branch and worktree, then start the helper again"
+      repair "a helper on item $HELPER_ITEM already has a checkout at that path that is not its branch; leave that checkout as it is"
       exit 1
     fi
   elif [ -n "$CHOSEN" ]; then

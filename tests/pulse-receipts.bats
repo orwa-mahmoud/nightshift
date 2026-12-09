@@ -27,13 +27,20 @@ armed() {
   : >"$1/.nightshift/.shift-armed"
 }
 
+# no_diagram <project> — the architecture step off, for checks of the notice's other clauses.
+no_diagram() {
+  jq '.receipts.evidence.architecture = "off"' "$1/.nightshift/rules.json" >"$1/.nightshift/rules.next"
+  mv "$1/.nightshift/rules.next" "$1/.nightshift/rules.json"
+}
+
 @test "item start fires once when the open item changes" {
   p="$(new_project pulse-start-once)"
   printf '## Items\n- [ ] **36. First of the replay.**\n' >"$p/.nightshift/punch-list.md"
   armed "$p"
+  no_diagram "$p"
   run pulse "$p"
   [ "$status" -eq 0 ]
-  [[ "$output" == *'receipts: item 36. First of the replay. started — open .nightshift/receipts/36-first-of-the-replay.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.'* ]] || false
+  [[ "$output" == *'receipts: item 36. First of the replay. started — open .nightshift/receipts/36-first-of-the-replay.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags'* ]] || false
   run pulse "$p"
   [[ "$output" != *'started —'* ]] || false
 }
@@ -54,11 +61,12 @@ armed() {
   printf '## Items\n- [ ] **36. Restyle the page.**\n  - Evidence: before/after screenshots\n- [ ] **37. Plain.**\n' \
     >"$p/.nightshift/punch-list.md"
   armed "$p"
+  no_diagram "$p"
   run pulse "$p"
-  [[ "$output" == *'.nightshift/receipts/36-restyle-the-page.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags; short evidence inline, large files in .nightshift/receipts/36-restyle-the-page/ linked relatively, and evidence that could not be produced written as `unavailable — <reason>`.'* ]] || { printf '%s\n' "$output"; return 1; }
+  [[ "$output" == *'.nightshift/receipts/36-restyle-the-page.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags; short evidence inline, large files in .nightshift/receipts/36-restyle-the-page/ linked relatively, and evidence that could not be produced written as `unavailable — <reason>`'* ]] || { printf '%s\n' "$output"; return 1; }
   line() { bash -c '. "$1"; . "$2"; ns_pulse_receipts_start_line "$3" "$4"' _ "$LIB" "$PULSE" "$p" "$1"; }
   # An item without the line reads exactly as before.
-  [[ "$(line '37. Plain.')" == *'Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.' ]] || false
+  [[ "$(line '37. Plain.')" == *'Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags'* ]] || false
   jq '.receipts.templatePath = "notes/item.md"' "$p/.nightshift/rules.json" >"$p/.nightshift/rules.next"
   mv "$p/.nightshift/rules.next" "$p/.nightshift/rules.json"
   [[ "$(line '36. Restyle the page.')" == *"follow the owner's template at notes/item.md, linking the evidence wherever that template puts it; short evidence inline, large files in .nightshift/receipts/36-restyle-the-page/ linked relatively"* ]] || false

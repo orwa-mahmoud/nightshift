@@ -23,7 +23,7 @@ function New-Workspace {
     param([string]$Path, [string]$Diagram)
     $ns = Join-Path $Path '.nightshift'
     $null = New-Item -ItemType Directory -Path (Join-Path $ns 'receipts') -Force
-    $rules = [IO.File]::ReadAllText($rulesTemplate).Replace('"architecture": "off"', ('"architecture": "' + $Diagram + '"'))
+    $rules = [IO.File]::ReadAllText($rulesTemplate).Replace('"architecture": "on"', ('"architecture": "' + $Diagram + '"'))
     [IO.File]::WriteAllText((Join-Path $ns 'rules.json'), $rules, $utf8)
     [IO.File]::WriteAllText((Join-Path $ns 'punch-list.md'),
         "## Items`n- [x] **1. Add the parser.** <!-- id: aa11 -->`n- [x] **2. Tune the parser.** <!-- id: bb22 -->`n", $utf8)
@@ -61,6 +61,30 @@ try {
     Expect-True ((Get-NSArchitectureNotice $off).Length -eq 0) 'off: no step in the notice'
     $offSection = Get-NSReceiptArchitectureLines @{ workspace = $off; ns = $offNs }
     Expect-True ($null -eq $offSection -or $offSection.Count -eq 0) 'off: no morning section'
+
+    # Database changes: the index shows the shift's diagram and links each receipt with the section.
+    $db = Join-Path $root 'db'
+    $dbNs = New-Workspace $db 'on'
+    $dbReceipts = Join-Path $dbNs 'receipts'
+    [IO.File]::WriteAllText((Join-Path $dbReceipts '01-add-the-parser-aa11.md'), "# 1. Add the parser.`n`n## Database changes`n`nAdded orders.`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $dbReceipts '02-tune-the-parser-bb22.md'), "# 2. Tune the parser.`n`nNo schema change.`n", $utf8)
+    $paths = @((Join-Path $dbReceipts '01-add-the-parser-aa11.md'), (Join-Path $dbReceipts '02-tune-the-parser-bb22.md'))
+    $listOnly = Get-NSReceiptsDatabaseLines $dbReceipts $paths
+    Expect-True (($listOnly -join "`n") -ceq ("`n## Database changes`n`n- [1. Add the parser.](./01-add-the-parser-aa11.md)")) `
+        ("without a shift diagram the section lists the receipt: " + ($listOnly -join ' | '))
+    [IO.File]::WriteAllText((Join-Path $dbReceipts 'database.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', $utf8)
+    $withSvg = Get-NSReceiptsDatabaseLines $dbReceipts $paths
+    Expect-True (($withSvg -join "`n") -ceq ("`n## Database changes`n`n![Database changes](./database.svg)`n`n- [1. Add the parser.](./01-add-the-parser-aa11.md)")) `
+        ("with a shift diagram the section shows it: " + ($withSvg -join ' | '))
+    $none = Get-NSReceiptsDatabaseLines $dbReceipts @((Join-Path $dbReceipts '02-tune-the-parser-bb22.md'))
+    Expect-True ($none.Count -eq 5 -and $none[3] -ceq '![Database changes](./database.svg)') 'the diagram alone still makes a section'
+    Remove-Item -LiteralPath (Join-Path $dbReceipts 'database.svg') -Force
+    $empty = Get-NSReceiptsDatabaseLines $dbReceipts @((Join-Path $dbReceipts '02-tune-the-parser-bb22.md'))
+    Expect-True ($null -eq $empty -or $empty.Count -eq 0) 'no diagram and no section: no index section'
+    Expect-True ((Get-NSPulseDatabaseNotice $db).Contains('add a Database changes section after Verification')) 'the shipped template asks for the section'
+    $dbRules = Join-Path $dbNs 'rules.json'
+    [IO.File]::WriteAllText($dbRules, [IO.File]::ReadAllText($dbRules).Replace('"templatePath": ""', '"templatePath": "notes/item.md"'), $utf8)
+    Expect-True ((Get-NSPulseDatabaseNotice $db).Length -eq 0) 'an owner template decides its own sections'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

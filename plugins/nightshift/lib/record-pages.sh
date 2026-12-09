@@ -151,19 +151,20 @@ EOF
 # What a decisions page opens with.
 _NS_DECISIONS_HEAD="Answer a decision in its own file, or with \`ns decide\`."
 
-# _ns_decision_rows <folder> <run|project> <path>… — the table rows for the records under those paths.
+# _ns_decision_rows <folder> <run|project> <decision|notice> <path>… — the table rows for the records
+# under those paths. decision is the decisions table. notice is the information table.
 _ns_decision_rows() {
-  local page="$2"
-  ( cd "$1" && shift 2 && find "$@" -type f \( -path '*receipts/*-????.md' -o -path '*inbox/decisions/*.md' \
+  local page="$2" mode="$3"
+  ( cd "$1" && shift 3 && find "$@" -type f \( -path '*receipts/*-????.md' -o -path '*inbox/decisions/*.md' \
     -o -name parking-lot.md \) 2>/dev/null | LC_ALL=C sort |
-    LC_ALL=C awk -v page="$page" -f "$_ns_pages_abs/decisions-table.awk" )
+    LC_ALL=C awk -v page="$page" -v mode="$mode" -f "$_ns_pages_abs/decisions-table.awk" )
 }
 
 # ns_decision_page <ns> — the selected run's parking lot as a table of its decisions. A bullet someone
 # typed below the rule becomes a decision file first; any other text there stays. Nothing when no run
 # is selected.
 ns_decision_page() {
-  local ns="$1" run lot dir left="" rows rc=0
+  local ns="$1" run lot dir left="" rows notes rc=0 root
   ns_layout_run_set run "$ns" && ns_layout_set lot "$ns" parking-lot && ns_layout_set dir "$ns" parked || return 0
   [ ! -L "$lot" ] && { [ -f "$lot" ] || [ -d "$dir" ]; } || return 0
   # Only the import holds the lock: a second park waits for no page.
@@ -171,11 +172,16 @@ ns_decision_page() {
   left="$(_ns_decision_import "$ns")" || rc=1
   ns_unlock "$ns" || :
   if [ "$rc" -eq 0 ]; then
-    rows="$(_ns_decision_rows "${lot%/inbox/*}" run receipts inbox/decisions)"
+    root="${lot%/inbox/*}"
+    rows="$(_ns_decision_rows "$root" run decision receipts inbox/decisions)"
+    notes="$(_ns_decision_rows "$root" run notice receipts inbox/decisions)"
     {
       printf '# Parking lot\n\n%s A bullet below the line becomes a decision.\n\n' "$_NS_DECISIONS_HEAD"
       if [ -n "$rows" ]; then
         printf '%s\n' '| Decision | Status | Item | By | Date |' '| --- | --- | --- | --- | --- |' "$rows" ''
+      fi
+      if [ -n "$notes" ]; then
+        printf '%s\n' '## Information' '' '| Notice | During | Date |' '| --- | --- | --- |' "$notes" ''
       fi
       printf '%s\n' '---'
       [ -z "$left" ] || printf '\n%s\n' "$left"
@@ -196,7 +202,7 @@ ns_decisions_build() {
   if [ -d "$ns/inbox" ] && [ ! -L "$ns/inbox" ]; then
     set -- "$@" inbox
   fi
-  rows="$(_ns_decision_rows "$ns" project "$@")"
+  rows="$(_ns_decision_rows "$ns" project decision "$@")"
   [ -n "$rows" ] || return 0
   {
     printf '# Decisions\n\n%s\n\n' "$_NS_DECISIONS_HEAD"

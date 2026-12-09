@@ -117,9 +117,19 @@ try {
         Expect-True ((Get-NSRecordHeaderField $path 'kind') -ceq 'decision') "kind $($file.Name)"
         Expect-True ((Get-NSRecordHeaderField $path 'run') -ceq 'export-csv') "run $($file.Name)"
         Expect-True ((Get-NSRecordHeaderField $path 'item') -ceq '') "item $($file.Name)"
-        Expect-True ((Get-NSRecordHeaderField $path 'answered') -ceq '') "answered $($file.Name)"
+        Expect-True ((Get-NSRecordHeaderField $path 'id') -ceq '') "header id $($file.Name)"
+        Expect-True (-not (Select-String -LiteralPath $path -Pattern '^id:' -Quiet)) "no id row $($file.Name)"
+        $fileStatus = Get-NSRecordHeaderField $path 'status'
+        if ($fileStatus -ceq 'open') {
+            Expect-True ((Get-NSRecordHeaderField $path 'answered') -ceq '') "open answered $($file.Name)"
+            Expect-True (-not (Select-String -LiteralPath $path -Pattern '^answered:' -Quiet)) "no answered row $($file.Name)"
+            Expect-True (-not (Select-String -LiteralPath $path -Pattern '^by:' -Quiet)) "no by row $($file.Name)"
+        }
+        else {
+            Expect-True ((Get-NSRecordHeaderField $path 'answered').Length -gt 0) "answered $($file.Name)"
+        }
         Expect-True ((Get-NSRecordHeaderField $path 'created').Length -gt 0) "created $($file.Name)"
-        $id = Get-NSRecordHeaderField $path 'id'
+        $id = Get-NSDecisionFileId $path
         Expect-True ($id -cmatch '^[a-z][a-z0-9]{3}$') "id $id"
         Expect-True (-not $seen.ContainsKey($id)) "id $id is repeated"
         $seen[$id] = $true
@@ -133,7 +143,7 @@ try {
     Expect-True ($open.Length -gt 0) 'open title'
     if ($open.Length -gt 0) {
         $openText = [IO.File]::ReadAllText($open, $utf8)
-        $openId = Get-NSRecordHeaderField $open 'id'
+        $openId = Get-NSDecisionFileId $open
         Expect-True (([IO.Path]::GetFileName($open)) -ceq ('keep-the-old-export-format-' + $openId + '.md')) 'open file name'
         Expect-True ((Get-NSRecordHeaderField $open 'status') -ceq 'open') 'open stays open'
         Expect-True ((Get-NSRecordHeaderField $open 'by') -ceq '') 'open has no name'
@@ -220,8 +230,8 @@ try {
         Expect-True ((Get-NSRecordHeaderField $drop 'status') -ceq 'open') 'dropped flag stays open'
         Expect-True (([IO.File]::ReadAllText($keep, $utf8)).Contains('default keep it')) 'kept flag prose stays'
         Expect-True (([IO.File]::ReadAllText($drop, $utf8)).Contains('default drop it')) 'dropped flag prose stays'
-        $keepId = Get-NSRecordHeaderField $keep 'id'
-        $dropId = Get-NSRecordHeaderField $drop 'id'
+        $keepId = Get-NSDecisionFileId $keep
+        $dropId = Get-NSDecisionFileId $drop
         Expect-True ($keepId -cne $dropId) 'the two decisions have different ids'
         Expect-True (([IO.Path]::GetFileName($keep)) -ceq ('keep-the-flag-name-' + $keepId + '.md')) 'kept flag file name'
         Expect-True (([IO.Path]::GetFileName($drop)) -ceq ('drop-the-flag-name-' + $dropId + '.md')) 'dropped flag file name'
@@ -301,6 +311,79 @@ try {
         Remove-Item Env:\NIGHTSHIFT_ASK_OWNER -ErrorAction SilentlyContinue
         Remove-Item Env:\NIGHTSHIFT_ASK_OWNER_WAIT -ErrorAction SilentlyContinue
     }
+
+    $named = New-DecisionWorkspace 'named'
+    $namedRun = Split-Path -Parent (Split-Path -Parent (Get-NSLayoutPath $named 'parked'))
+    $namedPunch = Join-Path $namedRun 'punch-list.md'
+    $dash = ' ' + [string][char]0x2014 + ' '
+    $item = 'Item 11' + $dash + 'Set default hosts, models and fallbacks'
+    [IO.File]::WriteAllText($namedPunch, "# Punch list`n`n## Items`n`n- [ ] **11. Set default hosts, models and fallbacks** <!-- id: zfds -->`n", $utf8)
+    $armed = Join-Path $namedRun 'run/.shift-armed'
+    if (-not (Test-Path -LiteralPath (Split-Path -Parent $armed))) {
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $armed) -Force
+    }
+    [IO.File]::WriteAllText($armed, '', $utf8)
+    Add-NSDecision $named '- Keep the flag name'
+    $namedDir = Get-NSLayoutPath $named 'parked'
+    $namedOpen = Find-Titled $namedDir 'Keep the flag name'
+    Expect-True ($namedOpen.Length -gt 0) 'the named decision is written'
+    if ($namedOpen.Length -gt 0) {
+        $namedText = [IO.File]::ReadAllText($namedOpen, $utf8)
+        Expect-True ((Get-NSRecordHeaderField $namedOpen 'item') -ceq $item) 'the item is its number and title'
+        Expect-True ((Get-NSRecordHeaderField $namedOpen 'id') -ceq '') 'the id stays out of the header'
+        Expect-True (-not $namedText.Contains("`nid:")) 'the header has no id row'
+        Expect-True (-not $namedText.Contains("`nby:")) 'an open decision has no by row'
+        Expect-True (-not $namedText.Contains("`nanswered:")) 'an open decision has no answered row'
+        Expect-True (([IO.Path]::GetFileName($namedOpen)) -ceq ('keep-the-flag-name-' + (Get-NSDecisionFileId $namedOpen) + '.md')) 'the id stays in the file name'
+    }
+    Add-NSDecision $named ('- Rename the column' + $sep + 'answered by ada: yes')
+    $namedYes = Find-Titled $namedDir 'Rename the column'
+    Expect-True ($namedYes.Length -gt 0 -and (Get-NSRecordHeaderField $namedYes 'by') -ceq 'ada' -and (Get-NSRecordHeaderField $namedYes 'answered').Length -gt 0) 'an answer writes by and answered'
+    Add-NSDecision $named ('- Drop the column' + $sep + 'rejected-because: callers still send it')
+    $namedNo = Find-Titled $namedDir 'Drop the column'
+    if ($namedNo.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $namedNo 'status') -ceq 'rejected') 'a rejection is rejected'
+        Expect-True ((Get-NSRecordHeaderField $namedNo 'by') -ceq '') 'a rejection names nobody'
+        Expect-True (-not ([IO.File]::ReadAllText($namedNo, $utf8)).Contains("`nby:")) 'a rejection has no by row'
+        Expect-True ((Get-NSRecordHeaderField $namedNo 'answered').Length -gt 0) 'a rejection is dated'
+    }
+    Add-NSDecision $named '- [notice] 2026-12-06 04:00 - the shift session died and the watchman revived it.'
+    Add-NSDecision $named '- [notice] 2026-12-06 05:00 - the shift stopped at a usage limit.'
+    Add-NSDecision $named '- [notice] 2026-12-06 06:00 - the shift ran without Nightshift hooks.'
+    $revived = Find-Titled $namedDir '[notice] 2026-12-06 04:00 - the shift session died and the watchman revived it.'
+    $limited = Find-Titled $namedDir '[notice] 2026-12-06 05:00 - the shift stopped at a usage limit.'
+    $hooks = Find-Titled $namedDir '[notice] 2026-12-06 06:00 - the shift ran without Nightshift hooks.'
+    Expect-True ($revived.Length -gt 0 -and $limited.Length -gt 0 -and $hooks.Length -gt 0) 'the three notes are written'
+    if ($revived.Length -gt 0) {
+        $revivedText = [IO.File]::ReadAllText($revived, $utf8)
+        Expect-True ((Get-NSRecordHeaderField $revived 'kind') -ceq 'notice') 'a revival is a notice'
+        Expect-True ((Get-NSRecordHeaderField $revived 'during') -ceq $item) 'a notice names the item as during'
+        Expect-True (-not $revivedText.Contains("`nstatus:") -and -not $revivedText.Contains("`nby:") -and -not $revivedText.Contains("`nanswered:") -and -not $revivedText.Contains("`nid:")) 'a notice has no decision rows'
+    }
+    if ($limited.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $limited 'kind') -ceq 'notice') 'a usage-limit stop is a notice'
+    }
+    if ($hooks.Length -gt 0) {
+        Expect-True ((Get-NSRecordHeaderField $hooks 'kind') -ceq 'decision') 'a hooks note stays a decision'
+        Expect-True ((Get-NSRecordHeaderField $hooks 'status') -ceq 'open') 'a hooks note stays open'
+    }
+    $namedLot = Get-NSLayoutPath $named 'parking-lot'
+    $namedPage = [IO.File]::ReadAllText($namedLot, $utf8)
+    Expect-True ($namedPage.Contains('## Information') -and $namedPage.Contains('| Notice | During | Date |') -and $namedPage.Contains('the watchman revived it.') -and $namedPage.Contains('usage limit.')) 'the parking lot lists notices apart from decisions'
+    $namedProject = Split-Path -Parent $named
+    $writer = New-Object IO.StringWriter
+    $oldOut = [Console]::Out
+    try {
+        [Console]::SetOut($writer)
+        Write-NSStatusReport $namedProject | Out-Null
+    }
+    finally { [Console]::SetOut($oldOut) }
+    $namedStatus = $writer.ToString()
+    $parkedLines = @($namedStatus -split "`n" | Where-Object { $_.StartsWith('parked entry ', [StringComparison]::Ordinal) })
+    $parkedText = [string]::Join("`n", $parkedLines)
+    Expect-True ($namedStatus.Contains('parked 2')) 'status counts the open decisions'
+    Expect-True ($parkedText.Contains('Keep the flag name')) 'status lists the open decision'
+    Expect-True (-not $parkedText.Contains('revived it') -and -not $parkedText.Contains('usage limit')) 'status does not wait on a notice'
 }
 catch {
     $failures.Add([string]$_)

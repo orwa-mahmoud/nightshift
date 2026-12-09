@@ -1,7 +1,8 @@
 # The rows of a decisions table. Each line read is a path, relative to the folder the program runs in:
 # a receipt, a decision file, or a parking lot that still holds bullets. -v page=run lists open
 # decisions first, and its links start from inbox/. Otherwise the newest comes first, with the shift
-# as a column.
+# as a column. -v mode=notice lists watchman notices instead, one row of notice, during and date.
+# A notice is kind: notice, or an older revival still written as an open decision.
 
 function cell(s) { gsub(/\|/, "\\|", s); return s }
 
@@ -11,19 +12,42 @@ function link(text, path) {
   return "[" cell(text) "](" path ")"
 }
 
-function add(title, status, item, by, day, path, root,    key, row, shift, i) {
-  if (title == "") return
+function raw_id(s) { return s ~ /^[a-z][a-z0-9][a-z0-9][a-z0-9]$/ }
+
+function item_cell(item, root) {
+  if (item != "" && ((root, item) in receipt)) return link(label[root, item], receipt[root, item])
+  if (item != "" && !raw_id(item)) return cell(item)
+  return ""
+}
+
+function place(key, row,    i) {
+  for (i = ++rows; i > 1 && order[i - 1] < key; i--) { order[i] = order[i - 1]; table[i] = table[i - 1] }
+  order[i] = key
+  table[i] = row
+}
+
+function add(title, status, item, by, day, path, root,    key, row, shift) {
+  if (title == "" || mode == "notice") return
   key = (page == "run" && status == "open" ? 1 : 0) day
   shift = root
   sub(/\/$/, "", shift)
   sub(/.*\//, "", shift)
   if (shift == "" && index(path, "inbox/decisions/") > 0) shift = "live"
   row = "| " link(title, path) " | " (page == "run" ? "" : cell(shift) " | ") cell(status) " | "
-  row = row (item != "" && ((root, item) in receipt) ? link(label[root, item], receipt[root, item]) : "")
+  row = row item_cell(item, root)
   row = row " | " cell(by) " | " substr(day, 1, 10) " |"
-  for (i = ++rows; i > 1 && order[i - 1] < key; i--) { order[i] = order[i - 1]; table[i] = table[i - 1] }
-  order[i] = key
-  table[i] = row
+  place(key, row)
+}
+
+function add_notice(title, during, day, path,    row) {
+  if (title == "" || mode != "notice") return
+  if (raw_id(during)) during = ""
+  row = "| " link(title, path) " | " cell(during) " | " substr(day, 1, 10) " |"
+  place(day, row)
+}
+
+function notice_title(title) {
+  return title ~ /^\[notice\]/ && (title ~ /revived/ || title ~ /usage limit/)
 }
 
 # One decision file: its header fields, then the title.
@@ -36,18 +60,28 @@ function decision(path, root,    line, at, value, fences) {
     else if (fences == 2 && line ~ /^# /) { value["title"] = substr(line, 3); break }
   }
   close(path)
+  if (value["kind"] == "notice" || notice_title(value["title"])) {
+    add_notice(value["title"], value["during"] != "" ? value["during"] : value["item"],
+      value["created"] != "" ? value["created"] : value["answered"], path)
+    return
+  }
   add(value["title"], value["status"], value["item"], value["by"],
     value["answered"] != "" ? value["answered"] : value["created"], path, root)
 }
 
-function bullet(text, path, root, day,    low, at, status) {
+function bullet(text, path, root, day,    low, at, status, title) {
+  at = index(text, " · ")
+  title = at ? substr(text, 1, at - 1) : text
+  if (notice_title(title)) {
+    add_notice(title, "", day, path)
+    return
+  }
   low = tolower(text)
   status = "open"
   if (low ~ / · (fixed|answered|accepted-tradeoff)/) status = "approved"
   if (low ~ / · ignored/) status = "ignored"
   if (low ~ / · rejected-because/) status = "rejected"
-  at = index(text, " · ")
-  add(at ? substr(text, 1, at - 1) : text, status, "", "", day, path, root)
+  add(title, status, "", "", day, path, root)
 }
 
 # A parking lot's bullets below its rule. They are dated by the folder they are filed in.

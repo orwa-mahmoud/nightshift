@@ -40,7 +40,7 @@ while it is open. What still needs you is the exception: it is carried forward, 
 | --- | --- | --- |
 | Punch list | The contract, the gates, and the ticked items. When the run has ended and nothing is open or stopped, the live list goes with the run folder | Open items that you carry forward become a plan under `staging/plans/`, with that run's contract and gates. Stopped items stay on the list and keep the folder. A decline leaves the open items on the run |
 | Receipts | The receipts of ticked items, the morning page, the timeline, and an index of the folder | The receipts of open items |
-| Snag log and decisions | Findings with a disposition, and decision files whose status is not open. When nothing is open or stopped, the rest are filed with the run | On a carry-forward: unanswered decisions move unchanged to `.nightshift/inbox/decisions/`, and open snags move to `.nightshift/inbox/snag-log.md`. On a decline they stay with the run while an item is open or stopped |
+| Snag log and decisions | Findings with a disposition, and decision files whose status is not open. When nothing is open or stopped, the rest are filed with the run. A notice is filed with the run either way | On a carry-forward: unanswered decisions move unchanged to `.nightshift/inbox/decisions/`, and open snags move to `.nightshift/inbox/snag-log.md`. A notice stays with the run. On a decline they stay with the run while an item is open or stopped |
 | Shift log, usage readings, policy | Moved into `run/` | A fresh shift log |
 | Work orders | Orders ticked in place | Pending orders |
 | Product research and opportunity map | Research and terminal outcomes with their evidence | Candidate, building, and parked opportunities |
@@ -66,7 +66,7 @@ punch list's title, holding that run's contract, gates and open items. Those ite
 run's list. Stopped items are not copied into the plan. A plan that already has that name is
 kept, and the list is left as it is. Unanswered decision files move unchanged to
 `.nightshift/inbox/decisions/`, where `ns decide` answers them, and `.nightshift/decisions.md` lists
-them as live. A decision file already there with different contents stays in the run and is named. Open
+them as live. A notice is not one of those: it is filed with the run. A decision file already there with different contents stays in the run and is named. Open
 snag entries move to `.nightshift/inbox/snag-log.md`. Saying no leaves that as it was: open
 items keep the run, and decisions and snags are filed only when nothing is open or stopped. An armed
 run is never asked. Clock-out with automatic filing carries them forward on its own.

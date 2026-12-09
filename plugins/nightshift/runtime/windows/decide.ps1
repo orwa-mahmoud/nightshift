@@ -155,10 +155,10 @@ $mutex = Enter-NSMutex $ns '.lock.d'
 if ($null -eq $mutex) { Stop-Refused 'the lock is busy' 'wait, then run ns decide again' }
 $failed = ''
 try {
-    $file = [string](@(Get-NSDecideFiles | Where-Object { (Get-NSRecordHeaderField $_ 'id') -ceq $Id }) + '')[0]
+    $file = [string](@(Get-NSDecideFiles | Where-Object { (Get-NSDecisionRecordId $_) -ceq $Id }) + '')[0]
     if ($file.Length -eq 0) {
         $open = @(Get-NSDecideFiles | Where-Object { (Get-NSRecordHeaderField $_ 'status') -ceq 'open' } |
-                ForEach-Object { Get-NSRecordHeaderField $_ 'id' })
+                ForEach-Object { Get-NSDecisionRecordId $_ } | Where-Object { -not [string]::IsNullOrEmpty($_) })
         $script:DecideRepair = ('open decisions: ' + ($open -join ' ')).TrimEnd()
         throw "no decision $Id"
     }

@@ -376,6 +376,19 @@ try {
         $reason = Get-ElevationReason $command
         Expect-True ($reason -match 'needs allowance: sudo') "heredoc into an interpreter: $reason"
     }
+    $listed = @(
+        "true && bash <<'EOF'`nsudo id`nEOF",
+        "mkdir -p d && cat <<'EOF' | sh`nsudo id`nEOF",
+        "sudo id && cat > d.md <<'EOF'`nharmless`nEOF"
+    )
+    foreach ($command in $listed) {
+        $reason = Get-ElevationReason $command
+        Expect-True ($reason -match 'needs allowance: sudo') "a command list keeps its code visible: $reason"
+    }
+    foreach ($command in @("mkdir -p docs && cat > docs/e.md <<'EOF'`nsudo and doas`nEOF", "true; cat > d.md <<'EOF'`nsudo id`nEOF")) {
+        $reason = Get-ElevationReason $command
+        Expect-True ([string]::IsNullOrEmpty($reason)) "a write at the end of a command list is documentation: $reason"
+    }
 
     $allowedData = @(
         "printf 'RUN pip install -r r.txt' > Dockerfile",

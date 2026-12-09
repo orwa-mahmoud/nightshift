@@ -335,6 +335,69 @@ function Get-NSDecisionTitleOf {
     return ''
 }
 
+# Test-NSWatchNoticeTitle <title> - true when the title is a watchman revival or a stop at a usage
+# limit. Those notes are information. A different note stays a decision.
+function Test-NSWatchNoticeTitle {
+    param([AllowEmptyString()][string]$Title)
+    if ([string]::IsNullOrEmpty($Title) -or -not $Title.StartsWith('[notice]', [StringComparison]::Ordinal)) {
+        return $false
+    }
+    return ($Title.Contains('revived') -or $Title.Contains('usage limit'))
+}
+
+# Test-NSRecordNotice <file> - true for a notice, including one an older shift wrote as an open decision.
+function Test-NSRecordNotice {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if ((Get-NSRecordHeaderField $Path 'kind') -ceq 'notice') { return $true }
+    return (Test-NSWatchNoticeTitle (Get-NSDecisionTitleOf $Path))
+}
+
+# Get-NSDecisionFileId <file> - the id at the end of the file name, when it is one. The header's id,
+# on a file that still has one, is preferred by the caller.
+function Get-NSDecisionFileId {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $base = [IO.Path]::GetFileNameWithoutExtension($Path)
+    $cut = $base.LastIndexOf('-')
+    if ($cut -ge 0) { $base = $base.Substring($cut + 1) }
+    if ($base -cmatch '^[a-z][a-z0-9]{3}$') { return $base }
+    return ''
+}
+
+# Get-NSDecisionRecordId <file> - the id ns decide matches. The header, when an older file still
+# carries one, else the id at the end of the file name. '' for a notice.
+function Get-NSDecisionRecordId {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (Test-NSRecordNotice $Path) { return '' }
+    $header = [string](Get-NSRecordHeaderField $Path 'id')
+    if ($header.Length -gt 0) { return $header }
+    return (Get-NSDecisionFileId $Path)
+}
+
+# Get-NSDecisionItemLabel <ns> - the item as a person reads it: "Item 11", an em dash, then the title. The title's own
+# words when it has no number to split off. '' when the shift has no item to name.
+function Get-NSDecisionItemLabel {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir)
+    $id = [string](Get-NSDecisionItemId $NightshiftDir)
+    if ($id.Length -eq 0) { return '' }
+    $punch = ''
+    try { $punch = Get-NSLayoutPath $NightshiftDir 'punch-list' } catch { return '' }
+    if ([string]::IsNullOrEmpty($punch) -or (Test-NSReparsePoint $punch) -or -not (Test-Path -LiteralPath $punch -PathType Leaf)) {
+        return ''
+    }
+    $label = ''
+    foreach ($row in @(Get-NSItemRows $punch)) {
+        if ([string]$row.Id -ceq $id) { $label = [string]$row.Label; break }
+    }
+    if ($label.Length -eq 0) { return '' }
+    $nn = [string](Get-NSReceiptNn $label)
+    $title = [string](Get-NSReceiptTitle $label)
+    if ($title.Length -eq 0) { $title = $label }
+    if ($nn.Length -gt 0 -and $title -cne $label) {
+        return ('Item ' + $nn + ' ' + [char]0x2014 + ' ' + $title)
+    }
+    return $label
+}
+
 # Find-NSDecisionFile <dir> <title> - the file of an open decision with that title, or ''.
 function Find-NSDecisionFile {
     param([string]$Dir, [string]$Title)
@@ -352,7 +415,8 @@ function Get-NSDecisionTaken {
     if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return ,$taken.ToArray() }
     foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-        $id = Get-NSRecordHeaderField $file.FullName 'id'
+        $id = [string](Get-NSRecordHeaderField $file.FullName 'id')
+        if ($id.Length -eq 0) { $id = Get-NSDecisionFileId $file.FullName }
         if ($id.Length -gt 0) { $taken.Add($id) }
     }
     return ,$taken.ToArray()
@@ -383,8 +447,75 @@ function Get-NSDecisionLotEntries {
     return ,$list.ToArray()
 }
 
+# Save-NSNoticeFile <ns> <dir> <title> <rest> <markers> - one notice file. The caller holds the lock
+# and has already checked the directory. No status, by or answered: a notice asks nothing.
+function Save-NSNoticeFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Dir,
+        [Parameter(Mandatory = $true)][string]$Title,
+        [AllowEmptyString()][string]$Rest,
+        [AllowEmptyCollection()][string[]]$Markers
+    )
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $Dir -Force
+    }
+    if ((Test-NSReparsePoint $Dir) -or -not (Test-Path -LiteralPath $Dir -PathType Container)) {
+        throw "the decisions folder is not a directory: $Dir"
+    }
+    $run = Get-NSDecisionRunName $NightshiftDir
+    $during = Get-NSDecisionItemLabel $NightshiftDir
+    $created = Get-NSLocalNow
+    foreach ($piece in @($run, $during, $created)) {
+        if ($piece.IndexOf("`n") -ge 0 -or $piece.IndexOf("`r") -ge 0) {
+            throw "a decision field is one line: $NightshiftDir"
+        }
+    }
+    $taken = New-Object Collections.Generic.List[string]
+    foreach ($known in (Get-NSDecisionTaken $Dir)) { if ($known) { $taken.Add([string]$known) } }
+    $dest = ''
+    $base = ''
+    for ($try = 0; $try -lt 8 -and $dest.Length -eq 0; $try++) {
+        $id = New-NSItemId $NightshiftDir $taken.ToArray()
+        if ([string]::IsNullOrEmpty($id)) { throw "no fresh id for a decision: $NightshiftDir" }
+        $taken.Add($id)
+        $slug = Get-NSReceiptSlug $Title
+        if ($slug.Length -gt 0) { $base = $slug + '-' + $id + '.md' } else { $base = $id + '.md' }
+        if ($base.IndexOf('/') -ge 0 -or $base.IndexOf('\') -ge 0) { throw "a decision name is one path segment: $base" }
+        $candidate = Join-Path $Dir $base
+        if (-not (Test-Path -LiteralPath $candidate)) { $dest = $candidate }
+    }
+    if ($dest.Length -eq 0) { throw "a decision file could not be named: $Dir" }
+    $text = '---' + "`n" + 'kind: notice' + "`n"
+    $text += Format-NSDecisionField 'run' $run
+    if ($during.Length -gt 0) { $text += Format-NSDecisionField 'during' $during }
+    $text += Format-NSDecisionField 'created' $created
+    $text += "---`n# " + $Title + "`n"
+    $markerLines = New-Object Collections.Generic.List[string]
+    if ($null -ne $Markers) {
+        foreach ($marker in @($Markers)) {
+            if (-not [string]::IsNullOrEmpty([string]$marker)) { $markerLines.Add([string]$marker) }
+        }
+    }
+    if ($Rest.Length -gt 0 -or $markerLines.Count -gt 0) { $text += "`n" }
+    if ($Rest.Length -gt 0) { $text += $Rest + "`n" }
+    if ($Rest.Length -gt 0 -and $markerLines.Count -gt 0) { $text += "`n" }
+    foreach ($marker in $markerLines) { $text += $marker + "`n" }
+    $tmp = Join-Path $Dir ('.' + $base + '.tmp.' + $PID)
+    $utf8 = New-Object Text.UTF8Encoding $false
+    try {
+        [IO.File]::WriteAllText($tmp, $text, $utf8)
+        Move-Item -LiteralPath $tmp -Destination $dest
+    }
+    catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
 # Save-NSDecisionFile <ns> <bullet> - write one decision file. The caller holds the lock. An open
-# decision with that title keeps its file, and takes the answer the bullet carries.
+# decision with that title keeps its file, and takes the answer the bullet carries. A watchman
+# revival, or a stop at a usage limit, is a notice instead.
 function Save-NSDecisionFile {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -402,11 +533,19 @@ function Save-NSDecisionFile {
     }
     $dir = Get-NSLayoutPath $NightshiftDir 'parked'
     if (Test-NSReparsePoint $dir) { throw "the decisions folder is a link: $dir" }
+    if (Test-NSWatchNoticeTitle $parts.Title) {
+        $noticeMarkers = @()
+        if ($null -ne $parts.Markers) { $noticeMarkers = @($parts.Markers) }
+        Save-NSNoticeFile $NightshiftDir $dir $parts.Title ([string]$parts.Rest) $noticeMarkers
+        return
+    }
     $known = Find-NSDecisionFile $dir $parts.Title
     if ($known.Length -gt 0) {
         if ($status -ceq 'open') { return }
         if ($parts.Rest) { [IO.File]::AppendAllText($known, "`n" + $parts.Rest + "`n", $script:NSUtf8NoBom) }
-        Set-NSRecordHeaderField $known 'by' ([string]$parts.By)
+        if (-not [string]::IsNullOrEmpty([string]$parts.By)) {
+            Set-NSRecordHeaderField $known 'by' ([string]$parts.By)
+        }
         Set-NSRecordHeaderField $known 'answered' (Get-NSLocalNow)
         Set-NSRecordHeaderField $known 'status' $status
         return
@@ -418,7 +557,7 @@ function Save-NSDecisionFile {
         throw "the decisions folder is not a directory: $dir"
     }
     $run = Get-NSDecisionRunName $NightshiftDir
-    $item = Get-NSDecisionItemId $NightshiftDir
+    $item = Get-NSDecisionItemLabel $NightshiftDir
     $created = Get-NSLocalNow
     $taken = New-Object Collections.Generic.List[string]
     foreach ($known in (Get-NSDecisionTaken $dir)) { if ($known) { $taken.Add([string]$known) } }
@@ -437,13 +576,14 @@ function Save-NSDecisionFile {
     }
     if ($dest.Length -eq 0) { throw "a decision file could not be named: $dir" }
     $text = '---' + "`n" + 'kind: decision' + "`n"
-    $text += Format-NSDecisionField 'id' $id
     $text += Format-NSDecisionField 'run' $run
-    $text += Format-NSDecisionField 'item' $item
+    if ($item.Length -gt 0) { $text += Format-NSDecisionField 'item' $item }
     $text += Format-NSDecisionField 'status' $status
-    $text += Format-NSDecisionField 'by' $parts.By
+    if ($status -cne 'open' -and -not [string]::IsNullOrEmpty([string]$parts.By)) {
+        $text += Format-NSDecisionField 'by' ([string]$parts.By)
+    }
     $text += Format-NSDecisionField 'created' $created
-    $text += Format-NSDecisionField 'answered' ''
+    if ($status -cne 'open') { $text += Format-NSDecisionField 'answered' $created }
     $text += "---`n"
     $markerLines = New-Object Collections.Generic.List[string]
     if ($null -ne $parts.Markers) {
@@ -531,6 +671,7 @@ function Test-NSParkingDisposed {
 # each after the decision separator. A disposition already in the prose is left as it is.
 function Format-NSParkingBullet {
     param([Parameter(Mandatory = $true)][string]$Path)
+    if (Test-NSRecordNotice $Path) { return '' }
     $body = [string](Get-NSRecordHeaderBody $Path)
     if ($body.Length -eq 0) { return '' }
     $title = ''
