@@ -169,13 +169,25 @@ ns_pulse_receipts_sections() {
     "$folder" "\`unavailable — <reason>\`"
 }
 
+# ns_pulse_database_notice <project> — the item-start notice's database step, while the receipts
+# follow the shipped template; an owner's template decides its own sections.
+ns_pulse_database_notice() {
+  local path
+  path="$(ns_receipts "$1" templatePath 2>/dev/null)" || path=""
+  [ -z "$path" ] || return 0
+  printf 'if this item changes a database, add a Database changes section after Verification and redraw %s/database.svg, as the database-changes guide of the nightshift skill says' \
+    "$(ns_layout_name "$1/.nightshift" receipts)"
+}
+
 # ns_pulse_receipts_start_line <project> <label> — with the architecture diagram on, the notice also
-# carries the step the item owes it.
+# carries the step the item owes it, and with the shipped template the database step.
 ns_pulse_receipts_start_line() {
-  local sections diagram order
+  local sections diagram database order
   sections="$(ns_pulse_receipts_sections "$1" "$2")"
   diagram="$(ns_architecture_notice "$1")"
   [ -z "$diagram" ] || sections="${sections%.}; $diagram."
+  database="$(ns_pulse_database_notice "$1")"
+  [ -z "$database" ] || sections="${sections%.}; $database."
   # A coordinator whose contract allows helpers hears it at every item; a helper never hands out.
   if ns_contract_allows_helpers "$(ns_layout_path "$1/.nightshift" punch-list)" &&
     ! ns_layout_helper_field "$1/.nightshift" "${NIGHTSHIFT_RUN-}" parent >/dev/null; then

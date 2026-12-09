@@ -1620,7 +1620,27 @@ ns_receipts_index_rows() {
 # The unit separator, as a one-character field separator awk can be given without a shell escape.
 _ns_index_fs() { printf '\037'; }
 
-# ns_receipts_index_page <date> <dir> <meta> <sessions> <usage-total> <time-total> [shift-name] —
+# ns_receipts_database_lines <receipts-dir> [nav] — the index's Database changes section: the
+# shift's diagram, receipts/database.svg, when an item drew one, and each receipt in nav (one path a
+# line, list order) that has a Database changes section. Nothing when neither exists.
+ns_receipts_database_lines() {
+  local dir="$1" nav="${2:-}" f title svg=0 listed=""
+  if [ -f "$dir/database.svg" ] && [ ! -L "$dir/database.svg" ]; then svg=1; fi
+  if [ -n "$nav" ] && [ -f "$nav" ]; then
+    while IFS= read -r f || [ -n "$f" ]; do
+      { [ -f "$f" ] && [ ! -L "$f" ]; } || continue
+      awk '{ sub(/\r$/, "") } $0 == "## Database changes" { found = 1; exit } END { exit !found }' "$f" || continue
+      title="$(awk 'NR == 1 { sub(/\r$/, ""); sub(/^# /, ""); print; exit }' "$f")"
+      listed="$listed- [$title](./${f##*/})"$'\n'
+    done <"$nav"
+  fi
+  [ "$svg" -eq 1 ] || [ -n "$listed" ] || return 0
+  printf '\n## Database changes\n\n'
+  [ "$svg" -eq 0 ] || printf '![Database changes](./database.svg)\n\n'
+  printf '%s' "$listed"
+}
+
+# ns_receipts_index_page <date> <dir> <meta> <sessions> <usage-total> <time-total> [shift-name] [nav] —
 # the index page. The chart, then the table, then the one summary line.
 ns_receipts_index_page() {
   local rendered chart summary
@@ -1641,6 +1661,7 @@ ns_receipts_index_page() {
   ns_receipts_index_rows "$3" "$4" || return 1
   ns_receipts_index_totals "$5" "$6"
   if [ -n "$summary" ]; then printf '\n%s\n' "$summary"; fi
+  ns_receipts_database_lines "$2" "${8:-}"
 }
 
 # ns_receipts_owner_run <receipts-dir> — the run whose receipts a folder holds, live under
@@ -1910,7 +1931,7 @@ FIND
   fi
   ns_receipts_index_page "$date_s" "$dir" "$rows" "$sessions" \
     "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
-    "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" >"$index" 2>/dev/null || :
+    "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" "" "$nav" >"$index" 2>/dev/null || :
   if [ -f "$index" ] && [ ! -L "$index" ]; then
     ns_receipts_stamp_nav "$dir" "$nav" || rc=1
   fi
@@ -1994,7 +2015,7 @@ EOF
   shift_name="$(ns_shift_name "$punch" 2>/dev/null || true)"
   if ! ns_receipts_index_page "$date_s" "$dir" "$rows" "$sessions" \
     "$(_ns_index_total "$(_ns_index_usage_total "$tin" "$tcw" "$tcr" "$tout" "$trea" "$tmeasured" "$anyu" "$turns")" "$offu")" \
-    "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" "$shift_name" >"$index.$$" 2>/dev/null \
+    "$(_ns_index_total "$(ns_receipts_time_total_cell "$twork" "$tpause")" "$offt")" "$shift_name" "$nav" >"$index.$$" 2>/dev/null \
     || ! mv -f "$index.$$" "$index" 2>/dev/null; then
     rm -f "$index.$$"
   fi

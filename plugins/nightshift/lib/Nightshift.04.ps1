@@ -3547,6 +3547,36 @@ function Get-NSIndexCoordinatedRows {
     return , $rows.ToArray()
 }
 
+# Get-NSReceiptsDatabaseLines <dir> <receipt paths> - the index's Database changes section: the
+# shift's diagram, receipts/database.svg, when an item drew one, and each receipt (list order) that
+# has a Database changes section. Nothing when neither exists. Mirrors ns_receipts_database_lines.
+function Get-NSReceiptsDatabaseLines {
+    param([AllowEmptyString()][string]$Directory, [AllowEmptyCollection()][string[]]$ReceiptPaths = @())
+    $lines = New-Object Collections.Generic.List[string]
+    if ($Directory.Length -eq 0) { return , $lines.ToArray() }
+    $svg = Join-Path $Directory 'database.svg'
+    $drawn = (Test-Path -LiteralPath $svg -PathType Leaf) -and -not (Test-NSReparsePoint $svg)
+    $listed = New-Object Collections.Generic.List[string]
+    foreach ($path in $ReceiptPaths) {
+        if ([string]::IsNullOrEmpty($path) -or -not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-NSReparsePoint $path)) { continue }
+        $text = @([IO.File]::ReadAllLines($path) | ForEach-Object { $_.TrimEnd([char]13) })
+        if (-not ($text -ccontains '## Database changes')) { continue }
+        $title = $(if ($text.Count -gt 0) { [string]$text[0] } else { '' })
+        if ($title.StartsWith('# ', [StringComparison]::Ordinal)) { $title = $title.Substring(2) }
+        $listed.Add(('- [{0}](./{1})' -f $title, [IO.Path]::GetFileName($path)))
+    }
+    if (-not $drawn -and $listed.Count -eq 0) { return , $lines.ToArray() }
+    $lines.Add('')
+    $lines.Add('## Database changes')
+    $lines.Add('')
+    if ($drawn) {
+        $lines.Add('![Database changes](./database.svg)')
+        $lines.Add('')
+    }
+    foreach ($line in $listed) { $lines.Add($line) }
+    return , $lines.ToArray()
+}
+
 function Get-NSReceiptsIndexPage {
     param(
         [Parameter(Mandatory = $true)][string]$Date,
@@ -3558,7 +3588,8 @@ function Get-NSReceiptsIndexPage {
         [switch]$ShiftMap,
         $Sessions = $null,
         [AllowEmptyString()][string]$Directory = '',
-        [AllowEmptyString()][string]$ShiftName = ''
+        [AllowEmptyString()][string]$ShiftName = '',
+        [AllowEmptyCollection()][string[]]$ReceiptPaths = @()
     )
     $dash = [string][char]0x2014
     $tokCell = $(if (-not [string]::IsNullOrEmpty($UsageTotal)) { $UsageTotal }
@@ -3620,6 +3651,7 @@ function Get-NSReceiptsIndexPage {
         $lines.Add('')
         foreach ($line in $summaryLines) { $lines.Add($line) }
     }
+    foreach ($line in (Get-NSReceiptsDatabaseLines $Directory $ReceiptPaths)) { $lines.Add($line) }
     return (($lines -join "`n") + "`n")
 }
 
@@ -3893,7 +3925,7 @@ function Write-NSArchiveReceiptsIndex {
             -UsageTotal (Get-NSIndexTotal (Get-NSIndexUsageTotalCell $usageTotal) $offUsage) `
             -TimeTotal (Get-NSIndexTotal (Get-NSReceiptsTimeTotalCell $twork $tpause) $offTime) `
             -Morning (Get-NSReceiptsMorningNames $Directory) -ShiftMap:(Test-NSShiftMapPage $Directory) `
-            -Sessions $sessions -Directory $Directory -ShiftName ''), $utf8)
+            -Sessions $sessions -Directory $Directory -ShiftName '' -ReceiptPaths $navPaths.ToArray()), $utf8)
     if ((Test-Path -LiteralPath $index -PathType Leaf) -and -not (Test-NSReparsePoint $index)) {
         Set-NSReceiptNavigation $Directory $navPaths.ToArray()
     }
