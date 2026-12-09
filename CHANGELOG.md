@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.54.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.0...v0.54.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* count a coordinator's closing ticks in its model's timeline legend ([b67d436](https://github.com/orwa-mahmoud/nightshift/commit/b67d436601d25d9fdd10228348fb0a0846c24f14))
+* total the receipts index from the exact seconds its timeline adds up ([6a50739](https://github.com/orwa-mahmoud/nightshift/commit/6a507399a29508b5f7db078fa4dfb4b7d099af03))
+
 ## [0.54.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.53.0...v0.54.0) (2026-12-09)
 
 
