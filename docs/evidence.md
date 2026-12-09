@@ -85,14 +85,14 @@ working, and `note` ticks the item with the reason in its receipt.
 
 ## Evidence for the whole shift
 
-Three settings apply to every item, each off until you turn it on:
+Three settings apply to every item:
 
 - `receipts.evidence.default` gives every item without its own line the same request, such as
-  "before/after screenshots for UI items".
+  "before/after screenshots for UI items". Empty until you set it.
 - `receipts.evidence.fileMap` draws each item's changed files as a tree in its receipt, and the whole
-  shift's in `.nightshift/receipts/shift-map.md`.
+  shift's in `.nightshift/receipts/shift-map.md`. Off until you turn it on.
 - `receipts.evidence.architecture` keeps one diagram of the components the shift touched,
-  updated by the item that changes the structure.
+  updated by the item that changes the structure. On unless you turn it off.
 
 ## Add your own entries
 

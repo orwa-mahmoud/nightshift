@@ -185,16 +185,16 @@ write_policy() { # <project> [extra JSON]
   [ "$status" -eq 0 ] || { echo "Windows refused: $output"; return 1; }
 }
 
-@test "the evidence settings are off by default, fixed per shift, shown by Status, and a bad value is named" {
+@test "the evidence settings have their defaults, are fixed per shift, shown by Status, and a bad value is named" {
   p="$(unarmed sp-evidence)"
-  # Off by default: the shipped rules carry the block with everything off, and the view says so.
+  # The shipped rules carry the block with the diagram on and the rest off, and the view says so.
   run sp "$p" resolve --table
-  printf '%s\n' "$output" | grep -qxF 'receipts.evidence.architecture=off (rules, permanent)'
+  printf '%s\n' "$output" | grep -qxF 'receipts.evidence.architecture=on (rules, permanent)'
   printf '%s\n' "$output" | grep -qxF 'receipts.evidence.default= (rules, permanent)'
   printf '%s\n' "$output" | grep -qxF 'receipts.evidence.fileMap=off (rules, permanent)'
   # Start freezes the block as the owner's file holds it, one level down.
   [ "$(bash -c '. "$1"; ns_policy_freeze_pref "$2" receipts' _ "$LIB" "$p" | jq -c .evidence)" = \
-    '{"architecture":"off","check":"off","default":"","fileMap":"off","review":"off","unavailable":""}' ]
+    '{"architecture":"on","check":"off","default":"","fileMap":"off","review":"off","unavailable":""}' ]
   # One shift turns the file map on. Status shows it, and the snapshot validates.
   write_policy "$p" '"receipts":{"evidence":{"fileMap":"on"}}'
   run sp "$p" set --from-json "$p/.nightshift/shift-policy.json"

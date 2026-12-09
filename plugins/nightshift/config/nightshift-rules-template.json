@@ -89,7 +89,7 @@
     "templatePath": "",
     "evidence": {
       "fileMap": "off",
-      "architecture": "off",
+      "architecture": "on",
       "default": "",
       "check": "off",
       "review": "off",

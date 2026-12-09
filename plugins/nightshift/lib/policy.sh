@@ -168,7 +168,8 @@ ns_policy_builtin() {
     handoff.view) printf '"owner"' ;;
     recovery.launchScope) printf '"host-default"' ;;
     receipts.duration) printf '"on"' ;;
-    receipts.evidence.architecture | receipts.evidence.fileMap | receipts.evidence.review | receipts.evidence.check) printf '"off"' ;;
+    receipts.evidence.architecture) printf '"on"' ;;
+    receipts.evidence.fileMap | receipts.evidence.review | receipts.evidence.check) printf '"off"' ;;
     receipts.evidence.default | receipts.evidence.unavailable) printf '""' ;;
     receipts.progressMinutes) printf '20' ;;
     receipts.progressMode) printf '"time"' ;;

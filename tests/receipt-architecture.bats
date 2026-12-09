@@ -79,8 +79,25 @@ three_items() {
   [[ "$section" == *$'Changed by:\n- 1. Add the parser. — added the parser behind the CLI\n- 3. Add the cache. — added the cache under the parser'* ]] || { printf '%s\n' "$section"; return 1; }
 }
 
+@test "the diagram is on in the shipped rules, and a receipt links nothing until an item draws it" {
+  p="$(new_project arch-default)"
+  [ "$(jq -r '.receipts.evidence.architecture' "$p/.nightshift/rules.json")" = on ]
+  three_items "$p"
+  r="$p/.nightshift/receipts"
+  printf '# 1. Add the parser.\n\nDone.\n\n- Diagram: unchanged — no component changed\n' >"$r/01-add-the-parser-aa11.md"
+  tick "$p" 1
+  ! grep -qF 'nightshift:architecture' "$r/01-add-the-parser-aa11.md" || false
+  [ ! -e "$r/01-add-the-parser-aa11" ]
+  # Once an item draws the diagram, its receipt links the copy.
+  draw "$p" 'cli --> parser'
+  printf '# 2. Tune the parser.\n\nDone.\n\n- Diagram: updated — drew the parser behind the CLI\n' >"$r/02-tune-the-parser-bb22.md"
+  tick "$p" 2
+  block "$r/02-tune-the-parser-bb22.md" | grep -qxF '**Architecture after this item:** [architecture.md](./02-tune-the-parser-bb22/architecture.md)'
+}
+
 @test "with the diagram off there is no step, no copy, no link and no section" {
   p="$(new_project arch-off)"
+  diagram "$p" off
   three_items "$p"
   r="$p/.nightshift/receipts"
   draw "$p" 'cli --> parser'

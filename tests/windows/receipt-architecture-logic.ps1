@@ -23,7 +23,7 @@ function New-Workspace {
     param([string]$Path, [string]$Diagram)
     $ns = Join-Path $Path '.nightshift'
     $null = New-Item -ItemType Directory -Path (Join-Path $ns 'receipts') -Force
-    $rules = [IO.File]::ReadAllText($rulesTemplate).Replace('"architecture": "off"', ('"architecture": "' + $Diagram + '"'))
+    $rules = [IO.File]::ReadAllText($rulesTemplate).Replace('"architecture": "on"', ('"architecture": "' + $Diagram + '"'))
     [IO.File]::WriteAllText((Join-Path $ns 'rules.json'), $rules, $utf8)
     [IO.File]::WriteAllText((Join-Path $ns 'punch-list.md'),
         "## Items`n- [x] **1. Add the parser.** <!-- id: aa11 -->`n- [x] **2. Tune the parser.** <!-- id: bb22 -->`n", $utf8)

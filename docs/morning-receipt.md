@@ -77,7 +77,7 @@ carries its `handoff.sections` id in brackets.
    human-only, then one line per fix naming the item, its commit or receipt, how to re-verify it,
    and what the same source reported afterward. A tool that failed or went unavailable mid-shift is
    reported exactly that way — never folded into the cleared count.
-10. **Architecture** (`architecture`) — with `receipts.evidence.architecture` on, the shift's
+10. **Architecture** (`architecture`) — unless `receipts.evidence.architecture` is off, the shift's
     diagram as it was left, linked, and each item whose receipt says `Diagram: updated — …`, with
     what it changed.
 11. **Unsupported / unmeasured** (`unsupported`) — surfaces the ledger could not put through the

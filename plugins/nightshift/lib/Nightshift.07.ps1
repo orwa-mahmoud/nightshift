@@ -4417,7 +4417,8 @@ function Invoke-NSArchitectureTick {
         else { $body = "**Architecture after this item:** unavailable $dash the diagram could not be copied`n" }
     }
     else {
-        $body = "**Architecture after this item:** no diagram yet.`n"
+        # No item has drawn the diagram yet, so the receipt has nothing to link.
+        return
     }
     Write-NSReceiptBlock $receipt 'architecture' $body
 }
