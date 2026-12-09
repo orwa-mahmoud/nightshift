@@ -1017,7 +1017,13 @@ function Resolve-NSWriteTarget {
         }
         $normalized = Join-Path $base $normalized
     }
-    $full = [IO.Path]::GetFullPath($normalized)
+    try {
+        $full = [IO.Path]::GetFullPath($normalized)
+    }
+    catch [ArgumentException], [NotSupportedException], [IO.PathTooLongException] {
+        # A shell command can also be presented as a target. Its extracted paths are scanned separately.
+        return $null
+    }
     $parent = Split-Path -Parent $full
     $leaf = Split-Path -Leaf $full
     if ([string]::IsNullOrEmpty($parent) -or -not (Test-Path -LiteralPath $parent -PathType Container)) {
