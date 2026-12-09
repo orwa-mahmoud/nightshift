@@ -373,7 +373,7 @@ function Get-NSDecisionRecordId {
     return (Get-NSDecisionFileId $Path)
 }
 
-# Get-NSDecisionItemLabel <ns> - the item as a person reads it: "Item 11 — title". The title's own
+# Get-NSDecisionItemLabel <ns> - the item as a person reads it: "Item 11", an em dash, then the title. The title's own
 # words when it has no number to split off. '' when the shift has no item to name.
 function Get-NSDecisionItemLabel {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)

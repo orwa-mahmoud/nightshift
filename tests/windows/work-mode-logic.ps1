@@ -271,7 +271,11 @@ try {
         $ns = Join-Path $verbNotes '.nightshift'
         Expect-True (([IO.File]::ReadAllText((Get-NSLayoutPath $ns 'work-mode'))).Trim() -eq 'artifact') 'the mode is recorded'
         Expect-True (([IO.File]::ReadAllText((Get-NSLayoutPath $ns 'work-target'))).Trim() -eq $canonical) 'the target is recorded'
-        $null = & $hostExecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $nsScript work-target --project $verbNotes --path (Join-Path $verbNotes 'research') --mode repository 2>&1
+        # The refusal goes to stderr, which Windows PowerShell 5.1 turns into an error under Stop.
+        & {
+            $ErrorActionPreference = 'Continue'
+            $null = & $hostExecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $nsScript work-target --project $verbNotes --path (Join-Path $verbNotes 'research') --mode repository 2>&1
+        }
         Expect-True ($LASTEXITCODE -eq 1) 'a folder outside Git is refused in repository mode'
         Expect-True (([IO.File]::ReadAllText((Get-NSLayoutPath $ns 'work-target'))).Trim() -eq $canonical) 'a refused record keeps the target'
     }

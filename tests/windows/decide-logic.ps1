@@ -125,9 +125,9 @@ try {
     $skip = Find-Titled $dir 'Skip the rename'
     Expect-True ($keep.Length -gt 0 -and $drop.Length -gt 0 -and $skip.Length -gt 0) 'three decisions are parked'
     if ($keep.Length -gt 0 -and $drop.Length -gt 0 -and $skip.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
-        $dropId = Get-NSRecordHeaderField $drop 'id'
-        $skipId = Get-NSRecordHeaderField $skip 'id'
+        $keepId = Get-NSDecisionFileId $keep
+        $dropId = Get-NSDecisionFileId $drop
+        $skipId = Get-NSDecisionFileId $skip
         $dropHash = Get-Hash $drop
         $skipHash = Get-Hash $skip
         $lotBefore = Read-Page $lot
@@ -137,7 +137,7 @@ try {
         Expect-True ((Get-NSRecordHeaderField $keep 'status') -ceq 'approved') 'approve sets status'
         Expect-True ((Get-NSRecordHeaderField $keep 'by') -ceq 'Ada') 'approve sets the name'
         Expect-True ((Get-NSRecordHeaderField $keep 'answered').Length -gt 0) 'approve sets answered'
-        Expect-True ((Get-NSRecordHeaderField $keep 'id') -ceq $keepId) 'approve keeps the id'
+        Expect-True ((Get-NSDecisionFileId $keep) -ceq $keepId) 'approve keeps the id'
         Expect-True ((Get-AnswerCount $keep) -eq 1) 'approve adds one answer'
         Expect-True ($keepText.Contains('default keep it')) 'approve keeps the prose'
         Expect-True ($keepText.Contains('approve-note')) 'approve keeps the note'
@@ -159,7 +159,7 @@ try {
         Expect-True ($rejected.ExitCode -eq 0) 'reject finishes'
         Expect-True ((Get-NSRecordHeaderField $drop 'status') -ceq 'rejected') 'reject sets status'
         Expect-True ((Get-NSRecordHeaderField $drop 'by') -ceq 'Bea') 'reject sets the name'
-        Expect-True ((Get-NSRecordHeaderField $drop 'id') -ceq $dropId) 'reject keeps the id'
+        Expect-True ((Get-NSDecisionFileId $drop) -ceq $dropId) 'reject keeps the id'
         Expect-True ($dropText.Contains('default drop it')) 'reject keeps the prose'
         Expect-True ($dropText.Contains('reject-note')) 'reject keeps the note'
         Expect-True ((Get-Hash $keep) -ceq $keepHash) 'reject leaves the approved decision'
@@ -176,7 +176,7 @@ try {
         Expect-True ($ignored.ExitCode -eq 0) 'ignore finishes'
         Expect-True ((Get-NSRecordHeaderField $skip 'status') -ceq 'ignored') 'ignore sets status'
         Expect-True ((Get-NSRecordHeaderField $skip 'by') -ceq 'Cy') 'ignore sets the name'
-        Expect-True ((Get-NSRecordHeaderField $skip 'id') -ceq $skipId) 'ignore keeps the id'
+        Expect-True ((Get-NSDecisionFileId $skip) -ceq $skipId) 'ignore keeps the id'
         Expect-True ($skipText.Contains('default leave the name')) 'ignore keeps the prose'
         Expect-True ($skipText.Contains('ignore-note')) 'ignore keeps the note'
         Expect-True ((Get-Hash $keep) -ceq $keepHash) 'ignore leaves the approved decision'
@@ -195,7 +195,7 @@ try {
     $drop = Find-Titled $dir 'Drop the flag name'
     Expect-True ($keep.Length -gt 0 -and $drop.Length -gt 0) 'follow-up decisions are parked'
     if ($keep.Length -gt 0 -and $drop.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
+        $keepId = Get-NSDecisionFileId $keep
         $plan = Join-Path (Get-NSLayoutPath $ns 'plans') ((Get-NSReceiptSlug 'Flag work') + '.md')
         $dropHash = Get-Hash $drop
         $lotBefore = Read-Page $lot
@@ -225,8 +225,8 @@ try {
     $keep = Find-Titled $dir 'Keep the flag name'
     $drop = Find-Titled $dir 'Drop the flag name'
     if ($keep.Length -gt 0 -and $drop.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
-        $dropId = Get-NSRecordHeaderField $drop 'id'
+        $keepId = Get-NSDecisionFileId $keep
+        $dropId = Get-NSDecisionFileId $drop
         $keepHash = Get-Hash $keep
         $dropHash = Get-Hash $drop
         $missing = Invoke-Decide $project @('-Id', 'zzzz', '-Answer', 'approve', '-By', 'Ada')
@@ -244,7 +244,7 @@ try {
     $dir = Get-NSLayoutPath $ns 'parked'
     $keep = Find-Titled $dir 'Keep the flag name'
     if ($keep.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
+        $keepId = Get-NSDecisionFileId $keep
         $keepHash = Get-Hash $keep
         $plan = Join-Path (Get-NSLayoutPath $ns 'plans') ((Get-NSReceiptSlug 'Flag work') + '.md')
         $bad = Invoke-Decide $project @('-Id', $keepId, '-Answer', 'later', '-By', 'Ada')
@@ -264,7 +264,7 @@ try {
     $lot = Get-NSLayoutPath $ns 'parking-lot'
     $keep = Find-Titled $dir 'Keep the flag name'
     if ($keep.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
+        $keepId = Get-NSDecisionFileId $keep
         $first = Invoke-Decide $project @('-Id', $keepId, '-Answer', 'approve', '-By', 'Ada', '-Note', 'first-note')
         Expect-True ($first.ExitCode -eq 0) 'the first answer finishes'
         $lotBefore = Read-Page $lot
@@ -273,7 +273,7 @@ try {
         Expect-True ($second.ExitCode -eq 0) 'the second answer finishes'
         Expect-True ((Get-NSRecordHeaderField $keep 'status') -ceq 'rejected') 'the later answer sets status'
         Expect-True ((Get-NSRecordHeaderField $keep 'by') -ceq 'Bea') 'the later answer sets the name'
-        Expect-True ((Get-NSRecordHeaderField $keep 'id') -ceq $keepId) 'answering again keeps the id'
+        Expect-True ((Get-NSDecisionFileId $keep) -ceq $keepId) 'answering again keeps the id'
         Expect-True ((Get-AnswerCount $keep) -eq 2) 'both answers stay'
         Expect-True ($keepText.Contains('default keep it')) 'the prose stays'
         Expect-True ($keepText.Contains('first-note') -and $keepText.Contains('second-note')) 'both notes stay'
@@ -288,7 +288,7 @@ try {
     $lot = Get-NSLayoutPath $ns 'parking-lot'
     $keep = Find-Titled $dir 'Keep the flag name'
     if ($keep.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
+        $keepId = Get-NSDecisionFileId $keep
         $script:Jobs = @(
             (Start-Job -ScriptBlock {
                 param($Exe, $File, $ProjectPath, $DecisionId, $Answer, $By, $Note)
@@ -330,7 +330,7 @@ try {
     $lot = Get-NSLayoutPath $ns 'parking-lot'
     $keep = Find-Titled $dir 'Keep the flag name'
     if ($keep.Length -gt 0) {
-        $keepId = Get-NSRecordHeaderField $keep 'id'
+        $keepId = Get-NSDecisionFileId $keep
         $lotBefore = Read-Page $lot
         $named = Invoke-Decide $project @('-Id', $keepId, '-Answer', 'approve', '-Note', 'approve-note')
         Expect-True ($named.ExitCode -eq 0) 'an answer with no name finishes'

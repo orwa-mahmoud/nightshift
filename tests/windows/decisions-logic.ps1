@@ -347,12 +347,12 @@ try {
         Expect-True (-not ([IO.File]::ReadAllText($namedNo, $utf8)).Contains("`nby:")) 'a rejection has no by row'
         Expect-True ((Get-NSRecordHeaderField $namedNo 'answered').Length -gt 0) 'a rejection is dated'
     }
-    Add-NSDecision $named '- [notice] 2026-12-06 04:00 — the shift session died and the watchman revived it.'
-    Add-NSDecision $named '- [notice] 2026-12-06 05:00 — the shift stopped at a usage limit.'
-    Add-NSDecision $named '- [notice] 2026-12-06 06:00 — the shift ran without Nightshift hooks.'
-    $revived = Find-Titled $namedDir '[notice] 2026-12-06 04:00 — the shift session died and the watchman revived it.'
-    $limited = Find-Titled $namedDir '[notice] 2026-12-06 05:00 — the shift stopped at a usage limit.'
-    $hooks = Find-Titled $namedDir '[notice] 2026-12-06 06:00 — the shift ran without Nightshift hooks.'
+    Add-NSDecision $named '- [notice] 2026-12-06 04:00 - the shift session died and the watchman revived it.'
+    Add-NSDecision $named '- [notice] 2026-12-06 05:00 - the shift stopped at a usage limit.'
+    Add-NSDecision $named '- [notice] 2026-12-06 06:00 - the shift ran without Nightshift hooks.'
+    $revived = Find-Titled $namedDir '[notice] 2026-12-06 04:00 - the shift session died and the watchman revived it.'
+    $limited = Find-Titled $namedDir '[notice] 2026-12-06 05:00 - the shift stopped at a usage limit.'
+    $hooks = Find-Titled $namedDir '[notice] 2026-12-06 06:00 - the shift ran without Nightshift hooks.'
     Expect-True ($revived.Length -gt 0 -and $limited.Length -gt 0 -and $hooks.Length -gt 0) 'the three notes are written'
     if ($revived.Length -gt 0) {
         $revivedText = [IO.File]::ReadAllText($revived, $utf8)

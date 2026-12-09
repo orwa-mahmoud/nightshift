@@ -96,12 +96,12 @@ file_id() {
     [ "$(field "$f" run)" = export-csv ]
     [ -z "$(field "$f" item)" ]
     [ -z "$(field "$f" id)" ]
-    ! grep -q '^id:' "$f"
+    ! grep -q '^id:' "$f" || false
     [ -n "$(field "$f" created)" ]
     if [ "$(field "$f" status)" = open ]; then
       [ -z "$(field "$f" answered)" ]
-      ! grep -q '^answered:' "$f"
-      ! grep -q '^by:' "$f"
+      ! grep -q '^answered:' "$f" || false
+      ! grep -q '^by:' "$f" || false
     else
       [ -n "$(field "$f" answered)" ]
     fi
@@ -372,9 +372,9 @@ file_id() {
   [ -z "$(field "$openf" id)" ]
   [ -z "$(field "$openf" by)" ]
   [ -z "$(field "$openf" answered)" ]
-  ! grep -q '^id:' "$openf"
-  ! grep -q '^by:' "$openf"
-  ! grep -q '^answered:' "$openf"
+  ! grep -q '^id:' "$openf" || false
+  ! grep -q '^by:' "$openf" || false
+  ! grep -q '^answered:' "$openf" || false
   id="$(file_id "$openf")"
   case "$id" in
     [a-z][a-z0-9][a-z0-9][a-z0-9]) ;;
@@ -398,7 +398,7 @@ file_id() {
   [ "$(field "$rejected" status)" = rejected ]
   [ -z "$(field "$rejected" by)" ]
   [ -n "$(field "$rejected" answered)" ]
-  ! grep -q '^by:' "$rejected"
+  ! grep -q '^by:' "$rejected" || false
   grep -q '^answered: ' "$rejected"
 
   revival='- [notice] 2026-12-06 04:00 — the shift session died and the watchman revived it.'
@@ -421,10 +421,10 @@ file_id() {
   [ -z "$(field "$note" by)" ]
   [ -z "$(field "$note" answered)" ]
   [ -z "$(field "$note" id)" ]
-  ! grep -q '^status:' "$note"
-  ! grep -q '^by:' "$note"
-  ! grep -q '^answered:' "$note"
-  ! grep -q '^id:' "$note"
+  ! grep -q '^status:' "$note" || false
+  ! grep -q '^by:' "$note" || false
+  ! grep -q '^answered:' "$note" || false
+  ! grep -q '^id:' "$note" || false
   [ "$(field "$plain" kind)" = decision ]
   [ "$(field "$plain" status)" = open ]
 

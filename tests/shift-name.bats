@@ -60,10 +60,10 @@ start_noted() { # <site>
 @test "start-run names and resumes a plan whose title sits below a note" {
   site="$(noted_site)"
   run start_noted "$site"
-  [[ "$output" == *"ok run "*"noted-plan"* ]]
+  [[ "$output" == *"ok run "*"noted-plan"* ]] || false
   run start_noted "$site"
-  [[ "$output" != *"already holds another punch list"* ]]
-  [[ "$output" == *"noted-plan"* ]]
+  [[ "$output" != *"already holds another punch list"* ]] || false
+  [[ "$output" == *"noted-plan"* ]] || false
 }
 
 @test "Windows shift name logic passes when pwsh is present" {
