@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.54.2](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.1...v0.54.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* keep Windows hooks running for commands with absolute paths ([4a97d67](https://github.com/orwa-mahmoud/nightshift/commit/4a97d67e2d477e074d02e6b022bc8651482f9f67))
+* keep Windows hooks running for commands with absolute paths ([#370](https://github.com/orwa-mahmoud/nightshift/issues/370)) ([dec63f9](https://github.com/orwa-mahmoud/nightshift/commit/dec63f9b7cd93d1ea999dd5efae962a5ba34321a))
+
 ## [0.54.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.0...v0.54.1) (2026-12-09)
 
 
