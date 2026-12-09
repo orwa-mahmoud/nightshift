@@ -2711,6 +2711,25 @@ function Get-NSReceiptLegacyCells {
     return $cells
 }
 
+# Get-NSReceiptExactTime <receipt> - working and paused seconds summed from the item's session
+# records, the same figures the timeline's legend adds up; $null when no session carries a working
+# figure. Mirrors _ns_receipt_exact_time.
+function Get-NSReceiptExactTime {
+    param([Parameter(Mandatory = $true)][string]$Receipt)
+    $work = [long]0; $pause = [long]0; $seen = $false
+    $records = Get-NSReceiptSessionData $Receipt
+    foreach ($line in @($records)) {
+        $fields = @(([string]$line).Trim() -split '\s+')
+        if ($fields.Count -lt 4 -or $fields[3] -cnotmatch '^[0-9]+$') { continue }
+        $work += [long]$fields[3]; $seen = $true
+        foreach ($field in @($fields | Select-Object -Skip 4)) {
+            if ($field -cmatch '^paused=([0-9]+)$') { $pause += [long]$Matches[1] }
+        }
+    }
+    if (-not $seen) { return $null }
+    return @{ Work = $work; Pause = $pause }
+}
+
 function Get-NSReceiptUsageCells {
     param([Parameter(Mandatory = $true)][string]$Path)
     $dash = [string][char]0x2014
@@ -2815,6 +2834,15 @@ function Get-NSReceiptUsageCells {
         if ($text -cmatch '(?m)^\| (input|output) \| unavailable \|' -and $cells['Measured'] -ceq '11111') {
             $cells['Tokens'] = 'unavailable'
             $cells['Measured'] = '00000'
+        }
+        # The text rounds an hour or more to the minute; the totals add the exact seconds.
+        if ($cells['Time'] -cne $dash) {
+            $exactTime = Get-NSReceiptExactTime $Path
+            if ($null -ne $exactTime) {
+                $cells['Work'] = [long]$exactTime['Work']
+                $cells['Pause'] = [long]$exactTime['Pause']
+                $cells['Time'] = Get-NSReceiptsTimeCell ([long]$cells['Work']) ([long]$cells['Pause'])
+            }
         }
         # A measurement the owner turned off says so, rather than reading as one nobody reported.
         if ($text -cmatch '(?m)^\*\*Tokens:\*\* off\r?$') { $cells['Tokens'] = 'off' }
