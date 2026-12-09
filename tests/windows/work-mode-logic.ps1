@@ -255,6 +255,27 @@ try {
         $ignored = @([IO.File]::ReadAllLines((Join-Path $own '.gitignore')) | Where-Object { $_ -ceq '.nightshift/' })
         Expect-True ($again.ExitCode -eq 0 -and $ignored.Count -eq 1) "a second setup adds nothing ($($case.Name))"
     }
+
+    # Setup proposes and records the work target through ns verbs, from any shell the host gives it.
+    $nsScript = Join-Path $repository 'plugins/nightshift/runtime/windows/ns.ps1'
+    $verbNotes = Join-Path $root 'verb-notes'
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $verbNotes 'research')
+    $oldHost = $env:NIGHTSHIFT_HOST
+    $env:NIGHTSHIFT_HOST = 'claude'
+    try {
+        $proposed = (& $hostExecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $nsScript work-mode --project $verbNotes 2>&1 | Out-String).Trim()
+        Expect-True ($LASTEXITCODE -eq 0 -and $proposed -eq 'artifact') "ns work-mode proposes artifact (got $proposed)"
+        $recorded = (& $hostExecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $nsScript work-target --project $verbNotes --path $verbNotes --mode artifact 2>&1 | Out-String)
+        $canonical = Resolve-NSCanonicalPath $verbNotes
+        Expect-True ($LASTEXITCODE -eq 0 -and $recorded.Contains("work-target $canonical mode artifact")) "ns work-target records the folder: $recorded"
+        $ns = Join-Path $verbNotes '.nightshift'
+        Expect-True (([IO.File]::ReadAllText((Get-NSLayoutPath $ns 'work-mode'))).Trim() -eq 'artifact') 'the mode is recorded'
+        Expect-True (([IO.File]::ReadAllText((Get-NSLayoutPath $ns 'work-target'))).Trim() -eq $canonical) 'the target is recorded'
+        $null = & $hostExecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $nsScript work-target --project $verbNotes --path (Join-Path $verbNotes 'research') --mode repository 2>&1
+        Expect-True ($LASTEXITCODE -eq 1) 'a folder outside Git is refused in repository mode'
+        Expect-True (([IO.File]::ReadAllText((Get-NSLayoutPath $ns 'work-target'))).Trim() -eq $canonical) 'a refused record keeps the target'
+    }
+    finally { $env:NIGHTSHIFT_HOST = $oldHost }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

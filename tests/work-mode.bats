@@ -240,3 +240,34 @@ planted_repo() {
   run pwsh -NoProfile -NonInteractive -File "$LOGIC"
   [ "$status" -eq 0 ]
 }
+
+# Setup runs these from whatever shell the host gives it, zsh on macOS by default, so they are verbs
+# of the bash dispatcher rather than library functions the caller's shell would have to load.
+@test "ns work-mode and ns work-target propose and record the target from a non-bash shell" {
+  NS_BIN="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/ns"
+  w="$BATS_TEST_TMPDIR/sh-notes"
+  mkdir -p "$w/research"
+  run sh -c 'cd "$2" && NIGHTSHIFT_HOST=claude "$1" work-mode' _ "$NS_BIN" "$w"
+  [ "$status" -eq 0 ]
+  [ "$output" = artifact ]
+
+  run sh -c 'cd "$2" && NIGHTSHIFT_HOST=claude "$1" work-target --path "$2" --mode artifact' _ "$NS_BIN" "$w"
+  [ "$status" -eq 0 ]
+  expected="$(cd -P "$w" && pwd)"
+  printf '%s\n' "$output" | grep -qxF "work-target $expected mode artifact"
+  [ "$(cat "$w/.nightshift/run/work-mode")" = artifact ]
+  [ "$(cat "$w/.nightshift/run/work-target")" = "$expected" ]
+
+  p="$(new_project sh-repo)"
+  mkdir -p "$p/src"
+  run sh -c 'cd "$2" && NIGHTSHIFT_HOST=claude "$1" work-target --path "$2/src"' _ "$NS_BIN" "$p"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$p/.nightshift/work-target")" = "$(git -C "$p" rev-parse --show-toplevel)" ]
+
+  run sh -c 'cd "$2" && NIGHTSHIFT_HOST=claude "$1" work-target --path "$2/research" --mode repository' _ "$NS_BIN" "$w"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$w/.nightshift/run/work-target")" = "$expected" ]
+
+  run sh -c 'cd "$2" && NIGHTSHIFT_HOST=claude "$1" work-mode --project /workspace/scratch' _ "$NS_BIN" "$w"
+  [ "$status" -eq 2 ]
+}
