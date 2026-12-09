@@ -63,7 +63,7 @@ setup() {
   run "$SCHED" --project "$P" list --scope project
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -q '^project	abcd	'
-  ! printf '%s\n' "$output" | grep -q '^person	'
+  ! printf '%s\n' "$output" | grep -q '^person	' || false
 }
 
 @test "change pause resume and remove round-trip" {
@@ -83,7 +83,7 @@ setup() {
   run "$SCHED" --project "$P" resume abcd
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -q '^status: active$'
-  ! printf '%s\n' "$output" | grep -q '^until:'
+  ! printf '%s\n' "$output" | grep -q '^until:' || false
   run "$SCHED" --project "$P" remove abcd
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -q '^removed schedule abcd$'
@@ -211,5 +211,5 @@ EOF
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -q '/nightshift:start'
   printf '%s\n' "$output" | grep -qE 'launchctl load|crontab'
-  ! printf '%s\n' "$output" | grep -q 'added schedule'
+  ! printf '%s\n' "$output" | grep -q 'added schedule' || false
 }
