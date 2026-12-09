@@ -135,7 +135,6 @@ PY
   grep -qF 'Do not begin item work' "$START"
   grep -qF '### Bind this session' "$START"
   grep -qF '$NS/run/.shift-lease' "$START"
-  grep -qF 'ns_lease_reset_stale' "$START"
   grep -qF ': nightshift-binding-probe' "$START"
   # Start no longer restates what the preflight does or does not need; the policy verdict says it.
   grep -qF 'Never install jq or python3' "$BATS_TEST_DIRNAME/../plugins/nightshift/lib/preflight-explain.txt"
@@ -171,14 +170,10 @@ PY
   [ "$checkpoint" -lt "$watchman" ]
   [ "$checkpoint" -lt "$work" ]
   grep -qF -- '--phase bind' "$START"
-  grep -qF 'ns_codex_identity_kind' "$START"
-  grep -qF 'Get-NSCodexIdentityKind' "$START"
   grep -qF ': nightshift-binding-probe' "$START"
-  grep -qF 'Remove only the markers this start created' "$START"
   grep -qF '.shift-armed' "$START"
   grep -qF '.shift-session' "$START"
   grep -qF 'before the watchman or item work' "$START"
-  grep -qF 'with no other command between marker removal' "$START"
 }
 
 # The order is the whole point: prove nothing is live, stand the old watchman down, only then
@@ -302,12 +297,8 @@ PY
       || { echo "missing POSIX binding probe: $f"; return 1; }
     grep -qF "\$null = 'nightshift-binding-probe'" "$f" \
       || { echo "missing Windows binding probe: $f"; return 1; }
-    grep -qF 'ns_codex_identity_kind' "$f" \
-      || { echo "missing Codex identity helper: $f"; return 1; }
-    grep -qF 'Get-NSCodexIdentityKind' "$f" \
-      || { echo "missing Windows Codex identity helper: $f"; return 1; }
-    grep -qF 'Nightshift.psm1' "$f" \
-      || { echo "missing Windows module import: $f"; return 1; }
+    grep -qF -- '--phase bind' "$f" \
+      || { echo "missing the bind phase: $f"; return 1; }
   done
 }
 

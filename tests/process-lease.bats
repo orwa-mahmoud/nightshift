@@ -89,7 +89,6 @@ lease_mode() {
   [ ! -e "$p/.nightshift/.shift-lease" ]
   [ ! -e "$p/.nightshift/.shift-lease.tmp.leftover" ]
   [ ! -e "$p/.nightshift/.lease-lock.d" ]
-  grep -qF 'ns_lease_reset_stale' "$START_SKILL"
 }
 
 @test "a losing second Start is rejected while its conversation remains an ordinary helper" {

@@ -553,10 +553,18 @@ try {
     Expect-True ($bindOk.Stdout.Contains('ok codex-identity resumable')) 'a resumable Codex id is named'
     [IO.File]::WriteAllText((Join-Path $bind '.nightshift/.shift-session'),
         "thread_abc123`n/tmp/r.jsonl`n`n`ncodex`n")
+    [IO.File]::WriteAllText((Join-Path $bind '.nightshift/.shift-armed'), '')
+    [IO.File]::WriteAllText((Join-Path $bind '.nightshift/.shift-lease'), "lease`n")
     $bindRefuse = Invoke-Preflight $bind @('-Phase', 'bind')
     Expect-True ($bindRefuse.ExitCode -eq 1) 'a ChatGPT thread handle refuses the unattended start'
     Expect-True ($bindRefuse.Stdout.Contains('refuse codex-identity unsupported')) 'the unsupported identity is named'
     Expect-True ($bindRefuse.Stdout.Contains('before the watchman or item work')) 'the stop point is named'
+    # The refused start is taken back in the same process: no marker, no session claim, no lease.
+    Expect-True ($bindRefuse.Stdout.Contains('ok disarmed')) "the refused start is taken back: $($bindRefuse.Stdout)"
+    foreach ($marker in @('.shift-armed', '.shift-session', '.shift-lease')) {
+        Expect-True (-not (Test-Path -LiteralPath (Join-Path $bind ".nightshift/$marker"))) "the refused start leaves no $marker"
+    }
+    Expect-True ((Get-Content -Raw -LiteralPath (Join-Path $bind '.nightshift/shift-log.md')).Contains('start: refused at bind (session-identity)')) 'the refusal is logged'
 
     # Two Nightshift copies answering one session are refused at bind and named by Doctor.
     $module = Join-Path $repository 'plugins/nightshift/lib/Nightshift.psm1'
@@ -576,6 +584,8 @@ try {
     }
     $copiesRun = Invoke-Preflight $copies @('-Phase', 'bind')
     Expect-True ($copiesRun.ExitCode -eq 1) "two copies refuse the start: $($copiesRun.Stdout)"
+    Expect-True ($copiesRun.Stdout.Contains('ok disarmed')) "the start two copies refused is taken back: $($copiesRun.Stdout)"
+    Expect-True (-not (Test-Path -LiteralPath (Join-Path $copiesNs '.shift-session'))) 'the refused start leaves no session claim'
     Expect-True ($copiesRun.Stdout.Contains("refuse copies 2 Nightshift copies answer this codex session: $($copyRoots[0]) (0.25.3) and $($copyRoots[1]) (0.28.0)")) "both copies are named: $($copiesRun.Stdout)"
     $doctorScript = Join-Path $repository 'plugins/nightshift/runtime/windows/doctor.ps1'
     $doctorOut = & $hostExecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $doctorScript -Project $copies 2>&1 | Out-String
