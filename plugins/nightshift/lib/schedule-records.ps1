@@ -1,4 +1,4 @@
-# schedule-records.ps1 — Markdown records for schedules and for each of their runs.
+# schedule-records.ps1 - Markdown records for schedules and for each of their runs.
 #
 # Dot-sourced by schedule.ps1 once a record verb is on the command line. add, list, show,
 # change, pause, resume and remove write and read those records. They start nothing and
@@ -197,7 +197,7 @@ function Initialize-NSSchedWorkspace {
             $hostPath = Resolve-NSWorkspaceRoot $hostPath
         }
         catch {
-            Stop-NSSchedule "invalid .nightshift-link at $hostPath — Nightshift will not guess a workspace"
+            Stop-NSSchedule "invalid .nightshift-link at $hostPath - Nightshift will not guess a workspace"
         }
     }
     $script:NSSchedWs = $hostPath
@@ -236,7 +236,7 @@ function Set-NSSchedDir {
         'project' {
             Initialize-NSSchedProjectDir
             if ([string]::IsNullOrEmpty($script:NSSchedProjectDir)) {
-                Stop-NSSchedule "no .nightshift at $($script:NSSchedWs) — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)"
+                Stop-NSSchedule "no .nightshift at $($script:NSSchedWs) - run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)"
             }
             $script:NSSchedDir = $script:NSSchedProjectDir
         }

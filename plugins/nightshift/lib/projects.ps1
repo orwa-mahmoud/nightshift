@@ -1,4 +1,4 @@
-# projects.ps1 — the person's Nightshift projects, one absolute path per line.
+# projects.ps1 - the person's Nightshift projects, one absolute path per line.
 # Mirrors lib/projects.sh. The file is %APPDATA%\nightshift\projects.md. On macOS and Linux an
 # existing folder is stored as `cd -P && pwd` prints it, so both runtimes record that folder once.
 
@@ -206,7 +206,7 @@ function Read-NSProjectsRaw {
     return ,$lines
 }
 
-# Update-NSProjects add|remove <path> — rewrite the list. Line is `added|already|removed` and the path.
+# Update-NSProjects add|remove <path> - rewrite the list. Line is `added|already|removed` and the path.
 function Update-NSProjects {
     param(
         [Parameter(Mandatory = $true)][ValidateSet('add', 'remove')][string]$Operation,
