@@ -7,8 +7,8 @@ code or seeds, or a data-only migration. An item that changes no database gets n
 
 Add `## Database changes` after Verification. It holds, in this order:
 
-1. The item's diagram, `![Database changes](./<receipt-base>/database.svg)`, drawn against the
-   schema as it stood before the item started.
+1. The item's diagram, an image of `./<receipt-base>/database.svg` in the folder named after the
+   receipt, drawn against the schema as it stood before the item started.
 2. Under it, one line for each change a table diagram cannot show: indexes, enum values, views,
    triggers and functions, each marked `＋`, `－` or `～`.
 3. Then a `⚠` line for each risk: a dropped table or column (its data goes with it), a narrowed
