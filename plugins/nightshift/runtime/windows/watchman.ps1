@@ -170,6 +170,8 @@ function Invoke-NSWatchAfterRevival {
 # Invoke-NSWatchClockOut <ticked|deadline|stop> - one clock-out for a shift that is over: released,
 # failed, wait (the session is still working) or notdue. The default spawns the clock-out turn.
 $script:NSWatchStopClocksOut = $false
+# Said once: the clock-out waits while the session is still working.
+$script:NSClockWaitSaid = $false
 function Invoke-NSWatchClockOut {
     param([Parameter(Mandatory = $true)][string]$Why)
     $label = if ($Why -eq 'ticked') { 'every box is ticked' } else { 'quitting time passed' }
@@ -744,8 +746,18 @@ try {
             elseif (Test-NSDeadlinePassed) { 'deadline' }
             else { '' }
         # A clock-out the host's agent runs would spend its one attempt on a usage limit that has not
-        # reset: it waits for the reset, then clocks out.
-        if ($clockWhy.Length -gt 0 -and -not $script:NSWatchStopClocksOut -and (Get-NSSiteVerdict) -eq 'usage-limit') {
+        # reset: it waits for the reset, then clocks out. A session still working after its last tick
+        # is left to finish: a second agent beside it would work the same files.
+        $clockVerdict = $(if ($clockWhy.Length -gt 0 -and -not $script:NSWatchStopClocksOut) { Get-NSSiteVerdict } else { '' })
+        if ($clockVerdict -eq 'alive') {
+            if (-not $script:NSClockWaitSaid) { Write-NSLogLine 'watchman: clock-out waits - session still working' }
+            $script:NSClockWaitSaid = $true
+            Update-NSWatchHooksGrowth
+            [IO.File]::WriteAllText($tick, '', $utf8)
+            if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
+            continue
+        }
+        if ($clockVerdict -eq 'usage-limit') {
             if ($previousStandby -ne 'usage-limit') {
                 Write-NSLogLine 'watchman: the session stopped on a usage limit that has not reset - the clock-out waits for the reset'
             }
