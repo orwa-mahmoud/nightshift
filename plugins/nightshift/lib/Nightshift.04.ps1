@@ -3183,6 +3183,8 @@ function Get-NSReceiptsTimeline {
     $minOk = @{}
     $moutOk = @{}
     $seenModel = @{}
+    $listedModel = @{}
+    $allNames = New-Object Collections.Generic.List[string]
     foreach ($row in $raw) {
         if (-not $itemOrd.ContainsKey($row.Label)) {
             $itemOrd[$row.Label] = $envLabel.Count
@@ -3196,38 +3198,45 @@ function Get-NSReceiptsTimeline {
             if ($row.Start -lt $envS[$ix]) { $envS.set_Item($ix, [long]$row.Start) }
             if ($row.End -gt $envE[$ix]) { $envE.set_Item($ix, [long]$row.End) }
         }
+        # A coordinator's closing tick on an item a helper worked is not drawn. Every session counts
+        # toward its model's legend total, and the legend lists a model that has a bar or a closing
+        # tick that recorded tokens.
         $book = $hasOther.ContainsKey($row.Label) -and $row.Role -ceq 'owner' -and $row.Ended -ceq 'ticked'
-        if ($book) { continue }
-        $i = $ss.Count
-        $ss.Add($row.Start)
-        $se.Add($row.End)
-        if ($row.End -le $row.Start) { $sd.Add($row.Start + 60) } else { $sd.Add($row.End) }
-        $sw.Add($row.Work)
         $name = Get-NSTimelineModelName $row.Host ($row.Role -ceq 'other')
         if ($name.Length -eq 0) { $name = 'unknown' }
-        $sname.Add($name)
         $tin = Add-NSTimelineTokens $row.In $row.Cw $row.Cr
-        $sinOk.Add([bool]$script:NSTimelineTokenAny)
-        $stin.Add($tin)
+        $tinOk = [bool]$script:NSTimelineTokenAny
         $outOk = $row.Out -cmatch '^[0-9]+$'
-        $soutOk.Add([bool]$outOk)
-        if ($outOk) { $stout.Add([long]$row.Out) } else { $stout.Add([long]0) }
-        $ix = [int]$itemOrd[$row.Label]
-        $itemAt[$ix].Add($i)
-        $draw.Add($i)
+        $tout = $(if ($outOk) { [long]$row.Out } else { [long]0 })
+        if (-not $book -or ($tin + $tout) -gt 0) { $listedModel[$name] = $true }
         if (-not $seenModel.ContainsKey($name)) {
             $seenModel[$name] = $true
-            $mnames.Add($name)
+            $allNames.Add($name)
             $mwork[$name] = [long]0
             $mtin[$name] = [long]0
             $mtout[$name] = [long]0
             $minOk[$name] = $false
             $moutOk[$name] = $false
         }
-        $mwork[$name] = [long]$mwork[$name] + $sw[$i]
-        if ($sinOk[$i]) { $mtin[$name] = [long]$mtin[$name] + $stin[$i]; $minOk[$name] = $true }
-        if ($soutOk[$i]) { $mtout[$name] = [long]$mtout[$name] + $stout[$i]; $moutOk[$name] = $true }
+        $mwork[$name] = [long]$mwork[$name] + [long]$row.Work
+        if ($tinOk) { $mtin[$name] = [long]$mtin[$name] + $tin; $minOk[$name] = $true }
+        if ($outOk) { $mtout[$name] = [long]$mtout[$name] + $tout; $moutOk[$name] = $true }
+        if ($book) { continue }
+        $i = $ss.Count
+        $ss.Add($row.Start)
+        $se.Add($row.End)
+        if ($row.End -le $row.Start) { $sd.Add($row.Start + 60) } else { $sd.Add($row.End) }
+        $sw.Add($row.Work)
+        $sname.Add($name)
+        $sinOk.Add($tinOk)
+        $stin.Add($tin)
+        $soutOk.Add([bool]$outOk)
+        $stout.Add($tout)
+        $ix = [int]$itemOrd[$row.Label]
+        $itemAt[$ix].Add($i)
+        $draw.Add($i)
     }
+    foreach ($name in $allNames) { if ($listedModel.ContainsKey($name)) { $mnames.Add($name) } }
     for ($i = 0; $i -lt $envE.Count; $i++) {
         if ($envE[$i] -le $envS[$i]) { $envE.set_Item($i, [long]($envS[$i] + 60)) }
     }
