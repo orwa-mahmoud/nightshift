@@ -3,6 +3,30 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.54.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.53.0...v0.54.0) (2026-12-09)
+
+
+### Features
+
+* draw an item's database changes in its receipt and the shift's in the index ([cedbbe2](https://github.com/orwa-mahmoud/nightshift/commit/cedbbe2eb82fb422dd13c5bbe27c7a1b09dd49eb))
+* keep the architecture diagram on by default ([36f028f](https://github.com/orwa-mahmoud/nightshift/commit/36f028f31c0cacbf002226552413ea626ec12911))
+* print one host's block with ns hosts &lt;host&gt; ([11711e1](https://github.com/orwa-mahmoud/nightshift/commit/11711e1b7fdeb93b204c49f5c12adf968a68fe8b))
+* propose lint and test gates for JavaScript projects ([eec9d25](https://github.com/orwa-mahmoud/nightshift/commit/eec9d2599990491f9d213f6ef5747d47966bcb96))
+* propose lint and test gates for JavaScript projects ([#362](https://github.com/orwa-mahmoud/nightshift/issues/362)) ([4901add](https://github.com/orwa-mahmoud/nightshift/commit/4901add94196a511415b594fa0e9e227c9f108e7))
+* show decisions by item title and record watchman notices as information ([ebc37be](https://github.com/orwa-mahmoud/nightshift/commit/ebc37be89087fff699ce997a97ed341a163fc1a2))
+
+
+### Bug Fixes
+
+* book a helper's time and tokens on the item it works ([b650fac](https://github.com/orwa-mahmoud/nightshift/commit/b650fac5abf8f8564fc652b25f3066134dbe8dd4))
+* fit every item name in the receipts timeline ([228f339](https://github.com/orwa-mahmoud/nightshift/commit/228f33925509691c7f7b4b3e1f51815f18fecd57))
+* hold the clock-out while the shift session is still working ([770c09f](https://github.com/orwa-mahmoud/nightshift/commit/770c09f18332442b3cf426ed924f45a72145e0f7))
+* propose and record Setup's work target through ns verbs ([6eaf933](https://github.com/orwa-mahmoud/nightshift/commit/6eaf9330dd8dc1aa66672e8b4ef8e3c337f90b1f)), closes [#364](https://github.com/orwa-mahmoud/nightshift/issues/364)
+* read a file write after a command list as data, and older shipped patterns as current ([364c5f8](https://github.com/orwa-mahmoud/nightshift/commit/364c5f8929b8d0217e1acc8a9e386570593f0974))
+* read a plan's name below an opening note ([acda7f0](https://github.com/orwa-mahmoud/nightshift/commit/acda7f00826e0c965799e3db69ab4d2235f77199))
+* resume an ended helper in its own worktree ([255eca1](https://github.com/orwa-mahmoud/nightshift/commit/255eca1f04dcda4b96444cba0fc7c0c6c40800c6))
+* take a refused start back inside the bind phase ([a79600c](https://github.com/orwa-mahmoud/nightshift/commit/a79600c63ba76ef7b113b34363ff4042a0cefa36))
+
 ## [0.53.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.52.0...v0.53.0) (2026-12-05)
 
 
