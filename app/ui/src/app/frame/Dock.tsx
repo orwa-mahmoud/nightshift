@@ -15,7 +15,7 @@ import {
 } from "@tabler/icons-react";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, useLocation } from "react-router";
+import { Link, matchPath, useLocation } from "react-router";
 import classes from "./dock.module.css";
 import { classNames } from "@core/class-names";
 
@@ -71,7 +71,9 @@ const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
   const location = useLocation();
   const indicator = entry.useIndicator?.() ?? {};
   const label = t(`nav.${entry.labelKey}`);
-  const active = entry.path === "/" ? location.pathname === "/" : location.pathname.startsWith(entry.path);
+  const currentPage = matchPath(entry.path, location.pathname) !== null;
+  const sectionPath = entry.sectionPath ?? (entry.path === "/" ? undefined : entry.path);
+  const currentSection = sectionPath !== undefined && matchPath({ path: sectionPath, end: false }, location.pathname) !== null;
   const Icon = entry.icon;
   return (
     <Tooltip label={label} openDelay={300}>
@@ -82,14 +84,14 @@ const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
         offset={4}
       >
         <ActionIcon
-          component={NavLink}
+          component={Link}
           to={entry.path}
           variant="subtle"
           size="xl"
           radius="md"
           aria-label={label}
-          aria-current={active ? "page" : undefined}
-          data-active={active}
+          aria-current={currentPage ? "page" : currentSection ? "location" : undefined}
+          data-active={currentPage || currentSection}
           data-dock-item
           className={classes.item}
         >

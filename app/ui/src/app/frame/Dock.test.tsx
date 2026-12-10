@@ -7,11 +7,11 @@ import { renderWithProviders } from "../../../test/render";
 import { NAV_ENTRIES } from "../nav";
 import { Dock, nearestSide } from "./Dock";
 
-const renderDock = (side: DockSide, visibility: DockVisibility, dir: "ltr" | "rtl" = "ltr") => {
+const renderDock = (side: DockSide, visibility: DockVisibility, dir: "ltr" | "rtl" = "ltr", path = "/") => {
   const onChange = vi.fn();
   const router = createMemoryRouter([
     { path: "*", element: <Dock entries={NAV_ENTRIES} side={side} visibility={visibility} onChange={onChange} /> },
-  ]);
+  ], { initialEntries: [path] });
   renderWithProviders(<RouterProvider router={router} />, { dir });
   return { onChange };
 };
@@ -26,6 +26,15 @@ describe("nearestSide", () => {
 });
 
 describe("the dock", () => {
+  it("shows Projects as the current section while viewing a run", async () => {
+    renderDock("bottom", "shown", "ltr", "/projects/p1/runs/tidy-logs");
+    const projects = await screen.findByRole("link", { name: "Projects" });
+    expect(projects).toHaveAttribute("aria-current", "location");
+    expect(projects).toHaveAttribute("data-active", "true");
+    await userEvent.click(projects);
+    expect(projects).toHaveAttribute("aria-current", "page");
+  });
+
   it("moves to the side picked from its menu", async () => {
     const { onChange } = renderDock("bottom", "shown");
     await userEvent.click(await screen.findByRole("button", { name: "Dock options" }));

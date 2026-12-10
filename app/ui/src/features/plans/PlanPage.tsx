@@ -121,7 +121,7 @@ export const PlanPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId = "", planKey = "" } = useParams();
   const plan = usePlan(projectId, planKey);
-  const trail = useProjectTrail(projectId);
+  const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
   const choices = useModelChoices();
   const queryClient = useQueryClient();

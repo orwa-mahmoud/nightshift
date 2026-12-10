@@ -107,6 +107,12 @@ describe("the plan screen", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("returns to the project's Plans tab from the plan breadcrumb", async () => {
+    const { router } = start();
+    await userEvent.click(await screen.findByRole("link", { name: "harbor" }));
+    expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=plans" });
+  });
+
   it("clears or sets every seat from one call, and starts the plan on the chosen agent", async () => {
     const { catalog, router } = start();
     await screen.findByTestId("plan-item");

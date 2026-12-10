@@ -13,6 +13,8 @@ export interface NavIndicator {
 export interface NavEntry {
   readonly id: string;
   readonly path: string;
+  /** A route whose children belong to this navigation section. */
+  readonly sectionPath?: string;
   readonly icon: Icon;
   /** A key under `nav` in the common word file. */
   readonly labelKey: NavLabelKey;
