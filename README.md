@@ -41,7 +41,7 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 
 [![Timeline of a 31-item shift: Claude Code (Opus 5.5) coordinating and Cursor (Grok 4.7) helpers working up to 15 items at once, 11h 36m instead of 39h 50m](docs/assets/parallel-shift-timeline.svg)](docs/assets/parallel-shift-timeline.svg)
 
-[![The receipts index of the same 31-item shift: who built each item, its tokens and working time, 6h 9m of coordination, and 35h 50m of work in all](docs/assets/parallel-shift-receipts.png)](docs/assets/parallel-shift-receipts.png)
+[![Nine finished items with receipts, working time, and measured token usage](docs/assets/finished-shift-receipts.png)](docs/assets/finished-shift-receipts.png)
 
 ## Shipped with Nightshift
 

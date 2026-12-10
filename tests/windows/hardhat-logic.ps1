@@ -654,6 +654,20 @@ try {
     Expect-True ($bind.ExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($bind.Stdout)) `
         "lease fixture binds the recorded conversation (exit=$($bind.ExitCode) stdout='$($bind.Stdout)')"
 
+    if ($env:OS -eq 'Windows_NT') {
+        $scratchFile = Join-Path $leaseWorkspace 'diagnostic.txt'
+        $allowed = Invoke-NSLeaseHardhat -Workspace $leaseWorkspace -SessionId $recordedSession -Tool 'PowerShell' `
+            -ToolInput @{ command = "Set-Content -LiteralPath '$scratchFile' -Value check; Get-Content -LiteralPath '$scratchFile'" }
+        Expect-True ($allowed.ExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($allowed.Stdout)) `
+            "a PowerShell command with an absolute scratch path passes the guard (exit=$($allowed.ExitCode) stdout='$($allowed.Stdout)')"
+
+        $protectedFile = Join-Path $leaseNs 'rules.json'
+        $denied = Invoke-NSLeaseHardhat -Workspace $leaseWorkspace -SessionId $recordedSession -Tool 'PowerShell' `
+            -ToolInput @{ command = "Set-Content -LiteralPath '$protectedFile' -Value '{}'" }
+        Expect-True ($denied.ExitCode -eq 0 -and $denied.Stdout -match 'the rules file is the owner') `
+            "an absolute PowerShell write to rules.json is still denied (exit=$($denied.ExitCode) stdout='$($denied.Stdout)')"
+    }
+
     # A watchman revival attempt took the lease and then died before attaching a live pid to
     # the recorded conversation's next tool call.
     Expect-True (Write-NSLease -NightshiftDir $leaseNs -SessionId $recordedSession -HostName 'codex' `
