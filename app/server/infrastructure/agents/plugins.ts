@@ -2,11 +2,11 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ChatHost } from "../../../contracts/chat.js";
+import { NIGHTSHIFT_PLUGIN, PLUGIN_ID } from "../../../contracts/plugin.js";
 import type { PluginReport } from "../../application/agents/agents-service.js";
 
 /** The marketplace and plugin names every agent installs Nightshift by. */
 export const MARKETPLACE_SOURCE = "orwa-mahmoud/nightshift";
-export const PLUGIN_ID = "nightshift@nightshift";
 const COMMAND_TIMEOUT_MS = 120_000;
 
 interface PluginCommands {
@@ -74,7 +74,7 @@ const claudePlugin = async (home: string): Promise<PluginReport> => {
 
 /** Codex prints a table: plugin, status, version, source. */
 export const codexPluginFromList = (text: string): PluginReport => {
-  const line = text.split("\n").find((candidate) => candidate.trim().startsWith("nightshift@"));
+  const line = text.split("\n").find((candidate) => candidate.trim().startsWith(`${NIGHTSHIFT_PLUGIN.name}@`));
   if (line === undefined || !/\binstalled\b/.test(line)) return NOT_INSTALLED;
   return { installed: true, version: /\s(\d+\.\d+\.\d+)\s/.exec(line)?.[1] ?? null };
 };
@@ -89,7 +89,7 @@ const pluginEntries = (parsed: unknown): unknown[] => {
 export const antigravityPluginFromList = (text: string): PluginReport => {
   const parsed: unknown = JSON.parse(text);
   const list = pluginEntries(parsed);
-  const entry = list.find((item): item is { name: string; version?: unknown } => typeof item === "object" && item !== null && "name" in item && item.name === "nightshift");
+  const entry = list.find((item): item is { name: string; version?: unknown } => typeof item === "object" && item !== null && "name" in item && item.name === NIGHTSHIFT_PLUGIN.name);
   return entry === undefined ? NOT_INSTALLED : { installed: true, version: typeof entry.version === "string" ? entry.version : null };
 };
 

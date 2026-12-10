@@ -1,6 +1,10 @@
+export const NIGHTSHIFT_PLUGIN = { name: "nightshift", marketplace: "nightshift" } as const;
+export const PLUGIN_ID = `${NIGHTSHIFT_PLUGIN.name}@${NIGHTSHIFT_PLUGIN.marketplace}`;
+
 export const PLUGIN_SOURCES = {
   environment: "environment",
   claude: "claude",
+  codex: "codex",
 } as const;
 
 export type PluginSource = (typeof PLUGIN_SOURCES)[keyof typeof PLUGIN_SOURCES];
