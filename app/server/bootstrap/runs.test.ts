@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../../contracts/api.js";
 import type { AppEvent } from "../../contracts/events.js";
 import { EVENT_TYPES } from "../../contracts/events.js";
-import { RUN_ERROR_CODES, RUN_OUTCOMES } from "../../contracts/runs.js";
+import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../../contracts/runs.js";
 import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunsResponse } from "../../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../../contracts/timeline.js";
 import { projectIdOf } from "../domain/project.js";
@@ -137,6 +137,42 @@ describe("runs over HTTP", () => {
     });
     expect(empty.status).toBe(400);
     expect(await empty.json()).toEqual({ error: RUN_ERROR_CODES.invalidAction });
+  });
+
+  it("shows progress and receipts for an armed run with unnumbered items", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const punchList = join(project, ".nightshift", "runs", "tidy-logs", "punch-list.md");
+    await writeFile(punchList, [
+      "# Punch List — Tidy the logs",
+      "## Contract",
+      "- [ ] A checkbox outside the item section",
+      "## Items",
+      "- [x] **Drop empty log lines.** <!-- id: t1dy -->",
+      "- [ ] Leave the running shift a note. <!-- id: r0un -->",
+      "  - [ ] An item detail",
+      "## Notes",
+      "- [ ] A checkbox after the item section",
+    ].join("\r\n"));
+    const active = await startListed(root, project);
+    app = active;
+    const path = `${active.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`;
+    const read = async (): Promise<RunDetail> => {
+      const response = await fetch(path, { headers: headers(active) });
+      expect(response.status).toBe(200);
+      return await response.json() as RunDetail;
+    };
+
+    const before = await read();
+    expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
+    expect(before.items).toEqual([
+      { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy" },
+      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null },
+    ]);
+    const initial = await readFile(punchList, "utf8");
+    await writeFile(punchList, initial.replace("- [ ] Leave the running shift", "- [x] Leave the running shift"));
+    expect(await read()).toMatchObject({ open: 0, ticked: 2, openItemId: null });
   });
 
   it("tells a live subscriber when a run changes, and the next read has the change", async () => {

@@ -1,3 +1,7 @@
+import type { ItemState } from "./punch-list.js";
+
+export { ITEM_STATES, type ItemState } from "./punch-list.js";
+
 /** A host, and the model and effort a shift reads after it. */
 export interface Seat {
   readonly host: string;
@@ -6,14 +10,6 @@ export interface Seat {
 }
 
 export type ReviewSeat = Seat | "none";
-
-export const ITEM_STATES = {
-  open: "open",
-  ticked: "ticked",
-  stopped: "stopped",
-} as const;
-
-export type ItemState = (typeof ITEM_STATES)[keyof typeof ITEM_STATES];
 
 export interface PlanItem {
   readonly id: string;

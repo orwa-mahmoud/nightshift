@@ -1,3 +1,7 @@
+import type { ItemState } from "./punch-list.js";
+
+export { ITEM_STATES, type ItemState } from "./punch-list.js";
+
 /** Paths the runs area serves. The UI and the server read them from here only. */
 export const RUN_PATHS = {
   runs: "/api/projects/:projectId/runs",
@@ -33,14 +37,6 @@ export const RUN_STATES = {
 } as const;
 
 export type RunState = (typeof RUN_STATES)[keyof typeof RUN_STATES];
-
-export const ITEM_STATES = {
-  open: "open",
-  ticked: "ticked",
-  stopped: "stopped",
-} as const;
-
-export type ItemState = (typeof ITEM_STATES)[keyof typeof ITEM_STATES];
 
 export const EVIDENCE_KINDS = {
   finding: "finding",

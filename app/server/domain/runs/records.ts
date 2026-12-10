@@ -1,6 +1,5 @@
 import type {
   EvidenceLink,
-  ItemState,
   ReceiptLink,
   RunDetail,
   RunItem,
@@ -20,10 +19,11 @@ import type {
 import { EVIDENCE_KINDS, ITEM_STATES, MESSAGE_SENDERS, RUN_STATES } from "../../../contracts/runs.js";
 import { evidenceFileId, helperNameParts } from "./ids.js";
 import { compareText } from "../text.js";
+import { readPunchItem, splitPunchList } from "../punch-list.js";
 
 export const EMPTY_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
 
-const ITEM_LINE = /^- \[([ xX-])\] \*\*(\d+)\. (.+?)\*\*(?: <!-- id: ([a-z0-9]+) -->)?\s*$/;
+const NUMBERED_TITLE = /^(\d+)\. (.+)$/;
 const RECEIPT_ITEM = /-([a-z0-9]+)$/;
 const SESSION_LINE = /^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+/;
 const PAUSED = /\bpaused=(\d+)\b/;
@@ -144,25 +144,22 @@ const workerModel = (text: string | null): readonly RunModel[] => {
   return host === "" || model === "" ? [] : [{ host, model }];
 };
 
-const itemState = (mark: string): ItemState => {
-  if (mark === "x" || mark === "X") return ITEM_STATES.ticked;
-  if (mark === "-") return ITEM_STATES.stopped;
-  return ITEM_STATES.open;
-};
-
 export const parseItems = (markdown: string | null): RunItem[] => {
   if (markdown === null) return [];
+  const { itemLines } = splitPunchList(markdown);
   const items: RunItem[] = [];
-  for (const line of markdown.split(/\r?\n/)) {
-    const match = ITEM_LINE.exec(line);
-    if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) continue;
-    const number = Number(match[2]);
-    if (!Number.isInteger(number)) continue;
+  for (const line of itemLines ?? markdown.split(/\r?\n/)) {
+    const item = readPunchItem(line);
+    if (item === undefined) continue;
+    const numbered = NUMBERED_TITLE.exec(item.title);
+    if (itemLines === null && numbered === null) continue;
+    const number = numbered === null ? items.length + 1 : Number(numbered[1]);
+    if (!Number.isSafeInteger(number)) continue;
     items.push({
       number,
-      id: match[4] ?? String(number),
-      title: match[3],
-      state: itemState(match[1]),
+      id: item.id ?? String(number),
+      title: numbered?.[2] ?? item.title,
+      state: item.state,
       receiptId: null,
     });
   }

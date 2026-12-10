@@ -1,24 +1,10 @@
 import type { Decision, ItemState, Plan, PlanItem, ReviewSeat, Seat, WorkerDefaults, WorkerSeat } from "../../../contracts/plans.js";
-import { ITEM_STATES } from "../../../contracts/plans.js";
 import { parseSeat } from "./commands.js";
 import { compareText, textOrNull } from "../text.js";
+import { readPunchItem, splitPunchList } from "../punch-list.js";
 
 const PLAN_TITLE = /^#\s+Punch List\s*[\u2014\u2013:-](.*)$/;
-const ITEM_BOX = /^- \[([ xX-])\]\s/;
-const ITEM_ID_COMMENT = /^<!--\s*id:\s*([a-z0-9]+)\s*-->\s*$/;
 const ITEM_FIELD = /^\s*- (Worker|Review|Fallback):(.*)$/;
-const ITEMS_HEADING = /^## Items[ \t]*$/;
-
-const stateOf = (mark: string): ItemState => {
-  if (mark === "x" || mark === "X") return ITEM_STATES.ticked;
-  if (mark === "-") return ITEM_STATES.stopped;
-  return ITEM_STATES.open;
-};
-
-const titleOf = (raw: string): string => {
-  const bold = /^\*\*(.*)\*\*$/.exec(raw.trim());
-  return (bold?.[1] ?? raw).trim();
-};
 
 const asSeat = (spec: string): Seat | null => {
   const parsed = parseSeat(spec);
@@ -62,17 +48,6 @@ interface DraftItem {
   fallback: Seat[];
 }
 
-/** An item's box line: `- [ ] Title <!-- id: abcd -->`, its id comment last. */
-const itemLineOf = (line: string): { mark: string; title: string; id: string } | undefined => {
-  const box = ITEM_BOX.exec(line);
-  const mark = box?.[1];
-  if (box === null || mark === undefined) return undefined;
-  const at = line.lastIndexOf("<!--");
-  if (at < box[0].length) return undefined;
-  const id = ITEM_ID_COMMENT.exec(line.slice(at))?.[1];
-  return id === undefined ? undefined : { mark, title: titleOf(line.slice(box[0].length, at)), id };
-};
-
 /** Sets the seat a `- Worker:`, `- Review:` or `- Fallback:` line names; any other line changes nothing. */
 const applyField = (item: DraftItem, line: string): void => {
   const match = ITEM_FIELD.exec(line);
@@ -83,24 +58,14 @@ const applyField = (item: DraftItem, line: string): void => {
   else item.fallback = asFallback(value);
 };
 
-/** The lines under `## Items`, up to the next section. */
-const itemsSection = (text: string): string[] => {
-  const lines = text.split(/\r?\n/);
-  const start = lines.findIndex((line) => ITEMS_HEADING.test(line));
-  if (start === -1) return [];
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => line.startsWith("## ") && !ITEMS_HEADING.test(line));
-  return end === -1 ? rest : rest.slice(0, end);
-};
-
-const parseItems = (text: string): PlanItem[] => {
+const parseItems = (lines: readonly string[]): PlanItem[] => {
   const items: PlanItem[] = [];
   let current: DraftItem | undefined;
-  for (const line of itemsSection(text)) {
-    const box = itemLineOf(line);
-    if (box !== undefined) {
+  for (const line of lines) {
+    const box = readPunchItem(line);
+    if (box?.id !== undefined) {
       if (current !== undefined) items.push({ ...current });
-      current = { id: box.id, title: box.title, state: stateOf(box.mark), worker: null, review: null, fallback: [] };
+      current = { id: box.id, title: box.title, state: box.state, worker: null, review: null, fallback: [] };
     } else if (current !== undefined && line !== "" && !/^\s/.test(line)) {
       items.push({ ...current });
       current = undefined;
@@ -121,12 +86,12 @@ const planName = (text: string, key: string): string => {
 
 /** One plan file, plus the text of its record when the project has one. */
 export const parsePlan = (key: string, markdown: string, record: string | null): Plan => {
-  const marker = markdown.search(/^## Items[ \t]*$/m);
+  const { contract, itemLines } = splitPunchList(markdown);
   return {
     key,
     name: planName(markdown, key),
-    contract: marker === -1 ? markdown : markdown.slice(0, marker),
-    items: parseItems(markdown),
+    contract,
+    items: parseItems(itemLines ?? []),
     record,
   };
 };
