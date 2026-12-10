@@ -1,6 +1,10 @@
 import type { RunSummary, RunsResponse } from "@contracts/runs";
 import { RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { QUERY_KEYS } from "@core/constants";
+import { useQueryClient } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
@@ -37,6 +41,11 @@ const HELPER: RunSummary = {
 
 const REVIEW: RunSummary = { ...HELPER, id: "tidy-logs-review-t1dy", role: RUN_ROLES.review, title: "Review the dropped lines." };
 
+const RefreshRuns = () => {
+  const queryClient = useQueryClient();
+  return <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs("p1") })}>Refresh runs</button>;
+};
+
 describe("a project's runs", () => {
   beforeEach(() => {
     const listed: RunsResponse = { projectId: "p1", runs: [SHIFT, HELPER, REVIEW] };
@@ -53,5 +62,31 @@ describe("a project's runs", () => {
     );
     const cards = await screen.findAllByTestId("run-card");
     expect(cards.map((card) => within(card).getByText(/Tidy the logs|Drop empty log lines\.|Review the dropped lines\./).textContent)).toEqual(["Tidy the logs"]);
+  });
+
+  it("keeps the loaded runs visible through a failed refresh and retries from the banner", async () => {
+    let refreshFailed = false;
+    let listed: RunsResponse = { projectId: "p1", runs: [SHIFT] };
+    stubFetch(() => refreshFailed
+      ? new Response(JSON.stringify({ error: ERROR_CODES.internal }), { status: HTTP_STATUS.internalError })
+      : Response.json(listed));
+    renderWithProviders(
+      <MemoryRouter>
+        <RunsPanel projectId="p1" />
+        <RefreshRuns />
+      </MemoryRouter>,
+    );
+
+    const card = await screen.findByTestId("run-card");
+    refreshFailed = true;
+    await userEvent.click(screen.getByRole("button", { name: "Refresh runs" }));
+    const alert = await screen.findByRole("alert");
+    expect(screen.getByTestId("run-card")).toBe(card);
+
+    refreshFailed = false;
+    listed = { projectId: "p1", runs: [{ ...SHIFT, title: "Tidy the archived logs" }] };
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Tidy the archived logs")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

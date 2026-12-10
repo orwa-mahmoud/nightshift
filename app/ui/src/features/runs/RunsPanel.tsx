@@ -123,7 +123,7 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
 
   return (
-    <QueryState isPending={runs.isPending} error={runs.error} onRetry={() => void runs.refetch()}>
+    <QueryState isPending={runs.isPending} error={runs.error} hasData={runs.data !== undefined} onRetry={() => void runs.refetch()}>
       {shifts.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("empty") }} />
       ) : (

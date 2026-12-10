@@ -80,7 +80,7 @@ export const ProjectPage = () => {
   );
 
   return (
-    <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
+    <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
         <StateView state={{ kind: "failed", message: t("project.missing") }} />
       ) : (

@@ -222,7 +222,7 @@ export const PlanPage = () => {
   );
 
   return (
-    <QueryState isPending={plan.isPending} error={plan.error} onRetry={() => void plan.refetch()}>
+    <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
@@ -237,20 +237,27 @@ export const PlanPage = () => {
           </Modal>
           {start.error !== null && <StateView state={{ kind: "failed", message: start.error }} />}
           <Section title={t("defaults.label")}>
-            {workers.isPending && (
-              <Group grow align="flex-start" aria-busy="true">
-                {Object.values(WORKER_ROLES).map((role) => (
-                  <Skeleton key={role} height={88} radius="md" />
-                ))}
-              </Group>
-            )}
-            {workers.data !== undefined && (
-              <Group grow align="flex-start">
-                {Object.values(WORKER_ROLES).map((role) => (
-                  <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={choices} />
-                ))}
-              </Group>
-            )}
+            <QueryState
+              isPending={workers.isPending}
+              error={workers.error}
+              hasData={workers.data !== undefined}
+              onRetry={() => void workers.refetch()}
+              skeleton={(
+                <Group grow align="flex-start" aria-busy="true">
+                  {Object.values(WORKER_ROLES).map((role) => (
+                    <Skeleton key={role} height={88} radius="md" />
+                  ))}
+                </Group>
+              )}
+            >
+              {workers.data !== undefined && (
+                <Group grow align="flex-start">
+                  {Object.values(WORKER_ROLES).map((role) => (
+                    <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={choices} />
+                  ))}
+                </Group>
+              )}
+            </QueryState>
           </Section>
           <Section title={t("items")}>
             {items.map((item) => (

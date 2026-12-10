@@ -82,7 +82,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <Stack gap="md">
-      <QueryState isPending={plans.isPending} error={plans.error} onRetry={() => void plans.refetch()}>
+      <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty") }} />
         ) : (
@@ -107,23 +107,31 @@ const ContractTemplates = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const templates = useContractTemplates(projectId);
   const list = templates.data?.templates ?? [];
-  if (templates.error !== null) return <StateView state={{ kind: "failed", message: t("templates.failed") }} />;
-  if (templates.isPending) return <Skeleton height={48} radius="md" aria-busy="true" />;
-  if (list.length === 0) return null;
   return (
-    <Accordion variant="separated">
-      {list.map((template) => (
-        <Accordion.Item key={template.id} value={template.id}>
-          <Accordion.Control>{t(`templates.${template.id}`)}</Accordion.Control>
-          <Accordion.Panel>
-            <ScrollArea.Autosize mah={360}>
-              <Code block dir="ltr" style={{ whiteSpace: "pre-wrap" }}>
-                {template.text}
-              </Code>
-            </ScrollArea.Autosize>
-          </Accordion.Panel>
-        </Accordion.Item>
-      ))}
-    </Accordion>
+    <QueryState
+      isPending={templates.isPending}
+      error={templates.error}
+      hasData={templates.data !== undefined}
+      onRetry={() => void templates.refetch()}
+      skeleton={<Skeleton height={48} radius="md" aria-busy="true" />}
+      failureMessage={t("templates.failed")}
+    >
+      {list.length > 0 && (
+        <Accordion variant="separated">
+          {list.map((template) => (
+            <Accordion.Item key={template.id} value={template.id}>
+              <Accordion.Control>{t(`templates.${template.id}`)}</Accordion.Control>
+              <Accordion.Panel>
+                <ScrollArea.Autosize mah={360}>
+                  <Code block dir="ltr" style={{ whiteSpace: "pre-wrap" }}>
+                    {template.text}
+                  </Code>
+                </ScrollArea.Autosize>
+              </Accordion.Panel>
+            </Accordion.Item>
+          ))}
+        </Accordion>
+      )}
+    </QueryState>
   );
 };

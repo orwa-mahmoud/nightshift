@@ -44,7 +44,7 @@ export const ReceiptDrawer = ({
   const receipt = useReceipt(projectId, runId, receiptId);
   return (
     <Drawer opened={receiptId !== null} onClose={onClose} position="right" size="xl" title={receiptId ?? ""}>
-      <QueryState isPending={receipt.isPending && receiptId !== null} error={receipt.error} onRetry={() => void receipt.refetch()}>
+      <QueryState isPending={receipt.isPending && receiptId !== null} error={receipt.error} hasData={receipt.data !== undefined} onRetry={() => void receipt.refetch()}>
         <Code block style={{ whiteSpace: "pre-wrap" }}>
           {readableMarkdown(receipt.data?.markdown ?? "")}
         </Code>

@@ -56,7 +56,7 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
   }
   const data = diff.data;
   return (
-    <QueryState isPending={diff.isPending} error={diff.error} onRetry={() => void diff.refetch()}>
+    <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
       {data?.diff === null && <StateView state={{ kind: "failed", message: data.problem ?? "" }} />}
       {data?.diff != null && (
         <Stack gap="xs" data-testid="run-changes">
@@ -178,7 +178,7 @@ export const RunPage = () => {
   };
 
   return (
-    <QueryState isPending={run.isPending} error={run.error} onRetry={() => void run.refetch()}>
+    <QueryState isPending={run.isPending} error={run.error} hasData={run.data !== undefined} onRetry={() => void run.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
           <PageHeading

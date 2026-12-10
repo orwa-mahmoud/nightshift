@@ -1,6 +1,6 @@
 import type { DecisionsResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
-import type { ProjectsResponse } from "@contracts/projects";
+import { PROJECT_STATES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Group, Stack, Text, Title } from "@mantine/core";
@@ -12,13 +12,18 @@ import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
+import { useProjects } from "@shared/projects/use-projects";
 import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/** Every open decision and notice in the given projects, each tagged with its project. */
-export const useProjectDecisions = (projects: ProjectsResponse["projects"]) => {
+/** The requested project's decisions, or all ready projects' decisions. */
+export const useProjectDecisions = (projectId?: string) => {
+  const list = useProjects();
+  const projects = list.data?.projects.filter((project) =>
+    projectId === undefined ? project.state === PROJECT_STATES.ready : project.id === projectId,
+  ) ?? [];
   const results = useQueries({
     queries: projects.map((project) => ({
       queryKey: QUERY_KEYS.decisions(project.id),
@@ -32,9 +37,15 @@ export const useProjectDecisions = (projects: ProjectsResponse["projects"]) => {
   });
   return {
     decisions,
-    isPending: results.some((result) => result.isPending),
-    error: results.find((result) => result.error !== null)?.error ?? null,
-    refetch: () => { results.forEach((result) => void result.refetch()); },
+    isPending: list.isPending || results.some((result) => result.isPending),
+    error: list.error ?? results.find((result) => result.error !== null)?.error ?? null,
+    hasData: list.data !== undefined && (results.length === 0 || results.some((result) => result.data !== undefined)),
+    refetch: () => {
+      if (list.error !== null) void list.refetch();
+      for (const result of results) {
+        if (result.error !== null) void result.refetch();
+      }
+    },
   };
 };
 

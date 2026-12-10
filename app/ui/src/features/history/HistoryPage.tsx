@@ -40,7 +40,7 @@ export const HistoryPage = () => {
   return (
     <>
       <PageHeading name={t("title")} />
-      <QueryState isPending={usage.isPending} error={usage.error} onRetry={() => void usage.refetch()}>
+      <QueryState isPending={usage.isPending} error={usage.error} hasData={usage.data !== undefined} onRetry={() => void usage.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
           <InPageBar slot="sections">

@@ -280,7 +280,7 @@ const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
   const runs = useScheduleRuns(schedule);
   const columns = useMemo(() => runColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
   return (
-    <QueryState isPending={runs.isPending} error={runs.error} onRetry={() => void runs.refetch()}>
+    <QueryState isPending={runs.isPending} error={runs.error} hasData={runs.data !== undefined} onRetry={() => void runs.refetch()}>
       {(runs.data?.runs.length ?? 0) === 0 ? (
         <Text size="sm" c="dimmed">
           {t("runs.none")}
@@ -561,7 +561,7 @@ export const SchedulesPage = () => {
           ))}
         </Alert>
       )}
-      <QueryState isPending={schedules.isPending} error={schedules.error} onRetry={() => void schedules.refetch()}>
+      <QueryState isPending={schedules.isPending} error={schedules.error} hasData={schedules.data !== undefined} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty") }} />
         ) : (

@@ -107,7 +107,7 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
             {t("add.here")}
           </Button>
         </Group>
-        <QueryState isPending={folders.isPending} error={folders.error} onRetry={() => void folders.refetch()}>
+        <QueryState isPending={folders.isPending} error={folders.error} hasData={folders.data !== undefined} onRetry={() => void folders.refetch()}>
           {listing !== undefined && (
             <ScrollArea.Autosize mah="60vh">
               <Stack gap={6}>

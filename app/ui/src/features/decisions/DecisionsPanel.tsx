@@ -6,16 +6,13 @@ import { fillPath } from "@shared/api/paths";
 import { QueryState } from "@shared/ui/QueryState";
 import { useQuery } from "@tanstack/react-query";
 import { DecisionsList, useProjectDecisions } from "./DecisionsList";
-import { useProjects } from "@shared/projects/use-projects";
 
 /** One project's open decisions and notices. */
 export const DecisionsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
-  const projects = useProjects();
-  const project = projects.data?.projects.filter((candidate) => candidate.id === projectId) ?? [];
-  const decisions = useProjectDecisions(project);
+  const decisions = useProjectDecisions(projectId);
   const plans = useQuery({ queryKey: QUERY_KEYS.plans(projectId), queryFn: () => getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId })) });
   return (
-    <QueryState isPending={projects.isPending || decisions.isPending} error={projects.error ?? decisions.error} onRetry={decisions.refetch}>
+    <QueryState isPending={decisions.isPending} error={decisions.error} hasData={decisions.hasData} onRetry={decisions.refetch}>
       <DecisionsList tableId={`decisions-${projectId}`} decisions={decisions.decisions} plans={(plans.data?.plans ?? []).map((plan) => plan.name)} showProject={false} />
     </QueryState>
   );

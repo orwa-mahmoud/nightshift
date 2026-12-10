@@ -112,9 +112,6 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const projects = found.data?.projects ?? [];
-  if (found.isPending) return <FoundProjectsSkeleton />;
-  if (found.error !== null) return <StateView state={{ kind: "failed", message: t("found.failed"), onRetry: () => void found.refetch() }} />;
-  if (projects.length === 0) return null;
   const chosen = projects.filter((project) => !skipped.has(project.path));
   const toggle = (path: string) => {
     setSkipped((previous) => {
@@ -133,29 +130,40 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
     }
   };
   return (
-    <Alert color="blue" variant="light" title={t("found.title")} data-testid="found-projects">
-      <Stack gap="xs">
-        <Text size="sm">{t("found.body")}</Text>
-        {projects.map((project) => (
-          <Checkbox
-            key={project.path}
-            checked={!skipped.has(project.path)}
-            onChange={() => { toggle(project.path); }}
-            label={
-              <Group gap="xs" wrap="nowrap">
-                <Text span size="sm" fw={500}>{project.name}</Text>
-                <Text span size="xs" ff="monospace" c="dimmed" dir="ltr">{project.path}</Text>
-              </Group>
-            }
-          />
-        ))}
-        <Group>
-          <Button size="xs" loading={adding} disabled={chosen.length === 0} onClick={() => void addChosen()}>
-            {t("found.add")}
-          </Button>
-        </Group>
-      </Stack>
-    </Alert>
+    <QueryState
+      isPending={found.isPending}
+      error={found.error}
+      hasData={found.data !== undefined}
+      onRetry={() => void found.refetch()}
+      skeleton={<FoundProjectsSkeleton />}
+      failureMessage={t("found.failed")}
+    >
+      {projects.length > 0 && (
+        <Alert color="blue" variant="light" title={t("found.title")} data-testid="found-projects">
+          <Stack gap="xs">
+            <Text size="sm">{t("found.body")}</Text>
+            {projects.map((project) => (
+              <Checkbox
+                key={project.path}
+                checked={!skipped.has(project.path)}
+                onChange={() => { toggle(project.path); }}
+                label={
+                  <Group gap="xs" wrap="nowrap">
+                    <Text span size="sm" fw={500}>{project.name}</Text>
+                    <Text span size="xs" ff="monospace" c="dimmed" dir="ltr">{project.path}</Text>
+                  </Group>
+                }
+              />
+            ))}
+            <Group>
+              <Button size="xs" loading={adding} disabled={chosen.length === 0} onClick={() => void addChosen()}>
+                {t("found.add")}
+              </Button>
+            </Group>
+          </Stack>
+        </Alert>
+      )}
+    </QueryState>
   );
 };
 
@@ -343,7 +351,7 @@ export const ProjectsPage = () => {
     <Stack gap="lg">
       <PageHeading name={t("title")} info={info} />
       <PageAction label={t("add.open")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
-      <QueryState isPending={projects.isPending} error={projects.error} onRetry={() => void projects.refetch()}>
+      <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">

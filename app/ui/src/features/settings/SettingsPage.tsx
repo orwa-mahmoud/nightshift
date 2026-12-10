@@ -46,7 +46,7 @@ export const SettingsPage = () => {
   const current = settings.data?.settings;
 
   return (
-    <QueryState isPending={settings.isPending} error={settings.error} onRetry={() => void settings.refetch()}>
+    <QueryState isPending={settings.isPending} error={settings.error} hasData={settings.data !== undefined} onRetry={() => void settings.refetch()}>
       {current && settings.data && (
         <Stack gap="lg" maw={720}>
           <PageHeading name={t("title")} />

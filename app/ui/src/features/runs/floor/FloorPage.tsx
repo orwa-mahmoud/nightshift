@@ -254,7 +254,7 @@ export const FloorPage = () => {
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
 
   return (
-    <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
+    <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} hasData={run.data !== undefined && timeline.data !== undefined} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
       {run.data !== undefined && (
         <Stack gap="sm" h="calc(100vh - 140px)">
           <PageHeading

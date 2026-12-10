@@ -1,3 +1,4 @@
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { Plan, WorkerDefaults } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
@@ -24,6 +25,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 let posts: { url: string; body: unknown }[];
 let refuseAssignment: boolean;
+let workerDefaultsAvailable: boolean;
 
 const start = () => {
   const catalog = new ActionCatalog();
@@ -42,6 +44,7 @@ describe("the plan screen", () => {
   beforeEach(() => {
     posts = [];
     refuseAssignment = false;
+    workerDefaultsAvailable = true;
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posts.push({ url, body });
@@ -54,7 +57,9 @@ describe("the plan screen", () => {
       if (url === "/api/agents") return json({ keychainAvailable: true, hosts: ["claude", "codex"] });
       if (url === "/api/agents/claude") return json({ ...AGENT, host: "claude", cli: "claude", models: ["opus"] });
       if (url === "/api/agents/codex") return json({ ...AGENT, host: "codex", cli: "codex", models: ["gpt-5"] });
-      if (url.endsWith("/workers")) return json({ workers: WORKERS });
+      if (url.endsWith("/workers")) {
+        return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
+      }
       return json({ plan: PLAN });
     });
   });
@@ -88,6 +93,18 @@ describe("the plan screen", () => {
     if (coordinator === undefined) throw new Error("no save for the coordinator");
     await userEvent.click(coordinator);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/workers", body: { role: "coordinator", host: "claude", model: "opus", effort: "" } }]); });
+  });
+
+  it("keeps the plan visible and retries when the project defaults cannot be loaded", async () => {
+    workerDefaultsAvailable = false;
+    start();
+    expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+
+    workerDefaultsAvailable = true;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => { expect(screen.getByRole("combobox", { name: "Coordinator" })).toHaveValue("claude · opus"); });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("clears or sets every seat from one call, and starts the plan on the chosen agent", async () => {

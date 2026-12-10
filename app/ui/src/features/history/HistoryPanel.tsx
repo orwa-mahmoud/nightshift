@@ -60,7 +60,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const data = history.data;
   const icons = { [VIEWS.shifts]: <IconArchive size={16} />, [VIEWS.runs]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} /> };
   return (
-    <QueryState isPending={history.isPending} error={history.error} onRetry={() => void history.refetch()}>
+    <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
       {data !== undefined && (
         <Stack gap="lg">
           <StatTiles>

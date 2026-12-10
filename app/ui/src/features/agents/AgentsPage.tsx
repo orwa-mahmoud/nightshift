@@ -257,7 +257,7 @@ const AgentDrawer = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{
   const { query } = entry;
   return (
     <Drawer opened onClose={onClose} position="right" size="lg" title={t(`hosts.${entry.host}`)}>
-      <QueryState isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}>
+      <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
         {query.data !== undefined && <AgentDetails agent={query.data} keychainAvailable={keychainAvailable} focusKey={focusKey} />}
       </QueryState>
     </Drawer>
@@ -466,7 +466,7 @@ export const AgentsPage = () => {
   return (
     <Stack gap="lg">
       <PageHeading name={t("table")} />
-      <QueryState isPending={overview.isPending} error={overview.error} onRetry={() => void overview.refetch()}>
+      <QueryState isPending={overview.isPending} error={overview.error} hasData={overview.data !== undefined} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
           tableId="agents"
           label={t("table")}

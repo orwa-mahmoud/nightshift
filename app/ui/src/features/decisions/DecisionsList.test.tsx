@@ -1,12 +1,15 @@
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import type { ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { tableActionKey } from "@shared/table/CatalogTable";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import { DecisionsList } from "./DecisionsList";
+import { DecisionsPage } from "./DecisionsPage";
 
 const DECISION: ProjectDecision = {
   id: "k7qm",
@@ -25,6 +28,16 @@ const DECISION: ProjectDecision = {
   projectId: "p1",
   projectName: "harbor",
 };
+
+const PROJECTS: ProjectsResponse = {
+  listPath: "/list",
+  projects: [
+    { id: "p1", name: "harbor", path: "/work/harbor", state: "ready" },
+    { id: "p2", name: "keel", path: "/work/keel", state: "ready" },
+  ],
+};
+
+const failedRead = () => Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError });
 
 let sent: { url: string; body: unknown }[];
 
@@ -56,5 +69,41 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain(tableActionKey("decisions-p1", "rows.read")); });
     expect(catalog.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(["decision.answer", "decision.open"]));
     expect(catalog.describe(tableActionKey("decisions-p1", "rows.read"))?.jsonSchema).toBeDefined();
+  });
+});
+
+describe("the decisions page", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("can retry when the project list fails to load", async () => {
+    let projectsAvailable = false;
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return projectsAvailable ? Response.json(PROJECTS) : failedRead();
+      return Response.json({ decisions: url.includes("/p1/") ? [DECISION] : [] });
+    });
+    renderWithProviders(<DecisionsPage />);
+
+    const alert = await screen.findByRole("alert");
+    projectsAvailable = true;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
+  });
+
+  it("shows decisions from projects that loaded while retrying a failed project", async () => {
+    let keelAvailable = false;
+    const keelDecision = { ...DECISION, id: "k2aa", title: "Keep the current schedule" };
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json(PROJECTS);
+      if (url.includes("/p1/")) return Response.json({ decisions: [DECISION] });
+      return keelAvailable ? Response.json({ decisions: [keelDecision] }) : failedRead();
+    });
+    renderWithProviders(<DecisionsPage />);
+
+    const alert = await screen.findByRole("alert");
+    expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
+    keelAvailable = true;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(keelDecision.title)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
