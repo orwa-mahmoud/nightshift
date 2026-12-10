@@ -331,7 +331,7 @@ export const FloorPage = () => {
               {t("floor.noReceipt")}
             </Text>
           </Drawer>
-          <AnswerDrawer decision={pickedDecision} onClose={() => { setPicked(null); }} plans={[]} />
+          <AnswerDrawer decision={pickedDecision} onClose={() => { setPicked(null); }} />
           <Drawer
             opened={pickedWorker !== undefined}
             onClose={() => { setPicked(null); }}

@@ -13,7 +13,7 @@ import { useFormat } from "@shared/format";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import { useProjects } from "@shared/projects/use-projects";
-import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
+import { AnswerDrawer, DECISION_OPEN, decisionKey, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -80,9 +80,8 @@ const DecisionCard = ({ decision, showProject }: Readonly<{ decision: ProjectDec
 export const DecisionsList = ({
   tableId,
   decisions,
-  plans,
   showProject,
-}: Readonly<{ tableId: string; decisions: readonly ProjectDecision[]; plans: readonly string[]; showProject: boolean }>) => {
+}: Readonly<{ tableId: string; decisions: readonly ProjectDecision[]; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const [opened, setOpened] = useState<ProjectDecision | null>(null);
@@ -126,7 +125,7 @@ export const DecisionsList = ({
           tableId={tableId}
           label={t("table")}
           rows={open}
-          rowKey={(decision) => `${decision.projectId}-${decision.id}`}
+          rowKey={decisionKey}
           onRowClick={setOpened}
           columns={[
             { key: "title", header: t("columns.title"), sortable: true },
@@ -147,13 +146,13 @@ export const DecisionsList = ({
             {t("noticesHint")}
           </Text>
           {notices.map((notice) => (
-            <Text key={`${notice.projectId}-${notice.id}`} size="sm">
+            <Text key={decisionKey(notice)} size="sm">
               {notice.title}
             </Text>
           ))}
         </Stack>
       )}
-      <AnswerDrawer decision={opened} onClose={() => { setOpened(null); }} plans={plans} />
+      <AnswerDrawer decision={opened} onClose={() => { setOpened(null); }} />
     </Stack>
   );
 };

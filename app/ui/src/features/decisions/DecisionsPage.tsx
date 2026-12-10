@@ -13,7 +13,7 @@ export const DecisionsPage = () => {
     <Stack gap="lg">
       <PageHeading name={t("table")} />
       <QueryState isPending={decisions.isPending} error={decisions.error} hasData={decisions.hasData} onRetry={decisions.refetch}>
-        <DecisionsList tableId="decisions-all" decisions={decisions.decisions} plans={[]} showProject />
+        <DecisionsList tableId="decisions-all" decisions={decisions.decisions} showProject />
       </QueryState>
     </Stack>
   );

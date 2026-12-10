@@ -2,7 +2,7 @@ import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { tableActionKey } from "@shared/table/CatalogTable";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
@@ -54,7 +54,7 @@ describe("the decisions list", () => {
 
   it("shows what the decision asks, and answers it by click", async () => {
     const catalog = new ActionCatalog();
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} plans={[]} showProject={false} />, { catalog });
+    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} showProject={false} />, { catalog });
     await userEvent.click(await screen.findByText("Keep the column name"));
     expect((await screen.findByTestId("decision-text")).textContent).toBe("Renaming it would break the one reader.\n\n**Default:** keep the heading.");
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Fine.");
@@ -64,11 +64,45 @@ describe("the decisions list", () => {
 
   it("offers the table's own capabilities in the catalog", async () => {
     const catalog = new ActionCatalog();
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} plans={[]} showProject={false} />, { catalog });
+    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} showProject={false} />, { catalog });
     await screen.findByText("Keep the column name");
     await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain(tableActionKey("decisions-p1", "rows.read")); });
     expect(catalog.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(["decision.answer", "decision.open"]));
     expect(catalog.describe(tableActionKey("decisions-p1", "rows.read"))?.jsonSchema).toBeDefined();
+  });
+
+  it("opens another decision with a fresh answer form after closing a draft", async () => {
+    const second = { ...DECISION, id: "k2aa", title: "Keep the scheduled check" };
+    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION, second]} showProject={false} />);
+    await userEvent.click(await screen.findByText(DECISION.title));
+    const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
+    await userEvent.type(within(firstDrawer).getByLabelText("Note (optional)"), "A note for the first decision.");
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByText(second.title));
+    const secondDrawer = await screen.findByRole("dialog", { name: second.title });
+    expect(within(secondDrawer).getByLabelText("Note (optional)")).toHaveValue("");
+  });
+
+  it("leaves a newer drawer open when a previous decision finishes saving", async () => {
+    const second = { ...DECISION, id: "k2aa", title: "Keep the scheduled check" };
+    let complete: (response: Response) => void = () => { throw new Error("the answer request is missing"); };
+    const response = new Promise<Response>((resolve) => { complete = resolve; });
+    const request = stubFetch(() => response);
+    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION, second]} showProject={false} />);
+    await userEvent.click(await screen.findByText(DECISION.title));
+    const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
+    await userEvent.click(within(firstDrawer).getByRole("button", { name: "Answer" }));
+    await waitFor(() => { expect(request).toHaveBeenCalledTimes(1); });
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByText(second.title));
+    const secondDrawer = await screen.findByRole("dialog", { name: second.title });
+
+    await act(async () => {
+      complete(Response.json({ decision: { ...DECISION, status: "approved" } }));
+      await response;
+    });
+    expect(secondDrawer).toBeInTheDocument();
   });
 });
 
@@ -105,5 +139,41 @@ describe("the decisions page", () => {
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(keelDecision.title)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("lets a decision create a follow-up in a plan from its own project after retrying the lookup", async () => {
+    let plansAvailable = false;
+    const keelDecision = { ...DECISION, id: "k2aa", title: "Keep the current schedule" };
+    const planPaths: string[] = [];
+    const answers: { url: string; body: unknown }[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        answers.push({ url, body });
+        return Response.json({ decision: { ...keelDecision, status: "follow-up" } });
+      }
+      if (url === "/api/projects") return Response.json(PROJECTS);
+      if (url.endsWith("/plans")) {
+        planPaths.push(url);
+        return plansAvailable
+          ? Response.json({ plans: [{ key: "keel-maintenance", name: "Keel maintenance", contract: "", items: [], record: null }] })
+          : failedRead();
+      }
+      return Response.json({ decisions: url.includes("/p2/") ? [keelDecision] : [DECISION] });
+    });
+    renderWithProviders(<DecisionsPage />);
+    await userEvent.click(await screen.findByText(keelDecision.title));
+    const drawer = await screen.findByRole("dialog", { name: keelDecision.title });
+    await userEvent.click(within(drawer).getByRole("combobox", { name: "Answer" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Add a follow-up to a plan" }));
+    expect(within(drawer).getByRole("button", { name: "Answer" })).toBeDisabled();
+
+    const alert = await within(drawer).findByRole("alert");
+    plansAvailable = true;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await userEvent.click(await within(drawer).findByRole("combobox", { name: "Plan for the follow-up" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Keel maintenance" }));
+    expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
+    await userEvent.click(within(drawer).getByRole("button", { name: "Answer" }));
+    await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: { answer: "follow-up", plan: "Keel maintenance" } }]); });
   });
 });
