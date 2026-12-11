@@ -4,7 +4,7 @@
   display: flex;
   gap: 4px;
   padding: 6px;
-  border-radius: 18px;
+  border-radius: calc(18px * var(--app-corner-scale, 1));
   transition: transform 160ms ease, opacity 160ms ease;
   animation: dock-land 180ms ease-out;
 }
@@ -20,7 +20,7 @@
   position: fixed;
   z-index: var(--layer-dock-landing);
   border: 2px dashed var(--mantine-primary-color-filled);
-  border-radius: 18px;
+  border-radius: calc(18px * var(--app-corner-scale, 1));
   background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
   pointer-events: none;
 }
@@ -54,15 +54,19 @@
   transform: translateX(-50%);
 }
 
+/* A top dock sits in the window's top strip, centred on the same line as the page card. */
 .top {
-  inset-block-start: 12px;
+  inset-block-start: calc(var(--top-strip) / 2);
   inset-inline-start: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
 }
 
-:global([dir="rtl"]) .bottom,
-:global([dir="rtl"]) .top {
+:global([dir="rtl"]) .bottom {
   transform: translateX(50%);
+}
+
+:global([dir="rtl"]) .top {
+  transform: translate(50%, -50%);
 }
 
 .left {
@@ -79,11 +83,11 @@
 
 /* Auto-hide slides the dock out past its edge until the pointer or the keyboard brings it back. */
 .hidden.bottom { transform: translate(-50%, calc(100% + 16px)); opacity: 0; }
-.hidden.top { transform: translate(-50%, calc(-100% - 16px)); opacity: 0; }
+.hidden.top { transform: translate(-50%, calc(-100% - var(--top-strip))); opacity: 0; }
 .hidden.left { transform: translate(calc(-100% - 16px), -50%); opacity: 0; }
 .hidden.right { transform: translate(calc(100% + 16px), -50%); opacity: 0; }
 :global([dir="rtl"]) .hidden.bottom { transform: translate(50%, calc(100% + 16px)); }
-:global([dir="rtl"]) .hidden.top { transform: translate(50%, calc(-100% - 16px)); }
+:global([dir="rtl"]) .hidden.top { transform: translate(50%, calc(-100% - var(--top-strip))); }
 :global([dir="rtl"]) .hidden.left { transform: translate(calc(100% + 16px), -50%); }
 :global([dir="rtl"]) .hidden.right { transform: translate(calc(-100% - 16px), -50%); }
 

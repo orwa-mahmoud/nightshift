@@ -43,5 +43,23 @@
   },
   "notRecorded": "記録なし",
   "modelNotRecorded": "モデルの記録なし",
-  "teammatesLater": "2人目がシフトを保管すると、チームメイト別の表示が出ます"
+  "teammatesLater": "2人目がシフトを保管すると、チームメイト別の表示が出ます",
+  "filters": {
+    "period": "期間",
+    "periods": {
+      "all": "全期間",
+      "today": "今日",
+      "week": "過去7日間",
+      "month": "過去30日間",
+      "custom": "期間を指定"
+    },
+    "from": "開始日",
+    "to": "終了日",
+    "model": "モデル",
+    "allModels": "すべてのモデル",
+    "noModel": "その名前のモデルはありません",
+    "clear": "絞り込みを解除",
+    "empty": "この絞り込みでは使用量の記録がありません。",
+    "reversed": "開始日は終了日と同じか、それより前の日を選んでください。"
+  }
 }

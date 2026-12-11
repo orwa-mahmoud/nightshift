@@ -1,0 +1,109 @@
+/* One setting: what it is and a line about it at the start, its control at the end. */
+.row {
+  /* Two columns while both fit at the person's text size; one, the control under its name, once they do not. */
+  --row-column: calc(280px * var(--app-text-scale, 1));
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--row-column)), 1fr));
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-xl);
+  padding-block: var(--mantine-spacing-md);
+}
+
+.row + .row {
+  border-block-start: 1px solid color-mix(in srgb, var(--mantine-color-default-border) 70%, transparent);
+}
+
+/* A control that lists choices one under another lines up with the top of its label. */
+.top {
+  align-items: start;
+}
+
+.label {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+}
+
+.hint {
+  margin: 2px 0 0;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+}
+
+/* Larger text wraps inside a control rather than spilling out of it. */
+.layout :global(.mantine-SegmentedControl-label),
+.layout :global(.mantine-Button-label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.layout :global(.mantine-Button-root) {
+  height: auto;
+  min-height: var(--button-height);
+  padding-block: 6px;
+}
+
+/* A colour to pick: a ring shows which one is chosen and which one has focus. */
+.swatch {
+  cursor: pointer;
+  border: 0;
+  transition: transform 120ms ease;
+}
+
+.swatch:hover {
+  transform: scale(1.08);
+}
+
+.swatch[aria-checked="true"],
+.swatch:focus-visible {
+  outline: 2px solid var(--mantine-color-text);
+  outline-offset: 2px;
+}
+
+/* Wide screens: the settings, and the preview beside them, held in view while the page scrolls. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(320px * var(--app-text-scale, 1));
+  align-items: start;
+  gap: var(--mantine-spacing-lg);
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+}
+
+.previewColumn {
+  position: sticky;
+  inset-block-start: var(--mantine-spacing-xs);
+}
+
+.preview {
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+.previewLabel {
+  margin-block-end: var(--mantine-spacing-sm);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+.previewBar {
+  background: linear-gradient(90deg, var(--mantine-color-accent-5), var(--mantine-color-secondary-6));
+}
+
+/* Narrow screens: the preview first, then the settings, one column. */
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 880px;
+  }
+
+  .previewColumn {
+    position: static;
+    order: -1;
+  }
+}

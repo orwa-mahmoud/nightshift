@@ -4,11 +4,14 @@
     "label": "Appearance",
     "light": "Light",
     "dark": "Dark",
-    "system": "Follow the system"
+    "system": "Follow the system",
+    "scheme": "Theme",
+    "hint": "Light, dark, or the same as your system."
   },
   "language": {
     "label": "Language",
-    "browser": "Follow the browser"
+    "browser": "Follow the browser",
+    "hint": "The language the app is shown in."
   },
   "background": {
     "label": "Background",
@@ -17,7 +20,8 @@
     "own": "My own image",
     "none": "None",
     "upload": "Choose an image",
-    "remove": "Remove my image"
+    "remove": "Remove my image",
+    "image": "Image"
   },
   "dock": {
     "label": "Dock",
@@ -25,7 +29,79 @@
     "visibility": "Visibility",
     "shown": "Always shown",
     "collapsed": "Collapsed",
-    "auto-hide": "Hide until the pointer reaches the edge"
+    "auto-hide": "Hide until the pointer reaches the edge",
+    "sideHint": "The edge of the screen the dock sits on.",
+    "visibilityHint": "Whether the dock stays in view or tucks away."
   },
-  "saved": "Saved"
+  "saved": "Saved",
+  "colors": {
+    "primary": "Main colour",
+    "primaryHint": "Marks what is chosen and what to press.",
+    "secondary": "Second colour",
+    "secondaryHint": "Joins the main colour in bars and charts.",
+    "custom": "Your own colour",
+    "hex": "Hex code",
+    "names": {
+      "indigo": "Indigo",
+      "blue": "Blue",
+      "cyan": "Cyan",
+      "teal": "Teal",
+      "green": "Green",
+      "lime": "Lime",
+      "yellow": "Yellow",
+      "orange": "Orange",
+      "red": "Red",
+      "pink": "Pink",
+      "grape": "Grape",
+      "violet": "Violet"
+    }
+  },
+  "textSize": {
+    "label": "Text size",
+    "hint": "How large all of the app's text reads. Headings and small print grow with it.",
+    "value": "{{px}} px · {{percent}}%",
+    "default": "Standard"
+  },
+  "sections": {
+    "text": "Text",
+    "layout": "Layout",
+    "access": "Accessibility"
+  },
+  "preview": {
+    "label": "Preview",
+    "heading": "Tonight's shift",
+    "body": "Three items are done and one decision is waiting for you.",
+    "caption": "Updated 2 minutes ago",
+    "action": "Open the run",
+    "badge": "In progress",
+    "field": "Search runs",
+    "note": "Every change shows here and across the app at once."
+  },
+  "corners": {
+    "label": "Corners",
+    "hint": "How rounded panels, buttons and fields are.",
+    "sharp": "Sharp",
+    "standard": "Standard",
+    "round": "Round"
+  },
+  "density": {
+    "label": "Spacing",
+    "hint": "How much room sits between and inside things.",
+    "compact": "Compact",
+    "comfortable": "Comfortable",
+    "spacious": "Spacious"
+  },
+  "contrast": {
+    "label": "Contrast",
+    "hint": "High makes panels solid, edges stronger and quiet text brighter.",
+    "standard": "Standard",
+    "high": "High"
+  },
+  "motion": {
+    "label": "Motion",
+    "hint": "Reduce keeps the app still: no animations or movement.",
+    "system": "Follow the system",
+    "reduced": "Reduce"
+  },
+  "reset": "Restore the original look"
 }

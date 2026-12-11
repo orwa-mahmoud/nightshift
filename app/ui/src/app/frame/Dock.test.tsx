@@ -35,11 +35,10 @@ describe("the dock", () => {
     expect(projects).toHaveAttribute("aria-current", "page");
   });
 
-  it("moves to the side picked from its menu", async () => {
+  it("collapses in one click", async () => {
     const { onChange } = renderDock("bottom", "shown");
-    await userEvent.click(await screen.findByRole("button", { name: "Dock options" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Right" }));
-    expect(onChange).toHaveBeenCalledWith({ side: "right" });
+    await userEvent.click(await screen.findByRole("button", { name: "Collapse" }));
+    expect(onChange).toHaveBeenCalledWith({ visibility: "collapsed" });
   });
 
   it("moves focus along its entries with the arrow keys", async () => {
@@ -49,7 +48,7 @@ describe("the dock", () => {
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByRole("link", { name: /^Decisions/ })).toHaveFocus();
     await userEvent.keyboard("{End}");
-    expect(screen.getByRole("button", { name: "Dock options" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Collapse" })).toHaveFocus();
     await userEvent.keyboard("{Home}");
     expect(projects).toHaveFocus();
   });
@@ -103,6 +102,27 @@ describe("the dock", () => {
       expect(screen.queryByTestId("dock-landing")).not.toBeInTheDocument();
     });
 
+    it("stays where it is when the grip is only clicked", async () => {
+      const { onChange } = renderDock("bottom", "shown");
+      const grip = await screen.findByRole("button", { name: "Drag to move the dock" });
+      grip.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(grip, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.pointerMove(grip, { clientX: 501, clientY: window.innerHeight - 19, pointerId: 1 });
+      fireEvent.pointerUp(grip, { clientX: 501, clientY: window.innerHeight - 19, pointerId: 1 });
+      expect(screen.getByRole("navigation", { name: "Main" }).style.left).toBe("");
+      expect(screen.queryByTestId("dock-landing")).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("lands on the side of a quick flick whose release comes before any move is drawn", async () => {
+      const { onChange } = renderDock("bottom", "shown");
+      const grip = await screen.findByRole("button", { name: "Drag to move the dock" });
+      grip.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(grip, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.pointerUp(grip, { clientX: 15, clientY: 300, pointerId: 1 });
+      expect(onChange).toHaveBeenCalledWith({ side: "left" });
+    });
+
     it("drops back where it started on Escape", async () => {
       const { onChange } = renderDock("bottom", "shown");
       const grip = await grab();
@@ -111,6 +131,27 @@ describe("the dock", () => {
       expect(screen.getByRole("navigation", { name: "Main" }).style.left).toBe("");
       fireEvent.pointerUp(grip, { clientX: 15, clientY: 300, pointerId: 1 });
       expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("collapsed", () => {
+    it("opens on a click, and moves to another side when dragged without opening", async () => {
+      const { onChange } = renderDock("bottom", "collapsed");
+      const button = await screen.findByRole("button", { name: "Open the dock" });
+      button.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(button, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.pointerUp(button, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.click(button);
+      expect(onChange).toHaveBeenCalledWith({ visibility: "shown" });
+
+      onChange.mockClear();
+      fireEvent.pointerDown(button, { clientX: 500, clientY: window.innerHeight - 20, pointerId: 1 });
+      fireEvent.pointerMove(button, { clientX: 15, clientY: 300, pointerId: 1 });
+      expect(screen.getByTestId("dock-landing")).toHaveAttribute("data-side", "left");
+      fireEvent.pointerUp(button, { clientX: 15, clientY: 300, pointerId: 1 });
+      fireEvent.click(button);
+      expect(onChange).toHaveBeenCalledWith({ side: "left" });
+      expect(onChange).not.toHaveBeenCalledWith({ visibility: "shown" });
     });
   });
 });

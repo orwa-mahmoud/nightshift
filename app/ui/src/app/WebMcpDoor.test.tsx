@@ -12,7 +12,7 @@ import { Frame } from "./frame/Frame";
 import { abortReason } from "../../test/abort";
 
 const settings = (): SettingsResponse => ({
-  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped" },
+  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system" },
   hasOwnBackground: false,
 });
 
@@ -68,11 +68,12 @@ const renderPage = (catalog: ActionCatalog) => {
 describe("the WebMCP door on the page", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    stubFetch(({ url }) =>
-      url.includes("/api/settings")
-        ? new Response(JSON.stringify(settings()), { status: 200, headers: { "content-type": "application/json" } })
-        : new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
-    );
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    stubFetch(({ url }) => {
+      if (url.includes("/api/settings")) return json(settings());
+      if (url.endsWith("/api/projects")) return json({ listPath: "/list", projects: [] });
+      return json({});
+    });
   });
 
   afterEach(() => {

@@ -1,11 +1,13 @@
 import type { AppSettings, SettingsPatch } from "../../contracts/settings.js";
-import { BACKGROUND_CHOICES, DOCK_SIDES, DOCK_VISIBILITY, THEME_MODES } from "../../contracts/settings.js";
+import { BACKGROUND_CHOICES, CONTRASTS, CORNERS, DEFAULT_APPEARANCE, DEFAULT_ASSISTANT_PLACE, DENSITIES, DOCK_SIDES, DOCK_VISIBILITY, isAccentColor, isAssistantPlace, isTextScale, MOTIONS, THEME_MODES } from "../../contracts/settings.js";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: THEME_MODES.system,
   language: null,
   dock: { side: DOCK_SIDES.bottom, visibility: DOCK_VISIBILITY.shown },
   background: BACKGROUND_CHOICES.shipped,
+  assistantPlace: DEFAULT_ASSISTANT_PLACE,
+  ...DEFAULT_APPEARANCE,
 };
 
 /** A language code as its folder is named: letters, digits and hyphens, such as `en` or `zh-TW`. */
@@ -34,6 +36,18 @@ const parseDock = (value: unknown): NonNullable<SettingsPatch["dock"]> => {
     if (key === "side" && isOneOf(DOCK_SIDES, field)) next.side = field;
     else if (key === "visibility" && isOneOf(DOCK_VISIBILITY, field)) next.visibility = field;
     else throw new InvalidSettingsError(`dock.${key}`, field);
+  }
+  return next;
+};
+
+const parseColors = (value: unknown): NonNullable<SettingsPatch["colors"]> => {
+  const colors = record(value);
+  if (colors === undefined) throw new InvalidSettingsError("colors", value);
+  const next: { primary?: AppSettings["colors"]["primary"]; secondary?: AppSettings["colors"]["secondary"] } = {};
+  for (const [key, field] of Object.entries(colors)) {
+    if (key === "primary" && isAccentColor(field)) next.primary = field;
+    else if (key === "secondary" && isAccentColor(field)) next.secondary = field;
+    else throw new InvalidSettingsError(`colors.${key}`, field);
   }
   return next;
 };
@@ -67,6 +81,54 @@ const FIELDS = new Map<string, (value: unknown, patch: MutablePatch) => void>([
       patch.dock = parseDock(value);
     },
   ],
+  [
+    "assistantPlace",
+    (value, patch) => {
+      if (!isAssistantPlace(value)) throw new InvalidSettingsError("assistantPlace", value);
+      patch.assistantPlace = value;
+    },
+  ],
+  [
+    "colors",
+    (value, patch) => {
+      patch.colors = parseColors(value);
+    },
+  ],
+  [
+    "textScale",
+    (value, patch) => {
+      if (!isTextScale(value)) throw new InvalidSettingsError("textScale", value);
+      patch.textScale = value;
+    },
+  ],
+  [
+    "corners",
+    (value, patch) => {
+      if (!isOneOf(CORNERS, value)) throw new InvalidSettingsError("corners", value);
+      patch.corners = value;
+    },
+  ],
+  [
+    "density",
+    (value, patch) => {
+      if (!isOneOf(DENSITIES, value)) throw new InvalidSettingsError("density", value);
+      patch.density = value;
+    },
+  ],
+  [
+    "contrast",
+    (value, patch) => {
+      if (!isOneOf(CONTRASTS, value)) throw new InvalidSettingsError("contrast", value);
+      patch.contrast = value;
+    },
+  ],
+  [
+    "motion",
+    (value, patch) => {
+      if (!isOneOf(MOTIONS, value)) throw new InvalidSettingsError("motion", value);
+      patch.motion = value;
+    },
+  ],
 ]);
 
 /** Checks a patch field by field; anything unknown or out of range is refused with its name. */
@@ -87,6 +149,13 @@ export const applySettingsPatch = (current: AppSettings, patch: SettingsPatch): 
   language: patch.language === undefined ? current.language : patch.language,
   dock: { ...current.dock, ...patch.dock },
   background: patch.background ?? current.background,
+  assistantPlace: patch.assistantPlace ?? current.assistantPlace,
+  colors: { ...current.colors, ...patch.colors },
+  textScale: patch.textScale ?? current.textScale,
+  corners: patch.corners ?? current.corners,
+  density: patch.density ?? current.density,
+  contrast: patch.contrast ?? current.contrast,
+  motion: patch.motion ?? current.motion,
 });
 
 /**

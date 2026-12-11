@@ -7,19 +7,123 @@ export type DockSide = (typeof DOCK_SIDES)[keyof typeof DOCK_SIDES];
 export const DOCK_VISIBILITY = { shown: "shown", collapsed: "collapsed", autoHide: "auto-hide" } as const;
 export type DockVisibility = (typeof DOCK_VISIBILITY)[keyof typeof DOCK_VISIBILITY];
 
+/** The window's sides a floating button measures its place from; start and end follow the reading direction. */
+export const INLINE_EDGES = { start: "start", end: "end" } as const;
+export type InlineEdge = (typeof INLINE_EDGES)[keyof typeof INLINE_EDGES];
+export const BLOCK_EDGES = { top: "top", bottom: "bottom" } as const;
+export type BlockEdge = (typeof BLOCK_EDGES)[keyof typeof BLOCK_EDGES];
+
+/**
+ * Where the assistant's button sits: how far, in pixels, from the nearer side and from the nearer of
+ * the top and bottom. Measured from the nearer edges, it keeps its spot when the window is resized.
+ */
+export interface AssistantPlace {
+  readonly inline: InlineEdge;
+  readonly inlineOffset: number;
+  readonly block: BlockEdge;
+  readonly blockOffset: number;
+}
+
+/** The furthest, in pixels, a place may sit from its edges; past it, the window is the limit. */
+export const ASSISTANT_OFFSET_MAX = 4000;
+
+export const DEFAULT_ASSISTANT_PLACE: AssistantPlace = { inline: INLINE_EDGES.end, inlineOffset: 20, block: BLOCK_EDGES.bottom, blockOffset: 20 };
+
+const isOffset = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= ASSISTANT_OFFSET_MAX;
+
+export const isAssistantPlace = (value: unknown): value is AssistantPlace => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const place = value as Record<string, unknown>;
+  return (
+    Object.keys(place).length === 4 &&
+    (Object.values(INLINE_EDGES) as unknown[]).includes(place.inline) &&
+    (Object.values(BLOCK_EDGES) as unknown[]).includes(place.block) &&
+    isOffset(place.inlineOffset) &&
+    isOffset(place.blockOffset)
+  );
+};
+
 export const BACKGROUND_CHOICES = { shipped: "shipped", own: "own", none: "none" } as const;
 export type BackgroundChoice = (typeof BACKGROUND_CHOICES)[keyof typeof BACKGROUND_CHOICES];
+
+/** The ready-made colours a person picks an accent from, each one of the theme's colour scales. */
+export const NAMED_COLORS = ["indigo", "blue", "cyan", "teal", "green", "lime", "yellow", "orange", "red", "pink", "grape", "violet"] as const;
+export type NamedColor = (typeof NAMED_COLORS)[number];
+
+/** A colour the person mixed themselves, as `#rrggbb`. */
+export const HEX_COLOR = /^#[0-9a-f]{6}$/;
+
+/** One of the ready-made colours by name, or a `#rrggbb` colour of the person's own. */
+export type AccentColor = NamedColor | `#${string}`;
+
+export const isAccentColor = (value: unknown): value is AccentColor =>
+  typeof value === "string" && ((NAMED_COLORS as readonly string[]).includes(value) || HEX_COLOR.test(value));
+
+/** The main colour marks what is chosen and what to press; the second colour joins it in bars and charts. */
+export interface AppColors {
+  readonly primary: AccentColor;
+  readonly secondary: AccentColor;
+}
+
+/** The colours the app starts with. */
+export const DEFAULT_COLORS: AppColors = { primary: "indigo", secondary: "violet" };
+
+/**
+ * How large the app's text reads, as a percent of the type scale's own sizes; every level grows
+ * together. Past 150 the browser's own zoom is the better tool: it grows the whole layout with the text.
+ */
+export const TEXT_SCALE = { min: 80, max: 150, step: 5, default: 100 } as const;
+
+export const isTextScale = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= TEXT_SCALE.min && value <= TEXT_SCALE.max && value % TEXT_SCALE.step === 0;
+
+/** How rounded corners are, from nearly square to soft. */
+export const CORNERS = { sharp: "sharp", standard: "standard", round: "round" } as const;
+export type Corners = (typeof CORNERS)[keyof typeof CORNERS];
+
+/** How much room sits between and inside things. */
+export const DENSITIES = { compact: "compact", comfortable: "comfortable", spacious: "spacious" } as const;
+export type Density = (typeof DENSITIES)[keyof typeof DENSITIES];
+
+/** Standard contrast, or high: solid panels, stronger edges and brighter secondary text. */
+export const CONTRASTS = { standard: "standard", high: "high" } as const;
+export type Contrast = (typeof CONTRASTS)[keyof typeof CONTRASTS];
+
+/** Animate as the system asks, or always keep still. */
+export const MOTIONS = { system: "system", reduced: "reduced" } as const;
+export type Motion = (typeof MOTIONS)[keyof typeof MOTIONS];
+
+/** How the app looks beyond its theme: colours, text size, corners, room, contrast and motion. */
+export interface AppAppearance {
+  readonly colors: AppColors;
+  readonly textScale: number;
+  readonly corners: Corners;
+  readonly density: Density;
+  readonly contrast: Contrast;
+  readonly motion: Motion;
+}
+
+/** The look the app starts with, and the one "restore" brings back. */
+export const DEFAULT_APPEARANCE: AppAppearance = {
+  colors: DEFAULT_COLORS,
+  textScale: TEXT_SCALE.default,
+  corners: CORNERS.standard,
+  density: DENSITIES.comfortable,
+  contrast: CONTRASTS.standard,
+  motion: MOTIONS.system,
+};
 
 /** The person's own choices for the app. They live in their app folder, never in a project. */
 /** The language choice that follows the browser instead of naming a language. */
 export const FOLLOW_BROWSER_LANGUAGE = "browser";
 
-export interface AppSettings {
+export interface AppSettings extends AppAppearance {
   readonly theme: ThemeMode;
   /** A language folder's code, or null to follow the browser. */
   readonly language: string | null;
   readonly dock: { readonly side: DockSide; readonly visibility: DockVisibility };
   readonly background: BackgroundChoice;
+  readonly assistantPlace: AssistantPlace;
 }
 
 export interface SettingsResponse {
@@ -32,6 +136,13 @@ export interface SettingsPatch {
   readonly language?: string | null;
   readonly dock?: Partial<AppSettings["dock"]>;
   readonly background?: BackgroundChoice;
+  readonly assistantPlace?: AssistantPlace;
+  readonly colors?: Partial<AppColors>;
+  readonly textScale?: number;
+  readonly corners?: Corners;
+  readonly density?: Density;
+  readonly contrast?: Contrast;
+  readonly motion?: Motion;
 }
 
 export const SETTINGS_PATHS = {

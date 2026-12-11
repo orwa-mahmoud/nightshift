@@ -1,3 +1,4 @@
+import { ACCENT } from "@core/theme";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import type { DecisionsResponse } from "@contracts/plans";
@@ -46,7 +47,7 @@ const usePalette = (): FloorPalette => {
     return {
       ground: scheme === "dark" ? theme.colors.dark[7] : theme.colors.gray[1],
       station: { waiting: shade("gray", 4, 5), working: shade("blue", 5, 6), done: shade("teal", 5, 6), stopped: shade("orange", 5, 6) },
-      coordinator: shade("indigo", 6, 4),
+      coordinator: shade(ACCENT, 6, 4),
       helper: shade("cyan", 5, 4),
       paused: scheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[4],
       decision: shade("yellow", 5, 5),

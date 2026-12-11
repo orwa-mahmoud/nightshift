@@ -1,0 +1,93 @@
+/*
+ * The assistant: a round button that floats anywhere in the window, and the panel it opens beside
+ * it or across the whole window. Both float above the page and the dock. Where they sit comes from
+ * the person's saved place, set inline.
+ */
+.launcher,
+.panel {
+  position: fixed;
+  z-index: var(--layer-assistant);
+}
+
+.launcher {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: var(--mantine-primary-color-contrast);
+  background: var(--mantine-primary-color-filled);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--mantine-primary-color-filled) 40%, transparent), var(--surface-shadow-lifted);
+  cursor: grab;
+  touch-action: none;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.launcher:hover {
+  background: var(--mantine-primary-color-filled-hover);
+  transform: scale(1.05);
+}
+
+.launcher:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 3px;
+}
+
+/* While dragged, the button follows the pointer. */
+.launcher[data-dragging="true"] {
+  cursor: grabbing;
+  transform: scale(1.08);
+  transition: none;
+}
+
+/* A panel full of the window leaves no room for the button; its own header closes it. */
+.launcher[data-hidden="true"] {
+  display: none;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-color-body);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow-lifted), 0 24px 48px rgb(0 0 0 / 14%);
+  animation: panel-open 180ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+/* Full screen: the panel fills the whole window, edge to edge. */
+.panel[data-expanded="true"] {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@keyframes panel-open {
+  from { opacity: 0; scale: 0.96; }
+  to { opacity: 1; scale: 1; }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-sm) var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-block-end: 1px solid var(--mantine-color-default-border);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--mantine-spacing-sm);
+}
+
+/* Full screen, the conversation reads in a column of a comfortable width. */
+.panel[data-expanded="true"] .body {
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
+}

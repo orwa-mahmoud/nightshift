@@ -25,14 +25,15 @@ const start = () => {
 
 describe("the settings screen", () => {
   beforeEach(() => {
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped" }, hasOwnBackground: true };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system" }, hasOwnBackground: true };
     saved = [];
     refuse = false;
     stubFetch(({ url, method, body }) => {
       if (url.includes("/api/settings") && method === "PUT") {
         if (refuse) return json({ error: "invalid-settings" }, 400);
         saved.push(body);
-        current = { ...current, settings: { ...current.settings, ...(body as object) } };
+        const patch = body as { dock?: object };
+        current = { ...current, settings: { ...current.settings, ...patch, dock: { ...current.settings.dock, ...patch.dock } } };
         return json(current);
       }
       if (url.includes("/api/settings")) return json(current);

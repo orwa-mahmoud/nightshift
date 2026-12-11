@@ -1,18 +1,63 @@
-import { BACKGROUND_CHOICES, BACKGROUND_IMAGE_TYPES, DOCK_SIDES, DOCK_VISIBILITY, FOLLOW_BROWSER_LANGUAGE, THEME_MODES } from "@contracts/settings";
+import {
+  BACKGROUND_CHOICES,
+  BACKGROUND_IMAGE_TYPES,
+  CONTRASTS,
+  CORNERS,
+  DEFAULT_APPEARANCE,
+  DENSITIES,
+  DOCK_SIDES,
+  DOCK_VISIBILITY,
+  FOLLOW_BROWSER_LANGUAGE,
+  MOTIONS,
+  THEME_MODES,
+  type AppAppearance,
+} from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
-import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text } from "@mantine/core";
+import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { useRemoveBackground, useSetBackground, useSettings } from "@shared/settings/use-settings";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { PageHeading } from "@shared/ui/PageActions";
 import { Section } from "@shared/ui/Section";
+import { IconPhotoUp, IconRestore } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { AccentPicker } from "./AccentPicker";
+import { LookPreview } from "./LookPreview";
+import { SettingRow } from "./SettingRow";
+import { TextScaleSlider } from "./TextScaleSlider";
+import classes from "./settings.module.css";
+
+type ChoiceField = "corners" | "density" | "contrast" | "motion";
+
+/** True when every part of the look is the one the app starts with. */
+const isOriginalLook = (look: AppAppearance): boolean =>
+  look.colors.primary === DEFAULT_APPEARANCE.colors.primary &&
+  look.colors.secondary === DEFAULT_APPEARANCE.colors.secondary &&
+  look.textScale === DEFAULT_APPEARANCE.textScale &&
+  look.corners === DEFAULT_APPEARANCE.corners &&
+  look.density === DEFAULT_APPEARANCE.density &&
+  look.contrast === DEFAULT_APPEARANCE.contrast &&
+  look.motion === DEFAULT_APPEARANCE.motion;
+
+/** The font size an element is drawn at, in pixels, kept current as the text size changes. */
+const useFontPixels = () => {
+  const [pixels, setPixels] = useState<number | null>(null);
+  const ref = useCallback((element: HTMLElement | null) => {
+    if (element === null) return undefined;
+    const read = () => { setPixels(Number.parseFloat(getComputedStyle(element).fontSize)); };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, []);
+  return { pixels, ref };
+};
 
 const MutationError = ({ error }: Readonly<{ error: Error | null }>) => {
   const { t } = useTranslation();
@@ -28,99 +73,161 @@ export const SettingsPage = () => {
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
   const [callProblem, setCallProblem] = useState<string | null>(null);
-  /** Each control calls the same catalog action an agent would. */
-  const call = (key: string, args: Record<string, unknown>): void => {
+  /** Each control calls the same catalog action an agent would; true once the action is done. */
+  const run = (key: string, args: Record<string, unknown>): Promise<boolean> => {
     setCallProblem(null);
-    catalog.execute(clickCall(key, args)).then(
+    return catalog.execute(clickCall(key, args)).then(
       (receipt) => {
-        if (receipt.status === "failed" || receipt.status === "rejected") setCallProblem(problemOf(receipt));
+        const refused = receipt.status === "failed" || receipt.status === "rejected";
+        if (refused) setCallProblem(problemOf(receipt));
+        return !refused;
       },
       (error: unknown) => {
         reportError(error, key);
         setCallProblem(tCommon("errors.internal"));
+        return false;
       },
     );
   };
+  const call = (key: string, args: Record<string, unknown>): void => { void run(key, args); };
   const setBackground = useSetBackground();
   const removeBackground = useRemoveBackground();
   const current = settings.data?.settings;
+  const bodyPixels = useFontPixels();
+
+  /** One part of the look picked from its named choices. */
+  const choiceRow = (action: string, field: ChoiceField, value: string, data: readonly { value: string; label: string }[]) => (
+    <SettingRow label={t(`${field}.label`)} hint={t(`${field}.hint`)}>
+      {(labelId) => <SegmentedControl fullWidth aria-labelledby={labelId} value={value} onChange={(next) => { call(action, { [field]: next }); }} data={[...data]} />}
+    </SettingRow>
+  );
 
   return (
     <QueryState isPending={settings.isPending} error={settings.error} hasData={settings.data !== undefined} onRetry={() => void settings.refetch()}>
       {current && settings.data && (
-        <Stack gap="lg" maw={720}>
+        <div className={classes.layout}>
           <PageHeading name={t("title")} />
-          <Section title={t("theme.label")}>
-            <SegmentedControl
-              value={current.theme}
-              onChange={(value) => { call("theme.set", { theme: value }); }}
-              data={Object.values(THEME_MODES).map((value) => ({ value, label: t(`theme.${value}`) }))}
-            />
-          </Section>
-
-          <Section title={t("language.label")}>
-            <Select
-              value={current.language ?? FOLLOW_BROWSER_LANGUAGE}
-              onChange={(value) => { call("language.set", { language: value ?? FOLLOW_BROWSER_LANGUAGE }); }}
-              allowDeselect={false}
-              data={[
-                { value: FOLLOW_BROWSER_LANGUAGE, label: t("language.browser") },
-                ...LANGUAGES.map((language) => ({ value: language.code, label: language.name })),
-              ]}
-            />
-          </Section>
-
-          <Section title={t("background.label")}>
-            <Text size="sm" c="dimmed">
-              {t("background.hint")}
-            </Text>
-            <Radio.Group value={current.background} onChange={(value) => { call("background.set", { background: value }); }}>
-              <Stack gap="xs">
-                <Radio value={BACKGROUND_CHOICES.shipped} label={t("background.shipped")} />
-                <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} disabled={!settings.data.hasOwnBackground} />
-                <Radio value={BACKGROUND_CHOICES.none} label={t("background.none")} />
-              </Stack>
-            </Radio.Group>
-            <Group gap="sm">
-              <FileButton onChange={(file) => { if (file !== null) setBackground.mutate(file); }} accept={BACKGROUND_IMAGE_TYPES.join(",")}>
-                {(props) => (
-                  <Button {...props} variant="light" size="xs" loading={setBackground.isPending}>
-                    {t("background.upload")}
-                  </Button>
+          <Stack gap="lg">
+            <Section title={t("theme.label")}>
+              <SettingRow label={t("theme.scheme")} hint={t("theme.hint")}>
+                {(labelId) => (
+                  <SegmentedControl
+                    fullWidth
+                    aria-labelledby={labelId}
+                    value={current.theme}
+                    onChange={(value) => { call("theme.set", { theme: value }); }}
+                    data={Object.values(THEME_MODES).map((value) => ({ value, label: t(`theme.${value}`) }))}
+                  />
                 )}
-              </FileButton>
-              {settings.data.hasOwnBackground && (
-                <Button variant="subtle" color="red" size="xs" loading={removeBackground.isPending} onClick={() => { removeBackground.mutate(); }}>
-                  {t("background.remove")}
+              </SettingRow>
+              <SettingRow label={t("colors.primary")} hint={t("colors.primaryHint")} alignTop>
+                {(labelId) => <AccentPicker labelId={labelId} value={current.colors.primary} onChange={(primary) => { call("colors.set", { primary }); }} />}
+              </SettingRow>
+              <SettingRow label={t("colors.secondary")} hint={t("colors.secondaryHint")} alignTop>
+                {(labelId) => <AccentPicker labelId={labelId} value={current.colors.secondary} onChange={(secondary) => { call("colors.set", { secondary }); }} />}
+              </SettingRow>
+            </Section>
+
+            <Section title={t("sections.text")}>
+              <SettingRow label={t("textSize.label")} hint={t("textSize.hint")} alignTop>
+                {(labelId) => <TextScaleSlider labelId={labelId} value={current.textScale} bodyPixels={bodyPixels.pixels} onSave={(textScale) => run("textScale.set", { textScale })} />}
+              </SettingRow>
+              <SettingRow label={t("language.label")} hint={t("language.hint")}>
+                {(labelId) => (
+                  <Select
+                    aria-labelledby={labelId}
+                    value={current.language ?? FOLLOW_BROWSER_LANGUAGE}
+                    onChange={(value) => { call("language.set", { language: value ?? FOLLOW_BROWSER_LANGUAGE }); }}
+                    allowDeselect={false}
+                    data={[
+                      { value: FOLLOW_BROWSER_LANGUAGE, label: t("language.browser") },
+                      ...LANGUAGES.map((language) => ({ value: language.code, label: language.name })),
+                    ]}
+                  />
+                )}
+              </SettingRow>
+            </Section>
+
+            <Section title={t("sections.layout")}>
+              {choiceRow("corners.set", "corners", current.corners, Object.values(CORNERS).map((value) => ({ value, label: t(`corners.${value}`) })))}
+              {choiceRow("density.set", "density", current.density, Object.values(DENSITIES).map((value) => ({ value, label: t(`density.${value}`) })))}
+            </Section>
+
+            <Section title={t("sections.access")}>
+              {choiceRow("contrast.set", "contrast", current.contrast, Object.values(CONTRASTS).map((value) => ({ value, label: t(`contrast.${value}`) })))}
+              {choiceRow("motion.set", "motion", current.motion, Object.values(MOTIONS).map((value) => ({ value, label: t(`motion.${value}`) })))}
+            </Section>
+
+            <Section title={t("background.label")}>
+              <SettingRow label={t("background.image")} hint={t("background.hint")} alignTop>
+                {(labelId) => (
+                  <Stack gap="md">
+                    <Radio.Group aria-labelledby={labelId} value={current.background} onChange={(value) => { call("background.set", { background: value }); }}>
+                      <Stack gap="sm">
+                        <Radio value={BACKGROUND_CHOICES.shipped} label={t("background.shipped")} />
+                        <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} disabled={!settings.data.hasOwnBackground} />
+                        <Radio value={BACKGROUND_CHOICES.none} label={t("background.none")} />
+                      </Stack>
+                    </Radio.Group>
+                    <Group gap="sm">
+                      <FileButton onChange={(file) => { if (file !== null) setBackground.mutate(file); }} accept={BACKGROUND_IMAGE_TYPES.join(",")}>
+                        {(props) => (
+                          <Button {...props} variant="default" size="sm" leftSection={<IconPhotoUp size={16} />} loading={setBackground.isPending}>
+                            {t("background.upload")}
+                          </Button>
+                        )}
+                      </FileButton>
+                      {settings.data.hasOwnBackground && (
+                        <Button variant="subtle" color="red" size="sm" loading={removeBackground.isPending} onClick={() => { removeBackground.mutate(); }}>
+                          {t("background.remove")}
+                        </Button>
+                      )}
+                    </Group>
+                    <MutationError error={setBackground.error ?? removeBackground.error} />
+                  </Stack>
+                )}
+              </SettingRow>
+            </Section>
+
+            <Section title={t("dock.label")}>
+              <SettingRow label={t("dock.side")} hint={t("dock.sideHint")}>
+                {(labelId) => (
+                  <SegmentedControl
+                    fullWidth
+                    aria-labelledby={labelId}
+                    value={current.dock.side}
+                    onChange={(value) => { call("dock.move", { side: value }); }}
+                    data={Object.values(DOCK_SIDES).map((value) => ({ value, label: tCommon(`dock.sides.${value}`) }))}
+                  />
+                )}
+              </SettingRow>
+              <SettingRow label={t("dock.visibility")} hint={t("dock.visibilityHint")} alignTop>
+                {(labelId) => (
+                  <SegmentedControl
+                    fullWidth
+                    orientation="vertical"
+                    aria-labelledby={labelId}
+                    value={current.dock.visibility}
+                    onChange={(value) => { call("dock.visibility", { visibility: value }); }}
+                    data={Object.values(DOCK_VISIBILITY).map((value) => ({ value, label: t(`dock.${value}`) }))}
+                  />
+                )}
+              </SettingRow>
+            </Section>
+
+            {callProblem !== null && <StateView state={{ kind: "failed", message: callProblem }} />}
+          </Stack>
+          <div className={classes.previewColumn}>
+            <Stack gap="sm">
+              <LookPreview bodyRef={bodyPixels.ref} />
+              {!isOriginalLook(current) && (
+                <Button variant="default" leftSection={<IconRestore size={16} />} onClick={() => { call("appearance.reset", {}); }}>
+                  {t("reset")}
                 </Button>
               )}
-            </Group>
-            <MutationError error={setBackground.error ?? removeBackground.error} />
-          </Section>
-
-          <Section title={t("dock.label")}>
-            <Group gap="lg" align="flex-start" wrap="wrap">
-              <Stack gap={4}>
-                <Text size="sm">{t("dock.side")}</Text>
-                <SegmentedControl
-                  value={current.dock.side}
-                  onChange={(value) => { call("dock.move", { side: value }); }}
-                  data={Object.values(DOCK_SIDES).map((value) => ({ value, label: tCommon(`dock.sides.${value}`) }))}
-                />
-              </Stack>
-              <Stack gap={4}>
-                <Text size="sm">{t("dock.visibility")}</Text>
-                <SegmentedControl
-                  value={current.dock.visibility}
-                  onChange={(value) => { call("dock.visibility", { visibility: value }); }}
-                  data={Object.values(DOCK_VISIBILITY).map((value) => ({ value, label: t(`dock.${value}`) }))}
-                />
-              </Stack>
-            </Group>
-          </Section>
-
-          {callProblem !== null && <StateView state={{ kind: "failed", message: callProblem }} />}
-        </Stack>
+            </Stack>
+          </div>
+        </div>
       )}
     </QueryState>
   );

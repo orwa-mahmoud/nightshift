@@ -1,6 +1,9 @@
 {
   "assistant": "المساعد",
   "openAssistant": "فتح المساعد",
+  "dragAnywhere": "اسحبه إلى أي مكان",
+  "fullScreen": "ملء الشاشة",
+  "exitFullScreen": "الخروج من ملء الشاشة",
   "closePanel": "إغلاق اللوحة",
   "allSessions": "كل الجلسات",
   "newAssistant": "محادثة جديدة",

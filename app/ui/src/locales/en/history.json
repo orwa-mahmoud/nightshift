@@ -43,5 +43,23 @@
   },
   "notRecorded": "not recorded",
   "modelNotRecorded": "Model not recorded",
-  "teammatesLater": "By teammate appears once a second person files a shift"
+  "teammatesLater": "By teammate appears once a second person files a shift",
+  "filters": {
+    "period": "Period",
+    "periods": {
+      "all": "All time",
+      "today": "Today",
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "custom": "Custom range"
+    },
+    "from": "First day",
+    "to": "Last day",
+    "model": "Model",
+    "allModels": "All models",
+    "noModel": "No model by that name",
+    "clear": "Clear filters",
+    "empty": "No usage recorded for this filter.",
+    "reversed": "Pick a first day on or before the last day."
+  }
 }

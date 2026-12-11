@@ -34,7 +34,7 @@
 .fill {
   height: 100%;
   border-radius: 6px;
-  background: linear-gradient(90deg, var(--mantine-color-indigo-5), var(--mantine-color-violet-6));
+  background: linear-gradient(90deg, var(--mantine-color-accent-5), var(--mantine-color-secondary-6));
 }
 
 .dot {

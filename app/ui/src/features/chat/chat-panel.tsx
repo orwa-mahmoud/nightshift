@@ -1,12 +1,17 @@
+import type { AssistantPlace } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
-import { ActionIcon, Anchor, Group, Paper, Tooltip } from "@mantine/core";
-import surfaces from "@shared/ui/surfaces.module.css";
-import { IconX } from "@tabler/icons-react";
+import { ActionIcon, Group, Text, ThemeIcon, Tooltip } from "@mantine/core";
+import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { type ChatPlace, ChatView } from "./ChatView";
+import classes from "./assistant.module.css";
+import { EDGE_ROOM, panelStyle } from "./assistant-place";
 import { SESSIONS_PAGE_PATHS, sessionPath, sessionWindowPath } from "./paths";
+
+/** The panel's width beside the button: comfortable for reading, never wider than the window allows. */
+const PANEL_WIDTH = `min(420px, calc(100vw - ${String(EDGE_ROOM * 2)}px))`;
 
 const WINDOW_FEATURES = "popup,width=480,height=760";
 
@@ -15,8 +20,12 @@ export const openSessionWindow = (sessionId: string): void => {
   window.open(sessionWindowPath(sessionId), `nightshift-session-${sessionId}`, WINDOW_FEATURES);
 };
 
-/** The dock's panel: the assistant, or a project session, beside whatever page is open. */
-export const ChatPanel = () => {
+/**
+ * The assistant's panel, or a project session's, opened beside the assistant's button over whatever
+ * page is open, or across the whole window: a header with the conversation's name and its actions,
+ * then the conversation.
+ */
+export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const panel = useChatPanel();
   const navigate = useNavigate();
@@ -27,31 +36,50 @@ export const ChatPanel = () => {
     if (place !== "panel") panel.close();
   };
   return (
-    <Paper
-      component="aside"
+    <aside
       aria-label={t("assistant")}
-      className={surfaces.solid}
-      p="sm"
-      radius="lg"
-      style={{ position: "fixed", insetInlineEnd: 16, top: 16, bottom: 96, width: "min(420px, calc(100vw - 32px))", zIndex: "var(--layer-chat-panel)", display: "flex", flexDirection: "column", gap: 8 }}
+      className={classes.panel}
+      data-expanded={panel.expanded}
+      style={panel.expanded ? undefined : panelStyle(place, PANEL_WIDTH)}
       data-testid="chat-panel"
     >
-      <Group justify="space-between">
-        <Group gap="sm">
-          <Anchor component="button" type="button" size="xs" onClick={() => { panel.open({ ...ASSISTANT }); }}>
-            {t("newAssistant")}
-          </Anchor>
-          <Anchor component={Link} to={SESSIONS_PAGE_PATHS.all} size="xs" onClick={panel.close}>
-            {t("allSessions")}
-          </Anchor>
+      <header className={classes.header}>
+        <Group gap="xs" wrap="nowrap">
+          <ThemeIcon variant="light" radius="xl" size="md">
+            <IconSparkles size={16} />
+          </ThemeIcon>
+          <Text fw={600}>{t("assistant")}</Text>
         </Group>
-        <Tooltip label={t("closePanel")}>
-          <ActionIcon variant="subtle" aria-label={t("closePanel")} onClick={panel.close}>
-            <IconX size={16} />
-          </ActionIcon>
-        </Tooltip>
-      </Group>
-      <div style={{ flex: 1, minHeight: 0 }}>
+        <Group gap={4} wrap="nowrap">
+          <Tooltip label={t("newAssistant")}>
+            <ActionIcon variant="subtle" color="gray" aria-label={t("newAssistant")} onClick={() => { panel.open({ ...ASSISTANT }); }}>
+              <IconPlus size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={t("allSessions")}>
+            <ActionIcon component={Link} to={SESSIONS_PAGE_PATHS.all} variant="subtle" color="gray" aria-label={t("allSessions")} onClick={panel.close}>
+              <IconListDetails size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={panel.expanded ? t("exitFullScreen") : t("fullScreen")}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={panel.expanded ? t("exitFullScreen") : t("fullScreen")}
+              aria-pressed={panel.expanded}
+              onClick={panel.toggleExpanded}
+            >
+              {panel.expanded ? <IconArrowsMinimize size={18} /> : <IconArrowsMaximize size={18} />}
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={t("closePanel")}>
+            <ActionIcon variant="subtle" color="gray" aria-label={t("closePanel")} onClick={panel.close}>
+              <IconX size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+      </header>
+      <div className={classes.body}>
         <ChatView
           key={panel.target.key}
           sessionId={panel.target.sessionId}
@@ -62,6 +90,6 @@ export const ChatPanel = () => {
           onMove={move}
         />
       </div>
-    </Paper>
+    </aside>
   );
 };

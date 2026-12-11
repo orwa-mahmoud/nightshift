@@ -15,10 +15,13 @@ export interface Target {
 
 export interface PanelContext {
   readonly opened: boolean;
+  /** The panel fills the window instead of opening beside its button. */
+  readonly expanded: boolean;
   readonly target: Target;
   readonly open: (target?: Partial<Omit<Target, "key">>) => void;
   readonly close: () => void;
   readonly toggle: () => void;
+  readonly toggleExpanded: () => void;
   readonly show: (sessionId: string) => void;
 }
 
@@ -36,6 +39,7 @@ export const handBackToPanel = (sessionId: string): void => {
 /** Which conversation the dock's panel shows, and whether it is open, for the whole screen. */
 export const ChatPanelProvider = ({ children }: Readonly<{ children: ReactNode }>) => {
   const [opened, setOpened] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [target, setTarget] = useState<Target>({ ...ASSISTANT, key: "assistant" });
   const opening = useRef(0);
   const open = useCallback((next: Partial<Omit<Target, "key">> = {}) => {
@@ -55,13 +59,21 @@ export const ChatPanelProvider = ({ children }: Readonly<{ children: ReactNode }
   const value = useMemo<PanelContext>(
     () => ({
       opened,
+      expanded,
       target,
       open,
-      close: () => { setOpened(false); },
-      toggle: () => { setOpened((current) => !current); },
+      close: () => {
+        setOpened(false);
+        setExpanded(false);
+      },
+      toggle: () => {
+        setOpened((current) => !current);
+        setExpanded(false);
+      },
+      toggleExpanded: () => { setExpanded((current) => !current); },
       show: (sessionId) => { setTarget((current) => ({ ...current, sessionId })); },
     }),
-    [opened, target, open],
+    [opened, expanded, target, open],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 };

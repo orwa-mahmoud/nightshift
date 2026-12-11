@@ -4,11 +4,14 @@
     "label": "外観",
     "light": "ライト",
     "dark": "ダーク",
-    "system": "システムに合わせる"
+    "system": "システムに合わせる",
+    "scheme": "テーマ",
+    "hint": "ライト、ダーク、またはシステムと同じ。"
   },
   "language": {
     "label": "言語",
-    "browser": "ブラウザに合わせる"
+    "browser": "ブラウザに合わせる",
+    "hint": "アプリを表示する言語。"
   },
   "background": {
     "label": "背景",
@@ -17,7 +20,8 @@
     "own": "自分の画像",
     "none": "なし",
     "upload": "画像を選ぶ",
-    "remove": "自分の画像を削除"
+    "remove": "自分の画像を削除",
+    "image": "画像"
   },
   "dock": {
     "label": "ドック",
@@ -25,7 +29,79 @@
     "visibility": "表示",
     "shown": "常に表示",
     "collapsed": "折りたたみ",
-    "auto-hide": "ポインタが端に来るまで隠す"
+    "auto-hide": "ポインタが端に来るまで隠す",
+    "sideHint": "ドックを置く画面の端。",
+    "visibilityHint": "ドックを常に表示するか、隠すか。"
   },
-  "saved": "保存しました"
+  "saved": "保存しました",
+  "colors": {
+    "primary": "メインカラー",
+    "primaryHint": "選択中の項目と押せる操作を示します。",
+    "secondary": "サブカラー",
+    "secondaryHint": "バーやグラフでメインカラーと組み合わせます。",
+    "custom": "自分の色",
+    "hex": "カラーコード",
+    "names": {
+      "indigo": "インディゴ",
+      "blue": "ブルー",
+      "cyan": "シアン",
+      "teal": "ティール",
+      "green": "グリーン",
+      "lime": "ライム",
+      "yellow": "イエロー",
+      "orange": "オレンジ",
+      "red": "レッド",
+      "pink": "ピンク",
+      "grape": "グレープ",
+      "violet": "バイオレット"
+    }
+  },
+  "textSize": {
+    "label": "文字サイズ",
+    "hint": "アプリ全体の文字の大きさ。見出しや小さな文字も一緒に変わります。",
+    "value": "{{px}} ピクセル · {{percent}}%",
+    "default": "標準"
+  },
+  "sections": {
+    "text": "文字",
+    "layout": "レイアウト",
+    "access": "アクセシビリティ"
+  },
+  "preview": {
+    "label": "プレビュー",
+    "heading": "今夜のシフト",
+    "body": "3 件が完了し、1 件の判断があなたを待っています。",
+    "caption": "2 分前に更新",
+    "action": "実行を開く",
+    "badge": "進行中",
+    "field": "実行を検索",
+    "note": "変更はこことアプリ全体にすぐ反映されます。"
+  },
+  "corners": {
+    "label": "角",
+    "hint": "パネル、ボタン、入力欄の角の丸み。",
+    "sharp": "シャープ",
+    "standard": "標準",
+    "round": "丸め"
+  },
+  "density": {
+    "label": "余白",
+    "hint": "要素の間や内側の余白の広さ。",
+    "compact": "コンパクト",
+    "comfortable": "標準",
+    "spacious": "ゆったり"
+  },
+  "contrast": {
+    "label": "コントラスト",
+    "hint": "高にするとパネルが不透明になり、境界線と控えめな文字がはっきりします。",
+    "standard": "標準",
+    "high": "高"
+  },
+  "motion": {
+    "label": "動き",
+    "hint": "減らすとアニメーションや動きをすべて止めます。",
+    "system": "システムに合わせる",
+    "reduced": "減らす"
+  },
+  "reset": "元の見た目に戻す"
 }

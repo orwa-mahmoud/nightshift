@@ -1,3 +1,4 @@
+import { scaledText, TYPE_SCALE } from "@core/theme";
 import { Group, Paper, Text } from "@mantine/core";
 import { classNames } from "@core/class-names";
 import type { ReactNode } from "react";
@@ -13,7 +14,7 @@ export const StatTile = ({ icon, label, value, note }: Readonly<{ icon: ReactNod
         {label}
       </Text>
     </Group>
-    <Text fz={28} fw={600} mt={4} style={{ letterSpacing: "-0.02em" }}>
+    <Text fz={scaledText(TYPE_SCALE.figure)} fw={600} mt={4} style={{ letterSpacing: "-0.02em" }}>
       {value}
     </Text>
     {note !== undefined && (

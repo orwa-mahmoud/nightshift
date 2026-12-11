@@ -4,11 +4,14 @@
     "label": "外观",
     "light": "浅色",
     "dark": "深色",
-    "system": "跟随系统"
+    "system": "跟随系统",
+    "scheme": "主题",
+    "hint": "浅色、深色，或跟随系统。"
   },
   "language": {
     "label": "语言",
-    "browser": "跟随浏览器"
+    "browser": "跟随浏览器",
+    "hint": "应用显示所用的语言。"
   },
   "background": {
     "label": "背景",
@@ -17,7 +20,8 @@
     "own": "我自己的图片",
     "none": "无",
     "upload": "选择图片",
-    "remove": "移除我的图片"
+    "remove": "移除我的图片",
+    "image": "图片"
   },
   "dock": {
     "label": "停靠栏",
@@ -25,7 +29,79 @@
     "visibility": "显示方式",
     "shown": "始终显示",
     "collapsed": "已收起",
-    "auto-hide": "指针到达边缘时才显示"
+    "auto-hide": "指针到达边缘时才显示",
+    "sideHint": "停靠栏停靠的屏幕边缘。",
+    "visibilityHint": "停靠栏是一直显示还是自动隐藏。"
   },
-  "saved": "已保存"
+  "saved": "已保存",
+  "colors": {
+    "primary": "主色",
+    "primaryHint": "标示已选中的内容和可点击的操作。",
+    "secondary": "辅助色",
+    "secondaryHint": "在条形和图表中与主色搭配。",
+    "custom": "自定义颜色",
+    "hex": "十六进制色值",
+    "names": {
+      "indigo": "靛蓝",
+      "blue": "蓝色",
+      "cyan": "青色",
+      "teal": "蓝绿",
+      "green": "绿色",
+      "lime": "青柠",
+      "yellow": "黄色",
+      "orange": "橙色",
+      "red": "红色",
+      "pink": "粉色",
+      "grape": "葡萄紫",
+      "violet": "紫罗兰"
+    }
+  },
+  "textSize": {
+    "label": "文字大小",
+    "hint": "应用中所有文字的大小，标题和小字会一起变化。",
+    "value": "{{px}} 像素 · {{percent}}%",
+    "default": "标准"
+  },
+  "sections": {
+    "text": "文字",
+    "layout": "布局",
+    "access": "无障碍"
+  },
+  "preview": {
+    "label": "预览",
+    "heading": "今晚的班次",
+    "body": "三项已完成，还有一个决定在等你。",
+    "caption": "2 分钟前更新",
+    "action": "打开运行",
+    "badge": "进行中",
+    "field": "搜索运行",
+    "note": "每项更改都会立即显示在这里和整个应用中。"
+  },
+  "corners": {
+    "label": "圆角",
+    "hint": "面板、按钮和输入框的圆润程度。",
+    "sharp": "直角",
+    "standard": "标准",
+    "round": "圆润"
+  },
+  "density": {
+    "label": "间距",
+    "hint": "元素之间和内部的留白大小。",
+    "compact": "紧凑",
+    "comfortable": "舒适",
+    "spacious": "宽松"
+  },
+  "contrast": {
+    "label": "对比度",
+    "hint": "高对比度让面板不透明、边框更清晰、次要文字更亮。",
+    "standard": "标准",
+    "high": "高"
+  },
+  "motion": {
+    "label": "动效",
+    "hint": "减少后应用中不再有动画或移动效果。",
+    "system": "跟随系统",
+    "reduced": "减少"
+  },
+  "reset": "恢复原来的外观"
 }

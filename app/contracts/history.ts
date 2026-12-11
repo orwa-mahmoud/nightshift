@@ -40,6 +40,20 @@ export interface TeammateUsage {
   readonly totals: UsageTotals;
 }
 
+/**
+ * Which sessions a usage view counts: those that started from `from` up to, not including, `to`
+ * (epoch seconds), on any of `models` (the model names the records spell). Left out, a bound or the
+ * model list does not narrow anything.
+ */
+export interface UsageFilter {
+  readonly from?: number;
+  readonly to?: number;
+  readonly models?: readonly string[];
+}
+
+/** The query parameters that carry a usage filter; `model` repeats once per model. */
+export const USAGE_QUERY = { from: "from", to: "to", model: "model" } as const;
+
 /** Time and tokens added up from the session lines the records carry. */
 export interface UsageOverview {
   readonly total: UsageTotals;
@@ -47,6 +61,8 @@ export interface UsageOverview {
   readonly byRun: readonly RunUsage[];
   readonly byModel: readonly ModelUsage[];
   readonly byTeammate: readonly TeammateUsage[];
+  /** Every model the sessions in the period name, before the model filter narrows them. */
+  readonly models: readonly string[];
 }
 
 /** One filed shift, as its history-index entry records it. A missing field is null. */

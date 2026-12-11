@@ -5,6 +5,17 @@ import { CHAT_PATHS } from "../../../contracts/chat.js";
 
 const LOCAL_NAMES = ["127.0.0.1", "localhost"] as const;
 const API_PREFIX = "/api/";
+const PAGE_METHODS: readonly string[] = ["GET", "HEAD"];
+
+/**
+ * A browser opening the app's page in its own tab, from a link in another app or a typed address. It
+ * reads nothing and changes nothing; every call the page then makes is checked as usual.
+ */
+const opensPage = (request: FastifyRequest): boolean =>
+  PAGE_METHODS.includes(request.method)
+  && request.headers["sec-fetch-mode"] === "navigate"
+  && request.headers["sec-fetch-dest"] === "document"
+  && !request.url.startsWith(API_PREFIX);
 
 export const allowedHosts = (port: number): readonly string[] => LOCAL_NAMES.map((name) => `${name}:${String(port)}`);
 export const allowedOrigins = (port: number): readonly string[] => allowedHosts(port).map((host) => `http://${host}`);
@@ -29,7 +40,7 @@ export const cookieValue = (header: string | undefined, name: string): string | 
 
 /**
  * Every request must name this computer as its host (no other name can reach the server through a
- * DNS trick) and must not come from another site. `/api/` also needs the private key, from the
+ * DNS trick) and must not come from another site, except a tab opening the app's page. `/api/` also needs the private key, from the
  * cookie the first visit sets or from the header.
  */
 export const createGuard = (port: () => number, key: string) => {
@@ -41,7 +52,7 @@ export const createGuard = (port: () => number, key: string) => {
     }
     const origin = request.headers.origin;
     const fetchSite = request.headers["sec-fetch-site"];
-    if ((origin !== undefined && !allowedOrigins(currentPort).includes(origin)) || fetchSite === "cross-site") {
+    if ((origin !== undefined && !allowedOrigins(currentPort).includes(origin)) || (fetchSite === "cross-site" && !opensPage(request))) {
       await reply.code(HTTP_STATUS.forbidden).send({ error: ERROR_CODES.forbiddenOrigin });
       return;
     }

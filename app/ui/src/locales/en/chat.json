@@ -1,6 +1,9 @@
 {
   "assistant": "Assistant",
   "openAssistant": "Open the assistant",
+  "dragAnywhere": "drag it anywhere",
+  "fullScreen": "Full screen",
+  "exitFullScreen": "Exit full screen",
   "closePanel": "Close the panel",
   "allSessions": "All sessions",
   "newAssistant": "New conversation",

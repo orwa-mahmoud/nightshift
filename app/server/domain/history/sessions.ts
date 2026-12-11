@@ -7,6 +7,9 @@ export interface SessionSpend {
   readonly host: string | null;
   readonly model: string | null;
   readonly checkpoint: string | null;
+  /** When the session started and ended, in epoch seconds. */
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
   readonly workingSeconds: number | null;
   readonly pausedSeconds: number | null;
   readonly pauseReason: string | null;
@@ -66,6 +69,8 @@ export const parseSessionLine = (line: string): SessionSpend | undefined => {
     host: host.host,
     model: host.model,
     checkpoint: extras.get("checkpoint") ?? null,
+    startedAt: count(fields[1]),
+    endedAt: count(fields[2]),
     workingSeconds: count(fields[3]),
     pausedSeconds: count(extras.get("paused")),
     pauseReason: extras.get("why") ?? null,

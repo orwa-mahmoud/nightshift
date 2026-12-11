@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attribute, rollUp } from "./roll-up.js";
+import { attribute, rollUp, rollUpFiltered } from "./roll-up.js";
 import { dedupeSessions, parseSessionLine, sessionLinesFromReceipt, usageOf } from "./sessions.js";
 
 const line = (input: string, extra = ""): string =>
@@ -72,5 +72,37 @@ describe("session lines", () => {
     expect(overview.total.cacheWrite).toBeNull();
     expect(overview.byRun).toHaveLength(1);
     expect(overview.byRun[0]?.totals.workingSeconds).toBe(20);
+  });
+
+  describe("filtered", () => {
+    const place = { projectId: "p", projectName: "p", run: "one", filed: false, teammate: null };
+    const session = (started: number, model: string, input: number) => {
+      const spend = parseSessionLine(`a11ce ${String(started)} ${String(started + 60)} 60 ${String(input)} 1 ticked host=claude/${model}`);
+      if (spend === undefined) throw new Error("the test line did not parse");
+      return attribute(spend, place);
+    };
+    const sessions = [session(1000, "claude-opus", 1), session(2000, "claude-sonnet", 10), session(3000, "claude-opus", 100)];
+
+    it("counts only the sessions that started in the period, ending before its end", () => {
+      expect(rollUpFiltered(sessions, { from: 2000, to: 3000 }).total.input).toBe(10);
+      expect(rollUpFiltered(sessions, { from: 2000 }).total.input).toBe(110);
+      expect(rollUpFiltered(sessions, { to: 2000 }).total.input).toBe(1);
+    });
+
+    it("counts only the chosen models, and still lists every model of the period", () => {
+      const opus = rollUpFiltered(sessions, { models: ["claude-opus"] });
+      expect(opus.total.input).toBe(101);
+      expect(opus.byModel.map((model) => model.model)).toEqual(["claude-opus"]);
+      expect(opus.models).toEqual(["claude-opus", "claude-sonnet"]);
+      expect(rollUpFiltered(sessions, { from: 2500, models: ["claude-opus"] }).models).toEqual(["claude-opus"]);
+    });
+
+    it("leaves out a session with no recorded start once a period is set", () => {
+      const unplaced = parseSessionLine("a11ce - - 60 5 1 ticked host=claude/claude-opus");
+      if (unplaced === undefined) throw new Error("the test line did not parse");
+      const all = [...sessions, attribute(unplaced, place)];
+      expect(rollUpFiltered(all, {}).total.input).toBe(116);
+      expect(rollUpFiltered(all, { from: 0 }).total.input).toBe(111);
+    });
   });
 });

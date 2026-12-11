@@ -1,21 +1,20 @@
 import type { DockSide, DockVisibility } from "@contracts/settings";
 import { DOCK_SIDES, DOCK_VISIBILITY } from "@contracts/settings";
 import { LAYOUT } from "@core/constants";
-import { ActionIcon, Indicator, Menu, Tooltip, useDirection } from "@mantine/core";
+import { ActionIcon, Indicator, Tooltip, useDirection } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import type { NavEntry } from "@shared/nav";
+import { placeOf, type NavEntry } from "@shared/nav";
 import surfaces from "@shared/ui/surfaces.module.css";
 import {
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconChevronUp,
-  IconDots,
-  IconEye,
-  IconEyeOff,
   IconGripVertical,
-  IconLayoutBottombarCollapse,
 } from "@tabler/icons-react";
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, matchPath, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import classes from "./dock.module.css";
 import { classNames } from "@core/class-names";
 
@@ -24,8 +23,6 @@ interface Props {
   readonly side: DockSide;
   readonly visibility: DockVisibility;
   readonly onChange: (change: { side?: DockSide; visibility?: DockVisibility }) => void;
-  /** Buttons the frame adds after the pages, such as the assistant. */
-  readonly extra?: ReactNode;
 }
 
 const isVertical = (side: DockSide): boolean => side === DOCK_SIDES.left || side === DOCK_SIDES.right;
@@ -71,9 +68,9 @@ const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
   const location = useLocation();
   const indicator = entry.useIndicator?.() ?? {};
   const label = t(`nav.${entry.labelKey}`);
-  const currentPage = matchPath(entry.path, location.pathname) !== null;
-  const sectionPath = entry.sectionPath ?? (entry.path === "/" ? undefined : entry.path);
-  const currentSection = sectionPath !== undefined && matchPath({ path: sectionPath, end: false }, location.pathname) !== null;
+  const place = placeOf(entry, location.pathname);
+  const currentPage = place === "page";
+  const currentSection = place === "section";
   const Icon = entry.icon;
   return (
     <Tooltip label={label} openDelay={300}>
@@ -112,6 +109,26 @@ interface Drag {
   readonly target: DockSide;
 }
 
+/** A press on the grip that has not moved far enough to be a drag yet: where it was taken and the dock's corner then. */
+interface Press {
+  readonly x: number;
+  readonly y: number;
+  readonly left: number;
+  readonly top: number;
+}
+
+/** The arrow a collapsed dock shows: it points into the page from the edge the dock is on. */
+const OPEN_ARROW = {
+  ltr: { [DOCK_SIDES.bottom]: IconChevronUp, [DOCK_SIDES.top]: IconChevronDown, [DOCK_SIDES.left]: IconChevronRight, [DOCK_SIDES.right]: IconChevronLeft },
+  rtl: { [DOCK_SIDES.bottom]: IconChevronUp, [DOCK_SIDES.top]: IconChevronDown, [DOCK_SIDES.left]: IconChevronLeft, [DOCK_SIDES.right]: IconChevronRight },
+} as const;
+
+/** The arrow on the collapse button: it points toward the edge the dock folds into. */
+const COLLAPSE_ARROW = {
+  ltr: { [DOCK_SIDES.bottom]: IconChevronDown, [DOCK_SIDES.top]: IconChevronUp, [DOCK_SIDES.left]: IconChevronLeft, [DOCK_SIDES.right]: IconChevronRight },
+  rtl: { [DOCK_SIDES.bottom]: IconChevronDown, [DOCK_SIDES.top]: IconChevronUp, [DOCK_SIDES.left]: IconChevronRight, [DOCK_SIDES.right]: IconChevronLeft },
+} as const;
+
 /** While dragged, the dock leaves its side and follows the pointer, keeping the spot it was taken by. */
 const dragStyle = (drag: Drag): CSSProperties => ({ inset: "auto", left: drag.left, top: drag.top, transform: "none", transition: "none" });
 
@@ -121,16 +138,18 @@ const dragStyle = (drag: Drag): CSSProperties => ({ inset: "auto", left: drag.le
  * its menu, and can collapse it or let it hide until the pointer reaches that edge. Escape drops a drag
  * where it started. On a phone-sized screen it stays at the bottom.
  */
-export const Dock = ({ entries, side: chosenSide, visibility, onChange, extra }: Readonly<Props>) => {
+export const Dock = ({ entries, side: chosenSide, visibility, onChange }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
   const side = phone ? DOCK_SIDES.bottom : chosenSide;
   const vertical = isVertical(side);
   const [revealed, setRevealed] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragging = drag !== null;
+  const press = useRef<Press | null>(null);
+  /** Whether the press that just ended moved the dock, so the click it also makes does not open it. */
+  const dragged = useRef(false);
   const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -159,7 +178,9 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, extra }:
   useEffect(() => {
     if (!dragging) return undefined;
     const onKey = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === "Escape") setDrag(null);
+      if (event.key !== "Escape") return;
+      press.current = null;
+      setDrag(null);
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); };
@@ -168,46 +189,88 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, extra }:
   const targetOf = (event: PointerEvent<HTMLButtonElement>): DockSide =>
     nearestSide(event.clientX, event.clientY, window.innerWidth, window.innerHeight, dir);
   const onGripDown = (event: PointerEvent<HTMLButtonElement>): void => {
+    dragged.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     const box = navRef.current?.getBoundingClientRect();
-    const left = box?.left ?? event.clientX;
-    const top = box?.top ?? event.clientY;
-    setDrag({ left, top, grabX: event.clientX - left, grabY: event.clientY - top, target: side });
+    press.current = { x: event.clientX, y: event.clientY, left: box?.left ?? event.clientX, top: box?.top ?? event.clientY };
   };
   const onGripMove = (event: PointerEvent<HTMLButtonElement>): void => {
-    if (drag === null) return;
-    setDrag({ ...drag, left: event.clientX - drag.grabX, top: event.clientY - drag.grabY, target: targetOf(event) });
+    if (drag !== null) {
+      setDrag({ ...drag, left: event.clientX - drag.grabX, top: event.clientY - drag.grabY, target: targetOf(event) });
+      return;
+    }
+    const start = press.current;
+    if (start === null || Math.hypot(event.clientX - start.x, event.clientY - start.y) < LAYOUT.dragStartPx) return;
+    const grabX = start.x - start.left;
+    const grabY = start.y - start.top;
+    setDrag({ left: event.clientX - grabX, top: event.clientY - grabY, grabX, grabY, target: targetOf(event) });
   };
   const onGripUp = (event: PointerEvent<HTMLButtonElement>): void => {
-    if (drag === null) return;
+    // A release can arrive before the last move's render, so the press itself also says whether the dock moved.
+    const start = press.current;
+    const moved = drag !== null || (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= LAYOUT.dragStartPx);
+    press.current = null;
+    if (!moved) return;
+    dragged.current = true;
     setDrag(null);
     const next = targetOf(event);
     if (next !== chosenSide) onChange({ side: next });
   };
+  const onGripCancel = (): void => {
+    press.current = null;
+    setDrag(null);
+  };
+
+  const landing = drag !== null && (
+    <div
+      aria-hidden
+      className={classNames(classes.landing, classes[drag.target], isVertical(drag.target) ? classes.landingVertical : classes.landingHorizontal)}
+      data-testid="dock-landing"
+      data-side={drag.target}
+    />
+  );
 
   if (visibility === DOCK_VISIBILITY.collapsed) {
+    const Arrow = OPEN_ARROW[dir][side];
     return (
-      <nav aria-label={t("dock.label")} className={classNames(classes.dock, classes[side], surfaces.glass)}>
-        <Tooltip label={t("dock.expand")}>
-          <ActionIcon variant="subtle" size="lg" aria-label={t("dock.expand")} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.shown }); }}>
-            <IconChevronUp size={18} />
-          </ActionIcon>
-        </Tooltip>
-      </nav>
+      <>
+        {landing}
+        <nav
+          key={side}
+          ref={navRef}
+          style={drag === null ? undefined : dragStyle(drag)}
+          aria-label={t("dock.label")}
+          className={classNames(classes.dock, classes[side], surfaces.glass, dragging ? classes.dragging : undefined)}
+          data-side={side}
+        >
+          <Tooltip label={t("dock.expand")}>
+            <ActionIcon
+              variant="subtle"
+              size="lg"
+              aria-label={t("dock.expand")}
+              className={phone ? undefined : classes.grip}
+              onPointerDown={phone ? undefined : onGripDown}
+              onPointerMove={phone ? undefined : onGripMove}
+              onPointerUp={phone ? undefined : onGripUp}
+              onPointerCancel={phone ? undefined : onGripCancel}
+              onClick={() => {
+                if (dragged.current) return;
+                onChange({ visibility: DOCK_VISIBILITY.shown });
+              }}
+            >
+              <Arrow size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </nav>
+      </>
     );
   }
 
-  const hidden = visibility === DOCK_VISIBILITY.autoHide && !revealed && !menuOpen && !dragging;
+  const hidden = visibility === DOCK_VISIBILITY.autoHide && !revealed && !dragging;
+  const CollapseArrow = COLLAPSE_ARROW[dir][side];
   return (
     <>
-      {drag !== null && (
-        <div
-          aria-hidden
-          className={classNames(classes.landing, classes[drag.target], isVertical(drag.target) ? classes.landingVertical : classes.landingHorizontal)}
-          data-testid="dock-landing"
-          data-side={drag.target}
-        />
-      )}
+      {landing}
       <nav
         key={side}
         ref={navRef}
@@ -232,7 +295,7 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, extra }:
                 onPointerDown={onGripDown}
                 onPointerMove={onGripMove}
                 onPointerUp={onGripUp}
-                onPointerCancel={() => { setDrag(null); }}
+                onPointerCancel={onGripCancel}
               >
                 <IconGripVertical size={16} style={vertical ? undefined : { transform: "rotate(90deg)" }} />
               </ActionIcon>
@@ -241,36 +304,18 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange, extra }:
           {entries.map((entry) => (
             <DockItem key={entry.id} entry={entry} />
           ))}
-          {extra}
-          <Menu position={vertical ? "right" : "top"} withinPortal onChange={setMenuOpen} transitionProps={{ duration: 160, transition: "pop" }}>
-            <Menu.Target>
-              <ActionIcon variant="subtle" size="xl" radius="md" aria-label={t("dock.menu")} data-dock-item>
-                <IconDots size={20} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              {!phone &&
-                Object.values(DOCK_SIDES).map((value) => (
-                  <Menu.Item key={value} onClick={() => { onChange({ side: value }); }} disabled={value === side}>
-                    {t(`dock.sides.${value}`)}
-                  </Menu.Item>
-                ))}
-              <Menu.Divider />
-              {visibility !== DOCK_VISIBILITY.shown && (
-                <Menu.Item leftSection={<IconEye size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.shown }); }}>
-                  {t("dock.show")}
-                </Menu.Item>
-              )}
-              <Menu.Item leftSection={<IconLayoutBottombarCollapse size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.collapsed }); }}>
-                {t("dock.collapse")}
-              </Menu.Item>
-              {visibility !== DOCK_VISIBILITY.autoHide && (
-                <Menu.Item leftSection={<IconEyeOff size={14} />} onClick={() => { onChange({ visibility: DOCK_VISIBILITY.autoHide }); }}>
-                  {t("dock.autoHide")}
-                </Menu.Item>
-              )}
-            </Menu.Dropdown>
-          </Menu>
+          <Tooltip label={t("dock.collapse")}>
+            <ActionIcon
+              variant="subtle"
+              size="xl"
+              radius="md"
+              aria-label={t("dock.collapse")}
+              data-dock-item
+              onClick={() => { onChange({ visibility: DOCK_VISIBILITY.collapsed }); }}
+            >
+              <CollapseArrow size={20} />
+            </ActionIcon>
+          </Tooltip>
         </div>
       </nav>
     </>

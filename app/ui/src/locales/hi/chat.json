@@ -1,6 +1,9 @@
 {
   "assistant": "सहायक",
   "openAssistant": "सहायक खोलें",
+  "dragAnywhere": "इसे कहीं भी खींचें",
+  "fullScreen": "पूरी स्क्रीन",
+  "exitFullScreen": "पूरी स्क्रीन से बाहर",
   "closePanel": "पैनल बंद करें",
   "allSessions": "सभी सत्र",
   "newAssistant": "नई बातचीत",

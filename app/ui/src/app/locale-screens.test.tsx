@@ -36,7 +36,7 @@ const word = (language: string, namespace: string, key: string): string => {
 };
 
 const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
-const USAGE = { total: TOTALS, byProject: [], byRun: [], byModel: [], byTeammate: [] };
+const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byRun: [], byModel: [], byTeammate: [], models: [] };
 const SEAT = { host: "claude", model: "", effort: "" };
 const RUN: RunDetail = {
   id: "tidy-logs",
@@ -72,7 +72,7 @@ const RUN: RunDetail = {
 const payload = (url: string, language: string): unknown => {
   const path = url.split("?")[0] ?? url;
   if (path === "/api/settings") {
-    return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none" }, hasOwnBackground: false };
+    return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system" }, hasOwnBackground: false };
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
   if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };

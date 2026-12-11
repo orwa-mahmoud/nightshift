@@ -1,7 +1,7 @@
-import type { HistorySubject, ProjectHistory, UsageOverview } from "../../../contracts/history.js";
+import type { HistorySubject, ProjectHistory, UsageFilter, UsageOverview } from "../../../contracts/history.js";
 import { PROJECT_STATES, type ProjectSummary } from "../../../contracts/projects.js";
 import { parseHistoryIndex } from "../../domain/history/history-index.js";
-import { attribute, rollUp, type AttributedSession } from "../../domain/history/roll-up.js";
+import { attribute, rollUp, rollUpFiltered, type AttributedSession } from "../../domain/history/roll-up.js";
 import { dedupeSessions } from "../../domain/history/sessions.js";
 import type { ProjectsQuery } from "../projects/projects-service.js";
 
@@ -24,7 +24,7 @@ export interface HistoryRecords {
 }
 
 export interface HistoryQuery {
-  overview(): Promise<UsageOverview>;
+  overview(filter?: UsageFilter): Promise<UsageOverview>;
   project(projectId: string): Promise<ProjectHistory | undefined>;
 }
 
@@ -59,10 +59,10 @@ export class HistoryService implements HistoryQuery {
     this.#records = records;
   }
 
-  async overview(): Promise<UsageOverview> {
+  async overview(filter: UsageFilter = {}): Promise<UsageOverview> {
     const sessions: AttributedSession[] = [];
     for (const project of this.#ready()) sessions.push(...sessionsOf(project, await this.#records.read(project.path)));
-    return rollUp(sessions);
+    return rollUpFiltered(sessions, filter);
   }
 
   async project(projectId: string): Promise<ProjectHistory | undefined> {

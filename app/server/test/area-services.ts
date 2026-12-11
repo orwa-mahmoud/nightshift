@@ -25,7 +25,7 @@ const emptySettingsStore: SettingsStore = {
 };
 
 const emptyHistory: HistoryQuery = {
-  overview: () => Promise.resolve({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [] }),
+  overview: () => Promise.resolve({ total: EMPTY_USAGE, byProject: [], byRun: [], byModel: [], byTeammate: [], models: [] }),
   project: () => Promise.resolve(undefined),
 };
 

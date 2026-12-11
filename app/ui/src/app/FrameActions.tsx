@@ -1,5 +1,26 @@
-import { ACTION_KINDS } from "@contracts/catalog";
-import { BACKGROUND_CHOICES, DOCK_SIDES, DOCK_VISIBILITY, FOLLOW_BROWSER_LANGUAGE, THEME_MODES } from "@contracts/settings";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import {
+  ASSISTANT_OFFSET_MAX,
+  BACKGROUND_CHOICES,
+  BLOCK_EDGES,
+  CONTRASTS,
+  CORNERS,
+  DEFAULT_APPEARANCE,
+  DENSITIES,
+  DOCK_SIDES,
+  DOCK_VISIBILITY,
+  FOLLOW_BROWSER_LANGUAGE,
+  INLINE_EDGES,
+  isAccentColor,
+  isAssistantPlace,
+  isTextScale,
+  MOTIONS,
+  NAMED_COLORS,
+  TEXT_SCALE,
+  THEME_MODES,
+  type AccentColor,
+  type SettingsPatch,
+} from "@contracts/settings";
 import { LANGUAGES } from "@core/languages";
 import { useAction, useCatalog } from "@shared/catalog/context";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
@@ -8,7 +29,7 @@ import { useLocation, useNavigate } from "react-router";
 import { NAV_ENTRIES } from "./nav";
 
 /**
- * The frame's own actions: go to a page, move or hide the dock, theme and language.
+ * The frame's own actions: go to a page, move or hide the dock, theme, language and the rest of the look.
  * The dock and the settings page call these same actions, so a click and an agent's call take one path.
  */
 /** How long an action waits for the screen to show what it changed. */
@@ -21,6 +42,35 @@ const until = async (done: () => boolean, failure: string): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, SHOW_STEP_MS));
   }
   if (!done()) throw new Error(failure);
+};
+
+type ChoiceField = "corners" | "density" | "contrast" | "motion";
+
+/** An action that sets one part of the look to one of its named choices. */
+const useChoiceAction = (
+  key: string,
+  field: ChoiceField,
+  choices: Readonly<Record<string, string>>,
+  description: string,
+  save: (patch: SettingsPatch) => Promise<unknown>,
+): void => {
+  useAction(
+    () => ({
+      descriptor: {
+        key,
+        kind: ACTION_KINDS.preference,
+        description,
+        arguments: {
+          type: "object",
+          properties: { [field]: { type: "string", enum: Object.values(choices), description: `The ${field}.` } },
+          required: [field],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => save({ [field]: args[field] }),
+    }),
+    [key, field, choices, description, save],
+  );
 };
 
 export const FrameActions = () => {
@@ -168,6 +218,105 @@ export const FrameActions = () => {
       },
     }),
     [update.mutateAsync, settings.data?.hasOwnBackground],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "colors.set",
+        kind: ACTION_KINDS.preference,
+        description:
+          "Set the app's main colour, which marks what is chosen and what to press, or its second colour, which joins it in bars and charts. Each is one of the ready-made colours by name or a #rrggbb colour.",
+        arguments: {
+          type: "object",
+          properties: {
+            primary: { type: "string", description: `The main colour: ${NAMED_COLORS.join(", ")}, or #rrggbb.` },
+            secondary: { type: "string", description: `The second colour: ${NAMED_COLORS.join(", ")}, or #rrggbb.` },
+          },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const colors: { primary?: AccentColor; secondary?: AccentColor } = {};
+        for (const key of ["primary", "secondary"] as const) {
+          const value = args[key];
+          if (value === undefined) continue;
+          const colour = typeof value === "string" ? value.toLowerCase() : value;
+          if (!isAccentColor(colour)) throw new Error(`${key} must be one of ${NAMED_COLORS.join(", ")} or #rrggbb, not ${JSON.stringify(value)}`);
+          colors[key] = colour;
+        }
+        if (colors.primary === undefined && colors.secondary === undefined) throw new Error("name a primary colour, a secondary colour, or both");
+        return update.mutateAsync({ colors });
+      },
+    }),
+    [update.mutateAsync],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "textScale.set",
+        kind: ACTION_KINDS.preference,
+        description: `Make all of the app's text smaller or larger, as a percent of its standard size, in steps of ${String(TEXT_SCALE.step)}.`,
+        arguments: {
+          type: "object",
+          properties: { textScale: { type: "number", minimum: TEXT_SCALE.min, maximum: TEXT_SCALE.max, description: "The text size, in percent; 100 is standard." } },
+          required: ["textScale"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        if (!isTextScale(args.textScale)) throw new Error(`textScale must be a whole step of ${String(TEXT_SCALE.step)} from ${String(TEXT_SCALE.min)} to ${String(TEXT_SCALE.max)}`);
+        return update.mutateAsync({ textScale: args.textScale });
+      },
+    }),
+    [update.mutateAsync],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "assistant.move",
+        kind: ACTION_KINDS.preference,
+        description:
+          "Move the assistant's button: how far, in pixels, from the start or end side of the window, and from its top or bottom. Its panel opens beside it.",
+        arguments: {
+          type: "object",
+          properties: {
+            inline: { type: "string", enum: Object.values(INLINE_EDGES), description: "The side to measure from: start or end, in the reading direction." },
+            inlineOffset: { type: "number", minimum: 0, maximum: ASSISTANT_OFFSET_MAX, description: "Pixels from that side." },
+            block: { type: "string", enum: Object.values(BLOCK_EDGES), description: "The edge to measure from: top or bottom." },
+            blockOffset: { type: "number", minimum: 0, maximum: ASSISTANT_OFFSET_MAX, description: "Pixels from that edge." },
+          },
+          required: ["inline", "inlineOffset", "block", "blockOffset"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        if (!isAssistantPlace(args)) throw new Error("the place needs whole pixel offsets and a start or end side and a top or bottom edge");
+        return update.mutateAsync({ assistantPlace: args });
+      },
+    }),
+    [update.mutateAsync],
+  );
+
+  useChoiceAction("corners.set", "corners", CORNERS, "Make corners sharp, standard or round.", update.mutateAsync);
+  useChoiceAction("density.set", "density", DENSITIES, "Use compact, comfortable or spacious spacing.", update.mutateAsync);
+  useChoiceAction("contrast.set", "contrast", CONTRASTS, "Use standard or high contrast: solid panels, stronger edges and brighter secondary text.", update.mutateAsync);
+  useChoiceAction("motion.set", "motion", MOTIONS, "Animate as the system asks, or reduce motion everywhere in the app.", update.mutateAsync);
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "appearance.reset",
+        kind: ACTION_KINDS.preference,
+        description: "Restore the original look: colours, text size, corners, spacing, contrast and motion. The theme, language, background and dock stay.",
+        arguments: NO_ARGUMENTS,
+      },
+      run: async () => update.mutateAsync({ ...DEFAULT_APPEARANCE }),
+    }),
+    [update.mutateAsync],
   );
 
   return null;

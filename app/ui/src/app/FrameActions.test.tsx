@@ -28,7 +28,7 @@ const start = () => {
 
 describe("the frame's actions", () => {
   beforeEach(() => {
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped" }, hasOwnBackground: false };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system" }, hasOwnBackground: false };
     saved = [];
     stubFetch(({ url, method, body }) => {
       if (url.includes("/api/settings") && method === "PUT") {
@@ -49,29 +49,24 @@ describe("the frame's actions", () => {
     await screen.findByText("Projects page");
     await userEvent.click(screen.getByRole("link", { name: "Settings" }));
     await screen.findByText("Settings page");
-    await userEvent.click(screen.getByRole("button", { name: "Dock options" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Left" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse" }));
     await waitFor(() => { expect(saved).toHaveLength(1); });
-    await userEvent.click(screen.getByRole("button", { name: "Dock options" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Collapse" }));
-    await waitFor(() => { expect(saved).toHaveLength(2); });
     const byClicks = { path: clicked.router.state.location.pathname, saved: [...saved], state: clicked.catalog.state() };
     document.body.innerHTML = "";
 
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped" }, hasOwnBackground: false };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system" }, hasOwnBackground: false };
     saved = [];
     const scripted = start();
     await screen.findByText("Projects page");
     const script = [
       { key: "app.go", args: { page: "settings" } },
-      { key: "dock.move", args: { side: "left" } },
       { key: "dock.visibility", args: { visibility: "collapsed" } },
     ];
     for (const [index, call] of script.entries()) {
       const receipt = await scripted.catalog.execute({ ...call, idempotencyKey: `script-${String(index)}` });
       expect(receipt.status).toBe("executed");
     }
-    await waitFor(() => { expect(saved).toHaveLength(2); });
+    await waitFor(() => { expect(saved).toHaveLength(1); });
     expect(scripted.router.state.location.pathname).toBe(byClicks.path);
     expect(saved).toEqual(byClicks.saved);
     expect({ ...scripted.catalog.state(), revision: 0 }).toEqual({ ...byClicks.state, revision: 0 });

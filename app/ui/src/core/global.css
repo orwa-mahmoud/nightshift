@@ -1,12 +1,16 @@
-/* The frame's layers, lowest first: the page bar, the chat panel over it, the note an
-   agent's move leaves, then the dock and where a dragged dock will land. Drawers, dialogs and menus sit
-   above all of them. */
+/* The frame's layers, lowest first: the page bar, the note an agent's move leaves, where a dragged
+   dock will land, the dock, then the assistant's button and panel. Menus and tooltips sit above all of them. */
 :root {
   --layer-page-bar: 140;
-  --layer-chat-panel: 150;
   --layer-agent-mark: 160;
   --layer-dock-landing: 199;
   --layer-dock: 200;
+  --layer-assistant: 250;
+}
+
+/* The strip across the top of the window: the page card sits in it, and so does a top dock. */
+:root {
+  --top-strip: 64px;
 }
 
 /* The app's surfaces: glass over the page, a nearly opaque one for reading matter, and their edge,
@@ -22,6 +26,24 @@
   /* The well the bar's own buttons, pills and switches sit in. */
   --bar-well: color-mix(in srgb, var(--mantine-color-default-border) 35%, transparent);
   --bar-well-hover: color-mix(in srgb, var(--mantine-color-default-border) 55%, transparent);
+  /* The chosen pill inside a well. */
+  --well-pill: var(--mantine-color-body);
+  --well-pill-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+
+/* Dark: a panel is lighter than the page it sits on, its edge a faint light line, and its shadow
+   deeper, since a soft shadow does not show on a dark page. */
+:root[data-mantine-color-scheme="dark"] {
+  --surface-glass: color-mix(in srgb, var(--mantine-color-dark-6) 80%, transparent);
+  --surface-card: color-mix(in srgb, var(--mantine-color-dark-6) 92%, transparent);
+  --surface-solid: color-mix(in srgb, var(--mantine-color-dark-6) 97%, transparent);
+  --surface-border: 1px solid rgb(255 255 255 / 7%);
+  --surface-shadow: inset 0 1px 0 rgb(255 255 255 / 4%), 0 8px 24px rgb(0 0 0 / 36%);
+  --surface-shadow-lifted: inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 32px rgb(0 0 0 / 46%);
+  --bar-well: rgb(0 0 0 / 22%);
+  --bar-well-hover: rgb(255 255 255 / 6%);
+  --well-pill: var(--mantine-color-dark-5);
+  --well-pill-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 1px 3px rgb(0 0 0 / 40%);
 }
 
 /* The script the active language uses sets the face, the line height and the size step. */
@@ -40,11 +62,11 @@
 /* Arabic and Devanagari read one step larger at every size; nothing in Arabic goes below 13. */
 :root[data-script="arabic"],
 :root[data-script="devanagari"] {
-  --mantine-font-size-xs: 0.8125rem;
-  --mantine-font-size-sm: 0.875rem;
-  --mantine-font-size-md: 1rem;
-  --mantine-font-size-lg: 1.25rem;
-  --mantine-font-size-xl: 1.5rem;
+  --mantine-font-size-xs: calc(0.8125rem * var(--app-text-scale, 1));
+  --mantine-font-size-sm: calc(0.875rem * var(--app-text-scale, 1));
+  --mantine-font-size-md: calc(1rem * var(--app-text-scale, 1));
+  --mantine-font-size-lg: calc(1.25rem * var(--app-text-scale, 1));
+  --mantine-font-size-xl: calc(1.5rem * var(--app-text-scale, 1));
 }
 
 /* Outside Latin and Cyrillic, emphasis is weight: no italics and no letter-spacing. */
@@ -68,6 +90,37 @@ pre,
 samp {
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-sm);
+}
+
+/* High contrast: solid panels with a clear edge, brighter quiet text and stronger borders. */
+:root[data-contrast="high"][data-mantine-color-scheme="light"] {
+  --surface-glass: var(--mantine-color-body);
+  --surface-card: var(--mantine-color-body);
+  --surface-solid: var(--mantine-color-body);
+  --surface-blur: none;
+  --surface-border: 1px solid var(--mantine-color-gray-6);
+  --mantine-color-dimmed: var(--mantine-color-gray-8);
+  --mantine-color-default-border: var(--mantine-color-gray-6);
+}
+
+:root[data-contrast="high"][data-mantine-color-scheme="dark"] {
+  --surface-glass: var(--mantine-color-dark-6);
+  --surface-card: var(--mantine-color-dark-6);
+  --surface-solid: var(--mantine-color-dark-6);
+  --surface-blur: none;
+  --surface-border: 1px solid var(--mantine-color-dark-2);
+  --mantine-color-text: var(--mantine-color-white);
+  --mantine-color-dimmed: var(--mantine-color-dark-1);
+  --mantine-color-default-border: var(--mantine-color-dark-2);
+}
+
+/* Still when the person asks for it, as well as when the system does. */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+  scroll-behavior: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

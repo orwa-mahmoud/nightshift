@@ -143,15 +143,15 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
       <Group gap={6} wrap="nowrap" miw={0} data-page-name>
         {trail.map((crumb) => (
           <Fragment key={crumb.to}>
-            <Anchor component={Link} to={crumb.to} c="dimmed" fz={15} fw={500} underline="hover" style={{ whiteSpace: "nowrap" }}>
+            <Anchor component={Link} to={crumb.to} c="dimmed" fz="md" fw={500} underline="hover" style={{ whiteSpace: "nowrap" }}>
               {crumb.label}
             </Anchor>
-            <Text c="dimmed" fz={15} aria-hidden>
+            <Text c="dimmed" fz="md" aria-hidden>
               /
             </Text>
           </Fragment>
         ))}
-        <Text component="h1" m={0} fz={16} fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
+        <Text component="h1" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
           {name}
         </Text>
         {status}

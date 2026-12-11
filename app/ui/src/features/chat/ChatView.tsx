@@ -229,6 +229,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
 
   return (
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
+      {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
+      {(place !== "panel" || session !== null) && (
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <Text fw={600} size="sm" truncate>
@@ -273,6 +275,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           </Group>
         )}
       </Group>
+      )}
       {host !== null && <HostModelPicker host={host} model={session?.model ?? newModel} onChange={change} />}
       <ScrollArea style={{ flex: 1, minHeight: 0 }} type="auto">
         <Stack gap="xs" pr="xs">

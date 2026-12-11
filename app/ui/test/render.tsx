@@ -1,6 +1,7 @@
 import "@core/i18n-types";
 import { i18n } from "@core/i18n";
-import { theme } from "@core/theme";
+import { DEFAULT_APPEARANCE } from "@contracts/settings";
+import { themeWith } from "@core/theme";
 import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
@@ -10,6 +11,8 @@ import { I18nextProvider } from "react-i18next";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
+
+const theme = themeWith(DEFAULT_APPEARANCE);
 
 /** Renders inside the same providers the app uses, with a fresh query cache. */
 export const renderWithProviders = (

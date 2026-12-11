@@ -57,16 +57,13 @@
   },
   "dock": {
     "label": "Main",
-    "menu": "Dock options",
     "sides": {
       "bottom": "Bottom",
       "top": "Top",
       "left": "Left",
       "right": "Right"
     },
-    "show": "Show the dock",
     "collapse": "Collapse",
-    "autoHide": "Hide until the pointer reaches the edge",
     "expand": "Open the dock",
     "grip": "Drag to move the dock"
   },

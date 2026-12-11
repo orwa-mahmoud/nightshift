@@ -61,6 +61,19 @@ describe("the local server's guard", () => {
     expect(crossSite.statusCode).toBe(403);
   });
 
+  it("opens the page in a tab reached from another site, but answers no call from it", async () => {
+    const navigation = { host: HOST, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" };
+    const page = await app.inject({ url: `/?${AUTH.queryParam}=${KEY}`, headers: { ...navigation, "sec-fetch-dest": "document" } });
+    const framed = await app.inject({ url: "/", headers: { ...navigation, "sec-fetch-dest": "iframe" } });
+    const api = await app.inject({ url: API_PATHS.projects, headers: { ...navigation, "sec-fetch-dest": "document", cookie: `${AUTH.cookieName}=${KEY}` } });
+    const posted = await app.inject({ method: "POST", url: "/", headers: { ...navigation, "sec-fetch-dest": "document" } });
+    expect(page.statusCode).toBe(303);
+    expect(String(page.headers["set-cookie"])).toContain(`${AUTH.cookieName}=${KEY}`);
+    expect(framed.statusCode).toBe(403);
+    expect(api.statusCode).toBe(403);
+    expect(posted.statusCode).toBe(403);
+  });
+
   it("refuses a host name that is not this computer", async () => {
     const response = await app.inject({ url: API_PATHS.projects, headers: { host: `attacker.example:${String(PORT)}`, [AUTH.headerName]: KEY } });
     expect(response.statusCode).toBe(403);

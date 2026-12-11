@@ -43,5 +43,23 @@
   },
   "notRecorded": "未记录",
   "modelNotRecorded": "未记录模型",
-  "teammatesLater": "当第二个人归档班次后，会出现按队友查看"
+  "teammatesLater": "当第二个人归档班次后，会出现按队友查看",
+  "filters": {
+    "period": "时间段",
+    "periods": {
+      "all": "全部时间",
+      "today": "今天",
+      "week": "最近 7 天",
+      "month": "最近 30 天",
+      "custom": "自定义范围"
+    },
+    "from": "开始日期",
+    "to": "结束日期",
+    "model": "模型",
+    "allModels": "所有模型",
+    "noModel": "没有这个名称的模型",
+    "clear": "清除筛选",
+    "empty": "此筛选条件下没有记录的用量。",
+    "reversed": "请选择不晚于结束日期的开始日期。"
+  }
 }

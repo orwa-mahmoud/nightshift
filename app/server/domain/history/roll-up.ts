@@ -1,4 +1,4 @@
-import type { ModelUsage, ProjectUsage, RunUsage, TeammateUsage, UsageOverview, UsageTotals } from "../../../contracts/history.js";
+import type { ModelUsage, ProjectUsage, RunUsage, TeammateUsage, UsageFilter, UsageOverview, UsageTotals } from "../../../contracts/history.js";
 import { addUsage, emptyUsage, usageOf, type SessionSpend } from "./sessions.js";
 
 /** A session placed in the run, project and teammate the records name for it. */
@@ -10,6 +10,8 @@ export interface AttributedSession {
   readonly teammate: string | null;
   readonly host: string | null;
   readonly model: string | null;
+  /** When the session started, in epoch seconds; null when its line did not say. */
+  readonly startedAt: number | null;
   readonly usage: UsageTotals;
 }
 
@@ -78,7 +80,28 @@ export const rollUp = (sessions: readonly AttributedSession[]): UsageOverview =>
     ...(unassigned === null ? [] : [{ teammate: null, totals: unassigned }]),
   ].sort((left, right) => teammateOrder(left.teammate, right.teammate));
 
-  return { total, byProject, byRun, byModel, byTeammate };
+  return { total, byProject, byRun, byModel, byTeammate, models: modelsOf(sessions) };
+};
+
+/** The models the sessions name, once each, in name order. */
+export const modelsOf = (sessions: readonly AttributedSession[]): string[] =>
+  [...new Set(sessions.map((session) => session.model).filter((model) => model !== null))].sort(byText);
+
+/** A session that started inside the filter's period. With a bound set, a session whose start was never recorded cannot be placed and is left out. */
+export const startedInPeriod = (session: AttributedSession, filter: UsageFilter): boolean => {
+  if (filter.from === undefined && filter.to === undefined) return true;
+  if (session.startedAt === null) return false;
+  return (filter.from === undefined || session.startedAt >= filter.from) && (filter.to === undefined || session.startedAt < filter.to);
+};
+
+/** A session on one of the filter's models; an empty or missing list keeps every session. */
+export const onFilteredModel = (session: AttributedSession, filter: UsageFilter): boolean =>
+  filter.models === undefined || filter.models.length === 0 || (session.model !== null && filter.models.includes(session.model));
+
+/** Usage of the sessions the filter keeps. The model list is the period's, so a model filter never hides the other models to choose from. */
+export const rollUpFiltered = (sessions: readonly AttributedSession[], filter: UsageFilter): UsageOverview => {
+  const inPeriod = sessions.filter((session) => startedInPeriod(session, filter));
+  return { ...rollUp(inPeriod.filter((session) => onFilteredModel(session, filter))), models: modelsOf(inPeriod) };
 };
 
 export const attribute = (
@@ -92,5 +115,6 @@ export const attribute = (
   teammate: place.teammate,
   host: session.host,
   model: session.model,
+  startedAt: session.startedAt,
   usage: usageOf(session),
 });

@@ -1,6 +1,9 @@
 {
   "assistant": "Ассистент",
   "openAssistant": "Открыть ассистента",
+  "dragAnywhere": "перетащите куда угодно",
+  "fullScreen": "Во весь экран",
+  "exitFullScreen": "Выйти из полноэкранного режима",
   "closePanel": "Закрыть панель",
   "allSessions": "Все сеансы",
   "newAssistant": "Новый разговор",

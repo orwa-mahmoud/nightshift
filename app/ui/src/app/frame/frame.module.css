@@ -20,43 +20,76 @@
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-.content {
-  /* The room the dock takes from its edge, and the widest the page grows. */
+/* The frame's room: what a dock takes from its edge, the strip at the top, and the widest the page grows. */
+.room {
   --dock-room: 96px;
   --content-max: 1440px;
   /* A side dock is pushed against only by what it covers: its room less the empty margin beside the page. */
   --side-room: max(var(--mantine-spacing-md), calc(var(--dock-room) - max(0px, (100vw - var(--content-max)) / 2)));
-
-  min-height: 100vh;
-  max-width: var(--content-max);
-  margin-inline: auto;
-  padding: var(--mantine-spacing-md);
 }
 
-/* The page scrolls under a top or bottom dock, so its first and last rows always keep the dock's room. */
-.content[data-dock="bottom"] { padding-block-end: var(--dock-room); }
-.content[data-dock="top"] { padding-block-start: var(--dock-room); }
-.content[data-dock="left"] { padding-inline-start: var(--side-room); }
-.content[data-dock="right"] { padding-inline-end: var(--side-room); }
+/* The page's column: centred, up to its widest, clear of a side dock. The page and the strip above it share it. */
+.column {
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding-inline: var(--mantine-spacing-md);
+}
+
+.column[data-dock="left"] { padding-inline-start: var(--side-room); }
+.column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
 /*
- * The bar across the top of every page: the page's name and the pages above it at the start; its
- * list's tools, its sections, its menu of actions and its search at the end. It stays in reach
- * while the page scrolls.
+ * The page scrolls in its own area below the strip at the top of the window, so nothing on the
+ * page ever passes under the page card in that strip.
+ */
+.scroller {
+  composes: room;
+  position: fixed;
+  inset: var(--top-strip) 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.content {
+  composes: column;
+  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+}
+
+/* The page's last rows keep a bottom dock's room. */
+.content[data-dock="bottom"] { padding-block-end: var(--dock-room); }
+
+/* The strip at the top of the window; the page card sits in it at the start of the page's column, level with a top dock. */
+.strip {
+  composes: room;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--layer-page-bar);
+  height: var(--top-strip);
+  pointer-events: none;
+}
+
+.stripColumn {
+  composes: column;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+/*
+ * The page card: the page's icon and name, then its tools (sorting, filters, views, actions and
+ * search) after a divider. It is only as wide as what it holds; tools that do not fit scroll sideways
+ * inside it rather than wrap onto the page.
  */
 .bar {
-  position: sticky;
-  inset-block-start: var(--mantine-spacing-sm);
-  z-index: var(--layer-page-bar);
+  pointer-events: auto;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
-  min-height: 52px;
-  margin-block-end: var(--mantine-spacing-lg);
-  padding: 6px 8px 6px var(--mantine-spacing-md);
-  border-radius: 18px;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
+  padding: 4px 6px 4px var(--mantine-spacing-sm);
+  border-radius: calc(14px * var(--app-corner-scale, 1));
   background: var(--surface-glass);
   backdrop-filter: var(--surface-blur);
   -webkit-backdrop-filter: var(--surface-blur);
@@ -64,27 +97,35 @@
   box-shadow: var(--surface-shadow);
 }
 
-/* A screen that puts nothing in the bar, such as a failed page, shows no empty bar. */
-.bar:has(> .barTitle:empty):not(:has(.barGroup:not(:empty))) {
+/* A screen that names nothing, such as a failed page, shows no empty card. */
+.bar:has(> .barTitle:empty) {
   display: none;
 }
 
-/* Under a top dock the bar stops below it. */
-.content[data-dock="top"] .bar {
-  inset-block-start: calc(var(--dock-room) - var(--mantine-spacing-md));
+.pageIcon {
+  flex: none;
+  color: var(--mantine-primary-color-filled);
 }
 
 .barTitle {
-  min-width: 0;
-  flex: 1 1 auto;
+  flex: none;
+  padding-inline-end: 4px;
 }
 
-.barEnd {
+/* The page's tools, set off from its name by a divider; a page with none shows only its name. */
+.barTools {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--mantine-spacing-sm);
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-inline-start: var(--mantine-spacing-xs);
+  border-inline-start: 1px solid var(--mantine-color-default-border);
+}
+
+.barTools:not(:has(.barGroup:not(:empty))) {
+  display: none;
 }
 
 /* Each place lines up what a page put in it; a place the page left empty takes no room. */

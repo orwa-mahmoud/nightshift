@@ -1,6 +1,9 @@
 {
   "assistant": "助理",
   "openAssistant": "打开助理",
+  "dragAnywhere": "可拖到任意位置",
+  "fullScreen": "全屏",
+  "exitFullScreen": "退出全屏",
   "closePanel": "关闭面板",
   "allSessions": "全部会话",
   "newAssistant": "新对话",

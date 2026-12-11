@@ -1,3 +1,4 @@
+import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, RunDetail, RunItem } from "@contracts/runs";
 import { ITEM_STATES } from "@contracts/runs";
 import type { TimelineEvent } from "@contracts/timeline";
@@ -83,13 +84,13 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
             roundCaps
             sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
             label={
-              <Text ta="center" fw={700} fz={20}>
+              <Text ta="center" fw={700} fz="xl">
                 {done}
               </Text>
             }
           />
           <Stack gap={2}>
-            <Text fz={26} fw={600}>
+            <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
               {run.open === 0 && run.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: run.open })}
             </Text>
             <Text size="sm" c="dimmed">
@@ -102,7 +103,7 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
         </Group>
       </Section>
       <Section title={t("hero.time")}>
-        <Text fz={28} fw={600}>
+        <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
           {format.duration(took)}
         </Text>
         {pace.peak > 1 && (
@@ -119,7 +120,7 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
             <Text size="xs">{format.duration(took)}</Text>
             <Text size="xs">{t("hero.oneAfterAnother")}</Text>
             <div className={classes.track}>
-              <div className={classes.fill} style={{ width: `${String((sequential / Math.max(took, sequential)) * PERCENT)}%`, background: "var(--mantine-color-indigo-2)" }} />
+              <div className={classes.fill} style={{ width: `${String((sequential / Math.max(took, sequential)) * PERCENT)}%`, background: "var(--mantine-primary-color-2)" }} />
             </div>
             <Text size="xs">{format.duration(sequential)}</Text>
           </div>

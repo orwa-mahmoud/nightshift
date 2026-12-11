@@ -57,16 +57,13 @@
   },
   "dock": {
     "label": "主导航",
-    "menu": "停靠栏选项",
     "sides": {
       "bottom": "底部",
       "top": "顶部",
       "left": "左侧",
       "right": "右侧"
     },
-    "show": "显示停靠栏",
     "collapse": "收起",
-    "autoHide": "指针到达边缘时才显示",
     "expand": "打开停靠栏",
     "grip": "拖动以移动停靠栏"
   },

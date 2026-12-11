@@ -44,6 +44,8 @@ export const LAYOUT = {
   phoneMaxWidth: 600,
   /** The pointer this close to the edge brings an auto-hidden dock back. */
   revealEdgePx: 8,
+  /** The grip has to travel this far before a press becomes a drag, so a click leaves the dock in place. */
+  dragStartPx: 4,
   contentMaxWidth: 1440,
 } as const;
 
