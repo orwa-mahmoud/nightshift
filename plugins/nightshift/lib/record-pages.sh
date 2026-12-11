@@ -112,7 +112,9 @@ EOF
   if ns_parking_entries entries "$ns"; then decisions="$(ns_open_entries "$entries" "$NS_REVIEW_DISPOSITIONS" || true)"; fi
   ns_layout_set snag "$ns" snag-log || snag=""
   [ -z "$morning" ] || mfile="$receipts/$morning"
-  if [ -n "$shift" ]; then
+  # The run's own plan record; a plan still staged, as a team's shared plan is, keeps it beside it.
+  ns_layout_set plan "$ns" run-plan-record && [ -f "$plan" ] || plan=""
+  if [ -z "$plan" ] && [ -n "$shift" ]; then
     key="$(ns_receipt_slug "$shift" || true)"
     [ -n "$key" ] && plan="$(ns_plan_record_file "$ns" "$key" 2>/dev/null)" || plan=""
   fi

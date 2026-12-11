@@ -637,3 +637,84 @@ v2_site() {
     [ "${bash_name##*/}" = "${ps_name##*/}" ] || { echo "$layout: $bash_name vs $ps_name"; return 1; }
   done
 }
+
+# records_site [name] — a version-3 workspace of two live runs and one filed run, each started from a
+# plan that left staging but whose record stayed there, plus a plan still staged with its record and a
+# record whose run is gone. Each run page links to its record. Echoes the workspace.
+records_site() {
+  local ws="$BATS_TEST_TMPDIR/${1:-records}" ns r filed dot=' · '
+  ns="$ws/.nightshift"
+  filed="$ns/archive/2026-12-01-done/runs/done-run"
+  mkdir -p "$ns/staging/records" "$ns/staging/plans" "$filed"
+  printf '3\n' >"$ns/state-version"
+  cp "$RULES_TEMPLATE" "$ns/rules.json"
+  for r in live-a live-b; do
+    mkdir -p "$ns/runs/$r/run"
+    printf '# Punch List — %s\n\n## Items\n\n- [ ] **1. Do it.**\n' "$r" >"$ns/runs/$r/punch-list.md"
+    printf '# %s\n\n## Records\n\n- [Plan record](../../staging/records/%s.md)\n' "$r" "$r" >"$ns/runs/$r/README.md"
+    printf '# Record — %s\n\n- started%sAnn%s2026-12-01 09:00 (UTC+04:00)%srevision a.b.c%srun %s\n' \
+      "$r" "$dot" "$dot" "$dot" "$dot" "$r" >"$ns/staging/records/$r.md"
+  done
+  printf '# done-run\n\n## Records\n\n- [Plan record](../../../../staging/records/done.md)\n' >"$filed/README.md"
+  printf '# Record — Done\n\n- started%sAnn%s2026-11-30 09:00 (UTC+04:00)%srevision a.b.c%srun done-run\n' \
+    "$dot" "$dot" "$dot" "$dot" >"$ns/staging/records/done.md"
+  printf '# Punch List — Waiting\n\n## Items\n\n- [ ] **1. Wait.**\n' >"$ns/staging/plans/waiting.md"
+  printf '# Record — Waiting\n\n- started%sAnn%s2026-11-29 09:00 (UTC+04:00)%srevision a.b.c%srun live-b\n' \
+    "$dot" "$dot" "$dot" "$dot" >"$ns/staging/records/waiting.md"
+  printf '# Record — Gone\n\n- started%sAnn%s2026-11-28 09:00 (UTC+04:00)%srevision a.b.c%srun gone-run\n' \
+    "$dot" "$dot" "$dot" "$dot" >"$ns/staging/records/gone.md"
+  printf '%s' "$ws"
+}
+
+@test "a plan record a started run left in staging joins that run, live or filed, and its page links to it" {
+  w="$(records_site)"
+  ns="$w/.nightshift"
+  before="$(fingerprint "$ns")"
+  run bash "$MIGRATE" --project "$w"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(fingerprint "$ns")" = "$before" ]
+  printf '%s\n' "$output" | grep -qxF '  move      staging/records/live-a.md -> runs/live-a/plan-record.md'
+  printf '%s\n' "$output" | grep -qxF '  move      staging/records/done.md -> archive/2026-12-01-done/runs/done-run/plan-record.md'
+  printf '%s\n' "$output" | grep -qxF '  note      staging/records/gone.md stays: run gone-run has no single live or filed folder to take it'
+  ! printf '%s\n' "$output" | grep -q 'waiting.md'
+  run bash "$MIGRATE" --project "$w" --apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  for r in live-a live-b; do
+    grep -q "run $r\$" "$ns/runs/$r/plan-record.md"
+    grep -qxF -- '- [Plan record](plan-record.md)' "$ns/runs/$r/README.md"
+  done
+  grep -q 'run done-run$' "$ns/archive/2026-12-01-done/runs/done-run/plan-record.md"
+  grep -qxF -- '- [Plan record](plan-record.md)' "$ns/archive/2026-12-01-done/runs/done-run/README.md"
+  [ "$(cd "$ns/staging/records" && ls)" = "gone.md
+waiting.md" ]
+  after="$(fingerprint "$ns")"
+  run bash "$MIGRATE" --project "$w" --apply
+  [ "$status" -eq 0 ]
+  [ "$(fingerprint "$ns")" = "$after" ]
+}
+
+@test "a workspace of several runs migrates, and a file an older layout left outside every run stays, named" {
+  w="$(records_site leftover)"
+  mkdir -p "$w/.nightshift/run"
+  printf 'old output\n' >"$w/.nightshift/run/worker-output.log"
+  run bash "$MIGRATE" --project "$w" --apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf '%s\n' "$output" | grep -qxF '  note      run/worker-output.log stays: runs/ holds several runs, so it has no single run to move into'
+  [ -f "$w/.nightshift/run/worker-output.log" ]
+  [ -f "$w/.nightshift/runs/live-a/plan-record.md" ]
+}
+
+@test "bash and PowerShell plan and apply the same plan-record moves" {
+  command -v pwsh >/dev/null 2>&1 || skip 'pwsh is not installed'
+  a="$(records_site bash-records)"
+  b="$(records_site pwsh-records)"
+  plan "$a" | sed "s#$a#WS#g" >"$BATS_TEST_TMPDIR/bash.plan"
+  pwsh -NoProfile -NonInteractive -Command "Import-Module '$MODULE' -Force -DisableNameChecking; foreach (\$r in (Get-NSMigrationPlan '$b').Records) { [Console]::Out.Write(\$r + \"\`n\") }" \
+    | sed "s#$b#WS#g" >"$BATS_TEST_TMPDIR/pwsh.plan"
+  diff "$BATS_TEST_TMPDIR/bash.plan" "$BATS_TEST_TMPDIR/pwsh.plan"
+  run bash "$MIGRATE" --project "$a" --apply
+  [ "$status" -eq 0 ]
+  run pwsh -NoProfile -NonInteractive -File "$PS_MIGRATE" -Project "$b" -Apply
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  diff -r "$a/.nightshift" "$b/.nightshift"
+}

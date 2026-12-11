@@ -4873,7 +4873,8 @@ function Get-NSPlanList {
 # ---------------------------------------------------------------- who did what to a plan
 #
 # Each plan keeps a record beside it, staging/records/<key>.md: one line per action, appended and
-# never rewritten. Mirrors the plan record functions in lib/plan-room.sh.
+# never rewritten. A plan that leaves staging when a run starts takes its record with it into the
+# run, as runs/<run>/plan-record.md. Mirrors the plan record functions in lib/plan-room.sh.
 
 $script:NSPlanActions = @('proposed', 'approved', 'started', 'reviewed')
 
@@ -4930,14 +4931,70 @@ function Add-NSPlanRecord {
     )
     $ns = Join-Path $Workspace '.nightshift'
     $plan = Join-Path (Get-NSLayoutPath $ns 'plans') ($Key + '.md')
-    $record = Get-NSPlanRecordFile $ns $Key
+    Add-NSPlanRecordLine -Record (Get-NSPlanRecordFile $ns $Key) -PlanFile $plan -Action $Action -Name $Name -Extra $Extra
+}
+
+# Add-NSPlanRecordLine <record> <plan-file> <action> <name> [extras] - append one attributed line to
+# <record>, at <plan-file>'s revision, creating the record under the plan's heading. Mirrors
+# ns_plan_record_append.
+function Add-NSPlanRecordLine {
+    param(
+        [Parameter(Mandatory = $true)][string]$Record,
+        [Parameter(Mandatory = $true)][string]$PlanFile,
+        [Parameter(Mandatory = $true)][string]$Action,
+        [Parameter(Mandatory = $true)][string]$Name,
+        [string[]]$Extra = @()
+    )
     $dot = ' ' + [char]0x00B7 + ' '
-    $line = '- ' + $Action + $dot + $Name + $dot + (Get-NSLocalNow) + $dot + 'revision ' + (Get-NSPlanRevision $plan)
+    $line = '- ' + $Action + $dot + $Name + $dot + (Get-NSLocalNow) + $dot + 'revision ' + (Get-NSPlanRevision $PlanFile)
     foreach ($field in $Extra) { $line += $dot + $field }
-    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $record) -Force
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $Record) -Force
     $utf8 = New-Object Text.UTF8Encoding($false)
-    if (-not [IO.File]::Exists($record)) {
-        [IO.File]::WriteAllText($record, ('# Record ' + [char]0x2014 + ' ' + (Get-NSShiftName $plan) + "`n`n"), $utf8)
+    if (-not [IO.File]::Exists($Record)) {
+        [IO.File]::WriteAllText($Record, ('# Record ' + [char]0x2014 + ' ' + (Get-NSShiftName $PlanFile) + "`n`n"), $utf8)
     }
-    [IO.File]::AppendAllText($record, $line + "`n", $utf8)
+    [IO.File]::AppendAllText($Record, $line + "`n", $utf8)
+}
+
+# Move-NSPlanRecordToRun <nightshift-dir> <key> - move the plan's record out of staging into the run
+# NIGHTSHIFT_RUN names, as that run's plan record, and return where it now lives. A run that already
+# holds a record keeps it and gains the staged record's action lines. With no staged record the run's
+# path is returned and nothing moves. Throws when the layout keeps no run record or the move failed;
+# the staged record is then left where it was. Mirrors ns_plan_record_take.
+function Move-NSPlanRecordToRun {
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Key)
+    if (-not (Test-NSLayoutKey $NightshiftDir 'run-plan-record')) { throw 'this layout keeps no run plan record' }
+    $run = Get-NSLayoutPath $NightshiftDir 'run-plan-record'
+    $staged = Get-NSPlanRecordFile $NightshiftDir $Key
+    if ($staged.Length -eq 0) { throw 'this layout keeps no plan records' }
+    if ([IO.File]::Exists($staged) -and -not (Test-NSReparsePoint $staged)) {
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $run) -Force
+        if (Test-Path -LiteralPath $run) {
+            if (-not [IO.File]::Exists($run) -or (Test-NSReparsePoint $run)) { throw "$run is not a plan record" }
+            $lines = @([IO.File]::ReadAllLines($staged) | Where-Object { $_.StartsWith('- ', [StringComparison]::Ordinal) })
+            $text = [IO.File]::ReadAllText($run)
+            if ($lines.Count -gt 0) { $text += (($lines | ForEach-Object { $_.TrimEnd("`r") }) -join "`n") + "`n" }
+            [IO.File]::WriteAllText($run + '.tmp', $text, (New-Object Text.UTF8Encoding($false)))
+            Move-Item -LiteralPath ($run + '.tmp') -Destination $run -Force
+            Remove-Item -LiteralPath $staged -Force
+        }
+        else {
+            [IO.File]::Move($staged, $run)
+        }
+    }
+    return $run
+}
+
+# Get-NSPlanRecordRun <record-file> - the run named on the record's last `started` line; '' when no
+# run was started from it. Mirrors ns_plan_record_run.
+function Get-NSPlanRecordRun {
+    param([AllowEmptyString()][string]$RecordFile)
+    $run = ''
+    foreach ($entry in (Get-NSPlanRecordLines $RecordFile)) {
+        if ($entry.Action -cne 'started') { continue }
+        foreach ($field in $entry.Line.Substring(2).Split(@(' ' + [char]0x00B7 + ' '), [StringSplitOptions]::None)) {
+            if ($field.StartsWith('run ', [StringComparison]::Ordinal)) { $run = $field.Substring(4) }
+        }
+    }
+    return $run
 }

@@ -777,24 +777,32 @@ function Get-NSMigrationKeys {
     return , $keys.ToArray()
 }
 
-# Get-NSMigrationConcrete <path> - a table path as this migration sees it: a file of one run names the
-# run the move goes into. Empty when there is no such run, so a check skips the row. Mirrors
-# _ns_migrate_concrete.
+# Get-NSMigrationConcrete <state-dir> <path> - a table path as this migration sees it: a file of one
+# run names the run the move goes into, or, in a workspace of several runs, each run in turn. Empty
+# when there is no run, so a check skips the row. Mirrors _ns_migrate_concrete.
 function Get-NSMigrationConcrete {
-    param([AllowEmptyString()][string]$Path = '')
-    if (-not $Path.StartsWith('runs/*/')) { return $Path }
-    if ([string]::IsNullOrEmpty($script:NSMigrateRun)) { return '' }
-    return ('runs/' + $script:NSMigrateRun + '/' + $Path.Substring(7))
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [AllowEmptyString()][string]$Path = '')
+    if (-not $Path.StartsWith('runs/*/')) { return , @($Path) }
+    if (-not [string]::IsNullOrEmpty($script:NSMigrateRun)) { return , @('runs/' + $script:NSMigrateRun + '/' + $Path.Substring(7)) }
+    $out = New-Object Collections.Generic.List[string]
+    if ($script:NSMigrateSeveral) {
+        foreach ($r in (Get-NSLayoutRuns $NightshiftDir)) {
+            $d = Get-NSLayoutRunDir $NightshiftDir $r
+            if ($d.Length -gt 0) { $out.Add($d + '/' + $Path.Substring(7)) }
+        }
+    }
+    return , $out.ToArray()
 }
 
-# Get-NSMigrationConcreteRows <key> - every path <key> has had, as this migration sees each one (see
-# Get-NSMigrationConcrete), leaving out the rows of a run there is not.
+# Get-NSMigrationConcreteRows <state-dir> <key> - every path <key> has had, as this migration sees
+# each one (see Get-NSMigrationConcrete), leaving out the rows of a run there is not.
 function Get-NSMigrationConcreteRows {
-    param([Parameter(Mandatory = $true)][string]$Key)
+    param([Parameter(Mandatory = $true)][string]$NightshiftDir, [Parameter(Mandatory = $true)][string]$Key)
     $out = New-Object Collections.Generic.List[string]
     foreach ($row in (Get-NSMigrationRows $Key)) {
-        $p = Get-NSMigrationConcrete $row
-        if ($p.Length -gt 0) { $out.Add($p) }
+        foreach ($p in (Get-NSMigrationConcrete $NightshiftDir $row)) {
+            if ($p.Length -gt 0) { $out.Add($p) }
+        }
     }
     return , $out.ToArray()
 }
@@ -866,8 +874,10 @@ function Test-NSMigrationDirectory {
     return ((Test-Path -LiteralPath $Path -PathType Container) -and -not (Test-NSReparsePoint $Path))
 }
 
-# The run folder a move into a per-run layout fills in, set by Get-NSMigrationPlan; empty until then.
+# The run folder a move into a per-run layout fills in, set by Get-NSMigrationPlan; empty until then,
+# and empty in a workspace whose runs/ already holds several runs, where NSMigrateSeveral is true.
 $script:NSMigrateRun = ''
+$script:NSMigrateSeveral = $false
 
 # Get-NSMigrationCurrent <key> - <key>'s path in the current layout, relative, with the run folder
 # this migration moves into written where the layout has runs/*/. Empty for a key the current layout
@@ -1449,6 +1459,101 @@ function Read-NSMigrationLines {
     return , [string[]]$lines
 }
 
+# Get-NSMigrationLeftover <state-dir> <key> <cur> <version> - the first file found at an earlier path
+# of a per-run key, outside runs/. In a workspace of several runs it has no single run to move into.
+# Mirrors _ns_migrate_leftover.
+function Get-NSMigrationLeftover {
+    param(
+        [Parameter(Mandatory = $true)][string]$NightshiftDir,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Current,
+        [Parameter(Mandatory = $true)][int]$Version
+    )
+    foreach ($p in (Get-NSMigrationRows $Key)) {
+        if ($p.Length -eq 0 -or $p -ceq $Current -or $p.StartsWith('runs/')) { continue }
+        $star = $p.IndexOf('*')
+        $found = New-Object Collections.Generic.List[string]
+        if ($star -ge 0) {
+            $prefix = $p.Substring(0, $star)
+            $suffix = $p.Substring($star + 1)
+            $parent = Get-NSMigrationParent $prefix
+            $lead = $prefix.Substring($prefix.LastIndexOf('/') + 1)
+            foreach ($name in (Get-NSMigrationChildren (Get-NSMigrationNative $NightshiftDir $parent))) {
+                if ($name.Length -le $lead.Length + $suffix.Length) { continue }
+                if (-not $name.StartsWith($lead, [StringComparison]::Ordinal) -or -not $name.EndsWith($suffix, [StringComparison]::Ordinal)) { continue }
+                if ($lead.Length -eq 0 -and $name.StartsWith('.', [StringComparison]::Ordinal)) { continue }
+                $found.Add($(if ($parent.Length -eq 0) { $name } else { $parent + '/' + $name }))
+            }
+        }
+        elseif (Test-NSPathEntry (Get-NSMigrationNative $NightshiftDir $p)) { $found.Add($p) }
+        foreach ($rel in $found) {
+            if (-not (Test-NSMigrationClaimed $rel $Key $Version)) { return $rel }
+        }
+    }
+    return ''
+}
+
+# Get-NSMigrationPlanRecords <workspace> - a move record for each plan record still in staging whose
+# plan has left it: into the live run its last `started` line names, or into the one archive folder
+# that holds that run's filed page, plus a relink record for the run page that links to it. A record
+# whose run has no single such folder stays, and is named. Mirrors _ns_migrate_plan_records.
+function Get-NSMigrationPlanRecords {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $records = New-Object Collections.Generic.List[string]
+    $ns = Join-Path $Workspace '.nightshift'
+    $dir = Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'plan-records'
+    $to = Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'run-plan-record'
+    $plans = Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'plans'
+    $pageRel = Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'run-page'
+    if ($dir.Length -eq 0 -or $to.Length -eq 0 -or $plans.Length -eq 0 -or $pageRel.Length -eq 0) { return , $records.ToArray() }
+    $native = Get-NSMigrationNative $ns $dir
+    if (-not (Test-NSMigrationDirectory $native)) { return , $records.ToArray() }
+    $root = Get-NSMigrationArchiveName $Workspace
+    $rootInside = -not ($root.StartsWith('/') -or $root -ceq '..' -or $root.StartsWith('../') -or $root.Contains('/../') -or [IO.Path]::IsPathRooted($root))
+    foreach ($name in (Get-NSMigrationChildren $native)) {
+        if (-not $name.EndsWith('.md', [StringComparison]::Ordinal)) { continue }
+        $file = Join-Path $native $name
+        if (-not (Test-NSMigrationFile $file)) { continue }
+        $key = $name.Substring(0, $name.Length - 3)
+        # A plan still staged keeps its record beside it.
+        if (Test-NSPathEntry (Get-NSMigrationNative $ns "$plans/$key.md")) { continue }
+        $run = Get-NSPlanRecordRun $file
+        if (-not (Test-NSRunName $run)) { continue }
+        $rdir = Get-NSLayoutRunDir $ns $run
+        if ($rdir.Length -gt 0 -and (Test-NSMigrationDirectory (Get-NSMigrationNative $ns $rdir))) {
+            $dest = $rdir + '/' + $to.Substring(7)
+            $page = $rdir + '/' + $pageRel.Substring(7)
+        }
+        else {
+            $found = New-Object Collections.Generic.List[string]
+            if ($rootInside) {
+                foreach ($folder in (Get-NSMigrationChildren (Get-NSMigrationNative $ns $root))) {
+                    $cand = "$root/$folder/runs/$run/" + $pageRel.Substring(7)
+                    if (Test-NSMigrationFile (Get-NSMigrationNative $ns $cand)) { $found.Add($cand) }
+                }
+            }
+            if ($found.Count -ne 1) {
+                $records.Add("note`t$dir/$key.md stays: run $run has no single live or filed folder to take it")
+                continue
+            }
+            $page = $found[0]
+            $dest = (Get-NSMigrationParent $page) + '/' + $to.Substring(7)
+        }
+        $verdict = Get-NSMigrationVerdict $ns "$dir/$key.md" $dest (New-NSMigrationMap)
+        if ($verdict -ceq 'same') { $records.Add("leave`t$dir/$key.md`t$dest`tsame"); continue }
+        if ($verdict -cne 'move') { $records.Add("conflict`t$dir/$key.md`t$dest"); continue }
+        $records.Add("move`t$dir/$key.md`t$dest")
+        $pageNative = Get-NSMigrationNative $ns $page
+        if (-not (Test-NSMigrationFile $pageNative)) { continue }
+        $pageDir = Get-NSMigrationNative $ns (Get-NSMigrationParent $page)
+        $old = ConvertTo-NSRelativeLink $pageDir $file
+        if (([IO.File]::ReadAllText($pageNative)).Contains('](' + $old + ')')) {
+            $records.Add("relink`t$page`t$old`t" + (ConvertTo-NSRelativeLink $pageDir (Get-NSMigrationNative $ns $dest)))
+        }
+    }
+    return , $records.ToArray()
+}
+
 # Get-NSMigrationArchiveName <workspace> - the archive root, relative to the state directory.
 function Get-NSMigrationArchiveName {
     param([Parameter(Mandatory = $true)][string]$Workspace)
@@ -1596,6 +1701,7 @@ function Test-NSMigrationKnown {
 #   drop <file> <from> <to>          an earlier block whose value is already under its current name
 #   retire <file> <path>             a setting no version reads any more
 #   link <file> <old> <new>          a relative link written again so it resolves
+#   relink <file> <old> <new>        a link to a file this plan moves, written to its new place
 #   path <file> <old> <new>          a plain-text path in the punch list, parking lot or snag log
 #   ignore <file> <line>             a line the receipts repository needs to leave run/ out
 #   unknown <path>                   something that is not a Nightshift file, left in place
@@ -1618,24 +1724,22 @@ function Get-NSMigrationPlan {
     }
     $records.Add("state`t" + (Get-NSStateVersion $Workspace))
     $script:NSMigrateRun = ''
+    $script:NSMigrateSeveral = $false
     if ((Get-NSLayoutRelativePathAt $script:NSLayoutVersion 'punch-list').StartsWith('runs/*/')) {
         $runName = Get-NSMigrationRunName $Workspace
-        if ($null -eq $runName) {
-            $records.Add("refuse`truns/ already holds several runs - this workspace is past the move")
-            return [pscustomobject]@{ Code = 2; Records = $records.ToArray() }
-        }
-        $script:NSMigrateRun = $runName
+        if ($null -eq $runName) { $script:NSMigrateSeveral = $true }
+        else { $script:NSMigrateRun = $runName }
     }
 
     # Nothing moves under a running shift, a live watchman or a held lock: each of them may be
     # writing to a path this is about to take away.
-    foreach ($p in (Get-NSMigrationConcreteRows 'armed')) {
+    foreach ($p in (Get-NSMigrationConcreteRows $ns 'armed')) {
         if (Test-Path -LiteralPath (Get-NSMigrationNative $ns $p) -PathType Leaf) {
             $records.Add("refuse`tthe shift is armed ($p) - clock out, or run Reset, first")
             break
         }
     }
-    foreach ($p in (Get-NSMigrationConcreteRows 'watchman')) {
+    foreach ($p in (Get-NSMigrationConcreteRows $ns 'watchman')) {
         $native = Get-NSMigrationNative $ns $p
         if (-not (Test-NSMigrationFile $native)) { continue }
         $recordedOwner = Read-NSWatchmanPidFile $native
@@ -1648,7 +1752,7 @@ function Get-NSMigrationPlan {
         }
     }
     foreach ($key in @('lock', 'lease-lock')) {
-        foreach ($p in (Get-NSMigrationConcreteRows $key)) {
+        foreach ($p in (Get-NSMigrationConcreteRows $ns $key)) {
             if (Test-NSPathEntry (Get-NSMigrationNative $ns $p)) {
                 $records.Add("refuse`ta lock is held ($p) - let the operation finish, or run Reset if nothing is running")
             }
@@ -1664,6 +1768,12 @@ function Get-NSMigrationPlan {
     foreach ($key in (Get-NSMigrationKeys)) {
         $cur = Get-NSMigrationCurrent $key
         if ($cur.Length -eq 0) { continue }
+        # Several runs leave no single run for a per-run file still at an earlier path: it stays, named.
+        if ($script:NSMigrateSeveral -and $cur.StartsWith('runs/*/')) {
+            $left = Get-NSMigrationLeftover $ns $key $cur $stateVer
+            if ($left.Length -gt 0) { $records.Add("note`t$left stays: runs/ holds several runs, so it has no single run to move into") }
+            continue
+        }
         foreach ($p in (Get-NSMigrationRows $key)) {
             if ($p.Length -eq 0 -or $p -ceq $cur) { continue }
             $pairs = New-Object Collections.Generic.List[object]
@@ -1764,6 +1874,9 @@ function Get-NSMigrationPlan {
     # paths written as plain text in the punch list, the parking lot and the snag log.
     foreach ($record in (Invoke-NSMigrationLinks $Workspace $moves.ToArray() 'plan')) { $records.Add($record) }
 
+    # A plan record left in staging by a run that took its plan with it joins that run.
+    foreach ($record in (Get-NSMigrationPlanRecords $Workspace)) { $records.Add($record) }
+
     # The receipts repository leaves the runtime's directory out, as Setup writes it: anchored, so
     # the run records filed under each archive folder stay in.
     $run = Get-NSMigrationCurrent 'run'
@@ -1863,7 +1976,7 @@ function Format-NSMigrationPlan {
             'rename' { $lines.Add("  rename    ${a}: $b -> $c"); $n++ }
             'drop' { $lines.Add("  drop      ${a}: $b (the same value is already under $c)"); $n++ }
             'retire' { $lines.Add("  retire    ${a}: $b (no version reads it)"); $n++ }
-            'link' { $lines.Add("  link      ${a}: $b -> $c"); $n++ }
+            { $_ -ceq 'link' -or $_ -ceq 'relink' } { $lines.Add("  link      ${a}: $b -> $c"); $n++ }
             'path' { $lines.Add("  path      ${a}: $b -> $c"); $n++ }
             'ignore' { $lines.Add("  ignore    ${a}: add $b"); $n++ }
             'schema' { $lines.Add("  schema    ${a}: `$schema -> $c"); $n++ }
@@ -1913,7 +2026,7 @@ function Get-NSMigrationOffer {
             'rename' { $other += "; $a $b -> $c"; $n++ }
             'drop' { $settings++; $n++ }
             'retire' { $settings++; $n++ }
-            'link' { $links++; $n++ }
+            { $_ -ceq 'link' -or $_ -ceq 'relink' } { $links++; $n++ }
             'path' { $paths++; $n++ }
             'ignore' { $other += "; $a leaves $b out"; $n++ }
             'schema' { $other += "; $a `$schema -> $c"; $n++ }
@@ -1956,6 +2069,14 @@ function Invoke-NSMigrationApply {
             else {
                 [IO.File]::Move($src, $dst)
             }
+        }
+        foreach ($record in $Records) {
+            $f = $record.Split("`t")
+            if ($f[0] -cne 'relink') { continue }
+            $path = Get-NSMigrationNative $ns $f[1]
+            $text = $script:NSUtf8NoBom.GetString([IO.File]::ReadAllBytes($path))
+            $text = $text.Replace('](' + $f[2] + ')', '](' + $f[3] + ')')
+            [IO.File]::WriteAllBytes($path, $script:NSUtf8NoBom.GetBytes($text))
         }
         foreach ($record in $Records) {
             $f = $record.Split("`t")
