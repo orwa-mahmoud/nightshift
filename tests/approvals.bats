@@ -70,11 +70,15 @@ record approved by unknown at aaaaaaaaaaaa.bbbbbbbbbbbb.cccccccccccc" ] || { ech
     >"$w/.nightshift/runs/r/inbox/parking-lot.md"
   disp="$(bash -c '. "$1"; printf %s "$NS_REVIEW_DISPOSITIONS"' _ "$LIB")"
   [ "$(lib ns_open_entries "$w/.nightshift/runs/r/inbox/parking-lot.md" "$disp")" = '- Which header? · Default chosen: none' ]
-  # A start is recorded under the runner's name.
+  # A start is recorded under the runner's name, and the plan that left staging takes its record
+  # into the run, every earlier line with it.
   run start_run "$w" "Export CSV"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   printf '%s\n' "$output" | grep -qx 'ok record started by Sam'
-  tail -n 1 "$w/.nightshift/staging/records/export-csv.md" | grep -q '^- started · Sam · .* · run export-csv$'
+  [ ! -e "$w/.nightshift/staging/records/export-csv.md" ]
+  own="$w/.nightshift/runs/export-csv/plan-record.md"
+  tail -n 1 "$own" | grep -q "^- started · Sam · .* · revision $rev · run export-csv\$"
+  [ "$(grep -c '^- ' "$own")" -eq 4 ]
 }
 
 @test "a teammate's approval is a record line, a plan starts without one, and a change shows a new revision" {
@@ -115,4 +119,17 @@ record approved by Alice at $rev" ] || { echo "$output"; return 1; }
   ps_start="$(cd "$w" && env -u NIGHTSHIFT_RUN pwsh -NoProfile -File "$RUNTIME/windows/start-run.ps1" -Project "$w" -Plan "Export CSV" -HostName claude)" ||
     { echo "$ps_start"; return 1; }
   printf '%s\n' "$ps_start" | grep -qx 'ok record started by Carol'
+}
+
+@test "native Windows takes a plan's record into the run it starts, as bash does" {
+  command -v pwsh >/dev/null || skip 'pwsh is not installed'
+  w="$(runs_site windows-solo)"
+  git -C "$w/repo" config user.name Sam
+  record "$w" --action approved >/dev/null
+  out="$(cd "$w" && env -u NIGHTSHIFT_RUN pwsh -NoProfile -File "$RUNTIME/windows/start-run.ps1" -Project "$w" -Plan "Export CSV" -HostName claude)" ||
+    { echo "$out"; return 1; }
+  printf '%s\n' "$out" | grep -qx 'ok record started by Sam'
+  [ ! -e "$w/.nightshift/staging/records/export-csv.md" ]
+  [ "$(sed -n 's/^- \([a-z]*\) · \([A-Za-z]*\) · .*/\1 \2/p' "$w/.nightshift/runs/export-csv/plan-record.md")" = "approved Sam
+started Sam" ]
 }

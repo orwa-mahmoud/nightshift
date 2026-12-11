@@ -357,7 +357,8 @@ ns_plan_count() {
 #
 # Each plan keeps a record beside it, staging/records/<key>.md: one line per action, appended and
 # never rewritten, saying who proposed it, who approved which revision, who started a run from it
-# and who reviewed the outcome. The names on those lines are the attribution; when someone needs
+# and who reviewed the outcome. A plan that leaves staging when a run starts takes its record with
+# it into the run, as runs/<run>/plan-record.md, so the record is filed with the run it describes. The names on those lines are the attribution; when someone needs
 # proof of a name, the commit that wrote the line, and whether it is signed, is that proof.
 #
 #   - <action> · <name> · <role> · <local time> · revision <revision>[ · run <run>][ · inputs <digest>][ · note <text>]
@@ -395,11 +396,19 @@ ns_plan_record_lines() {
 # to the plan's record, creating it under its heading. Each extra is one ` · <field>` already
 # written, such as `run export-csv-3f9a1c`.
 ns_plan_record_add() {
-  local ns="$1/.nightshift" key="$2" action="$3" name="$4" plan record rev extra line
+  local ns="$1/.nightshift" key="$2" action="$3" name="$4" plan record
   shift 4
   plan="$(ns_plans_dir "$ns")/$key.md" || return 1
-  rev="$(ns_plan_revision "$plan")" || return 1
   record="$(ns_plan_record_file "$ns" "$key")" || return 1
+  ns_plan_record_append "$record" "$plan" "$action" "$name" "$@"
+}
+
+# ns_plan_record_append <record> <plan-file> <action> <name> [<extra>...] — append one attributed
+# line to <record>, at <plan-file>'s revision, creating the record under the plan's heading.
+ns_plan_record_append() {
+  local record="$1" plan="$2" action="$3" name="$4" rev extra line
+  shift 4
+  rev="$(ns_plan_revision "$plan")" || return 1
   line="- $action · $name · $(ns_local_now) · revision $rev"
   for extra in "$@"; do line="$line · $extra"; done
   mkdir -p "${record%/*}" || return 1
@@ -407,4 +416,40 @@ ns_plan_record_add() {
     printf '# Record — %s\n\n' "$(ns_shift_name "$plan")" >"$record" || return 1
   fi
   printf '%s\n' "$line" >>"$record"
+}
+
+# ns_plan_record_take <nightshift-dir> <key> — move the plan's record out of staging into the run
+# NIGHTSHIFT_RUN names, as that run's plan record, and print where it now lives. A run that already
+# holds a record keeps it and gains the staged record's action lines. With no staged record the
+# run's path is printed and nothing moves. Status 1 when the layout keeps no run record or the move
+# failed; the staged record is then left where it was.
+ns_plan_record_take() {
+  local ns="$1" key="$2" staged run tmp
+  ns_layout_set run "$ns" run-plan-record || return 1
+  staged="$(ns_plan_record_file "$ns" "$key")" || return 1
+  if [ -f "$staged" ] && [ ! -L "$staged" ]; then
+    mkdir -p "${run%/*}" || return 1
+    if [ -e "$run" ] || [ -L "$run" ]; then
+      [ -f "$run" ] && [ ! -L "$run" ] || return 1
+      tmp="$run.tmp.$$"
+      if ! { cat "$run" && { grep '^- ' "$staged" || :; }; } >"$tmp" || ! mv -f "$tmp" "$run"; then
+        rm -f "$tmp"
+        return 1
+      fi
+      rm -f "$staged" || return 1
+    else
+      mv "$staged" "$run" || return 1
+    fi
+  fi
+  printf '%s' "$run"
+}
+
+# ns_plan_record_run <record-file> — the run named on the record's last `started` line; status 1
+# when no run was started from it.
+ns_plan_record_run() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  awk -F ' · ' '
+    /^- started · / { for (i = 2; i <= NF; i++) if ($i ~ /^run /) { run = substr($i, 5); sub(/\r$/, "", run) } }
+    END { if (run == "") exit 1; print run }
+  ' "$1"
 }

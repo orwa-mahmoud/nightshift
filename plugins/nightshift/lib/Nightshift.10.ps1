@@ -187,8 +187,13 @@ function Write-NSRunPage {
         }
     }
     $snag = Get-NSLayoutPath $ns 'snag-log'
+    # The run's own plan record; a plan still staged, as a team's shared plan is, keeps it beside it.
     $plan = ''
-    if ($shift.Length -gt 0) {
+    if (Test-NSLayoutKey $ns 'run-plan-record') {
+        $own = Get-NSLayoutPath $ns 'run-plan-record'
+        if ([IO.File]::Exists($own)) { $plan = $own }
+    }
+    if ($plan.Length -eq 0 -and $shift.Length -gt 0) {
         $key = Get-NSReceiptSlug $shift
         if ($key.Length -gt 0) { $plan = [string](Get-NSPlanRecordFile $ns $key) }
     }

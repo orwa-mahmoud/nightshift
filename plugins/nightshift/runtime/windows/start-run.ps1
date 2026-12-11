@@ -301,7 +301,8 @@ if (-not (Invoke-NSRunPhase 'snapshot')) { Stop-Refused "snapshot the run's shif
 if (-not (Invoke-NSRunPhase 'worktree')) { Stop-Refused 'worktree the run has no worktree' 'fix what the worktree step named, then run this again' }
 
 # The plan leaves staging once the run holds everything it needs. A plan the team shares stays where
-# teammates read and edit it.
+# teammates read and edit it. $script:Unstaged is true once the plan has left.
+$script:Unstaged = $false
 function Remove-NSStagedPlan {
     if (-not $staged) { return }
     if (Test-NSSiteShares $workspace 'plans') {
@@ -316,27 +317,39 @@ function Remove-NSStagedPlan {
     }
     try { Remove-Item -LiteralPath $planFile -Force }
     catch { Stop-Refused "plan could not take $planFile out of staging" 'remove it by hand; the run already holds it' }
+    $script:Unstaged = $true
     Write-Verdict 'ok' "plan $Plan left staging"
 }
 
-# The plan's record names who started this run, and from which revision.
+# The plan's record names who started this run, and from which revision. A plan that left staging
+# takes its record into the run; one still staged keeps it beside it.
 function Add-NSRunStartRecord {
     if (-not $staged -or (Get-NSPlanRecordFile $ns $key).Length -eq 0) { return }
     $target = $workspace
     try { $target = Resolve-NSWorkTarget $workspace } catch { $target = $workspace }
     $who = (@(& git -C $target config user.name 2>$null) -join '').Replace("`r", '').Replace("`n", '')
     if ($who.Length -eq 0) { $who = 'unknown' }
-    $extra = @("run $run")
+    $record = Get-NSPlanRecordFile $ns $key
+    if ($script:Unstaged) {
+        try { $record = Move-NSPlanRecordToRun $ns $key }
+        catch {
+            Write-Verdict 'warn' ("record the plan's record could not move from " + (Get-NSLayoutName $ns 'plan-records') + "/$key.md to " + (Get-NSLayoutName $ns 'run-plan-record'))
+            $record = Get-NSPlanRecordFile $ns $key
+        }
+    }
+    $snapshot = [IO.Path]::GetTempFileName()
     try {
-        Add-NSPlanRecord -Workspace $workspace -Key $key -Action 'started' -Name $who -Extra $extra
+        [IO.File]::WriteAllBytes($snapshot, $planSnapshot)
+        Add-NSPlanRecordLine -Record $record -PlanFile $snapshot -Action 'started' -Name $who -Extra @("run $run")
         Write-Verdict 'ok' "record started by $who"
     }
-    catch { Write-Verdict 'warn' ('record the start could not be written to ' + (Get-NSLayoutName $ns 'plan-records') + "/$key.md") }
+    catch { Write-Verdict 'warn' ('record the start could not be written to .nightshift/' + $record.Substring($ns.Length + 1).Replace('\', '/')) }
+    finally { Remove-Item -LiteralPath $snapshot -Force -ErrorAction SilentlyContinue }
 }
 
 if (-not $Background) {
-    Add-NSRunStartRecord
     Remove-NSStagedPlan
+    Add-NSRunStartRecord
     Write-Verdict 'ok' "next run Start in this conversation with NIGHTSHIFT_RUN=$run"
     exit 0
 }
@@ -372,8 +385,8 @@ if (-not (Test-NSWorkerSettled (Get-NSLayoutPath $ns 'worker-result') $workerPid
 }
 [IO.File]::AppendAllText((Get-NSLayoutPath $ns 'shift-log'), ('{0} - shift started in the background (run {1}, pid {2})' -f (Get-NSLocalNow -Seconds), $run, $workerPid) + [Environment]::NewLine, $utf8)
 Write-Verdict 'ok' "worker started for $run (pid $workerPid)"
-Add-NSRunStartRecord
 Remove-NSStagedPlan
+Add-NSRunStartRecord
 $shell = (Get-Process -Id $PID).Path
 $watch = @(& $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'start-watchman.ps1') -Project $workspace -HostName $HostName 2>&1)
 if ($LASTEXITCODE -eq 0) {

@@ -29,8 +29,10 @@ unset _ns_migrate_dir
 
 _NS_MIG_TAB="$(printf '\t')"
 
-# The run folder a move into a per-run layout fills in, set by ns_migrate_plan; empty until then.
+# The run folder a move into a per-run layout fills in, set by ns_migrate_plan; empty until then,
+# and empty in a workspace whose runs/ already holds several runs, where _NS_MIGRATE_SEVERAL is 1.
 _NS_MIGRATE_RUN=""
+_NS_MIGRATE_SEVERAL=0
 
 # _ns_migrate_cur <var> <key> — <key>'s path in the current layout, relative, with the run folder
 # this migration moves into written where the layout has `runs/*/`. Status 1 for a key the current
@@ -119,13 +121,68 @@ _ns_migrate_entry() {
   [ -e "$1/$2" ] || [ -L "$1/$2" ]
 }
 
-# _ns_migrate_concrete <path> — a table path as this migration sees it: a file of one run names the
-# run the move goes into. Prints nothing when there is no such run, so a check skips the row.
+# _ns_migrate_concrete <ns> <path> — a table path as this migration sees it, one per line: a file of
+# one run names the run the move goes into, or, in a workspace of several runs, each run in turn.
+# Prints nothing when there is no run, so a check skips the row.
 _ns_migrate_concrete() {
-  case "$1" in
-    'runs/*/'*) [ -z "${_NS_MIGRATE_RUN:-}" ] || printf 'runs/%s/%s' "$_NS_MIGRATE_RUN" "${1#runs/\*/}" ;;
-    *) printf '%s' "$1" ;;
+  local r d
+  case "$2" in
+    'runs/*/'*)
+      if [ -n "${_NS_MIGRATE_RUN:-}" ]; then
+        printf 'runs/%s/%s\n' "$_NS_MIGRATE_RUN" "${2#runs/\*/}"
+      elif [ "$_NS_MIGRATE_SEVERAL" -eq 1 ]; then
+        while IFS= read -r r; do
+          [ -n "$r" ] || continue
+          d="$(ns_layout_run_dir "$1" "$r")" || continue
+          printf '%s/%s\n' "$d" "${2#runs/\*/}"
+        done <<RUNS
+$(ns_layout_runs "$1")
+RUNS
+      fi
+      ;;
+    *) printf '%s\n' "$2" ;;
   esac
+}
+
+# _ns_migrate_concrete_rows <ns> <key> — every path <key> has had, each as _ns_migrate_concrete
+# sees it.
+_ns_migrate_concrete_rows() {
+  local p
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    _ns_migrate_concrete "$1" "$p"
+  done <<ROWS
+$(_ns_migrate_rows "$2")
+ROWS
+}
+
+# _ns_migrate_leftover <ns> <key> <cur> <version> — the first file found at an earlier path of a
+# per-run key, outside runs/. In a workspace of several runs it has no single run to move into.
+_ns_migrate_leftover() {
+  local ns="$1" p e
+  while IFS= read -r p; do
+    if [ -z "$p" ] || [ "$p" = "$3" ]; then continue; fi
+    case "$p" in runs/*) continue ;; esac
+    case "$p" in
+      *'*'*)
+        # shellcheck disable=SC2231 # the family is a pattern on purpose
+        for e in "$ns"/$p; do
+          if _ns_migrate_entry "$ns" "${e#"$ns"/}" && ! _ns_migrate_claimed "${e#"$ns"/}" "$2" "$4"; then
+            printf '%s' "${e#"$ns"/}"
+            return 0
+          fi
+        done
+        ;;
+      *)
+        if _ns_migrate_entry "$ns" "$p" && ! _ns_migrate_claimed "$p" "$2" "$4"; then
+          printf '%s' "$p"
+          return 0
+        fi
+        ;;
+    esac
+  done <<ROWS
+$(_ns_migrate_rows "$2")
+ROWS
 }
 
 # _ns_migrate_carry — `old<TAB>new` for every earlier path of every key, from the table: where a
@@ -299,6 +356,7 @@ EOF
 #   drop <file> <from> <to>          an earlier block whose value is already under its current name
 #   retire <file> <path>             a setting no version reads any more
 #   link <file> <old> <new>          a relative link written again so it resolves
+#   relink <file> <old> <new>        a link to a file this plan moves, written to its new place
 #   path <file> <old> <new>          a plain-text path in the punch list, parking lot or snag log
 #   ignore <file> <line>             a line the receipts repository needs to leave run/ out
 #   unknown <path>                   something that is not a Nightshift file, left in place
@@ -327,10 +385,11 @@ ns_migrate_plan() {
   # Built here, outside the $(...) lookups below, so each of them reads it instead of rebuilding it.
   _ns_migrate_index
   _NS_MIGRATE_RUN=""
+  _NS_MIGRATE_SEVERAL=0
   if ns_layout_rel_at p "$NS_LAYOUT_VERSION" punch-list && case "$p" in 'runs/*/'*) true ;; *) false ;; esac; then
     if ! _NS_MIGRATE_RUN="$(_ns_migrate_run_name "$ws")"; then
-      printf 'refuse\truns/ already holds several runs - this workspace is past the move\n'
-      return 2
+      _NS_MIGRATE_RUN=""
+      _NS_MIGRATE_SEVERAL=1
     fi
   fi
 
@@ -338,17 +397,15 @@ ns_migrate_plan() {
   # writing to a path this is about to take away.
   armed=0
   while IFS= read -r p; do
-    p="$(_ns_migrate_concrete "$p")"
     [ -n "$p" ] || continue
     if [ -f "$ns/$p" ] && [ "$armed" -eq 0 ]; then
       printf 'refuse\tthe shift is armed (%s) - clock out, or run Reset, first\n' "$p"
       armed=1
     fi
   done <<EOF
-$(_ns_migrate_rows armed)
+$(_ns_migrate_concrete_rows "$ns" armed)
 EOF
   while IFS= read -r p; do
-    p="$(_ns_migrate_concrete "$p")"
     [ -n "$p" ] || continue
     if [ ! -f "$ns/$p" ] || [ -L "$ns/$p" ]; then continue; fi
     fields="$(ns_watchman_pidfile_read "$ns/$p" 2>/dev/null || true)"
@@ -360,17 +417,16 @@ EOF
       printf 'refuse\ta watchman is running (pid %s, %s) - stop it with Stop or Reset first\n' "$pid" "$p"
     fi
   done <<EOF
-$(_ns_migrate_rows watchman)
+$(_ns_migrate_concrete_rows "$ns" watchman)
 EOF
   for key in lock lease-lock; do
     while IFS= read -r p; do
-      p="$(_ns_migrate_concrete "$p")"
       [ -n "$p" ] || continue
       if _ns_migrate_entry "$ns" "$p"; then
         printf 'refuse\ta lock is held (%s) - let the operation finish, or run Reset if nothing is running\n' "$p"
       fi
     done <<EOF
-$(_ns_migrate_rows "$key")
+$(_ns_migrate_concrete_rows "$ns" "$key")
 EOF
   done
 
@@ -379,6 +435,16 @@ EOF
   while IFS= read -r key; do
     [ -n "$key" ] || continue
     _ns_migrate_cur cur "$key" || continue
+    # Several runs leave no single run for a per-run file still at an earlier path: it stays, named.
+    if [ "$_NS_MIGRATE_SEVERAL" -eq 1 ]; then
+      case "$cur" in
+        'runs/*/'*)
+          p="$(_ns_migrate_leftover "$ns" "$key" "$cur" "$ver")"
+          [ -z "$p" ] || printf 'note\t%s stays: runs/ holds several runs, so it has no single run to move into\n' "$p"
+          continue
+          ;;
+      esac
+    fi
     while IFS= read -r p; do
       if [ -z "$p" ] || [ "$p" = "$cur" ]; then continue; fi
       case "$p" in
@@ -503,6 +569,9 @@ EOF
   # paths written as plain text in the punch list, the parking lot and the snag log.
   _ns_migrate_links "$ws" "$moves" plan
 
+  # A plan record left in staging by a run that took its plan with it joins that run.
+  _ns_migrate_plan_records "$ws"
+
   # The receipts repository leaves the runtime's directory out, as Setup writes it: anchored, so
   # the run records filed under each archive folder stay in.
   _ns_migrate_cur f gitignore
@@ -557,6 +626,61 @@ NAMES
     printf 'marker\t%s\t%s\n' "$ver" "$NS_STATE_VERSION"
   fi
   return 0
+}
+
+# _ns_migrate_plan_records <workspace> — a move record for each plan record still in staging whose
+# plan has left it: into the live run its last `started` line names, or into the one archive folder
+# that holds that run's filed page, plus a relink record for the run page that links to it. A record
+# whose run has no single such folder stays, and is named.
+_ns_migrate_plan_records() {
+  local ws="$1" ns="$1/.nightshift" dir to plans page_rel root f key run rdir dest page old n cand found
+  ns_layout_rel_at dir "$NS_LAYOUT_VERSION" plan-records || return 0
+  ns_layout_rel_at to "$NS_LAYOUT_VERSION" run-plan-record || return 0
+  ns_layout_rel_at plans "$NS_LAYOUT_VERSION" plans || return 0
+  ns_layout_rel_at page_rel "$NS_LAYOUT_VERSION" run-page || return 0
+  [ -d "$ns/$dir" ] && [ ! -L "$ns/$dir" ] || return 0
+  root="$(NS_RULES_NO_COPY=1 ns_archive "$ws" root)"
+  [ -n "$root" ] || _ns_migrate_cur root archive
+  for f in "$ns/$dir"/*.md; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    key="${f##*/}"
+    key="${key%.md}"
+    # A plan still staged keeps its record beside it.
+    if _ns_migrate_entry "$ns" "$plans/$key.md"; then continue; fi
+    run="$(ns_plan_record_run "$f")" || continue
+    ns_run_name_ok "$run" || continue
+    if rdir="$(ns_layout_run_dir "$ns" "$run")" && [ -d "$ns/$rdir" ]; then
+      dest="$rdir/${to#runs/\*/}"
+      page="$rdir/${page_rel#runs/\*/}"
+    else
+      n=0
+      found=""
+      case "$root" in /* | ../* | */../* | ..) ;; *)
+        for cand in "$ns/$root"/*/runs/"$run"/"${page_rel#runs/\*/}"; do
+          [ -f "$cand" ] && [ ! -L "$cand" ] || continue
+          n=$((n + 1))
+          found="${cand#"$ns"/}"
+        done
+        ;;
+      esac
+      if [ "$n" -ne 1 ]; then
+        printf 'note\t%s/%s.md stays: run %s has no single live or filed folder to take it\n' "$dir" "$key" "$run"
+        continue
+      fi
+      page="$found"
+      dest="${found%/*}/${to#runs/\*/}"
+    fi
+    case "$(_ns_migrate_judge "$ns" "$dir/$key.md" "$dest" "")" in
+      move) printf 'move\t%s\t%s\n' "$dir/$key.md" "$dest" ;;
+      same) printf 'leave\t%s\t%s\tsame\n' "$dir/$key.md" "$dest"; continue ;;
+      *) printf 'conflict\t%s\t%s\n' "$dir/$key.md" "$dest"; continue ;;
+    esac
+    [ -f "$ns/$page" ] && [ ! -L "$ns/$page" ] || continue
+    old="$(ns_relative_path "$ns/${page%/*}" "$f")"
+    if grep -qF "]($old)" "$ns/$page"; then
+      printf 'relink\t%s\t%s\t%s\n' "$page" "$old" "$(ns_relative_path "$ns/${page%/*}" "$ns/$dest")"
+    fi
+  done
 }
 
 # _ns_migrate_ls <dir> — the names in a directory, dot names included, one per line in byte order,
@@ -701,6 +825,14 @@ ns_migrate_apply() {
 "
         ;;
     esac
+  done <"$plan"
+  while IFS="$_NS_MIG_TAB" read -r kind a b c; do
+    [ "$kind" = relink ] || continue
+    tmp="$ns/${a%/*}/.${a##*/}.migrate.$$"
+    if ! awk -v o="]($b)" -v n="]($c)" -f "$NS_MIGRATE_LIB/migrate-relink.awk" "$ns/$a" >"$tmp" || [ ! -s "$tmp" ] || ! mv "$tmp" "$ns/$a"; then
+      rm -f "$tmp"
+      return 3
+    fi
   done <"$plan"
   while IFS="$_NS_MIG_TAB" read -r kind a b c; do
     case "$kind" in

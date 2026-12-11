@@ -1,7 +1,7 @@
     $1 == "move" { moves = moves (moves == "" ? "" : ", ") $2 " -> " $3; n++ }
     $1 == "rename" { other = other "; " $2 " " $3 " -> " $4; n++ }
     $1 == "drop" || $1 == "retire" { settings++; n++ }
-    $1 == "link" { links++; n++ }
+    $1 == "link" || $1 == "relink" { links++; n++ }
     $1 == "path" { paths++; n++ }
     $1 == "ignore" { other = other "; " $2 " leaves " $3 " out"; n++ }
     $1 == "schema" { other = other "; " $2 " $schema -> " $4; n++ }
