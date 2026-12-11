@@ -101,18 +101,33 @@ site() {
 
 @test "transcript growth is counted only while the file keeps growing" {
   run lib ns_watchman_growth_span '' '' 10 1000
-  [ "$output" = "$(printf '0\t10\t1000')" ]
-  run lib ns_watchman_growth_span 10 1000 10 1600
-  [ "$output" = "$(printf '0\t10\t1600')" ]
-  run lib ns_watchman_growth_span 10 1000 40 1600
-  [ "$output" = "$(printf '600\t10\t1000')" ]
+  [ "$output" = "$(printf '0\t10\t0')" ]
+  # The first sample that grew opens the window; the next one that grew again measures it.
+  run lib ns_watchman_growth_span 10 0 40 1000
+  [ "$output" = "$(printf '0\t40\t1000')" ]
+  run lib ns_watchman_growth_span 40 1000 70 1600
+  [ "$output" = "$(printf '600\t70\t1000')" ]
+  # One burst of writes, then silence: a refused revival is not ten minutes of work.
+  run lib ns_watchman_growth_span 70 1000 70 1600
+  [ "$output" = "$(printf '0\t70\t0')" ]
+  # Wakes ten minutes apart: the file grows once, then sits still. No wake may read ten minutes.
+  last='' since=''
+  for sample in 10:0 40:600 40:1200 40:1800; do
+    out="$(lib ns_watchman_growth_span "$last" "$since" "${sample%%:*}" "${sample#*:}")"
+    [ "${out%%$'\t'*}" -lt 600 ]
+    rest="${out#*$'\t'}"
+    last="${rest%%$'\t'*}"
+    since="${rest#*$'\t'}"
+  done
   if [ -n "$PWSH_BIN" ]; then
-    run ps "\$r = Get-NSWatchmanGrowthSpan -BaseBytes -1 -BaseEpoch 0 -Bytes 10 -Now 1000; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
-    [ "$output" = '0|10|1000' ]
-    run ps "\$r = Get-NSWatchmanGrowthSpan -BaseBytes 10 -BaseEpoch 1000 -Bytes 10 -Now 1600; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
-    [ "$output" = '0|10|1600' ]
-    run ps "\$r = Get-NSWatchmanGrowthSpan -BaseBytes 10 -BaseEpoch 1000 -Bytes 40 -Now 1600; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
-    [ "$output" = '600|10|1000' ]
+    run ps "\$r = Get-NSWatchmanGrowthSpan -LastBytes -1 -Since 0 -Bytes 10 -Now 1000; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '0|10|0' ]
+    run ps "\$r = Get-NSWatchmanGrowthSpan -LastBytes 10 -Since 0 -Bytes 40 -Now 1000; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '0|40|1000' ]
+    run ps "\$r = Get-NSWatchmanGrowthSpan -LastBytes 40 -Since 1000 -Bytes 70 -Now 1600; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '600|70|1000' ]
+    run ps "\$r = Get-NSWatchmanGrowthSpan -LastBytes 70 -Since 1000 -Bytes 70 -Now 1600; '{0}|{1}|{2}' -f \$r.Span, \$r.Bytes, \$r.Since"
+    [ "$output" = '0|70|0' ]
   fi
 }
 
