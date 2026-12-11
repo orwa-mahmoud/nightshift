@@ -54,6 +54,20 @@ export const runsArea: HttpArea = {
       guard(reply, () => services.runs.evidence(request.params.projectId, request.params.runId, request.params.evidenceId)),
     );
 
+    app.get<{ Params: { projectId: string; runId: string; "*": string } }>(RUN_PATHS.image, async (request, reply) => {
+      const params = request.params;
+      return guard(reply, async () => {
+        const image = await services.runs.image(params.projectId, params.runId, params["*"]);
+        // An SVG opened on its own runs no script and loads nothing: the policy allows inline styles only.
+        return reply
+          .type(image.type)
+          .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+          .header("x-content-type-options", "nosniff")
+          .header("cache-control", "no-cache")
+          .send(image.bytes);
+      });
+    });
+
     app.post<{ Params: { projectId: string; runId: string } }>(RUN_PATHS.stop, async (request, reply) =>
       guard(reply, () => services.runs.stop(request.params.projectId, request.params.runId, parseStop(request.body))),
     );

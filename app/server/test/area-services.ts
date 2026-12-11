@@ -37,6 +37,7 @@ export const emptyRuns: RunsApi = {
   receipt: notUsed,
   diff: notUsed,
   evidence: notUsed,
+  image: notUsed,
   start: notUsed,
   stop: notUsed,
   message: notUsed,

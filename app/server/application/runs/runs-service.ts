@@ -1,6 +1,6 @@
 import { PROJECT_STATES } from "../../../contracts/projects.js";
 import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunErrorCode, RunsResponse } from "../../../contracts/runs.js";
-import { EVIDENCE_KINDS, RUN_OUTCOMES } from "../../../contracts/runs.js";
+import { EVIDENCE_KINDS, RECEIPT_IMAGE_MAX_BYTES, RECEIPTS_FOLDER, RUN_OUTCOMES, receiptImageType } from "../../../contracts/runs.js";
 import type { TimelineResponse } from "../../../contracts/timeline.js";
 import type { MessageRequest, StartRequest, StopRequest } from "../../domain/runs/actions.js";
 import { evidenceFilePath, nsRunName } from "../../domain/runs/ids.js";
@@ -43,11 +43,18 @@ export interface ShiftControl {
   message(projectPath: string, runName: string, text: string): Promise<ShiftControlResult | ShiftControlRefusal>;
 }
 
+/** An image from a run's receipts folder, and the type it is served as. */
+export interface RunImage {
+  readonly bytes: Buffer;
+  readonly type: string;
+}
+
 export interface RunsApi {
   list(projectId: string): Promise<RunsResponse>;
   get(projectId: string, runId: string): Promise<RunDetail>;
   receipt(projectId: string, runId: string, receiptId: string): Promise<ReceiptDocument>;
   evidence(projectId: string, runId: string, evidenceId: string): Promise<EvidenceDocument>;
+  image(projectId: string, runId: string, receiptsPath: string): Promise<RunImage>;
   start(projectId: string, request: StartRequest): Promise<RunActionReceipt>;
   stop(projectId: string, runId: string, request: StopRequest): Promise<RunActionReceipt>;
   message(projectId: string, runId: string, request: MessageRequest): Promise<RunActionReceipt>;
@@ -133,6 +140,15 @@ export class RunsService implements RunsApi {
     const text = await this.#reader.readRelative(projectPath, runId, evidenceFilePath(evidenceId));
     if (text === undefined) throw new RunNotFoundError();
     return { kind: EVIDENCE_KINDS.file, id: evidenceId, path: link.path, text };
+  }
+
+  async image(projectId: string, runId: string, receiptsPath: string): Promise<RunImage> {
+    const type = receiptImageType(receiptsPath);
+    if (type === undefined) throw new RunNotFoundError();
+    const projectPath = this.#ready(projectId);
+    const bytes = await this.#reader.readBytes(projectPath, runId, `${RECEIPTS_FOLDER}/${receiptsPath}`, RECEIPT_IMAGE_MAX_BYTES);
+    if (bytes === undefined) throw new RunNotFoundError();
+    return { bytes, type };
   }
 
   async start(projectId: string, request: StartRequest): Promise<RunActionReceipt> {

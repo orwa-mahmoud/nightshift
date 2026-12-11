@@ -33,6 +33,22 @@ export const readRecordText = async (path: string, maxBytes?: number): Promise<s
   }
 };
 
+/** A regular file's bytes; null when the path is absent, not a regular file, or larger than `maxBytes`. */
+export const readRecordBytes = async (path: string, maxBytes: number): Promise<Buffer | null> => {
+  let handle: FileHandle | undefined;
+  try {
+    const stat = await lstat(path);
+    if (!stat.isFile() || stat.size > maxBytes) return null;
+    handle = await open(path, READ_FLAGS);
+    return await handle.readFile();
+  } catch (error) {
+    if (isAbsent(error)) return null;
+    throw error;
+  } finally {
+    await handle?.close();
+  }
+};
+
 /** Whether the path is a real folder; a link to one is not. */
 export const isRecordFolder = async (path: string): Promise<boolean> => {
   try {

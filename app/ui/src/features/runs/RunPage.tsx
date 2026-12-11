@@ -24,10 +24,14 @@ import { paceOf } from "./run-insights";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { ReceiptDrawer, RunActions, Section } from "./run-panels";
+import { ReceiptImage } from "./receipt-markdown";
 import { withKeys } from "@shared/ui/keys";
 
 /** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
 const AGENT_PATCH_CHARS = 20_000;
+
+/** The shift's timeline the plugin draws in the run's receipts folder. */
+const TIMELINE_IMAGE = "timeline.svg";
 
 const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", changes: "changes", log: "log" } as const;
 type RunSection = (typeof SECTIONS)[keyof typeof SECTIONS];
@@ -196,7 +200,12 @@ export const RunPage = () => {
           <RunActions run={data} projectId={projectId} />
           <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
           {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
-          {section === SECTIONS.timeline && <Moments run={data} events={events} empty={t("noMoments")} />}
+          {section === SECTIONS.timeline && (
+            <Stack gap="md">
+              <ReceiptImage projectId={projectId} runId={runId} path={TIMELINE_IMAGE} alt={t("tabs.timeline")} />
+              <Moments run={data} events={events} empty={t("noMoments")} />
+            </Stack>
+          )}
           {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}
           {section === SECTIONS.receipts && (
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">

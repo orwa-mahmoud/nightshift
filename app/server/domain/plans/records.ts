@@ -99,6 +99,13 @@ export const parsePlan = (key: string, markdown: string, record: string | null):
 const field = (fields: Readonly<Record<string, string>>, key: string): string => fields[key] ?? "";
 
 /** One decision file. `path` is relative to `.nightshift`, with forward slashes. */
+/** The id at the end of a decision's file name, `keep-the-column-name-k7qm.md` → `k7qm`, as the plugin names it. */
+const fileId = (path: string): string => {
+  const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+  const id = base.slice(base.lastIndexOf("-") + 1);
+  return /^[a-z][a-z0-9]{3}$/.test(id) ? id : "";
+};
+
 export const parseDecision = (path: string, markdown: string): Decision | undefined => {
   const text = markdown.replaceAll("\r\n", "\n");
   if (!text.startsWith("---\n")) return undefined;
@@ -110,7 +117,7 @@ export const parseDecision = (path: string, markdown: string): Decision | undefi
     const key = match?.[1];
     if (key !== undefined) fields[key] = match?.[2]?.trimStart() ?? "";
   }
-  const id = field(fields, "id");
+  const id = field(fields, "id") || fileId(path);
   if (!/^[a-z0-9]+$/.test(id)) return undefined;
   const body = text.slice(end + "\n---\n".length);
   const lines = body.split("\n");

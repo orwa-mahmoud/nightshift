@@ -121,6 +121,16 @@ describe("runs over HTTP", () => {
     expect(receipt.status).toBe(200);
     expect(((await receipt.json()) as ReceiptDocument).markdown.startsWith("# 1. Drop empty log lines.")).toBe(true);
 
+    const image = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/images/timeline.svg`, { headers: headers(app) });
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/svg+xml");
+    expect(image.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(await image.text()).toBe(await readFile(join(harbor, ".nightshift/runs/tidy-logs/receipts/timeline.svg"), "utf8"));
+    for (const refused of ["01-drop-empty-log-lines-t1dy.md", "..%2Frules.json", "%2E%2E/%2E%2E/rules.json", "missing.svg"]) {
+      const response = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/images/${refused}`, { headers: headers(app) });
+      expect(response.status, refused).toBe(404);
+    }
+
     const filed = encodeURIComponent("2026-11-18~export-notes");
     const evidence = await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}/evidence/b-notes`, { headers: headers(app) });
     expect(evidence.status).toBe(200);

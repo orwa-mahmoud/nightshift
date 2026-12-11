@@ -11,7 +11,32 @@ export const RUN_PATHS = {
   stop: "/api/projects/:projectId/runs/:runId/stop",
   message: "/api/projects/:projectId/runs/:runId/messages",
   diff: "/api/projects/:projectId/runs/:runId/diff",
+  image: "/api/projects/:projectId/runs/:runId/images/*",
 } as const;
+
+/** The run folder that holds receipts and the images they show. */
+export const RECEIPTS_FOLDER = "receipts";
+
+/** The images a run serves from its receipts folder, by file extension. Nothing else is served as a file. */
+export const RECEIPT_IMAGE_TYPES = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+} as const;
+
+/** The largest receipt image the server sends. */
+export const RECEIPT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+
+/** The type a receipts-relative image path is served as; undefined for a path with parent steps or an unknown extension. */
+export const receiptImageType = (path: string): string | undefined => {
+  if (path === "" || path.includes("\\") || path.includes("\0") || path.startsWith("/")) return undefined;
+  if (path.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
+  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return Object.hasOwn(RECEIPT_IMAGE_TYPES, extension) ? RECEIPT_IMAGE_TYPES[extension as keyof typeof RECEIPT_IMAGE_TYPES] : undefined;
+};
 
 export const RUN_PLACES = {
   live: "live",

@@ -2,12 +2,11 @@ import type { RunDetail, RunMessage } from "@contracts/runs";
 import { MESSAGE_SENDERS, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Card, Code, Drawer, Group, Paper, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { Button, Card, Drawer, Group, Paper, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
-import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { messageRun, stopRun, useReceipt } from "./api";
 import { withKeys } from "@shared/ui/keys";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { ReceiptMarkdown } from "./receipt-markdown";
 
 /** A titled card, as the run's sections use. */
 export const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
@@ -45,9 +45,7 @@ export const ReceiptDrawer = ({
   return (
     <Drawer opened={receiptId !== null} onClose={onClose} position="right" size="xl" title={receiptId ?? ""}>
       <QueryState isPending={receipt.isPending && receiptId !== null} error={receipt.error} hasData={receipt.data !== undefined} onRetry={() => void receipt.refetch()}>
-        <Code block style={{ whiteSpace: "pre-wrap" }}>
-          {readableMarkdown(receipt.data?.markdown ?? "")}
-        </Code>
+        <ReceiptMarkdown projectId={projectId} runId={runId} markdown={receipt.data?.markdown ?? ""} />
       </QueryState>
     </Drawer>
   );

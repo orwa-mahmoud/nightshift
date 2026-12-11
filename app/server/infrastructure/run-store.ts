@@ -4,7 +4,7 @@ import type { RunReader } from "../application/runs/run-reader.js";
 import { helperNameParts, helperRunId, isLiveRunName, parseRunId, shiftRunId, type HelperName } from "../domain/runs/ids.js";
 import { assembleRun, finishRuns, type RawEvidenceFile, type RawReceipt, type RawRun, type RunMarkers } from "../domain/runs/records.js";
 import { NIGHTSHIFT_FOLDER } from "./config.js";
-import { isRecordFolder, readRecordText, recordEntries } from "./record-files.js";
+import { isRecordFolder, readRecordBytes, readRecordText, recordEntries } from "./record-files.js";
 import { compareText } from "../domain/text.js";
 
 const EVIDENCE_FILE_CAP = 200;
@@ -178,5 +178,13 @@ export const fileSystemRunReader: RunReader = {
     const path = inside(runDir, runRelative);
     if (path === undefined) return undefined;
     return (await readRecordText(path)) ?? undefined;
+  },
+
+  async readBytes(projectPath, runId, runRelative, maxBytes) {
+    const runDir = await locate(projectPath, runId);
+    if (runDir === undefined) return undefined;
+    const path = inside(runDir, runRelative);
+    if (path === undefined) return undefined;
+    return (await readRecordBytes(path, maxBytes)) ?? undefined;
   },
 };

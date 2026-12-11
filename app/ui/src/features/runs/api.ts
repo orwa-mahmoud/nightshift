@@ -7,6 +7,10 @@ import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useQuery } from "@tanstack/react-query";
 
+/** The address of an image in the run's receipts folder, by its path inside that folder. */
+export const receiptImageUrl = (projectId: string, runId: string, path: string): string =>
+  fillPath(RUN_PATHS.image, { projectId, runId }).replace("*", path.split("/").map(encodeURIComponent).join("/"));
+
 export const useRuns = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.runs(projectId), queryFn: () => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId })) });
 

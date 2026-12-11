@@ -1,12 +1,9 @@
 ---
 kind: decision
-id: k7qm
 run: export-notes
 item: n2co
 status: open
-by:
 created: 2026-11-18 07:05 (UTC+04:00)
-answered:
 ---
 # Keep the column name
 

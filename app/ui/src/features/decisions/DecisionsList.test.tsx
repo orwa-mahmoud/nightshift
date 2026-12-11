@@ -165,7 +165,7 @@ describe("the decisions page", () => {
     const drawer = await screen.findByRole("dialog", { name: keelDecision.title });
     await userEvent.click(within(drawer).getByRole("combobox", { name: "Answer" }));
     await userEvent.click(await screen.findByRole("option", { name: "Add a follow-up to a plan" }));
-    expect(within(drawer).getByRole("button", { name: "Answer" })).toBeDisabled();
+    expect(await within(drawer).findByRole("button", { name: "Answer" })).toBeDisabled();
 
     const alert = await within(drawer).findByRole("alert");
     plansAvailable = true;
@@ -173,7 +173,7 @@ describe("the decisions page", () => {
     await userEvent.click(await within(drawer).findByRole("combobox", { name: "Plan for the follow-up" }));
     await userEvent.click(await screen.findByRole("option", { name: "Keel maintenance" }));
     expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
-    await userEvent.click(within(drawer).getByRole("button", { name: "Answer" }));
+    await userEvent.click(await within(drawer).findByRole("button", { name: "Answer" }));
     await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: { answer: "follow-up", plan: "Keel maintenance" } }]); });
   });
 });
