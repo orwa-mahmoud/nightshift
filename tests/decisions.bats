@@ -201,7 +201,7 @@ file_id() {
   printf '%s\n' "- 2026-11-01${sep}answered by ada: ship it" >>"$lot"
   run --separate-stderr lib ns_decision_page "$ns"
   [ "$status" -eq 0 ]
-  [[ "$stderr" == *"1 parking-lot bullet(s) stay in the parking lot"* ]]
+  [[ "$stderr" == *"1 parking-lot bullet(s) stay in the parking lot"* ]] || false
   grep -qF "answered by ada: ship it" "$lot"
   for f in "$dir"/*.md; do [ "$(field "$f" status)" = open ]; done
 
