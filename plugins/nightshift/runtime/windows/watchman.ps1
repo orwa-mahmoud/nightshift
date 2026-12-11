@@ -250,7 +250,7 @@ function Update-NSWatchHooksGrowth {
         $script:HooksGrowthBytes = [long]-1
         $script:HooksGrowthSince = [long]0
     }
-    $span = Get-NSWatchmanGrowthSpan -BaseBytes $script:HooksGrowthBytes -BaseEpoch $script:HooksGrowthSince -Bytes $bytes -Now $now
+    $span = Get-NSWatchmanGrowthSpan -LastBytes $script:HooksGrowthBytes -Since $script:HooksGrowthSince -Bytes $bytes -Now $now
     $script:HooksGrowthBytes = [long]$span.Bytes
     $script:HooksGrowthSince = [long]$span.Since
     $since = [long]$span.Since

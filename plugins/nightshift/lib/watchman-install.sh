@@ -390,19 +390,24 @@ ns_watchman_park() { # ns message
   ns_parking_add "$1" "$(printf -- '- [notice] %s — %s' "$(ns_local_now second)" "$2")" || return 0
 }
 
-# ns_watchman_growth_span <base-bytes> <base-epoch> <bytes> <now>
-# Prints span, next baseline bytes, and next baseline epoch, tab-separated.
-# An empty baseline opens a window at <now> with span 0. A file that did not grow restarts the
-# window: idle time is not transcript growth. A larger file keeps the baseline, so the span is how
-# long it has been growing.
+# ns_watchman_growth_span <last-bytes> <since-epoch> <bytes> <now>
+# Prints span, next last-bytes, and next since-epoch, tab-separated.
+# Growth counts only while every sample is larger than the one before it. The first sample that
+# grew opens the window at <now> with span 0; each later sample that grew again keeps it, so the
+# span is how long the file has kept growing. A sample that did not grow closes the window
+# (since 0): a burst of writes followed by silence is not a working session.
 ns_watchman_growth_span() {
-  local base_bytes="$1" base_epoch="$2" bytes="$3" now="$4"
+  local last="$1" since="$2" bytes="$3" now="$4"
   case "$bytes" in '' | *[!0-9]*) bytes=0 ;; esac
   case "$now" in '' | *[!0-9]*) now=0 ;; esac
-  case "$base_bytes" in '' | *[!0-9]*) printf '0\t%s\t%s\n' "$bytes" "$now"; return 0 ;; esac
-  case "$base_epoch" in '' | *[!0-9]*) printf '0\t%s\t%s\n' "$bytes" "$now"; return 0 ;; esac
-  if [ "$now" -ge "$base_epoch" ] && [ "$bytes" -gt "$base_bytes" ]; then
-    printf '%s\t%s\t%s\n' "$((now - base_epoch))" "$base_bytes" "$base_epoch"
+  case "$since" in '' | *[!0-9]*) since=0 ;; esac
+  case "$last" in '' | *[!0-9]*) printf '0\t%s\t0\n' "$bytes"; return 0 ;; esac
+  if [ "$bytes" -le "$last" ]; then
+    printf '0\t%s\t0\n' "$bytes"
+    return 0
+  fi
+  if [ "$since" -gt 0 ] && [ "$now" -ge "$since" ]; then
+    printf '%s\t%s\t%s\n' "$((now - since))" "$bytes" "$since"
     return 0
   fi
   printf '0\t%s\t%s\n' "$bytes" "$now"

@@ -475,15 +475,18 @@ function Test-NSWatchmanHooksSilent {
     return ($last -lt ($now - 600))
 }
 
-# Get-NSWatchmanGrowthSpan <base-bytes> <base-epoch> <bytes> <now> - span, next baseline bytes, and
-# next baseline epoch. BaseBytes below 0 is an empty baseline. A file that did not grow restarts
-# the window. Mirrors ns_watchman_growth_span.
+# Get-NSWatchmanGrowthSpan - growth counts only while every sample is larger than the one before it.
+# The first sample that grew opens the window at Now with span 0; each later sample that grew again
+# keeps it. A sample that did not grow closes the window (Since 0). LastBytes below 0 means no sample.
 function Get-NSWatchmanGrowthSpan {
-    param([long]$BaseBytes, [long]$BaseEpoch, [long]$Bytes, [long]$Now)
-    if ($BaseBytes -lt 0 -or $BaseEpoch -le 0 -or $Now -lt $BaseEpoch -or $Bytes -le $BaseBytes) {
-        return [pscustomobject]@{ Span = [long]0; Bytes = $Bytes; Since = $Now }
+    param([long]$LastBytes, [long]$Since, [long]$Bytes, [long]$Now)
+    if ($LastBytes -lt 0 -or $Bytes -le $LastBytes) {
+        return [pscustomobject]@{ Span = [long]0; Bytes = $Bytes; Since = [long]0 }
     }
-    return [pscustomobject]@{ Span = [long]($Now - $BaseEpoch); Bytes = $BaseBytes; Since = $BaseEpoch }
+    if ($Since -gt 0 -and $Now -ge $Since) {
+        return [pscustomobject]@{ Span = [long]($Now - $Since); Bytes = $Bytes; Since = $Since }
+    }
+    return [pscustomobject]@{ Span = [long]0; Bytes = $Bytes; Since = $Now }
 }
 
 # The parking-lot phrase for a worker whose hooks are not running.
