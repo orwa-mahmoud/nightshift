@@ -9,3 +9,6 @@ coverage/
 tests/shard-timings/observed/
 .scannerwork/
 .env
+
+# Rust build output
+/core/target/

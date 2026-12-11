@@ -1,0 +1,76 @@
+//! A state folder on disk, read without following links.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::layout::StateView;
+
+/// The `.nightshift/` folder of one workspace.
+#[derive(Debug, Clone)]
+pub struct StateDir {
+    root: PathBuf,
+}
+
+impl StateDir {
+    #[must_use]
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn at(&self, rel: &str) -> PathBuf {
+        self.root.join(rel)
+    }
+}
+
+/// Whether `path` is a regular file and not a link.
+#[must_use]
+pub fn is_plain_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
+}
+
+/// Whether `path` is a folder and not a link.
+#[must_use]
+pub fn is_plain_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
+}
+
+impl StateView for StateDir {
+    fn state_version_line(&self) -> Option<String> {
+        let path = self.at("state-version");
+        if !is_plain_file(&path) {
+            return None;
+        }
+        let text = fs::read_to_string(path).ok()?;
+        Some(text.lines().next().unwrap_or_default().to_owned())
+    }
+
+    fn folders(&self, rel: &str) -> Vec<String> {
+        let Ok(entries) = fs::read_dir(self.at(rel)) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn is_folder(&self, rel: &str) -> bool {
+        is_plain_folder(&self.at(rel))
+    }
+
+    fn read_text(&self, rel: &str) -> Option<String> {
+        let path = self.at(rel);
+        if !is_plain_file(&path) {
+            return None;
+        }
+        fs::read_to_string(path).ok()
+    }
+}

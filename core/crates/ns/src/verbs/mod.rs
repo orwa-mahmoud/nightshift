@@ -1,0 +1,32 @@
+//! One module per verb. Each takes its arguments and returns its exit status; output and messages
+//! go to the streams the shell runtime used, byte for byte.
+
+mod path;
+
+/// A verb's entry point.
+pub type Verb = fn(&[String]) -> u8;
+
+/// Every verb this binary answers, by the name `ns` takes.
+const VERBS: &[(&str, Verb)] = &[("path", path::run)];
+
+/// The verb called `name`.
+pub fn find(name: &str) -> Option<Verb> {
+    VERBS.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+}
+
+/// The project a verb acts on when no `--project` is given: the host's project folder, else the
+/// working folder.
+pub fn default_project() -> std::path::PathBuf {
+    ["CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR"]
+        .iter()
+        .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
+        .map_or_else(
+            || std::env::current_dir().unwrap_or_default(),
+            std::path::PathBuf::from,
+        )
+}
+
+/// The run the caller names, as `NIGHTSHIFT_RUN`.
+pub fn named_run() -> Option<String> {
+    std::env::var("NIGHTSHIFT_RUN").ok()
+}

@@ -1,0 +1,19 @@
+//! Nightshift's adapters: the state folder on disk, workspace links and the layout table the
+//! plugin ships.
+
+pub mod state_dir;
+pub mod workspace;
+
+use nightshift_domain::layout::{LayoutTable, TableError};
+
+/// The layout table the plugin ships beside its library, compiled in so the binary needs no file
+/// beside it to know where state lives.
+pub const LAYOUT_TABLE: &str = include_str!("../../../../plugins/nightshift/lib/state-layout.tsv");
+
+/// The shipped layout table, read.
+///
+/// # Errors
+/// A row of the shipped table that cannot be read.
+pub fn layout_table() -> Result<LayoutTable, TableError> {
+    LayoutTable::parse(LAYOUT_TABLE)
+}

@@ -1,0 +1,13 @@
+[package]
+name = "nightshift-infra"
+description = "Nightshift's adapters: the file system, workspace links and platform behaviour."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nightshift-domain = { path = "../nightshift-domain" }
+
+[lints]
+workspace = true
