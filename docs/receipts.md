@@ -40,19 +40,22 @@ done and what remains. The closing paragraph replaces that when the item finishe
 
 ## Database changes
 
-An item that changes a database gets a Database changes section after Verification. A diagram,
-`database.svg` in the item's folder, draws what that item changed against the schema it started
-from. A new table is green and marked ＋, a removed one red and dashed and marked －, a changed one
-amber and marked ～, and an existing table it relates to is grey and dashed, with only its keys.
-Columns carry the same marks; a rename shows the old name removed and the new name added, and a
-changed column shows the old value beside the new one. Indexes, enum values, views and functions are
-listed under the diagram, and a dropped table or column, a narrowed type, or a not-null column added
-without a default gets a ⚠ line. A data-only migration gets one line and no diagram.
+An item that changes a database writes `database.md` in its receipt folder: one table of the
+tables and columns it added, removed, changed or renamed, with types, details and references.
+Nightshift draws the item's `database.svg` from it, and the receipt's Database changes section,
+after Verification, shows that diagram. A new table is green and marked ＋, a removed one red and
+dashed and marked －, a changed one amber and marked ～, and an existing table it relates to is grey
+and dashed, with only its keys. Columns carry the same marks; a rename shows the old name removed
+and the new name added, and a changed column shows the old value beside the new one. Indexes, enum
+values, views and functions are listed under the diagram, and a dropped table or column, a narrowed
+type, or a not-null column added without a default gets a ⚠ line. A data-only migration gets one
+line and no diagram.
 
-`receipts/database.svg` is the whole shift's net change, redrawn by each item that changes a
-database. The index shows it under the item table and links every receipt with the section. A shift
-that changes no database has no section anywhere. An owner's receipt template decides its own
-sections.
+`receipts/database.svg` is the whole shift's net change, drawn from every item's `database.md` each
+time the index is written. The index shows it under the item table and links every receipt with the
+section, marking one whose `database.md` is missing; the clock-out evidence check counts that file
+as missing too. A shift that changes no database has no section anywhere. An owner's receipt
+template decides its own sections.
 
 A decision is its own file, under the run's `inbox/decisions/`. `ns pages` rebuilds that run's
 parking lot from those files, and `.nightshift/decisions.md` lists every decision of the project.

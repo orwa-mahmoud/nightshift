@@ -398,15 +398,32 @@ function Get-NSDecisionItemLabel {
     return $label
 }
 
-# Find-NSDecisionFile <dir> <title> - the file of an open decision with that title, or ''.
-function Find-NSDecisionFile {
+# Find-NSDecisionFiles <dir> <title> - every open decision file with that title. Mirrors _ns_decision_titled.
+function Find-NSDecisionFiles {
     param([string]$Dir, [string]$Title)
-    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+    $found = New-Object Collections.Generic.List[string]
+    foreach ($file in @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
         if ((Get-NSRecordHeaderField $file.FullName 'status') -cne 'open') { continue }
-        if ((Get-NSDecisionTitleOf $file.FullName) -ceq $Title) { return $file.FullName }
+        if ((Get-NSDecisionTitleOf $file.FullName) -ceq $Title) { $found.Add($file.FullName) }
     }
-    return ''
+    return ,$found.ToArray()
+}
+
+# Get-NSDecisionProse <file> - a decision file's text below its title, markers left out, as one
+# line. Mirrors _ns_decision_prose.
+function Get-NSDecisionProse {
+    param([string]$Path)
+    $body = [string](Get-NSRecordHeaderBody $Path)
+    $lines = New-Object Collections.Generic.List[string]
+    $first = $true
+    foreach ($raw in @($body -split "`n")) {
+        if ($first) { $first = $false; continue }
+        if (Test-NSDecisionMarkerLine $raw) { continue }
+        $line = $raw.TrimEnd([char]13).Trim()
+        if ($line.Length -gt 0) { $lines.Add($line) }
+    }
+    return [string]::Join(' ', $lines.ToArray())
 }
 
 function Get-NSDecisionTaken {
@@ -513,17 +530,22 @@ function Save-NSNoticeFile {
     }
 }
 
-# Save-NSDecisionFile <ns> <bullet> - write one decision file. The caller holds the lock. An open
-# decision with that title keeps its file, and takes the answer the bullet carries. A watchman
-# revival, or a stop at a usage limit, is a notice instead.
+# Save-NSDecisionFile <ns> <bullet> - write one decision file. The caller holds the lock.
+# An open bullet with the same title and text as an open decision is that decision, already
+# parked; with other text it is a decision of its own and gets its own file. A bullet that carries
+# an answer settles the open decision with its title. A watchman revival, or a stop at a usage
+# limit, is a notice instead.
+# Returns $false when the bullet was not stored and belongs back in the parking lot: it has no title,
+# or it answers a title two open decisions share, so which one it settles is not known.
+# Mirrors _ns_decision_store.
 function Save-NSDecisionFile {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
         [AllowEmptyString()][string]$Bullet
     )
-    if ([string]::IsNullOrEmpty($Bullet)) { return }
+    if ([string]::IsNullOrEmpty($Bullet)) { return $true }
     $parts = Get-NSDecisionParts $Bullet
-    if ([string]::IsNullOrEmpty($parts.Title)) { return }
+    if ([string]::IsNullOrEmpty($parts.Title)) { return $false }
     $status = [string]$parts.Status
     if (@('open', 'approved', 'rejected', 'ignored') -cnotcontains $status) { $status = 'open' }
     foreach ($piece in @([string]$parts.Title, [string]$parts.By, [string]$parts.Rest)) {
@@ -537,18 +559,26 @@ function Save-NSDecisionFile {
         $noticeMarkers = @()
         if ($null -ne $parts.Markers) { $noticeMarkers = @($parts.Markers) }
         Save-NSNoticeFile $NightshiftDir $dir $parts.Title ([string]$parts.Rest) $noticeMarkers
-        return
+        return $true
     }
-    $known = Find-NSDecisionFile $dir $parts.Title
-    if ($known.Length -gt 0) {
-        if ($status -ceq 'open') { return }
+    $titled = Find-NSDecisionFiles $dir $parts.Title
+    if ($titled.Count -gt 0 -and $status -ceq 'open') {
+        foreach ($one in $titled) {
+            if ((Get-NSDecisionProse $one) -ceq [string]$parts.Rest) { return $true }
+        }
+    }
+    elseif ($titled.Count -gt 1) {
+        return $false
+    }
+    elseif ($titled.Count -eq 1) {
+        $known = $titled[0]
         if ($parts.Rest) { [IO.File]::AppendAllText($known, "`n" + $parts.Rest + "`n", $script:NSUtf8NoBom) }
         if (-not [string]::IsNullOrEmpty([string]$parts.By)) {
             Set-NSRecordHeaderField $known 'by' ([string]$parts.By)
         }
         Set-NSRecordHeaderField $known 'answered' (Get-NSLocalNow)
         Set-NSRecordHeaderField $known 'status' $status
-        return
+        return $true
     }
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
         $null = New-Item -ItemType Directory -Path $dir -Force
@@ -606,11 +636,12 @@ function Save-NSDecisionFile {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         throw
     }
+    return $true
 }
 
 # Add-NSDecision <ns> <bullet> - write today's parking-lot bullet as its own file, under the lock,
-# and rebuild the decisions pages. A decision whose title is already parked and open is not written
-# again. Mirrors ns_decision_park.
+# and rebuild the decisions pages. A decision already parked open with the same title and text is not
+# written again. A bullet that cannot be stored is refused with the reason. Mirrors ns_decision_park.
 function Add-NSDecision {
     param(
         [Parameter(Mandatory = $true)][string]$NightshiftDir,
@@ -619,20 +650,27 @@ function Add-NSDecision {
     if ([string]::IsNullOrEmpty($Bullet)) { throw "a decision needs its bullet: $NightshiftDir" }
     $mutex = Enter-NSMutex $NightshiftDir '.lock.d'
     if ($null -eq $mutex) { throw "the decision was not written: the nightshift lock is held" }
-    try { Save-NSDecisionFile $NightshiftDir $Bullet }
+    $stored = $true
+    try { $stored = [bool](Save-NSDecisionFile $NightshiftDir $Bullet) }
     finally { Exit-NSMutex $mutex }
+    if (-not $stored) {
+        throw 'the decision was not parked: it has no title, or two open decisions share its title; answer it in its file or with ns decide <id>'
+    }
     try { Update-NSDecisionPages $NightshiftDir }
     catch { Write-Warning ('the decisions pages were not rebuilt: ' + $_.Exception.Message) }
 }
 
 # Read-NSDecisionLot <ns> - write a file for every bullet below the parking lot's rule and
-# return the other text there. The caller holds the lock. Mirrors _ns_decision_import.
+# return what stays below it: the other text there, then every bullet that was not stored, so the
+# parking lot never loses one. The caller holds the lock. Mirrors _ns_decision_import.
 function Read-NSDecisionLot {
     param([Parameter(Mandatory = $true)][string]$NightshiftDir)
     $lot = Get-NSLayoutPath $NightshiftDir 'parking-lot'
     if ((Test-NSReparsePoint $lot) -or -not (Test-Path -LiteralPath $lot -PathType Leaf)) { return '' }
+    $kept = New-Object Collections.Generic.List[string]
     foreach ($entry in (Get-NSDecisionLotEntries $lot)) {
-        if (-not [string]::IsNullOrEmpty($entry)) { Save-NSDecisionFile $NightshiftDir $entry }
+        if ([string]::IsNullOrEmpty($entry)) { continue }
+        if (-not [bool](Save-NSDecisionFile $NightshiftDir $entry)) { $kept.Add($entry) }
     }
     $lines = @([IO.File]::ReadAllLines($lot, $script:NSUtf8NoBom))
     $rule = Get-NSDecisionRuleLine $lines
@@ -647,6 +685,11 @@ function Read-NSDecisionLot {
             $null = $left.Append($line)
             $gap = $false
         }
+    }
+    if ($kept.Count -gt 0) {
+        if ($left.Length -gt 0) { $null = $left.Append("`n`n") }
+        $null = $left.Append([string]::Join("`n", $kept.ToArray()))
+        Write-Warning ('ns: ' + $kept.Count + ' parking-lot bullet(s) stay in the parking lot: no title, or an answer to a title two open decisions share; answer them in their files or with ns decide <id>')
     }
     return $left.ToString()
 }

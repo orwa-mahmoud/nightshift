@@ -229,6 +229,8 @@ $script:MintHeld = $false
 $script:HooksGrowthPath = ''
 $script:HooksGrowthBytes = [long]-1
 $script:HooksGrowthSince = [long]0
+# The reset of a usage limit too far ahead to wait for; 0 when none is held.
+$script:LimitFarReset = [long]0
 
 # One sample of the session transcript, then the shared notice. A missing file is not growth.
 function Update-NSWatchHooksGrowth {
@@ -250,7 +252,7 @@ function Update-NSWatchHooksGrowth {
         $script:HooksGrowthBytes = [long]-1
         $script:HooksGrowthSince = [long]0
     }
-    $span = Get-NSWatchmanGrowthSpan -BaseBytes $script:HooksGrowthBytes -BaseEpoch $script:HooksGrowthSince -Bytes $bytes -Now $now
+    $span = Get-NSWatchmanGrowthSpan -LastBytes $script:HooksGrowthBytes -Since $script:HooksGrowthSince -Bytes $bytes -Now $now
     $script:HooksGrowthBytes = [long]$span.Bytes
     $script:HooksGrowthSince = [long]$span.Since
     $since = [long]$span.Since
@@ -815,6 +817,19 @@ try {
             if ($MaxWakes -gt 0 -and $wake -ge $MaxWakes) { exit 7 }
             continue
         }
+        # A usage limit that resets further ahead than watchLimitMaxWaitHours is not waited out: the
+        # watchman stands by for the owner and does not revive this limit, even once its reset comes
+        # closer. Activity in the session ends that hold.
+        if ($verdict -eq 'alive') {
+            $script:LimitFarReset = [long]0
+        }
+        elseif ($verdict -in @('wait', 'auto-continue', 'idle', 'limited')) {
+            if ($script:LimitFarReset -le 0) {
+                $farReset = [long](Get-NSCoordinatorLimitReset $HostName (Get-NSTranscript))
+                if (Test-NSLimitResetTooFar -Workspace $workspace -Reset $farReset) { $script:LimitFarReset = $farReset }
+            }
+            if ($script:LimitFarReset -gt 0) { $verdict = 'limit-far' }
+        }
         if ($verdict -in @('alive', 'esc', 'tabs')) {
             Clear-NSIdleWatch $ns
         }
@@ -842,6 +857,14 @@ try {
         }
         elseif ($verdict -eq 'usage-limit') {
             $previousStandby = 'usage-limit'
+        }
+        elseif ($verdict -eq 'limit-far') {
+            Write-NSReason $ns 'usage-limit' ([string]$script:LimitFarReset)
+            if ($previousStandby -ne 'limit-far') {
+                $null = Write-NSUsagePause $ns 'usage limit'
+                Write-NSLogLine ('watchman: the usage limit resets {0}, more than {1}h away (watchLimitMaxWaitHours) - not reviving; standing by for the owner' -f (Get-NSLocalTime ([string]$script:LimitFarReset)), (Get-NSLimitMaxWaitHours $workspace))
+            }
+            $previousStandby = 'limit-far'
         }
         elseif ($verdict -eq 'auto-continue') {
             Write-NSReason $ns 'idle-after-limit' 'Claude Code is waiting for the usage limit to reset'

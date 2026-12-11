@@ -310,7 +310,8 @@ phase snapshot || refuse "snapshot the run's shift policy could not be recorded"
 phase worktree || refuse "worktree the run has no worktree" "fix what the worktree step named, then run this again"
 
 # unstage — the plan leaves staging, once the run holds everything it needs. A plan the team shares
-# stays where teammates read and edit it.
+# stays where teammates read and edit it. UNSTAGED is 1 once the plan has left.
+UNSTAGED=0
 unstage() {
   [ "$STAGED" -eq 1 ] || return 0
   if ns_site_shares "$WORKSPACE" plans; then
@@ -322,25 +323,32 @@ unstage() {
     return 0
   fi
   rm -f "$PLAN_FILE" || refuse "plan could not take $PLAN_FILE out of staging" "remove it by hand; the run already holds it"
+  UNSTAGED=1
   ok "plan $PLAN left staging"
 }
 
-# started — the plan's record names who started this run, and from which revision.
+# started — the plan's record names who started this run, and from which revision. A plan that left
+# staging takes its record into the run; one still staged keeps it beside it.
 record_start() {
-  local who target
+  local who target record
   [ "$STAGED" -eq 1 ] && ns_plan_record_file "$NS" "$KEY" >/dev/null || return 0
   target="$(ns_work_target "$WORKSPACE" 2>/dev/null)" || target="$WORKSPACE"
   who="$(git -C "$target" config user.name 2>/dev/null | tr -d '\r\n')" || who=""
-  if ns_plan_record_add "$WORKSPACE" "$KEY" started "${who:-unknown}" "run $RUN"; then
+  record="$(ns_plan_record_file "$NS" "$KEY")"
+  if [ "$UNSTAGED" -eq 1 ] && ! record="$(ns_plan_record_take "$NS" "$KEY")"; then
+    warn "record the plan's record could not move from $(ns_layout_name "$NS" plan-records)/$KEY.md to $(ns_layout_name "$NS" run-plan-record)"
+    record="$(ns_plan_record_file "$NS" "$KEY")"
+  fi
+  if ns_plan_record_append "$record" "$PLAN_SNAP" started "${who:-unknown}" "run $RUN"; then
     ok "record started by ${who:-unknown}"
   else
-    warn "record the start could not be written to $(ns_layout_name "$NS" plan-records)/$KEY.md"
+    warn "record the start could not be written to .nightshift/${record#"$NS"/}"
   fi
 }
 
 if [ "$BACKGROUND" -eq 0 ]; then
-  record_start
   unstage
+  record_start
   ok "next run Start in this conversation with NIGHTSHIFT_RUN=$RUN"
   exit 0
 fi
@@ -407,8 +415,8 @@ if ! kill -0 "$PID" 2>/dev/null; then
 fi
 printf '%s · shift started in the background (run %s, pid %s)\n' "$(ns_local_now second)" "$RUN" "$PID" >>"$(ns_layout_path "$NS" shift-log)"
 ok "worker started for $RUN (pid $PID)"
-record_start
 unstage
+record_start
 if WM="$(bash "$_here/start-watchman.sh" --project "$WORKSPACE" --host "$HOST_NAME" 2>&1)"; then
   ok "$(printf '%s' "$WM" | tail -n 1)"
 else

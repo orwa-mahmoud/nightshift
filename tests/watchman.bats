@@ -676,7 +676,7 @@ STUB
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
-    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":'"$(($(date +%s) + 3600))"'}' \
     '{"type":"system","content":"Usage limit reached - set to continue automatically at 3:43 PM"}' \
     >"$T/shift.jsonl"
   start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -688,6 +688,42 @@ STUB
   grep -q 'idle-after-limit — Claude Code is waiting for the usage limit to reset; standing by' "$P/.nightshift/shift-log.md"
   [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
   [ "$(grep -c 'standing by' "$P/.nightshift/shift-log.md")" -eq 1 ]
+}
+
+# A weekly limit is not waited out: past watchLimitMaxWaitHours the shift waits for its owner.
+@test "a usage limit that resets further ahead than the longest wait is not revived" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  reset=$(($(date +%s) + 6 * 3600))
+  printf '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":%s}\n' "$reset" >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  [ "$(grep -c 'more than 5h away (watchLimitMaxWaitHours) — not reviving; standing by for the owner' "$P/.nightshift/shift-log.md")" -eq 1 ]
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = usage-limit ]
+  [ "$(sed -n 2p "$P/.nightshift/.watch-reason")" = "$reset" ]
+}
+
+# The same reset inside the owner's longest wait is waited for, as before.
+@test "a usage limit inside the longest wait is waited for" {
+  T="$BATS_TEST_TMPDIR/transcripts"
+  mkdir -p "$T"
+  reset=$(($(date +%s) + 6 * 3600))
+  printf '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":%s}\n' "$reset" >"$T/shift.jsonl"
+  start="$(ps -o lstart= -p $$ | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  printf 'sid-shift\n%s\n%s\n%s\n' "$T/shift.jsonl" "$$" "$start" >"$P/.nightshift/.shift-session"
+  run env NIGHTSHIFT_WATCH_SLEEP=0 NIGHTSHIFT_WATCH_RETRY="0 0" NIGHTSHIFT_WATCH_TRANSCRIPTS="$T" \
+    NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS=7 \
+    "$WATCHMAN" --project "$P" --interval 20 --agent "bash $BIN/tick.sh" --max-wakes 2
+  [ "$status" -eq 7 ]
+  [ "$(calls)" -eq 0 ]
+  grep -q 'idle-after-limit — Claude Code is waiting for the usage limit to reset; standing by' "$P/.nightshift/shift-log.md"
+  [ "$(sed -n 1p "$P/.nightshift/.watch-reason")" = idle-after-limit ]
+  run env NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS=0 bash -c ". '$LIB'; ns_limit_reset_too_far '$P' $reset"
+  [ "$status" -eq 1 ]
 }
 
 # The reset has passed and the conversation is still idle, so the watchman revives.
@@ -713,7 +749,7 @@ STUB
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
-    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":'"$(($(date +%s) + 3600))"'}' \
     >"$T/shift.jsonl"
   mkdir -p "$P/.claude"
   printf '%s\n' '{"autoContinueAtUsageLimit": false}' >"$P/.claude/settings.local.json"
@@ -748,7 +784,7 @@ STUB
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
-    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":'"$(($(date +%s) + 3600))"'}' \
     >"$T/shift.jsonl"
   mkdir -p "$P/.claude"
   printf '%s\n' '{"autoContinueAtUsageLimit": true}' >"$P/.claude/settings.local.json"
@@ -2561,7 +2597,7 @@ STUB
   T="$BATS_TEST_TMPDIR/transcripts"
   mkdir -p "$T"
   printf '%s\n' \
-    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":2000000000}' \
+    '{"type":"user","isMeta":true,"message":{"role":"user","content":"[Usage limit reached; a short grace allowance remains.]"},"resetsAt":'"$(($(date +%s) + 3600))"'}' \
     >"$T/shift.jsonl"
   touch -t 202001010000 "$T/shift.jsonl"
   printf 'sid-shift\n%s\n99999\nnever\nclaude\n' "$T/shift.jsonl" >"$P/.nightshift/.shift-session"

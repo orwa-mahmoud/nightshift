@@ -181,6 +181,36 @@ file_id() {
   [ "$n2" -eq 6 ] || { echo "files $n2"; return 1; }
 }
 
+@test "open bullets that share a title are each a decision, and an answer that cannot be placed stays in the lot" {
+  proj="$(new_project decision-shared-title)"
+  ns="$proj/.nightshift"
+  lot="$(decision_dir "$proj")"
+  dir="$(lib ns_layout_path "$ns" parked)"
+  sep="$(printf ' \302\267 ')"
+  printf '%s\n' '---' '' \
+    "- 2026-11-01${sep}item 5 (permissions)${sep}waiting for owner" \
+    "- 2026-11-01${sep}item 6 (API requests)${sep}waiting for owner" \
+    "- 2026-11-01${sep}item 5 (permissions)${sep}waiting for owner" >"$lot"
+
+  run lib ns_decision_page "$ns"
+  [ "$status" -eq 0 ]
+  [ "$(find "$dir" -name '*.md' | wc -l | tr -d ' ')" -eq 2 ]
+  grep -lF 'item 5 (permissions)' "$dir"/*.md
+  grep -lF 'item 6 (API requests)' "$dir"/*.md
+
+  printf '%s\n' "- 2026-11-01${sep}answered by ada: ship it" >>"$lot"
+  run --separate-stderr lib ns_decision_page "$ns"
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"1 parking-lot bullet(s) stay in the parking lot"* ]] || false
+  grep -qF "answered by ada: ship it" "$lot"
+  for f in "$dir"/*.md; do [ "$(field "$f" status)" = open ]; done
+
+  run lib ns_decision_page "$ns"
+  [ "$status" -eq 0 ]
+  grep -qF "answered by ada: ship it" "$lot"
+  [ "$(find "$dir" -name '*.md' | wc -l | tr -d ' ')" -eq 2 ]
+}
+
 @test "two decisions parked at the same moment both exist" {
   proj="$(new_project decision-park)"
   ns="$proj/.nightshift"
