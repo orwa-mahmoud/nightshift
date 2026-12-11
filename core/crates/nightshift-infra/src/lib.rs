@@ -3,9 +3,14 @@
 
 pub mod git;
 pub mod paths;
+pub mod records;
+pub mod setup;
+pub mod site;
 pub mod state_dir;
 pub mod work_mode;
+pub mod work_target;
 pub mod workspace;
+pub mod write;
 
 use nightshift_domain::layout::{LayoutTable, TableError};
 

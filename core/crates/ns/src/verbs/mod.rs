@@ -3,12 +3,17 @@
 
 mod path;
 mod work_mode;
+mod work_target;
 
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
 
 /// Every verb this binary answers, by the name `ns` takes.
-const VERBS: &[(&str, Verb)] = &[("path", path::run), ("work-mode", work_mode::run)];
+const VERBS: &[(&str, Verb)] = &[
+    ("path", path::run),
+    ("work-mode", work_mode::run),
+    ("work-target", work_target::run),
+];
 
 /// The verb called `name`.
 pub fn find(name: &str) -> Option<Verb> {

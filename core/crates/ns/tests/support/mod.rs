@@ -83,3 +83,73 @@ pub fn compare(verb: &str, fixture: &Fixture, named: Option<&str>, args: &[&str]
         fixture.project.display()
     );
 }
+
+/// Every file under `root` with its text, paths relative to it, the fixture's own path written as
+/// `<project>` so twin fixtures compare.
+fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
+    fn walk(dir: &Path, root: &Path, project: &Path, out: &mut Vec<(String, String)>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .into_owned();
+            if rel == ".git" || rel.starts_with(".git/objects") || rel.starts_with(".git/hooks") {
+                continue;
+            }
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&path, root, project, out);
+            } else {
+                let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
+                out.push((rel, text.replace(&*project.to_string_lossy(), "<project>")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, project, &mut out);
+    out.sort();
+    out
+}
+
+/// Build two identical fixtures with `build`, run `verb` through the shell in one and through
+/// this binary in the other, with `args(project)`, and require the same answer and the same files
+/// afterwards, each fixture's own path read as `<project>`.
+pub fn compare_writes(
+    verb: &str,
+    name: &str,
+    build: impl Fn(&Fixture),
+    args: impl Fn(&Path) -> Vec<String>,
+) {
+    let shell_fixture = Fixture::new(&format!("{name}-shell"));
+    let native_fixture = Fixture::new(&format!("{name}-native"));
+    build(&shell_fixture);
+    build(&native_fixture);
+    let script = repo().join(format!("plugins/nightshift/runtime/{verb}.sh"));
+    let mut shell = Command::new("bash");
+    shell.arg(&script).args(args(&shell_fixture.project));
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native.arg(verb).args(args(&native_fixture.project));
+    let scrub = |(out, err, code): (String, String, i32), project: &Path| {
+        let p = project.to_string_lossy();
+        (
+            out.replace(&*p, "<project>"),
+            err.replace(&*p, "<project>"),
+            code,
+        )
+    };
+    let expected = scrub(run(shell, &shell_fixture, None), &shell_fixture.project);
+    let actual = scrub(run(native, &native_fixture, None), &native_fixture.project);
+    assert_eq!(
+        actual, expected,
+        "ns {verb} answers as the shell does ({name})"
+    );
+    assert_eq!(
+        tree(&native_fixture.project, &native_fixture.project),
+        tree(&shell_fixture.project, &shell_fixture.project),
+        "ns {verb} leaves the same files as the shell does ({name})"
+    );
+}
