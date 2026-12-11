@@ -56,6 +56,24 @@ try {
     Set-Transcript @($future, $carry)
     Expect-Equal 'silent' (Get-NSClaudeIdleAction $t $project $now) 'a conversation somebody continued is not idle'
     Expect-Equal 'conversation idle after a usage limit' (Get-NSReasonLabel 'idle-after-limit') 'the reason label is stable'
+
+    # The longest wait for a reset: 5 hours with no rule, the rule's hours when set, 0 waits for any.
+    $savedWait = $env:NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS
+    $env:NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS = ''
+    try {
+        $clock = [long]1700000000
+        Expect-Equal 'True' (Test-NSLimitResetTooFar -Workspace $project -Reset ($clock + 6 * 3600) -Now $clock) 'a reset six hours ahead is past the default wait'
+        Expect-Equal 'False' (Test-NSLimitResetTooFar -Workspace $project -Reset ($clock + 4 * 3600) -Now $clock) 'a reset four hours ahead is waited for'
+        Expect-Equal 'False' (Test-NSLimitResetTooFar -Workspace $project -Reset 0 -Now $clock) 'an unknown reset is never too far'
+        $null = New-Item -ItemType Directory -Path (Join-Path $project '.nightshift') -Force
+        [IO.File]::WriteAllText((Join-Path $project '.nightshift/rules.json'), '{"watchLimitMaxWaitHours": 7}', $utf8)
+        Expect-Equal 'False' (Test-NSLimitResetTooFar -Workspace $project -Reset ($clock + 6 * 3600) -Now $clock) 'the owner''s longer wait is honoured'
+        $env:NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS = '0'
+        Expect-Equal 'False' (Test-NSLimitResetTooFar -Workspace $project -Reset ($clock + 600 * 3600) -Now $clock) '0 waits for any reset'
+    }
+    finally {
+        $env:NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS = $savedWait
+    }
 }
 finally {
     $env:CLAUDE_CONFIG_DIR = $savedConfig

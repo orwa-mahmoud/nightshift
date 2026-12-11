@@ -219,6 +219,11 @@
       "type": "boolean",
       "description": "Whether the watchman revives a shift that stopped on a usage limit. True (default): it waits for the reset the host reported, then revives. False: it records the limit and stands by for the owner. Missing is treated as true."
     },
+    "watchLimitMaxWaitHours": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many hours ahead a usage-limit reset may be for the watchman to wait for it and revive. A reset further ahead is not waited out: the watchman records the limit and stands by for the owner until the session moves again. 0 waits for any reset. Missing is 5."
+    },
     "receiptsAutoCommit": {
       "type": "boolean",
       "description": "When true, clock-out and Archive commit the local receipts repo ($NS/.git) with the headless nightshift identity. Default false: even if Setup created that repo, the owner commits it. Missing or unreadable is treated as false."

@@ -1356,6 +1356,31 @@ function Get-NSCoordinatorField {
     return [string]$property.Value
 }
 
+# How many hours ahead a usage-limit reset may be for the watchman to wait for it. Mirrors
+# NS_LIMIT_MAX_WAIT_HOURS_DEFAULT.
+$script:NSLimitMaxWaitHoursDefault = 5
+
+# Get-NSLimitMaxWaitHours <workspace> - watchLimitMaxWaitHours, which
+# NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS overrides. Missing or not whole hours is the default.
+# Mirrors ns_limit_max_wait_hours.
+function Get-NSLimitMaxWaitHours {
+    param([Parameter(Mandatory = $true)][string]$Workspace)
+    $text = [string](Get-NSRule $Workspace 'watchLimitMaxWaitHours' ([string]$env:NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS))
+    if ($text -notmatch '^[0-9]+$') { return [long]$script:NSLimitMaxWaitHoursDefault }
+    return [long]$text
+}
+
+# Test-NSLimitResetTooFar <workspace> <reset> [now] - true when the reset is further ahead than
+# Get-NSLimitMaxWaitHours. An unknown reset (0) is never too far. Mirrors ns_limit_reset_too_far.
+function Test-NSLimitResetTooFar {
+    param([Parameter(Mandatory = $true)][string]$Workspace, [long]$Reset, [long]$Now = 0)
+    if ($Reset -le 0) { return $false }
+    if ($Now -le 0) { $Now = [long](Get-NSUnixTime) }
+    $hours = Get-NSLimitMaxWaitHours $Workspace
+    if ($hours -le 0) { return $false }
+    return (($Reset - $Now) -gt ($hours * 3600))
+}
+
 function Get-NSCoordinatorWaitMinutes {
     param([Parameter(Mandatory = $true)][string]$Workspace)
     $rules = Get-NSRulesObject $Workspace

@@ -40,6 +40,7 @@
   "watchRetrySeconds": "30 120",
   "watchAgent": "",
   "watchAfterUsageLimit": true,
+  "watchLimitMaxWaitHours": 5,
   "receiptsAutoCommit": false,
   "notifyCommand": "",
   "askOwner": { "enabled": false, "waitMinutes": 10 },

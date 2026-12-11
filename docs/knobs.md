@@ -252,6 +252,13 @@ whose turn ended at the limit with nothing continuing it. Set it to `false` and 
 watchman records the limit, logs it once and stands by for you instead. A missing key reads as
 `true`; `NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT` overrides it for a session.
 
+**Longest wait for a usage limit.** `watchLimitMaxWaitHours` (shipped **5**) is how many hours
+ahead a usage-limit reset may be for the watchman to wait for it and revive. A reset further ahead,
+such as a weekly limit, is not waited out: the watchman records the limit, logs the reset time once
+and stands by for you, and it does not revive that limit even once the reset comes closer. A session
+that moves again ends the hold. `0` waits for any reset. Missing or not whole hours reads as 5;
+`NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS` overrides it for a session.
+
 **Retention** lives in the same rules file under `retention`, and is not shift-scoped: it is
 read only by Nightshift Archive. Both `runtimeLogDays` and `archiveDays` default to `0`
 (keep forever). A positive integer is an opt-in age in days. Archive retention uses the current
