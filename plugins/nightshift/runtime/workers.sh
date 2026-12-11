@@ -204,7 +204,7 @@ shift_is_live() {
 
 print_roles() {
   local rules name host model effort
-  rules="$NS/rules.json"
+  ns_layout_set rules "$NS" rules || die 1 "this layout names no rules file"
   [ -f "$rules" ] && [ ! -L "$rules" ] || die 1 "no rules.json — run Setup first"
   for name in coordinator helper reviewer; do
     host="$(rules_string "$rules" "workers.$name.host")" || die 1 "could not read rules.json"
@@ -223,7 +223,7 @@ set_role() {
   if [ "$HOST_SET" != yes ] && [ "$MODEL_SET" != yes ] && [ "$EFFORT_SET" != yes ]; then
     die 1 "name a host, model or effort"
   fi
-  rules="$NS/rules.json"
+  ns_layout_set rules "$NS" rules || die 1 "this layout names no rules file"
   [ -f "$rules" ] && [ ! -L "$rules" ] || die 1 "no rules.json — run Setup first"
   ns_lock "$NS" || die 1 "the lock is busy" "wait, then run ns workers again"
   trap 'ns_unlock "$NS"' EXIT
