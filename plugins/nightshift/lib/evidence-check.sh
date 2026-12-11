@@ -167,6 +167,12 @@ ns_evidence_problems() {
   done <<FILES
 $(ns_evidence_files "$line")
 FILES
+  # A receipt with a Database changes section names its facts file: Nightshift draws the diagrams
+  # from it, so a missing one is missing evidence like any file the item names.
+  if [ -f "$receipt" ] && [ ! -L "$receipt" ] &&
+    awk '{ sub(/\r$/, "") } $0 == "## Database changes" { found = 1; exit } END { exit !found }' "$receipt"; then
+    ns_evidence_file_problem "$dir" database.md
+  fi
   while IFS= read -r kind; do
     [ -n "$kind" ] || continue
     file="$(ns_evidence_kind_file "$project" "$kind" || true)"

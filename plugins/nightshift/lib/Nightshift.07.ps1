@@ -2940,8 +2940,9 @@ function Get-NSItemOrderNotice {
 function Get-NSPulseDatabaseNotice {
     param([string]$Workspace)
     if (([string](Get-NSReceiptsField $Workspace 'templatePath')).Length -gt 0) { return '' }
-    return ('if this item changes a database, add a Database changes section after Verification and redraw ' +
-        (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') + '/database.svg, as the database-changes guide of the nightshift skill says')
+    return ('if this item changes a database, write database.md in its receipt folder under ' +
+        (Get-NSLayoutName (Join-Path $Workspace '.nightshift') 'receipts') +
+        ' and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file')
 }
 
 # Get-NSPulseReceiptsStartLine <workspace> <label> - with the architecture diagram on, the notice also

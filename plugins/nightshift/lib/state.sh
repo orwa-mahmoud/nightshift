@@ -1639,18 +1639,71 @@ ns_receipts_index_rows() {
 # The unit separator, as a one-character field separator awk can be given without a shell escape.
 _ns_index_fs() { printf '\037'; }
 
+# NS_DATABASE_FACTS — the file an item that changes a database fills in its receipt's folder.
+# Nightshift draws the item's diagram and the shift's from these files; the model draws nothing.
+NS_DATABASE_FACTS="database.md"
+
+# _ns_receipt_item_label <receipt> — the item number its title starts with, or its file name.
+_ns_receipt_item_label() {
+  awk 'NR == 1 { sub(/\r$/, ""); sub(/^# /, ""); if (match($0, /^[0-9]+/)) print substr($0, 1, RLENGTH); else print FILENAME; exit }' "$1"
+}
+
+# _ns_receipt_has_database <receipt> — status 0 when the receipt has a Database changes section.
+_ns_receipt_has_database() {
+  awk '{ sub(/\r$/, "") } $0 == "## Database changes" { found = 1; exit } END { exit !found }' "$1"
+}
+
+# _ns_database_svg <rows> <svg> [net] — draws <svg> from <rows>; removes it when nothing is left to draw.
+_ns_database_svg() {
+  local rows="$1" svg="$2" net="${3:-0}" tmp
+  tmp="$(mktemp "${svg}.XXXXXX")" || return 1
+  if LC_ALL=C awk -v net="$net" -f "$NS_STATE_LIB/state-receipts-database.awk" "$rows" >"$tmp" && [ -s "$tmp" ]; then
+    mv -f "$tmp" "$svg"
+  else
+    rm -f "$tmp" "$svg"
+  fi
+}
+
+# ns_receipts_database_draw <receipts-dir> [nav] — draws each item's database.svg from the
+# database.md in its receipt's folder, and the shift's receipts/database.svg from every item's file
+# in list order. A shift with no database.md leaves the shift's diagram as it is.
+ns_receipts_database_draw() {
+  local dir="$1" nav="${2:-}" f base facts item rows all any=0
+  [ -n "$nav" ] && [ -f "$nav" ] || return 0
+  all="$(mktemp "${TMPDIR:-/tmp}/ns-database.XXXXXX")" || return 1
+  while IFS= read -r f || [ -n "$f" ]; do
+    { [ -f "$f" ] && [ ! -L "$f" ]; } || continue
+    base="${f%.md}"
+    facts="$base/$NS_DATABASE_FACTS"
+    { [ -f "$facts" ] && [ ! -L "$facts" ]; } || continue
+    any=1
+    item="$(_ns_receipt_item_label "$f")"
+    rows="$(mktemp "${TMPDIR:-/tmp}/ns-database-item.XXXXXX")" || continue
+    LC_ALL=C awk -v item="$item" -f "$NS_STATE_LIB/state-receipts-database-rows.awk" "$facts" >"$rows" || :
+    cat "$rows" >>"$all"
+    _ns_database_svg "$rows" "$base/database.svg" 0 || :
+    rm -f "$rows"
+  done <"$nav"
+  if [ "$any" -eq 1 ]; then _ns_database_svg "$all" "$dir/database.svg" 1 || :; fi
+  rm -f "$all"
+}
+
 # ns_receipts_database_lines <receipts-dir> [nav] — the index's Database changes section: the
-# shift's diagram, receipts/database.svg, when an item drew one, and each receipt in nav (one path a
-# line, list order) that has a Database changes section. Nothing when neither exists.
+# shift's diagram, receipts/database.svg, when one exists, and each receipt in nav (one path a line,
+# list order) that has a Database changes section, marked when its database.md is missing, since
+# then nothing can draw its diagram. Nothing when neither exists.
 ns_receipts_database_lines() {
-  local dir="$1" nav="${2:-}" f title svg=0 listed=""
+  local dir="$1" nav="${2:-}" f title svg=0 listed="" mark
+  ns_receipts_database_draw "$dir" "$nav" || :
   if [ -f "$dir/database.svg" ] && [ ! -L "$dir/database.svg" ]; then svg=1; fi
   if [ -n "$nav" ] && [ -f "$nav" ]; then
     while IFS= read -r f || [ -n "$f" ]; do
       { [ -f "$f" ] && [ ! -L "$f" ]; } || continue
-      awk '{ sub(/\r$/, "") } $0 == "## Database changes" { found = 1; exit } END { exit !found }' "$f" || continue
+      _ns_receipt_has_database "$f" || continue
       title="$(awk 'NR == 1 { sub(/\r$/, ""); sub(/^# /, ""); print; exit }' "$f")"
-      listed="$listed- [$title](./${f##*/})"$'\n'
+      mark=""
+      [ -f "${f%.md}/$NS_DATABASE_FACTS" ] || mark=" — no \`$NS_DATABASE_FACTS\`, so no diagram"
+      listed="$listed- [$title](./${f##*/})$mark"$'\n'
     done <"$nav"
   fi
   [ "$svg" -eq 1 ] || [ -n "$listed" ] || return 0
