@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "nightshift",
   "displayName": "Nightshift",
-  "version": "0.54.2",
+  "version": "0.55.0",
   "description": "Keep long agent runs on task: enforce the punch list, park questions, recover crashes, run product or quality shifts until done, and leave a receipt for every item with its tokens and time. Runs on macOS and Linux.",
   "suggestedPrompts": [
     "Set up Nightshift for this project",
