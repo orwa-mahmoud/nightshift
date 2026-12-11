@@ -2612,6 +2612,33 @@ EOF
   printf '%s\t%s\t%s' "${hosts[$next]}" "${models[$next]}" "${efforts[$next]}"
 }
 
+# How many hours ahead a usage-limit reset may be for the watchman to wait for it. Past that, it
+# does not revive the limited shift and stands by for the owner. 0 waits for any reset.
+NS_LIMIT_MAX_WAIT_HOURS_DEFAULT=5
+
+# ns_limit_max_wait_hours <project> — watchLimitMaxWaitHours, which NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS
+# overrides. Missing or not whole hours is the default.
+ns_limit_max_wait_hours() {
+  local v
+  v="$(rule "$1" watchLimitMaxWaitHours "${NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS:-}")"
+  case "$v" in
+    '' | *[!0-9]*) printf '%s' "$NS_LIMIT_MAX_WAIT_HOURS_DEFAULT" ;;
+    *) printf '%s' "$((10#$v))" ;;
+  esac
+}
+
+# ns_limit_reset_too_far <project> <reset-epoch> [now] — status 0 when the reset is further ahead
+# than ns_limit_max_wait_hours. An unknown reset (empty or 0) is never too far.
+ns_limit_reset_too_far() {
+  local reset="$2" now="${3:-}" hours
+  case "$reset" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$reset" -gt 0 ] || return 1
+  case "$now" in '' | *[!0-9]*) now="$(date +%s)" ;; esac
+  hours="$(ns_limit_max_wait_hours "$1")"
+  [ "$hours" -gt 0 ] || return 1
+  [ $((reset - now)) -gt $((hours * 3600)) ]
+}
+
 ns_coordinator_wait_minutes() { # <project>
   local file="" value=""
   file="$(ns_layout_path "$1/.nightshift" rules 2>/dev/null || true)"

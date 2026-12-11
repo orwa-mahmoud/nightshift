@@ -28,6 +28,9 @@
 #       gone                         stand down for good (the adapter logged why)
 #                                  For wait and usage-limited it may also set WATCH_LIMIT_RESET to
 #                                  the epoch the limit resets at, which the reason record carries.
+#                                  A limit whose reset is more than watchLimitMaxWaitHours ahead
+#                                  (wait, auto-continue, idle, limited) is not revived: the watchman
+#                                  stands by for the owner until the session moves again.
 #   watch_spawn <attempt> <total>  one revival attempt: 0 revived, 1 failed, 2 the site came back
 #   watch_rung_label <attempt> <total>
 #   WATCH_CLOCK_OUT_HOW            how this host clocks out, for the shift log
@@ -254,6 +257,7 @@ watch_rebaseline
 wake=0
 standby_prev=""
 down_notified=0
+LIMIT_FAR_RESET=""
 BASE_SLEEP="${NIGHTSHIFT_WATCH_SLEEP:-$((INTERVAL_MIN * 60))}"
 WAIT_MIN="$INTERVAL_MIN"
 WAIT_CAP=60
@@ -388,6 +392,19 @@ while :; do
       continue
       ;;
   esac
+  # A usage limit that resets further ahead than watchLimitMaxWaitHours is not waited out: the
+  # watchman stands by for the owner and does not revive this limit, even once its reset comes
+  # closer. Activity in the session ends that hold.
+  case "$verdict" in
+    alive) LIMIT_FAR_RESET="" ;;
+    wait | auto-continue | idle | limited)
+      if [ -z "$LIMIT_FAR_RESET" ]; then
+        far_reset="${WATCH_LIMIT_RESET:-$(ns_coordinator_limit_reset "$WATCH_HOST" "$(limit_record)")}"
+        ! ns_limit_reset_too_far "$PROJECT" "$far_reset" || LIMIT_FAR_RESET="$far_reset"
+      fi
+      [ -z "$LIMIT_FAR_RESET" ] || verdict='limit-far'
+      ;;
+  esac
   case "$verdict" in
     gone) exit 0 ;;
     alive)
@@ -414,6 +431,12 @@ while :; do
       fi
       standby usage-limit usage-limit "the session stopped on a usage limit and revival after a usage limit is off (watchAfterUsageLimit) — standing by for the owner" \
         "${WATCH_LIMIT_RESET:-revival after a usage limit is off}"
+      ;;
+    limit-far)
+      if [ "$standby_prev" != limit-far ]; then
+        ns_usage_pause "$NS" "usage limit" || true
+      fi
+      standby limit-far usage-limit "the usage limit resets $(ns_local_time "$LIMIT_FAR_RESET"), more than $(ns_limit_max_wait_hours "$PROJECT")h away (watchLimitMaxWaitHours) — not reviving; standing by for the owner" "$LIMIT_FAR_RESET"
       ;;
     unavailable) standby unavailable process-evidence-unavailable "process evidence unavailable — standing down, not reviving" ;;
     stuck) standby stuck idle-stuck "idle recovery failed twice — not reviving again" ;;

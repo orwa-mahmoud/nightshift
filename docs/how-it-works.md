@@ -316,6 +316,11 @@ revives an API-error wedge. A revival that meets the limit again fails and is re
 wake; one that works makes the transcript move, and the next wake stands by. A session the owner,
 or Claude Code's own automatic continue, has already picked up again is left alone.
 
+On every host, a usage limit whose reset is more than `watchLimitMaxWaitHours` ahead (shipped 5) is
+not waited out. The watchman records the limit, logs the reset time once and stands by for the
+owner, and it does not revive that limit even as the reset comes closer. A session that moves again
+ends the hold. `0` waits for any reset.
+
 With the shipped rules, each Claude watchman wake makes up to three attempts when it has a session
 ID: `claude --resume <id>`, then `claude --continue`, then a fresh `claude -p`. Without a recorded
 ID, the first attempt is `--continue`. Codex also makes up to three timed attempts, but its rungs
