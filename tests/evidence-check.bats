@@ -336,3 +336,23 @@ KIND
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
   [ "$output" = "$folder/shots.md" ]
 }
+
+@test "a receipt with a Database changes section and no database.md is missing evidence on both runtimes" {
+  p="$(new_project evidence-database)"
+  punch="$p/.nightshift/punch-list.md"
+  write_item "$p" 'none check: block'
+  receipt="$(ns_receipt_path "$p" "Shot." ab12)"
+  mkdir -p "${receipt%/*}"
+  printf '# Shot.\n\n## Verification\n\nRan it.\n\n## Database changes\n\n![Database changes](./x/database.svg)\n' >"$receipt"
+  run ns_evidence_problems "$p" "$punch" "Shot."
+  [ "$output" = "missing database.md" ]
+  if command -v pwsh >/dev/null 2>&1; then
+    run pwsh -NoProfile -Command "Import-Module '$MOD' -Force -DisableNameChecking; . '$PS1'; Get-NSEvidenceProblems '$p' '$punch' 'Shot.'"
+    [ "$output" = "missing database.md" ] || { printf '%s\n' "$output"; return 1; }
+  fi
+
+  mkdir -p "${receipt%.md}"
+  printf '| Database | Table | Change | Column | Type | Detail | References |\n' >"${receipt%.md}/database.md"
+  run ns_evidence_problems "$p" "$punch" "Shot."
+  [ -z "$output" ]
+}

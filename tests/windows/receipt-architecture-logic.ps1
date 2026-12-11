@@ -70,11 +70,11 @@ try {
     [IO.File]::WriteAllText((Join-Path $dbReceipts '02-tune-the-parser-bb22.md'), "# 2. Tune the parser.`n`nNo schema change.`n", $utf8)
     $paths = @((Join-Path $dbReceipts '01-add-the-parser-aa11.md'), (Join-Path $dbReceipts '02-tune-the-parser-bb22.md'))
     $listOnly = Get-NSReceiptsDatabaseLines $dbReceipts $paths
-    Expect-True (($listOnly -join "`n") -ceq ("`n## Database changes`n`n- [1. Add the parser.](./01-add-the-parser-aa11.md)")) `
+    Expect-True (($listOnly -join "`n") -ceq ("`n## Database changes`n`n- [1. Add the parser.](./01-add-the-parser-aa11.md) " + [char]0x2014 + ' no `database.md`, so no diagram')) `
         ("without a shift diagram the section lists the receipt: " + ($listOnly -join ' | '))
     [IO.File]::WriteAllText((Join-Path $dbReceipts 'database.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', $utf8)
     $withSvg = Get-NSReceiptsDatabaseLines $dbReceipts $paths
-    Expect-True (($withSvg -join "`n") -ceq ("`n## Database changes`n`n![Database changes](./database.svg)`n`n- [1. Add the parser.](./01-add-the-parser-aa11.md)")) `
+    Expect-True (($withSvg -join "`n") -ceq ("`n## Database changes`n`n![Database changes](./database.svg)`n`n- [1. Add the parser.](./01-add-the-parser-aa11.md) " + [char]0x2014 + ' no `database.md`, so no diagram')) `
         ("with a shift diagram the section shows it: " + ($withSvg -join ' | '))
     $none = Get-NSReceiptsDatabaseLines $dbReceipts @((Join-Path $dbReceipts '02-tune-the-parser-bb22.md'))
     Expect-True ($none.Count -eq 5 -and $none[3] -ceq '![Database changes](./database.svg)') 'the diagram alone still makes a section'

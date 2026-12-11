@@ -175,7 +175,7 @@ ns_pulse_database_notice() {
   local path
   path="$(ns_receipts "$1" templatePath 2>/dev/null)" || path=""
   [ -z "$path" ] || return 0
-  printf 'if this item changes a database, add a Database changes section after Verification and redraw %s/database.svg, as the database-changes guide of the nightshift skill says' \
+  printf 'if this item changes a database, write database.md in its receipt folder under %s and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file' \
     "$(ns_layout_name "$1/.nightshift" receipts)"
 }
 

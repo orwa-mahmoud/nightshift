@@ -3584,13 +3584,369 @@ function Get-NSIndexCoordinatedRows {
     return , $rows.ToArray()
 }
 
+# The database diagram, drawn from the facts each item records in its receipt folder's database.md.
+# Mirrors state-receipts-database-rows.awk, state-receipts-database.awk and ns_receipts_database_draw:
+# the same rows, the same layout and the same SVG, byte for byte.
+$script:NSDatabaseFacts = 'database.md'
+
+# Get-NSDatabaseRows <facts file> <item> - the table rows as objects, one per output. Mirrors
+# state-receipts-database-rows.awk.
+function Get-NSDatabaseRows {
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowEmptyString()][string]$Item)
+    $rows = New-Object Collections.Generic.List[object]
+    foreach ($raw in [IO.File]::ReadAllLines($Path)) {
+        $line = $raw.TrimEnd([char]13)
+        if ($line -cnotmatch '^[ \t]*\|') { continue }
+        $line = $line -creplace '^[ \t]*\|', ''
+        $line = $line -creplace '\|[ \t]*$', ''
+        $parts = $line.Split('|')
+        $c = @()
+        for ($i = 0; $i -lt 7; $i++) {
+            $v = $(if ($i -lt $parts.Count) { $parts[$i].Trim([char[]]@(' ', [char]9)) } else { '' })
+            $c += ($v -creplace "`t", ' ')
+        }
+        if ($c[0].ToLowerInvariant() -ceq 'database' -and $c[1].ToLowerInvariant() -ceq 'table') { continue }
+        if ($c[0] -cmatch '^:?-+:?$') { continue }
+        if ($c[1].Length -eq 0) { continue }
+        $rows.Add([pscustomobject]@{ Item = $Item; Database = $c[0]; Table = $c[1]; Change = $c[2]; Column = $c[3]; Type = $c[4]; Detail = $c[5]; References = $c[6] })
+    }
+    return $rows.ToArray()
+}
+
+function Get-NSDatabaseEscaped {
+    param([AllowEmptyString()][string]$Text)
+    return $Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;')
+}
+
+# Get-NSDatabaseChars <text> - how many code points it has, as the awk counts UTF-8 lead bytes.
+function Get-NSDatabaseChars {
+    param([AllowEmptyString()][string]$Text)
+    $n = 0
+    foreach ($ch in $Text.ToCharArray()) { if (-not [char]::IsLowSurrogate($ch)) { $n++ } }
+    return $n
+}
+
+# Get-NSDatabaseCut <text> <n> - the text, or its first n-1 characters and an ellipsis when it is
+# longer than n. Counts code points, as the awk counts UTF-8 lead bytes.
+function Get-NSDatabaseCut {
+    param([AllowEmptyString()][string]$Text, [int]$Max)
+    $points = New-Object Collections.Generic.List[string]
+    for ($i = 0; $i -lt $Text.Length; $i++) {
+        if ([char]::IsHighSurrogate($Text[$i]) -and $i + 1 -lt $Text.Length) { $points.Add($Text.Substring($i, 2)); $i++ }
+        else { $points.Add([string]$Text[$i]) }
+    }
+    if ($points.Count -le $Max) { return $Text }
+    return ((@($points.GetRange(0, $Max - 1)) -join '') + [string][char]0x2026)
+}
+
+function Get-NSDatabaseWord {
+    param([AllowEmptyString()][string]$Text)
+    return ($Text.ToLowerInvariant() -creplace '^[ \t]+', '')
+}
+
+function Get-NSDatabaseNote {
+    param($Model, [AllowEmptyString()][string]$Detail, [AllowEmptyString()][string]$Item)
+    if (-not $Model.Net -or $Item.Length -eq 0) { return $Detail }
+    if ($Detail.Length -eq 0) { return ('item ' + $Item) }
+    return ($Detail + ' ' + [char]0x00B7 + ' item ' + $Item)
+}
+
+function Get-NSDatabaseTable {
+    param($Model, [string]$Database, [string]$Name)
+    if (-not $Model.Databases.Contains($Database)) { $Model.Databases[$Database] = New-Object Collections.Generic.List[object] }
+    $key = $Database + [char]0 + $Name
+    if (-not $Model.Tables.Contains($key)) {
+        $table = [pscustomobject]@{ Key = $key; Database = $Database; Name = $Name; State = ''; Note = ''; Renamed = $null; Columns = (New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal)); Level = 0; X = 0; Y = -1 }
+        $Model.Tables[$key] = $table
+        $Model.Databases[$Database].Add($table)
+    }
+    return $Model.Tables[$key]
+}
+
+function Get-NSDatabaseColumn {
+    param($Table, [string]$Name)
+    if (-not $Table.Columns.Contains($Name)) {
+        $Table.Columns[$Name] = [pscustomobject]@{ Name = $Name; State = ''; Type = ''; Detail = ''; References = ''; RowY = 0 }
+    }
+    return $Table.Columns[$Name]
+}
+
+function Add-NSDatabaseTableRow {
+    param($Model, [string]$Database, [string]$Name, [AllowEmptyString()][string]$Change)
+    $table = Get-NSDatabaseTable $Model $Database $Name
+    $word = Get-NSDatabaseWord $Change
+    if ($word.StartsWith('renamed from ', [StringComparison]::Ordinal)) {
+        $old = $Change -creplace '^[ \t]*[Rr]enamed from[ \t]+', ''
+        $was = Get-NSDatabaseTable $Model $Database $old
+        if ($was.State -ceq 'new') { $was.State = 'gone' } else { $was.State = 'removed' }
+        $table.State = 'new'; $table.Note = 'renamed from ' + $old; $table.Renamed = $was
+        return
+    }
+    if ($word -ceq 'new') { $table.State = 'new'; return }
+    if ($word -ceq 'removed') { if ($table.State -ceq 'new') { $table.State = 'gone' } else { $table.State = 'removed' }; return }
+    if ($word -ceq 'changed') { if ($table.State -cne 'new') { $table.State = 'changed' }; return }
+    if ($table.State -ceq '') { $table.State = 'context' }
+}
+
+function Add-NSDatabaseColumnRow {
+    param($Model, $Row, [string]$Database)
+    $table = Get-NSDatabaseTable $Model $Database $Row.Table
+    $word = Get-NSDatabaseWord $Row.Change
+    if ($table.State -ceq '' -or $table.State -ceq 'gone') { $table.State = $(if ($word -ceq '' -or $word -ceq 'kept') { 'context' } else { 'changed' }) }
+    if ($table.State -ceq 'context' -and $word -cne '' -and $word -cne 'kept') { $table.State = 'changed' }
+    if ($word.StartsWith('renamed from ', [StringComparison]::Ordinal)) {
+        $old = $Row.Change -creplace '^[ \t]*[Rr]enamed from[ \t]+', ''
+        $was = Get-NSDatabaseColumn $table $old
+        if ($was.State -ceq 'added' -or $table.State -ceq 'new') { $was.State = 'gone' } else { $was.State = 'removed'; $was.Detail = Get-NSDatabaseNote $Model '' $Row.Item }
+        $column = Get-NSDatabaseColumn $table $Row.Column
+        $column.State = 'added'; $column.Type = $Row.Type; $column.Detail = Get-NSDatabaseNote $Model ('was ' + $old) $Row.Item
+        if ($Row.References -cne '') { $column.References = $Row.References }
+        return
+    }
+    $column = Get-NSDatabaseColumn $table $Row.Column
+    if ($Row.Type -cne '') { $column.Type = $Row.Type }
+    if ($Row.References -cne '') { $column.References = $Row.References }
+    if ($word -ceq 'added') { $column.State = 'added'; $column.Detail = Get-NSDatabaseNote $Model $Row.Detail $Row.Item; return }
+    if ($word -ceq 'removed') {
+        if ($column.State -ceq 'added' -or $table.State -ceq 'new') { $column.State = 'gone' } else { $column.State = 'removed'; $column.Detail = Get-NSDatabaseNote $Model $Row.Detail $Row.Item }
+        return
+    }
+    if ($word -ceq 'changed') {
+        if ($column.State -cne 'added') { $column.State = 'changed' }
+        $column.Detail = Get-NSDatabaseNote $Model $Row.Detail $Row.Item
+        return
+    }
+    if ($column.State -ceq '') { $column.State = 'kept'; if ($Row.Detail -cne '') { $column.Detail = $Row.Detail } }
+}
+
+function Test-NSDatabaseShown {
+    param($Table)
+    return ($Table.State -cne '' -and $Table.State -cne 'gone')
+}
+
+function Get-NSDatabaseRowCount {
+    param($Table)
+    $n = 0
+    foreach ($column in $Table.Columns.Values) { if ($column.State -cne 'gone') { $n++ } }
+    if ($Table.State -ceq 'context') { $n++ }
+    return $n
+}
+
+function Get-NSDatabaseStyle {
+    param([string]$State)
+    $dashed = ' stroke-dasharray="6 4"'
+    if ($State -ceq 'new') { return @{ Border = '#1a7f37'; Fill = '#e6f4ea'; Dash = ''; Mark = [string][char]0xFF0B + ' ' } }
+    if ($State -ceq 'removed') { return @{ Border = '#cf222e'; Fill = '#fde8e8'; Dash = $dashed; Mark = [string][char]0xFF0D + ' ' } }
+    if ($State -ceq 'changed') { return @{ Border = '#9a6700'; Fill = '#fff8e1'; Dash = ''; Mark = [string][char]0xFF5E + ' ' } }
+    return @{ Border = '#8c959f'; Fill = '#f6f8fa'; Dash = $dashed; Mark = '' }
+}
+
+function Add-NSDatabaseBox {
+    param($Out, $Table, $Box)
+    $style = Get-NSDatabaseStyle $Table.State
+    $x = $Table.X; $y = $Table.Y
+    $h = $Box.Head + $Box.Row * (Get-NSDatabaseRowCount $Table)
+    $Out.Add(('<rect x="{0}" y="{1}" width="{2}" height="{3}" rx="8" fill="#ffffff"/>' -f $x, $y, $Box.Width, $h))
+    $Out.Add(('<path d="M{0} {1} a8 8 0 0 1 8 -8 h{2} a8 8 0 0 1 8 8 v{3} h-{4} z" fill="{5}"/>' -f $x, ($y + 8), ($Box.Width - 16), ($Box.Head - 8), $Box.Width, $style.Fill))
+    $Out.Add(('<rect x="{0}" y="{1}" width="{2}" height="{3}" rx="8" fill="none" stroke="{4}" stroke-width="1.5"{5}/>' -f $x, $y, $Box.Width, $h, $style.Border, $style.Dash))
+    $Out.Add(('<line x1="{0}" y1="{1}" x2="{2}" y2="{1}" stroke="{3}"/>' -f $x, ($y + $Box.Head), ($x + $Box.Width), $style.Border))
+    $strike = $(if ($Table.State -ceq 'removed') { ' text-decoration="line-through"' } else { '' })
+    $title = $style.Mark + $Table.Name
+    if ($Table.Note -cne '') { $title += '  ' + [char]0x00B7 + ' ' + $Table.Note }
+    $Out.Add(('<text x="{0}" y="{1}" class="h"{2}>{3}</text>' -f ($x + 10), ($y + 20), $strike, (Get-NSDatabaseEscaped (Get-NSDatabaseCut $title 38))))
+    $ry = $y + $Box.Head
+    foreach ($column in $Table.Columns.Values) {
+        if ($column.State -ceq 'gone') { continue }
+        $column.RowY = $ry + $Box.Row / 2
+        $bg = ''; $left = $column.Name; $right = $column.Type; $strike = ''
+        if ($Table.State -ceq 'changed' -or $Table.State -ceq 'context') {
+            if ($column.State -ceq 'added') {
+                $bg = '#dafbe1'; $left = [string][char]0xFF0B + ' ' + $left
+                if ($column.Detail -cne '') { $right = $column.Detail + $(if ($column.Type -cne '') { '  ' + $column.Type } else { '' }) }
+            }
+            elseif ($column.State -ceq 'removed') {
+                $bg = '#ffebe9'; $left = [string][char]0xFF0D + ' ' + $left; $strike = ' text-decoration="line-through"'
+                if ($column.Detail -cne '') { $right = $column.Detail }
+            }
+            elseif ($column.State -ceq 'changed') {
+                $bg = '#fff8c5'; $left = [string][char]0xFF5E + ' ' + $left
+                if ($column.Detail -cne '') { $right = $column.Detail }
+            }
+        }
+        elseif ($Table.State -ceq 'removed') { $strike = ' text-decoration="line-through"' }
+        if ($bg -cne '') { $Out.Add(('<rect x="{0}" y="{1}" width="{2}" height="{3}" fill="{4}"/>' -f ($x + 1), $ry, ($Box.Width - 2), $Box.Row, $bg)) }
+        $left = Get-NSDatabaseCut $left 19
+        $room = [int][Math]::Floor((($Box.Width - 32) * 10 - 72 * (Get-NSDatabaseChars $left)) / 66)
+        $Out.Add(('<text x="{0}" y="{1}" class="c"{2}>{3}</text>' -f ($x + 10), ($ry + 15), $strike, (Get-NSDatabaseEscaped $left)))
+        $Out.Add(('<text x="{0}" y="{1}" class="t" text-anchor="end"{2}>{3}</text>' -f ($x + $Box.Width - 10), ($ry + 15), $strike, (Get-NSDatabaseEscaped (Get-NSDatabaseCut $right $room))))
+        $ry += $Box.Row
+    }
+    if ($Table.State -ceq 'context') { $Out.Add(('<text x="{0}" y="{1}" class="t">{2} unchanged columns</text>' -f ($x + 10), ($ry + 15), [char]0x2026)) }
+}
+
+# Get-NSDatabaseSvg <rows> [net] - the SVG for the rows, or '' when no table is left to draw.
+# Mirrors state-receipts-database.awk.
+function Get-NSDatabaseSvg {
+    param([AllowEmptyCollection()][object[]]$Rows = @(), [switch]$Net)
+    $box = @{ Width = 320; Head = 30; Row = 22; GapX = 400; GapY = 20; Edge = 20; DbHead = 28 }
+    $model = [pscustomobject]@{
+        Net = [bool]$Net
+        Databases = (New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal))
+        Tables = (New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal))
+    }
+    foreach ($row in $Rows) {
+        if ($row.Table -ceq '') { continue }
+        $database = $(if ($row.Database -ceq '') { 'database' } else { $row.Database })
+        if ($row.Column -ceq '') { Add-NSDatabaseTableRow $model $database $row.Table $row.Change }
+        else { Add-NSDatabaseColumnRow $model $row $database }
+    }
+    $any = $false
+    foreach ($table in $model.Tables.Values) { if (Test-NSDatabaseShown $table) { $any = $true } }
+    if (-not $any) { return '' }
+
+    foreach ($database in $model.Databases.Keys) {
+        $tables = $model.Databases[$database]
+        for ($pass = 1; $pass -le $tables.Count; $pass++) {
+            foreach ($table in $tables) {
+                if (-not (Test-NSDatabaseShown $table)) { continue }
+                foreach ($column in $table.Columns.Values) {
+                    if ($column.State -ceq 'gone' -or $column.References -ceq '') { continue }
+                    $target = $column.References -creplace '\..*$', ''
+                    $key = $database + [char]0 + $target
+                    if ($key -ceq $table.Key -or -not $model.Tables.Contains($key)) { continue }
+                    $other = $model.Tables[$key]
+                    if (-not (Test-NSDatabaseShown $other)) { continue }
+                    if ($table.Level -lt $other.Level + 1 -and $other.Level + 1 -lt $tables.Count) { $table.Level = $other.Level + 1 }
+                }
+                $was = $table.Renamed
+                if ($null -ne $was -and $was.State -cne 'gone' -and $table.Level -lt $was.Level + 1 -and $was.Level + 1 -lt $tables.Count) { $table.Level = $was.Level + 1 }
+            }
+        }
+    }
+
+    $top = $box.Edge
+    $maxLevel = 0
+    $heads = New-Object Collections.Generic.List[object]
+    foreach ($database in $model.Databases.Keys) {
+        $tables = @($model.Databases[$database] | Where-Object { Test-NSDatabaseShown $_ })
+        if ($tables.Count -eq 0) { continue }
+        if ($model.Databases.Count -gt 1) { $heads.Add(@($database, $top)); $top += $box.DbHead }
+        $stack = @{}
+        $bottom = $top
+        foreach ($table in $tables) {
+            $level = $table.Level
+            if (-not $stack.ContainsKey($level)) { $stack[$level] = $top }
+            if ($level -gt $maxLevel) { $maxLevel = $level }
+            $table.X = $box.Edge + $level * $box.GapX
+            $table.Y = $stack[$level]
+            $stack[$level] += $box.Head + $box.Row * (Get-NSDatabaseRowCount $table) + $box.GapY
+            if ($stack[$level] -gt $bottom) { $bottom = $stack[$level] }
+        }
+        $top = $bottom
+    }
+    $width = $box.Edge + $maxLevel * $box.GapX + $box.Width + $box.Edge
+    $height = $top - $box.GapY + $box.Edge
+
+    $out = New-Object Collections.Generic.List[string]
+    $out.Add(('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {0} {1}" width="{0}" height="{1}" role="img" aria-label="Database changes">' -f $width, $height))
+    $out.Add("<style>.h{font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#1f2328}.c{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1f2328}.t{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#57606a}.d{font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#57606a}</style>")
+    $out.Add(('<rect width="{0}" height="{1}" fill="#ffffff"/>' -f $width, $height))
+    foreach ($head in $heads) { $out.Add(('<text x="{0}" y="{1}" class="d">{2}</text>' -f $box.Edge, ($head[1] + 18), (Get-NSDatabaseEscaped $head[0]))) }
+    foreach ($database in $model.Databases.Keys) {
+        foreach ($table in $model.Databases[$database]) { if (Test-NSDatabaseShown $table) { Add-NSDatabaseBox $out $table $box } }
+    }
+
+    foreach ($database in $model.Databases.Keys) {
+        foreach ($table in $model.Databases[$database]) {
+            if (-not (Test-NSDatabaseShown $table)) { continue }
+            $was = $table.Renamed
+            if ($null -ne $was -and (Test-NSDatabaseShown $was)) {
+                $out.Add(('<path d="M{0} {1} C{2} {1} {3} {4} {5} {4}" fill="none" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="4 3"/>' -f ($was.X + $box.Width), ($was.Y + 15), ($was.X + $box.Width + 12), ($table.X - 12), ($table.Y + 15), ($table.X - 4)))
+                $out.Add(('<path d="M{0} {1} l-6 -4 v8 z" fill="#9a6700"/>' -f $table.X, ($table.Y + 15)))
+            }
+            foreach ($column in $table.Columns.Values) {
+                if ($column.State -ceq 'gone' -or $column.References -ceq '') { continue }
+                $target = $column.References -creplace '\..*$', ''
+                $targetColumn = $(if ($column.References.Contains('.')) { $column.References -creplace '^[^.]*\.', '' } else { '' })
+                $key = $database + [char]0 + $target
+                if ($key -ceq $table.Key -or -not $model.Tables.Contains($key)) { continue }
+                $other = $model.Tables[$key]
+                if (-not (Test-NSDatabaseShown $other)) { continue }
+                $sy = $other.Y + $box.Head / 2
+                if ($targetColumn -cne '' -and $other.Columns.Contains($targetColumn) -and $other.Columns[$targetColumn].State -cne 'gone') { $sy = $other.Columns[$targetColumn].RowY }
+                $ey = $column.RowY
+                $sx = $other.X + $box.Width; $ex = $table.X
+                if ($sx -gt $ex) { $sx = $other.X; $ex = $table.X + $box.Width }
+                $colour = '#8c959f'; $dash = ''
+                if ($column.State -ceq 'added' -or $table.State -ceq 'new') { $colour = '#1a7f37' }
+                if ($column.State -ceq 'removed' -or $table.State -ceq 'removed' -or $other.State -ceq 'removed') { $colour = '#cf222e'; $dash = ' stroke-dasharray="6 4"' }
+                $dir = $(if ($ex -ge $sx) { 1 } else { -1 })
+                $bend = [int][Math]::Truncate(($ex - $sx) * $dir / 2)
+                if ($bend -lt 30) { $bend = 30 }
+                $out.Add(('<path d="M{0} {1} C{2} {1} {3} {4} {5} {4}" fill="none" stroke="{6}" stroke-width="1.5"{7}/>' -f $sx, $sy, ($sx + $dir * $bend), ($ex - $dir * $bend), $ey, $ex, $colour, $dash))
+                $out.Add(('<line x1="{0}" y1="{1}" x2="{0}" y2="{2}" stroke="{3}" stroke-width="1.5"/>' -f ($sx + $dir * 6), ($sy - 6), ($sy + 6), $colour))
+                $out.Add(('<path d="M{0} {1} L{2} {3} M{0} {1} L{2} {1} M{0} {1} L{2} {4}" fill="none" stroke="{5}" stroke-width="1.5"/>' -f ($ex - $dir * 10), $ey, $ex, ($ey - 6), ($ey + 6), $colour))
+            }
+        }
+    }
+    $out.Add('</svg>')
+    return (($out -join "`n") + "`n")
+}
+
+# Write-NSDatabaseSvg <path> <svg> - writes the SVG through a file beside it, or removes the path
+# when there is nothing to draw.
+function Write-NSDatabaseSvg {
+    param([Parameter(Mandatory = $true)][string]$Path, [AllowEmptyString()][string]$Svg)
+    if ($Svg.Length -eq 0) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue; return }
+    $aside = $Path + '.' + [string]$PID
+    try {
+        [IO.File]::WriteAllText($aside, $Svg, (New-Object Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $aside -Destination $Path -Force
+    }
+    finally { Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue }
+}
+
+# Get-NSReceiptItemLabel <receipt> - the item number its title starts with, or its file path.
+function Get-NSReceiptItemLabel {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $first = ''
+    foreach ($line in [IO.File]::ReadLines($Path)) { $first = $line.TrimEnd([char]13); break }
+    if ($first.StartsWith('# ', [StringComparison]::Ordinal)) { $first = $first.Substring(2) }
+    if ($first -cmatch '^[0-9]+') { return $Matches[0] }
+    return $Path
+}
+
+# Write-NSReceiptsDatabase <dir> <receipt paths> - draws each item's database.svg from the
+# database.md in its receipt's folder, and the shift's receipts/database.svg from every item's
+# file in list order. A shift with no database.md leaves the shift's diagram as it is. Mirrors
+# ns_receipts_database_draw.
+function Write-NSReceiptsDatabase {
+    param([AllowEmptyString()][string]$Directory, [AllowEmptyCollection()][string[]]$ReceiptPaths = @())
+    if ($Directory.Length -eq 0) { return }
+    $all = New-Object Collections.Generic.List[object]
+    $any = $false
+    foreach ($path in $ReceiptPaths) {
+        if ([string]::IsNullOrEmpty($path) -or -not (Test-Path -LiteralPath $path -PathType Leaf) -or (Test-NSReparsePoint $path)) { continue }
+        $base = $path.Substring(0, $path.Length - 3)
+        $facts = Join-Path $base $script:NSDatabaseFacts
+        if (-not (Test-Path -LiteralPath $facts -PathType Leaf) -or (Test-NSReparsePoint $facts)) { continue }
+        $any = $true
+        $rows = @(Get-NSDatabaseRows $facts (Get-NSReceiptItemLabel $path))
+        foreach ($row in $rows) { $all.Add($row) }
+        Write-NSDatabaseSvg (Join-Path $base 'database.svg') (Get-NSDatabaseSvg $rows)
+    }
+    if ($any) { Write-NSDatabaseSvg (Join-Path $Directory 'database.svg') (Get-NSDatabaseSvg $all.ToArray() -Net) }
+}
+
 # Get-NSReceiptsDatabaseLines <dir> <receipt paths> - the index's Database changes section: the
-# shift's diagram, receipts/database.svg, when an item drew one, and each receipt (list order) that
-# has a Database changes section. Nothing when neither exists. Mirrors ns_receipts_database_lines.
+# shift's diagram, receipts/database.svg, when one exists, and each receipt (list order) that has a
+# Database changes section, marked when its database.md is missing. Nothing when neither exists.
+# Mirrors ns_receipts_database_lines.
 function Get-NSReceiptsDatabaseLines {
     param([AllowEmptyString()][string]$Directory, [AllowEmptyCollection()][string[]]$ReceiptPaths = @())
     $lines = New-Object Collections.Generic.List[string]
     if ($Directory.Length -eq 0) { return , $lines.ToArray() }
+    Write-NSReceiptsDatabase $Directory $ReceiptPaths
     $svg = Join-Path $Directory 'database.svg'
     $drawn = (Test-Path -LiteralPath $svg -PathType Leaf) -and -not (Test-NSReparsePoint $svg)
     $listed = New-Object Collections.Generic.List[string]
@@ -3600,7 +3956,11 @@ function Get-NSReceiptsDatabaseLines {
         if (-not ($text -ccontains '## Database changes')) { continue }
         $title = $(if ($text.Count -gt 0) { [string]$text[0] } else { '' })
         if ($title.StartsWith('# ', [StringComparison]::Ordinal)) { $title = $title.Substring(2) }
-        $listed.Add(('- [{0}](./{1})' -f $title, [IO.Path]::GetFileName($path)))
+        $mark = ''
+        if (-not (Test-Path -LiteralPath (Join-Path $path.Substring(0, $path.Length - 3) $script:NSDatabaseFacts) -PathType Leaf)) {
+            $mark = ' ' + [char]0x2014 + ' no `' + $script:NSDatabaseFacts + '`, so no diagram'
+        }
+        $listed.Add(('- [{0}](./{1}){2}' -f $title, [IO.Path]::GetFileName($path), $mark))
     }
     if (-not $drawn -and $listed.Count -eq 0) { return , $lines.ToArray() }
     $lines.Add('')

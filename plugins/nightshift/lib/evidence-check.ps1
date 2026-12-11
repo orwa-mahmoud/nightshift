@@ -179,6 +179,15 @@ function Get-NSEvidenceProblems {
         $problem = Get-NSEvidenceFileProblem $dir $file
         if (-not [string]::IsNullOrEmpty($problem)) { $problems.Add($problem) }
     }
+    # A receipt with a Database changes section names its facts file: Nightshift draws the diagrams
+    # from it, so a missing one is missing evidence like any file the item names.
+    if ((Test-Path -LiteralPath $receipt -PathType Leaf) -and -not (Test-NSReparsePoint $receipt)) {
+        $sections = @([IO.File]::ReadAllLines($receipt) | ForEach-Object { $_.TrimEnd([char]13) })
+        if ($sections -ccontains '## Database changes') {
+            $problem = Get-NSEvidenceFileProblem $dir 'database.md'
+            if (-not [string]::IsNullOrEmpty($problem)) { $problems.Add($problem) }
+        }
+    }
     foreach ($kind in @(Get-NSEvidenceKinds $line)) {
         $kindFile = Get-NSEvidenceKindFile $Workspace $kind
         if ([string]::IsNullOrEmpty($kindFile)) { $problems.Add('missing kind ' + $kind); continue }

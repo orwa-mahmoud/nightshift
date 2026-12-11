@@ -3,6 +3,21 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.55.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.2...v0.55.0) (2026-12-11)
+
+
+### Features
+
+* draw database changes from the facts each item records ([6e6c7b5](https://github.com/orwa-mahmoud/nightshift/commit/6e6c7b54530815a95525c78627108b53b58d4c60))
+* stand by instead of waiting out a distant usage limit ([9205653](https://github.com/orwa-mahmoud/nightshift/commit/920565346c7d546c501ce5c41e12e5dc3cc1b064))
+
+
+### Bug Fixes
+
+* count transcript growth only while the transcript keeps growing ([7ebf71a](https://github.com/orwa-mahmoud/nightshift/commit/7ebf71a1eb7f7e1361743f9fe42eb65c0f4b2a25))
+* file each plan's record with the run it started ([cf1952e](https://github.com/orwa-mahmoud/nightshift/commit/cf1952e838ec6fc89c08a521ad4345c8c0b24d58))
+* keep every parking-lot bullet when converting it to decisions ([5cce496](https://github.com/orwa-mahmoud/nightshift/commit/5cce49684cd9a5a406e5c9709a820e26ce1ebdcc))
+
 ## [0.54.2](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.1...v0.54.2) (2026-12-09)
 
 

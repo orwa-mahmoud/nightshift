@@ -676,7 +676,7 @@ records_site() {
   printf '%s\n' "$output" | grep -qxF '  move      staging/records/live-a.md -> runs/live-a/plan-record.md'
   printf '%s\n' "$output" | grep -qxF '  move      staging/records/done.md -> archive/2026-12-01-done/runs/done-run/plan-record.md'
   printf '%s\n' "$output" | grep -qxF '  note      staging/records/gone.md stays: run gone-run has no single live or filed folder to take it'
-  ! printf '%s\n' "$output" | grep -q 'waiting.md'
+  ! printf '%s\n' "$output" | grep -q 'waiting.md' || false
   run bash "$MIGRATE" --project "$w" --apply
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   for r in live-a live-b; do
