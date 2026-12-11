@@ -1,7 +1,10 @@
 //! Nightshift's adapters: the state folder on disk, workspace links and the layout table the
 //! plugin ships.
 
+pub mod git;
+pub mod paths;
 pub mod state_dir;
+pub mod work_mode;
 pub mod workspace;
 
 use nightshift_domain::layout::{LayoutTable, TableError};

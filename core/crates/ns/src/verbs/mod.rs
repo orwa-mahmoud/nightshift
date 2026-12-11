@@ -2,12 +2,13 @@
 //! go to the streams the shell runtime used, byte for byte.
 
 mod path;
+mod work_mode;
 
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
 
 /// Every verb this binary answers, by the name `ns` takes.
-const VERBS: &[(&str, Verb)] = &[("path", path::run)];
+const VERBS: &[(&str, Verb)] = &[("path", path::run), ("work-mode", work_mode::run)];
 
 /// The verb called `name`.
 pub fn find(name: &str) -> Option<Verb> {
