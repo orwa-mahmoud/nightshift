@@ -384,6 +384,29 @@ try {
     Expect-True ($namedStatus.Contains('parked 2')) 'status counts the open decisions'
     Expect-True ($parkedText.Contains('Keep the flag name')) 'status lists the open decision'
     Expect-True (-not $parkedText.Contains('revived it') -and -not $parkedText.Contains('usage limit')) 'status does not wait on a notice'
+
+    $shared = New-DecisionWorkspace 'shared-title'
+    $sharedLot = Get-NSLayoutPath $shared 'parking-lot'
+    $sharedDir = Get-NSLayoutPath $shared 'parked'
+    $sharedLines = @(
+        '---', '',
+        ('- 2026-11-01' + $sep + 'item 5 (permissions)' + $sep + 'waiting for owner'),
+        ('- 2026-11-01' + $sep + 'item 6 (API requests)' + $sep + 'waiting for owner'),
+        ('- 2026-11-01' + $sep + 'item 5 (permissions)' + $sep + 'waiting for owner')
+    )
+    [IO.File]::WriteAllText($sharedLot, ([string]::Join("`n", $sharedLines) + "`n"), $utf8)
+    Update-NSDecisionPages $shared
+    $sharedFiles = @(Get-ChildItem -LiteralPath $sharedDir -Filter '*.md' -File)
+    Expect-True ($sharedFiles.Count -eq 2) ('open bullets that share a title are each a decision, a repeat is not: ' + $sharedFiles.Count)
+    $sharedText = [string]::Join("`n", @($sharedFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName, $utf8) }))
+    Expect-True ($sharedText.Contains('item 6 (API requests)')) 'the second bullet with a shared title is kept as its own decision'
+    [IO.File]::AppendAllText($sharedLot, ('- 2026-11-01' + $sep + 'answered by ada: ship it' + "`n"), $utf8)
+    Update-NSDecisionPages $shared 3>$null
+    $sharedPage = [IO.File]::ReadAllText($sharedLot, $utf8)
+    Expect-True ($sharedPage.Contains('answered by ada: ship it')) 'an answer to a title two open decisions share stays in the parking lot'
+    foreach ($file in @(Get-ChildItem -LiteralPath $sharedDir -Filter '*.md' -File)) {
+        Expect-True ((Get-NSRecordHeaderField $file.FullName 'status') -ceq 'open') ('an unplaced answer settles no decision: ' + $file.Name)
+    }
 }
 catch {
     $failures.Add([string]$_)

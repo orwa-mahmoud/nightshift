@@ -265,17 +265,25 @@ _ns_decision_parse() {
   '
 }
 
-# _ns_decision_stored <dir> <title> — the file of an open decision with that title, or status 1.
-_ns_decision_stored() {
+# _ns_decision_titled <dir> <title> — every open decision file with that title, one per line.
+_ns_decision_titled() {
   local f heading
   for f in "$1"/*.md; do
     [ -f "$f" ] && [ ! -L "$f" ] && [ "$(ns_record_header_get "$f" status)" = open ] || continue
     heading="$(ns_record_header_body "$f" | awk 'NR == 1 { sub(/^# /, ""); print; exit }')"
     [ "$heading" = "$2" ] || continue
     printf '%s\n' "$f"
-    return 0
   done
-  return 1
+}
+
+# _ns_decision_prose <file> — a decision file's text below its title, markers left out, as one line.
+_ns_decision_prose() {
+  ns_record_header_body "$1" | LC_ALL=C awk '
+    NR == 1 { next }
+    /^ *(- )?(\*\*)?(Default|Rollback):/ { next }
+    { line = $0; sub(/\r$/, "", line); gsub(/^[ \t]+|[ \t]+$/, "", line); if (line == "") next
+      text = (text == "") ? line : text " " line }
+    END { print text }'
 }
 
 # _ns_decision_taken <dir> — the ids already written there, separated by spaces.
@@ -333,12 +341,16 @@ _ns_notice_store() {
   mv "$tmp" "$dest" || { rm -f "$tmp"; return 1; }
 }
 
-# _ns_decision_store <ns> <bullet> — write one decision file. The caller holds the lock. An open
-# decision with that title keeps its file, and takes the answer the bullet carries. A watchman
-# revival, or a stop at a usage limit, is a notice instead.
+# _ns_decision_store <ns> <bullet> — write one decision file. The caller holds the lock.
+# An open bullet with the same title and text as an open decision is that decision, already
+# parked; with other text it is a decision of its own and gets its own file. A bullet that carries
+# an answer settles the open decision with its title. A watchman revival, or a stop at a usage
+# limit, is a notice instead.
+# Status 3 means the bullet was not stored and belongs back in the parking lot: it has no title,
+# or it answers a title two open decisions share, so which one it settles is not known.
 _ns_decision_store() {
   local ns="$1" bullet="${2-}" parsed title="" status="open" by="" rest="" markers=""
-  local row kind val dir run item created id taken slug base dest tmp tries=0 known
+  local row kind val dir run item created id taken slug base dest tmp tries=0 known one
   [ -n "$bullet" ] || return 0
   parsed="$(_ns_decision_parse "$bullet")" || return 1
   while IFS= read -r row || [ -n "$row" ]; do
@@ -356,7 +368,7 @@ _ns_decision_store() {
         ;;
     esac
   done <<<"$parsed"
-  [ -n "$title" ] || return 0
+  [ -n "$title" ] || return 3
   case "$status" in
     open | approved | rejected | ignored) ;;
     *) status=open ;;
@@ -368,8 +380,13 @@ _ns_decision_store() {
     _ns_notice_store "$ns" "$dir" "$title" "$rest" "$markers"
     return
   fi
-  if known="$(_ns_decision_stored "$dir" "$title")"; then
-    [ "$status" != open ] || return 0
+  known="$(_ns_decision_titled "$dir" "$title")"
+  if [ -n "$known" ] && [ "$status" = open ]; then
+    while IFS= read -r one; do
+      [ "$(_ns_decision_prose "$one")" != "$rest" ] || return 0
+    done <<<"$known"
+  elif [ -n "$known" ]; then
+    case "$known" in *$'\n'*) return 3 ;; esac
     [ -z "$rest" ] || printf '\n%s\n' "$rest" >>"$known" || return 1
     if [ -n "$by" ]; then ns_record_header_set "$known" by "$by" || return 1; fi
     ns_record_header_set "$known" answered "$(ns_local_now)" &&
@@ -454,29 +471,49 @@ _ns_decision_entries() {
 }
 
 # ns_decision_park <ns> <bullet> — write today's parking-lot bullet as its own file, under the lock,
-# and rebuild the decisions pages. A decision whose title is already parked and open is not written again.
+# and rebuild the decisions pages. A decision already parked open with the same title and text is not
+# written again. A bullet that cannot be stored is refused with the reason.
 ns_decision_park() {
   local ns="${1-}" bullet="${2-}" rc=0
   [ -n "$ns" ] && [ -n "$bullet" ] || return 1
   ns_lock "$ns" || return 1
   _ns_decision_store "$ns" "$bullet" || rc=$?
   ns_unlock "$ns" || :
+  if [ "$rc" -eq 3 ]; then
+    printf 'ns: the decision was not parked: it has no title, or two open decisions share its title; answer it in its file or with ns decide <id>\n' >&2
+    return 1
+  fi
   [ "$rc" -ne 0 ] || ns_decisions_build "$ns" || :
   return "$rc"
 }
 
 # _ns_decision_import <ns> — write a file for every bullet below the parking lot's rule and
-# print the other text there. The caller holds the lock.
+# print what stays below it: the other text there, then every bullet that was not stored, so the
+# parking lot never loses one. The caller holds the lock.
 _ns_decision_import() {
-  local lot work entry rc=0
+  local lot work entry rc=0 stored kept="" count=0
   lot="$(ns_layout_path "$1" parking-lot)" || return 1
   [ -f "$lot" ] && [ ! -L "$lot" ] || return 0
   work="$(_ns_decision_entries "$lot")" || return 1
   while IFS= read -r -d '' entry || [ -n "$entry" ]; do
     [ -n "$entry" ] || continue
-    _ns_decision_store "$1" "$entry" || { rc=1; break; }
+    stored=0
+    _ns_decision_store "$1" "$entry" || stored=$?
+    case "$stored" in
+      0) ;;
+      3)
+        count=$((count + 1))
+        if [ -n "$kept" ]; then kept="$kept"$'\n'"$entry"; else kept="$entry"; fi
+        ;;
+      *) rc=1; break ;;
+    esac
   done <"$work/entries"
   awk '/^\(empty/ { next } /^[[:space:]]*$/ { gap = 1; next } { if (gap && n) print ""; gap = 0; n = 1; print }' "$work/left"
+  if [ -n "$kept" ]; then
+    [ ! -s "$work/left" ] || printf '\n'
+    printf '%s\n' "$kept"
+    printf 'ns: %s parking-lot bullet(s) stay in the parking lot: no title, or an answer to a title two open decisions share; answer them in their files or with ns decide <id>\n' "$count" >&2
+  fi
   rm -rf "$work" || :
   return "$rc"
 }
