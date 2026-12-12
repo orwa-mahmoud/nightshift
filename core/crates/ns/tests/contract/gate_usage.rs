@@ -238,6 +238,11 @@ fn rebuild_site(f: &Fixture) {
         "runs/night/receipts/01-first-item-aa11.md",
         "item 1 stood\n",
     );
+    // A morning page already written is drawn again from the rebuilt figures.
+    f.file(
+        "runs/night/receipts/morning-2026-11-30-0123456789abcdef.md",
+        "# Morning receipt\nstale\n",
+    );
     let r = f
         .project
         .join(".nightshift/rollout.jsonl")
@@ -287,6 +292,15 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
         "the native rebuild wrote a span"
     );
     same(&ours, &theirs, "the rebuild");
+    let page = std::fs::read_to_string(
+        ours.project
+            .join(".nightshift/runs/night/receipts/morning-2026-11-30-0123456789abcdef.md"),
+    )
+    .expect("the morning page");
+    assert!(
+        page.contains("## How it ended") && !page.contains("stale"),
+        "the morning page is redrawn: {page}"
+    );
     let marks = std::fs::read_to_string(
         theirs
             .project

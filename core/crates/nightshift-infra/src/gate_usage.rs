@@ -810,6 +810,7 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
         if let Err(e) = receipts_index::write_index(site, false) {
             eprintln!("ns: the receipts index was not rewritten: {e}");
         }
+        crate::morning::redraw(site);
     }
     Ok(wrote)
 }

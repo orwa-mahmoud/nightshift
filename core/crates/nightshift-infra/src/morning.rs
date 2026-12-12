@@ -1428,3 +1428,38 @@ impl Page<'_> {
         md
     }
 }
+
+/// Redraw every morning page in the live receipts folder from the records as they stand now; a
+/// page that cannot be written is named in the shift log.
+pub fn redraw(site: &Site) {
+    let dir = receipts::dir(site);
+    if !is_plain_folder(&dir) {
+        return;
+    }
+    let mut pages: Vec<PathBuf> = fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            is_plain_file(p)
+                && p.file_name().is_some_and(|n| {
+                    let n = n.to_string_lossy();
+                    n.starts_with("morning-") && n.ends_with(".md")
+                })
+        })
+        .collect();
+    if pages.is_empty() {
+        return;
+    }
+    pages.sort();
+    let md = Page::gather(site, "").markdown();
+    for page in pages {
+        if let Err(e) = crate::write::replace(&page, &md) {
+            let line = format!("usage: morning page not redrawn ({e})");
+            if let Err(log) = crate::shift_log::append(site, &line) {
+                eprintln!("ns: {line}; the shift log was not written either: {log}");
+            }
+        }
+    }
+}
