@@ -14,6 +14,7 @@ pub mod clock;
 pub mod decision_pages;
 pub mod decisions;
 pub mod decisions_table;
+pub mod file_map;
 pub mod git;
 pub mod helpers;
 pub mod history;

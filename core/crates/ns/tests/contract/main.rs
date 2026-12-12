@@ -11,6 +11,7 @@ mod decision;
 mod decision_pages;
 mod decisions_store;
 mod decisions_table;
+mod file_map;
 mod hosts;
 mod inbox;
 mod link_workspace;
