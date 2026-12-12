@@ -16,6 +16,7 @@ mod inbox;
 mod naming;
 mod pages;
 mod path;
+mod plan_new;
 mod projects;
 mod punch;
 mod punch_list;

@@ -1,0 +1,120 @@
+//! `ns plan-new` answers and writes as `runtime/plan-new.sh` does: a plan from the template, the
+//! same plan kept, a plan cut from a run's open items, an armed run, an unknown run, a layout with
+//! no plan files, and the usage errors.
+
+use std::path::Path;
+
+use crate::support::{compare, compare_writes, Fixture};
+
+const LIST: &str = "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](x.md)\n- [-] **3. Stopped.** <!-- id: cc33 -->\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n";
+
+fn plugin() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var(
+        "NIGHTSHIFT_PLUGIN_ROOT",
+        std::fs::canonicalize(root).expect("the plugin resolves"),
+    );
+}
+
+fn runs(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file("runs/night/punch-list.md", LIST);
+    f.file(
+        "runs/busy/punch-list.md",
+        "# Punch List — Busy\n\n## Items\n\n- [ ] **1. A.** <!-- id: ee55 -->\n",
+    );
+    f.file("runs/busy/run/.shift-armed", "");
+}
+
+#[test]
+fn plans_are_started_as_the_shell_starts_them() {
+    plugin();
+    let project = |p: &Path| p.display().to_string();
+    compare_writes("plan-new", "plan-name", runs, |p| {
+        vec![
+            "--project".into(),
+            project(p),
+            "--name".into(),
+            "Later work: part 2".into(),
+        ]
+    });
+    compare_writes("plan-new", "plan-run", runs, |p| {
+        vec![
+            "--project".into(),
+            project(p),
+            "--from-run".into(),
+            "night".into(),
+        ]
+    });
+    compare_writes(
+        "plan-new",
+        "plan-kept",
+        |f| {
+            runs(f);
+            f.file(
+                "staging/plans/night-work.md",
+                "# Punch List — Night work\n\nmine\n",
+            );
+        },
+        |p| {
+            vec![
+                "--project".into(),
+                project(p),
+                "--from-run".into(),
+                "night".into(),
+            ]
+        },
+    );
+    for run in ["busy", "nosuch"] {
+        compare_writes("plan-new", &format!("plan-{run}"), runs, |p| {
+            vec![
+                "--project".into(),
+                project(p),
+                "--from-run".into(),
+                run.into(),
+            ]
+        });
+    }
+    compare_writes(
+        "plan-new",
+        "plan-old-layout",
+        |f| f.file("punch-list.md", LIST),
+        |p| vec!["--project".into(), project(p), "--name".into(), "X".into()],
+    );
+    compare_writes(
+        "plan-new",
+        "plan-v2",
+        |f| {
+            f.file("state-version", "2\n");
+            f.file("punch-list.md", LIST);
+        },
+        |p| {
+            vec![
+                "--project".into(),
+                project(p),
+                "--from-run".into(),
+                "night".into(),
+            ]
+        },
+    );
+}
+
+#[test]
+fn bad_calls_are_refused_as_the_shell_refuses_them() {
+    plugin();
+    let f = Fixture::new("plan-refused");
+    runs(&f);
+    let p = f.project.display().to_string();
+    for args in [
+        vec![],
+        vec!["--project"],
+        vec!["--project", &p],
+        vec!["--project", &p, "--name", "a", "--from-run", "night"],
+        vec!["--project", &p, "--from-run", " "],
+        vec!["--project", &p, "--name", "!!!"],
+        vec!["--bogus"],
+        vec!["--help"],
+    ] {
+        compare("plan-new", &f, None, &args);
+    }
+}
