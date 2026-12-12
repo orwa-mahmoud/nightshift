@@ -8,5 +8,6 @@ pub mod json;
 pub mod layout;
 pub mod policy;
 pub mod punch;
+pub mod record;
 pub mod resolve;
 pub mod rules;
