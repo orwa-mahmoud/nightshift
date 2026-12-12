@@ -2,6 +2,7 @@
 //! plugin ships.
 
 pub mod active;
+pub mod archive;
 pub mod clock;
 pub mod decisions;
 pub mod decisions_table;
@@ -13,6 +14,7 @@ pub mod lease;
 pub mod lock;
 pub mod paths;
 pub mod plugin;
+pub mod prefs;
 pub mod process;
 pub mod projects;
 pub mod receipts;

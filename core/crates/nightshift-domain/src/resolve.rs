@@ -385,7 +385,9 @@ fn allowance(snapshot: &Snapshot, category: &str) -> Option<(bool, String)> {
         .or_else(|| of("exact-plan").map(|p| (false, p)))
 }
 
-fn frozen_field(name: &str) -> Option<&'static str> {
+/// The block a frozen preference belongs to, when the snapshot freezes that field.
+#[must_use]
+pub fn frozen_field(name: &str) -> Option<&'static str> {
     let (block, field) = name.split_once('.')?;
     let (block, fields) = FROZEN.iter().find(|(b, _)| *b == block)?;
     fields.contains(&field).then_some(*block)

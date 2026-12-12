@@ -1,0 +1,101 @@
+//! The archive root resolves, and is refused, as the shell resolves and refuses it.
+
+mod support;
+
+use std::process::Command;
+
+use nightshift_infra::archive::root;
+use nightshift_infra::site::Site;
+use support::Fixture;
+
+fn shell(site: &Fixture) -> (String, i32) {
+    let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/lib/lib.sh");
+    let out = Command::new("bash")
+        .arg("-c")
+        .arg(format!(". '{}'; ns_archive_root \"$1\"", lib.display()))
+        .arg("bash")
+        .arg(&site.project)
+        .env("NIGHTSHIFT_RUN", "night")
+        .output()
+        .expect("bash runs");
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
+/// A case: its name, then the rules, snapshot and ending marker it holds.
+type Case = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+#[test]
+fn the_archive_root_matches_the_shell() {
+    let snapshot = r#"{"schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","toolingPolicy":"existing-tools","archive":{"root":"frozen-history"}}"#;
+    let cases: [Case; 7] = [
+        ("default", None, None, None),
+        (
+            "owner",
+            Some(r#"{"archive": {"root": "history"}}"#),
+            None,
+            None,
+        ),
+        (
+            "live",
+            Some(r#"{"archive": {"root": "runs/night/receipts"}}"#),
+            None,
+            None,
+        ),
+        (
+            "hidden",
+            Some(r#"{"archive": {"root": "a/.hidden"}}"#),
+            None,
+            None,
+        ),
+        (
+            "outside",
+            Some(r#"{"archive": {"root": "../outside"}}"#),
+            None,
+            None,
+        ),
+        (
+            "frozen",
+            Some(r#"{"archive": {"root": "history"}}"#),
+            Some(snapshot),
+            None,
+        ),
+        (
+            "ended",
+            Some(r#"{"archive": {"root": "history"}}"#),
+            None,
+            Some("shiftId=x\narchiveRoot=ended-history\n"),
+        ),
+    ];
+    for (name, rules, policy, ended) in cases {
+        let site = Fixture::new(&format!("archive-{name}"));
+        site.file("state-version", "3\n");
+        site.file("runs/night/punch-list.md", "# Punch List\n");
+        if let Some(rules) = rules {
+            site.file("rules.json", rules);
+        }
+        if let Some(policy) = policy {
+            site.file("runs/night/run/shift-policy.json", policy);
+        }
+        if let Some(ended) = ended {
+            site.file("runs/night/run/.ended", ended);
+        }
+        let (expected, code) = shell(&site);
+        let native = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
+        let actual = root(&native).map(|p| p.to_string_lossy().into_owned());
+        assert_eq!(
+            actual.clone().unwrap_or_default(),
+            expected,
+            "the root for {name}"
+        );
+        assert_eq!(actual.is_some(), code == 0, "the status for {name}");
+    }
+}
