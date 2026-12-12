@@ -26,12 +26,17 @@ fn unquote(tok: &str) -> &str {
     tok.strip_suffix('\'').unwrap_or(tok)
 }
 
-/// Whether a command line runs a watchman script.
-fn is_script(cmd: &str) -> bool {
-    cmd.split_whitespace().any(|tok| {
-        let base = unquote(tok).rsplit('/').next().unwrap_or("");
-        base == "watchman.sh" || base == "watchman.ps1"
-    })
+/// Whether a command line runs a watchman: the core's `ns watchman`, or an older copy's script.
+#[must_use]
+pub fn is_watchman_command(cmd: &str) -> bool {
+    let words: Vec<&str> = cmd.split_whitespace().map(unquote).collect();
+    let base = |w: &str| w.rsplit(['/', '\\']).next().unwrap_or("").to_owned();
+    words
+        .windows(2)
+        .any(|pair| matches!(base(pair[0]).as_str(), "ns" | "ns.exe") && pair[1] == "watchman")
+        || words
+            .iter()
+            .any(|w| matches!(base(w).as_str(), "watchman.sh" | "watchman.ps1"))
 }
 
 /// Whether a command line passes `value` to `--<flag>` (or `-<psflag>`), as a whole word.
@@ -83,7 +88,7 @@ pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
             let n: u64 = pid.parse().ok()?;
             let hit = n > 1
                 && pid != me
-                && is_script(cmd)
+                && is_watchman_command(cmd)
                 && has_arg(cmd, "project", "Project", &ws)
                 && (run.is_empty() || has_arg(cmd, "run", "Run", run))
                 && crate::process::pid_alive(pid) == Alive::Yes;

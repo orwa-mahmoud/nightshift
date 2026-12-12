@@ -18,6 +18,25 @@ pub fn root() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// The core executable of the copy at `root`: the first path in its `runtime/core-locations`
+/// list that holds one, the list the launcher reads too. `None` when the copy has none.
+#[must_use]
+pub fn core_exe(root: &Path) -> Option<PathBuf> {
+    let list = std::fs::read_to_string(root.join("runtime/core-locations")).ok()?;
+    list.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            root.join(if cfg!(windows) {
+                format!("{l}.exe")
+            } else {
+                l.to_owned()
+            })
+        })
+        .find(|p| p.is_file())
+        .map(|p| std::fs::canonicalize(&p).unwrap_or(p))
+}
+
 /// How a message names the `ns` command of the copy at `root`: its launcher when that copy has one,
 /// else `ns`.
 #[must_use]

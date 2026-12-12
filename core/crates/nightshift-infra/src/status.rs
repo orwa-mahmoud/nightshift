@@ -182,10 +182,16 @@ fn watchman_script(file: &Path, pid: &str) -> String {
         .unwrap_or_default();
     args.lines()
         .find_map(|l| {
-            l.split_whitespace()
-                .skip(1)
-                .find(|t| t.starts_with('/') && t.ends_with("watchman.sh"))
-                .map(str::to_owned)
+            let words: Vec<&str> = l.split_whitespace().collect();
+            words
+                .iter()
+                .enumerate()
+                .find(|(i, t)| {
+                    t.starts_with('/')
+                        && (t.ends_with("watchman.sh")
+                            || (t.ends_with("/ns") && words.get(i + 1) == Some(&"watchman")))
+                })
+                .map(|(_, t)| (*t).to_owned())
         })
         .unwrap_or_default()
 }

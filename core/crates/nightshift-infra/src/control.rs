@@ -68,9 +68,8 @@ pub fn watchman_command_ok(pid: &str, script: &str) -> bool {
     if out.is_empty() {
         return false;
     }
-    ["watchman.sh", "watchman.ps1", "start-watchman"]
-        .iter()
-        .any(|w| out.contains(w))
+    crate::watchman_start::is_watchman_command(&out)
+        || out.contains("start-watchman")
         || (!script.is_empty() && out.contains(script))
 }
 

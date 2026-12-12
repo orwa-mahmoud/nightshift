@@ -28,6 +28,7 @@ mod export_support;
 mod file_map;
 mod gate_usage;
 mod hardhat;
+mod hardhat_control;
 mod hooks;
 mod hosts;
 mod inbox;

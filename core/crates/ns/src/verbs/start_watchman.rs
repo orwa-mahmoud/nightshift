@@ -84,10 +84,12 @@ pub fn run(args: &[String]) -> u8 {
     if !ws.join(".nightshift").is_dir() {
         return fail(&format!("no .nightshift at {}", ws.display()), 1);
     }
-    let script = root.join("runtime").join(&host).join("watchman.sh");
-    if !script.is_file() {
-        return fail(&format!("no {host} watchman in this plugin"), 1);
-    }
+    let Some(core) = nightshift_infra::plugin::core_exe(&root) else {
+        return fail(
+            &format!("the Nightshift core is not installed in {}", root.display()),
+            1,
+        );
+    };
     let Ok(site) = Site::open(&ws, super::named_run()) else {
         return fail(&format!("no .nightshift at {}", ws.display()), 1);
     };
@@ -104,10 +106,10 @@ pub fn run(args: &[String]) -> u8 {
         };
         run = r;
     }
-    launch(&site, &script, &host, &run, &extra)
+    launch(&site, &core, &host, &run, &extra)
 }
 
-fn launch(site: &Site, script: &Path, host: &str, run: &str, extra: &[String]) -> u8 {
+fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) -> u8 {
     let (Some(pidfile), Some(log), Some(output)) = (
         site.path("watchman"),
         site.path("shift-log"),
@@ -141,7 +143,10 @@ fn launch(site: &Site, script: &Path, host: &str, run: &str, extra: &[String]) -
     }
     let output_from = fs::read_to_string(&output).map_or(0, |t| t.lines().count());
     let mut argv = vec![
-        script.display().to_string(),
+        program.display().to_string(),
+        "watchman".to_owned(),
+        "--host".to_owned(),
+        host.to_owned(),
         "--project".to_owned(),
         ws.display().to_string(),
     ];

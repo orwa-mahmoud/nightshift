@@ -98,7 +98,7 @@ fn refuse_unreadable(site: &Site) -> String {
     UNREADABLE_DENY.into()
 }
 
-/// The owner's emergency helpers, run as the plugin's own exact scripts on this workspace: stop,
+/// The owner's emergency helpers, run through the plugin's own launcher on this workspace: stop,
 /// reset and purge (purge only with its confirmation path).
 fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {
@@ -107,7 +107,8 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     let Some(tokens) = nightshift_domain::hardhat_text::split_tokens(cmd) else {
         return false;
     };
-    if tokens.len() < 3 {
+    // The launcher and a verb, at the least.
+    if tokens.len() < 2 {
         return false;
     }
     let mut i = usize::from(matches!(
@@ -125,20 +126,24 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
                 .join(path.file_name()?),
         )
     };
-    let Some(script) = regular(&tokens[i]) else {
+    let Some(launcher) = regular(&tokens[i]) else {
         return false;
     };
     let Ok(plugin) = std::fs::canonicalize(plugin) else {
         return false;
     };
-    let expected = ["stop-shift.sh", "reset-shift.sh", "purge-workspace.sh"]
-        .into_iter()
-        .find(|h| {
-            regular(&plugin.join("runtime").join(h).display().to_string()).as_ref() == Some(&script)
-        });
-    let Some(expected) = expected else {
+    if regular(&plugin.join("runtime/ns").display().to_string()).as_ref() != Some(&launcher) {
+        return false;
+    }
+    i += 1;
+    let Some(verb) = tokens
+        .get(i)
+        .map(String::as_str)
+        .filter(|v| ["stop-shift", "reset-shift", "purge-workspace"].contains(v))
+    else {
         return false;
     };
+    let expected = verb;
     i += 1;
     let (mut project, mut confirm) = (String::new(), String::new());
     while i < tokens.len() {
@@ -155,6 +160,10 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
         }
         i += 1;
     }
+    // Without --project the dispatcher acts on this conversation's own workspace.
+    if project.is_empty() {
+        project = workspace.display().to_string();
+    }
     if !project.starts_with('/') {
         return false;
     }
@@ -170,7 +179,7 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     let Ok(workspace) = std::fs::canonicalize(workspace) else {
         return false;
     };
-    resolved == workspace && (expected != "purge-workspace.sh" || !confirm.is_empty())
+    resolved == workspace && (expected != "purge-workspace" || !confirm.is_empty())
 }
 
 fn plan_room_message(site: &Site) -> String {

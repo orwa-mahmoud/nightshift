@@ -1,0 +1,6 @@
+# Where a plugin copy keeps the Nightshift core, relative to the plugin folder, first match wins.
+# The launcher (runtime/ns) and the core itself both read this list. On Windows each path takes
+# the .exe suffix.
+bin/ns
+../../core/target/release/ns
+../../core/target/debug/ns

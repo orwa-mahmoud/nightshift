@@ -7,23 +7,13 @@ use std::process::Command;
 
 use crate::hosts;
 
-/// Whether `root` holds a copy that can run `host`'s watchman.
+/// Whether `root` holds a copy that can run `host`'s watchman: its launcher and its core.
 #[must_use]
 pub fn usable(root: &Path, host: &str) -> bool {
-    if !root.is_dir() {
-        return false;
-    }
-    let script = if host == "windows" {
-        root.join("runtime/windows/watchman.ps1")
-    } else if hosts::known(host) {
-        root.join("runtime").join(host).join("watchman.sh")
-    } else {
-        return false;
-    };
-    script.is_file()
-        && ["lib/lib.sh", "lib/policy-emit.jq", "lib/rules-read.awk"]
-            .iter()
-            .all(|f| root.join(f).is_file())
+    root.is_dir()
+        && (host == "windows" || hosts::known(host))
+        && root.join("runtime/ns").is_file()
+        && crate::plugin::core_exe(root).is_some()
 }
 
 /// A folder as its physical path, else as given.

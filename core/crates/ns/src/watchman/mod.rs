@@ -763,10 +763,7 @@ fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<u8> {
 
 /// Re-run the watchman from another plugin copy's binary, replacing this process's work.
 fn reexec(w: &Watch, root: &Path) -> Option<u8> {
-    let program = root.join("bin/ns");
-    if !program.is_file() {
-        return None;
-    }
+    let program = nightshift_infra::plugin::core_exe(root)?;
     let mut cmd = std::process::Command::new(&program);
     cmd.args(["watchman", "--host", w.host, "--project"])
         .arg(&w.project)
