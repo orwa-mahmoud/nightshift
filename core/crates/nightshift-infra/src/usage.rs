@@ -657,3 +657,158 @@ pub fn cursor_turn(site: &Site, id: &str) -> String {
     }
     usage_turns::ticked_since(&marks, from)
 }
+
+/// A segment row's columns, as the table writes them.
+struct Row {
+    path: String,
+    host: String,
+    model: String,
+    source: String,
+    cur: String,
+}
+
+fn rows(site: &Site) -> Option<Vec<Row>> {
+    let text = table(site)?;
+    // Only complete lines: a row still being written is read once it is whole.
+    let complete = text.rfind('\n').map_or("", |at| &text[..at]);
+    Some(
+        complete
+            .split('\n')
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                let c: Vec<&str> = line.split('\t').collect();
+                let cell = |n: usize| c.get(n).copied().unwrap_or("").to_owned();
+                Row {
+                    path: cell(0),
+                    host: cell(1),
+                    model: cell(2),
+                    source: cell(3),
+                    cur: cell(6),
+                }
+            })
+            .collect(),
+    )
+}
+
+/// The rows whose transcript can be read, each file once.
+fn readable(site: &Site) -> Vec<Row> {
+    let mut seen: Vec<String> = Vec::new();
+    rows(site)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|row| read_kind(&row.source).is_some() && is_plain_file(Path::new(&row.path)))
+        .filter(|row| {
+            let fresh = !seen.contains(&row.path);
+            seen.push(row.path.clone());
+            fresh
+        })
+        .collect()
+}
+
+fn key(row: &Row) -> String {
+    format!(
+        "{}/{}",
+        row.host,
+        if row.model.is_empty() {
+            "-"
+        } else {
+            &row.model
+        }
+    )
+}
+
+/// The earliest line after `since` (or at it, when `inclusive`) that edits the item's box from open
+/// to ticked; a line that only quotes the ticked box is not the edit.
+fn first_tick(path: &Path, label: &str, since: i64, inclusive: bool) -> Option<i64> {
+    let (ticked, open) = domain::boxes(label);
+    let text = plain_text(path)?;
+    text.split_terminator('\n')
+        .filter(|line| line.contains(&ticked) && line.contains(&open))
+        .filter_map(usage_scan::line_epoch)
+        .find(|at| if inclusive { *at >= since } else { *at > since })
+}
+
+/// The epoch of the earliest line after `since` in `path` that ticks the item's box.
+#[must_use]
+pub fn earliest_tick(path: &Path, label: &str, since: i64) -> Option<i64> {
+    first_tick(path, label, since, false)
+}
+
+/// When a transcript shows the item ticked well before now and no hook recorded it:
+/// `epoch\ttotal\thost-totals` for that moment, with what that session spent after it taken
+/// back out. `None` when no transcript shows the edit or the tick is recent.
+#[must_use]
+pub fn late_tick(site: &Site, label: &str, since: i64) -> Option<String> {
+    let mut best: Option<(i64, &Row)> = None;
+    let all = rows(site)?;
+    for row in all.iter().filter(|r| {
+        matches!(
+            r.source.as_str(),
+            "rollout" | "transcript" | "transcript-incremental"
+        )
+    }) {
+        let path = Path::new(&row.path);
+        if row.cur.is_empty() || !is_plain_file(path) {
+            continue;
+        }
+        if let Some(at) = first_tick(path, label, since, true) {
+            if best.is_none_or(|(b, _)| at < b) {
+                best = Some((at, row));
+            }
+        }
+    }
+    let (at, row) = best?;
+    if epoch_now() - at <= 120 {
+        return None;
+    }
+    let reading = transcript_spent(Path::new(&row.path), &row.source, 0, at)?;
+    let spent = domain::sub(&row.cur, &reading);
+    let total = domain::sub(&total(site).unwrap_or_default(), &spent);
+    let own = key(row);
+    let hosts = host_totals(site)
+        .unwrap_or_default()
+        .split(';')
+        .filter(|part| !part.is_empty())
+        .map(|part| match part.split_once(':') {
+            Some((k, rest)) if k == own => format!("{k}:{}", domain::sub(rest, &spent)),
+            _ => part.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    Some(format!("{at}\t{total}\t{hosts}\n"))
+}
+
+/// Record every usage-limit pause the transcripts show inside `(start, end]`.
+///
+/// # Errors
+/// A pause could not be recorded.
+pub fn apply_limits(site: &Site, start: i64, end: i64) -> io::Result<()> {
+    for row in readable(site) {
+        for line in limit_intervals(Path::new(&row.path), &row.source).lines() {
+            let (failed, next) = line.split_once('\t').unwrap_or((line, ""));
+            let Some(failed) = digits(failed) else {
+                continue;
+            };
+            if failed > start && failed <= end {
+                note_limit_pause(site, failed, digits(next))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Tokens spent in `(start, end]` across every transcript, and the host totals of that spend
+/// alone: `fields\thosts`. `None` when no transcript has a counter at the end.
+#[must_use]
+pub fn window(site: &Site, start: i64, end: i64) -> Option<String> {
+    let (mut spent, mut hosts, mut any) = (String::new(), String::new(), false);
+    for row in readable(site) {
+        let Some(part) = transcript_spent(Path::new(&row.path), &row.source, start, end) else {
+            continue;
+        };
+        any = true;
+        spent = domain::add(&spent, &part);
+        hosts = domain::hosts_add(&hosts, &key(&row), &part);
+    }
+    any.then(|| format!("{spent}\t{hosts}\n"))
+}

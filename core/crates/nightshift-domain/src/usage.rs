@@ -269,3 +269,65 @@ pub fn span_hosts(earlier: &str, later: &str) -> String {
         .collect::<Vec<_>>()
         .join("+")
 }
+
+/// Host totals with `fields` added to the one `key`, in byte order, joined by `;`.
+#[must_use]
+pub fn hosts_add(hosts: &str, key: &str, fields: &str) -> String {
+    if key.is_empty() || fields.is_empty() {
+        return hosts.to_owned();
+    }
+    let mut found = false;
+    let mut rows: Vec<String> = hosts
+        .split(';')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let (k, rest) = part.split_once(':').unwrap_or((part, part));
+            if k == key {
+                found = true;
+                format!("{k}:{}", add(rest, fields))
+            } else {
+                format!("{k}:{rest}")
+            }
+        })
+        .collect();
+    if !found {
+        rows.push(format!("{key}:{fields}"));
+    }
+    rows.sort();
+    rows.join(";")
+}
+
+/// Host totals with every `host/model:fields` of `extra` added.
+#[must_use]
+pub fn merge_hosts(base: &str, extra: &str) -> String {
+    extra
+        .split(';')
+        .filter(|part| !part.is_empty())
+        .fold(base.to_owned(), |sum, part| {
+            let (key, fields) = part.split_once(':').unwrap_or((part, part));
+            hosts_add(&sum, key, fields)
+        })
+}
+
+/// The box a punch list writes for an item, as a transcript quotes it: the label up to its first
+/// quote or backslash, at most forty characters, behind `[x] **` and `[ ] **`.
+#[must_use]
+pub fn boxes(label: &str) -> (String, String) {
+    let cut = label.find(['"', '\\']).map_or(label, |at| &label[..at]);
+    let title: String = cut.chars().take(40).collect();
+    (format!("[x] **{title}"), format!("[ ] **{title}"))
+}
+
+/// Whether a hook wrote a mark other than the arm mark inside `(start, end]`.
+#[must_use]
+pub fn span_marked(marks: &str, start: i64, end: i64) -> bool {
+    marks.split_terminator('\n').any(|line| {
+        let mut cells = line.split('\t');
+        let at = cells.next().unwrap_or("");
+        let label = cells.next().unwrap_or("");
+        !at.is_empty()
+            && at.bytes().all(|b| b.is_ascii_digit())
+            && label != "arm"
+            && at.parse::<i64>().is_ok_and(|a| a > start && a <= end)
+    })
+}
