@@ -600,6 +600,120 @@ pub fn count_boxes(text: &str, state: char) -> usize {
         .count()
 }
 
+/// The list as the clock-out gate records it, so a later reading can name what moved:
+/// `contract<TAB><digest>`, then `item<TAB><key><TAB><label><TAB><text>` per item. The key is the
+/// item's id, or its label when it has none; the text is the item and its sub-bullets with ticks
+/// flattened, lines joined by a unit separator, without the blank lines that trail it.
+#[must_use]
+pub fn list_view(text: &str) -> Vec<String> {
+    let mut out = vec![format!("contract\t{}", digest(&contract_lines(text)))];
+    let mut current: Option<(String, String, String)> = None;
+    let flush = |cur: &mut Option<(String, String, String)>, out: &mut Vec<String>| {
+        if let Some((key, label, mut body)) = cur.take() {
+            while let Some(at) = body
+                .rfind('\u{1f}')
+                .filter(|at| body[at + 1..].chars().all(char::is_whitespace))
+            {
+                body.truncate(at);
+            }
+            out.push(format!("item\t{key}\t{label}\t{body}"));
+        }
+    };
+    let box_line = |l: &str| {
+        let b = l.as_bytes();
+        l.starts_with("- [")
+            && b.len() >= 5
+            && matches!(b[3], b' ' | b'x' | b'X' | b'-')
+            && b[4] == b']'
+    };
+    for line in items_normalised(text) {
+        if box_line(&line) {
+            flush(&mut current, &mut out);
+            let label = item_label(&line).replace('\t', " ");
+            let id = item_id(&line);
+            let key = if id.is_empty() { label.clone() } else { id };
+            let body = ID_TAIL.replace(&line, "").replace('\t', " ");
+            current = Some((key, label, body));
+        } else if let Some((_, _, body)) = current.as_mut() {
+            body.push('\u{1f}');
+            body.push_str(&line.replace('\t', " "));
+        }
+    }
+    flush(&mut current, &mut out);
+    out
+}
+
+static ID_TAIL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"[[:space:]]*<!--[[:space:]]*id:[[:space:]]*[a-z0-9]+[[:space:]]*-->[[:space:]]*$",
+    )
+    .expect("the id comment pattern compiles")
+});
+
+/// What moved between two views: `contract`, or `added`, `removed` or `reworded` with the label,
+/// items in the later list's order, then the removed ones. An item is the same item by its key,
+/// or by its label when its id was added or dropped.
+#[must_use]
+pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)> {
+    let fields = |l: &str| l.split('\t').map(str::to_owned).collect::<Vec<_>>();
+    let mut before_contract = String::new();
+    let mut items: Vec<(String, String, String)> = Vec::new();
+    for l in before {
+        let f = fields(l);
+        match f.first().map(String::as_str) {
+            Some("contract") => before_contract = f.get(1).cloned().unwrap_or_default(),
+            Some("item") => items.push((
+                f.get(1).cloned().unwrap_or_default(),
+                f.get(2).cloned().unwrap_or_default(),
+                f.get(3).cloned().unwrap_or_default(),
+            )),
+            _ => {}
+        }
+    }
+    let by_label = |label: &str| items.iter().find(|i| i.1 == label).map(|i| i.0.clone());
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for l in after {
+        let f = fields(l);
+        match f.first().map(String::as_str) {
+            Some("contract") => {
+                let now = f.get(1).cloned().unwrap_or_default();
+                if !before_contract.is_empty() && now != before_contract {
+                    out.push(("contract".to_owned(), String::new()));
+                }
+            }
+            Some("item") => {
+                let (mut key, label, body) = (
+                    f.get(1).cloned().unwrap_or_default(),
+                    f.get(2).cloned().unwrap_or_default(),
+                    f.get(3).cloned().unwrap_or_default(),
+                );
+                let known = |k: &str| items.iter().any(|i| i.0 == k);
+                if !known(&key) {
+                    if let Some(k) = by_label(&label).filter(|k| !seen.contains(k)) {
+                        key = k;
+                    }
+                }
+                let Some(earlier) = items.iter().rev().find(|i| i.0 == key) else {
+                    out.push(("added".to_owned(), label));
+                    continue;
+                };
+                seen.push(key.clone());
+                if earlier.2 != body {
+                    out.push(("reworded".to_owned(), label));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (key, label, _) in &items {
+        if !seen.contains(key) {
+            out.push(("removed".to_owned(), label.clone()));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

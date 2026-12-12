@@ -29,6 +29,7 @@ pub mod history;
 pub mod hosts;
 pub mod ids;
 pub mod lease;
+pub mod list_history;
 pub mod lock;
 pub mod morning;
 pub mod paths;

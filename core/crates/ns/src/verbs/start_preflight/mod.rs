@@ -1,6 +1,7 @@
 //! `ns start-preflight`: the Start skill's one preflight, one verdict per line. Exit 0 may arm,
 //! 1 refused, 2 usage.
 
+mod snapshot;
 mod worktree;
 
 use std::path::{Path, PathBuf};
@@ -195,6 +196,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let code = match o.phase.as_str() {
         "worktree" => worktree::run(&site, &o, &mut v),
+        "snapshot" => snapshot::run(&site, &o, &mut v),
         other => {
             eprintln!("start-preflight: the {other} phase runs in the shell runtime");
             2

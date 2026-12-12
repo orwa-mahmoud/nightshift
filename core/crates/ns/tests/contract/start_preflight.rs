@@ -246,3 +246,71 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
             .expect("the record");
     assert!(record.contains("shift=9f2c40ab77e51d63\n") && record.contains("branch=shift/"));
 }
+
+#[test]
+fn the_snapshot_phase_matches_the_shell() {
+    let normal = |t: &str| {
+        let t = normal(t);
+        Regex::new(r"\b[0-9a-f]{64}\b|\b[0-9a-f]{16}\b|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|id: [a-z][a-z0-9]{3} |(?m)^item\t[a-z][a-z0-9]{3}\t")
+            .expect("compiles")
+            .replace_all(&t, "<new>")
+            .into_owned()
+    };
+    let snap: &'static [&'static str] = &["--phase", "snapshot"];
+    let open = |f: &Fixture| {
+        f.file("state-version", "3\n");
+        f.file(
+            "runs/night/punch-list.md",
+            "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.**\n",
+        );
+        f.file("runs/night/run/deadline", "1797003600\n");
+    };
+    compare_writes_as("start-preflight", "snap-record", open, args(snap), &normal);
+    compare_writes_as(
+        "start-preflight",
+        "snap-profile",
+        |f| {
+            open(f);
+            f.file(
+                "rules.json",
+                "{\"shift\": {\"verificationProfile\": \"strict\", \"toolingPolicy\": \"review-missing\"}}\n",
+            );
+        },
+        args(snap),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "snap-dry",
+        open,
+        args(&["--phase", "snapshot", "--dry-run"]),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "snap-none",
+        |f| {
+            f.file("state-version", "3\n");
+            f.file(
+                "runs/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+            );
+        },
+        args(snap),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "snap-composed",
+        |f| {
+            open(f);
+            f.file("runs/night/run/shift-policy.json", POLICY);
+            f.file(
+                "runs/night/run/.list-seen",
+                "contract\tabc\nitem\taa11\t1. One.\t- [ ] **1. Uno.**\nitem\tgone\tGone.\t- [ ] **Gone.**\n",
+            );
+        },
+        args(snap),
+        &normal,
+    );
+}
