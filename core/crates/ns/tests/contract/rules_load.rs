@@ -2,14 +2,12 @@
 //! selected and the run's own file, read value by value, and the same reason when a strict read
 //! refuses a layer.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::rules_loader::{load, NoNotice, Strictness};
 use nightshift_infra::site::Site;
-use support::Fixture;
 
 fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

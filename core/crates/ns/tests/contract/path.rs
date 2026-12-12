@@ -1,9 +1,7 @@
 //! `ns path` answers exactly as the shell runtime does: same output, same messages, same status,
 //! on legacy, single-run, several-run and helper workspaces.
 
-mod support;
-
-use support::{compare, Fixture};
+use crate::support::{compare, Fixture};
 
 #[test]
 fn path_matches_the_shell_runtime_on_every_layout() {

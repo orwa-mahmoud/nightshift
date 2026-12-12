@@ -1,12 +1,10 @@
 //! An item's receipt is found and named as the shell runtime finds and names it.
 
-mod support;
-
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::receipts::{base, want};
 use nightshift_infra::site::Site;
-use support::Fixture;
 
 fn shell(fixture: &Fixture, call: &str) -> String {
     let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

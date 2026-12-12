@@ -2,16 +2,14 @@
 //! host totals, marks and the active item read back the same. A new segment's epoch suffix is
 //! compared as a placeholder.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_domain::usage::{span_hosts, Reading};
 use nightshift_infra::site::Site;
 use nightshift_infra::usage;
 use regex::Regex;
-use support::Fixture;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

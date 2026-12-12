@@ -1,11 +1,9 @@
 //! `ns template-status` stamps and checks owner templates as the shell runtime does.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
-use support::{compare, Fixture};
+use crate::support::{compare, Fixture};
 
 fn stamp(rel: &str) -> String {
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))

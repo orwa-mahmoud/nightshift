@@ -1,12 +1,10 @@
 //! `ns work-target` records the same work target, mode and link as the shell runtime, and refuses
 //! the same targets with the same words.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
-use support::{compare_writes, Fixture};
+use crate::support::{compare_writes, Fixture};
 
 fn git_init(dir: &Path) {
     std::fs::create_dir_all(dir).expect("the folder is created");

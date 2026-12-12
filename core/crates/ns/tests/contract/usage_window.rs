@@ -1,16 +1,14 @@
 //! Late ticks, the spend inside a window, the usage-limit pauses a window holds and the host-total
 //! helpers answer as the shell does, for readings with and without a model.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_domain::usage::{hosts_add, merge_hosts, span_marked};
 use nightshift_domain::usage_scan::epoch_of;
 use nightshift_infra::site::Site;
 use nightshift_infra::usage;
-use support::Fixture;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) -> (String, bool) {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

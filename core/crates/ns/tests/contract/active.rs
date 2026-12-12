@@ -1,14 +1,12 @@
 //! The item being worked is chosen as the shell runtime chooses it.
 
-mod support;
-
 use std::fs::File;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+use crate::support::Fixture;
 use nightshift_infra::active::item;
 use nightshift_infra::site::Site;
-use support::Fixture;
 
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n- [ ] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third.** <!-- id: cc33 -->\n- [ ] **4. Fourth.**\n";
 

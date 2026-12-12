@@ -1,0 +1,36 @@
+//! The native core against the shell runtime: every verb and library unit gives the same output
+//! and leaves the same files on the same workspace.
+
+mod support;
+
+mod active;
+mod archive_root;
+mod check_items;
+mod decision;
+mod decision_pages;
+mod decisions_store;
+mod decisions_table;
+mod hosts;
+mod inbox;
+mod naming;
+mod path;
+mod projects;
+mod punch;
+mod punch_list;
+mod receipt_files;
+mod receipts;
+mod record;
+mod rules_load;
+mod rules_notice;
+mod rules_read;
+mod shift_policy;
+mod template_status;
+mod usage;
+mod usage_pauses;
+mod usage_read;
+mod usage_scan;
+mod usage_section;
+mod usage_turns;
+mod usage_window;
+mod work_mode;
+mod work_target;

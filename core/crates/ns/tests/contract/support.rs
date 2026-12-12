@@ -1,8 +1,6 @@
 //! Runs a verb through the shell runtime and through this binary on the same workspace, and
 //! requires the same stdout, stderr and exit status.
 
-#![allow(dead_code)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

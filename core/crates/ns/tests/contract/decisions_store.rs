@@ -2,14 +2,12 @@
 //! repeat that is already parked, an answer that settles an open one, a notice, and a bullet that
 //! stays in the parking lot. File ids and timestamps are compared as placeholders.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::decisions::{store, StoreError};
 use nightshift_infra::site::Site;
-use support::Fixture;
 
 const LIST: &str =
     "# Punch List — night\n\n## Items\n\n- [ ] **2. Second item.** <!-- id: bb22 -->\n";

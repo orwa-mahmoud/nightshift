@@ -1,14 +1,12 @@
 //! The Cursor turn ledger, the cursor-turn record and the span helpers behave as the shell's.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_domain::usage_turns::{bound_source, dec, enc, span_fields};
 use nightshift_infra::site::Site;
 use nightshift_infra::usage;
-use support::Fixture;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

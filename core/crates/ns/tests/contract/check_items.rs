@@ -1,11 +1,9 @@
 //! `ns check-items` reports the same findings as the shell runtime, on real plans, punch lists and
 //! drafting tables and on a drafting table built to trip every check.
 
-mod support;
-
 use std::path::PathBuf;
 
-use support::{compare, Fixture};
+use crate::support::{compare, Fixture};
 
 const EDGE: &str = "# Drafting table\n\nnotes\n\n---\n\n- [ ] **1. Good.**\n  - Verify: `make test` passes\n  - Commit: `feat: x`\n  - Evidence: `shot.png`\n  - Budget: soft 45m / 2M tokens, hard 1h\n- [ ] **2. Vague** <!-- id: ab12 -->\n  - Verify: it works well\n  - Evidence:\n  - Budget: soon\n  - [ ] nested box\n\n- [ ] 3 - Continued verify\n  - Verify:\n    WHEN a THEN b\n  - Receipt: done\n\n<!--\n- [ ] in a comment\n-->\n```\n- [ ] in a fence\n```\n  - [ ] stray indented\nplain line\n- [x] **4. No lines.**\n";
 

@@ -1,12 +1,10 @@
 //! The archive root resolves, and is refused, as the shell resolves and refuses it.
 
-mod support;
-
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::archive::root;
 use nightshift_infra::site::Site;
-use support::Fixture;
 
 fn shell(site: &Fixture) -> (String, i32) {
     let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

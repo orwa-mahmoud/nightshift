@@ -2,14 +2,12 @@
 //! inside a span, by total and by reason, the last pause, the generation and the last item's span
 //! read back the same.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::site::Site;
 use nightshift_infra::usage;
-use support::Fixture;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

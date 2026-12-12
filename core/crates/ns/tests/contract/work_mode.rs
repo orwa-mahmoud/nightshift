@@ -1,11 +1,9 @@
 //! `ns work-mode` offers the same mode as the shell runtime for a repository, a folder holding
 //! one, a plain folder and a missing folder.
 
-mod support;
-
 use std::process::Command;
 
-use support::{compare, Fixture};
+use crate::support::{compare, Fixture};
 
 #[test]
 fn work_mode_matches_the_shell_runtime() {

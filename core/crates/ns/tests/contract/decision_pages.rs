@@ -3,15 +3,13 @@
 //! text below the rule is kept. Decision ids and times are compared as placeholders, and each page
 //! line by line, since decisions parked in the same second may sort either way.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::decision_pages::build;
 use nightshift_infra::site::Site;
 use regex::Regex;
-use support::Fixture;
 
 const LIST: &str =
     "# Punch List — night\n\n## Items\n\n- [ ] **1. First item.** <!-- id: aa11 -->\n";

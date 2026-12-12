@@ -2,16 +2,14 @@
 //! such read logs one line and parks one notice, as the shell does. A second read stays quiet.
 //! Decision ids and times are compared as placeholders.
 
-mod support;
-
 use std::path::Path;
 use std::process::Command;
 
+use crate::support::Fixture;
 use nightshift_infra::decisions::ParkNotice;
 use nightshift_infra::rules_loader::{load, Strictness};
 use nightshift_infra::site::Site;
 use regex::Regex;
-use support::Fixture;
 
 fn normal(text: &str) -> String {
     let id = Regex::new(r"-[a-z][a-z0-9]{3}\.md").expect("compiles");
@@ -19,7 +17,11 @@ fn normal(text: &str) -> String {
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?( ?[+-][0-9]{2}:?[0-9]{2}|Z)?",
     )
     .expect("compiles");
-    time.replace_all(&id.replace_all(text, "-<id>.md"), "<time>")
+    // A notice's file name carries the second it was parked, written with dashes.
+    let named =
+        Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}").expect("compiles");
+    let text = named.replace_all(text, "<time>");
+    time.replace_all(&id.replace_all(&text, "-<id>.md"), "<time>")
         .into_owned()
 }
 

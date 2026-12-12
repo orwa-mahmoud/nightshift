@@ -1,9 +1,7 @@
 //! `ns shift-policy get` reads the snapshot as the shell runtime does: the canonical document, an
 //! absent file, and each kind of malformed snapshot with the field it names.
 
-mod support;
-
-use support::{compare, Fixture};
+use crate::support::{compare, Fixture};
 
 const GOOD: &str = r#"{"toolingPolicy":"existing-tools","schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","deadlineEpoch":1765500000,"budgets":{"item-1":3600},"receipts":{"evidence":{"check":"block"}},"workers":{"coordinator":{"model":"opus"}},"launchScope":"bypassPermissions","note":null}"#;
 
@@ -146,7 +144,7 @@ fn defaults_get_matches_the_shell_runtime() {
 
 #[test]
 fn defaults_set_matches_the_shell_runtime() {
-    use support::compare_writes;
+    use crate::support::compare_writes;
     let site = |rules: Option<&'static str>, armed: bool| {
         move |f: &Fixture| {
             f.file("state-version", "3\n");

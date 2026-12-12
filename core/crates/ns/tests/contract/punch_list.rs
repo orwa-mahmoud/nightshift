@@ -1,8 +1,6 @@
 //! `ns punch-list` prints the gates block and one item exactly as the shell runtime does.
 
-mod support;
-
-use support::{compare, Fixture};
+use crate::support::{compare, Fixture};
 
 const LIST: &str = "# Punch List — night\n\n## Contract\nx\n\n## Gates\r\n\nItem gate: `make test`\n- `npm run lint`\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n- [ ] **2. Next one** — why <!-- id: bb22 -->\n  - Verify: it works\n\n  ```\n  code\n  ```\n\n- [ ] P03 - Third\n  - sub\nA note\n- [-] **4. Stopped.** <!-- id: dd44 -->\n";
 
