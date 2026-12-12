@@ -13,6 +13,7 @@ mod decisions_store;
 mod decisions_table;
 mod hosts;
 mod inbox;
+mod link_workspace;
 mod naming;
 mod pages;
 mod path;

@@ -4,6 +4,7 @@
 mod check_items;
 mod decide;
 mod hosts;
+mod link_workspace;
 mod pages;
 mod path;
 mod plan_new;
@@ -22,6 +23,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("check-items", check_items::run),
     ("decide", decide::run),
     ("hosts", hosts::run),
+    ("link-workspace", link_workspace::run),
     ("pages", pages::run),
     ("path", path::run),
     ("plan-new", plan_new::run),
