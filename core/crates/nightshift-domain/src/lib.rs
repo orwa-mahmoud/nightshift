@@ -21,6 +21,8 @@ pub mod evidence;
 pub mod evidence_compare;
 pub mod file_map;
 pub mod gate;
+pub mod hardhat_heredoc;
+pub mod hardhat_lex;
 pub mod history;
 pub mod inbox;
 pub mod json;
