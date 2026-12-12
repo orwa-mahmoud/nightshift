@@ -283,6 +283,79 @@ pub fn items_normalised(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The `## Gates` block as written, its heading through the line before the next `## ` heading,
+/// each line ended by a newline.
+#[must_use]
+pub fn gates_block(text: &str) -> String {
+    let mut out = String::new();
+    let mut on = false;
+    for line in text.split_terminator('\n') {
+        if !on {
+            on = line
+                .strip_prefix("## Gates")
+                .is_some_and(|t| t.chars().all(is_space));
+            if !on {
+                continue;
+            }
+        } else if line.starts_with("## ") {
+            break;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The number an item is called by: its leading digits, or a code such as `P03`.
+fn item_number(label: &str) -> &str {
+    let digits = label.bytes().take_while(u8::is_ascii_digit).count();
+    if digits > 0 {
+        return &label[..digits];
+    }
+    let letters = label.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let numbers = label[letters..]
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .count();
+    if letters > 0 && numbers > 0 {
+        return &label[..letters + numbers];
+    }
+    ""
+}
+
+/// One item with its indented lines, as written: the first still-open item when `want` is `None`,
+/// else the first item whose label, id or number is `want`. Trailing blank lines are left out.
+#[must_use]
+pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in item_lines(text) {
+        if out.is_empty() {
+            let Some(state) = checkbox(&line) else {
+                continue;
+            };
+            let wanted = match want {
+                None => state == ItemState::Open,
+                Some(want) => {
+                    let label = item_label(&line);
+                    label == want || item_id(&line) == want || item_number(&label) == want
+                }
+            };
+            if wanted {
+                out.push(line);
+            }
+            continue;
+        }
+        if !line.is_empty() && !line.starts_with(is_space) {
+            break;
+        }
+        out.push(line);
+    }
+    while out.last().is_some_and(String::is_empty) {
+        out.pop();
+    }
+    (!out.is_empty()).then(|| out.join("\n"))
+}
+
 /// The SHA-256 of lines, each ended by a newline, as 64 lowercase hex characters.
 #[must_use]
 pub fn digest(lines: &[String]) -> String {

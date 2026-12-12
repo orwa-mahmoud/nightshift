@@ -1,0 +1,100 @@
+//! `ns punch-list`: the gates block and one item, printed exactly as the owner wrote them.
+
+use std::fs;
+use std::io::Write as _;
+use std::path::PathBuf;
+
+use nightshift_domain::punch::{gates_block, item_text};
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::workspace::{workspace_root, LINK_FILE};
+
+const USAGE: &str = include_str!("../../usage/punch-list.txt");
+
+pub fn run(args: &[String]) -> u8 {
+    let mut project: PathBuf = super::default_project();
+    let mut want: Option<Option<String>> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--project" => {
+                let Some(value) = args.get(i + 1) else {
+                    eprintln!("punch-list: --project needs a value");
+                    return 1;
+                };
+                project = PathBuf::from(value);
+                i += 2;
+            }
+            "next" => {
+                want = Some(None);
+                i += 1;
+            }
+            "item" => {
+                let Some(value) = args.get(i + 1) else {
+                    eprintln!("punch-list: item needs a number, an id, or a label");
+                    return 1;
+                };
+                want = Some(Some(value.clone()));
+                i += 2;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return 1;
+            }
+            other => {
+                eprintln!("punch-list: unknown argument: {other}");
+                return 1;
+            }
+        }
+    }
+    let Some(want) = want else {
+        eprintln!("punch-list: usage: punch-list.sh [--project DIR] next|item <number|id|label>");
+        return 1;
+    };
+    let Ok(host) = fs::canonicalize(&project) else {
+        eprintln!("punch-list: cannot cd to {}", project.display());
+        return 1;
+    };
+    let mut workspace = host.clone();
+    if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
+        let Ok(root) = workspace_root(&host) else {
+            eprintln!(
+                "punch-list: invalid .nightshift-link — Nightshift will not guess a workspace"
+            );
+            return 2;
+        };
+        workspace = root;
+    }
+    let site = match Site::open(&workspace, super::named_run()) {
+        Ok(site) => site,
+        Err(error) => {
+            eprintln!("punch-list: {error}");
+            return 2;
+        }
+    };
+    let punch = site.path("punch-list").unwrap_or_default();
+    let text = if is_plain_file(&punch) {
+        fs::read_to_string(&punch).ok()
+    } else {
+        None
+    };
+    let Some(text) = text else {
+        eprintln!("punch-list: no punch list at {}", punch.display());
+        return 2;
+    };
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(gates_block(&text).as_bytes());
+    match item_text(&text, want.as_deref()) {
+        Some(body) => {
+            let _ = writeln!(out, "{body}");
+        }
+        None => {
+            if let Some(label) = want {
+                eprintln!("punch-list: no item {label} in {}", punch.display());
+                return 2;
+            }
+            let _ = writeln!(out, "none");
+        }
+    }
+    0
+}
