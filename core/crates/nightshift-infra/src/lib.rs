@@ -3,9 +3,11 @@
 
 pub mod active;
 pub mod clock;
+pub mod decisions;
 pub mod git;
 pub mod helpers;
 pub mod hosts;
+pub mod ids;
 pub mod lease;
 pub mod lock;
 pub mod paths;

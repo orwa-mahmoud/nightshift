@@ -1,0 +1,67 @@
+//! Fresh item and decision ids: a letter then three letters or digits that no list, archive or
+//! receipt already uses, so an id means one thing for as long as the history is kept.
+
+use std::collections::hash_map::RandomState;
+use std::fs;
+use std::hash::BuildHasher as _;
+use std::path::Path;
+
+use nightshift_domain::punch::id_from_bytes;
+
+use crate::site::Site;
+
+/// Four bytes from the operating system's random source, through a freshly keyed hasher.
+fn random_bytes() -> [u8; 4] {
+    let value = RandomState::new().hash_one(std::process::id());
+    let b = value.to_le_bytes();
+    [b[0], b[1], b[2], b[3]]
+}
+
+fn mentions(dir: &Path, needle: &[u8], id: &str) -> bool {
+    let mut stack = vec![dir.to_path_buf()];
+    let exact = format!("{id}.md");
+    let (head, tail) = (format!("{id}-"), format!("-{id}.md"));
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(path);
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let md = Path::new(&name).extension().is_some_and(|e| e == "md");
+            if name == exact || (name.starts_with(&head) && md) || name.ends_with(&tail) {
+                return true;
+            }
+            if fs::read(&path).is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether an id is taken: listed in `taken`, carried by an archived list or a receipt, or
+/// naming a receipt file.
+#[must_use]
+pub fn used(site: &Site, id: &str, taken: &[String]) -> bool {
+    if taken.iter().any(|t| t == id) {
+        return true;
+    }
+    let needle = format!("id: {id} ");
+    ["archive", "receipts"]
+        .iter()
+        .filter_map(|key| site.path(key))
+        .any(|dir| mentions(&dir, needle.as_bytes(), id))
+}
+
+/// A fresh id, or `None` after 64 tries.
+#[must_use]
+pub fn fresh(site: &Site, taken: &[String]) -> Option<String> {
+    (0..64)
+        .map(|_| id_from_bytes(random_bytes()))
+        .find(|id| !used(site, id, taken))
+}
