@@ -2,6 +2,7 @@
 //! go to the streams the shell runtime used, byte for byte.
 
 mod check_items;
+mod decide;
 mod hosts;
 mod pages;
 mod path;
@@ -18,6 +19,7 @@ pub type Verb = fn(&[String]) -> u8;
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("check-items", check_items::run),
+    ("decide", decide::run),
     ("hosts", hosts::run),
     ("pages", pages::run),
     ("path", path::run),

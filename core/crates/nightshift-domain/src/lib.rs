@@ -19,6 +19,7 @@ pub mod json;
 pub mod layout;
 pub mod naming;
 pub mod pauses;
+pub mod plan;
 pub mod policy;
 pub mod punch;
 pub mod receipt_cells;

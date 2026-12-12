@@ -6,6 +6,7 @@ mod support;
 mod active;
 mod archive_root;
 mod check_items;
+mod decide;
 mod decision;
 mod decision_pages;
 mod decisions_store;

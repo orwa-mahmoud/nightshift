@@ -22,6 +22,7 @@ pub mod ids;
 pub mod lease;
 pub mod lock;
 pub mod paths;
+pub mod plans;
 pub mod plugin;
 pub mod prefs;
 pub mod process;
