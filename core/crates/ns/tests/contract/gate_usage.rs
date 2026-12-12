@@ -57,7 +57,7 @@ fn site(f: &Fixture) {
 }
 
 fn normal(text: &str) -> String {
-    let rules: [(&str, &str); 6] = [
+    let rules: [(&str, &str); 8] = [
         (r"\b[0-9a-f]{16}\b", "<gen>"),
         (r"\b1[0-9]{9}\b", "<t>"),
         (
@@ -70,6 +70,10 @@ fn normal(text: &str) -> String {
         ),
         (r"(<t> <t>) [0-9]+ ", "$1 <w> "),
         (r"paused=[0-9]+", "paused=<p>"),
+        // The tick ends at the moment it runs, so the timeline's clock labels and the gridline
+        // they draw follow the minute each run reached; the drawing has its own exact contract.
+        (r"\b[0-9]{2}:[0-9]{2}\b", "<hh:mm>"),
+        (r"<line [^>]*/><text [^>]*><hh:mm></text>\n", ""),
     ];
     rules.iter().fold(text.to_owned(), |t, (re, to)| {
         Regex::new(re)
