@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::punch::{contract_lines, digest, gates_block, items_normalised, shift_name};
 
@@ -11,6 +11,9 @@ use crate::clock::{local_now, Precision};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::write;
+
+/// The actions a plan's record holds, in the order a plan goes through them.
+pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
 
 /// The revision a plan is at, `<contract>.<gates>.<items>`: twelve hex digits of each part's
 /// digest. Ticking a box changes no part.
@@ -105,4 +108,42 @@ pub fn take(site: &Site, key: &str) -> io::Result<PathBuf> {
         fs::rename(&staged, &run)?;
     }
     Ok(run)
+}
+
+/// The record's action lines: `(action, name, revision)`; `unknown` for a line without a name.
+#[must_use]
+pub fn lines(file: &Path) -> Vec<(String, String, String)> {
+    if !is_plain_file(file) {
+        return Vec::new();
+    }
+    fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l
+                .strip_suffix('\r')
+                .unwrap_or(l)
+                .strip_prefix("- ")?
+                .split(" · ")
+                .collect();
+            let action = (*f.first()?).to_owned();
+            if !ACTIONS.contains(&action.as_str()) {
+                return None;
+            }
+            let is_rev = |s: &str| s.starts_with("revision ");
+            let name = if f.len() >= 4 && !is_rev(f[1]) && !is_rev(f[2]) {
+                f[1].to_owned()
+            } else {
+                "unknown".to_owned()
+            };
+            let rev = f
+                .iter()
+                .skip(1)
+                .filter_map(|p| p.strip_prefix("revision "))
+                .next_back()
+                .unwrap_or_default()
+                .to_owned();
+            Some((action, name, rev))
+        })
+        .collect()
 }

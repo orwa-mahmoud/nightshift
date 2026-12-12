@@ -41,6 +41,7 @@ pub mod migrate;
 pub mod morning;
 pub mod paths;
 pub mod plan_record;
+pub mod plan_room;
 pub mod plans;
 pub mod plugin;
 pub mod policy_view;

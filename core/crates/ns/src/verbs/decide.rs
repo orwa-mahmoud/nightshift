@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use nightshift_domain::{decision, naming, plan, punch, record};
 use nightshift_infra::clock::{local_now, Precision};
@@ -14,7 +13,7 @@ use nightshift_infra::plans::start_named;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{decision_pages, ids, work_target, write};
+use nightshift_infra::{decision_pages, ids, write};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -207,7 +206,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
         ));
     }
     let by = if c.by.is_empty() {
-        git_user_name(&site)
+        nightshift_infra::git::user_name(&site)
     } else {
         c.by.clone()
     };
@@ -225,19 +224,6 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
         ));
     }
     Ok((site, ns, by))
-}
-
-fn git_user_name(site: &Site) -> String {
-    let target = work_target::work_target(site).unwrap_or_else(|_| site.workspace().to_path_buf());
-    Command::new("git")
-        .arg("-C")
-        .arg(target)
-        .args(["config", "user.name"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| one_line(&String::from_utf8_lossy(&o.stdout)))
-        .unwrap_or_default()
 }
 
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the

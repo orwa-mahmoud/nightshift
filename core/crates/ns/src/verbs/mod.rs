@@ -13,6 +13,7 @@ mod morning_receipt;
 mod pages;
 mod path;
 mod plan_new;
+mod plan_room;
 mod preflight_needs;
 mod projects;
 mod punch_list;
@@ -46,7 +47,10 @@ const VERBS: &[(&str, Verb)] = &[
     ("morning-receipt", morning_receipt::run),
     ("pages", pages::run),
     ("path", path::run),
+    ("plan-enter", plan_room::run_enter),
+    ("plan-exit", plan_room::run_exit),
     ("plan-new", plan_new::run),
+    ("plan-record", plan_room::run_record),
     ("preflight-needs", preflight_needs::run),
     ("projects", projects::run),
     ("punch-list", punch_list::run),

@@ -1,0 +1,347 @@
+//! The plan room's verbs: `plan-enter` opens it and lists what the owner resumes from,
+//! `plan-exit` is the owner closing it from a terminal, and `plan-record` reads or adds an
+//! attributed line to a plan's record.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::naming::slug;
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::{archive, git, hosts, plan_record, plan_room, scaffold, shift_log};
+
+const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
+const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
+const RECORD_USAGE: &str = include_str!("../../usage/plan-record.txt");
+
+fn fail(verb: &str, message: &str, code: u8) -> u8 {
+    eprintln!("{verb}: {message}");
+    code
+}
+
+/// The site of `project`'s workspace, or the message that says why there is none.
+fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
+    let Ok(ws) = workspace_root(project) else {
+        return Err(fail(
+            verb,
+            &format!("no workspace at {}", project.display()),
+            1,
+        ));
+    };
+    let ns = ws.join(".nightshift");
+    let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
+    if !ns.is_dir() || link {
+        return Err(fail(
+            verb,
+            &format!("no .nightshift/ at {}{setup_hint}", ws.display()),
+            1,
+        ));
+    }
+    Site::open(&ws, super::named_run())
+        .map_err(|e| fail(verb, &format!("the layout table cannot be read: {e}"), 1))
+}
+
+/// `--project` and the flags a verb takes with a value, the rest refused.
+fn parse(
+    verb: &str,
+    args: &[String],
+    flags: &[&str],
+    usage: &str,
+    code: u8,
+) -> Result<Vec<(String, String)>, u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "-h" || a == "--help" {
+            print!("{usage}");
+            return Err(code);
+        }
+        if !flags.contains(&a) {
+            return Err(fail(verb, &format!("unknown argument: {a}"), code));
+        }
+        let Some(v) = args.get(i + 1) else {
+            return Err(fail(verb, &format!("{a} needs a value"), code));
+        };
+        out.push((a.to_owned(), v.clone()));
+        i += 2;
+    }
+    Ok(out)
+}
+
+fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
+    pairs
+        .iter()
+        .rev()
+        .find(|(f, _)| f == flag)
+        .map(|(_, v)| v.clone())
+}
+
+/// What entering resumes from: the record, its open plans, the decision threads, the waiting
+/// plans and what waits for review.
+fn record(site: &Site) {
+    if scaffold::scaffold(site, &["plan-record".to_owned()]).is_err() {
+        eprintln!("plan-enter: could not create {}", site.name("plan-record"));
+    }
+    println!("plan record {}", site.name("plan-record"));
+    let open = plan_room::record_open(site);
+    if open.is_empty() {
+        println!("open plan: none");
+    }
+    for line in open {
+        println!("open plan: {line}");
+    }
+    if archive::site_shares(site, "decisions") {
+        println!(
+            "decision threads go in {}, one file each",
+            site.name("decisions")
+        );
+    }
+    for thread in plan_room::threads_open(site) {
+        println!("open thread: {thread}");
+    }
+    if site.path("plans").is_some() {
+        let plans = plan_room::plans(site);
+        if plans.is_empty() {
+            println!("plan file: none");
+        }
+        for (key, name, open) in plans {
+            println!("plan file: {key} · {name} · {open} open");
+        }
+    }
+    for line in plan_room::review(site) {
+        println!("{line}");
+    }
+}
+
+/// `ns plan-enter --project DIR [--host HOST]`. Exit 0 open, 1 usage or resolve.
+pub fn run_enter(args: &[String]) -> u8 {
+    let pairs = match parse("plan-enter", args, &["--project", "--host"], ENTER_USAGE, 1) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(project) = value(&pairs, "--project") else {
+        return fail("plan-enter", "--project is required", 1);
+    };
+    let host = value(&pairs, "--host")
+        .or_else(|| {
+            std::env::var("NIGHTSHIFT_HOST")
+                .ok()
+                .filter(|h| !h.is_empty())
+        })
+        .unwrap_or_else(|| "claude".to_owned());
+    if !hosts::known(&host) {
+        return fail("plan-enter", &format!("unknown host: {host}"), 1);
+    }
+    let site = match site_of("plan-enter", Path::new(&project), " — run Setup first") {
+        Ok(site) => site,
+        Err(code) => return code,
+    };
+    if plan_room::is_open(&site) {
+        let bound = plan_room::bound(&site);
+        if bound.is_empty() {
+            println!("plan room already open, waiting for its conversation: run : nightshift-plan-probe next");
+        } else {
+            println!("plan room already open, bound to conversation {bound}");
+        }
+        record(&site);
+        return 0;
+    }
+    if plan_room::enter(&site, &host).is_err() {
+        return fail(
+            "plan-enter",
+            &format!("could not write {}", site.name("plan-room")),
+            1,
+        );
+    }
+    if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
+        eprintln!("plan-enter: the shift log was not written: {e}");
+    }
+    println!("plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation");
+    println!("plan goes in {}", plan_room::place_name(&site));
+    record(&site);
+    0
+}
+
+/// `ns plan-exit --project DIR`. Exit 0 closed or no room was open, 1 usage, resolve, or the
+/// marker could not be removed.
+pub fn run_exit(args: &[String]) -> u8 {
+    let pairs = match parse("plan-exit", args, &["--project"], EXIT_USAGE, 1) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(project) = value(&pairs, "--project") else {
+        return fail("plan-exit", "--project is required", 1);
+    };
+    let site = match site_of("plan-exit", Path::new(&project), "") {
+        Ok(site) => site,
+        Err(code) => return code,
+    };
+    if !plan_room::is_open(&site) {
+        println!("plan room was not open");
+        return 0;
+    }
+    if plan_room::leave(&site, "ran plan-exit in a terminal").is_err() {
+        return fail(
+            "plan-exit",
+            &format!("could not remove {}", site.name("plan-room")),
+            1,
+        );
+    }
+    println!("plan room closed: nothing is fenced any more");
+    0
+}
+
+fn refuse(what: &str, repair: Option<&str>) -> u8 {
+    println!("refuse {what}");
+    if let Some(r) = repair {
+        println!("repair {r}");
+    }
+    1
+}
+
+/// `ns plan-record [--project DIR] --plan NAME [--action A [--by NAME] [--run RUN] [--note T]]`.
+/// Exit 0 printed or recorded, 1 refused, 2 usage.
+pub fn run_record(args: &[String]) -> u8 {
+    let flags = ["--project", "--plan", "--action", "--by", "--run", "--note"];
+    let pairs = match parse("plan-record", args, &flags, RECORD_USAGE, 2) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(plan) = value(&pairs, "--plan").filter(|p| !p.is_empty()) else {
+        return fail("plan-record", "--plan is required", 2);
+    };
+    let action = value(&pairs, "--action").unwrap_or_default();
+    if !matches!(action.as_str(), "" | "proposed" | "approved" | "reviewed") {
+        return fail(
+            "plan-record",
+            "--action must be proposed, approved or reviewed",
+            2,
+        );
+    }
+    let project: PathBuf = value(&pairs, "--project").map_or_else(
+        || {
+            super::project_from(&[
+                "CLAUDE_PROJECT_DIR",
+                "CODEX_PROJECT_DIR",
+                "CURSOR_PROJECT_DIR",
+            ])
+        },
+        PathBuf::from,
+    );
+    let Ok(ws) = workspace_root(&project) else {
+        return refuse(
+            &format!("workspace no workspace at {}", project.display()),
+            Some("run Setup in the project first"),
+        );
+    };
+    let site = match Site::open(&ws, super::named_run()) {
+        Ok(site) => site,
+        Err(e) => {
+            return refuse(
+                &format!("layout the layout table cannot be read: {e}"),
+                None,
+            )
+        }
+    };
+    let key = slug(&plan);
+    if key.is_empty() {
+        return refuse(
+            &format!("plan {plan} has no letters or digits to name it by"),
+            None,
+        );
+    }
+    let Some(record_file) = plan_record::file(&site, &key) else {
+        return refuse(
+            "layout this workspace keeps no plan records",
+            Some("preview the move to run folders with ns migrate-state, make it with --apply"),
+        );
+    };
+    let plan_file = site
+        .path("plans")
+        .unwrap_or_default()
+        .join(format!("{key}.md"));
+    let Some(text) = fs::read_to_string(&plan_file)
+        .ok()
+        .filter(|_| is_plain_file(&plan_file))
+    else {
+        return refuse(
+            &format!("plan no plan named {plan} in {}", site.name("plans")),
+            Some("list the waiting plans with ns plan-enter"),
+        );
+    };
+    let rev = plan_record::revision(&text);
+    if action.is_empty() {
+        println!("revision {rev}");
+        for (a, name, at) in plan_record::lines(&record_file) {
+            let at = if at.is_empty() {
+                "unknown".to_owned()
+            } else {
+                at
+            };
+            println!("record {a} by {name} at {at}");
+        }
+        return 0;
+    }
+    add(
+        &site,
+        &pairs,
+        &Plan {
+            key: &key,
+            text: &text,
+            rev: &rev,
+            action: &action,
+            record: &record_file,
+        },
+    )
+}
+
+/// The plan an action is recorded against.
+struct Plan<'a> {
+    key: &'a str,
+    text: &'a str,
+    rev: &'a str,
+    action: &'a str,
+    record: &'a Path,
+}
+
+/// Append one attributed line for `p`, the name from `--by` or the Git user.
+fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
+    let by = value(pairs, "--by")
+        .filter(|b| !b.is_empty())
+        .unwrap_or_else(|| git::user_name(site));
+    let by: String = by.chars().filter(|c| *c != '\r' && *c != '\n').collect();
+    if by.trim().is_empty() {
+        return refuse(
+            "name no --by and no Git user name to record",
+            Some("pass --by with the name to put on the record"),
+        );
+    }
+    if by.contains(" · ") {
+        return refuse(
+            &format!("name {by} holds the record's separator"),
+            Some("pass a name without ' · '"),
+        );
+    }
+    let mut extras = Vec::new();
+    if let Some(run) = value(pairs, "--run").filter(|r| !r.is_empty()) {
+        extras.push(format!("run {run}"));
+    }
+    if let Some(note) = value(pairs, "--note").filter(|n| !n.is_empty()) {
+        let note: String = note.chars().filter(|c| *c != '\r' && *c != '\n').collect();
+        extras.push(format!("note {note}"));
+    }
+    if plan_record::append(p.record, p.text, p.action, &by, &extras).is_err() {
+        return refuse(
+            &format!(
+                "record could not write {}/{}.md",
+                site.name("plan-records"),
+                p.key
+            ),
+            Some("check that .nightshift/ is writable, then run this again"),
+        );
+    }
+    println!("ok record {} by {by} at revision {}", p.action, p.rev);
+    0
+}

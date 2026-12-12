@@ -35,3 +35,27 @@ pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
         .status()
         .is_ok_and(|s| s.success())
 }
+
+/// The Git user name of the work target, else of the workspace; empty when Git has none. Line
+/// breaks are dropped so it fits on one record line.
+#[must_use]
+pub fn user_name(site: &crate::site::Site) -> String {
+    let target =
+        crate::work_target::work_target(site).unwrap_or_else(|_| site.workspace().to_path_buf());
+    Command::new("git")
+        .arg("-C")
+        .arg(target)
+        .args(["config", "user.name"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .chars()
+                .filter(|c| *c != '\r' && *c != '\n')
+                .collect()
+        })
+        .unwrap_or_default()
+}
