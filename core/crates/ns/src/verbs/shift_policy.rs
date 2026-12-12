@@ -155,11 +155,12 @@ fn get(site: &Site) -> u8 {
 
 fn resolve(site: &Site, table: bool) -> u8 {
     use nightshift_domain::resolve::resolve as resolve_all;
-    use nightshift_infra::rules_loader::{json_text, load, NoNotice, Strictness};
+    use nightshift_infra::decisions::ParkNotice;
+    use nightshift_infra::rules_loader::{json_text, load, Strictness};
 
     let rules_file = site.path("rules").unwrap_or_default();
     let why = if rules_file.is_file() {
-        match load(site, Strictness::Strict, &NoNotice) {
+        match load(site, Strictness::Strict, &ParkNotice) {
             Ok(_) => None,
             Err(reason) if reason.is_empty() => Some("unreadable".to_owned()),
             Err(reason) => Some(reason),
@@ -168,7 +169,7 @@ fn resolve(site: &Site, table: bool) -> u8 {
         None
     };
     let rules = if rules_file.is_file() {
-        load(site, Strictness::Lenient, &NoNotice).ok()
+        load(site, Strictness::Lenient, &ParkNotice).ok()
     } else {
         None
     };
@@ -224,13 +225,14 @@ impl nightshift_domain::defaults::ShiftBlock for RulesShift {
 }
 
 fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
-    use nightshift_infra::rules_loader::{load, NoNotice, Strictness};
+    use nightshift_infra::decisions::ParkNotice;
+    use nightshift_infra::rules_loader::{load, Strictness};
     let legacy = site
         .path("shift-defaults")
         .filter(|p| p.is_file())
         .and_then(|p| fs::read_to_string(p).ok());
     let rules_file = site.path("rules").filter(|p| p.is_file());
-    let rules = rules_file.map(|_| RulesShift(load(site, Strictness::Lenient, &NoNotice).ok()));
+    let rules = rules_file.map(|_| RulesShift(load(site, Strictness::Lenient, &ParkNotice).ok()));
     nightshift_domain::defaults::read(
         legacy.as_deref(),
         rules

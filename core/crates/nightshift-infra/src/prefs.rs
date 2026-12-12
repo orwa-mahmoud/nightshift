@@ -6,8 +6,9 @@ use std::fs;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::resolve::frozen_field;
 
+use crate::decisions::ParkNotice;
 use crate::records;
-use crate::rules_loader::{json_text, load, NoNotice, Strictness};
+use crate::rules_loader::{json_text, load, Strictness};
 use crate::site::Site;
 
 /// The preference `block.key` as text; empty when nothing states it.
@@ -55,7 +56,7 @@ pub fn pref(site: &Site, block: &str, key: &str) -> String {
     if !site.path("rules").is_some_and(|r| r.is_file()) {
         return String::new();
     }
-    load(site, Strictness::Lenient, &NoNotice)
+    load(site, Strictness::Lenient, &ParkNotice)
         .ok()
         .and_then(|r| r.get_in(block, key))
         .unwrap_or_default()

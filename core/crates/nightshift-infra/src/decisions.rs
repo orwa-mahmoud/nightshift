@@ -196,12 +196,73 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
     write::replace(&dest, &decision_file(&parsed, &context())).map_err(failed)
 }
 
-/// Park one bullet as its own file under the site lock.
+/// Park one bullet as its own file under the site lock, then rebuild the decision pages. A page
+/// that cannot be rebuilt leaves the decision parked.
 ///
 /// # Errors
 /// The lock is held elsewhere, the bullet stays in the parking lot, or a write failed.
 pub fn park(site: &Site, bullet: &str) -> Result<(), StoreError> {
     let lock = site.path("lock").ok_or_else(|| failed("no lock path"))?;
-    let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
-    store(site, bullet)
+    let stored = {
+        let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
+        store(site, bullet)
+    };
+    match stored {
+        Err(StoreError::Kept) => {
+            eprintln!("ns: the decision was not parked: it has no title, or two open decisions share its title; answer it in its file or with ns decide <id>");
+            Err(StoreError::Kept)
+        }
+        Err(e) => Err(e),
+        Ok(()) => {
+            if let Err(why) = crate::decision_pages::build(site) {
+                eprintln!("ns: the decision pages were not rebuilt: {why}");
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Add one bullet to the parking lot: its own decision file where the site keeps them, else a
+/// line appended to the parking lot.
+///
+/// # Errors
+/// The parking lot is a link or cannot be written, or the bullet could not be parked.
+pub fn parking_add(site: &Site, bullet: &str) -> Result<(), StoreError> {
+    if bullet.is_empty() {
+        return Err(failed("no bullet to park"));
+    }
+    if site.path("parked").is_some() {
+        return park(site, bullet);
+    }
+    let lot = site
+        .path("parking-lot")
+        .ok_or_else(|| failed("no parking lot path"))?;
+    if let Some(parent) = lot.parent() {
+        fs::create_dir_all(parent).map_err(failed)?;
+    }
+    if fs::symlink_metadata(&lot).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(failed("the parking lot is a link"));
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&lot)
+        .map_err(failed)?;
+    std::io::Write::write_all(&mut file, format!("{bullet}\n").as_bytes()).map_err(failed)
+}
+
+/// The notice port that parks each notice for the owner, as the watchman parks one.
+pub struct ParkNotice;
+
+impl crate::rules_loader::Notice for ParkNotice {
+    fn park(&self, site: &Site, message: &str) {
+        let bullet = format!(
+            "- [notice] {} — {message}",
+            crate::clock::local_now(crate::clock::Precision::Second)
+        );
+        // A notice that cannot be parked is reported and costs the caller none of its work.
+        if let Err(StoreError::Failed(why)) = parking_add(site, &bullet) {
+            eprintln!("ns: the notice was not parked: {why}");
+        }
+    }
 }

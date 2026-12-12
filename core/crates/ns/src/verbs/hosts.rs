@@ -2,8 +2,9 @@
 
 use std::fmt::Write as _;
 
+use nightshift_infra::decisions::ParkNotice;
 use nightshift_infra::hosts::{known, names, on_path, report};
-use nightshift_infra::rules_loader::{load, NoNotice, Strictness};
+use nightshift_infra::rules_loader::{load, Strictness};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -53,7 +54,7 @@ fn custom_report() -> String {
     {
         return String::new();
     }
-    let Ok(rules) = load(&site, Strictness::Lenient, &NoNotice) else {
+    let Ok(rules) = load(&site, Strictness::Lenient, &ParkNotice) else {
         return String::new();
     };
     let mut names: Vec<String> = rules

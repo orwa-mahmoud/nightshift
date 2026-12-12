@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::digest_bytes;
 use nightshift_domain::resolve::resolve;
+use nightshift_infra::decisions::ParkNotice;
 use nightshift_infra::plugin;
-use nightshift_infra::rules_loader::{json_text, load, NoNotice, Strictness};
+use nightshift_infra::rules_loader::{json_text, load, Strictness};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -93,7 +94,7 @@ pub fn run(args: &[String]) -> u8 {
         );
         return 1;
     };
-    let rules = load(&site, Strictness::Lenient, &NoNotice).ok();
+    let rules = load(&site, Strictness::Lenient, &ParkNotice).ok();
     let policy = site
         .path("shift-policy")
         .and_then(|p| fs::read_to_string(p).ok());
