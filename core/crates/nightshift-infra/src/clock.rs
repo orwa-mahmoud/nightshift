@@ -40,6 +40,12 @@ pub fn epoch_now() -> i64 {
     Local::now().timestamp()
 }
 
+/// Today's local date, `YYYY-MM-DD`.
+#[must_use]
+pub fn today() -> String {
+    Local::now().format("%Y-%m-%d").to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

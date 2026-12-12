@@ -21,3 +21,17 @@ pub fn toplevel(dir: &Path) -> Option<PathBuf> {
     let top = text.trim_end_matches(['\n', '\r']);
     (!top.is_empty()).then(|| PathBuf::from(top))
 }
+
+/// Whether `git -C <dir> <args>` succeeds, its output discarded.
+#[must_use]
+pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}

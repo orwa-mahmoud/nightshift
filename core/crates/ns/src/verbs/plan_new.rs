@@ -1,6 +1,6 @@
 //! `ns plan-new`: start a named plan from the shipped template, or from a run's open items.
 
-use nightshift_infra::plans::{start, Source, Started};
+use nightshift_infra::plans::{start, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -85,17 +85,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     match start(&site, &source) {
         Ok(started) => {
-            let file = started
-                .file()
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let word = if matches!(started, Started::Wrote(_)) {
-                "wrote"
-            } else {
-                "kept"
-            };
-            println!("{word} {}/{file}", site.name("plans"));
+            println!("{}", started.line(&site));
             0
         }
         Err((code, message)) => {

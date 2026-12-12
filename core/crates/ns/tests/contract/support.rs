@@ -163,9 +163,14 @@ pub fn compare_writes_as(
             .map(|(p, t)| (p, normal(&t)))
             .collect()
     };
+    let (ours, theirs) = (files(&native_fixture), files(&shell_fixture));
+    let names = |t: &[(String, String)]| t.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
     assert_eq!(
-        files(&native_fixture),
-        files(&shell_fixture),
+        names(&ours),
+        names(&theirs),
         "ns {verb} leaves the same files as the shell does ({name})"
     );
+    for ((path, a), (_, b)) in ours.iter().zip(&theirs) {
+        assert_eq!(a, b, "ns {verb} writes {path} as the shell does ({name})");
+    }
 }

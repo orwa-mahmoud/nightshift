@@ -326,3 +326,114 @@ pub fn pointer_line(label: &str, rel: &str) -> String {
 pub fn insert_items_text(filed: &str, add: &str) -> String {
     crate::plan::insert_items(filed, add)
 }
+
+/// The folders a receipt's relative links point into, once each, in the order first linked: inline
+/// links and reference definitions, nothing inside a fenced block or a code span. A scheme, a
+/// leading slash and a path that climbs with `../` are not beside the receipt.
+#[must_use]
+pub fn evidence_folders(text: &str) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut consider = |target: &str| {
+        let path = target.split('#').next().unwrap_or("").trim();
+        let path = if let Some(rest) = path.strip_prefix('<') {
+            match rest.find('>') {
+                Some(end) if end > 0 => &rest[..end],
+                _ => path,
+            }
+        } else {
+            path.split(char::is_whitespace).next().unwrap_or("")
+        };
+        if path.is_empty() || path.starts_with('/') || has_scheme(path) {
+            return;
+        }
+        let mut path = path;
+        while let Some(rest) = path.strip_prefix("./") {
+            path = rest;
+        }
+        if path.is_empty() || path.split('/').any(|s| s == "..") || path.starts_with('/') {
+            return;
+        }
+        let folder = path.split('/').next().unwrap_or("");
+        if folder.is_empty() || folder.starts_with('.') || seen.iter().any(|f| f == folder) {
+            return;
+        }
+        seen.push(folder.to_owned());
+    };
+    let mut fence = false;
+    for line in text.split_terminator('\n') {
+        let lead = line.trim_start();
+        if lead.starts_with("```") || lead.starts_with("~~~") {
+            fence = !fence;
+            continue;
+        }
+        if fence {
+            continue;
+        }
+        if let Some(target) = definition(lead) {
+            consider(target);
+            continue;
+        }
+        for target in inline_targets(line) {
+            consider(target);
+        }
+    }
+    seen
+}
+
+fn has_scheme(path: &str) -> bool {
+    let Some((scheme, _)) = path.split_once(':') else {
+        return false;
+    };
+    let mut b = scheme.bytes();
+    b.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && b.all(|c| c.is_ascii_alphanumeric() || b"+.-".contains(&c))
+}
+
+/// The target of a reference definition `[label]: target`.
+fn definition(lead: &str) -> Option<&str> {
+    let rest = lead.strip_prefix('[')?;
+    let close = rest.find(']')?;
+    let after = rest[close + 1..].strip_prefix(':')?;
+    let target = after.trim_start();
+    let end = target.find(char::is_whitespace).unwrap_or(target.len());
+    (end > 0).then(|| &target[..end])
+}
+
+/// Each `](target)` outside a code span, with nested brackets balanced.
+fn inline_targets(line: &str) -> Vec<&str> {
+    let b = line.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'`' {
+            let mut t = i + 1;
+            while t < b.len() && b[t] != b'`' {
+                t += 1;
+            }
+            i = t + 1;
+            continue;
+        }
+        if b[i] == b']' && b.get(i + 1) == Some(&b'(') {
+            let mut depth = 1;
+            let mut stop = i + 2;
+            while stop < b.len() {
+                match b[stop] {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    break;
+                }
+                stop += 1;
+            }
+            if depth == 0 {
+                out.push(&line[i + 2..stop]);
+                i = stop + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}

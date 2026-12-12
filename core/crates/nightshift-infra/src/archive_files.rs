@@ -496,3 +496,90 @@ pub fn carry_snags(site: &Site) -> Result<(), Failure> {
     }
     write::replace(&live, &kept).map_err(|_| 2_u8)
 }
+
+/// Anchor the receipts repository's ignore entry for `run/` to the state folder's top, so a run
+/// folder filed under the archive is kept in it.
+///
+/// # Errors
+/// The ignore file is a link or could not be rewritten.
+pub fn anchor_run_ignore(site: &Site) -> std::io::Result<()> {
+    let (Some(run), Some(ignore)) = (site.layout().relative("run", ""), site.path("gitignore"))
+    else {
+        return Ok(());
+    };
+    if is_link(&ignore) {
+        return Err(std::io::Error::other(format!(
+            "{} is a symlink",
+            ignore.display()
+        )));
+    }
+    let (old, new) = (format!("{run}/"), format!("/{run}/"));
+    let Ok(text) = fs::read_to_string(&ignore) else {
+        return Ok(());
+    };
+    if !text.lines().any(|l| l == old) {
+        return Ok(());
+    }
+    let mut has = text.lines().any(|l| l == new);
+    let mut out = String::new();
+    for line in text.split_terminator('\n') {
+        if line == old {
+            if has {
+                continue;
+            }
+            has = true;
+            out.push_str(&new);
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    write::replace(&ignore, &out)
+}
+
+/// Move each helper of `parent` still kept beside it, at `runs/<parent>-<role>-<item>/`, into the
+/// shift at `runs/<parent>/helpers/<role>-<item>/`; one already there, or named otherwise, stays.
+///
+/// # Errors
+/// A helper folder could not be moved.
+pub fn adopt_helpers(site: &Site, parent: &str) -> std::io::Result<()> {
+    use nightshift_domain::layout::{run_dir, runs};
+    if parent.is_empty() {
+        return Ok(());
+    }
+    let ns = site.state().root();
+    let layout = site.layout();
+    for h in runs(site.state()) {
+        if layout.helper_field(&h, "parent").as_deref() != Some(parent) {
+            continue;
+        }
+        let Some(rel) = run_dir(site.state(), &h) else {
+            continue;
+        };
+        if rel != format!("runs/{h}") {
+            continue;
+        }
+        let role = match layout.helper_field(&h, "role").as_deref() {
+            Some("review") => "review",
+            _ => "helper",
+        };
+        let Some(item) = layout.helper_field(&h, "item").filter(|i| {
+            i.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        }) else {
+            continue;
+        };
+        if h != format!("{parent}-{role}-{item}") {
+            continue;
+        }
+        let dest = ns.join(format!("runs/{parent}/helpers/{role}-{item}"));
+        if dest.exists() || is_link(&dest) {
+            continue;
+        }
+        if let Some(up) = dest.parent() {
+            fs::create_dir_all(up)?;
+        }
+        fs::rename(ns.join(&rel), &dest)?;
+    }
+    Ok(())
+}

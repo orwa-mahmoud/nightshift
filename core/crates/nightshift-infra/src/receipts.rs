@@ -147,3 +147,18 @@ pub fn base(site: &Site, label: &str, id: Option<&str>) -> String {
 pub fn path(site: &Site, label: &str, id: Option<&str>) -> PathBuf {
     dir(site).join(format!("{}.md", base(site, label, id)))
 }
+
+/// The receipt file names of the items that are ticked, or with `ticked` false of those still in
+/// hand: open and stopped alike, since a stopped item is not done.
+#[must_use]
+pub fn item_names(site: &Site, ticked: bool) -> Vec<String> {
+    let in_hand = |s: &str| if ticked { s == "ticked" } else { s != "ticked" };
+    items(&punch_text(site))
+        .into_iter()
+        .filter(|i| !i.label.is_empty() && in_hand(i.state.as_str()))
+        .map(|i| {
+            let id = (!i.id.is_empty()).then_some(i.id.as_str());
+            format!("{}.md", base(site, &i.label, id))
+        })
+        .collect()
+}

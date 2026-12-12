@@ -57,40 +57,6 @@ fn log(site: &Site, line: &str) {
     }
 }
 
-fn choose(ws: &Path, named: Option<String>) -> Result<Site, String> {
-    let site = Site::open(ws, None).map_err(|e| e.to_string())?;
-    if !site.keeps_runs() {
-        return Ok(site);
-    }
-    let name = named.filter(|n| !n.is_empty()).or_else(|| {
-        std::env::var("NIGHTSHIFT_RUN")
-            .ok()
-            .filter(|n| !n.is_empty())
-    });
-    let runs = nightshift_domain::layout::runs(site.state());
-    let list = runs.join(" ");
-    match name {
-        Some(n) => {
-            let ok = nightshift_domain::layout::run_name_ok(&n)
-                && nightshift_domain::layout::run_dir(site.state(), &n)
-                    .is_some_and(|r| site.state().root().join(r).is_dir());
-            if ok {
-                Ok(site.for_run(&n))
-            } else {
-                Err(format!(
-                    "no run named {n}; runs: {}",
-                    if list.is_empty() { "none" } else { &list }
-                ))
-            }
-        }
-        None if runs.len() == 1 => Ok(site.for_run(&runs[0])),
-        None if runs.is_empty() => Err("no runs yet; start a plan with ns start-run".into()),
-        None => Err(format!(
-            "several runs and none named; name one with --run: {list}"
-        )),
-    }
-}
-
 /// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or helper could
 /// not be verified (the order is still written).
 fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
@@ -118,7 +84,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
             None,
         );
     }
-    let site = match choose(&r.workspace, run) {
+    let site = match Site::choose(&r.workspace, run) {
         Ok(s) => s,
         Err(why) => return (fail("stop-shift", &why, 1), None),
     };

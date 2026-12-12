@@ -12,6 +12,7 @@ pub mod active;
 pub mod architecture;
 pub mod archive;
 pub mod archive_files;
+pub mod archive_filing;
 pub mod catalog;
 pub mod clock;
 pub mod control;
@@ -50,6 +51,7 @@ pub mod usage;
 pub mod work_mode;
 pub mod work_target;
 pub mod workspace;
+pub mod worktree_release;
 pub mod write;
 
 use nightshift_domain::layout::{LayoutTable, TableError};

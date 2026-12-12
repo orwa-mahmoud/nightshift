@@ -74,3 +74,21 @@ impl StateView for StateDir {
         fs::read_to_string(path).ok()
     }
 }
+
+/// How the state folder of `workspace` stands against this runtime's version.
+#[must_use]
+pub fn kind(workspace: &Path) -> nightshift_domain::state_kind::StateKind {
+    use nightshift_domain::state_kind::{classify, StateKind};
+    let ns = workspace.join(".nightshift");
+    if !ns.is_dir() {
+        return StateKind::Absent;
+    }
+    let marker = ns.join("state-version");
+    if fs::symlink_metadata(&marker).is_err() {
+        return classify(None);
+    }
+    let text = is_plain_file(&marker)
+        .then(|| fs::read_to_string(&marker).ok())
+        .flatten();
+    classify(Some(text.as_deref()))
+}

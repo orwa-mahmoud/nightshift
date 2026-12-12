@@ -1,6 +1,7 @@
 //! One module per verb. Each takes its arguments and returns its exit status; output and messages
 //! go to the streams the shell runtime used, byte for byte.
 
+mod archive_receipts;
 mod check_items;
 mod decide;
 mod hosts;
@@ -21,6 +22,7 @@ pub type Verb = fn(&[String]) -> u8;
 
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
+    ("archive-receipts", archive_receipts::run),
     ("check-items", check_items::run),
     ("decide", decide::run),
     ("hosts", hosts::run),

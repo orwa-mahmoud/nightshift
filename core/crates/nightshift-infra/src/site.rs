@@ -77,6 +77,46 @@ impl Site {
         selected_run(&self.state, self.named_run.as_deref())
     }
 
+    /// The site a command acts on: in a workspace that keeps runs, the run `named`, else the one
+    /// `NIGHTSHIFT_RUN` names, else the only run.
+    ///
+    /// # Errors
+    /// The state folder cannot be read, the name is not a run, or there are several runs or none
+    /// and no name; the message says which and lists the runs.
+    pub fn choose(ws: &Path, named: Option<String>) -> Result<Site, String> {
+        let site = Self::open(ws, None).map_err(|e| e.to_string())?;
+        if !site.keeps_runs() {
+            return Ok(site);
+        }
+        let name = named.filter(|n| !n.is_empty()).or_else(|| {
+            std::env::var("NIGHTSHIFT_RUN")
+                .ok()
+                .filter(|n| !n.is_empty())
+        });
+        let runs = runs(site.state());
+        let list = runs.join(" ");
+        match name {
+            Some(n) => {
+                let ok = nightshift_domain::layout::run_name_ok(&n)
+                    && nightshift_domain::layout::run_dir(site.state(), &n)
+                        .is_some_and(|r| site.state().root().join(r).is_dir());
+                if ok {
+                    Ok(site.for_run(&n))
+                } else {
+                    Err(format!(
+                        "no run named {n}; runs: {}",
+                        if list.is_empty() { "none" } else { &list }
+                    ))
+                }
+            }
+            None if runs.len() == 1 => Ok(site.for_run(&runs[0])),
+            None if runs.is_empty() => Err("no runs yet; start a plan with ns start-run".into()),
+            None => Err(format!(
+                "several runs and none named; name one with --run: {list}"
+            )),
+        }
+    }
+
     /// The same workspace, resolving per-run keys in `run`.
     #[must_use]
     pub fn for_run(&self, run: &str) -> Self {

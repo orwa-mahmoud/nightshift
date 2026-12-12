@@ -445,7 +445,7 @@ pub fn usage_tick(site: &Site, label: &str) {
         .iter()
         .any(|i| i.state.as_str() == "stopped" && i.label == label);
     session_row(site, label, if stopped { "stopped" } else { "ticked" });
-    let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let day = crate::clock::today();
     let steps: [(&str, std::io::Result<()>); 5] = [
         ("budget", records::budget_forget(site, label)),
         ("label", receipt_files::track_label(&receipt, label, &day)),

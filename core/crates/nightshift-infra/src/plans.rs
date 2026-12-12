@@ -26,6 +26,22 @@ impl Started {
             Self::Wrote(f) | Self::Kept(f) => f,
         }
     }
+
+    /// The line that reports it: `wrote` or `kept`, then the plan as a message names it.
+    #[must_use]
+    pub fn line(&self, site: &Site) -> String {
+        let file = self
+            .file()
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let word = if matches!(self, Self::Wrote(_)) {
+            "wrote"
+        } else {
+            "kept"
+        };
+        format!("{word} {}/{file}", site.name("plans"))
+    }
 }
 
 /// Why a plan was not started: the exit status `plan-new` gives and its message.

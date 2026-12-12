@@ -13,10 +13,7 @@ use crate::shift_records::receipts;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_mode::WorkMode;
-use crate::work_target::{policy_shift_id, work_mode, work_target};
-
-/// The shift id a continued shift records until its next Start claims it.
-pub const SHIFT_CONTINUED: &str = "continued";
+use crate::work_target::{policy_shift_id, work_mode, work_target, SHIFT_CONTINUED};
 
 /// Whether the owner turned the file map on.
 #[must_use]

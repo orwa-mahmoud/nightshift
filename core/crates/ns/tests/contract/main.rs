@@ -7,6 +7,7 @@ mod active;
 mod architecture;
 mod archive_files;
 mod archive_index;
+mod archive_receipts;
 mod archive_root;
 mod catalog;
 mod check_items;
