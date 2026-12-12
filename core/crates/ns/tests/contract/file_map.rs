@@ -155,3 +155,63 @@ fn file_maps_match_the_shell() {
         assert_eq!(ours_files, theirs_files, "{mode}");
     }
 }
+
+#[test]
+fn file_map_listings_match_the_shell_at_every_size() {
+    use nightshift_domain::file_map::{render, Kind, Row};
+    let temp = std::env::temp_dir().join(format!("ns-map-render-{}", std::process::id()));
+    std::fs::create_dir_all(&temp).expect("the temp folder");
+    for n in [1, 3, 40, 41, 90] {
+        let rows: Vec<Row> = (0..n)
+            .map(|i| Row {
+                path: match i % 4 {
+                    0 => format!("top{i}.txt"),
+                    1 => format!("a/b/c/deep{i}.rs"),
+                    2 => format!("a/b{}/f{i}.md", i % 7),
+                    _ => format!("z/{}/g{i}.bin", i % 3),
+                },
+                status: ["M", "A", "D", "R"][i % 4].to_owned(),
+                old: if i % 4 == 3 {
+                    format!("old/{i}")
+                } else {
+                    String::new()
+                },
+                add: if i % 4 == 3 {
+                    "-".to_owned()
+                } else {
+                    (i * 3).to_string()
+                },
+                del: if i % 4 == 3 {
+                    "-".to_owned()
+                } else {
+                    i.to_string()
+                },
+            })
+            .collect();
+        for (kind, word) in [(Kind::Git, "git"), (Kind::Artifact, "artifact")] {
+            let file = temp.join("rows.tsv");
+            let text = rows.iter().fold(String::new(), |out, r| {
+                out + &[r.path.as_str(), &r.status, &r.old, &r.add, &r.del].join("\t") + "\n"
+            });
+            std::fs::write(&file, text).expect("the rows");
+            let lib = repo().join("plugins/nightshift/lib/lib.sh");
+            let out = Command::new("bash")
+                .arg("-c")
+                .arg(format!(
+                    ". '{}'; ns_filemap_render \"$1\" \"$2\"",
+                    lib.display()
+                ))
+                .arg("bash")
+                .arg(&file)
+                .arg(word)
+                .output()
+                .expect("bash runs");
+            assert_eq!(
+                render(&rows, kind),
+                String::from_utf8_lossy(&out.stdout),
+                "{n} rows, {word}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&temp);
+}
