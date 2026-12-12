@@ -57,7 +57,10 @@ fn tree(site: &Fixture) -> Vec<(String, Vec<String>)> {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap_or_default();
-            out.push((normal(&rel).join(""), normal(&text)));
+            out.push((
+                normal(&crate::support::dated(&rel)).join(""),
+                normal(&crate::support::dated(&text)),
+            ));
         }
     }
     out.sort();

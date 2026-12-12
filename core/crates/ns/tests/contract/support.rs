@@ -139,6 +139,18 @@ pub fn sleeper() -> std::process::Child {
 /// The time zone the fixtures were recorded in, as a POSIX `TZ` string that needs no zone files.
 pub const RECORDED_ZONE: &str = "<+04>-04";
 
+/// The day the fixtures were recorded, in that zone.
+pub const RECORDED_DATE: &str = "2026-12-12";
+
+/// `text` with today, in the recorded zone, read as the recording day, on both sides of a
+/// comparison: the recorded shell took the date from the clock where the core now does, so a
+/// comparison holds on any day, and a date a test gives as input reads the same on both sides.
+#[must_use]
+pub fn dated(text: &str) -> String {
+    git_identity();
+    text.replace(&nightshift_infra::clock::today(), RECORDED_DATE)
+}
+
 /// A session or lease record names the host process the hooks descend from, its pid on one line
 /// and its start time on the next, when one runs above the tests (a run inside a Claude Code
 /// session), and leaves both lines empty when none does: a fact of the machine, not of the hook.
@@ -377,8 +389,8 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
         crate::recorded::shell(&mut command)
     };
     (
-        spelled(&ran.stdout_text()),
-        spelled(&ran.stderr_text()),
+        dated(&spelled(&ran.stdout_text())),
+        dated(&spelled(&ran.stderr_text())),
         ran.code().unwrap_or(-1),
     )
 }
@@ -423,7 +435,7 @@ fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
                 let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
                 let text =
                     spelled(&text).replace(&spelled(&project.to_string_lossy()), "<project>");
-                out.push((spelled(&rel), text));
+                out.push((dated(&spelled(&rel)), dated(&text)));
             }
         }
     }

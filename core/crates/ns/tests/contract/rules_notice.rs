@@ -49,7 +49,9 @@ fn tree(site: &Fixture) -> Vec<(String, String)> {
             }
             out.push((
                 normal(&rel),
-                normal(&std::fs::read_to_string(&path).unwrap_or_default()),
+                normal(&crate::support::dated(
+                    &std::fs::read_to_string(&path).unwrap_or_default(),
+                )),
             ));
         }
     }

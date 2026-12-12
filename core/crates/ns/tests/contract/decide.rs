@@ -60,7 +60,9 @@ fn tree(root: &Path) -> Vec<(String, String)> {
                     .to_string();
                 out.push((
                     rel,
-                    normal(&std::fs::read_to_string(&path).unwrap_or_default()),
+                    normal(&crate::support::dated(
+                        &std::fs::read_to_string(&path).unwrap_or_default(),
+                    )),
                 ));
             }
         }
