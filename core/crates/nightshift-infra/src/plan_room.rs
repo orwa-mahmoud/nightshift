@@ -252,3 +252,143 @@ mod tests {
         assert_eq!(open_count(plan), 2);
     }
 }
+
+/// Bind the open room to `session` of `host`, under the site lock; a room already bound answers
+/// whether it is bound to this session.
+#[must_use]
+pub fn bind(site: &Site, session: &str, host: &str) -> bool {
+    if session.is_empty() {
+        return false;
+    }
+    let Some(lock) = site.path("lock") else {
+        return false;
+    };
+    let Some(_held) = crate::lock::PidLock::acquire(&lock, 20) else {
+        return false;
+    };
+    if !is_open(site) {
+        return false;
+    }
+    let current = bound(site);
+    if !current.is_empty() {
+        return current == session;
+    }
+    let file = site.path("plan-room").unwrap_or_default();
+    let third = fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| t.lines().nth(2).map(|l| l.replace('\r', "")))
+        .unwrap_or_default();
+    crate::write::replace(&file, &format!("{session}\n{host}\n{third}\n")).is_ok()
+}
+
+/// Withdraw a room no conversation bound yet, because `session` is working the shift.
+///
+/// # Errors
+/// The room is bound, or its marker could not be removed.
+pub fn withdraw(site: &Site, session: &str) -> io::Result<()> {
+    if !bound(site).is_empty() {
+        return Err(io::Error::other("the plan room is bound"));
+    }
+    fs::remove_file(site.path("plan-room").unwrap_or_default())?;
+    crate::shift_log::append(
+        site,
+        &format!("plan room not opened: conversation {session} is working the shift"),
+    )
+}
+
+/// The room's own command list when the owner names none: nothing is committed or published
+/// while planning.
+pub const BLOCKED_COMMANDS_DEFAULT: &str = "git (commit|push|tag)";
+
+/// Why a room list check could not run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ListError {
+    /// The rules file cannot be read, or the list is not the shape it must be.
+    Unreadable(String),
+}
+
+fn room_rules(site: &Site) -> Result<Option<crate::rules_loader::Rules>, ListError> {
+    if !site.path("rules").is_some_and(|r| r.is_file()) {
+        return Ok(None);
+    }
+    crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .map(Some)
+    .map_err(|_| ListError::Unreadable("rules.json cannot be read".into()))
+}
+
+/// The entry of `planRoom.blockedTools` (a `*` glob) that names `tool`, if any.
+///
+/// # Errors
+/// The rules cannot be read, or the list is not a list of tool names.
+pub fn blocked_tool(site: &Site, tool: &str) -> Result<Option<String>, ListError> {
+    let Some(rules) = room_rules(site)? else {
+        return Ok(None);
+    };
+    let not_list =
+        || ListError::Unreadable("planRoom.blockedTools is not a list of tool names".into());
+    let Some(head) = rules
+        .rows
+        .iter()
+        .find(|r| r.p1 == "planRoom" && r.p2 == "blockedTools" && r.p3.is_empty())
+    else {
+        return Ok(None);
+    };
+    if head.kind != nightshift_domain::rules::Kind::Array {
+        return Err(not_list());
+    }
+    for r in rules
+        .rows
+        .iter()
+        .filter(|r| r.p1 == "planRoom" && r.p2 == "blockedTools" && !r.p3.is_empty())
+    {
+        if r.kind != nightshift_domain::rules::Kind::String {
+            return Err(not_list());
+        }
+        let entry = crate::rules_loader::json_text(&r.value);
+        if entry.is_empty() {
+            continue;
+        }
+        let pattern = format!("^{}$", regex::escape(&entry).replace("\\*", ".*"));
+        if regex::Regex::new(&pattern).is_ok_and(|re| re.is_match(tool)) {
+            return Ok(Some(entry));
+        }
+    }
+    Ok(None)
+}
+
+/// The `planRoom.blockedCommands` pattern (or the room's default) when it matches `cmd`.
+///
+/// # Errors
+/// The rules cannot be read, or the pattern is not one `grep -E` accepts.
+pub fn blocked_command(site: &Site, cmd: &str) -> Result<Option<String>, ListError> {
+    let mut pattern = BLOCKED_COMMANDS_DEFAULT.to_owned();
+    if let Some(rules) = room_rules(site)? {
+        if let Some(r) = rules
+            .rows
+            .iter()
+            .find(|r| r.p1 == "planRoom" && r.p2 == "blockedCommands" && r.p3.is_empty())
+        {
+            if r.kind != nightshift_domain::rules::Kind::String {
+                return Err(ListError::Unreadable(
+                    "planRoom.blockedCommands is not a pattern".into(),
+                ));
+            }
+            pattern = crate::rules_loader::json_text(&r.value);
+        }
+    }
+    if pattern.is_empty() {
+        return Ok(None);
+    }
+    let lines: Vec<String> = cmd.split('\n').map(str::to_owned).collect();
+    match crate::elevation::matches(&pattern, &lines) {
+        Some(hits) if hits.iter().any(|h| *h) => Ok(Some(pattern)),
+        Some(_) => Ok(None),
+        None => Err(ListError::Unreadable(
+            "planRoom.blockedCommands is not a valid pattern".into(),
+        )),
+    }
+}

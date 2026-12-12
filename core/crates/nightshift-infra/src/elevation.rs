@@ -30,8 +30,14 @@ pub fn patterns(site: &Site) -> Vec<(&'static str, String)> {
 /// pattern or cannot run.
 #[must_use]
 pub fn matches(pattern: &str, lines: &[String]) -> Option<Vec<bool>> {
+    matches_case(pattern, lines, false)
+}
+
+/// `matches`, ignoring case as `grep -iE` does when `insensitive`.
+#[must_use]
+pub fn matches_case(pattern: &str, lines: &[String], insensitive: bool) -> Option<Vec<bool>> {
     let mut child = Command::new("grep")
-        .args(["-nE", "-e", pattern])
+        .args([if insensitive { "-niE" } else { "-nE" }, "-e", pattern])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

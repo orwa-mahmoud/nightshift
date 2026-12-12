@@ -364,3 +364,29 @@ pub fn pulse_epoch(site: &Site) -> Option<i64> {
         .then(|| epoch.parse().ok())
         .flatten()
 }
+
+/// The label of an item whose hard budget is spent while it is still open, or whose identity is
+/// gone from the list: removing or replacing an item does not release a reached limit.
+#[must_use]
+pub fn budget_hard_open(site: &Site) -> Option<String> {
+    let file = site.path("budget").filter(|f| is_plain_file(f))?;
+    let text = fs::read_to_string(file).ok()?;
+    let items = punch::items(&punch_text(site));
+    for line in text.lines() {
+        let c: Vec<&str> = line.split('\t').collect();
+        let cell = |n: usize| c.get(n).copied().unwrap_or("");
+        if cell(1) != "hard" {
+            continue;
+        }
+        let (label, id) = (cell(0), cell(3));
+        let found = items
+            .iter()
+            .find(|i| (!id.is_empty() && i.id == id) || (id.is_empty() && i.label == label));
+        match found {
+            Some(i) if i.state == punch::ItemState::Open => return Some(i.label.clone()),
+            Some(_) => {}
+            None => return Some(label.to_owned()),
+        }
+    }
+    None
+}

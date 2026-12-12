@@ -277,8 +277,11 @@ fn refuse_or_pass(mode: Mode, message: &str) -> Verdict {
 }
 
 /// After the first claim, for a revival: check it still owns the shift and bind its conversation
-/// and process to the record and the lease. Returns the conversation the record names now.
-fn rebind(site: &Site, c: &Caller, mode: Mode) -> Result<String, Verdict> {
+/// and process to the record and the lease. `Ok` carries the conversation the record names now.
+///
+/// # Errors
+/// The verdict to answer with when the revival no longer owns the shift.
+pub fn rebind(site: &Site, c: &Caller, mode: Mode) -> Result<String, Verdict> {
     let mut record = session_line(site, 1);
     if !c.revival {
         return Ok(record);
