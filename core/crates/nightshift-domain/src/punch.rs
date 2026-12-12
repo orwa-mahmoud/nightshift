@@ -165,7 +165,8 @@ pub fn item_label(line: &str) -> String {
 }
 
 /// The lines from the `## Items` heading to the end, as Nightshift reads its items.
-fn items_section(text: &str) -> impl Iterator<Item = &str> {
+/// The lines from `## Items` to the end of the file.
+pub fn items_section(text: &str) -> impl Iterator<Item = &str> {
     let mut on = false;
     text.lines().filter(move |line| {
         if !on {
@@ -712,6 +713,33 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)
         }
     }
     out
+}
+
+/// Whether a line is an open box, `- [ ]`, at any indent.
+fn open_box(line: &str) -> bool {
+    let rest = line.trim_start();
+    let Some(rest) = rest.strip_prefix('-') else {
+        return false;
+    };
+    let mut c = rest.trim_start().chars();
+    c.next() == Some('[') && c.next().is_some_and(char::is_whitespace) && c.next() == Some(']')
+}
+
+/// Every open box in a file with no `## Items` heading: a work order.
+#[must_use]
+pub fn open_boxes_anywhere(text: &str) -> usize {
+    text.lines().filter(|l| open_box(l)).count()
+}
+
+/// The open drafts on a drafting table: the boxes below its first `---` rule, since the fenced
+/// item-shape example sits above it.
+#[must_use]
+pub fn open_drafts(text: &str) -> usize {
+    text.lines()
+        .skip_while(|l| l.trim_end() != "---")
+        .skip(1)
+        .filter(|l| open_box(l))
+        .count()
 }
 
 #[cfg(test)]

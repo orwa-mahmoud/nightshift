@@ -160,7 +160,7 @@ pub fn compare_writes_as(
     let files = |f: &Fixture| -> Vec<(String, String)> {
         tree(&f.project, &f.project)
             .into_iter()
-            .map(|(p, t)| (p, normal(&t)))
+            .map(|(p, t)| (normal(&p), normal(&t)))
             .collect()
     };
     let (ours, theirs) = (files(&native_fixture), files(&shell_fixture));

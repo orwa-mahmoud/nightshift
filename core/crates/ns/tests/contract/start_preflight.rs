@@ -435,3 +435,205 @@ fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
         .join(".nightshift/runs/night/run/.shift-armed")
         .exists());
 }
+
+const TEMPLATE: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+fn pf_normal(t: &str) -> String {
+    let t = normal(t);
+    Regex::new(r"shift-policy\.[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}(-[0-9]+)?\.json|usage-[0-9]{8}T[0-9]{6}Z|\b1[0-9]{9}\b")
+        .expect("compiles")
+        .replace_all(&t, "<stamp>")
+        .into_owned()
+}
+
+/// A site that is its own repository, with the shipped rules and one open item.
+fn pf_site(f: &Fixture) {
+    repo(f);
+    f.file("rules.json", TEMPLATE);
+}
+
+fn pf(name: &str, build: impl Fn(&Fixture), extra: &'static [&'static str]) {
+    let mut flags = vec!["--phase", "preflight"];
+    flags.extend_from_slice(extra);
+    let flags: &'static [&'static str] = Box::leak(flags.into_boxed_slice());
+    compare_writes_as("start-preflight", name, build, args(flags), &pf_normal);
+}
+
+#[test]
+fn the_preflight_phase_matches_the_shell() {
+    pf("pf-fresh", pf_site, &[]);
+    pf("pf-dry", pf_site, &["--dry-run"]);
+    pf("pf-no-rules", repo, &[]);
+    pf("pf-no-rules-dry", repo, &["--dry-run"]);
+    pf(
+        "pf-bad-rules",
+        |f| {
+            repo(f);
+            f.file("rules.json", "{not json");
+        },
+        &[],
+    );
+    pf(
+        "pf-legacy",
+        |f| {
+            pf_site(f);
+            f.file("state-version", "2\n");
+        },
+        &[],
+    );
+    pf(
+        "pf-plan-room",
+        |f| {
+            pf_site(f);
+            f.file("staging/.plan-room", "\nclaude\n1797000000\n");
+        },
+        &[],
+    );
+    pf(
+        "pf-several-runs",
+        |f| {
+            pf_site(f);
+            f.file(
+                "runs/day/punch-list.md",
+                "# Punch List — day\n\n## Items\n\n- [ ] **1. Day.** <!-- id: dd11 -->\n",
+            );
+        },
+        &[],
+    );
+}
+
+#[test]
+fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
+    pf(
+        "pf-malformed-policy",
+        |f| {
+            pf_site(f);
+            f.file(
+                "runs/night/run/shift-policy.json",
+                "{\"schemaVersion\": 2}\n",
+            );
+        },
+        &[],
+    );
+    pf(
+        "pf-replay",
+        |f| {
+            pf_site(f);
+            f.file("archive/2026-12-01/.shift-id", "9f2c40ab77e51d63\n");
+            f.file("archive/2026-12-01/run/shift-policy.json", POLICY);
+        },
+        &[],
+    );
+    pf(
+        "pf-open-ended",
+        |f| {
+            pf_site(f);
+            std::fs::remove_file(
+                f.project
+                    .join(".nightshift/runs/night/run/shift-policy.json"),
+            )
+            .expect("the policy goes");
+            f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. Walk.** <!-- id: aa11 -->\n  - Ending: open-ended\n");
+        },
+        &[],
+    );
+    pf(
+        "pf-staged",
+        |f| {
+            pf_site(f);
+            f.file(
+                "runs/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+            );
+            f.file(
+                "staging/work-orders.md",
+                "## Work order\n\n- [ ] **Order.**\n",
+            );
+            f.file(
+                "staging/drafting-table.md",
+                "- [ ] **Example.**\n\n---\n\n- [ ] **Draft.**\n- [ ] **Draft two.**\n",
+            );
+            f.file(
+                "staging/plans/next.md",
+                "# Punch List — next\n\n## Items\n\n- [ ] **1. Next.**\n",
+            );
+        },
+        &[],
+    );
+    pf(
+        "pf-provision",
+        |f| {
+            pf_site(f);
+            f.file("runs/night/run/provision-transaction.json", r#"{"stage":"apply","capabilityId":"c","baseline":{"a.txt":{"existed":true,"digest":"0000","content":"aGkK"}}}"#);
+        },
+        &[],
+    );
+    pf(
+        "pf-gates",
+        |f| {
+            pf_site(f);
+            f.file(
+                "rules.json",
+                &TEMPLATE.replacen('{', "{\n  \"baselineGates\": true,", 1),
+            );
+            f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Gates\n\n- `true`\n- `exit 3`\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n");
+        },
+        &[],
+    );
+}
+
+#[test]
+fn the_preflight_resets_as_the_shell_does() {
+    pf(
+        "pf-paused-deadline",
+        |f| {
+            pf_site(f);
+            f.file("runs/night/run/STOP", "deadline\n");
+            f.file("runs/night/run/deadline", "1000000000\n");
+        },
+        &[],
+    );
+    pf(
+        "pf-finished",
+        |f| {
+            pf_site(f);
+            f.file(
+                "runs/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+            );
+            f.file("runs/night/run/.ended", "shiftId=9f2c40ab77e51d63\n");
+        },
+        &[],
+    );
+    pf(
+        "pf-continued",
+        |f| {
+            pf_site(f);
+            std::fs::remove_file(
+                f.project
+                    .join(".nightshift/runs/night/run/shift-policy.json"),
+            )
+            .expect("the policy goes");
+            f.file(
+                "runs/night/run/.ended",
+                "shiftId=9f2c40ab77e51d63\narchiveFolder=2026-12-11\n",
+            );
+            f.file("archive/2026-12-11/.shift-id", "9f2c40ab77e51d63\n");
+            f.file("archive/2026-12-11/run/shift-policy.json", POLICY);
+            f.file("runs/night/run/usage/marks.tsv", "1797000000\tarm\t\t\t\n");
+            f.file("runs/night/run/.pulse", "1797000500 working\n");
+            f.file("runs/night/run/.shift-armed", "");
+        },
+        &[],
+    );
+    pf(
+        "pf-set-aside",
+        |f| {
+            pf_site(f);
+            f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n");
+            f.file("runs/night/run/usage/marks.tsv", "1797000000\tarm\t\t\t\n");
+        },
+        &[],
+    );
+}
