@@ -922,6 +922,24 @@ foreach ($category in @($shippedRules['elevation'].Keys)) {
 Expect-Equal ([string]$shippedRules['shift']['toolingPolicy']) ([string]$builtins['toolingPolicy']) `
     'the built-in tooling policy equals the template'
 
+# A run's policy is written before the run has a run folder: composition comes before the cut.
+$runRoot = Join-Path ([IO.Path]::GetTempPath()) ('ns-policy-run-' + [guid]::NewGuid().ToString('N'))
+$runNs = Join-Path $runRoot '.nightshift'
+$null = New-Item -ItemType Directory -Path (Join-Path $runNs 'runs/night') -Force
+[IO.File]::WriteAllText((Join-Path $runNs 'state-version'), "3`n", $utf8)
+[IO.File]::WriteAllText((Join-Path $runNs 'runs/night/punch-list.md'), "# Punch List`n`n## Items`n`n- [ ] **1. One.** <!-- id: aa11 -->`n", $utf8)
+$previousRun = $env:NIGHTSHIFT_RUN
+$env:NIGHTSHIFT_RUN = 'night'
+try {
+    Expect-Equal 0 (Set-NSShiftPolicy -Workspace $runRoot -Json (ConvertTo-NSCanonicalJson (New-Policy))) `
+        'set writes a run policy before the run has a run folder'
+    Expect-True (Test-Path -LiteralPath (Join-Path $runNs 'runs/night/run/shift-policy.json') -PathType Leaf) `
+        'the run policy lands in the run folder it creates'
+} finally {
+    $env:NIGHTSHIFT_RUN = $previousRun
+    Remove-Item -LiteralPath $runRoot -Recurse -Force
+}
+
 if ($failures.Count -gt 0) {
     Write-Host "shift-policy-logic failed ($($failures.Count)):"
     foreach ($failure in $failures) { Write-Host " - $failure" }

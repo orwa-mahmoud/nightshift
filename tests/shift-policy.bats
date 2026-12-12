@@ -129,6 +129,18 @@ write_policy() { # <project> [extra JSON]
   printf '%s' "$output" | jq -e '.source == "composition"' >/dev/null
 }
 
+@test "set writes a run's policy before the run has a run folder" {
+  p="$(new_project sp-run-folder)"
+  ns="$p/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/night"
+  printf '# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n' >"$ns/runs/night/punch-list.md"
+  [ ! -d "$ns/runs/night/run" ]
+  run bash -c 'printf "%s\n" "$2" | NIGHTSHIFT_RUN=night bash "$1" --project "$3" set --from-json -' _ "$SP" "$(policy_json)" "$p"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+  [ -f "$ns/runs/night/run/shift-policy.json" ]
+}
+
 @test "every schema violation is refused with exit 2 naming the field" {
   p="$(unarmed sp-bad)"
   check() { # <field-name-expected-in-message> <json>

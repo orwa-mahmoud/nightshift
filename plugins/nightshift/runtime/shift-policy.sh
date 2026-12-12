@@ -137,6 +137,7 @@ ns_policy_json_tool >/dev/null || ns_rules_awk_bin >/dev/null ||
 atomic_write() { # <destination> — content on stdin
   local dest="$1" tmp
   tmp="$dest.tmp.$$"
+  mkdir -p "${dest%/*}" || die "cannot write $dest" 2
   cat >"$tmp" || {
     rm -f "$tmp"
     die "cannot write $dest" 2

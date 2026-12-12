@@ -1823,6 +1823,7 @@ function Set-NSShiftPolicy {
         $document['launchScope'] = $observed[0]
         $document['launchProvenance'] = $observed[1]
     }
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($paths['policy']))
     Write-NSEvidenceFileAtomic -Path $paths['policy'] -Text ((ConvertTo-NSCanonicalJson $document) + "`n")
     return 0
 }
