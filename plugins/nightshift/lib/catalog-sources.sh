@@ -139,7 +139,11 @@ ns_catalog_read_heading() {
 # starting "note: " also says what the entry leaves to the owner, such as a fence rule with no
 # fence; a note is never a problem and never changes the status.
 ns_catalog_entry_problems() {
-  LC_ALL=C awk -v rule="${2-}" -v notes="${3-}" -f "$NS_CATALOG_TEXT_AWK" -f "$NS_CATALOG_LIB/catalog-sources-problems.awk" "$1"
+  local file="$1"
+  # A file that is not there or cannot be read is checked as an empty one, so it fails on what it
+  # lacks.
+  { [ -f "$file" ] && [ -r "$file" ]; } || file=/dev/null
+  LC_ALL=C awk -v rule="${2-}" -v notes="${3-}" -f "$NS_CATALOG_TEXT_AWK" -f "$NS_CATALOG_LIB/catalog-sources-problems.awk" "$file"
 }
 
 # _ns_catalog_ingest <dir> <label> <check: yes|no> <missing: report|quiet>

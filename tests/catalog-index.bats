@@ -163,6 +163,13 @@ owner_project() { # <name> — a v2 workspace whose user folder is empty
   done
 }
 
+@test "a draft that is not there fails its check on what it lacks" {
+  run bash "$INDEX" --catalog shifts --check-draft "$BATS_TEST_TMPDIR/no-such-draft.md"
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -qF 'no-such-draft.md: '
+  if printf '%s\n' "$output" | grep -qF "can't open"; then return 1; fi
+}
+
 @test "an owner template is a starting point: a draft under other headings passes" {
   p="$(owner_project owner-template)"
   printf '# Mine — my own template\n\n## Purpose\n\n## Steps\n\n- one\n' >"$p/my-template.md"
