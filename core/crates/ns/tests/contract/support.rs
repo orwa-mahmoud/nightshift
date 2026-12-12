@@ -134,6 +134,18 @@ pub fn compare_writes_as(
     args: impl Fn(&Path) -> Vec<String>,
     normal: &dyn Fn(&str) -> String,
 ) {
+    compare_writes_named(verb, name, None, build, args, normal);
+}
+
+/// `compare_writes_as` with `NIGHTSHIFT_RUN` set to `selected` for both runs.
+pub fn compare_writes_named(
+    verb: &str,
+    name: &str,
+    selected: Option<&str>,
+    build: impl Fn(&Fixture),
+    args: impl Fn(&Path) -> Vec<String>,
+    normal: &dyn Fn(&str) -> String,
+) {
     let shell_fixture = Fixture::new(&format!("{name}-shell"));
     let native_fixture = Fixture::new(&format!("{name}-native"));
     build(&shell_fixture);
@@ -151,8 +163,11 @@ pub fn compare_writes_as(
             code,
         )
     };
-    let expected = scrub(run(shell, &shell_fixture, None), &shell_fixture.project);
-    let actual = scrub(run(native, &native_fixture, None), &native_fixture.project);
+    let expected = scrub(run(shell, &shell_fixture, selected), &shell_fixture.project);
+    let actual = scrub(
+        run(native, &native_fixture, selected),
+        &native_fixture.project,
+    );
     assert_eq!(
         actual, expected,
         "ns {verb} answers as the shell does ({name})"

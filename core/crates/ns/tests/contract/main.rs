@@ -31,6 +31,7 @@ mod naming;
 mod pages;
 mod path;
 mod plan_new;
+mod preflight_needs;
 mod projects;
 mod provision_diagnose;
 mod punch;
