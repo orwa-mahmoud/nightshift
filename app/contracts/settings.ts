@@ -113,6 +113,62 @@ export const DEFAULT_APPEARANCE: AppAppearance = {
   motion: MOTIONS.system,
 };
 
+/**
+ * The engines that turn speech into text and text into speech. Each one listed has an adapter in
+ * the app; the browser's own engine is the one every browser with speech support carries.
+ */
+export const VOICE_ENGINES = { browser: "browser" } as const;
+export type VoiceEngineId = (typeof VOICE_ENGINES)[keyof typeof VOICE_ENGINES];
+
+/** Hold the microphone while speaking, or switch it on and speak until it is switched off. */
+export const VOICE_MODES = { pushToTalk: "push-to-talk", handsFree: "hands-free" } as const;
+export type VoiceMode = (typeof VOICE_MODES)[keyof typeof VOICE_MODES];
+
+/** The person's answer to sending their voice to an engine; no answer yet means they are asked. */
+export const VOICE_CONSENTS = { granted: "granted", refused: "refused" } as const;
+export type VoiceConsent = (typeof VOICE_CONSENTS)[keyof typeof VOICE_CONSENTS];
+
+/** The speech language choice that follows the app's language instead of naming one. */
+export const FOLLOW_APP_LANGUAGE = "app";
+
+/** A spoken language as a tag: a language, then any script or region, such as `ar` or `en-GB`. */
+export const SPEECH_LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+/** The longest name an engine may give one of its voices. */
+export const VOICE_ID_MAX = 512;
+
+export interface VoiceSettings {
+  readonly engine: VoiceEngineId;
+  readonly mode: VoiceMode;
+  /** The language to dictate and read in, or null to follow the app's language. */
+  readonly language: string | null;
+  /** Read each answer aloud as it arrives. */
+  readonly autoRead: boolean;
+  /** The voice to read each language in, by the engine's own name for it; a language left out takes the engine's choice. */
+  readonly voices: Readonly<Record<string, string>>;
+  /** The person's answer for each engine they were asked about. */
+  readonly consent: Readonly<Partial<Record<VoiceEngineId, VoiceConsent>>>;
+}
+
+export const DEFAULT_VOICE: VoiceSettings = {
+  engine: VOICE_ENGINES.browser,
+  mode: VOICE_MODES.pushToTalk,
+  language: null,
+  autoRead: false,
+  voices: {},
+  consent: {},
+};
+
+/** A change to the voice settings; in `voices` and `consent`, null forgets one entry. */
+export interface VoicePatch {
+  readonly engine?: VoiceEngineId;
+  readonly mode?: VoiceMode;
+  readonly language?: string | null;
+  readonly autoRead?: boolean;
+  readonly voices?: Readonly<Record<string, string | null>>;
+  readonly consent?: Readonly<Partial<Record<VoiceEngineId, VoiceConsent | null>>>;
+}
+
 /** The person's own choices for the app. They live in their app folder, never in a project. */
 /** The language choice that follows the browser instead of naming a language. */
 export const FOLLOW_BROWSER_LANGUAGE = "browser";
@@ -124,6 +180,7 @@ export interface AppSettings extends AppAppearance {
   readonly dock: { readonly side: DockSide; readonly visibility: DockVisibility };
   readonly background: BackgroundChoice;
   readonly assistantPlace: AssistantPlace;
+  readonly voice: VoiceSettings;
 }
 
 export interface SettingsResponse {
@@ -143,6 +200,7 @@ export interface SettingsPatch {
   readonly density?: Density;
   readonly contrast?: Contrast;
   readonly motion?: Motion;
+  readonly voice?: VoicePatch;
 }
 
 export const SETTINGS_PATHS = {

@@ -1,4 +1,5 @@
 import type { SessionDetail } from "@contracts/chat";
+import { DEFAULT_VOICE } from "@contracts/settings";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -41,6 +42,7 @@ describe("a conversation", () => {
       }
       if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [DETAIL.session] });
       if (url === "/api/agents") return json({ keychainAvailable: true, hosts: [] });
+      if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE }, hasOwnBackground: false });
       return json(DETAIL);
     });
   });

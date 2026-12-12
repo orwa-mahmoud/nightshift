@@ -27,6 +27,7 @@ import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { NAV_ENTRIES } from "./nav";
+import { useVoiceActions } from "./voice-actions";
 
 /**
  * The frame's own actions: go to a page, move or hide the dock, theme, language and the rest of the look.
@@ -300,6 +301,8 @@ export const FrameActions = () => {
     }),
     [update.mutateAsync],
   );
+
+  useVoiceActions(update.mutateAsync);
 
   useChoiceAction("corners.set", "corners", CORNERS, "Make corners sharp, standard or round.", update.mutateAsync);
   useChoiceAction("density.set", "density", DENSITIES, "Use compact, comfortable or spacious spacing.", update.mutateAsync);

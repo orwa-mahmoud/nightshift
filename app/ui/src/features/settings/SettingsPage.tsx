@@ -31,6 +31,7 @@ import { AccentPicker } from "./AccentPicker";
 import { LookPreview } from "./LookPreview";
 import { SettingRow } from "./SettingRow";
 import { TextScaleSlider } from "./TextScaleSlider";
+import { VoiceSection } from "./VoiceSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -157,6 +158,8 @@ export const SettingsPage = () => {
               {choiceRow("contrast.set", "contrast", current.contrast, Object.values(CONTRASTS).map((value) => ({ value, label: t(`contrast.${value}`) })))}
               {choiceRow("motion.set", "motion", current.motion, Object.values(MOTIONS).map((value) => ({ value, label: t(`motion.${value}`) })))}
             </Section>
+
+            <VoiceSection voice={current.voice} call={call} />
 
             <Section title={t("background.label")}>
               <SettingRow label={t("background.image")} hint={t("background.hint")} alignTop>

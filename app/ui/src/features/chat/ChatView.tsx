@@ -14,6 +14,9 @@ import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSe
 import { useLiveSession } from "./use-live-session";
 import { SESSION_STATE_COLORS } from "./session-state";
 import { withKeys } from "@shared/ui/keys";
+import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
+import { ReadAloudButton, ReadingBar, readKeyOf, useAutoRead } from "./voice/ReadAloud";
+import { useDictation } from "./voice/use-dictation";
 
 /** Where a conversation is shown; it moves between them without losing anything. */
 export type ChatPlace = "panel" | "page" | "window";
@@ -23,7 +26,8 @@ const useFailure = () => {
   return (cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause));
 };
 
-const Entry = ({ entry, host }: Readonly<{ entry: TranscriptEntry; host: string }>) => {
+/** One turn of the conversation; an agent's finished reply, named by `readKey`, can be read aloud. */
+const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntry; host: string; readKey?: string }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
   if (entry.kind === "note") {
@@ -36,9 +40,12 @@ const Entry = ({ entry, host }: Readonly<{ entry: TranscriptEntry; host: string 
   const person = entry.role === "person";
   return (
     <Paper p="xs" radius="md" withBorder={!person} {...(person ? { bg: "var(--mantine-primary-color-light)" } : {})} data-testid={`chat-${entry.role}`}>
-      <Text size="xs" c="dimmed">
-        {person ? t("you") : t("agent", { host: entry.host ?? host })} · {format.dateTime(entry.at)}
-      </Text>
+      <Group justify="space-between" gap="xs" wrap="nowrap">
+        <Text size="xs" c="dimmed">
+          {person ? t("you") : t("agent", { host: entry.host ?? host })} · {format.dateTime(entry.at)}
+        </Text>
+        {!person && readKey !== undefined && <ReadAloudButton readKey={readKey} text={entry.text} />}
+      </Group>
       <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
         {entry.text}
       </Text>
@@ -121,10 +128,11 @@ const HostModelPicker = ({ host, model, onChange }: Readonly<{ host: ChatHost; m
   );
 };
 
-/** Keeps the text until the message is sent, so a failed send loses nothing. */
+/** Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the text, to edit before sending. */
 const Composer = ({ onSend, busy }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
+  const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
   const send = () => {
     const message = text.trim();
     if (message === "") return;
@@ -139,12 +147,17 @@ const Composer = ({ onSend, busy }: Readonly<{ onSend: (text: string) => Promise
     }
   };
   return (
-    <Group align="flex-end" gap="xs" wrap="nowrap">
-      <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
-      <Button onClick={send} loading={busy} disabled={text.trim() === ""}>
-        {t("send")}
-      </Button>
-    </Group>
+    <div>
+      <ReadingBar />
+      <DictationStatus dictation={dictation} />
+      <Group align="flex-end" gap="xs" wrap="nowrap">
+        <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
+        <DictationButton dictation={dictation} />
+        <Button onClick={send} loading={busy} disabled={text.trim() === ""}>
+          {t("send")}
+        </Button>
+      </Group>
+    </div>
   );
 };
 
@@ -176,9 +189,11 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
   const host = session?.host ?? newHost ?? sessions.data?.hosts[0] ?? null;
-  const entries = detail.data?.entries ?? [];
+  const entries = withKeys(detail.data?.entries ?? [], entryText);
   const pending = detail.data?.pending ?? [];
   const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
+
+  useAutoRead(sessionId, entries, detail.data !== undefined);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -284,8 +299,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               {t("empty")}
             </Text>
           )}
-          {withKeys(entries, entryText).map(({ key, item }) => (
-            <Entry key={key} entry={item} host={session?.host ?? ""} />
+          {entries.map(({ key, item }) => (
+            <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />
           ))}
           {streaming !== "" && <Entry entry={{ kind: "message", role: "agent", host: session?.host ?? null, at: new Date().toISOString(), text: streaming }} host={session?.host ?? ""} />}
           {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}

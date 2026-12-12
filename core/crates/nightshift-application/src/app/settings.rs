@@ -12,6 +12,9 @@ use super::contract::{list, number, number_in, pattern, value, values};
 const APP_FOLDER: &str = "app";
 const SETTINGS_FILE: &str = "settings.json";
 const BACKGROUND_BASENAME: &str = "background";
+/// The voice settings' field, and the parts of it kept entry by entry.
+const VOICE: &str = "voice";
+const VOICE_KEYED: [&str; 2] = ["voices", "consent"];
 /// A language code as its folder is named: letters, digits and hyphens, such as `en` or `zh-TW`.
 const LANGUAGE_CODE: &str = r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$";
 
@@ -48,6 +51,14 @@ pub fn defaults() -> Value {
         "density": value("DENSITIES", "comfortable"),
         "contrast": value("CONTRASTS", "standard"),
         "motion": value("MOTIONS", "system"),
+        "voice": {
+            "engine": value("DEFAULT_VOICE", "engine"),
+            "mode": value("DEFAULT_VOICE", "mode"),
+            "language": null,
+            "autoRead": false,
+            "voices": {},
+            "consent": {},
+        },
     })
 }
 
@@ -92,6 +103,54 @@ fn place(v: &Value) -> Option<Value> {
     })
 }
 
+fn speech_language(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|s| pattern("SPEECH_LANGUAGE").is_match(s))
+}
+
+/// Every entry of a keyed part of the voice settings: its key and its value fit, or the value is
+/// null, which forgets the entry.
+fn keyed(v: &Value, key_ok: impl Fn(&str) -> bool, value_ok: impl Fn(&Value) -> bool) -> bool {
+    v.as_object().is_some_and(|entries| {
+        entries
+            .iter()
+            .all(|(k, entry)| key_ok(k) && (entry.is_null() || value_ok(entry)))
+    })
+}
+
+fn voice_name(v: &Value) -> bool {
+    let max = usize::try_from(number("VOICE_ID_MAX")).unwrap_or(usize::MAX);
+    v.as_str()
+        .is_some_and(|s| !s.is_empty() && s.chars().count() <= max)
+}
+
+fn voice(v: &Value) -> Result<Value, Invalid> {
+    nested(VOICE, v, |k, f| match k {
+        "engine" => one_of("VOICE_ENGINES", f),
+        "mode" => one_of("VOICE_MODES", f),
+        "language" => f.is_null() || speech_language(f),
+        "autoRead" => f.is_boolean(),
+        "voices" => keyed(f, |k| pattern("SPEECH_LANGUAGE").is_match(k), voice_name),
+        "consent" => keyed(
+            f,
+            |k| values("VOICE_ENGINES").contains(&k),
+            |c| one_of("VOICE_CONSENTS", c),
+        ),
+        _ => false,
+    })
+}
+
+/// `kept` with each entry of `change` set, and each null entry forgotten.
+fn merge_entries(kept: &mut Map<String, Value>, change: &Value) {
+    for (k, entry) in change.as_object().into_iter().flatten() {
+        if entry.is_null() {
+            kept.remove(k);
+        } else {
+            kept.insert(k.clone(), entry.clone());
+        }
+    }
+}
+
 /// One field of a change, checked; the value as it is kept.
 fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
     let fail = || invalid(key);
@@ -119,6 +178,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
             matches!(k, "primary" | "secondary") && accent(f)
         }),
         "assistantPlace" => place(v).ok_or_else(fail),
+        VOICE => voice(v),
         "textScale" => {
             let n = whole(
                 v,
@@ -146,12 +206,25 @@ pub fn parse_patch(body: &Value) -> Result<Map<String, Value>, Invalid> {
         .collect()
 }
 
-/// `current` with `patch` applied; `dock` and `colors` change only the parts the patch names.
+/// `current` with `patch` applied; `dock`, `colors` and `voice` change only the parts the patch
+/// names, and the voice settings' keyed parts only the entries it names.
 #[must_use]
 pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
     let mut next = current.clone();
     for (key, v) in patch {
         match (key.as_str(), next.get_mut(key.as_str())) {
+            (VOICE, Some(Value::Object(kept))) => {
+                for (k, part) in v.as_object().into_iter().flatten() {
+                    match kept.get_mut(k) {
+                        Some(Value::Object(entries)) if VOICE_KEYED.contains(&k.as_str()) => {
+                            merge_entries(entries, part);
+                        }
+                        _ => {
+                            kept.insert(k.clone(), part.clone());
+                        }
+                    }
+                }
+            }
             ("dock" | "colors", Some(Value::Object(kept))) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
                     kept.insert(k.clone(), part.clone());
@@ -417,6 +490,53 @@ mod tests {
             next["dock"],
             json!({ "side": "right", "visibility": "shown" })
         );
+    }
+
+    #[test]
+    fn a_voice_change_is_checked_and_keeps_what_it_does_not_name() {
+        let patch = |body| parse_patch(&body).unwrap();
+        let chosen = apply(
+            &defaults(),
+            &patch(json!({ "voice": {
+                "mode": "hands-free",
+                "language": "ar-SA",
+                "voices": { "ar-SA": "Majed", "en": "Samantha" },
+                "consent": { "browser": "refused" },
+            } })),
+        );
+        let next = apply(
+            &chosen,
+            &patch(json!({ "voice": {
+                "autoRead": true,
+                "voices": { "en": null },
+                "consent": { "browser": "granted" },
+            } })),
+        );
+        assert_eq!(
+            next["voice"],
+            json!({
+                "engine": "browser",
+                "mode": "hands-free",
+                "language": "ar-SA",
+                "autoRead": true,
+                "voices": { "ar-SA": "Majed" },
+                "consent": { "browser": "granted" },
+            })
+        );
+        for refused in [
+            json!({ "voice": { "engine": "cloud" } }),
+            json!({ "voice": { "mode": "always" } }),
+            json!({ "voice": { "language": "../x" } }),
+            json!({ "voice": { "autoRead": "yes" } }),
+            json!({ "voice": { "voices": { "en": "" } } }),
+            json!({ "voice": { "consent": { "cloud": "granted" } } }),
+            json!({ "voice": { "consent": { "browser": "maybe" } } }),
+        ] {
+            assert!(parse_patch(&refused).is_err(), "{refused} was taken");
+        }
+        let (kept, dropped) = from_stored(Some(&next));
+        assert_eq!(kept["voice"], next["voice"]);
+        assert_eq!(dropped, Vec::<String>::new());
     }
 
     #[test]
