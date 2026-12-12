@@ -184,3 +184,25 @@ pub fn same_folder(path: &Path, other: &Path) -> bool {
         _ => false,
     }
 }
+
+/// A continued shift keeps the worktree, branch and file map it started: their records take the
+/// continued mark until the next Start claims them.
+///
+/// # Errors
+/// A record could not be rewritten.
+pub fn shift_carry(site: &Site) -> std::io::Result<()> {
+    if let Some(record) = site
+        .path("shift-worktree")
+        .filter(|p| crate::state_dir::is_plain_file(p))
+    {
+        if records::field(&record, "path").is_some() {
+            records::set(&record, "shift", SHIFT_CONTINUED)?;
+        }
+    }
+    if let Some(map) = site.path("file-map") {
+        if records::field(&map, "base").is_some() {
+            records::set(&map, "shift", SHIFT_CONTINUED)?;
+        }
+    }
+    Ok(())
+}

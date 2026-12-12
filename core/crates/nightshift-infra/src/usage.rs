@@ -812,3 +812,96 @@ pub fn window(site: &Site, start: i64, end: i64) -> Option<String> {
     }
     any.then(|| format!("{spent}\t{hosts}\n"))
 }
+
+/// Where an ended shift's readings go: `usage-<id>`, or with the clock when that is taken.
+fn handover_dest(site: &Site, id: &str) -> Option<PathBuf> {
+    let id = if id.is_empty() || id.contains('/') || id.starts_with('.') {
+        chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
+    } else {
+        id.to_owned()
+    };
+    let rel = site.layout().relative("usage-shift", &id)?;
+    let dest = site.state().root().join(rel);
+    if !dest.exists() {
+        return Some(dest);
+    }
+    let rel = site.layout().relative(
+        "usage-shift",
+        &format!("{id}-{}", crate::clock::epoch_now()),
+    )?;
+    Some(site.state().root().join(rel))
+}
+
+fn live_readings(site: &Site) -> Option<PathBuf> {
+    dir(site).filter(|d| crate::state_dir::is_plain_folder(d))
+}
+
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let target = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_tree(&e.path(), &target)?;
+        } else {
+            std::fs::copy(e.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Move the live readings aside as the ended shift `id`'s. `None` when there are none.
+///
+/// # Errors
+/// The folder could not be moved.
+pub fn retire(site: &Site, id: &str) -> io::Result<Option<PathBuf>> {
+    let Some(live) = live_readings(site) else {
+        return Ok(None);
+    };
+    let dest = handover_dest(site, id)
+        .ok_or_else(|| io::Error::other("no usage-shift path in this layout"))?;
+    std::fs::rename(&live, &dest)?;
+    Ok(Some(dest))
+}
+
+/// Copy the live readings to the ended shift `id`'s folder and keep them live for the shift that
+/// continues its items. `None` when there are none.
+///
+/// # Errors
+/// The copy failed.
+pub fn snapshot(site: &Site, id: &str) -> io::Result<Option<PathBuf>> {
+    let Some(live) = live_readings(site) else {
+        return Ok(None);
+    };
+    let dest = handover_dest(site, id)
+        .ok_or_else(|| io::Error::other("no usage-shift path in this layout"))?;
+    copy_tree(&live, &dest)?;
+    Ok(Some(dest))
+}
+
+/// Whether the readings already charged an item that is still open: the same work going on.
+#[must_use]
+pub fn carries_open(site: &Site, list: &str) -> bool {
+    let open: Vec<String> = nightshift_domain::punch::items(list)
+        .into_iter()
+        .filter(|i| i.state == nightshift_domain::punch::ItemState::Open)
+        .map(|i| i.label)
+        .collect();
+    if open.is_empty() {
+        return false;
+    }
+    if active(site).is_some_and(|a| open.contains(&a)) {
+        return true;
+    }
+    dir(site)
+        .map(|d| d.join("marks.tsv"))
+        .filter(|f| crate::state_dir::is_plain_file(f))
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .is_some_and(|t| {
+            t.lines().any(|l| {
+                l.split('\t')
+                    .nth(1)
+                    .is_some_and(|label| open.iter().any(|o| o == label))
+            })
+        })
+}

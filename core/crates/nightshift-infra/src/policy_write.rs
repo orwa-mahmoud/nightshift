@@ -266,3 +266,68 @@ pub fn start_snapshot(site: &Site) -> Result<String, Refusal> {
     set(site, &format!("{candidate}\n"))?;
     Ok(id)
 }
+
+/// How bringing a continued shift's filed policy back went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Restored {
+    /// It is live again; the path it came from.
+    From(PathBuf),
+    /// A live policy is already there, or none was filed for that shift.
+    Nothing,
+    /// A filed policy is there but could not be brought back.
+    Failed,
+}
+
+/// Bring the filed policy of the continued shift `id` back as the live one. A deadline that has
+/// passed is cleared, so the shift is not paused again at once.
+#[must_use]
+pub fn restore_continued(site: &Site, id: &str) -> Restored {
+    let Some(policy) = site.path("shift-policy") else {
+        return Restored::Nothing;
+    };
+    if fs::symlink_metadata(&policy).is_ok() {
+        return Restored::Nothing;
+    }
+    let Some(src) = crate::archive::archived_policy(site, id) else {
+        return Restored::Nothing;
+    };
+    let text = fs::read_to_string(&src).ok();
+    let ok =
+        matches!(ShiftPolicy::read(text.as_deref()), ShiftPolicy::Ok(ref s) if s.shift_id == id);
+    let Some(text) = text.filter(|_| ok) else {
+        return Restored::Failed;
+    };
+    if policy
+        .parent()
+        .is_some_and(|d| fs::create_dir_all(d).is_err())
+    {
+        return Restored::Failed;
+    }
+    let epoch = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|d| d.get("deadlineEpoch").and_then(Value::as_u64));
+    let passed =
+        epoch.is_some_and(|e| i64::try_from(e).is_ok_and(|e| e <= crate::clock::epoch_now()));
+    let moved = if let (true, Some(e)) = (passed, epoch) {
+        let Ok(re) = regex::Regex::new(&format!(
+            r#""deadlineEpoch"([[:blank:]]*):([[:blank:]]*){e}([^0-9]|$)"#
+        )) else {
+            return Restored::Failed;
+        };
+        let cleared: String = text
+            .split_inclusive('\n')
+            .map(|l| {
+                re.replace(l, "\"deadlineEpoch\"${1}:${2}null${3}")
+                    .into_owned()
+            })
+            .collect();
+        write::replace(&policy, &cleared).is_ok() && fs::remove_file(&src).is_ok()
+    } else {
+        fs::rename(&src, &policy).is_ok()
+    };
+    if moved {
+        Restored::From(src)
+    } else {
+        Restored::Failed
+    }
+}

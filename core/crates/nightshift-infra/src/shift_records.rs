@@ -303,3 +303,17 @@ pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)
     });
     out
 }
+
+/// The last sign of work: the epoch the pulse record starts with.
+#[must_use]
+pub fn pulse_epoch(site: &Site) -> Option<i64> {
+    let text = site
+        .path("pulse")
+        .filter(|p| crate::state_dir::is_plain_file(p))
+        .and_then(|p| std::fs::read_to_string(p).ok())?;
+    let first = text.lines().next().unwrap_or("");
+    let epoch = first.split(' ').next().unwrap_or("");
+    (!epoch.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| epoch.parse().ok())
+        .flatten()
+}
