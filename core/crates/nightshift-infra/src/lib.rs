@@ -35,6 +35,7 @@ pub mod list_history;
 pub mod lock;
 pub mod morning;
 pub mod paths;
+pub mod plan_record;
 pub mod plans;
 pub mod plugin;
 pub mod policy_view;
