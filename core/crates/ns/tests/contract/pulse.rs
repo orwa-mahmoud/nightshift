@@ -1,0 +1,263 @@
+//! The pulse answers as the shell's does: the liveness pulse, the item-start, tick and progress
+//! notices, the owner's messages, unanswered phone questions, a budget just spent, a standing
+//! stop-work order, the usage reading on each host, and silence for a conversation that does not
+//! own the shift.
+
+use std::path::Path;
+
+use regex::Regex;
+
+use crate::support::{compare_hook, Fixture, HookCall};
+
+fn normal(t: &str) -> String {
+    let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
+        .expect("compiles")
+        .replace_all(t, "<time>");
+    let t = Regex::new(r"\b1[0-9]{9}\b")
+        .expect("compiles")
+        .replace_all(&t, "<epoch>");
+    // A timeline drawn up to this second; its drawing is the receipts index contract's to check.
+    let t = Regex::new(r"(?s)<svg .*</svg>")
+        .expect("compiles")
+        .replace_all(&t, "<svg/>");
+    // A session measured up to now: two runs seconds apart record their own elapsed seconds.
+    let t = Regex::new(r"(?m)^- <epoch> <epoch> [0-9]+ ")
+        .expect("compiles")
+        .replace_all(&t, "- <epoch> <epoch> <seconds> ");
+    Regex::new(r"ns-pulse\.[A-Za-z0-9.]+")
+        .expect("compiles")
+        .replace_all(&t, "ns-pulse")
+        .into_owned()
+}
+
+fn claude(project: &Path) -> Vec<(String, String)> {
+    vec![("CLAUDE_PROJECT_DIR".into(), project.display().to_string())]
+}
+
+fn codex(project: &Path) -> Vec<(String, String)> {
+    vec![("CODEX_PROJECT_DIR".into(), project.display().to_string())]
+}
+
+const PUNCH: &str = "# Punch List — night\n\nUse one helper at a time.\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Open two.** <!-- id: bb22 -->\n  - After items 1 and 3.\n  - Evidence: a screenshot\n- [ ] **3. Open three.** <!-- id: cc33 -->\n";
+
+/// An armed run owned by conversation `s1`, whose ticked item is already marked, so each pulse
+/// works from the same record whatever second it runs in.
+fn armed(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file("runs/night/punch-list.md", PUNCH);
+    f.file("runs/night/run/.shift-armed", "");
+    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file(
+        "runs/night/run/usage/marks.tsv",
+        "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
+    );
+}
+
+fn payload(session: &str) -> String {
+    format!(r#"{{"session_id":"{session}","tool_name":"Bash","tool_input":{{"command":"ls"}}}}"#)
+}
+
+#[test]
+fn the_pulse_starts_and_ticks_items() {
+    let env = claude;
+    let p = payload("s1");
+    compare_hook(
+        "pulse-first",
+        armed,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+    let seen = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "runs/night/run/usage/previous-pulse",
+            "active\t2. Open two.\nticked\t0\n",
+        );
+        f.file("runs/night/run/usage/previous-ticked", "");
+    };
+    compare_hook(
+        "pulse-ticked",
+        seen,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+    let other = payload("s2");
+    compare_hook(
+        "pulse-not-owner",
+        armed,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &other,
+            env: &env,
+        },
+        &normal,
+    );
+}
+
+#[test]
+fn the_pulse_passes_on_messages_stops_and_questions() {
+    let env = claude;
+    let p = payload("s1");
+    let messages = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "runs/night/run/usage/previous-pulse",
+            "active\t2. Open two.\nticked\t1\n",
+        );
+        f.file("runs/night/run/messages.md", "# Messages\n\n## Owner · 2026-12-12 10:00:00 (UTC+04:00)\n\nPlease look at the login page.\n\n## Worker · 2026-12-12 10:01:00 (UTC+04:00)\n\nOn it.\n\n## Owner · 2026-12-12 10:05:00 (UTC+04:00)\n\nAnd the footer.\n");
+    };
+    compare_hook(
+        "pulse-messages",
+        messages,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+    let stopped = |f: &Fixture| {
+        armed(f);
+        f.file("runs/night/STOP", "owner\n");
+    };
+    compare_hook(
+        "pulse-stop",
+        stopped,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+    let asked = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "rules.json",
+            "{\"askOwner\":{\"enabled\":true,\"waitMinutes\":1}}\n",
+        );
+        f.file(
+            "runs/night/inbox/parking-lot.md",
+            "# Parking lot\n\n---\n\n- Which colour? · waiting for owner\n",
+        );
+        f.file(
+            "runs/night/run/.ask-owner-seen",
+            "1700000000\twaiting\tWhich colour?\n",
+        );
+    };
+    compare_hook(
+        "pulse-ask-owner",
+        asked,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+}
+
+#[test]
+fn the_pulse_reports_a_budget_and_a_progress_update() {
+    let env = claude;
+    let p = payload("s1");
+    let budget = |f: &Fixture| {
+        armed(f);
+        f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n  - Budget: soft 1s, hard 2h\n");
+        f.file(
+            "runs/night/run/usage/previous-pulse",
+            "active\t1. Open one.\nticked\t0\n",
+        );
+        f.file("runs/night/run/usage/marks.tsv", "1700000000\t\t\tarm\t\n");
+        f.file("runs/night/run/usage/active", "1. Open one.\n");
+    };
+    compare_hook(
+        "pulse-budget",
+        budget,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+    let due = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "runs/night/run/usage/previous-pulse",
+            "active\t2. Open two.\nticked\t1\n",
+        );
+        f.file("runs/night/run/usage/marks.tsv", "1700000000\tarm\t\n");
+        f.file(
+            "runs/night/receipts/02-open-two-bb22.md",
+            "# 2. Open two.\n\nApproach.\n",
+        );
+    };
+    compare_hook(
+        "pulse-progress-due",
+        due,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &env,
+        },
+        &normal,
+    );
+}
+
+#[test]
+fn the_pulse_reads_usage_on_each_host() {
+    let transcript = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "t.jsonl",
+            "{\"type\":\"user\"}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T10:01:00.000Z\",\"requestId\":\"r1\",\"message\":{\"model\":\"opus\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n",
+        );
+    };
+    let env = claude;
+    let p = r#"{"session_id":"s1","tool_name":"Bash","transcript_path":"<project>/.nightshift/t.jsonl"}"#;
+    compare_hook(
+        "pulse-claude-usage",
+        transcript,
+        &HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: p,
+            env: &env,
+        },
+        &normal,
+    );
+    let codex_site = |f: &Fixture| {
+        armed(f);
+        f.file("runs/night/run/.shift-session", "s1\n\n\n\ncodex\n");
+    };
+    let p = payload("s1");
+    let x = codex;
+    compare_hook(
+        "pulse-codex",
+        codex_site,
+        &HookCall {
+            host: "codex",
+            hook: "pulse",
+            payload: &p,
+            env: &x,
+        },
+        &normal,
+    );
+}

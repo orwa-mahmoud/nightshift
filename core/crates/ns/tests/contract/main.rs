@@ -43,6 +43,7 @@ mod preflight_needs;
 mod projects;
 mod provision;
 mod provision_diagnose;
+mod pulse;
 mod punch;
 mod punch_list;
 mod receipt_cells;

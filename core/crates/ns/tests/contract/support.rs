@@ -227,7 +227,8 @@ pub fn compare_writes_env(
     }
 }
 
-/// One hook call: the host, the hook, its payload on stdin and the variables its host sets.
+/// One hook call: the host, the hook, its payload on stdin (`<project>` stands for each fixture's
+/// own folder) and the variables its host sets.
 pub struct HookCall<'a> {
     pub host: &'a str,
     pub hook: &'a str,
@@ -260,7 +261,11 @@ fn hook_command(
         .stdin
         .take()
         .expect("stdin is piped")
-        .write_all(call.payload.as_bytes())
+        .write_all(
+            call.payload
+                .replace("<project>", &fixture.project.to_string_lossy())
+                .as_bytes(),
+        )
         .expect("the payload is written");
     let out = child.wait_with_output().expect("the hook ends");
     let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();

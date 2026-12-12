@@ -50,6 +50,7 @@ pub mod prefs;
 pub mod process;
 pub mod projects;
 pub mod provision;
+pub mod pulse;
 pub mod punch_file;
 pub mod receipt_files;
 pub mod receipt_ledger;

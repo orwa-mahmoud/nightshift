@@ -4,6 +4,7 @@
 
 mod prompt_expansion;
 mod prompt_submit;
+mod pulse;
 mod session_end;
 mod session_start;
 
@@ -65,6 +66,7 @@ type Body = fn(&Hook) -> u8;
 const HOOKS: &[(&str, Body, bool)] = &[
     ("prompt-expansion", prompt_expansion::run, false),
     ("prompt-submit", prompt_submit::run, false),
+    ("pulse", pulse::run, false),
     ("session-end", session_end::run, false),
     ("session-start", session_start::run, false),
 ];
@@ -158,7 +160,13 @@ pub fn run(args: &[String]) -> u8 {
             return 0;
         }
     }
-    let input = hook_io::read_input(host, args.get(2).map(String::as_str));
+    let handed = pulse::detached_payload();
+    let input = hook_io::read_input(
+        host,
+        handed
+            .as_deref()
+            .or_else(|| args.get(2).map(String::as_str)),
+    );
     body(&Hook {
         host,
         adapter,

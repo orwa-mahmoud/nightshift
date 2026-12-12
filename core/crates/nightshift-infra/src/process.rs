@@ -136,8 +136,15 @@ pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
 }
 
 fn ps_field(pid: &str, field: &str) -> Option<String> {
+    ps_text(pid, &["-o", field])
+}
+
+/// What `ps <args> -p <pid>` prints, trailing line breaks removed, when it succeeds.
+#[must_use]
+pub fn ps_text(pid: &str, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new("ps")
-        .args(["-o", field, "-p", pid])
+        .args(args)
+        .args(["-p", pid])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()

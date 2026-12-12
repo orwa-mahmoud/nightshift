@@ -905,3 +905,23 @@ pub fn carries_open(site: &Site, list: &str) -> bool {
             })
         })
 }
+
+fn segment_cell(site: &Site, id: &str, column: usize) -> Option<String> {
+    table(site)?
+        .lines()
+        .find(|l| l.split('\t').next() == Some(id))
+        .map(|l| l.split('\t').nth(column).unwrap_or("").to_owned())
+}
+
+/// The byte offset the transcript `id` was last read to; `0` for one never read.
+#[must_use]
+pub fn offset(site: &Site, id: &str) -> String {
+    segment_cell(site, id, 4).unwrap_or_else(|| "0".to_owned())
+}
+
+/// The last response identity counted for the transcript `id`, handed back to the reader so a
+/// response whose lines straddle two reads is counted once; empty for one never read.
+#[must_use]
+pub fn carry(site: &Site, id: &str) -> String {
+    segment_cell(site, id, 7).unwrap_or_default()
+}

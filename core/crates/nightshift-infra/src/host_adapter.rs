@@ -1,14 +1,17 @@
 //! What each host does differently at hook time, behind one trait. The shared hooks ask the
 //! adapter and never name a host; a new host is one more adapter and its descriptor.
 
+use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use crate::fence::lease_pid_live;
 use crate::lease;
 use crate::shift_records::session_line;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::{gate_usage, usage};
 
 /// Hook-time behaviour that differs between hosts. Every method has the behaviour most hosts
 /// share; an adapter overrides only what its host does differently.
@@ -48,6 +51,53 @@ pub trait HostAdapter {
     fn session_end_owner(&self, _site: &Site, _session: &str) -> Option<bool> {
         None
     }
+
+    /// Take one usage reading from wherever this host keeps its figures: the transcript the
+    /// payload names, or the payload itself (`source`). A host that reports nothing reads nothing.
+    ///
+    /// # Errors
+    /// A reading could not be recorded.
+    fn read_usage(&self, _site: &Site, _session: &str, _source: &str) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// What this host records after a pulse of the conversation that owns the shift.
+    ///
+    /// # Errors
+    /// The record could not be written.
+    fn after_pulse(&self, _site: &Site) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Record one reading `line` (fields, offset, model, generation, carry, tab-separated) as `source`
+/// for `id`, with the reading's own offset and carry unless `fixed` overrides them.
+fn record_line(
+    site: &Site,
+    host: &str,
+    source: &str,
+    id: &str,
+    line: &str,
+    fixed: bool,
+) -> io::Result<()> {
+    let cells: Vec<&str> = line.split('\t').collect();
+    let cell = |n: usize| cells.get(n).copied().unwrap_or("");
+    // A reading with nothing new in it has nothing to record.
+    if id.is_empty() || cell(0).is_empty() {
+        return Ok(());
+    }
+    usage::record(
+        site,
+        &nightshift_domain::usage::Reading {
+            host,
+            model: cell(2),
+            source,
+            id,
+            offset: if fixed { "0" } else { cell(1) },
+            fields: cell(0),
+            carry: if fixed { "" } else { cell(4) },
+        },
+    )
 }
 
 /// Claude Code.
@@ -70,11 +120,47 @@ impl HostAdapter for Claude {
     fn stands_down(&self, site: &Site, transcript: &str) -> bool {
         transcript.contains("/.cursor/") || crate::shift_records::session_host(site) == "cursor"
     }
+
+    /// The transcript's appended bytes, and each subagent transcript beside it as a segment of
+    /// its own, so a child that replays history it did not spend cannot inflate the shift.
+    fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
+        let transcript = Path::new(source);
+        let agents = usage::subagents(transcript);
+        let mut armed: Vec<&Path> = vec![transcript];
+        armed.extend(agents.iter().map(PathBuf::as_path));
+        gate_usage::mark_arm(site, &armed)?;
+        for path in std::iter::once(transcript).chain(agents.iter().map(PathBuf::as_path)) {
+            let id = path.display().to_string();
+            let Some(reading) =
+                usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
+            else {
+                continue;
+            };
+            record_line(
+                site,
+                "claude",
+                "transcript-incremental",
+                &id,
+                &reading,
+                false,
+            )?;
+        }
+        Ok(())
+    }
 }
 
 impl HostAdapter for Codex {
     fn name(&self) -> &'static str {
         "codex"
+    }
+
+    /// The rollout's running total.
+    fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
+        gate_usage::mark_arm(site, &[])?;
+        match usage::read_codex(Path::new(source)) {
+            Some(reading) => record_line(site, "codex", "rollout", source, &reading, true),
+            None => Ok(()),
+        }
     }
 }
 
@@ -150,6 +236,218 @@ impl HostAdapter for Cursor {
         let host = line_of(&file, 5);
         Some(host.is_empty() || host == "cursor")
     }
+
+    /// The figures on the payload. Each Cursor generation is one agent turn with its own counter,
+    /// so a turn that reads higher than the last is still its own spend.
+    fn read_usage(&self, site: &Site, session: &str, source: &str) -> io::Result<()> {
+        gate_usage::mark_arm(site, &[])?;
+        let Some(reading) = usage::read_cursor(source) else {
+            return Ok(());
+        };
+        let cells: Vec<&str> = reading.split('\t').collect();
+        let cell = |n: usize| cells.get(n).copied().unwrap_or("");
+        let mut identity = format!("cursor:{session}");
+        if !cell(3).is_empty() && cell(3) != "0" {
+            identity = format!("{identity}:{}", cell(3));
+        }
+        record_line(site, "cursor", "stop-payload", &identity, &reading, true)?;
+        cursor_turn(site, &identity, cell(0), cell(2))
+    }
+
+    /// The first Cursor hook freezes the CLI ancestor's `--model`, `--force` and `--trust`; a
+    /// non-empty `recovery.cursorFlags` list replaces the two permission flags. A field that
+    /// cannot be read is left out, and a later hook changes nothing.
+    fn after_pulse(&self, site: &Site) -> io::Result<()> {
+        let Some(record) = site.path("cursor-launch") else {
+            return Ok(());
+        };
+        if fs::symlink_metadata(&record).is_ok() {
+            return Ok(());
+        }
+        let mut body = String::new();
+        let mut force = None;
+        let mut trust = None;
+        if let Some(cli) = cursor_cli_observed(std::process::id()) {
+            if cli.model_known {
+                writeln!(body, "model={}", cli.model).expect("a String takes any text");
+            }
+            force = Some(cli.force);
+            trust = Some(cli.trust);
+        }
+        if let Some((f, t)) = cursor_rules_override(site) {
+            force = Some(f);
+            trust = Some(t);
+        }
+        if let Some(f) = force {
+            writeln!(body, "force={}", u8::from(f)).expect("a String takes any text");
+        }
+        if let Some(t) = trust {
+            writeln!(body, "trust={}", u8::from(t)).expect("a String takes any text");
+        }
+        if let Ok(effort) = std::env::var("NIGHTSHIFT_WORKER_EFFORT") {
+            if !effort.is_empty() {
+                writeln!(body, "effort={effort}").expect("a String takes any text");
+            }
+        }
+        if let Some(dir) = record.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        crate::write::replace(&record, &body)
+    }
+}
+
+/// A model id Cursor accepts as `--model`.
+#[must_use]
+pub fn cursor_model_safe(model: &str) -> bool {
+    !model.is_empty()
+        && !model.starts_with('-')
+        && model.len() <= 80
+        && model
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+}
+
+/// What a Cursor CLI process was started with.
+struct CursorCli {
+    model: String,
+    model_known: bool,
+    force: bool,
+    trust: bool,
+}
+
+/// The flags of an `agent` or `cursor-agent` command line; `None` for any other program.
+fn cursor_args(line: &str) -> Option<CursorCli> {
+    let mut words = line.split_whitespace();
+    words
+        .by_ref()
+        .find(|w| matches!(w.rsplit('/').next(), Some("agent" | "cursor-agent")))?;
+    let (mut model, mut seen, mut force, mut trust, mut want) =
+        (String::new(), false, false, false, false);
+    for w in words {
+        if want {
+            want = false;
+            if !w.starts_with('-') && cursor_model_safe(w) {
+                w.clone_into(&mut model);
+            }
+            continue;
+        }
+        match w {
+            "--" => break,
+            "--model" => {
+                want = true;
+                seen = true;
+            }
+            "--force" | "--yolo" => force = true,
+            "--trust" => trust = true,
+            _ => {
+                if let Some(m) = w.strip_prefix("--model=") {
+                    seen = true;
+                    if cursor_model_safe(m) {
+                        m.clone_into(&mut model);
+                    }
+                }
+            }
+        }
+    }
+    Some(CursorCli {
+        model_known: !seen || !model.is_empty(),
+        model,
+        force,
+        trust,
+    })
+}
+
+/// The nearest `agent` or `cursor-agent` ancestor's flags, climbing at most 16 parents.
+fn cursor_cli_observed(from: u32) -> Option<CursorCli> {
+    const CLIMB: usize = 16;
+    let mut pid = from.to_string();
+    for _ in 0..CLIMB {
+        if pid.parse::<u64>().ok()? <= 1 {
+            return None;
+        }
+        let args = crate::process::ps_text(&pid, &["-ww", "-o", "args="])?;
+        if let Some(cli) = cursor_args(args.trim()) {
+            return Some(cli);
+        }
+        pid = crate::process::ps_text(&pid, &["-o", "ppid="])?
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+    }
+    None
+}
+
+/// `(force, trust)` when `recovery.cursorFlags` names a permission flag; `--yolo` is the
+/// documented alias of `--force`. An empty list is not an override.
+fn cursor_rules_override(site: &Site) -> Option<(bool, bool)> {
+    site.path("rules").filter(|p| is_plain_file(p))?;
+    let rules = crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .ok()?;
+    let raw = rules.get_in("recovery", "cursorFlags")?;
+    let force = raw.contains("\"--force\"") || raw.contains("\"--yolo\"");
+    let trust = raw.contains("\"--trust\"");
+    (force || trust).then_some((force, trust))
+}
+
+/// Record which items this Cursor turn covered: the items ticked inside it, whose sessions closed
+/// before its reading arrived, take the reading now; the item still being worked takes it when it
+/// closes.
+fn cursor_turn(site: &Site, identity: &str, fields: &str, model: &str) -> io::Result<()> {
+    use nightshift_domain::usage_turns::{dec, enc};
+    let model = if model
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"._:+-".contains(&b))
+    {
+        model
+    } else {
+        ""
+    };
+    let ticks = usage::cursor_turn(site, identity);
+    let mut covered: Vec<String> = ticks
+        .lines()
+        .filter_map(|l| {
+            let (label, nr) = l.split_once('\t')?;
+            (!label.is_empty()).then(|| format!("{}@{nr}", enc(label)))
+        })
+        .collect();
+    if let Some(active) = usage::active(site).filter(|a| !a.is_empty()) {
+        if !ticks
+            .lines()
+            .any(|l| l.split('\t').next() == Some(active.as_str()))
+        {
+            covered.push(format!("{}@open", enc(&active)));
+        }
+    }
+    usage::turn_note(site, identity, fields, &covered.join(";"))?;
+    let covered = usage::turn_covered(site, identity);
+    let generation = usage::generation(site, crate::work_target::policy_shift_id(site).as_deref());
+    let mut any = false;
+    for entry in covered.split(';') {
+        let Some((label, nr)) = entry.rsplit_once('@') else {
+            continue;
+        };
+        if nr.is_empty() || !nr.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let label = dec(label);
+        let receipt = crate::receipts::path(site, &label, None);
+        crate::receipt_ledger::set_turns(
+            &receipt,
+            &label,
+            &format!("{generation}:{nr}"),
+            &usage::turns_for(site, &label, nr),
+            model,
+        )?;
+        any = true;
+    }
+    if any {
+        crate::receipts_index::write_index(site, false)?;
+    }
+    Ok(())
 }
 
 fn line_of(file: &Path, n: usize) -> String {

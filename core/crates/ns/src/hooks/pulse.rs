@@ -1,0 +1,132 @@
+//! The post-tool pulse: the liveness pulse, the usage reading, the item marks, and any notice due
+//! to the model. Silent when there is nothing to say. For an event the host ignores the output of
+//! (its descriptor's silent events), the pulse finishes detached and the hook returns at once.
+
+use std::path::Path;
+
+use nightshift_domain::state_kind::StateKind;
+use nightshift_infra::{hook_io, hosts, process, pulse, state_dir};
+
+use super::Hook;
+
+/// Whether this pulse was started detached, with its payload in a file.
+fn detached() -> bool {
+    std::env::var("NS_PULSE_DETACHED").as_deref() == Ok("1")
+}
+
+/// Hand an event the host does not wait on to a detached pulse; `true` once it is handed over.
+fn hand_off(hook: &Hook) -> bool {
+    let silent = hosts::field(hook.host, "SILENT_EVENTS").unwrap_or_default();
+    if detached() || silent.is_empty() {
+        return false;
+    }
+    let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
+        .ok()
+        .map(|d| hook_io::field(&d, ".hook_event_name"))
+        .unwrap_or_default();
+    if event.is_empty() || !silent.split_whitespace().any(|e| e == event) {
+        return false;
+    }
+    let held = std::env::temp_dir().join(format!(
+        "ns-pulse.{}.{}",
+        std::process::id(),
+        nightshift_infra::ids::random_hex(6)
+    ));
+    if std::fs::write(&held, &hook.input.raw).is_err() {
+        return false;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let argv = [
+        "env".to_owned(),
+        "NS_PULSE_DETACHED=1".to_owned(),
+        format!("NS_PULSE_PAYLOAD={}", held.display()),
+        exe.display().to_string(),
+        "hook".to_owned(),
+        hook.host.to_owned(),
+        "pulse".to_owned(),
+    ];
+    let here = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
+    if process::detach(&here, Path::new("/dev/null"), &argv).is_ok() {
+        return true;
+    }
+    if let Err(e) = std::fs::remove_file(&held) {
+        eprintln!("nightshift: {} was not removed: {e}", held.display());
+    }
+    false
+}
+
+/// The payload a detached pulse was handed, removed once read.
+pub fn detached_payload() -> Option<String> {
+    if !detached() {
+        return None;
+    }
+    let file = std::env::var("NS_PULSE_PAYLOAD")
+        .ok()
+        .filter(|f| !f.is_empty())?;
+    let text = std::fs::read_to_string(&file).ok()?;
+    if let Err(e) = std::fs::remove_file(&file) {
+        eprintln!("nightshift: {file} was not removed: {e}");
+    }
+    Some(text)
+}
+
+fn report(result: std::io::Result<()>, what: &str) {
+    if let Err(e) = result {
+        eprintln!("nightshift: the pulse's {what} was not recorded: {e}");
+    }
+}
+
+pub fn run(hook: &Hook) -> u8 {
+    if hand_off(hook) {
+        return 0;
+    }
+    let session = hook.input.session_id.as_str();
+    let Some(workspace) = hook.workspace() else {
+        return 0;
+    };
+    if !super::revival() && !super::live_or_planning(&workspace) {
+        return 0;
+    }
+    if matches!(
+        state_dir::kind(&workspace),
+        StateKind::Malformed | StateKind::Future
+    ) {
+        return 0;
+    }
+    let Some(site) = hook.site(&workspace) else {
+        return 0;
+    };
+    // A host plugin loaded inside another host's conversation would only stamp a stale reading
+    // onto records the other host's own copy keeps.
+    if hook.adapter.stands_down(&site, &hook.input.transcript) {
+        return 0;
+    }
+    super::note_copy(hook, &site);
+    report(pulse::emit(&site, session), "liveness pulse");
+    let from_transcript = hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
+    let source = if from_transcript {
+        hook.input.transcript.as_str()
+    } else {
+        hook.input.raw.as_str()
+    };
+    if !source.is_empty() && pulse::usage_wanted(&site, session) {
+        report(
+            hook.adapter.read_usage(&site, session, source),
+            "usage reading",
+        );
+    }
+    let transcript = (from_transcript && !hook.input.transcript.is_empty())
+        .then(|| Path::new(&hook.input.transcript));
+    report(pulse::marks(&site, session, transcript), "item marks");
+    if pulse::owner_ok(&site, session) {
+        report(hook.adapter.after_pulse(&site), "launch record");
+    }
+    Hook::say(&hook_io::context(
+        hook.host,
+        "PostToolUse",
+        &pulse::notices_for(&site, session, hook.host),
+    ));
+    0
+}

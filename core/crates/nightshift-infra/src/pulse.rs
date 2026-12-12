@@ -1,0 +1,985 @@
+//! What the post-tool pulse does for every host: the liveness pulse, the item marks, and the
+//! notices it passes to the model (the owner's messages, unanswered phone questions, the receipt
+//! lines, a budget just spent, a standing stop-work order). Silent when there is nothing to say,
+//! and never fatal: a tool call never fails because the pulse could not write.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::session_words::{duration, scale};
+use nightshift_domain::{budget, inbox, usage as fields};
+
+use crate::clock::{epoch_now, today};
+use crate::host_adapter::cursor_worker_id;
+use crate::lease;
+use crate::lock::PidLock;
+use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_records::{receipts, receipts_enabled, session_line};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{active, architecture, gate_usage, helpers, receipt_files, receipt_ledger};
+use crate::{receipts as receipt_paths, shift_log, usage};
+
+/// The heading an owner's message opens with in the messages file.
+pub const MESSAGE_OWNER: &str = "## Owner · ";
+/// The heading a worker's reply opens with.
+pub const MESSAGE_WORKER: &str = "## Worker · ";
+/// The marker a parking-lot entry carries while the shift waits for the owner's reply.
+pub const ASK_OWNER_WAITING: &str = "waiting for owner";
+/// Minutes between progress notices when nothing sets it.
+const PROGRESS_MINUTES_DEFAULT: i64 = 20;
+/// Tokens between progress notices when nothing sets it.
+const PROGRESS_TOKENS_DEFAULT: i64 = 100_000;
+/// How long the pulse waits for the site lock before leaving the marks to its holder.
+const LOCK_TRIES: u32 = 20;
+
+/// A record the pulse keeps for its next call; one that cannot be written is named on stderr and
+/// never fails the tool call.
+fn best<T>(result: std::io::Result<T>, what: &Path) {
+    if let Err(e) = result {
+        eprintln!("nightshift: {} was not updated: {e}", what.display());
+    }
+}
+
+fn plain(path: Option<PathBuf>) -> Option<PathBuf> {
+    path.filter(|p| is_plain_file(p))
+}
+
+fn exists(path: Option<PathBuf>) -> bool {
+    path.is_some_and(|p| fs::symlink_metadata(p).is_ok())
+}
+
+fn punch_text(site: &Site) -> String {
+    site.path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
+
+fn armed(site: &Site) -> bool {
+    site.path("armed").is_some_and(|a| a.is_file())
+}
+
+/// Whether `session` owns the shift: Cursor's CLI worker once one has run, otherwise the
+/// conversation the session record names. Helpers never pass.
+#[must_use]
+pub fn owner_ok(site: &Site, session: &str) -> bool {
+    if session.is_empty() {
+        return false;
+    }
+    let worker = cursor_worker_id(site);
+    if !worker.is_empty() {
+        if session == worker {
+            return true;
+        }
+        if crate::host_adapter::cursor_worker_ran(site) {
+            return false;
+        }
+    }
+    let record = session_line(site, 1);
+    !record.is_empty() && session == record
+}
+
+/// Write the liveness pulse, `epoch session`, while the shift is armed, has open boxes and this
+/// session owns it.
+///
+/// # Errors
+/// The pulse file could not be written.
+pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
+    if session.is_empty() || !armed(site) {
+        return Ok(());
+    }
+    let (Some(punch_file), Some(ended), Some(pulse)) = (
+        site.path("punch-list"),
+        site.path("ended"),
+        site.path("pulse"),
+    ) else {
+        return Ok(());
+    };
+    if !punch_file.is_file() || is_plain_file(&ended) {
+        return Ok(());
+    }
+    // A failed count is not zero: the session is alive either way.
+    if crate::punch_file::count(&punch_file, ' ').unwrap_or(1) == 0 || !owner_ok(site, session) {
+        return Ok(());
+    }
+    if fs::symlink_metadata(&pulse).is_ok_and(|m| m.file_type().is_symlink()) {
+        fs::remove_file(&pulse)?;
+    }
+    fs::write(&pulse, format!("{} {session}\n", epoch_now()))
+}
+
+/// Whether the owner wants usage measured for this session's reading: armed, no stop-work order,
+/// this session owns the shift, receipts on and usage not off.
+#[must_use]
+pub fn usage_wanted(site: &Site, session: &str) -> bool {
+    armed(site)
+        && !exists(site.path("stop"))
+        && owner_ok(site, session)
+        && receipts_enabled(site)
+        && receipts(site, "usage") != "off"
+}
+
+/// Mark every item ticked since the last mark, at this moment, and follow the item being worked,
+/// under the site lock. A pulse that cannot take the lock leaves the marks to its holder; the gate
+/// catches up on its next stop.
+///
+/// # Errors
+/// A mark, pause or switch could not be written.
+pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::Result<()> {
+    if !site.state().root().is_dir()
+        || !armed(site)
+        || !owner_ok(site, session)
+        || !receipts_enabled(site)
+    {
+        return Ok(());
+    }
+    let Some(punch_file) = site.path("punch-list").filter(|p| p.is_file()) else {
+        return Ok(());
+    };
+    if crate::punch_file::count(&punch_file, 'x').is_none() {
+        return Ok(());
+    }
+    let Some(lock_path) = site.path("lock") else {
+        return Ok(());
+    };
+    let Some(_held) = PidLock::acquire(&lock_path, LOCK_TRIES) else {
+        return Ok(());
+    };
+    if exists(site.path("stop")) {
+        return Ok(());
+    }
+    // A pause stays open until the next tool call after work resumes.
+    if usage::dir(site).is_some_and(|d| d.join("pause-open").is_file()) {
+        usage::resume(site, None)?;
+    }
+    let transcripts: Vec<&Path> = transcript.into_iter().collect();
+    gate_usage::sync(site, &transcripts)?;
+    gate_usage::switch(site, &active::item(site).unwrap_or_default());
+    Ok(())
+}
+
+/// The owner's messages this session has not been shown, from the messages file's unseen bytes:
+/// each owner block with its heading, a blank line between them. Marks them seen.
+fn message_unseen(site: &Site) -> String {
+    let (Some(file), Some(seen)) = (plain(site.path("messages")), site.path("messages-seen"))
+    else {
+        return String::new();
+    };
+    let Ok(bytes) = fs::read(&file) else {
+        return String::new();
+    };
+    let length = bytes.len();
+    let off = if is_plain_file(&seen) {
+        fs::read_to_string(&seen)
+            .ok()
+            .and_then(|t| t.lines().next().and_then(|l| l.parse::<usize>().ok()))
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    if length <= off {
+        if length != off {
+            mark_seen(&seen, length);
+        }
+        return String::new();
+    }
+    let text = String::from_utf8_lossy(&bytes[off..length]).into_owned();
+    let mut out: Vec<&str> = Vec::new();
+    let (mut owner, mut shown) = (false, false);
+    for line in text.lines() {
+        if line.starts_with(MESSAGE_OWNER) {
+            owner = true;
+            if shown {
+                out.push("");
+            }
+            shown = true;
+            out.push(line);
+        } else if line.starts_with(MESSAGE_WORKER) {
+            owner = false;
+        } else if owner {
+            out.push(line);
+        }
+    }
+    mark_seen(&seen, length);
+    out.join("\n").trim_end_matches('\n').to_owned()
+}
+
+fn mark_seen(seen: &Path, size: usize) {
+    if let Some(dir) = seen.parent() {
+        if fs::create_dir_all(dir).is_err() {
+            return;
+        }
+    }
+    if let Err(e) = crate::write::replace(seen, &format!("{size}\n")) {
+        eprintln!("nightshift: {} was not written: {e}", seen.display());
+    }
+}
+
+/// The notice for the owner's new messages; empty when there are none.
+fn message_notice(site: &Site) -> String {
+    let text = message_unseen(site);
+    let Some(file) = site.path("messages") else {
+        return String::new();
+    };
+    if text.is_empty() {
+        return String::new();
+    }
+    format!(
+        "The owner sent this shift a message in {}:\n\n{text}\n\nAnswer each one once, by appending a \"{MESSAGE_WORKER}<time>\" block with your answer to that file (skip a message you already answered there), then carry on with the item.",
+        file.display()
+    )
+}
+
+/// The notice for each parking-lot entry that waited for the owner's reply for the whole wait,
+/// once per entry, under the site lock. Nothing while not armed, under a stop-work order, with
+/// askOwner off, or in a helper run, which shares its parent's parking lot.
+fn ask_owner_notice(site: &Site) -> String {
+    if !armed(site) || exists(site.path("stop")) {
+        return String::new();
+    }
+    if let Some(run) = site.selected_run() {
+        if site.layout().helper_field(&run, "parent").is_some() {
+            return String::new();
+        }
+    }
+    if !crate::ask_owner::enabled(site) {
+        return String::new();
+    }
+    let (Some(seen), Some(lot)) = (site.path("ask-owner-seen"), parking_entries(site)) else {
+        return String::new();
+    };
+    let Some(lock_path) = site.path("lock") else {
+        return String::new();
+    };
+    let Some(_held) = PidLock::acquire(&lock_path, LOCK_TRIES) else {
+        return String::new();
+    };
+    ask_owner_tick(&seen, &lot, crate::ask_owner::wait(site))
+}
+
+fn ask_owner_tick(seen: &Path, lot: &Path, wait: u64) -> String {
+    if fs::symlink_metadata(seen).is_ok_and(|m| m.file_type().is_symlink()) {
+        return String::new();
+    }
+    let questions = if is_plain_file(lot) {
+        fs::read_to_string(lot)
+            .map(|t| inbox::read(&t).waiting(REVIEW_DISPOSITIONS, ASK_OWNER_WAITING))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    if questions.is_empty() {
+        if fs::symlink_metadata(seen).is_ok() {
+            if let Err(e) = fs::remove_file(seen) {
+                eprintln!("nightshift: {} was not removed: {e}", seen.display());
+            }
+        }
+        return String::new();
+    }
+    let before = fs::read_to_string(seen).unwrap_or_default();
+    let now = epoch_now();
+    let unit = if wait == 1 { "minute" } else { "minutes" };
+    let wait_seconds = i64::try_from(wait.saturating_mul(60)).unwrap_or(i64::MAX);
+    let mut kept: Vec<&str> = Vec::new();
+    let (mut rows, mut out) = (String::new(), Vec::new());
+    for q in questions
+        .iter()
+        .map(String::as_str)
+        .filter(|q| !q.is_empty())
+    {
+        if kept.contains(&q) {
+            continue;
+        }
+        kept.push(q);
+        let mut found: Option<(String, String)> = None;
+        for line in before.lines() {
+            let mut parts = line.splitn(3, '\t');
+            let (Some(t), Some(s), Some(question)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            if question == q {
+                found = Some((t.to_owned(), s.to_owned()));
+                break;
+            }
+        }
+        let (mut t, mut s) = found.unwrap_or_default();
+        if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
+            t = now.to_string();
+            s = "waiting".into();
+        }
+        if s != "told" {
+            s = "waiting".into();
+        }
+        if s == "waiting" && now - t.parse::<i64>().unwrap_or(now) >= wait_seconds {
+            out.push(format!(
+                "No reply from the owner on '{q}' after {wait} {unit}. Apply your default and close the entry with the no-reply note."
+            ));
+            s = "told".into();
+        }
+        writeln!(rows, "{t}\t{s}\t{q}").expect("a String takes any text");
+    }
+    if let Some(dir) = seen.parent() {
+        if fs::create_dir_all(dir).is_err() {
+            return String::new();
+        }
+    }
+    if let Err(e) = crate::write::replace(seen, &rows) {
+        eprintln!("nightshift: {} was not written: {e}", seen.display());
+        return String::new();
+    }
+    out.join("\n")
+}
+
+/// Whether the contract, outside HTML comments, names helpers.
+fn contract_allows_helpers(text: &str) -> bool {
+    let mut comment = false;
+    for line in punch::contract_lines(text) {
+        if line.contains("<!--") {
+            comment = true;
+        }
+        if !comment && line.to_lowercase().contains("helper") {
+            return true;
+        }
+        if line.contains("-->") {
+            comment = false;
+        }
+    }
+    false
+}
+
+/// The reminder an item gets at its start when its text says it comes after other items: that
+/// line, quoted, and which of those items are still open. Nothing for an item with no such line.
+fn item_order_notice(text: &str, label: &str) -> String {
+    let open: Vec<u64> = punch::items(text)
+        .into_iter()
+        .filter(|i| i.state == ItemState::Open)
+        .filter_map(|i| {
+            let digits: String = i.label.chars().take_while(char::is_ascii_digit).collect();
+            (!digits.is_empty() && i.label[digits.len()..].starts_with('.'))
+                .then(|| digits.parse().ok())
+                .flatten()
+        })
+        .collect();
+    let Some(block) = punch::item_text(text, Some(label)) else {
+        return String::new();
+    };
+    let re = regex::Regex::new(r"after items? [0-9]+(( to | and |, )[0-9]+)*").expect("compiles");
+    let Some((phrase, quote)) = block.lines().find_map(|line| {
+        let low = line.to_lowercase();
+        re.find(&low).map(|m| {
+            let quote = line.trim_start_matches([' ', '\t']);
+            let quote = quote.strip_prefix("- ").unwrap_or(quote);
+            (
+                m.as_str().to_owned(),
+                quote.trim_end_matches([' ', '\t']).to_owned(),
+            )
+        })
+    }) else {
+        return String::new();
+    };
+    let mut nums: Vec<u64> = Vec::new();
+    let (mut range, mut prev) = (false, None::<u64>);
+    for w in phrase.split([' ', ',']).filter(|w| !w.is_empty()) {
+        if let Ok(n) = w.parse::<u64>() {
+            match (range, prev) {
+                (true, Some(p)) => {
+                    nums.extend(p + 1..=n);
+                    range = false;
+                }
+                _ => nums.push(n),
+            }
+            prev = Some(n);
+        } else if w == "to" {
+            range = true;
+        }
+    }
+    let still: Vec<u64> = nums.iter().copied().filter(|n| open.contains(n)).collect();
+    let quote = if quote.chars().count() > 200 {
+        format!("{}...", quote.chars().take(197).collect::<String>())
+    } else {
+        quote
+    };
+    let state = match still.as_slice() {
+        [] if nums.len() == 1 => "it is ticked".to_owned(),
+        [] => "all of them are ticked".to_owned(),
+        [one] => format!("item {one} is still open"),
+        many => {
+            let last = many.len() - 1;
+            let head: Vec<String> = many[..last].iter().map(u64::to_string).collect();
+            format!(
+                "items {} and {} are still open",
+                head.join(", "),
+                many[last]
+            )
+        }
+    };
+    format!("order: this item says \"{quote}\" — {state}.")
+}
+
+fn strip_dot(s: &mut String) {
+    if s.ends_with('.') {
+        s.pop();
+    }
+}
+
+/// The approach clause on an item-start notice: the sections to write, or the owner's template,
+/// and where large evidence goes when the item or the shift asks for evidence.
+fn receipt_sections(site: &Site, label: &str) -> String {
+    let base = receipt_paths::base(site, label, None);
+    let folder_for = || format!("{}/{base}/", site.name("receipts"));
+    let asked = punch::item_text(&punch_text(site), Some(label)).is_some_and(|block| {
+        block.lines().skip(1).any(|l| {
+            let rest = l.trim_start_matches([' ', '\t']);
+            l.len() > rest.len()
+                && rest.strip_prefix('-').is_some_and(|r| {
+                    r.starts_with([' ', '\t']) && r.trim_start().starts_with("Evidence:")
+                })
+        })
+    });
+    let mut shift_default = String::new();
+    let folder = if asked {
+        folder_for()
+    } else {
+        shift_default = receipts(site, "evidence.default");
+        if shift_default.is_empty() {
+            String::new()
+        } else {
+            folder_for()
+        }
+    };
+    let template = receipts(site, "templatePath");
+    let mut out = if template.is_empty() {
+        if folder.is_empty() {
+            return "sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.".into();
+        }
+        "sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags".to_owned()
+    } else {
+        let mut s = format!("follow the owner's template at {template}");
+        if folder.is_empty() {
+            return s;
+        }
+        s.push_str(", linking the evidence wherever that template puts it");
+        s
+    };
+    if !shift_default.is_empty() {
+        write!(
+            out,
+            "; the shift asks every item for this evidence: {shift_default}"
+        )
+        .expect("a String takes any text");
+    }
+    write!(
+        out,
+        "; short evidence inline, large files in {folder} linked relatively, and evidence that could not be produced written as `unavailable — <reason>`."
+    )
+    .expect("a String takes any text");
+    out
+}
+
+/// The notice for an item that has just started.
+fn start_line(site: &Site, label: &str) -> String {
+    let text = punch_text(site);
+    let mut sections = receipt_sections(site, label);
+    let diagram = architecture::notice(site);
+    if !diagram.is_empty() {
+        strip_dot(&mut sections);
+        write!(sections, "; {diagram}.").expect("a String takes any text");
+    }
+    if receipts(site, "templatePath").is_empty() {
+        strip_dot(&mut sections);
+        write!(
+            sections,
+            "; if this item changes a database, write database.md in its receipt folder under {} and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file.",
+            site.name("receipts")
+        )
+        .expect("a String takes any text");
+    }
+    let helper_run = site
+        .selected_run()
+        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
+    if contract_allows_helpers(&text) && !helper_run {
+        strip_dot(&mut sections);
+        sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
+    }
+    let order = item_order_notice(&text, label);
+    if !order.is_empty() {
+        strip_dot(&mut sections);
+        write!(sections, "; {order}").expect("a String takes any text");
+    }
+    format!(
+        "receipts: item {label} started — open {}/{}.md with one paragraph on the approach; {sections}",
+        site.name("receipts"),
+        receipt_paths::base(site, label, None)
+    )
+}
+
+fn tick_line(site: &Site, label: &str) -> String {
+    format!(
+        "receipts: item {label} is ticked — write its closing paragraph in {}/{}.md now, before starting the next item.",
+        site.name("receipts"),
+        receipt_paths::base(site, label, None)
+    )
+}
+
+fn cadence_line(site: &Site, label: &str) -> String {
+    format!(
+        "receipts: progress update due for {label} — refresh the progress paragraph in {}/{}.md: where it stands, what is left.",
+        site.name("receipts"),
+        receipt_paths::base(site, label, None)
+    )
+}
+
+/// A short stable digest of a receipt file, or `None` when it is not a plain file.
+fn receipt_hash(receipt: &Path) -> Option<String> {
+    if !is_plain_file(receipt) {
+        return None;
+    }
+    let bytes = fs::read(receipt).ok()?;
+    Some(punch::digest_bytes(&bytes).chars().take(16).collect())
+}
+
+/// Where the current cadence window started, `(epoch, total fields)`: the later of the item's
+/// start mark and the last time its receipt changed, so a progress update restarts the window and
+/// nothing else does.
+fn cadence_window(site: &Site, receipt: &Path) -> Option<(i64, String)> {
+    let dir = usage::dir(site)?;
+    let marks = fs::read_to_string(dir.join("marks.tsv")).ok()?;
+    let last = marks.lines().last().unwrap_or("");
+    let cells: Vec<&str> = last.split('\t').collect();
+    let mut epoch: i64 = cells.first().and_then(|e| e.parse().ok()).unwrap_or(0);
+    let mut total = cells.get(2).copied().unwrap_or("").to_owned();
+    let stamp = dir.join("window");
+    if let Some(hash) = receipt_hash(receipt) {
+        if !is_plain_file(&stamp) {
+            // First sight of this file is not a refresh, so the window stays where the item began.
+            fs::create_dir_all(&dir).ok()?;
+            if let Err(e) = fs::write(&stamp, format!("{epoch}\t{hash}\t{total}\n")) {
+                eprintln!("nightshift: {} was not written: {e}", stamp.display());
+            }
+        } else if fs::read_to_string(&stamp)
+            .ok()
+            .and_then(|t| {
+                t.lines()
+                    .next()
+                    .and_then(|l| l.split('\t').nth(1).map(str::to_owned))
+            })
+            .unwrap_or_default()
+            != hash
+        {
+            let now_total = usage::total(site).unwrap_or_default();
+            if let Err(e) = fs::write(&stamp, format!("{}\t{hash}\t{now_total}\n", epoch_now())) {
+                eprintln!("nightshift: {} was not written: {e}", stamp.display());
+            }
+            for key in ["receipt-due", "report-due"] {
+                if let Some(p) = site.path(key) {
+                    if fs::symlink_metadata(&p).is_ok() {
+                        if let Err(e) = fs::remove_file(&p) {
+                            eprintln!("nightshift: {} was not removed: {e}", p.display());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if is_plain_file(&stamp) {
+        let line = fs::read_to_string(&stamp).unwrap_or_default();
+        let cells: Vec<&str> = line.lines().next().unwrap_or("").split('\t').collect();
+        if let Some(at) = cells.first().and_then(|e| e.parse::<i64>().ok()) {
+            if at > epoch {
+                epoch = at;
+                cells.get(2).copied().unwrap_or("").clone_into(&mut total);
+            }
+        }
+    }
+    Some((epoch, total))
+}
+
+fn whole_setting(site: &Site, key: &str, default: i64) -> i64 {
+    let v = receipts(site, key);
+    if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) {
+        v.parse().unwrap_or(default)
+    } else {
+        default
+    }
+}
+
+fn countable(f: &str) -> i64 {
+    let n = |k: &str| {
+        fields::field(f, k)
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
+    n("input") + n("output")
+}
+
+/// Whether the owner's cadence says a progress update is due for `label`.
+fn progress_due(site: &Site, label: &str) -> bool {
+    let mut mode = receipts(site, "progressMode");
+    if mode.is_empty() {
+        mode = "time".into();
+    }
+    if mode == "completion-only" {
+        return false;
+    }
+    let receipt = receipt_paths::path(site, label, None);
+    let Some((epoch, base)) = cadence_window(site, &receipt) else {
+        return false;
+    };
+    let now = epoch_now();
+    let minutes = whole_setting(site, "progressMinutes", PROGRESS_MINUTES_DEFAULT);
+    let tokens = whole_setting(site, "progressTokens", PROGRESS_TOKENS_DEFAULT);
+    let time_due = now - epoch >= minutes * 60;
+    match mode.as_str() {
+        "time" => time_due,
+        "tokens" | "either" => {
+            let spent = if receipts(site, "usage") == "off" {
+                None
+            } else {
+                usage::total(site)
+            };
+            if let Some(spent) = spent {
+                if countable(&fields::sub(&spent, &base)) >= tokens {
+                    return true;
+                }
+            } else if mode == "tokens" && time_due {
+                // A token cadence with no counter to read is a time cadence, not a silence.
+                return true;
+            }
+            mode == "either" && time_due
+        }
+        _ => false,
+    }
+}
+
+/// The cadence line, once due, standing until the receipt changes or the item is ticked.
+fn report_due(site: &Site) -> Option<String> {
+    if !armed(site) || !receipts_enabled(site) {
+        return None;
+    }
+    let label = active::item(site).filter(|l| !l.is_empty())?;
+    let receipt = receipt_paths::path(site, &label, None);
+    if !receipt.is_file()
+        && !helpers::held_items(site, &site.selected_run().unwrap_or_default()).is_empty()
+    {
+        return None;
+    }
+    let want = cadence_line(site, &label);
+    let marker = site.path("receipt-due")?;
+    if is_plain_file(&marker) {
+        let due = fs::read_to_string(&marker).unwrap_or_default();
+        if due.contains(&format!("for {label} —")) || due.ends_with(&format!("for {label}")) {
+            // Refreshing the receipt is what answers the notice.
+            cadence_window(site, &receipt);
+            if marker.is_file() {
+                return Some(due);
+            }
+        } else if let Err(e) = fs::remove_file(&marker) {
+            eprintln!("nightshift: {} was not removed: {e}", marker.display());
+        }
+    }
+    if !progress_due(site, &label) {
+        return None;
+    }
+    fs::write(&marker, &want).ok()?;
+    Some(want)
+}
+
+fn previous_get(dir: &Path, key: &str) -> Option<String> {
+    let file = dir.join("previous-pulse");
+    if !is_plain_file(&file) {
+        return None;
+    }
+    fs::read_to_string(file)
+        .ok()?
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("{key}\t")).map(str::to_owned))
+}
+
+/// The start, tick and cadence lines for this pulse, each once for a change. Records what this
+/// pulse saw for the next one.
+fn receipts_notice(site: &Site) -> Option<String> {
+    if !armed(site) || !receipts_enabled(site) {
+        return None;
+    }
+    let dir = site.path("usage")?;
+    let prev_active = previous_get(&dir, "active").unwrap_or_default();
+    let prev_ticked: usize = previous_get(&dir, "ticked")
+        .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0);
+    let active = active::item(site).unwrap_or_default();
+    let ticked = site
+        .path("punch-list")
+        .and_then(|p| crate::punch_file::count(&p, 'x'))
+        .unwrap_or(0);
+    let labels_file = dir.join("previous-ticked");
+    let now_file = dir.join(".ticked-now");
+    best(fs::create_dir_all(&dir), &dir);
+    let now_labels: Vec<String> = punch::items(&punch_text(site))
+        .into_iter()
+        .filter(|i| i.state == ItemState::Ticked)
+        .map(|i| i.label)
+        .collect();
+    let now_text: String = now_labels.iter().fold(String::new(), |mut a, l| {
+        a.push_str(l);
+        a.push('\n');
+        a
+    });
+    best(fs::write(&now_file, &now_text), &now_file);
+    let mut lines: Vec<String> = Vec::new();
+    if ticked > prev_ticked {
+        let before = if is_plain_file(&labels_file) {
+            fs::read_to_string(&labels_file).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        for label in now_labels.iter().filter(|l| !l.is_empty()) {
+            if before.lines().any(|b| b == label) {
+                continue;
+            }
+            lines.push(tick_line(site, label));
+        }
+    }
+    if !active.is_empty() && active != prev_active {
+        // An item carried from an earlier shift may have been renumbered or retitled since.
+        if let Err(e) =
+            receipt_files::track_label(&receipt_paths::path(site, &active, None), &active, &today())
+        {
+            eprintln!("nightshift: the receipt label was not tracked: {e}");
+        }
+        lines.push(start_line(site, &active));
+    }
+    if let Some(due) = report_due(site) {
+        lines.push(due);
+    }
+    if !dir.is_symlink() && fs::create_dir_all(&dir).is_ok() {
+        let previous = dir.join("previous-pulse");
+        if previous.is_symlink() {
+            best(fs::remove_file(&previous), &previous);
+        }
+        best(
+            fs::write(&previous, format!("active\t{active}\nticked\t{ticked}\n")),
+            &previous,
+        );
+    }
+    if labels_file.is_symlink() {
+        best(fs::remove_file(&labels_file), &labels_file);
+    }
+    if dir.is_dir() && !dir.is_symlink() {
+        best(fs::rename(&now_file, &labels_file), &labels_file);
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// Seconds and tokens an item has spent: its receipt's finished sessions, plus the running span
+/// while it is the item being worked, less any pause inside it. `None` for a counter the owner
+/// turned off.
+fn budget_spent(site: &Site, label: &str) -> (Option<i64>, Option<i64>) {
+    let receipt = receipt_paths::path(site, label, None);
+    let (mut secs, mut toks) = (0_i64, 0_i64);
+    let digits = |s: &str| {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<i64>().ok())
+            .flatten()
+    };
+    for line in receipt_ledger::session_data(&receipt)
+        .unwrap_or_default()
+        .lines()
+    {
+        let c: Vec<&str> = line.split_whitespace().collect();
+        if c.is_empty() {
+            continue;
+        }
+        secs += c.get(3).and_then(|v| digits(v)).unwrap_or(0);
+        toks += c.get(4).and_then(|v| digits(v)).unwrap_or(0);
+        toks += c.get(5).and_then(|v| digits(v)).unwrap_or(0);
+    }
+    if usage::active(site).as_deref() == Some(label) {
+        let (since, mut span) = usage::since_last_mark(site);
+        span = span.max(0);
+        let last = usage::dir(site)
+            .and_then(|d| fs::read_to_string(d.join("marks.tsv")).ok())
+            .and_then(|t| {
+                t.lines()
+                    .last()
+                    .and_then(|l| l.split('\t').next().and_then(|e| e.parse::<i64>().ok()))
+            });
+        if let Some(last) = last {
+            if let Some(paused) = usage::paused_between(site, last, last + span) {
+                let p: i64 = paused
+                    .split('\t')
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                span = (span - p).max(0);
+            }
+        }
+        secs += span;
+        toks += countable(&since);
+    }
+    (
+        (receipts(site, "duration") != "off").then_some(secs),
+        (receipts(site, "usage") != "off").then_some(toks),
+    )
+}
+
+fn budget_words(secs: Option<i64>, toks: Option<i64>) -> String {
+    let mut out = secs.map(|s| duration(&s.to_string())).unwrap_or_default();
+    if let Some(t) = toks {
+        if !out.is_empty() {
+            out.push_str(" / ");
+        }
+        write!(out, "{} tokens", scale(&t.to_string())).expect("a String takes any text");
+    }
+    out
+}
+
+fn limit_words(l: budget::Limit) -> String {
+    budget_words(
+        l.seconds.and_then(|s| i64::try_from(s).ok()),
+        l.tokens.and_then(|t| i64::try_from(t).ok()),
+    )
+}
+
+fn over(spent: Option<i64>, limit: Option<u64>) -> bool {
+    match (spent, limit.and_then(|l| i64::try_from(l).ok())) {
+        (Some(s), Some(l)) => s >= l,
+        _ => false,
+    }
+}
+
+/// When the item being worked has just spent a limit: record it once, journal it, and the notice
+/// for the agent.
+fn budget_check(site: &Site) -> Option<String> {
+    if !armed(site) {
+        return None;
+    }
+    let label = active::item(site).filter(|l| !l.is_empty())?;
+    let parsed = budget::parse(&crate::shift_records::budget_text(site, &label)).ok()?;
+    if crate::shift_records::budget_reached(site, &label, "hard").is_some() {
+        return None;
+    }
+    let (st, tk) = budget_spent(site, &label);
+    let (level, limit) = if over(st, parsed.hard.seconds) || over(tk, parsed.hard.tokens) {
+        ("hard", limit_words(parsed.hard))
+    } else if crate::shift_records::budget_reached(site, &label, "soft").is_none()
+        && (over(st, parsed.soft.seconds) || over(tk, parsed.soft.tokens))
+    {
+        ("soft", limit_words(parsed.soft))
+    } else {
+        return None;
+    };
+    let file = site.path("budget")?;
+    fs::create_dir_all(file.parent()?).ok()?;
+    if file.is_symlink() {
+        return None;
+    }
+    let id = punch::item_id_for(&punch_text(site), &label);
+    let mut out = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+        .ok()?;
+    std::io::Write::write_all(
+        &mut out,
+        format!("{label}\t{level}\t{}\t{id}\n", epoch_now()).as_bytes(),
+    )
+    .ok()?;
+    let words = budget_words(st, tk);
+    if let Err(e) = shift_log::append(
+        site,
+        &format!("budget · {label} · {level} limit reached ({limit}; spent {words})"),
+    ) {
+        eprintln!("nightshift: the shift log was not written: {e}");
+    }
+    Some(if level == "soft" {
+        format!("budget: {label} has reached its soft budget ({limit}; spent {words}). Start finishing it now: complete the change in hand, run its Verify, write the receipt and tick it.")
+    } else {
+        format!("budget: {label} has reached its hard budget ({limit}; spent {words}). From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \"wip: ...\"), write the item's receipt, then close {label} as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item.")
+    })
+}
+
+/// Every notice for the session that owns the shift: messages, unanswered phone questions, the
+/// receipt lines, then a budget just spent.
+fn notices(site: &Site) -> String {
+    let receipts_part = receipts_notice(site).unwrap_or_default();
+    let budget_part = budget_check(site).unwrap_or_default();
+    let messages = message_notice(site);
+    let ask = ask_owner_notice(site);
+    [messages, ask, receipts_part, budget_part]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The notice for a stop-work order standing on a shift that has not ended, for the session that
+/// owns the shift or a worker holding its lease. Nothing for anyone else.
+fn stop_notice(site: &Site, session: &str, host: &str) -> String {
+    let (Some(stop), Some(ended)) = (site.path("stop"), site.path("ended")) else {
+        return String::new();
+    };
+    if !is_plain_file(&stop) || is_plain_file(&ended) {
+        return String::new();
+    }
+    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
+    let worker = !nonce.is_empty()
+        && !generation.is_empty()
+        && lease::load(site).is_some_and(|l| {
+            l.host == host && l.generation.to_string() == generation && l.nonce == nonce
+        });
+    if !owner_ok(site, session) && !worker {
+        return String::new();
+    }
+    "A stop-work order is in place for this shift. Start nothing new: commit the work in hand as a wip: commit (in artifact mode, mark the item's receipt in progress), add one handover line to the shift log, and end your turn.".into()
+}
+
+/// What this pulse tells this session: a standing stop-work order first, then, for the session
+/// that owns the shift, every other notice.
+#[must_use]
+pub fn notices_for(site: &Site, session: &str, host: &str) -> String {
+    let stop = stop_notice(site, session, host);
+    let rest = if owner_ok(site, session) {
+        notices(site)
+    } else {
+        String::new()
+    };
+    match (stop.is_empty(), rest.is_empty()) {
+        (false, false) => format!("{stop}\n{rest}"),
+        _ => format!("{stop}{rest}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIST: &str = "# P\n\n## Items\n\n- [ ] **1. One.**\n- [x] **2. Two.**\n- [ ] **3. Three.**\n  - After items 1 to 2.\n- [ ] **4. Four.**\n  - after items 1, 2 and 3\n";
+
+    #[test]
+    fn the_order_notice_names_the_items_still_open() {
+        assert_eq!(
+            item_order_notice(LIST, "3. Three."),
+            "order: this item says \"After items 1 to 2.\" — item 1 is still open."
+        );
+        assert_eq!(
+            item_order_notice(LIST, "4. Four."),
+            "order: this item says \"after items 1, 2 and 3\" — items 1 and 3 are still open."
+        );
+        assert_eq!(item_order_notice(LIST, "1. One."), "");
+    }
+
+    #[test]
+    fn helpers_named_in_a_comment_do_not_count() {
+        assert!(contract_allows_helpers(
+            "# P\n\nUse one helper.\n\n## Items\n"
+        ));
+        assert!(!contract_allows_helpers(
+            "# P\n\n<!-- a helper\nline -->\n\n## Items\n"
+        ));
+    }
+}
