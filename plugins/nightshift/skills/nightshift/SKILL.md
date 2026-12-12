@@ -248,8 +248,8 @@ provisioning step, anything whose undo is not obvious — write a checkpoint usi
 touched paths, the rollback ref, and remaining verification. Both are ledger records; nothing here requires a parser.
 
 Cited research, SEO audits, sourced documentation, and research synthesis follow
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/cited-research.md`. Verify those reports with
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" check-report` before the commit or artifact receipt.
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/cited-research.md`. Check those reports
+against its Verification rules before the commit or artifact receipt.
 
 ## The morning page
 

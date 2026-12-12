@@ -19,7 +19,7 @@ evidence mode during discovery.
 
 Follow `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/cited-research.md` for the source
 manifest, citations, observations versus inferences, executive summary, private-material rules,
-and `check-report` verification. Typical hours: 2–4.
+and its Verification rules. Typical hours: 2–4.
 
 ## Evidence modes
 
@@ -94,10 +94,10 @@ performance/accessibility, then editorial experiments.
     access. Keep private code, secrets, customer data, and unpublished material out of external
     fetches and out of the report.
   - Dedupe against snag-log.md under Snag log discipline.
-  - Ends when every supplied source is `ok` or `unavailable` with a reason, the report passes
-    check-report, the receipt names the evidence mode and remaining unknowable surfaces, and
+  - Ends when every supplied source is `ok` or `unavailable` with a reason, the report meets
+    the cited-research Verification rules, the receipt names the evidence mode and remaining unknowable surfaces, and
     leftover local edits (direct mode only) are behind the item gate.
-  - Verify: `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" check-report
-    --report <audit.md> --manifest <sources.tsv> --output <audit.md>`; the item gate is green at
+  - Verify: `<audit.md>` meets every Verification rule of `cited-research.md` against
+    `<sources.tsv>`; the item gate is green at
     every commit or artifact receipt (artifact mode: `$NS/receipts/`).
 ```

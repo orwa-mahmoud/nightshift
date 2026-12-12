@@ -18,8 +18,8 @@ Never select this entry in artifact mode: leave imported drafts on the drafting 
 
 ```text
 - [ ] **GitHub issue hunt — finish the selected imported issues, one commit each.**
-  - Discovery: list proposed imports with
-    `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" import-issues --list-proposed`.
+  - Discovery: list the proposed imports on `$NS/staging/drafting-table.md` (entries with a
+    canonical GitHub `Source:` and `Status: proposed`).
     Build the dependency graph, shared-root clusters, repo-fit checks, duplicate/conflict
     dispositions, and time-fit selection in a
     `mode: issue-select` receipt from `receipts/cycle-specialist-evidence.md`, from the imported set only — never

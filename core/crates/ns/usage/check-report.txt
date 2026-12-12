@@ -1,5 +1,0 @@
-check-report.sh — validate a cited research report against its source manifest.
-
-  check-report.sh --project DIR --report PATH --manifest PATH [--output PATH...]
-
-Exit: 0 contract held · 1 usage · 2 contract failure

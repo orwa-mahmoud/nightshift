@@ -136,8 +136,7 @@ shift; nothing in the old list is dropped.
 
 For a draft or an order, on the owner's choice, **cut it — move, never copy**: the item goes under `## Items` and is removed from the file it came from, so it never exists in two places. An
 imported draft (`Status: proposed` and a canonical `Source:` GitHub URL) is cut the same way in the
-skill — move the item under `## Items` and remove it from the drafting table. The import-issues
-helper is optional. Do not require Python. A flagged import stays refused unless the owner
+skill — move the item under `## Items` and remove it from the drafting table. A flagged import stays refused unless the owner
 overrides after seeing the flags. From a work order, remove the whole `## Work order` section
 (heading, hours, and item), not just the checkbox, then write `$NS/run/deadline` as a UNIX epoch from
 the recorded hours (`now + hours*3600`; compute now with `date +%s` on POSIX, or `Get-NSUnixTime`

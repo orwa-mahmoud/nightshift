@@ -277,11 +277,11 @@ When the owner says the plan is complete, close the record's entry by appending
 line names the record by its path inside `.nightshift/`, so it stays right when Start moves the
 plan into place as the punch list.
 
-Before naming the way to build it, run
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" check-items --file <the plan's file>`. It names, per item, a missing or empty `Verify:`, a `Verify:` that names nothing
-checkable (a question, since a plain sentence can be checkable), a missing `Commit:`, an
-`Evidence:` that names nothing, a `Budget:` that does not parse, a nested checkbox, and any
-checkbox no item owns. Show the owner every finding.
+Before naming the way to build it, read the plan's items once more and name, per item, a missing or
+empty `Verify:`, a `Verify:` that names nothing checkable (a question, since a plain sentence can
+be checkable), a missing `Commit:`, an `Evidence:` that names nothing, a `Budget:` that is not a
+time or token amount the gate reads, a nested checkbox, and any checkbox no item owns. Show the
+owner every finding.
 Correct one only with their yes. The check refuses nothing: whether to start the plan is the
 owner's call.
 

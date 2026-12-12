@@ -64,10 +64,15 @@ line of meaning. Nothing is asked line by line.
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and
   `archive.historyTemplatePath`: the owner's keep and drop rules for History cleanup.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`.
-- **Template status** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" template-status`: each owner template
-  a setting names, and whether the plugin file it was copied from has changed since. For a `behind`
-  line, offer to show the plugin's current file beside the owner's; what to take from it is the
-  owner's call, and the owner's file is changed only on their word.
+- **Template status** — each owner template a setting names (every `*templatePath` and each
+  `catalogs.<catalog>.template` in `ns shift-policy resolve`), and whether the plugin file it was
+  copied from has changed since. A copy opens with the marker
+  `<!-- nightshift-template: <path under the plugin root> <plugin version> <sha256> -->`, the digest
+  being the plugin file's when it was copied. Compare it with the plugin file's digest now
+  (`shasum -a 256`, or `Get-FileHash` on Windows) and report each as current, behind (the plugin
+  file changed), gone (the plugin no longer ships it), unmarked or missing. For a behind template,
+  offer to show the plugin's current file beside the owner's; what to take from it is the owner's
+  call, and the owner's file is changed only on their word.
 - **Catalogs** — for each of shifts, evidence entries, gate stacks and edge-case packs: the owner's
   entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
   (`ns catalog-index --catalog <catalog> --template`).
@@ -91,17 +96,26 @@ Write through the existing helpers, and nothing else:
 
 - **Shift defaults** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set` with only
   the fields the owner named.
-- **A profile** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" apply-profile --profile <name> --mode fill|replace`
-  previews; apply with `--apply` only after the owner says yes.
-- **A new catalog entry or template** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-new --catalog <catalog> --key <key>`
-  (`--user` for every project) starts one from the template in force; show the file, fill it with
-  the owner, and check it with `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
+- **A profile** — read the shipped profile in `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/<name>.json`. Its
+  `rules` keys go into `$NS/rules.json` (fill mode: only keys the owner has not set; replace mode:
+  every key it names), its `shiftDefaults` fields through
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set`, and its `gates.itemGate`
+  commands into the punch list's `## Gates` block (an empty list writes the template's placeholder);
+  a `null` part leaves that file alone. Show the owner the resulting changes first, write them only
+  after a yes and never while a shift is armed, keep a copy of the rules file and every other value
+  byte for byte, and confirm `ns shift-policy resolve` still reads it.
+- **A new catalog entry or template** — copy the template in force
+  (`ns catalog-index --catalog <catalog> --template`) to `<key>.md` in `ns path catalog-<catalog>`,
+  or in the user folder for every project (`$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>`, else
+  `~/.config/nightshift/catalogs/<catalog>`, on POSIX; `%APPDATA%\nightshift\catalogs\<catalog>`
+  on Windows). The key is lowercase words joined by hyphens, and an existing file is never
+  overwritten. Show the file, fill it with the owner, and check it with `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
   template is a file the owner keeps anywhere in the workspace; set its path in
   `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,
   `archive.templatePath` or `archive.historyTemplatePath`. For the last, start the owner's file from
   `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/keep-drop.md`. A template copied
-  from a plugin file opens with the line `ns template-status stamp <path under the plugin root>`
-  prints, so a later check can tell when the plugin's file has changed.
+  from a plugin file opens with the marker described under Template status, so a later check can
+  tell when the plugin's file has changed.
 - **Any other setting** — keep a copy of `$NS/rules.json`, then edit it in the skill, changing
   only the keys the owner named and keeping every other value byte for byte.
 - **Phone questions on Claude Code** — when the host is Claude Code and the change turns

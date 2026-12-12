@@ -41,8 +41,7 @@ Count the open `- [ ]` in `$NS/punch-list.md`:
 - **Items present** — say what they are in one line and carry on.
 - **None** — say so plainly and offer the ways to fix it: compose a shift now with
  Hunt (answer **later**, not **now** — a shift started here defeats scheduling it), cut an
- ordinary draft from `$NS/staging/drafting-table.md`, cut a `Status: proposed` import with
- `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" import-issues --promote …`, or write an
+ ordinary draft from `$NS/staging/drafting-table.md`, cut a `Status: proposed` import the same way, or write an
  item by hand. Then re-check. Never schedule an empty list without saying it will do nothing.
 
 A parked work order is not queued work. If one exists, say so: it must be moved into the punch list

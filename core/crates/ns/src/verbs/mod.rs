@@ -1,12 +1,8 @@
 //! One module per verb. Each takes its arguments and returns its exit status; output and messages
 //! go to the streams the shell runtime used, byte for byte.
 
-mod apply_profile;
 mod archive_receipts;
 mod catalog_index;
-mod catalog_new;
-mod check_items;
-mod check_report;
 mod continuity_handoff;
 mod decide;
 mod doctor;
@@ -28,7 +24,6 @@ mod preflight_needs;
 mod projects;
 mod provision;
 mod punch_list;
-mod remote_control;
 mod retain_history;
 mod scaffold;
 mod send_message;
@@ -40,7 +35,6 @@ mod start_run;
 mod start_watchman;
 mod status;
 mod stop_shift;
-mod template_status;
 mod work_mode;
 mod work_target;
 mod worker_done;
@@ -50,12 +44,8 @@ pub type Verb = fn(&[String]) -> u8;
 
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
-    ("apply-profile", apply_profile::run),
     ("archive-receipts", archive_receipts::run),
     ("catalog-index", catalog_index::run),
-    ("catalog-new", catalog_new::run),
-    ("check-items", check_items::run),
-    ("check-report", check_report::run),
     ("continuity-handoff", continuity_handoff::run),
     ("custom-done", worker_done::run_custom),
     ("decide", decide::run),
@@ -82,7 +72,6 @@ const VERBS: &[(&str, Verb)] = &[
     ("provision-recover", provision::run_recover),
     ("punch-list", punch_list::run),
     ("purge-workspace", stop_shift::run_purge),
-    ("remote-control", remote_control::run),
     ("reset-shift", stop_shift::run_reset),
     ("retain-history", retain_history::run),
     ("scaffold", scaffold::run),
@@ -95,7 +84,6 @@ const VERBS: &[(&str, Verb)] = &[
     ("start-watchman", start_watchman::run),
     ("status", status::run),
     ("stop-shift", stop_shift::run_stop),
-    ("template-status", template_status::run),
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
     ("worker-done", worker_done::run),

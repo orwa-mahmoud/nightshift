@@ -54,8 +54,8 @@ An unknown key, a missing key, or any other `type:` is rejected. The block says 
 An owner adds an entry without a pull request: in this project's `.nightshift/catalogs/evidence/`,
 in the user folder for every project (`$XDG_CONFIG_HOME/nightshift/catalogs/evidence` on POSIX,
 `%APPDATA%\nightshift\catalogs\evidence` on Windows), or in a folder named by
-`catalogs.evidence.paths`. `ns catalog-new --catalog evidence --key <key>` starts one from the
-template in force, `catalogs.evidence.template` names the owner's own template, and
+`catalogs.evidence.paths`. A new one starts as a copy of the template in force
+(`ns catalog-index --catalog evidence --template`) named `<key>.md`, `catalogs.evidence.template` names the owner's own template, and
 `ns catalog-index --catalog evidence --check-draft FILE` checks what Nightshift reads from a draft.
 [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#catalogs) lists the precedence.
 A project entry wins over a configured folder, which wins over a user entry, which wins over the

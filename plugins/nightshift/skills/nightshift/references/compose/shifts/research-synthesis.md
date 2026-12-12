@@ -55,8 +55,8 @@ a generic dashboard, invent a metric, broaden access, or make a causal claim fro
     material out of external fetches and out of the brief.
   - Dedupe against snag-log.md under Snag log discipline.
   - Ends when every supplied source is `ok` or `unavailable` with a reason, contradictions among
-    `ok` sources are named, check-report passes, and the notes file still lists each `ok` id.
-  - Verify: `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" check-report
-    --report <synthesis.md> --manifest <sources.tsv> --output <synthesis.md> --output <notes.md>`; the item gate
+    `ok` sources are named, the report meets the cited-research Verification rules, and the notes file still lists each `ok` id.
+  - Verify: `<synthesis.md>` and `<notes.md>` meet every Verification rule of `cited-research.md`
+    against `<sources.tsv>`; the item gate
     is green at every commit or artifact receipt.
 ```

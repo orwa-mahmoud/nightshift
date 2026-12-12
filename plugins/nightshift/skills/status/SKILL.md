@@ -62,9 +62,8 @@ path. The inspectors do not emit them; do not go looking.
 prints the run's messages file. The worker replies there under `## Worker · <time>` after its next
 tool call; read and relay the reply on the owner's next turn.
 
-The project inventory is a separate optional report the owner asks for by name:
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" inventory`. Status never prints it unasked — a table of
-packages is not a glance.
+The project inventory (Doctor describes it) is a separate report the owner asks for by name.
+Status never prints it unasked — a table of packages is not a glance.
 
 End the report with this line, once:
 

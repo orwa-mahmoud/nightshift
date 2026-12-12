@@ -300,10 +300,8 @@ synced from this file, offer to remove them on the defaults screen: the file is 
 
 **Local rule profiles.** The defaults screen may list the shipped examples in
 `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` (every version-1 or version-2 JSON
-file there). Preview the one the owner names with
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" apply-profile --profile <name> --mode fill|replace`.
-The helper prints the preview and the complete next file; read it out rather than describing it.
-Applying requires an explicit yes and `--apply`. Refuse `--apply` while armed. Profiles are a one-time local copy — no network, no
+file there). Apply the one the owner names as Customize's "A profile" says: show the exact
+changes first; applying requires an explicit yes, and is refused while armed. Profiles are a one-time local copy — no network, no
 subscription. After applying a profile,
 write a preset receipt from
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/receipts/cycle-specialist-evidence.md` so branch mode,

@@ -9,13 +9,10 @@ macro_rules! put {
     };
 }
 
-pub mod apply_profile;
 pub mod archive;
 pub mod base64;
 pub mod budget;
 pub mod catalog;
-pub mod check_items;
-pub mod check_report;
 pub mod database;
 pub mod decision;
 pub mod defaults;
@@ -42,7 +39,6 @@ pub mod receipt_sessions;
 pub mod receipt_text;
 pub mod receipts_index;
 pub mod record;
-pub mod remote_control;
 pub mod resolve;
 pub mod rules;
 pub mod session_words;

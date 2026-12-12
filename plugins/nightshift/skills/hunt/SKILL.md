@@ -92,9 +92,8 @@ not a usable directory. Never `git init` a notes folder to get past a refusal.
 The GitHub issue-hunt entry is offered with the rest of the catalog. It consumes only
 drafting-table entries the Import issues skill created (canonical Source URL and
 `Status: proposed`); list them by reading `$NS/staging/drafting-table.md`. Promote a selection by cutting
-the item — never a copy — with
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" import-issues --promote …`,
-or do the cut here when that helper cannot parse the file.
+the item — never a copy — from the drafting table into `## Items`. An import with review flags
+other than `none` stays on the table unless the owner overrides after seeing the flags.
 It does not replace defect hunt or product evolution, and never searches or writes back to GitHub.
 Never select it when work mode is artifact.
 
@@ -105,11 +104,9 @@ Never select TODO and FIXME debt when work mode is artifact.
 Never select coverage hunt when work mode is artifact.
 Never select tooling quality-debt entries when work mode is artifact.
 
-`ns normalize-output` and `ns inventory` are read-only reports a shift may
-lean on when the host carries them — if present, optional, never required. The first turns a
-supported tool format into one compact summary for the receipt and the ledger; the second lists
-each workspace package's manager, lockfile, declared scripts, configs, and which named tools are
-runnable. Automatic composes and works a shift without either.
+`ns normalize-output` is a read-only report a shift may lean on when the host carries it — if
+present, optional, never required. It turns a supported tool format into one compact summary for
+the receipt and the ledger. Automatic composes and works a shift without it.
 
 ## 2. Ask when execution starts
 

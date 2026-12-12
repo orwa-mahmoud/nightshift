@@ -29,8 +29,8 @@ directory persists between calls. Each `$NS/...` path below is where the current
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" doctor
 ```
 
-Then run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" template-status` and print its lines under the
-report. A `behind`, `gone` or `missing` line is a warning, never an action Doctor takes: the owner's
+Then check the owner's templates as Customize's "Template status" describes and print one line
+each under the report. A `behind`, `gone` or `missing` line is a warning, never an action Doctor takes: the owner's
 template is theirs, and Customize is where they compare it with the plugin's file.
 
 Print its report verbatim. Do not summarise away Facts, Warnings, or Actions, and do not re-derive
@@ -124,18 +124,15 @@ Two repairs the report names are separate owner actions, never Doctor's own:
   or a lock is held. Relay it as printed. The owner previews it with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state` and makes it by running that again with
   `--apply`. A future version is `[blocked]`: never downgrade a marker.
-- A local rule profile. Doctor may list the shipped examples with
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" apply-profile --list`
-  and preview one with `--profile <name> --mode fill` (or `--mode replace`). Preview is the
-  default; only `--apply` writes, and Invoking
-  Doctor never writes `rules.json`.
+- A local rule profile. Doctor may list the shipped examples in
+  `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` and say what one would change; applying one is
+  Customize's, and Doctor never writes `rules.json`.
 
-A senior may run the read-only project inventory after the report:
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" inventory`. It prints one table per
-workspace package — package manager and lockfile, the scripts declared for test, lint, typecheck,
-build and format, the config files present, and each named tool as `declared`, `runnable` or
-`absent`. Those three words are the whole verdict; the report never calls a project misconfigured.
-It writes and caches nothing, and Doctor never runs it — offer it, the way every other action here
+A senior may ask for a project inventory after the report: read the work target's manifests and
+lockfiles and show one table per workspace package — package manager and lockfile, the scripts
+declared for test, lint, typecheck, build and format, the config files present, and each named
+tool as `declared`, `runnable` or `absent`. Those three words are the whole verdict; the inventory
+never calls a project misconfigured, and writes nothing. Offer it, the way every other action here
 is offered.
 
 If the owner then explicitly asks to **Export support bundle**, they are no longer in Doctor.
