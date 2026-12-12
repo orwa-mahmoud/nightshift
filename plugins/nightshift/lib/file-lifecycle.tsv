@@ -1,0 +1,110 @@
+# The lifecycle of every file and folder state-layout.tsv names, by its key.
+#
+# lifecycle: temporary (scratch a step makes and needs no more once it ends), operational (what a
+# running or interrupted shift needs to go on, restart or recover), historical (the record of what
+# happened, kept and filed with its run), derived (rebuilt from other files at any time) or
+# personal (the owner's own settings and writing; nothing but the owner removes it).
+# writer: who produces it: owner, model, core, or host (the agent's host CLI).
+# persisted: what proves the file is safely kept, or when it may go.
+# depends: the keys it is made from, space separated; - for none.
+#
+# key	lifecycle	writer	persisted	depends
+architecture	derived	core	rebuilt with the receipts index	architecture-state receipts
+architecture-state	operational	model	filed with the run by Archive	-
+archive	historical	core	the archive folder is the kept copy	-
+armed	operational	model	removed when the shift ends	-
+ask-owner-seen	temporary	core	the shift ends	messages
+budget	operational	core	filed with the run by Archive	punch-list
+capabilities	derived	model	rebuilt from the work target's manifests	work-target
+catalog-edge-cases	personal	owner	the owner's own folder	-
+catalog-evidence	personal	owner	the owner's own folder	-
+catalog-gates	personal	owner	the owner's own folder	-
+catalog-shifts	personal	owner	the owner's own folder	-
+clock-out-reminder	temporary	core	the shift ends	-
+context-reset	temporary	core	the next session starts	-
+coordinator-stall	temporary	core	the coordinator works again	-
+cursor-launch	operational	core	the shift ends	-
+deadline	operational	owner	the shift ends	shift-policy
+decision-index	derived	core	rebuilt by ns pages	parked project-decisions
+decisions	historical	model	filed with the run by Archive	-
+drafting-table	personal	owner	the owner's own file	-
+edge-case-packs	personal	owner	the owner's own folder	-
+ended	operational	core	Start replaces it	-
+events	historical	core	filed with the run by Archive	-
+evidence	historical	core	filed with the run by Archive	-
+evidence-kinds	personal	owner	the owner's own folder	-
+file-map	derived	core	rebuilt with the item's receipt	receipts
+gates-stacks	personal	owner	the owner's own folder	-
+gitattributes	personal	owner	the owner's own file	-
+gitignore	personal	owner	the owner's own file	-
+helper	operational	core	filed with the run by Archive	-
+hook-copies	temporary	core	the next session starts	-
+idle-watch	temporary	core	the worker is busy again or the shift ends	-
+item-sessions	historical	core	filed with the run by Archive	-
+lease	operational	core	removed when the shift ends	session
+lease-lock	temporary	core	released when its holder exits	-
+list-seen	temporary	core	the shift ends	punch-list
+lock	temporary	core	released when its holder exits	-
+member-settings	operational	core	the shift ends	settings
+messages	historical	model	filed with the run by Archive	-
+messages-seen	temporary	core	the shift ends	messages
+mint-failed	temporary	core	the next revival	-
+mutex-scope	operational	core	removed by Reset	-
+notified	temporary	core	the shift ends	-
+opportunity-map	personal	model	the owner's own file	-
+parked	historical	model	filed with the run by Archive	-
+parking-entries	temporary	core	the parking lot is rebuilt by ns pages	parking-lot
+parking-lot	historical	model	filed with the run by Archive	parked
+pending-filing	operational	core	Archive files the run	-
+plan-record	historical	core	filed with the plan	-
+plan-records	historical	core	kept with the plans	-
+plan-room	operational	core	the plan room closes	-
+plans	personal	owner	the owner's own folder	-
+previous-report	derived	core	rebuilt with the receipts index	archive
+product-research	personal	model	the owner's own file	-
+project-decisions	historical	model	kept with the project	-
+project-snag-log	historical	model	kept with the project	-
+provision-baseline	temporary	core	the provisioning transaction commits or rolls back	provision-transaction
+provision-surface	temporary	core	the provisioning transaction commits or rolls back	provision-transaction
+provision-transaction	operational	core	committed or rolled back	-
+pulse	temporary	core	the shift ends	-
+punch-list	historical	owner	filed with the run by Archive	-
+receipt-due	temporary	core	the receipt is refreshed	-
+receipts	historical	model	filed with the run by Archive	-
+receipts-index	derived	core	rebuilt from the receipts	receipts usage
+receipts-repo	historical	core	the receipts repository is the kept copy	-
+report-due	temporary	core	the report is written	-
+rules	personal	owner	the owner's own file	-
+run-branch	operational	core	the run is filed	-
+run-page	derived	core	rebuilt by ns pages	punch-list receipts
+run-plan-record	historical	core	filed with the run by Archive	-
+runs	historical	core	each run's folder is filed by Archive	-
+scheduled-log	historical	host	kept until the owner clears it	schedules
+schedules	personal	owner	the owner's own folder	-
+session	operational	core	removed when the shift ends	-
+session-end	temporary	core	the next session starts	-
+settings	personal	owner	the owner's own folder	-
+shift-defaults	personal	owner	the owner's own file	-
+shift-defaults-backup	temporary	core	the defaults write succeeds	shift-defaults
+shift-log	historical	core	filed with the run by Archive	-
+shift-map	derived	core	rebuilt with the receipts index	receipts
+shift-policy	operational	core	filed with the run by Archive	rules shift-defaults
+shift-worktree	operational	core	the worktree is released	-
+snag-log	historical	model	filed with the run by Archive	-
+stall	temporary	core	the shift works again or ends	-
+state-version	operational	core	the migration that writes it completes	-
+stop	operational	owner	Start of the next shift clears it	-
+support	temporary	core	the owner has sent or deleted the bundle	-
+usage	historical	core	filed with the run by Archive	-
+usage-shift	historical	core	filed with the run by Archive	-
+watch-reason	temporary	core	the next watchman wake	-
+watchman	operational	core	removed when the watchman exits	-
+watchman-log	historical	core	filed with the run by Archive	-
+watchman-tick	temporary	core	the next watchman wake	-
+work-mode	personal	owner	the owner's own record	-
+work-orders	personal	owner	the owner's own file	-
+work-target	personal	owner	the owner's own record	-
+worker	operational	core	the worker's result is recorded	-
+worker-blocked	operational	core	the worker works again or is released	-
+worker-output	historical	host	filed with the run by Archive	-
+worker-result	historical	core	filed with the run by Archive	-

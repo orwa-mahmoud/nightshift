@@ -123,6 +123,7 @@ evidence	0	evidence	dir
 evidence	2	run/evidence	dir
 evidence	3	runs/*/run/evidence	dir	parent
 evidence-kinds	2	evidence/kinds	dir
+events	3	runs/*/run/events	dir
 gates-stacks	2	gates/stacks	dir
 edge-case-packs	2	edge-cases/packs	dir
 catalog-shifts	2	catalogs/shifts	dir

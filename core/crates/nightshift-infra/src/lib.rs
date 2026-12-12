@@ -95,10 +95,36 @@ use nightshift_domain::layout::{LayoutTable, TableError};
 /// beside it to know where state lives.
 pub const LAYOUT_TABLE: &str = include_str!("../../../../plugins/nightshift/lib/state-layout.tsv");
 
+/// The lifecycle of every file the layout names, shipped beside the layout table and compiled in.
+pub const LIFECYCLE_TABLE: &str =
+    include_str!("../../../../plugins/nightshift/lib/file-lifecycle.tsv");
+
+/// The shipped lifecycle table, read and matched against the shipped layout.
+///
+/// # Errors
+/// A row of either shipped table that cannot be read, or a key on one side only.
+pub fn lifecycle_table() -> Result<
+    std::collections::BTreeMap<String, nightshift_domain::lifecycle::FileClass>,
+    Box<dyn std::error::Error>,
+> {
+    let layout = layout_table()?;
+    Ok(nightshift_domain::lifecycle::parse(LIFECYCLE_TABLE, &layout)?)
+}
+
 /// The shipped layout table, read.
 ///
 /// # Errors
 /// A row of the shipped table that cannot be read.
 pub fn layout_table() -> Result<LayoutTable, TableError> {
     LayoutTable::parse(LAYOUT_TABLE)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_shipped_tables_name_the_same_files() {
+        if let Err(e) = super::lifecycle_table() {
+            panic!("{e}");
+        }
+    }
 }

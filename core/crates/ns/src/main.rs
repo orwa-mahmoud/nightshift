@@ -1,12 +1,5 @@
-//! `ns`: every verb the plugin, its hooks, schedules and the app call, in one executable.
-
-#[macro_use]
-extern crate nightshift_domain;
-
-mod dispatch;
-mod hooks;
-mod verbs;
-mod watchman;
+//! `ns`: the Nightshift command line. It names the operation and hands it the arguments; every
+//! operation lives in the application layer.
 
 use std::process::ExitCode;
 
@@ -17,12 +10,9 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let rest: Vec<String> = args.collect();
-    if verb == "dispatch" {
-        return ExitCode::from(dispatch::run(&rest));
+    if let Some(code) = nightshift_application::run(&verb, &rest) {
+        return ExitCode::from(code);
     }
-    let Some(run) = verbs::find(&verb) else {
-        eprintln!("ns: unknown verb: {verb}");
-        return ExitCode::from(2);
-    };
-    ExitCode::from(run(&rest))
+    eprintln!("ns: unknown verb: {verb}");
+    ExitCode::from(2)
 }
