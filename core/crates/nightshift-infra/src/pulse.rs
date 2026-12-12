@@ -288,8 +288,7 @@ fn ask_owner_tick(seen: &Path, lot: &Path, wait: u64) -> String {
     }
     let questions = if is_plain_file(lot) {
         fs::read_to_string(lot)
-            .map(|t| inbox::read(&t).waiting(REVIEW_DISPOSITIONS, ASK_OWNER_WAITING))
-            .unwrap_or_default()
+            .map_or_default(|t| inbox::read(&t).waiting(REVIEW_DISPOSITIONS, ASK_OWNER_WAITING))
     } else {
         Vec::new()
     };
@@ -850,7 +849,7 @@ fn budget_spent(site: &Site, label: &str) -> (Option<i64>, Option<i64>) {
 }
 
 fn budget_words(secs: Option<i64>, toks: Option<i64>) -> String {
-    let mut out = secs.map(|s| duration(&s.to_string())).unwrap_or_default();
+    let mut out = secs.map_or_default(|s| duration(&s.to_string()));
     if let Some(t) = toks {
         if !out.is_empty() {
             out.push_str(" / ");

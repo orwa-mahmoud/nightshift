@@ -242,26 +242,23 @@ fn id_of(file: &Path) -> Option<String> {
 
 fn decision_files(ns: &Path) -> Vec<PathBuf> {
     let md = |dir: &Path| -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = fs::read_dir(dir)
-            .map(|e| {
-                e.filter_map(Result::ok)
-                    .map(|e| e.path())
-                    .filter(|p| {
-                        p.extension().is_some_and(|x| x == "md")
-                            && is_plain_file(p)
-                            && !p
-                                .file_name()
-                                .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut v: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+            e.filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.extension().is_some_and(|x| x == "md")
+                        && is_plain_file(p)
+                        && !p
+                            .file_name()
+                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+                })
+                .collect()
+        });
         v.sort();
         v
     };
     let mut runs: Vec<PathBuf> = fs::read_dir(ns.join("runs"))
-        .map(|e| e.filter_map(Result::ok).map(|e| e.path()).collect())
-        .unwrap_or_default();
+        .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     runs.sort();
     let mut out: Vec<PathBuf> = runs
         .iter()
@@ -332,11 +329,7 @@ fn follow(site: &Site, file: &Path, title: &str, id: &str, name: &str) -> Result
     let text = fs::read_to_string(&plan_file).map_err(|_| ())?;
     let taken = punch::item_ids(&text);
     let item = ids::fresh(site, &taken).ok_or(())?;
-    let dir = |p: &Path| {
-        p.parent()
-            .map(|d| d.display().to_string())
-            .unwrap_or_default()
-    };
+    let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
     let href = relative(&dir(&plan_file), &file.display().to_string());
     let back = relative(&dir(file), &plan_file.display().to_string());
     if href.is_empty() || back.is_empty() {

@@ -387,6 +387,5 @@ pub fn env_host() -> String {
                 .find(|h| field(h, "DETECT_WINS").as_deref() == Some("1"))
         })
         .or(named.first())
-        .map(|h| (*h).to_owned())
-        .unwrap_or_default()
+        .map_or_default(|h| (*h).to_owned())
 }

@@ -42,8 +42,7 @@ fn head(target: &Path) -> String {
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .unwrap_or_default()
+        .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
 }
 
 /// Record where the shift starts: the work target's HEAD, once per shift.
@@ -144,7 +143,7 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
         .filter(|l| !l.is_empty())
         .unwrap_or_else(|| base.clone());
     let target = work_target(site).ok();
-    let head = target.as_deref().map(head).unwrap_or_default();
+    let head = target.as_deref().map_or_default(head);
     let short = |s: &str| s.chars().take(12).collect::<String>();
     let body = if base.is_empty() {
         "## File map\n\nunavailable — no starting commit was recorded when the shift started\n"

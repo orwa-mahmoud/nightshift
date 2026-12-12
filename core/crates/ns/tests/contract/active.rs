@@ -81,17 +81,9 @@ fn the_active_item_matches_the_shell_runtime() {
     assert_eq!(native(&legacy), shell(&legacy), "a receipt named by label");
 
     let held = base("active-held");
-    let mut sleeper = Command::new("sleep").arg("60").spawn().expect("sleep runs");
+    let mut sleeper = crate::support::sleeper();
     let pid = sleeper.id().to_string();
-    let start = String::from_utf8_lossy(
-        &Command::new("ps")
-            .args(["-o", "lstart=", "-p", &pid])
-            .output()
-            .expect("ps runs")
-            .stdout,
-    )
-    .trim()
-    .to_owned();
+    let start = nightshift_infra::process::start_time(&pid);
     held.file(
         "runs/night/helpers/helper-bb22/run/helper",
         "parent=night\nitem=bb22\n",

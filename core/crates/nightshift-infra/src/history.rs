@@ -68,10 +68,7 @@ pub fn history_table(root: &Path) -> io::Result<()> {
         if text.is_empty() || text.contains("history-index.md") {
             continue;
         }
-        let dir = index
-            .parent()
-            .map(|d| d.display().to_string())
-            .unwrap_or_default();
+        let dir = index.parent().map_or_default(|d| d.display().to_string());
         let link = format!(
             "[All shifts]({})",
             relative(&dir, &file.display().to_string())

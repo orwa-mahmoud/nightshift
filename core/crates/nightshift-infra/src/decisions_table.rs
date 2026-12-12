@@ -269,10 +269,7 @@ impl Builder {
     }
 
     fn lot(&mut self, base: &Path, path: &str, root: &str) {
-        let day = DAY
-            .find(path)
-            .map(|m| m.as_str().to_owned())
-            .unwrap_or_default();
+        let day = DAY.find(path).map_or_default(|m| m.as_str().to_owned());
         let text = fs::read_to_string(base.join(path)).unwrap_or_default();
         let mut entries: Vec<String> = Vec::new();
         let mut on = false;

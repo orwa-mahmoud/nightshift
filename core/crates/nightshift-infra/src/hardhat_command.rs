@@ -476,12 +476,11 @@ fn commit_reason(site: &Site, k: &Knobs, cmd: &str, scrubbed: &str, cwd: &str) -
             .output()
             .ok()
             .filter(|o| o.status.success())
-            .map(|o| {
+            .map_or_default(|o| {
                 String::from_utf8_lossy(&o.stdout)
                     .trim_end_matches('\n')
                     .to_owned()
-            })
-            .unwrap_or_default();
+            });
         if email != k.expected_email {
             return Some(format!("BLOCKED: committer identity ('{email}') is not the expected '{}'. Fix git config user.email, then retry.", k.expected_email));
         }
@@ -570,8 +569,7 @@ fn category_allowed(site: &Site, category: &str, scrubbed: &str) -> Result<(), b
     let value = settings
         .iter()
         .find(|s| s.name == format!("elevation.{category}"))
-        .map(|s| s.value.clone())
-        .unwrap_or_default();
+        .map_or_default(|s| s.value.clone());
     match value.as_str() {
         "\"allow\"" => Ok(()),
         "\"exact-plan\"" => {

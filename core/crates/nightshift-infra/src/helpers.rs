@@ -134,7 +134,7 @@ pub fn status_line(site: &Site, helper: &str) -> String {
     let mut state = if ended {
         "ended".to_owned()
     } else if running(site, helper) {
-        let pid = lease::load(&run).map(|l| l.pid).unwrap_or_default();
+        let pid = lease::load(&run).map_or_default(|l| l.pid);
         format!("running (pid {pid}){}", progress(site, helper))
     } else {
         "not running".to_owned()
@@ -164,8 +164,6 @@ pub fn status_line(site: &Site, helper: &str) -> String {
             state.push_str(", item still open");
         }
     }
-    let branch = worktree_field(&run, "branch")
-        .map(|b| format!(", branch {b}"))
-        .unwrap_or_default();
+    let branch = worktree_field(&run, "branch").map_or_default(|b| format!(", branch {b}"));
     format!("{helper}, item {item}, {state}{branch}")
 }

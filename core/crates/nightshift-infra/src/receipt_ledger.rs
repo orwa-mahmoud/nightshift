@@ -402,8 +402,7 @@ fn move_receipt(dir: &Path, from: &Path, want: &Path) -> io::Result<()> {
     fs::rename(from, want)?;
     let name = |p: &Path| {
         p.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|n| n.to_string_lossy().into_owned())
     };
     let forgot = forget_sessions(from);
     let moved = crate::receipt_files::evidence_move(dir, &name(from), &name(want));
@@ -425,8 +424,7 @@ pub fn usage_cells(receipt: &Path) -> nightshift_domain::receipt_cells::Cells {
         "x-{}",
         receipt
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|n| n.to_string_lossy().into_owned())
     ));
     let text = if !marked && sidecar.is_file() {
         fs::read(&sidecar)

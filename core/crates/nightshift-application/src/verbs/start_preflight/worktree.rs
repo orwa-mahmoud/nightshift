@@ -144,7 +144,7 @@ impl Phase<'_> {
         let layout = self.site.layout();
         let parent = layout.helper_field(run, "parent").unwrap_or_default();
         let parent_wt = work_target::work_target(&self.site.for_run(&parent)).ok();
-        let parent_branch = parent_wt.as_deref().map(current_branch).unwrap_or_default();
+        let parent_branch = parent_wt.as_deref().map_or_default(current_branch);
         let base = parent_wt
             .as_deref()
             .and_then(|p| git(p, &["rev-parse", "HEAD"]))
@@ -285,8 +285,7 @@ impl Phase<'_> {
             .site
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
-            .map(|t| nightshift_domain::punch::shift_name(&t))
-            .unwrap_or_default();
+            .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
         let mut name = name_slug(&title);
         if name.is_empty() {
             name = self.shift_id.chars().take(8).collect();

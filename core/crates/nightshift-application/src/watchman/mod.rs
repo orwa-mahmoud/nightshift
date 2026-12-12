@@ -908,7 +908,7 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
                 return Wake::Next;
             }
             if v == "wait" {
-                let detail = reset.map(|r| r.to_string()).unwrap_or_default();
+                let detail = reset.map_or_default(|r| r.to_string());
                 pace.standby(w, "wait", "usage-limit", "the session stopped on a usage limit that has not reset — the clock-out waits for the reset", &detail);
                 return Wake::Next;
             }
@@ -977,7 +977,7 @@ fn revive_or_stand_by(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> 
         }
         _ => {}
     }
-    let detail = reset.take().map(|r| r.to_string()).unwrap_or_default();
+    let detail = reset.take().map_or_default(|r| r.to_string());
     if matches!(verdict.as_str(), "wedge" | "limited" | "dead" | "idle") {
         return revive(w, h, pace, &verdict);
     }
@@ -1128,7 +1128,7 @@ fn switch_coordinator(
         })
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "switched".into());
-    let start = lease::load(&w.site).map(|l| l.start).unwrap_or_default();
+    let start = lease::load(&w.site).map_or_default(|l| l.start);
     let caller = nightshift_infra::ownership::Caller {
         host: dest.host.clone(),
         pid: pid.to_string(),

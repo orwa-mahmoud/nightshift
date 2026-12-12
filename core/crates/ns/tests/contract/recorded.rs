@@ -85,12 +85,13 @@ fn fixture_file() -> PathBuf {
 
 /// Where tests make their throwaway folders: the temporary folder, and the build folder for a
 /// test whose folders must outlast it.
-fn throwaway_bases() -> [PathBuf; 3] {
+fn throwaway_bases() -> [PathBuf; 4] {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     [
         std::env::temp_dir(),
         manifest.join("../../target"),
         manifest.join("target"),
+        crate::support::lasting_base(),
     ]
 }
 
@@ -277,17 +278,22 @@ fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> R
         )
     });
     let doc: Value = serde_json::from_str(&text).expect("a fixture parses");
-    let recorded: Vec<String> = doc["args"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
+    let recorded: Vec<String> = doc["args"].as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    });
+    // A folder and its canonical path are one spelling where no link stands in front of it (no
+    // `/var` to `/private/var` as on macOS), so the two forms of a token compare as one.
+    let one = |a: &[String]| -> Vec<String> {
+        let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
+        a.iter()
+            .map(|x| token.replace_all(x, "<$1>").into_owned())
+            .collect()
+    };
     assert_eq!(
-        args,
-        recorded.as_slice(),
+        one(args),
+        one(&recorded),
         "this call differs from the one recorded in {}",
         file.display()
     );

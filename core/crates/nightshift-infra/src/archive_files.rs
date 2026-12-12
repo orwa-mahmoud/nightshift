@@ -210,20 +210,18 @@ fn md_files(dir: &Path) -> Vec<PathBuf> {
     if !is_plain_folder(dir) {
         return Vec::new();
     }
-    let mut v: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    is_plain_file(p)
-                        && p.extension().is_some_and(|x| x == "md")
-                        && !p
-                            .file_name()
-                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut v: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                is_plain_file(p)
+                    && p.extension().is_some_and(|x| x == "md")
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    });
     v.sort();
     v
 }
@@ -307,10 +305,7 @@ pub fn review_source(
     if all && key != "plan-record" {
         return fs::remove_file(&live).map_err(|_| 2_u8);
     }
-    let from = live
-        .parent()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+    let from = live.parent().map_or_default(|p| p.display().to_string());
     let prel = relative(&from, &dest.display().to_string());
     if prel.is_empty() || nightshift_domain::path_text::is_absolute(&prel) {
         return Err(2);
@@ -357,9 +352,7 @@ pub fn check_pointers(site: &Site) -> Result<(), Failure> {
                 .then(|| {
                     arc::normalize_path(&format!(
                         "{}/{rel}",
-                        live.parent()
-                            .map(|p| p.display().to_string())
-                            .unwrap_or_default()
+                        live.parent().map_or_default(|p| p.display().to_string())
                     ))
                 })
                 .filter(|d| d.starts_with(&format!("{ns}/")));
@@ -418,13 +411,11 @@ pub fn carry_decisions(site: &Site) -> Result<(), Failure> {
         }
         let name = f
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         let to = dest.join(&name);
         let shown = f
             .strip_prefix(ns)
-            .map(|p| p.display().to_string())
-            .unwrap_or_default();
+            .map_or_default(|p| p.display().to_string());
         if is_link(&to) {
             eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} is a symlink");
             continue;

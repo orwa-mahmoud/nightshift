@@ -36,16 +36,15 @@ fn transcripts() -> Vec<(PathBuf, &'static str)> {
         (samples.clone(), "usage_limit_exceeded", "rollout", 4),
         (samples.clone(), "token_count", "rollout", 4),
     ] {
-        let found = Command::new("grep")
-            .args(["-rl", "--include=*.jsonl", needle])
-            .arg(&root)
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-            .unwrap_or_default();
         // A few megabytes is enough of a transcript; the shell rescans the file for every case.
-        let mut paths: Vec<&str> = found
-            .lines()
-            .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() < 2_000_000))
+        let mut paths: Vec<String> =
+            crate::support::files_under(std::slice::from_ref(&root), &|p| {
+                p.extension().is_some_and(|e| e == "jsonl")
+                    && std::fs::metadata(p).is_ok_and(|m| m.len() < 2_000_000)
+                    && std::fs::read_to_string(p).is_ok_and(|t| t.contains(needle))
+            })
+            .iter()
+            .map(|p| p.display().to_string())
             .collect();
         paths.sort_unstable();
         out.extend(
@@ -66,9 +65,7 @@ fn transcript_scans_match_the_shell() {
             .into_owned();
         let last = shell("_ns_usage_last_epoch \"$1\"", &[&name]);
         assert_eq!(
-            usage::last_epoch(&path)
-                .map(|e| e.to_string())
-                .unwrap_or_default(),
+            usage::last_epoch(&path).map_or_default(|e| e.to_string()),
             last,
             "the last stamp of {name}"
         );

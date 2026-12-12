@@ -139,13 +139,11 @@ fn line_path(line: &str) -> Option<String> {
 }
 
 fn read_lines(file: &Path) -> Vec<String> {
-    fs::read_to_string(file)
-        .map(|text| {
-            text.lines()
-                .map(|l| l.trim_end_matches('\r').to_owned())
-                .collect()
-        })
-        .unwrap_or_default()
+    fs::read_to_string(file).map_or_default(|text| {
+        text.lines()
+            .map(|l| l.trim_end_matches('\r').to_owned())
+            .collect()
+    })
 }
 
 /// What `list` prints: one path a line, a folder that is gone followed by a tab and `missing`.
@@ -256,9 +254,7 @@ pub fn change(op: Change, raw: &str) -> Result<String, String> {
 }
 
 fn home() -> String {
-    crate::paths::home()
-        .map(|h| h.display().to_string())
-        .unwrap_or_default()
+    crate::paths::home().map_or_default(|h| h.display().to_string())
 }
 
 fn unjson(text: &str) -> String {
@@ -421,10 +417,7 @@ fn workspace_of(folder: &str) -> Option<String> {
         if crate::state_dir::is_plain_folder(&Path::new(&d).join(".nightshift")) {
             return Some(d);
         }
-        let parent = d
-            .rfind('/')
-            .map(|at| d[..at].to_owned())
-            .unwrap_or_default();
+        let parent = d.rfind('/').map_or_default(|at| d[..at].to_owned());
         if parent.is_empty() || (parent.len() == 2 && parent.as_bytes()[1] == b':') || parent == d {
             return None;
         }
@@ -482,10 +475,7 @@ pub fn remember(workspace: &Path) -> Result<(), String> {
     let Some(file) = list_file() else {
         return Ok(());
     };
-    let list_dir = file
-        .parent()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+    let list_dir = file.parent().map_or_default(|p| p.display().to_string());
     if under_temp(&folder) && !under_temp(&list_dir) {
         return Ok(());
     }

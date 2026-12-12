@@ -74,9 +74,7 @@ fn id_comment(line: &str) -> Option<(usize, String)> {
 /// The id an item line carries, or empty.
 #[must_use]
 pub fn item_id(line: &str) -> String {
-    id_comment(strip_cr(line))
-        .map(|(_, id)| id)
-        .unwrap_or_default()
+    id_comment(strip_cr(line)).map_or_default(|(_, id)| id)
 }
 
 /// The index just past a whitespace run starting at `at`, when there is at least one.
@@ -490,10 +488,7 @@ pub fn shift_name(text: &str) -> String {
             in_comment = !line.contains("-->");
             continue;
         }
-        return TITLE
-            .captures(line)
-            .map(|c| c[2].to_owned())
-            .unwrap_or_default();
+        return TITLE.captures(line).map_or_default(|c| c[2].to_owned());
     }
     String::new()
 }
@@ -504,8 +499,7 @@ pub fn item_id_for(text: &str, label: &str) -> String {
     items(text)
         .into_iter()
         .find(|i| i.label == label)
-        .map(|i| i.id)
-        .unwrap_or_default()
+        .map_or_default(|i| i.id)
 }
 
 /// The budget an item states for itself on an indented `- Budget:` line, or empty.

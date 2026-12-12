@@ -7,15 +7,11 @@ use std::process::Command;
 use nightshift_infra::receipt_ledger::usage_cells;
 
 fn receipts() -> Vec<PathBuf> {
-    let found = Command::new("find")
-        .args(crate::support::sample_states())
-        .args(["-path", "*receipts/*", "-name", "*.md", "-type", "f"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
-    let mut out: Vec<PathBuf> = found.lines().map(PathBuf::from).collect();
-    out.sort();
-    out
+    crate::support::files_under(&crate::support::sample_states(), &|p| {
+        p.extension().is_some_and(|e| e == "md")
+            && p.parent()
+                .is_some_and(|d| d.components().any(|c| c.as_os_str() == "receipts"))
+    })
 }
 
 #[test]

@@ -391,8 +391,7 @@ const CLEARED: [&str; 12] = [
 
 fn file_name(p: &std::path::Path) -> String {
     p.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .map_or_default(|n| n.to_string_lossy().into_owned())
 }
 
 impl Main<'_> {
@@ -1060,8 +1059,7 @@ impl Main<'_> {
         }
         let block = self
             .punch_text()
-            .map(|t| nightshift_domain::punch::gates_block(&t))
-            .unwrap_or_default();
+            .map_or_default(|t| nightshift_domain::punch::gates_block(&t));
         let commands: Vec<String> = block
             .lines()
             .filter_map(|l| {

@@ -119,8 +119,7 @@ fn catalogs_read_as_the_shell_reads_them() {
                 &[name, key],
             );
             let ours = catalog::file("test", &plugin(), Some(&native), name, key)
-                .map(|p| p.display().to_string())
-                .unwrap_or_default();
+                .map_or_default(|p| p.display().to_string());
             assert_eq!(ours, expected, "{name} {key}");
         }
     }

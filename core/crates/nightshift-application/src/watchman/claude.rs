@@ -72,8 +72,7 @@ impl Claude {
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.is_file())
             .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
-            .map(|p| p.display().to_string())
-            .unwrap_or_default()
+            .map_or_default(|p| p.display().to_string())
     }
 
     /// Any `claude` process working in the project: `Some(true)`, `Some(false)`, or `None` when

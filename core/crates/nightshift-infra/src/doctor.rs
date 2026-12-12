@@ -286,8 +286,7 @@ fn tracked(r: &mut Report, ns: &Path) {
         .args(["ls-files", "-ci", "--exclude-standard", "--", "."])
         .stderr(std::process::Stdio::null())
         .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
+        .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     for file in out.lines().filter(|l| !l.is_empty()) {
         r.warn(format!("Git tracks .nightshift/{file}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached"));
     }
@@ -1186,7 +1185,7 @@ fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) {
 fn reason_code(site: &Site) -> String {
     site.path("watch-reason")
         .and_then(|p| fs::read_to_string(p).ok())
-        .map(|t| {
+        .map_or_default(|t| {
             t.lines()
                 .next()
                 .unwrap_or_default()
@@ -1194,7 +1193,6 @@ fn reason_code(site: &Site) -> String {
                 .filter(|c| !c.is_whitespace())
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// The watchman: alive, stale, from a removed install, or missing while it is needed.

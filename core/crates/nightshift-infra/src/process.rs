@@ -344,9 +344,7 @@ mod sys {
     pub fn start_time(pid: &str) -> String {
         let mut cmd = Command::new("ps");
         cmd.args(["-o", "lstart=", "-p", pid]);
-        quiet(cmd)
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            .unwrap_or_default()
+        quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
     pub fn name(pid: &str) -> Option<String> {
@@ -459,16 +457,13 @@ mod sys {
         cmd.args(["-c", "kill -l \"$1\"", "sh", &n.to_string()]);
         quiet(cmd)
             .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            .unwrap_or_default()
+            .map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
     pub fn system_name() -> String {
         let mut cmd = Command::new("uname");
         cmd.arg("-s");
-        quiet(cmd)
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            .unwrap_or_default()
+        quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
     /// A command that runs `program` in a session of its own: through `nohup`, and `perl`'s or
@@ -656,7 +651,7 @@ mod sys {
     }
 
     pub fn start_time(pid: &str) -> String {
-        one(pid).map(|r| r.start).unwrap_or_default()
+        one(pid).map_or_default(|r| r.start)
     }
 
     pub fn name(pid: &str) -> Option<String> {

@@ -395,12 +395,11 @@ impl<'a> Facts<'a> {
             .get("elevation", category, "policy")
             .filter(|r| r.kind == Kind::String)
             .map(|r| serde_json::from_str::<String>(&r.value).unwrap_or_default())
-            .map(|p| {
+            .map_or_default(|p| {
                 p.chars()
                     .map(|c| if c.is_control() { ' ' } else { c })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         (present, policy)
     }
 }

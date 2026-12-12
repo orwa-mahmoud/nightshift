@@ -103,8 +103,7 @@ pub fn version_text(site: &crate::site::Site) -> Option<String> {
         site.path("state-version")
             .filter(|p| p.is_file())
             .and_then(|p| fs::read_to_string(p).ok())
-            .map(|t| t.lines().next().unwrap_or("").replace('\r', ""))
-            .unwrap_or_default()
+            .map_or_default(|t| t.lines().next().unwrap_or("").replace('\r', ""))
     };
     match kind(site.workspace()) {
         StateKind::Current => Some(nightshift_domain::layout::LAYOUT_VERSION.to_string()),

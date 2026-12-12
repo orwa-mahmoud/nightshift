@@ -40,20 +40,18 @@ fn newer(a: &Path, b: &Path) -> bool {
 }
 
 fn md_files(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.extension().is_some_and(|x| x == "md")
-                        && !p
-                            .file_name()
-                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                        && is_plain_file(p)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|x| x == "md")
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+                    && is_plain_file(p)
+            })
+            .collect()
+    });
     out.sort();
     out
 }
@@ -202,7 +200,7 @@ pub fn write_page(site: &Site) -> std::io::Result<()> {
     else {
         return Ok(());
     };
-    let from = page.parent().map(Path::to_path_buf).unwrap_or_default();
+    let from = page.parent().map_or_default(Path::to_path_buf);
     if !is_plain_folder(&from) || is_link(&page) || (page.exists() && !page.is_file()) {
         return Ok(());
     }

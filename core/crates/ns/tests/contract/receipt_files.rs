@@ -22,13 +22,12 @@ fn shell(call: &str, args: &[&str]) -> String {
 }
 
 fn copy(from: &Path, to: &Path) {
-    let status = Command::new("cp")
-        .arg("-Rp")
-        .arg(from)
-        .arg(to)
-        .status()
-        .expect("cp runs");
-    assert!(status.success(), "copy {}", from.display());
+    let dest = if to.is_dir() {
+        to.join(from.file_name().expect("a named folder"))
+    } else {
+        to.to_path_buf()
+    };
+    crate::support::copy_tree(from, &dest, &|_| false);
 }
 
 fn snapshot(dir: &Path) -> Vec<(String, String)> {

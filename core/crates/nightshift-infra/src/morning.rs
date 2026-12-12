@@ -141,14 +141,12 @@ fn ledger(site: &Site) -> Vec<Rec> {
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .filter(Value::is_object)
         .map(|r| {
-            let mut details: Vec<(String, String)> = get(&r, "details")
-                .as_object()
-                .map(|d| {
+            let mut details: Vec<(String, String)> =
+                get(&r, "details").as_object().map_or_default(|d| {
                     d.iter()
                         .map(|(k, v)| (scrub(k).concat(), cell(v)))
                         .collect()
-                })
-                .unwrap_or_default();
+                });
             details.sort_by(|a, b| a.0.cmp(&b.0));
             Rec {
                 cells: FIELDS.iter().map(|k| cell(get(&r, k))).collect(),
@@ -211,22 +209,19 @@ fn policy(site: &Site) -> Policy {
             if want.as_deref().is_some_and(|w| w != shift_id) {
                 return absent;
             }
-            let allowances = get(&doc, "allowances")
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter(|x| x.is_object())
-                        .map(|x| {
-                            format!(
-                                "{} ({}, {})",
-                                cell(get(x, "category")),
-                                cell(get(x, "scope")),
-                                cell(get(x, "provenance"))
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let allowances = get(&doc, "allowances").as_array().map_or_default(|a| {
+                a.iter()
+                    .filter(|x| x.is_object())
+                    .map(|x| {
+                        format!(
+                            "{} ({}, {})",
+                            cell(get(x, "category")),
+                            cell(get(x, "scope")),
+                            cell(get(x, "provenance"))
+                        )
+                    })
+                    .collect()
+            });
             Policy {
                 kind: PolicyKind::Accepted,
                 shift_id,
@@ -535,8 +530,7 @@ impl Page<'_> {
             .filter(|p| {
                 let n = p
                     .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                    .map_or_default(|n| n.to_string_lossy().into_owned());
                 !(n == "README.md"
                     || n.starts_with("morning-")
                     || n.starts_with("x-")
@@ -615,10 +609,7 @@ impl Page<'_> {
             ran
         };
         field(&mut sec, "Host", &host);
-        let target = self
-            .target()
-            .map(|t| t.display().to_string())
-            .unwrap_or_default();
+        let target = self.target().map_or_default(|t| t.display().to_string());
         field(&mut sec, "Work target", &target);
         self.worktree_lines(&mut sec);
         field(&mut sec, "Started", &self.started);

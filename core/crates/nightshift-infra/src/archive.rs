@@ -242,8 +242,7 @@ pub fn group(site: &Site, date: &str, id: &str) -> Result<PathBuf, String> {
         name = site
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
-            .map(|t| nightshift_domain::punch::shift_name(&t))
-            .unwrap_or_default();
+            .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
     }
     archive_dir(site, date, id, &name)
 }
@@ -320,16 +319,12 @@ pub fn relocate(record: &Path, filed: &Path, group: &Path, ns: &Path) -> Option<
 #[must_use]
 pub fn relocate_text(text: &str, filed: &Path, group: &Path, ns: &Path) -> Option<String> {
     let from = filed.strip_prefix(group).ok()?;
-    let dir = from
-        .parent()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+    let dir = from.parent().map_or_default(|p| p.display().to_string());
     let rel = filed
         .strip_prefix(ns)
         .ok()?
         .parent()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+        .map_or_default(|p| p.display().to_string());
     let back = rel
         .split('/')
         .filter(|s| !s.is_empty())
@@ -349,8 +344,7 @@ pub fn relocate_text(text: &str, filed: &Path, group: &Path, ns: &Path) -> Optio
             } else if !name.starts_with('.') && !name.ends_with(".original.md") {
                 moved.insert(
                     p.strip_prefix(group)
-                        .map(|r| r.display().to_string())
-                        .unwrap_or_default(),
+                        .map_or_default(|r| r.display().to_string()),
                 );
             }
         }

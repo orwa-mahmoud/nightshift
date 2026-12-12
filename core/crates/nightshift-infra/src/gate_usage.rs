@@ -131,13 +131,12 @@ fn commits(site: &Site, start: i64, end: i64) -> String {
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| {
+        .map_or_default(|o| {
             String::from_utf8_lossy(&o.stdout)
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(",")
         })
-        .unwrap_or_default()
 }
 
 fn progress_note(receipt: &Path) -> String {
@@ -145,8 +144,7 @@ fn progress_note(receipt: &Path) -> String {
     nightshift_domain::receipt_sessions::model_lines(&text)
         .lines()
         .find(|l| !l.starts_with('#') && !l.trim().is_empty())
-        .map(|l| l.chars().take(160).collect())
-        .unwrap_or_default()
+        .map_or_default(|l| l.chars().take(160).collect())
 }
 
 /// The span the last two marks enclose: its figures, the hosts whose readings moved, its clock

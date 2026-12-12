@@ -25,26 +25,11 @@ fn folders(root: &Path, out: &mut Vec<PathBuf>) {
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the copy folder");
-    let ok = Command::new("rsync")
-        .args([
-            "-a",
-            "--exclude",
-            "*.png",
-            "--exclude",
-            "*.jpg",
-            "--exclude",
-            "*.gif",
-            "--exclude",
-            "*.mp4",
-            "--exclude",
-            "*.webm",
-        ])
-        .arg(format!("{}/", from.display()))
-        .arg(to)
-        .status()
-        .expect("rsync runs")
-        .success();
-    assert!(ok, "copy {}", from.display());
+    crate::support::copy_tree(from, to, &|rel| {
+        rel.extension().is_some_and(|e| {
+            ["png", "jpg", "gif", "mp4", "webm"].contains(&e.to_string_lossy().as_ref())
+        })
+    });
 }
 
 fn pages(dir: &Path) -> Vec<(String, String)> {

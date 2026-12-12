@@ -213,8 +213,7 @@ fn stop_named_helper(site: &Site, reason: &str) -> bool {
     }
     let pid = nightshift_infra::lease::load(site)
         .filter(|l| !l.pid.is_empty() && recorded(&l.pid, &l.start) == Alive::Yes)
-        .map(|l| l.pid)
-        .unwrap_or_default();
+        .map_or_default(|l| l.pid);
     let Ok(state) = control::helper_stop(site, &run, reason) else {
         return false;
     };

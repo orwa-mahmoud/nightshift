@@ -60,7 +60,7 @@ pub fn run(args: &[String]) -> u8 {
         let present = path
             .as_ref()
             .is_some_and(|p| std::fs::symlink_metadata(p).is_ok());
-        let path = path.map(|p| p.display().to_string()).unwrap_or_default();
+        let path = path.map_or_default(|p| p.display().to_string());
         if as_json {
             rows.push(json!({
                 "key": class.key,

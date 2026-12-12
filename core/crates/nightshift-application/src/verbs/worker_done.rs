@@ -64,10 +64,7 @@ pub fn run_custom(args: &[String]) -> u8 {
         return 2;
     };
     let rc = status(Some(rc));
-    let workspace = PathBuf::from(ns)
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
+    let workspace = PathBuf::from(ns).parent().map_or_default(Path::to_path_buf);
     match Site::open(&workspace, Some(helper.clone())) {
         Ok(site) => {
             let custom = Custom {

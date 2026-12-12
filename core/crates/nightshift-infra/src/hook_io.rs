@@ -233,9 +233,7 @@ pub fn project_dir(host: &str, input: &HookInput) -> String {
     if !input.cwd.is_empty() {
         return input.cwd.clone();
     }
-    std::env::current_dir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default()
+    std::env::current_dir().map_or_default(|p| p.display().to_string())
 }
 
 /// `text` as one JSON string literal: quotes, backslashes and control characters escaped, as

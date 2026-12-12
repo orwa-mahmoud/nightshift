@@ -84,9 +84,7 @@ fn shift_records_match_the_shell() {
             &[label, kind],
         );
         assert_eq!(
-            records::budget_reached(&s, label, kind)
-                .map(|v| v + "\n")
-                .unwrap_or_default(),
+            records::budget_reached(&s, label, kind).map_or_default(|v| v + "\n"),
             expected,
             "{label} {kind}"
         );

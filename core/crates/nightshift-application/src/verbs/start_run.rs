@@ -338,8 +338,7 @@ fn find_run(
     }
     Ok(dir
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default())
+        .map_or_default(|n| n.to_string_lossy().into_owned()))
 }
 
 /// The process the run's lease names, when it is alive.

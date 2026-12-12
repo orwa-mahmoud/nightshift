@@ -174,9 +174,7 @@ fn evidence_is_checked_as_the_shell_checks_it() {
             &[label, reason],
         );
         assert_eq!(
-            evidence::unavailable(&native, label, reason)
-                .map(|m| m + "\n")
-                .unwrap_or_default(),
+            evidence::unavailable(&native, label, reason).map_or_default(|m| m + "\n"),
             expected,
             "unavailable {label}"
         );

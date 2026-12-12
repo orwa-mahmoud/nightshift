@@ -116,8 +116,7 @@ pub fn run(args: &[String]) -> u8 {
     let filed = site
         .path("archive")
         .filter(|a| is_plain_folder(a))
-        .map(|a| archived(&a))
-        .unwrap_or_default();
+        .map_or_default(|a| archived(&a));
     let samples: Vec<Sample> = live
         .iter()
         .chain(&filed)

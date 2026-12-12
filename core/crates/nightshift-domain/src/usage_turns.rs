@@ -76,8 +76,7 @@ pub fn reread(ledger: &str, id: &str, fields: &str) -> String {
 pub fn covered(ledger: &str, id: &str) -> String {
     records(ledger)
         .find(|line| line.split('\t').next() == Some(id))
-        .map(|line| format!("{}\n", line.split('\t').nth(3).unwrap_or("")))
-        .unwrap_or_default()
+        .map_or_default(|line| format!("{}\n", line.split('\t').nth(3).unwrap_or("")))
 }
 
 /// The ledger once the session of `label` closed at mark `mark`: it takes the turns that ended

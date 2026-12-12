@@ -245,14 +245,12 @@ fn plain_dir(dir: &Path) -> bool {
 /// The entries of `dir` a glob would list, sorted by name.
 fn entries(dir: &Path) -> Vec<PathBuf> {
     // A glob leaves dot-files out; so do these.
-    let mut all: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|it| {
-            it.filter_map(Result::ok)
-                .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-                .map(|e| e.path())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut all: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|it| {
+        it.filter_map(Result::ok)
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .map(|e| e.path())
+            .collect()
+    });
     all.sort();
     all
 }
@@ -1201,8 +1199,7 @@ impl Ctx {
         for d in entries(&runs).into_iter().filter(|d| plain_dir(d)) {
             let sid = d
                 .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|n| n.to_string_lossy().into_owned());
             if !id_ok(&sid) || (!of.is_empty() && sid != of) {
                 continue;
             }

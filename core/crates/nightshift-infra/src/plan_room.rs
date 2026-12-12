@@ -83,14 +83,13 @@ pub fn place_name(site: &Site) -> String {
 fn open_entries(path: Option<std::path::PathBuf>, dispositions: &str) -> Vec<String> {
     path.filter(|p| is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .map(|t| {
+        .map_or_default(|t| {
             inbox::read(&t)
                 .open(dispositions)
                 .into_iter()
                 .map(|(_, first)| first.replace('\r', ""))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// The plans the record holds open.
@@ -105,19 +104,17 @@ pub fn threads_open(site: &Site) -> Vec<String> {
     let Some(dir) = site.path("decisions").filter(|d| is_plain_folder(d)) else {
         return Vec::new();
     };
-    let mut names: Vec<String> = fs::read_dir(&dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| {
-                    !n.starts_with('.')
-                        && std::path::Path::new(n)
-                            .extension()
-                            .is_some_and(|e| e == "md")
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut names: Vec<String> = fs::read_dir(&dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| {
+                !n.starts_with('.')
+                    && std::path::Path::new(n)
+                        .extension()
+                        .is_some_and(|e| e == "md")
+            })
+            .collect()
+    });
     names.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     names
         .into_iter()
@@ -158,23 +155,21 @@ pub fn plans(site: &Site) -> Vec<(String, String, usize)> {
     let Some(dir) = site.path("plans").filter(|d| is_plain_folder(d)) else {
         return Vec::new();
     };
-    let mut out: Vec<(String, String, usize)> = fs::read_dir(&dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .filter_map(|e| {
-                    let name = e.file_name().to_string_lossy().into_owned();
-                    let key = name.strip_suffix(".md")?.to_owned();
-                    if name.starts_with('.') || !is_plain_file(&e.path()) {
-                        return None;
-                    }
-                    let text = fs::read_to_string(e.path()).unwrap_or_default();
-                    let title = shift_name(&text);
-                    let title = if title.is_empty() { key.clone() } else { title };
-                    Some((key, title, open_count(&text)))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<(String, String, usize)> = fs::read_dir(&dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let key = name.strip_suffix(".md")?.to_owned();
+                if name.starts_with('.') || !is_plain_file(&e.path()) {
+                    return None;
+                }
+                let text = fs::read_to_string(e.path()).unwrap_or_default();
+                let title = shift_name(&text);
+                let title = if title.is_empty() { key.clone() } else { title };
+                Some((key, title, open_count(&text)))
+            })
+            .collect()
+    });
     out.sort_unstable_by(|a, b| {
         let line = |p: &(String, String, usize)| format!("{}\t{}\t{}", p.0, p.1, p.2);
         line(a).as_bytes().cmp(line(b).as_bytes())

@@ -258,7 +258,7 @@ fn tokens(f: &str, c: &mut Cells) {
             .captures(l)
             .map(|m| format!("{}{}", &m[1], &l[m.get(0).map_or(0, |g| g.end())..]))
     });
-    let comment = comment.map(|s| s.trim_end().to_owned()).unwrap_or_default();
+    let comment = comment.map_or_default(|s| s.trim_end().to_owned());
     if !comment.is_empty() {
         let mut v: Vec<&str> = comment.split_whitespace().take(5).collect();
         v.resize(5, "");

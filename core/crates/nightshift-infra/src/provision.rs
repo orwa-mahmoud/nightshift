@@ -370,7 +370,7 @@ impl Transaction {
                 if !abs.is_file() {
                     return Some(format!("baseline file missing after restore: {}", e.rel));
                 }
-                let got = fs::read(&abs).map(|b| digest_bytes(&b)).unwrap_or_default();
+                let got = fs::read(&abs).map_or_default(|b| digest_bytes(&b));
                 (got != e.digest)
                     .then(|| format!("restored bytes do not match baseline digest: {}", e.rel))
             } else {
@@ -597,15 +597,14 @@ fn write_inventory(
     let items: Vec<Value> = doc
         .get("items")
         .and_then(Value::as_array)
-        .map(|a| {
+        .map_or_default(|a| {
             a.iter()
                 .filter(|i| {
                     i.is_object() && i.get("capability").and_then(Value::as_str) != Some(capability)
                 })
                 .cloned()
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let map = doc
         .as_object_mut()
         .ok_or_else(|| std::io::Error::other("the cache is not an object"))?;

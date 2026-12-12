@@ -3,7 +3,6 @@
 //! not filed shifts left alone, the runtime log, an armed run refused, `--apply`, and the refusals.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::support::{compare_writes_as, Fixture};
 
@@ -24,13 +23,9 @@ fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
 
 /// Set a path's modification time to the start of 2020.
 fn age(f: &Fixture, rel: &str) {
-    let ok = Command::new("touch")
-        .args(["-t", "202001010000"])
-        .arg(f.project.join(".nightshift").join(rel))
-        .status()
-        .expect("touch runs")
-        .success();
-    assert!(ok, "touch {rel}");
+    // 2020-01-01 00:00 UTC.
+    let when = std::time::UNIX_EPOCH + std::time::Duration::from_hours(438_288);
+    crate::support::set_modified(&f.project.join(".nightshift").join(rel), when);
 }
 
 fn rules(f: &Fixture, log: u32, archive: u32) {

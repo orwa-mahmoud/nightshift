@@ -46,8 +46,7 @@ pub fn selected_debt(site: &Site) -> Vec<String> {
             .document
             .get("selectedDebt")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter(|v| v.is_string()).map(compact).collect())
-            .unwrap_or_default(),
+            .map_or_default(|a| a.iter().filter(|v| v.is_string()).map(compact).collect()),
         _ => Vec::new(),
     }
 }

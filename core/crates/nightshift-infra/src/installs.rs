@@ -51,9 +51,8 @@ fn newest(candidates: impl Iterator<Item = PathBuf>, host: &str) -> Option<PathB
 
 /// The children of `dir`, in name order.
 fn children(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|e| e.filter_map(Result::ok).map(|e| e.path()).collect())
-        .unwrap_or_default();
+    let mut out: Vec<PathBuf> =
+        fs::read_dir(dir).map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     out.sort();
     out
 }

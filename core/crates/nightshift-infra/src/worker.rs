@@ -732,12 +732,9 @@ pub fn child_last_line(site: &Site) -> String {
     else {
         return String::new();
     };
-    let text = fs::read(&log)
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
+    let text = fs::read(&log).map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
     text.lines()
         .map(|l| l.trim_end_matches('\r'))
         .rfind(|l| !l.trim().is_empty())
-        .map(|l| l.chars().take(200).collect())
-        .unwrap_or_default()
+        .map_or_default(|l| l.chars().take(200).collect())
 }

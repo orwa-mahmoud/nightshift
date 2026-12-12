@@ -182,8 +182,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}")))?;
     let name = project
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|n| n.to_string_lossy().into_owned());
     let slug: String = name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
@@ -211,8 +210,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
     }
     let log = site
         .path("scheduled-log")
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+        .map_or_default(|p| p.display().to_string());
     let (qproject, qstart, qlog) = (
         shell_quote(&project.display().to_string()),
         shell_quote("/nightshift:start"),

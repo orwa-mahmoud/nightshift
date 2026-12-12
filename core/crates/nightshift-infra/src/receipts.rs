@@ -17,14 +17,12 @@ pub fn dir(site: &Site) -> PathBuf {
 }
 
 fn names_in(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter_map(|e| e.file_name().into_string().ok())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut names: Vec<String> = fs::read_dir(dir).map_or_default(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect()
+    });
     names.sort();
     names
 }
@@ -85,8 +83,7 @@ pub fn want(site: &Site, label: &str, id: &str) -> String {
         nn = items(&punch)
             .iter()
             .position(|i| i.label == label)
-            .map(|p| (p + 1).to_string())
-            .unwrap_or_default();
+            .map_or_default(|p| (p + 1).to_string());
     }
     if !nn.is_empty() && nn.bytes().all(|b| b.is_ascii_digit()) {
         nn = format!(
@@ -118,8 +115,7 @@ pub fn base(site: &Site, label: &str, id: Option<&str>) -> String {
             items(&punch_text(site))
                 .into_iter()
                 .find(|i| i.label == label)
-                .map(|i| i.id)
-                .unwrap_or_default()
+                .map_or_default(|i| i.id)
         },
         str::to_owned,
     );
@@ -132,8 +128,7 @@ pub fn base(site: &Site, label: &str, id: Option<&str>) -> String {
     if let Some(file) = found {
         let name = file
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         return name.strip_suffix(".md").unwrap_or(&name).to_owned();
     }
     if id.is_empty() {

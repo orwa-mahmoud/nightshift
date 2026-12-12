@@ -29,9 +29,7 @@ pub fn names() -> Vec<String> {
 }
 
 fn home() -> String {
-    crate::paths::home()
-        .map(|h| h.display().to_string())
-        .unwrap_or_default()
+    crate::paths::home().map_or_default(|h| h.display().to_string())
 }
 
 /// The per-user Nightshift folder.
@@ -266,25 +264,22 @@ pub fn index(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> Ve
 }
 
 fn ingest(prefix: &str, s: &Source, rule: &str, entries: &mut Vec<Entry>) {
-    let mut files: Vec<PathBuf> = fs::read_dir(&s.dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.extension().is_some_and(|x| x == "md")
-                        && !p
-                            .file_name()
-                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut files: Vec<PathBuf> = fs::read_dir(&s.dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|x| x == "md")
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    });
     files.sort();
     for f in files.into_iter().filter(|f| is_plain_file(f)) {
         let key = f
             .file_stem()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         let text = fs::read_to_string(&f).unwrap_or_default();
         if s.check && !cat::key_valid(&key) {
             eprintln!("{prefix}: {}: malformed file name", f.display());

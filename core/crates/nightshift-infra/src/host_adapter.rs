@@ -671,8 +671,7 @@ fn line_of(file: &Path, n: usize) -> String {
 pub fn cursor_worker_id(site: &Site) -> String {
     site.path("worker")
         .filter(|p| is_plain_file(p))
-        .map(|p| line_of(&p, 1))
-        .unwrap_or_default()
+        .map_or_default(|p| line_of(&p, 1))
 }
 
 /// Whether the punch list moved under a Cursor worker: the shift ended, or a box is ticked.

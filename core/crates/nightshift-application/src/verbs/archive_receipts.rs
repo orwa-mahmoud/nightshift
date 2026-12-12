@@ -251,8 +251,7 @@ fn file_receipts(f: &mut Filing, open: &[String]) -> Result<(), Fatal> {
     for receipt in list {
         let base = receipt
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         if base.starts_with('.') || base == "README.md" || open.contains(&base) {
             continue;
         }
@@ -266,8 +265,7 @@ fn file_own(site: &Site, f: &mut Filing, t: &Target, lines: &mut Vec<String>) ->
     if let Some(usage) = site.path("usage").filter(|u| is_plain_folder(u)) {
         let name = usage
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         f.file_folder(&usage, &t.group.join(rel(site, "usage")), &name)?;
     }
     let policy_rel = rel(site, "shift-policy");
@@ -315,8 +313,7 @@ fn file_set_aside(site: &Site, f: &mut Filing, group: &Path) -> Result<(), Fatal
         .filter(|p| {
             let n = p
                 .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|n| n.to_string_lossy().into_owned());
             n.starts_with(&stem) && n != stem && is_plain_folder(p)
         })
         .collect();
@@ -325,8 +322,7 @@ fn file_set_aside(site: &Site, f: &mut Filing, group: &Path) -> Result<(), Fatal
     for u in found {
         let ubase = u
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         let id = &ubase[stem.len()..];
         let to = match archive::folder_of(site, id) {
             Some(owner) if !owner.join(&usage_rel).exists() => owner.join(&usage_rel),
@@ -577,8 +573,7 @@ fn label(site: &Site, t: &Target) -> String {
     let group_name = t
         .group
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|n| n.to_string_lossy().into_owned());
     review_label(
         &group_name,
         &t.shift_id,

@@ -96,13 +96,12 @@ impl Cursor {
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .output()
-            .map(|o| {
+            .map_or_default(|o| {
                 String::from_utf8_lossy(&o.stdout)
                     .chars()
                     .filter(|c| !c.is_whitespace())
                     .collect::<String>()
-            })
-            .unwrap_or_default();
+            });
         if minted.is_empty() {
             w.log("watchman: could not mint a CLI worker — not passing the IDE conversation to agent --resume");
             if self.mint_failed.is_symlink() {
@@ -256,7 +255,7 @@ impl Cursor {
             if Self::usable_scope(w).is_none() {
                 break;
             }
-            let open = open_before.map(|n| n.to_string()).unwrap_or_default();
+            let open = open_before.map_or_default(|n| n.to_string());
             w.log(&format!(
                 "watchman: CLI worker {} exited with {open} open — relaunching it",
                 self.worker
@@ -339,8 +338,7 @@ impl Cursor {
                     .and_then(|f| std::fs::read_to_string(f).ok())
                     .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
                     .filter(|r| !r.is_empty())
-                    .map(|r| format!(" ({r})"))
-                    .unwrap_or_default();
+                    .map_or_default(|r| format!(" ({r})"));
                 (
                     format!("shift ended{reason}: {ticked}/{total} done"),
                     format!("stop-work order, session {how}"),

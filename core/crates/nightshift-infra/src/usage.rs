@@ -274,23 +274,21 @@ pub fn subagents(transcript: &Path) -> Vec<PathBuf> {
     if fs::symlink_metadata(&sub).map_or(true, |m| !m.is_dir()) {
         return Vec::new();
     }
-    let mut out: Vec<PathBuf> = fs::read_dir(&sub)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name().is_some_and(|n| {
-                        let n = n.to_string_lossy();
-                        n.starts_with("agent-")
-                            && Path::new(n.as_ref())
-                                .extension()
-                                .is_some_and(|x| x == "jsonl")
-                    })
+    let mut out: Vec<PathBuf> = fs::read_dir(&sub).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name().is_some_and(|n| {
+                    let n = n.to_string_lossy();
+                    n.starts_with("agent-")
+                        && Path::new(n.as_ref())
+                            .extension()
+                            .is_some_and(|x| x == "jsonl")
                 })
-                .collect()
-        })
-        .unwrap_or_default();
+            })
+            .collect()
+    });
     out.sort();
     out
 }
@@ -638,9 +636,7 @@ pub fn turn_note(site: &Site, id: &str, fields: &str, covered: &str) -> io::Resu
 /// The covered list recorded for one turn.
 #[must_use]
 pub fn turn_covered(site: &Site, id: &str) -> String {
-    ledger(site)
-        .map(|(_, text)| usage_turns::covered(&text, id))
-        .unwrap_or_default()
+    ledger(site).map_or_default(|(_, text)| usage_turns::covered(&text, id))
 }
 
 /// Give the session of `label` that closed at mark `mark` the turns it covered.
@@ -657,9 +653,7 @@ pub fn turn_resolve(site: &Site, label: &str, mark: &str) -> io::Result<()> {
 /// The turns covering the session of `label` that closed at mark `mark`.
 #[must_use]
 pub fn turns_for(site: &Site, label: &str, mark: &str) -> String {
-    ledger(site)
-        .map(|(_, text)| usage_turns::turns_for(&text, label, mark))
-        .unwrap_or_default()
+    ledger(site).map_or_default(|(_, text)| usage_turns::turns_for(&text, label, mark))
 }
 
 /// The items ticked inside the Cursor turn `id` this reading belongs to, one `label\tmark` per

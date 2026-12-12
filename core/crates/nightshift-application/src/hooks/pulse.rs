@@ -22,8 +22,7 @@ fn hand_off(hook: &Hook) -> bool {
     }
     let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
         .ok()
-        .map(|d| hook_io::field(&d, ".hook_event_name"))
-        .unwrap_or_default();
+        .map_or_default(|d| hook_io::field(&d, ".hook_event_name"));
     if event.is_empty() || !silent.split_whitespace().any(|e| e == event) {
         return false;
     }

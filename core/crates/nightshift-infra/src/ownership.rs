@@ -340,7 +340,7 @@ pub fn rebind(site: &Site, c: &Caller, mode: Mode) -> Result<String, Verdict> {
 #[must_use]
 pub fn authorize(site: &Site, c: &Caller, mode: Mode, record: Option<&str>) -> Verdict {
     let record = record.map_or_else(|| session_line(site, 1), str::to_owned);
-    let lease_scope = lease::load(site).map(|l| l.session).unwrap_or_default();
+    let lease_scope = lease::load(site).map_or_default(|l| l.session);
     let worker = if hosts::field(&c.host, "CLI_WORKER").as_deref() == Some("1") {
         crate::host_adapter::cursor_worker_id(site)
     } else {

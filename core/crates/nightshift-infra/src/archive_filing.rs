@@ -32,8 +32,7 @@ fn is_link(path: &Path) -> bool {
 
 fn name_of(path: &Path) -> String {
     path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .map_or_default(|n| n.to_string_lossy().into_owned())
 }
 
 /// The state of one filing run.
@@ -324,8 +323,7 @@ impl Filing {
         }
         let shown = |p: &Path| {
             p.strip_prefix(&self.ns)
-                .map(|r| r.display().to_string())
-                .unwrap_or_default()
+                .map_or_default(|r| r.display().to_string())
         };
         for f in ordinary_files(run_dir) {
             if page_stub(&f) {

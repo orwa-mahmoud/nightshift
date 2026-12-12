@@ -9,21 +9,11 @@ use nightshift_infra::site::Site;
 
 fn copy_state(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the copy folder");
-    let status = Command::new("rsync")
-        .args([
-            "-a",
-            "--exclude",
-            "worktrees",
-            "--exclude",
-            "archive",
-            "--exclude",
-            ".git",
-        ])
-        .arg(format!("{}/", from.display()))
-        .arg(to.join(".nightshift"))
-        .status()
-        .expect("rsync runs");
-    assert!(status.success(), "copy {}", from.display());
+    crate::support::copy_tree(from, &to.join(".nightshift"), &|rel| {
+        rel.components().any(|c| {
+            ["worktrees", "archive", ".git"].contains(&c.as_os_str().to_string_lossy().as_ref())
+        })
+    });
 }
 
 fn read(path: &Path) -> Option<String> {

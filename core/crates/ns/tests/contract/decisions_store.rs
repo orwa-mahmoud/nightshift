@@ -35,18 +35,16 @@ fn shell_store(site: &Fixture, bullet: &str) -> i32 {
 fn decisions(site: &Fixture) -> Vec<(String, String)> {
     let dir = site.project.join(".nightshift/runs/night/inbox/decisions");
     let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
-        .map(|e| {
+        .map_or_default(|e| {
             e.filter_map(Result::ok)
                 .map(|e| e.path())
                 .collect::<Vec<_>>()
         })
-        .unwrap_or_default()
         .into_iter()
         .map(|path| {
             let name = path
                 .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|n| n.to_string_lossy().into_owned());
             let name = match name.rsplit_once('-') {
                 Some((head, _)) => format!("{head}-<id>.md"),
                 None => "<id>.md".to_owned(),

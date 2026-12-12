@@ -4,6 +4,7 @@ description = "Nightshift's application operations: every verb, hook and watchma
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [dependencies]

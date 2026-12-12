@@ -44,8 +44,7 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
     }
     let base = receipt
         .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|s| s.to_string_lossy().into_owned());
     let current = fs::read(&page)?;
     let same = !last.is_empty()
         && fs::read(dir.join(&last).join("architecture.md")).is_ok_and(|kept| kept == current);

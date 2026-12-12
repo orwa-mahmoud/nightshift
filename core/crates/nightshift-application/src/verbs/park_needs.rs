@@ -97,10 +97,7 @@ pub fn run(args: &[String]) -> u8 {
                 StoreError::Kept => "the entry belongs back in the parking lot".to_owned(),
                 StoreError::Failed(why) => why,
             };
-            let shown = lot
-                .as_ref()
-                .map(|l| l.display().to_string())
-                .unwrap_or_default();
+            let shown = lot.as_ref().map_or_default(|l| l.display().to_string());
             eprintln!("park-needs: cannot write {shown}: {why}");
             return 2;
         }

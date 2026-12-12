@@ -285,15 +285,13 @@ impl Gate<'_> {
         punch::items(&text)
             .into_iter()
             .find(|i| i.state == punch::ItemState::Open)
-            .map(|i| i.label)
-            .unwrap_or_default()
+            .map_or_default(|i| i.label)
     }
 
     fn list_fingerprint(&self) -> String {
         self.path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
-            .map(|t| punch::digest(&punch::list_view(&t)))
-            .unwrap_or_default()
+            .map_or_default(|t| punch::digest(&punch::list_view(&t)))
     }
 
     fn stall_state(&self, warn: &str) -> &'static str {

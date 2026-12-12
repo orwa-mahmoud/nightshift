@@ -168,9 +168,7 @@ pub fn idle_sentence(site: &Site) -> Option<String> {
 
 /// The watchman's script, from its pid file or the process's own command line.
 fn watchman_script(file: &Path, pid: &str) -> String {
-    let script = crate::control::pidfile(file)
-        .map(|[_, _, s, _]| s)
-        .unwrap_or_default();
+    let script = crate::control::pidfile(file).map_or_default(|[_, _, s, _]| s);
     if !script.is_empty() || pid.is_empty() {
         return script;
     }
@@ -301,15 +299,13 @@ fn receipts_folder(site: &Site) -> Option<std::path::PathBuf> {
 
 /// The receipt files: plain files not starting with a dot.
 fn receipt_files(dir: &Path) -> Vec<std::path::PathBuf> {
-    fs::read_dir(dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-                .map(|e| e.path())
-                .collect()
-        })
-        .unwrap_or_default()
+    fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .collect()
+    })
 }
 
 /// The receipt written last, by modification time, then by name with `x.md` before `x-…`.
@@ -611,15 +607,10 @@ fn shift_control(out: &mut String, site: &Site, armed: bool, open: usize, watch_
 
 fn work(out: &mut String, site: &Site) {
     let mode = work_target::work_mode(site);
-    fact(
-        out,
-        "work mode",
-        mode.map(WorkMode::as_str).unwrap_or_default(),
-    );
+    fact(out, "work mode", mode.map_or_default(WorkMode::as_str));
     let target = mode
         .and_then(|_| work_target::work_target(site).ok())
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+        .map_or_default(|p| p.display().to_string());
     fact(out, "work target", &target);
     if mode == Some(WorkMode::Artifact) {
         fact(out, "isolation", "not-applicable (artifact mode)");

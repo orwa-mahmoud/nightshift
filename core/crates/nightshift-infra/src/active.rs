@@ -67,8 +67,7 @@ pub fn item(site: &Site) -> Option<String> {
         return Some(
             open.iter()
                 .find(|i| i.id == mine)
-                .map(|i| i.label.clone())
-                .unwrap_or_default(),
+                .map_or_default(|i| i.label.clone()),
         );
     }
     let held = held_items(site, &named);

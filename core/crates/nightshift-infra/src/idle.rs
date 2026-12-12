@@ -496,7 +496,7 @@ pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
     let Some(pids) = crate::process::named(comm) else {
         return false;
     };
-    let members = snapshot().map(|map| tree(&map, roots)).unwrap_or_default();
+    let members = snapshot().map_or_default(|map| tree(&map, roots));
     pids.iter().any(|p| {
         crate::process::cwd(p).as_deref() == Some(project)
             && p.parse::<u32>().is_ok_and(|n| !members.contains(&n))

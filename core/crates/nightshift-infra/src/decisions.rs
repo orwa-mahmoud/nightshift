@@ -78,9 +78,8 @@ pub fn item_label(site: &Site) -> String {
 }
 
 fn decision_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|e| e.filter_map(Result::ok).map(|e| e.path()).collect())
-        .unwrap_or_default();
+    let mut files: Vec<PathBuf> =
+        fs::read_dir(dir).map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     files.retain(|f| f.extension().is_some_and(|e| e == "md") && is_plain_file(f));
     files.sort();
     files

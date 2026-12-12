@@ -43,10 +43,9 @@ impl Side {
 
 #[test]
 fn projects_matches_the_shell_runtime() {
-    // Not under a temporary folder: the list records only lasting folders by itself.
-    let root = std::env::current_dir()
-        .expect("a working folder")
-        .join("target/ns-projects-contract");
+    // Not under a temporary folder, since the list records only lasting folders by itself, and
+    // under no state folder, wherever the repository is checked out.
+    let root = crate::support::lasting_base().join(format!("projects-{}", std::process::id()));
     crate::support::clean(&root);
     let home = root.join("home");
     let alpha = home.join("work/alpha");

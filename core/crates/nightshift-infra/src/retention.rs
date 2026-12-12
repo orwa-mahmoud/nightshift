@@ -226,14 +226,12 @@ pub fn eligible(site: &Site) -> Vec<Eligible> {
     if !ns.join(&archive).is_dir() {
         return out;
     }
-    let mut names: Vec<String> = fs::read_dir(ns.join(&archive))
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| !n.starts_with('.'))
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut names: Vec<String> = fs::read_dir(ns.join(&archive)).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.'))
+            .collect()
+    });
     names.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     for name in names {
         let rel = format!("{archive}/{name}");

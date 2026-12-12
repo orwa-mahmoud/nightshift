@@ -108,9 +108,7 @@ fn pauses_match_the_shell() {
         );
     }
     assert_eq!(
-        usage::last_pause(&native)
-            .map(|p| p.to_string() + "\n")
-            .unwrap_or_default(),
+        usage::last_pause(&native).map_or_default(|p| p.to_string() + "\n"),
         shell(&shell_site, "ns_usage_last_pause \"$1\"", &[])
     );
     assert_eq!(

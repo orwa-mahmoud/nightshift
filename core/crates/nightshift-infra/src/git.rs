@@ -51,11 +51,10 @@ pub fn user_name(site: &crate::site::Site) -> String {
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| {
+        .map_or_default(|o| {
             String::from_utf8_lossy(&o.stdout)
                 .chars()
                 .filter(|c| *c != '\r' && *c != '\n')
                 .collect()
         })
-        .unwrap_or_default()
 }

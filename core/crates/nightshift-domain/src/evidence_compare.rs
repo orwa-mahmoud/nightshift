@@ -106,34 +106,28 @@ impl Record {
         let j = |k: &str| compact(field(r, k));
         let t = |k: &str| text(field(r, k));
         let details = field(r, "details");
-        let sources = field(r, "sources")
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|v| Source {
-                        is_string: v.is_string(),
-                        json: compact(v),
-                        text: text(v),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let seen = field(details, "seen")
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|o| {
-                        let o = if o.is_object() { o } else { &Value::Null };
-                        Seen {
-                            id_j: compact(field(o, "id")),
-                            digest_j: compact(field(o, "digest")),
-                            id_t: text(field(o, "id")),
-                            digest_t: text(field(o, "digest")),
-                        }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let sources = field(r, "sources").as_array().map_or_default(|a| {
+            a.iter()
+                .map(|v| Source {
+                    is_string: v.is_string(),
+                    json: compact(v),
+                    text: text(v),
+                })
+                .collect()
+        });
+        let seen = field(details, "seen").as_array().map_or_default(|a| {
+            a.iter()
+                .map(|o| {
+                    let o = if o.is_object() { o } else { &Value::Null };
+                    Seen {
+                        id_j: compact(field(o, "id")),
+                        digest_j: compact(field(o, "digest")),
+                        id_t: text(field(o, "id")),
+                        digest_t: text(field(o, "digest")),
+                    }
+                })
+                .collect()
+        });
         Self {
             line,
             domain: j("domain"),

@@ -102,11 +102,7 @@ fn the_worktree_phase_matches_the_shell() {
         "wt-taken",
         |f| {
             isolated(f);
-            let today = Command::new("date")
-                .arg("+%Y-%m-%d")
-                .output()
-                .expect("date");
-            let today = String::from_utf8_lossy(&today.stdout).trim().to_owned();
+            let today = nightshift_infra::clock::today();
             git(
                 &f.project,
                 &["branch", &format!("shift/{today}-night-work-n-code-more")],

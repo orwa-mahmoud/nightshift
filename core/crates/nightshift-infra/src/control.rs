@@ -253,8 +253,7 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
         "{}.tmp.",
         lease
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|n| n.to_string_lossy().into_owned())
     );
     if let Some(dir) = lease.parent() {
         for e in fs::read_dir(dir)
@@ -298,8 +297,7 @@ pub fn drop_runtime_markers(site: &Site) {
         let prefix = format!(
             "{}.tmp.",
             p.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
+                .map_or_default(|n| n.to_string_lossy().into_owned())
         );
         for e in p
             .parent()

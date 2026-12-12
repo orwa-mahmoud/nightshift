@@ -52,15 +52,11 @@ fn native(data: &str) -> String {
 }
 
 fn ledgers() -> Vec<PathBuf> {
-    let found = Command::new("find")
-        .args(crate::support::sample_states())
-        .args(["-path", "*.nightshift*", "-name", "*.md.tsv"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
-    let mut out: Vec<PathBuf> = found.lines().map(PathBuf::from).collect();
-    out.sort();
-    out
+    crate::support::files_under(&crate::support::sample_states(), &|p| {
+        p.to_string_lossy().ends_with(".md.tsv")
+            && p.components()
+                .any(|c| c.as_os_str().to_string_lossy().contains(".nightshift"))
+    })
 }
 
 const MADE: [&str; 4] = [
@@ -186,7 +182,7 @@ fn formatters_match_the_shell() {
         "hard 3x",
         "",
     ] {
-        let ours = budget::parse(text).map(|b| b.line()).unwrap_or_default();
+        let ours = budget::parse(text).map_or_default(|b| b.line());
         assert_eq!(
             ours,
             shell("ns_budget_parse \"$1\"", &[text]).trim_end(),

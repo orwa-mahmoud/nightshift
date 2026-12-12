@@ -78,8 +78,7 @@ pub fn get(text: &str, key: &str) -> String {
     lines[1..close]
         .iter()
         .find(|l| field_key(l) == Some(key))
-        .map(|l| field_value(l).to_owned())
-        .unwrap_or_default()
+        .map_or_default(|l| field_value(l).to_owned())
 }
 
 /// The text after the header, or empty when there is none.

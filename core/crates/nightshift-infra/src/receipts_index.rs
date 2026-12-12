@@ -91,19 +91,17 @@ pub fn morning_names(dir: &Path) -> Vec<String> {
     if !is_plain_folder(dir) {
         return Vec::new();
     }
-    let mut out: Vec<String> = fs::read_dir(dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .filter(|e| is_plain_file(&e.path()))
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| {
-                    n.starts_with("morning-")
-                        && Path::new(n).extension().is_some_and(|e| e == "md")
-                        && !n.ends_with(".original.md")
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<String> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter(|e| is_plain_file(&e.path()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| {
+                n.starts_with("morning-")
+                    && Path::new(n).extension().is_some_and(|e| e == "md")
+                    && !n.ends_with(".original.md")
+            })
+            .collect()
+    });
     out.sort();
     out
 }
@@ -120,8 +118,7 @@ pub fn owner_run(dir: &Path) -> String {
     if shaped {
         parent
             .and_then(Path::file_name)
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|n| n.to_string_lossy().into_owned())
     } else {
         String::new()
     }
@@ -197,8 +194,7 @@ fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
         }
         let name = receipt
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         let mark = if receipt.with_extension("").join(DATABASE_FACTS).is_file() {
             String::new()
         } else {
@@ -339,8 +335,7 @@ impl Gathered {
         self.intervals.extend(index::intervals(label, owner, &data));
         let name = receipt
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         self.rows.push(Row {
             label: label.to_owned(),
             state: state.to_owned(),
@@ -410,8 +405,7 @@ pub fn stamp_nav(dir: &Path, nav: &[PathBuf]) -> io::Result<()> {
     let have: Vec<&PathBuf> = nav.iter().filter(|p| is_plain_file(p)).collect();
     let name = |p: &PathBuf| {
         p.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|n| n.to_string_lossy().into_owned())
     };
     for (i, receipt) in have.iter().enumerate() {
         let prev = if i == 0 {
@@ -419,7 +413,7 @@ pub fn stamp_nav(dir: &Path, nav: &[PathBuf]) -> io::Result<()> {
         } else {
             name(have[i - 1])
         };
-        let next = have.get(i + 1).map(|p| name(p)).unwrap_or_default();
+        let next = have.get(i + 1).map_or_default(|p| name(p));
         let text = fs::read_to_string(receipt)?;
         let updated = index::set_nav(&text, &index::nav_line(&prev, &next, &morning));
         if updated != text {
@@ -525,9 +519,7 @@ pub fn run_intervals(site: &Site) -> Vec<Interval> {
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
-    gather(site, &dir, &punch, &owner_run(&dir), false, false)
-        .map(|g| g.intervals)
-        .unwrap_or_default()
+    gather(site, &dir, &punch, &owner_run(&dir), false, false).map_or_default(|g| g.intervals)
 }
 
 /// The run's overview page follows its index; a page that cannot be written leaves the index.
@@ -589,8 +581,7 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         let state = if open.contains(&name) {
             "open"
         } else {

@@ -31,13 +31,11 @@ fn entry(path: &Path) -> bool {
 
 /// The names in a folder, dot names included, in byte order.
 fn ls(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut names: Vec<String> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
     names.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     names
 }
@@ -914,8 +912,7 @@ fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
         .map(|r| ns.join(&r.path))
         .find(|p| is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .map(|t| nightshift_domain::punch::shift_name(&t))
-        .unwrap_or_default();
+        .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
     let id = site
         .path("ended")
         .and_then(|e| crate::records::field(&e, "shiftId"))

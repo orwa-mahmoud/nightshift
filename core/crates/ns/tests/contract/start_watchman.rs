@@ -1,7 +1,6 @@
 //! `ns start-watchman` refuses, and finds a watchman already at work, as the shell does.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::support::{compare_writes, Fixture};
 
@@ -53,10 +52,7 @@ fn start_watchman_matches_the_shell() {
         },
         args(&["--host", "claude"]),
     );
-    let mut sleeper = Command::new("sleep")
-        .arg("60")
-        .spawn()
-        .expect("a process to hold the pid file");
+    let mut sleeper = crate::support::sleeper();
     let pid = sleeper.id().to_string();
     let start = nightshift_infra::process::start_time(&pid);
     // The holder is a process this test starts; its pid is this run's own.

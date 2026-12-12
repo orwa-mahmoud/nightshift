@@ -118,16 +118,14 @@ pub fn evidence_move(receipts: &Path, old: &str, new: &str) -> io::Result<()> {
 }
 
 fn pages(receipts: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(receipts)
-        .map(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name().is_some_and(|n| keep(&n.to_string_lossy())) && is_plain_file(p)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<PathBuf> = fs::read_dir(receipts).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name().is_some_and(|n| keep(&n.to_string_lossy())) && is_plain_file(p)
+            })
+            .collect()
+    });
     out.sort();
     out
 }

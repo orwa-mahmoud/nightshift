@@ -213,8 +213,7 @@ pub fn build(site: &Site) -> Result<(), String> {
         archive::root(site).ok_or("archive.root must name a directory inside .nightshift/")?;
     let root_rel = root
         .strip_prefix(ns)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|p| p.to_string_lossy().into_owned());
     let mut under = vec!["runs".to_owned(), root_rel];
     if crate::state_dir::is_plain_folder(&ns.join("inbox")) {
         under.push("inbox".to_owned());

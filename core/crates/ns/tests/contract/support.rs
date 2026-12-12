@@ -44,6 +44,120 @@ pub fn native_only(rel: &str) -> bool {
     rel.contains("/run/events/") || rel.ends_with(".config/nightshift/machine-id")
 }
 
+/// Copy the tree `from` into `to`, keeping each file's modification time, and leaving out every
+/// path `skip` names (given relative to `from`).
+pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) {
+    fn walk(dir: &Path, from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) {
+        let entries = fs::read_dir(dir).unwrap_or_else(|e| panic!("{} reads: {e}", dir.display()));
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let rel = path.strip_prefix(from).expect("inside the tree");
+            if skip(rel) {
+                continue;
+            }
+            let dest = to.join(rel);
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                fs::create_dir_all(&dest).expect("a folder is made");
+                walk(&path, from, to, skip);
+            } else if entry.file_type().is_ok_and(|t| t.is_file()) {
+                fs::copy(&path, &dest).unwrap_or_else(|e| panic!("{} copies: {e}", path.display()));
+                if let Ok(when) = entry.metadata().and_then(|m| m.modified()) {
+                    set_modified(&dest, when);
+                }
+            }
+        }
+    }
+    fs::create_dir_all(to).expect("the copy folder is made");
+    walk(from, from, to, skip);
+}
+
+/// Every file under `roots` whose path `keep` accepts, sorted.
+#[must_use]
+pub fn files_under(roots: &[PathBuf], keep: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+    fn walk(dir: &Path, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&path, keep, out);
+            } else if keep(&path) {
+                out.push(path);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for root in roots {
+        walk(root, keep, &mut out);
+    }
+    out.sort();
+    out
+}
+
+/// Set a file's or a folder's modification time.
+pub fn set_modified(path: &Path, when: std::time::SystemTime) {
+    let mut options = fs::File::options();
+    if path.is_dir() {
+        // A folder opens for reading on Unix; Windows opens one only with backup semantics.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            options.write(true).custom_flags(0x0200_0000);
+        }
+        #[cfg(not(windows))]
+        options.read(true);
+    } else {
+        options.write(true);
+    }
+    options
+        .open(path)
+        .and_then(|f| f.set_modified(when))
+        .unwrap_or_else(|e| panic!("{} takes its time: {e}", path.display()));
+}
+
+/// A process that stays alive for a minute, for a test that needs a live pid.
+#[must_use]
+pub fn sleeper() -> std::process::Child {
+    let mut cmd = if cfg!(windows) {
+        let mut c = Command::new("powershell.exe");
+        c.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Start-Sleep -Seconds 60",
+        ]);
+        c
+    } else {
+        let mut c = Command::new("sleep");
+        c.arg("60");
+        c
+    };
+    cmd.spawn().expect("a long-lived process starts")
+}
+
+/// A session record's last two lines name the host process the hooks descend from, its pid and
+/// start time, when one runs above the tests (a run inside a Claude Code session) and nothing
+/// when none does: a fact of the machine, not of the hook. Both read as `<ancestor>`.
+fn host_ancestor(text: &str) -> String {
+    let start = regex::Regex::new(r"(?m)^[A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [0-9]{4}$")
+        .expect("compiles");
+    let text = start.replace_all(text, "<start>");
+    regex::Regex::new(r"(?s)\A(s1\n[a-z]+\n[^\n]*\n[^\n]*\n)(?:<n>|[0-9]+)?\n(?:<start>)?\n\z")
+        .expect("compiles")
+        .replace(&text, "${1}<ancestor>\n<ancestor>\n")
+        .into_owned()
+}
+
+/// A folder for tests whose folders must not be temporary and must sit outside every repository
+/// and state folder, wherever the repository itself lives: `~/.cache/nightshift-contract`.
+#[must_use]
+pub fn lasting_base() -> PathBuf {
+    nightshift_infra::paths::home()
+        .unwrap_or_else(std::env::temp_dir)
+        .join(".cache/nightshift-contract")
+}
+
 /// One answer of a fake program: what it prints when its first argument is `arg`.
 pub struct Answer<'a> {
     pub arg: &'a str,
@@ -482,7 +596,10 @@ pub fn compare_hook(
     let files = |f: &Fixture| -> Vec<(String, String)> {
         tree(&f.project, &f.project)
             .into_iter()
-            .map(|(p, t)| (normal(&p), normal(&t.replace(&plugin_text, "<plugin>"))))
+            .map(|(p, t)| {
+                let t = normal(&t.replace(&plugin_text, "<plugin>"));
+                (normal(&p), host_ancestor(&t))
+            })
             .collect()
     };
     let (ours, theirs) = (files(&native_fixture), files(&shell_fixture));

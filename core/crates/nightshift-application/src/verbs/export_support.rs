@@ -114,13 +114,9 @@ pub fn run(args: &[String]) -> u8 {
 
 fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     let stamp = clock::utc_stamp();
-    let home = nightshift_infra::paths::home()
-        .map(|h| canonical(&h))
-        .unwrap_or_default();
+    let home = nightshift_infra::paths::home().map_or_default(|h| canonical(&h));
     let ws = site.workspace().display().to_string();
-    let target = work_target::work_target(site)
-        .map(|t| canonical(&t))
-        .unwrap_or_default();
+    let target = work_target::work_target(site).map_or_default(|t| canonical(&t));
     let (name, version) = manifest();
     let kind = state_dir::kind(site.workspace());
     let state = match kind {
@@ -188,15 +184,14 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     let code: String = site
         .path("watch-reason")
         .and_then(|p| fs::read_to_string(p).ok())
-        .map(|t| {
+        .map_or_default(|t| {
             t.lines()
                 .next()
                 .unwrap_or_default()
                 .chars()
                 .filter(|c| !c.is_whitespace())
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     if code.is_empty() {
         out.push_str("code: none\n");
     } else {
