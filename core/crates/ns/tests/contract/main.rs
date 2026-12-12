@@ -49,6 +49,7 @@ mod receipt_sessions;
 mod receipts;
 mod receipts_index;
 mod record;
+mod remote_control;
 mod retain_history;
 mod rules_load;
 mod rules_notice;

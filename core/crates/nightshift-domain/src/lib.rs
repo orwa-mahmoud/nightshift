@@ -39,6 +39,7 @@ pub mod receipt_sessions;
 pub mod receipt_text;
 pub mod receipts_index;
 pub mod record;
+pub mod remote_control;
 pub mod resolve;
 pub mod rules;
 pub mod session_words;

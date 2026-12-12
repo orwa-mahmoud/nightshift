@@ -163,15 +163,35 @@ pub fn compare_writes_named(
     args: impl Fn(&Path) -> Vec<String>,
     normal: &dyn Fn(&str) -> String,
 ) {
+    compare_writes_env(verb, name, selected, build, args, &|_| Vec::new(), normal);
+}
+
+/// `compare_writes_named` with the variables `env(project)` gives each run set, so a verb that
+/// reads a user-level file reads one inside its own fixture.
+pub fn compare_writes_env(
+    verb: &str,
+    name: &str,
+    selected: Option<&str>,
+    build: impl Fn(&Fixture),
+    args: impl Fn(&Path) -> Vec<String>,
+    env: &dyn Fn(&Path) -> Vec<(String, String)>,
+    normal: &dyn Fn(&str) -> String,
+) {
     let shell_fixture = Fixture::new(&format!("{name}-shell"));
     let native_fixture = Fixture::new(&format!("{name}-native"));
     build(&shell_fixture);
     build(&native_fixture);
     let script = repo().join(format!("plugins/nightshift/runtime/{verb}.sh"));
     let mut shell = Command::new("bash");
-    shell.arg(&script).args(args(&shell_fixture.project));
+    shell
+        .arg(&script)
+        .args(args(&shell_fixture.project))
+        .envs(env(&shell_fixture.project));
     let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
-    native.arg(verb).args(args(&native_fixture.project));
+    native
+        .arg(verb)
+        .args(args(&native_fixture.project))
+        .envs(env(&native_fixture.project));
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
         (

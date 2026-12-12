@@ -5,15 +5,66 @@
 use std::fs;
 
 use nightshift_domain::preflight_needs::{items_section, report, Needs, Scan};
+use nightshift_domain::resolve::CATEGORIES;
 
 use crate::elevation::{matches, patterns};
 use crate::policy_view::settings;
 use crate::rules_loader::json_text;
 use crate::site::Site;
 
-/// The report of the site's open work, as text or as JSON.
+/// What the open work needs and what the resolver allows.
+pub struct Assessment {
+    scan: Scan,
+    needs: Needs,
+    /// `(category, resolved)` for every category the resolver names.
+    verdicts: Vec<(String, String)>,
+    pattern_errors: Vec<String>,
+}
+
+impl Assessment {
+    /// The resolver's answer for `category`; `deny` when it names none.
+    fn verdict(&self, category: &str) -> String {
+        self.verdicts
+            .iter()
+            .find(|(c, _)| c == category)
+            .map(|(_, v)| v.clone())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "deny".to_owned())
+    }
+
+    /// The report, as text or as JSON.
+    #[must_use]
+    pub fn report(&self, as_json: bool) -> String {
+        report(
+            &self.scan,
+            &self.needs,
+            &|c| self.verdict(c),
+            &self.pattern_errors,
+            as_json,
+        )
+    }
+
+    /// Every gap, `(category, item title)`, in item order then category order.
+    #[must_use]
+    pub fn gaps(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for item in &self.scan.items {
+            for category in CATEGORIES {
+                let needed =
+                    self.needs
+                        .contains(&(item.source.clone(), item.index, (*category).to_owned()));
+                if needed && self.verdict(category) != "allow" {
+                    out.push(((*category).to_owned(), item.title.clone()));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Read the site's open work against its elevation patterns and resolved policy.
 #[must_use]
-pub fn read(site: &Site, as_json: bool) -> String {
+pub fn assess(site: &Site) -> Assessment {
     let mut scan = Scan::default();
     if let Some(text) = site
         .path("punch-list")
@@ -27,25 +78,34 @@ pub fn read(site: &Site, as_json: bool) -> String {
     {
         scan.add("work-orders", &text);
     }
-    let (mut needs, mut errors) = (Needs::new(), Vec::new());
+    let (mut needs, mut pattern_errors) = (Needs::new(), Vec::new());
     for (category, pattern) in patterns(site) {
         let hit = matches(&pattern, &scan.lines).unwrap_or_else(|| {
-            errors.push(category.to_owned());
+            pattern_errors.push(category.to_owned());
             vec![true; scan.lines.len()]
         });
         for (source, index) in scan.hits(&hit) {
             needs.insert((source, index, category.to_owned()));
         }
     }
-    let resolved = settings(site).0;
-    let verdict = |category: &str| {
-        let name = format!("elevation.{category}");
-        resolved
-            .iter()
-            .find(|s| s.name == name)
-            .map(|s| json_text(&s.value))
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "deny".to_owned())
-    };
-    report(&scan, &needs, &verdict, &errors, as_json)
+    let verdicts = settings(site)
+        .0
+        .into_iter()
+        .filter_map(|s| {
+            let category = s.name.strip_prefix("elevation.")?.to_owned();
+            Some((category, json_text(&s.value)))
+        })
+        .collect();
+    Assessment {
+        scan,
+        needs,
+        verdicts,
+        pattern_errors,
+    }
+}
+
+/// The report of the site's open work, as text or as JSON.
+#[must_use]
+pub fn read(site: &Site, as_json: bool) -> String {
+    assess(site).report(as_json)
 }

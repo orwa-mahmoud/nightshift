@@ -15,12 +15,14 @@ mod link_workspace;
 mod migrate_state;
 mod morning_receipt;
 mod pages;
+mod park_needs;
 mod path;
 mod plan_new;
 mod plan_room;
 mod preflight_needs;
 mod projects;
 mod punch_list;
+mod remote_control;
 mod retain_history;
 mod scaffold;
 mod send_message;
@@ -56,6 +58,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("migrate-state", migrate_state::run),
     ("morning-receipt", morning_receipt::run),
     ("pages", pages::run),
+    ("park-needs", park_needs::run),
     ("path", path::run),
     ("plan-enter", plan_room::run_enter),
     ("plan-exit", plan_room::run_exit),
@@ -65,6 +68,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("projects", projects::run),
     ("punch-list", punch_list::run),
     ("purge-workspace", stop_shift::run_purge),
+    ("remote-control", remote_control::run),
     ("reset-shift", stop_shift::run_reset),
     ("retain-history", retain_history::run),
     ("scaffold", scaffold::run),

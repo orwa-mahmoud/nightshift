@@ -1,0 +1,113 @@
+//! `ns park-needs`: park each item whose elevation the owner has not granted, one entry per item
+//! and category, read from the preflight's own assessment so the guard, the preflight and the
+//! entry name the same categories. Running it again adds nothing. Exit 0 ok, 1 usage, 2 the
+//! entry cannot be written.
+
+use std::fs;
+
+use nightshift_infra::decisions::{parking_add, StoreError};
+use nightshift_infra::run_page::parking_entries;
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
+
+const USAGE: &str = include_str!("../../usage/park-needs.txt");
+
+fn usage() -> u8 {
+    eprint!("{USAGE}");
+    1
+}
+
+/// The entry the owner reads: what is missing, which item it holds, and the default taken.
+fn entry(category: &str, title: &str) -> String {
+    format!(
+        "- **needs allowance: {category}** — item \"{title}\" needs the {category} elevation category, which is denied for this shift. Default: parked, worked last if the owner allows it before then."
+    )
+}
+
+/// `ns park-needs --project DIR`.
+pub fn run(args: &[String]) -> u8 {
+    let mut project = super::default_project();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--project" => {
+                let Some(v) = args.get(i + 1) else {
+                    return usage();
+                };
+                project = v.into();
+                i += 2;
+            }
+            "-h" | "--help" => return usage(),
+            other => {
+                eprintln!("park-needs: unknown argument: {other}");
+                return usage();
+            }
+        }
+    }
+    let Ok(host) = fs::canonicalize(&project) else {
+        eprintln!("park-needs: cannot cd to {}", project.display());
+        return 1;
+    };
+    let linked = fs::symlink_metadata(host.join(".nightshift-link")).is_ok();
+    let workspace = if linked {
+        let Ok(w) = workspace_root(&host) else {
+            eprintln!(
+                "park-needs: invalid .nightshift-link — Nightshift will not guess a workspace"
+            );
+            return 1;
+        };
+        w
+    } else {
+        host
+    };
+    if !workspace.join(".nightshift").is_dir() {
+        eprintln!(
+            "park-needs: no .nightshift/ at {} — run setup first",
+            workspace.display()
+        );
+        return 2;
+    }
+    let site = match Site::open(&workspace, super::named_run()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("park-needs: the layout table cannot be read: {e}");
+            return 2;
+        }
+    };
+    let lot = parking_entries(&site).or_else(|| site.path("parking-lot"));
+    let parked = lot
+        .as_ref()
+        .filter(|l| l.is_file())
+        .and_then(|l| fs::read_to_string(l).ok())
+        .unwrap_or_default();
+    let mut added: Vec<(String, String)> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    for (category, title) in nightshift_infra::preflight_needs::assess(&site).gaps() {
+        let line = entry(&category, &title);
+        let bare = line.strip_prefix("- ").unwrap_or(&line);
+        if parked.lines().any(|l| l == line || l == bare) || lines.contains(&line) {
+            continue;
+        }
+        lines.push(line);
+        added.push((category, title));
+    }
+    for line in &lines {
+        if let Err(e) = parking_add(&site, line) {
+            let why = match e {
+                StoreError::Kept => "the entry belongs back in the parking lot".to_owned(),
+                StoreError::Failed(why) => why,
+            };
+            let shown = lot
+                .as_ref()
+                .map(|l| l.display().to_string())
+                .unwrap_or_default();
+            eprintln!("park-needs: cannot write {shown}: {why}");
+            return 2;
+        }
+    }
+    for (category, title) in &added {
+        println!("parked {category}: {title}");
+    }
+    println!("park-needs: added {}", added.len());
+    0
+}
