@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 
 use crate::receipts_index::Interval;
+use crate::time_states::{self, Claim, State, Stretch};
 
 fn dur(s: i64) -> String {
     match s {
@@ -181,6 +182,7 @@ struct Item {
 #[must_use]
 pub fn timeline(
     rows: &[Interval],
+    states: Option<&[Claim]>,
     colours: &Colours,
     tzoff: i64,
     shift: &str,
@@ -274,9 +276,12 @@ pub fn timeline(
     // Longest token total first, then the name.
     listed.sort_by(|a, b| b.1.tin.cmp(&a.1.tin).then_with(|| a.0.cmp(b.0)));
     lay_out(&mut items, &mut pieces);
+    let lanes = states.map(|claims| state_lanes(&items, &pieces, claims));
     let chart = Chart {
         items: &items,
         pieces: &pieces,
+        lanes: lanes.as_deref(),
+        claims: states.unwrap_or_default(),
         legend: &listed,
         colours,
         tzoff,
@@ -354,10 +359,58 @@ fn lay_out(items: &mut [Item], pieces: &mut [Piece]) {
     }
 }
 
+/// Each item's lanes as stretches by state: `[item][lane]`.
+type Lanes = Vec<Vec<Vec<Stretch>>>;
+
+/// Every lane of every item resolved into stretches: the lane's own sessions claim it working,
+/// and the run's claims lay their states over it.
+fn state_lanes(items: &[Item], pieces: &[Piece], claims: &[Claim]) -> Lanes {
+    items
+        .iter()
+        .map(|it| {
+            it.lanes
+                .iter()
+                .map(|lane| {
+                    let start = lane.iter().map(|&i| pieces[i].s).min().unwrap_or(0);
+                    let end = lane.iter().map(|&i| pieces[i].d).max().unwrap_or(0);
+                    let mut all = claims.to_vec();
+                    all.extend(lane.iter().map(|&i| Claim {
+                        from: pieces[i].s,
+                        to: pieces[i].d,
+                        state: State::Working,
+                        worker: String::new(),
+                        reason: pieces[i].name.clone(),
+                    }));
+                    time_states::lane(&all, "", start, end)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// How a stretch is filled: working in its model's colour, a usage limit hatched, an owner stop
+/// left empty within the outline, an interruption dotted, blocked grey, no activity pale.
+fn fill(state: State, model: &str, colours: &Colours) -> String {
+    match state {
+        State::Working => colours.of(model).to_owned(),
+        State::UsageLimit => "url(#ns-hatch)".to_owned(),
+        State::OwnerStop => "none".to_owned(),
+        State::Interrupted => "url(#ns-dots)".to_owned(),
+        State::Blocked => "#9ca3af".to_owned(),
+        State::NoActivity => "#f3f4f6".to_owned(),
+    }
+}
+
+const PATTERNS: &str = "<defs><pattern id=\"ns-hatch\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"6\" fill=\"#fff\"/><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" stroke=\"#6b7280\" stroke-width=\"2\"/></pattern><pattern id=\"ns-dots\" width=\"5\" height=\"5\" patternUnits=\"userSpaceOnUse\"><rect width=\"5\" height=\"5\" fill=\"#fff\"/><circle cx=\"2.5\" cy=\"2.5\" r=\"1\" fill=\"#6b7280\"/></pattern></defs>\n";
+
 /// Everything the drawing needs.
 struct Chart<'a> {
     items: &'a [Item],
     pieces: &'a [Piece],
+    /// The stretches by state, when the run's records say where its time went.
+    lanes: Option<&'a [Vec<Vec<Stretch>>]>,
+    /// The run's claims, for the legend's totals.
+    claims: &'a [Claim],
     legend: &'a [(&'a String, &'a Model)],
     colours: &'a Colours,
     tzoff: i64,
@@ -403,7 +456,7 @@ impl Chart<'_> {
             .fold(29_800, i64::max);
         let label_right = 2000 + label_w;
         let plot_left = label_right + 3200;
-        let legend_h = 1600 + n(self.legend.len()) * 2200;
+        let legend_h = 1600 + n(self.legend.len() + self.state_rows().len()) * 2200;
         let first_bar = (LEGEND_Y + legend_h).max(9600);
         let mut y = first_bar;
         let mut item_y = vec![0; self.items.len()];
@@ -435,9 +488,33 @@ impl Chart<'_> {
         }
     }
 
+    /// The legend's state rows: each state the drawing shows, its elapsed and its worker time.
+    fn state_rows(&self) -> Vec<(State, i64, i64)> {
+        if self.lanes.is_none() {
+            return Vec::new();
+        }
+        let sessions: Vec<(String, i64, i64)> = self
+            .pieces
+            .iter()
+            .map(|p| (p.name.clone(), p.s, p.d))
+            .collect();
+        let all = time_states::worker_lanes(self.claims, &sessions);
+        let (wall, worker) = (time_states::elapsed(&all), time_states::accumulated(&all));
+        State::ALL
+            .iter()
+            .filter_map(|s| {
+                let w = worker.get(s).copied().unwrap_or(0);
+                (w > 0).then(|| (*s, wall.get(s).copied().unwrap_or(0), w))
+            })
+            .collect()
+    }
+
     fn draw(&self) -> String {
         let g = self.geometry();
         let mut out = self.frame(&g);
+        if self.lanes.is_some() {
+            out.push_str(PATTERNS);
+        }
         out.push_str(&self.bars(&g));
         out.push_str(&self.key(&g));
         out.push_str("</svg>\n");
@@ -491,6 +568,32 @@ impl Chart<'_> {
                 xml(&it.label)
             );
             let (mut minx, mut maxx) = (i64::MAX, i64::MIN);
+            if let Some(lanes) = self.lanes {
+                for (l, stretches) in lanes[ix].iter().enumerate() {
+                    for st in stretches {
+                        let x = xat(g, st.from);
+                        let w = (xat(g, st.to) - x).max(0);
+                        minx = minx.min(x);
+                        maxx = maxx.max(x + w);
+                        let model = if st.state == State::Working {
+                            st.reason.as_str()
+                        } else {
+                            ""
+                        };
+                        let tip = format!(
+                            "{} · {} · {}–{} · {}",
+                            it.label,
+                            st.state.label(),
+                            hhmm(st.from, self.tzoff),
+                            hhmm(st.to, self.tzoff),
+                            st.reason
+                        );
+                        put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), xml(&tip));
+                    }
+                }
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n", px(minx), px(row), px(maxx - minx), px(nl * LANE_H));
+                continue;
+            }
             for (l, lane) in it.lanes.iter().enumerate() {
                 for &i in lane {
                     let p = &self.pieces[i];
@@ -533,6 +636,21 @@ impl Chart<'_> {
             }
             put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\"/><text x=\"{}\" y=\"{}\" font-weight=\"600\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
                 px(g.legend_x + 1200), px(sy), self.colours.of(name), px(g.legend_x + 3000), px(sy + 1000), xml(name), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), xml(&totals));
+        }
+        for (i, (state, wall, worker)) in self.state_rows().into_iter().enumerate() {
+            let sy = LEGEND_Y + 1000 + n(self.legend.len() + i) * 2200;
+            let swatch = if state == State::Working {
+                "#4b5563".to_owned()
+            } else {
+                fill(state, "", self.colours)
+            };
+            let totals = format!(
+                "{} elapsed · {} worker time",
+                legtime(wall),
+                legtime(worker)
+            );
+            put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"{}\" y=\"{}\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
+                px(g.legend_x + 1200), px(sy), swatch, px(g.legend_x + 3000), px(sy + 1000), xml(state.label()), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), xml(&totals));
         }
         out
     }

@@ -151,7 +151,12 @@ pub fn parse(text: &str, layout: &LayoutTable) -> Result<BTreeMap<String, FileCl
     let keyed: std::collections::BTreeSet<&str> = layout
         .rows()
         .iter()
-        .filter(|r| matches!(r.kind, crate::layout::RowKind::File | crate::layout::RowKind::Dir))
+        .filter(|r| {
+            matches!(
+                r.kind,
+                crate::layout::RowKind::File | crate::layout::RowKind::Dir
+            )
+        })
         .map(|r| r.key.as_str())
         .collect();
     if let Some(key) = keyed
@@ -199,7 +204,10 @@ mod tests {
             Err(TableError::Row(1, _))
         ));
         assert_eq!(
-            parse("a\ttemporary\tcore\tx\tz\nb\tderived\tcore\tx\t-\n", &layout()),
+            parse(
+                "a\ttemporary\tcore\tx\tz\nb\tderived\tcore\tx\t-\n",
+                &layout()
+            ),
             Err(TableError::Unmatched("z".into()))
         );
     }

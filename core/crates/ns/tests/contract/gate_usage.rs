@@ -97,7 +97,9 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if !p.to_string_lossy().contains(".lock") {
+            } else if !p.to_string_lossy().contains(".lock")
+                && !crate::support::native_only(&p.to_string_lossy())
+            {
                 out.push((
                     p.strip_prefix(&root).expect("inside").display().to_string(),
                     normal(&std::fs::read_to_string(&p).unwrap_or_default()),

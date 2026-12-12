@@ -36,6 +36,14 @@ pub fn spelled(text: &str) -> String {
     }
 }
 
+/// Files only the core writes and the recorded shell never did: each run's event logs and the
+/// machine id their writers carry. Their own tests check them; a shell comparison leaves them out.
+#[must_use]
+pub fn native_only(rel: &str) -> bool {
+    let rel = spelled(rel);
+    rel.contains("/run/events/") || rel.ends_with(".config/nightshift/machine-id")
+}
+
 /// One answer of a fake program: what it prints when its first argument is `arg`.
 pub struct Answer<'a> {
     pub arg: &'a str,
@@ -281,7 +289,7 @@ fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
             }
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 walk(&path, root, project, out);
-            } else {
+            } else if !native_only(&rel) {
                 let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
                 let text =
                     spelled(&text).replace(&spelled(&project.to_string_lossy()), "<project>");

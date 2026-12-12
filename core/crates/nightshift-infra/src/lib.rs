@@ -19,6 +19,7 @@ pub mod decisions;
 pub mod decisions_table;
 pub mod doctor;
 pub mod elevation;
+pub mod events;
 pub mod evidence;
 pub mod evidence_compare;
 pub mod fence;
@@ -78,6 +79,7 @@ pub mod shift_records;
 pub mod site;
 pub mod state_dir;
 pub mod status;
+pub mod time_states;
 pub mod usage;
 pub mod verdicts;
 pub mod watch;
@@ -108,7 +110,10 @@ pub fn lifecycle_table() -> Result<
     Box<dyn std::error::Error>,
 > {
     let layout = layout_table()?;
-    Ok(nightshift_domain::lifecycle::parse(LIFECYCLE_TABLE, &layout)?)
+    Ok(nightshift_domain::lifecycle::parse(
+        LIFECYCLE_TABLE,
+        &layout,
+    )?)
 }
 
 /// The shipped layout table, read.

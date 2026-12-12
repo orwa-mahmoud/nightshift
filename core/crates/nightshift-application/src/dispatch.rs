@@ -36,10 +36,18 @@ const WRITING: [&str; 18] = [
 ];
 
 /// The verbs any copy answers, whichever host it was installed for.
-const READ_ONLY: [&str; 6] = ["help", "bind", "path", "status", "doctor", "hosts"];
+const READ_ONLY: [&str; 7] = [
+    "help",
+    "bind",
+    "path",
+    "status",
+    "doctor",
+    "hosts",
+    "time-states",
+];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 43] = [
+const TAKE_PROJECT: [&str; 44] = [
     "archive-receipts",
     "catalog-index",
     "continuity-handoff",
@@ -79,6 +87,7 @@ const TAKE_PROJECT: [&str; 43] = [
     "start-watchman",
     "status",
     "stop-shift",
+    "time-states",
     "work-mode",
     "work-target",
     "workers",

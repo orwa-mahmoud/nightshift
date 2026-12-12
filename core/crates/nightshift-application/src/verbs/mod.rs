@@ -40,6 +40,7 @@ mod start_run;
 mod start_watchman;
 mod status;
 mod stop_shift;
+mod time_states;
 mod work_mode;
 mod work_target;
 mod worker_done;
@@ -93,6 +94,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("start-run", start_run::run),
     ("start-watchman", start_watchman::run),
     ("status", status::run),
+    ("time-states", time_states::run),
     ("stop-shift", stop_shift::run_stop),
     ("watchman", crate::watchman::run),
     ("work-mode", work_mode::run),

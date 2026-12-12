@@ -104,7 +104,20 @@ pub fn mark(
         .create(true)
         .append(true)
         .open(dir.join(MARKS))?;
-    file.write_all(format!("{at}\t{label}\t{total}\t{kind}\t{hosts}\n").as_bytes())
+    file.write_all(format!("{at}\t{label}\t{total}\t{kind}\t{hosts}\n").as_bytes())?;
+    if matches!(kind, "arm" | "resume") {
+        let reason = if kind == "arm" {
+            "the shift armed"
+        } else {
+            "the shift resumed"
+        };
+        crate::events::record(
+            site,
+            &crate::events::writer("runtime"),
+            crate::events::note(nightshift_domain::events::Kind::Started, "", label, reason),
+        );
+    }
+    Ok(())
 }
 
 /// How many marks stand.
@@ -380,6 +393,20 @@ pub fn pause(site: &Site, reason: &str, at: Option<i64>) -> io::Result<()> {
         &dir.join(PAUSES),
         &format!("{}\t{reason}", at.unwrap_or_else(epoch_now)),
     )?;
+    let kind = if reason.contains("usage limit") {
+        Some(nightshift_domain::events::Kind::UsageLimit)
+    } else if reason.contains("stop") {
+        Some(nightshift_domain::events::Kind::OwnerStop)
+    } else {
+        None
+    };
+    if let Some(kind) = kind {
+        crate::events::record(
+            site,
+            &crate::events::writer("runtime"),
+            crate::events::note(kind, "", "", reason),
+        );
+    }
     let open = dir.join(PAUSE_OPEN);
     if is_link(&open) {
         return Err(refused("the open-pause marker"));

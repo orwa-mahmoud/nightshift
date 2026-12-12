@@ -226,13 +226,19 @@ fn tz_offset(epoch: i64) -> i64 {
 }
 
 /// The timeline image link and the summary; the chart is written to `svg`, or removed.
-fn timeline_text(rows: &[Interval], svg: &Path, name: &str, date: &str) -> (String, String) {
+fn timeline_text(
+    rows: &[Interval],
+    states: Option<&[nightshift_domain::time_states::Claim]>,
+    svg: &Path,
+    name: &str,
+    date: &str,
+) -> (String, String) {
     let first = rows
         .iter()
         .filter_map(|r| r.start.parse::<i64>().ok())
         .min();
     let tz = first.map_or(0, tz_offset);
-    match timeline(rows, &Colours::read(COLOURS), tz, name, date) {
+    match timeline(rows, states, &Colours::read(COLOURS), tz, name, date) {
         None => {
             remove_stale(svg);
             (String::new(), String::new())
@@ -249,6 +255,25 @@ fn timeline_text(rows: &[Interval], svg: &Path, name: &str, date: &str) -> (Stri
 }
 
 /// What one receipt contributes to an index.
+/// What a run's records say about where its time went: the claims, when there are any to draw,
+/// and the event ids its streams disagree about.
+#[derive(Default)]
+struct Time {
+    claims: Option<Vec<nightshift_domain::time_states::Claim>>,
+    conflicts: Vec<String>,
+}
+
+impl Time {
+    fn of(site: &Site) -> Self {
+        let (claims, conflicts) = crate::time_states::claims(site);
+        let recorded = !claims.is_empty() || !crate::events::read(site).events.is_empty();
+        Self {
+            claims: recorded.then_some(claims),
+            conflicts,
+        }
+    }
+}
+
 struct Gathered {
     rows: Vec<Row>,
     intervals: Vec<Interval>,
@@ -329,15 +354,29 @@ impl Gathered {
         self.nav.push(receipt.to_path_buf());
     }
 
-    fn page(&self, date: &str, dir: &Path, shift_name: &str) -> String {
+    fn page(&self, date: &str, dir: &Path, shift_name: &str, time: &Time) -> String {
         let mut out = index::head(
             date,
             &morning_names(dir),
             is_plain_file(&dir.join("shift-map.md")),
         );
-        let (chart, summary) =
-            timeline_text(&self.intervals, &dir.join("timeline.svg"), shift_name, date);
+        let (chart, summary) = timeline_text(
+            &self.intervals,
+            time.claims.as_deref(),
+            &dir.join("timeline.svg"),
+            shift_name,
+            date,
+        );
         out.push_str(&chart);
+        if !time.conflicts.is_empty() {
+            use std::fmt::Write as _;
+            nightshift_domain::put!(
+                out,
+                "The event logs disagree about {} event(s), each kept as first read: {}.\n\n",
+                time.conflicts.len(),
+                time.conflicts.join(", ")
+            );
+        }
         out.push_str("| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
         out.push_str(&index::rows(
             &self.rows,
@@ -423,8 +462,37 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
+    let g = gather(site, &dir, &punch, &owner, remaining, true)?;
+    if remaining && g.rows.is_empty() {
+        remove_stale(&index_file);
+        remove_stale(&dir.join("timeline.svg"));
+        run_page(site);
+        return Ok(());
+    }
+    let page = g.page(
+        &date,
+        &dir,
+        &nightshift_domain::punch::shift_name(&punch),
+        &Time::of(site),
+    );
+    write::replace(&index_file, &page)?;
+    let stamped = stamp_nav(&dir, &g.nav);
+    run_page(site);
+    stamped
+}
+
+/// Every item receipt of the run, gathered: its row, its sessions and its usage. `refreshing`
+/// brings each receipt's usage up to date first.
+fn gather(
+    site: &Site,
+    dir: &Path,
+    punch: &str,
+    owner: &str,
+    remaining: bool,
+    refreshing: bool,
+) -> io::Result<Gathered> {
     let mut g = Gathered::new();
-    for item in nightshift_domain::punch::items(&punch) {
+    for item in nightshift_domain::punch::items(punch) {
         let id = (!item.id.is_empty()).then_some(item.id.as_str());
         let receipt = dir.join(format!(
             "{}.md",
@@ -433,28 +501,33 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         if remaining && item.state.as_str() == "ticked" && !receipt.is_file() {
             continue;
         }
-        refresh(&receipt)?;
+        if refreshing {
+            refresh(&receipt)?;
+        }
         let cells = usage_cells(&receipt);
         g.add(
-            &dir,
+            dir,
             &receipt,
             &item.label,
             item.state.as_str(),
-            &owner,
+            owner,
             &cells,
         );
     }
-    if remaining && g.rows.is_empty() {
-        remove_stale(&index_file);
-        remove_stale(&dir.join("timeline.svg"));
-        run_page(site);
-        return Ok(());
-    }
-    let page = g.page(&date, &dir, &nightshift_domain::punch::shift_name(&punch));
-    write::replace(&index_file, &page)?;
-    let stamped = stamp_nav(&dir, &g.nav);
-    run_page(site);
-    stamped
+    Ok(g)
+}
+
+/// Every session interval of the run's items, read without writing anything.
+#[must_use]
+pub fn run_intervals(site: &Site) -> Vec<Interval> {
+    let dir = crate::receipts::dir(site);
+    let punch = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    gather(site, &dir, &punch, &owner_run(&dir), false, false)
+        .map(|g| g.intervals)
+        .unwrap_or_default()
 }
 
 /// The run's overview page follows its index; a page that cannot be written leaves the index.
@@ -529,7 +602,7 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
         remove_stale(&dir.join("timeline.svg"));
         return Ok(());
     }
-    if let Err(e) = write::replace(&index_file, &g.page(date, dir, "")) {
+    if let Err(e) = write::replace(&index_file, &g.page(date, dir, "", &Time::default())) {
         eprintln!(
             "ns: the archive index {} was not written: {e}",
             index_file.display()
