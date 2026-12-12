@@ -132,7 +132,7 @@ fn a_helper_that_gets_no_worktree_is_taken_back() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("ok helper night-helper-aa11\n"), "{text}");
     assert!(
-        text.contains("refuse worktree the helper has no worktree\n"),
+        text.contains("refuse worktree night works without a worktree of its own"),
         "{text}"
     );
     assert!(
