@@ -43,10 +43,14 @@ fn normal(t: &str) -> String {
         .into_owned()
 }
 
+/// A case: its name, the verb's arguments after `--project`, and a file to write over the
+/// fixture's first.
+type Case<'a> = (&'a str, &'a [&'a str], Option<(&'a str, &'a str)>);
+
 #[test]
 fn items_move_and_copy_as_the_shell_moves_them() {
     plugin();
-    let cases: [(&str, &[&str], Option<(&str, &str)>); 11] = [
+    let cases: [Case<'_>; 11] = [
         ("move", &["bb22", "--from", "later", "--to", "other"], None),
         (
             "move-new",
