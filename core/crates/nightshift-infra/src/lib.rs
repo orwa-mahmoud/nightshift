@@ -77,6 +77,7 @@ pub mod state_dir;
 pub mod status;
 pub mod usage;
 pub mod verdicts;
+pub mod watch;
 pub mod watchman_start;
 pub mod work_mode;
 pub mod work_target;
