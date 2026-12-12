@@ -65,6 +65,12 @@ fn entries(text: &str) -> (Vec<String>, String) {
     (out, left)
 }
 
+/// The bullets below the parking lot's rule, each with its marker lines, as the lot files them.
+#[must_use]
+pub fn filed(text: &str) -> String {
+    read(&below_rule(text)).split("*", false).1
+}
+
 /// Write every bullet below the parking lot's rule as its own decision file. The caller holds the
 /// site lock.
 ///

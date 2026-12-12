@@ -1,6 +1,13 @@
 //! Nightshift's adapters: the state folder on disk, workspace links and the layout table the
 //! plugin ships.
 
+/// Append formatted text to a `String`, which accepts every write.
+macro_rules! put {
+    ($out:expr, $($arg:tt)*) => {
+        $out.write_fmt(format_args!($($arg)*)).expect("a String accepts every write")
+    };
+}
+
 pub mod active;
 pub mod archive;
 pub mod clock;
@@ -24,6 +31,7 @@ pub mod receipts;
 pub mod receipts_index;
 pub mod records;
 pub mod rules_loader;
+pub mod run_page;
 pub mod setup;
 pub mod shift_log;
 pub mod site;

@@ -13,3 +13,19 @@ pub fn is_scratch(path: &Path) -> bool {
     let text = text.strip_suffix('/').unwrap_or(&text);
     text == SCRATCH_ROOT || text.starts_with(&format!("{SCRATCH_ROOT}/"))
 }
+
+/// The path from the folder `from` to `to`, both absolute: `../` for each step up to the folder
+/// they share, then the rest of `to`.
+#[must_use]
+pub fn relative(from: &str, to: &str) -> String {
+    let mut common = from.strip_suffix('/').unwrap_or(from).to_owned();
+    let mut up = String::new();
+    while !common.is_empty() && !to.starts_with(&format!("{common}/")) {
+        common = common
+            .rfind('/')
+            .map_or_else(String::new, |at| common[..at].to_owned());
+        up.push_str("../");
+    }
+    let rest = to.strip_prefix(&format!("{common}/")).unwrap_or(to);
+    format!("{up}{rest}")
+}
