@@ -32,6 +32,7 @@ pub mod hook_io;
 pub mod host_adapter;
 pub mod host_checks;
 pub mod hosts;
+pub mod idle;
 pub mod ids;
 pub mod installs;
 pub mod lease;
