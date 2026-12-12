@@ -177,3 +177,51 @@ fn sessions_are_recorded_as_the_shell_records_them() {
         assert_eq!(tree(&sites[1]), theirs, "layout {layout:?}");
     }
 }
+
+#[test]
+fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
+    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    let list = "# Punch List — night\n\n## Items\n\n- [ ] **1. Renamed first.** <!-- id: aa11 -->\n- [x] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third, now longer.** <!-- id: cc33 -->\n- [ ] **4. Taken.** <!-- id: dd44 -->\n";
+    let sites = [Fixture::new("rename-shell"), Fixture::new("rename-native")];
+    for site in &sites {
+        site.file("state-version", "3\n");
+        site.file("runs/night/punch-list.md", list);
+        site.file(
+            "runs/night/receipts/01-first-aa11.md",
+            "# 1. First\n\n![shot](./01-first-aa11/a.png)\n",
+        );
+        site.file("runs/night/receipts/01-first-aa11/a.png", "png");
+        site.file(
+            "runs/night/receipts/morning-2026-12-12.md",
+            "- [1](./01-first-aa11.md) [ev](./01-first-aa11/)\n",
+        );
+        site.file(
+            "runs/night/run/item-sessions/01-first-aa11.md.tsv",
+            "s-1 1797000000 1797000600 500 10 2 switched-away checkpoint=g:1\n",
+        );
+        site.file("runs/night/receipts/02-second-bb22.md", "# 2. Second\n");
+        site.file("runs/night/receipts/03-third.md", "# 3. Third\n");
+        site.file("runs/night/receipts/04-old-dd44.md", "# 4. Old\n");
+        site.file("runs/night/receipts/04-taken-dd44.md", "# someone else\n");
+    }
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
+    let status = Command::new("bash")
+        .arg("-c")
+        .arg(format!(". '{}'; ns_receipts_rename \"$1\"", lib.display()))
+        .arg("bash")
+        .arg(&sites[0].project)
+        .env("NIGHTSHIFT_RUN", "night")
+        .status()
+        .expect("bash runs");
+    let site = nightshift_infra::site::Site::open(&sites[1].project, Some("night".to_owned()))
+        .expect("the site opens");
+    assert_eq!(ledger::rename_receipts(&site).is_ok(), status.success());
+    let theirs = tree(&sites[0]);
+    assert!(
+        theirs
+            .iter()
+            .any(|(p, _)| p.ends_with("01-renamed-first-aa11/a.png")),
+        "the shell moved the evidence: {theirs:?}"
+    );
+    assert_eq!(tree(&sites[1]), theirs);
+}

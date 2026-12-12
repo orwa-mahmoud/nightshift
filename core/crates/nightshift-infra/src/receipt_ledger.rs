@@ -350,3 +350,60 @@ pub fn set_turns(
     }
     commit(receipt, label, &next)
 }
+
+/// Give every receipt the name its item's label calls for now, carrying its ledger, its evidence
+/// folder and the links to both. A name already taken, by the receipt or its folder, is left.
+///
+/// # Errors
+/// A receipt could not be renamed or its records moved; every item is still tried.
+pub fn rename_receipts(site: &Site) -> io::Result<()> {
+    let dir = crate::receipts::dir(site);
+    let Some(punch) = site.path("punch-list").filter(|p| p.is_file()) else {
+        return Ok(());
+    };
+    if !crate::state_dir::is_plain_folder(&dir) {
+        return Ok(());
+    }
+    let text = fs::read_to_string(punch)?;
+    let mut result = Ok(());
+    for item in nightshift_domain::punch::items(&text) {
+        if item.id.is_empty() {
+            continue;
+        }
+        let Some(from) = crate::receipts::find_id(&dir, &item.id)
+            .or_else(|| crate::receipts::legacy_file(&dir, &item.label))
+        else {
+            continue;
+        };
+        let want = dir.join(format!(
+            "{}.md",
+            crate::receipts::want(site, &item.label, &item.id)
+        ));
+        if from == want || want.exists() || is_link(&want) {
+            continue;
+        }
+        let (old_folder, new_folder) = (from.with_extension(""), want.with_extension(""));
+        if old_folder.is_dir() && (new_folder.exists() || is_link(&new_folder)) {
+            continue;
+        }
+        result = result.and(move_receipt(&dir, &from, &want));
+    }
+    result
+}
+
+fn move_receipt(dir: &Path, from: &Path, want: &Path) -> io::Result<()> {
+    refresh(from)?;
+    if session_file(from).is_some_and(|f| f.is_file()) {
+        store_sessions(want, &trimmed(&session_data(from)?))?;
+    }
+    fs::rename(from, want)?;
+    let name = |p: &Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let forgot = forget_sessions(from);
+    let moved = crate::receipt_files::evidence_move(dir, &name(from), &name(want));
+    let linked = crate::receipt_files::relink(dir, &name(from), &name(want));
+    forgot.and(moved).and(linked)
+}
