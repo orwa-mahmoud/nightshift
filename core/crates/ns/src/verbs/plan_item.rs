@@ -22,6 +22,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
 
 const LOCK_TRIES: u32 = 20;
+const USAGE: &str = include_str!("../../usage/plan-item.txt");
 
 /// A refusal: its exit status, what failed, and what to do.
 struct Die(u8, String, Option<String>);
@@ -63,6 +64,10 @@ fn parse(args: &[String]) -> Result<Args, Die> {
                 continue;
             }
             "--copy" => a.copy = true,
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(Die(1, String::new(), None));
+            }
             _ if arg.starts_with('-') => return Err(die(1, format!("unknown argument: {arg}"))),
             _ if !a.id.is_empty() => return Err(die(1, format!("unknown argument: {arg}"))),
             _ => arg.clone_into(&mut a.id),
@@ -96,13 +101,6 @@ fn parse(args: &[String]) -> Result<Args, Die> {
 
 /// `ns plan-item`.
 pub fn run(args: &[String]) -> u8 {
-    if args
-        .first()
-        .is_some_and(|a| matches!(a.as_str(), "-h" | "--help"))
-    {
-        eprintln!("plan-item: ns plan-item --project DIR <id> --from PLAN --to PLAN [--copy]");
-        return 1;
-    }
     match parse(args).and_then(|a| move_item(&a)) {
         Ok(line) => {
             println!("{line}");

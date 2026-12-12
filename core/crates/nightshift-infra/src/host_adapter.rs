@@ -90,6 +90,12 @@ pub trait HostAdapter {
     fn worker_usage(&self, _site: &Site, _log: &Path) -> io::Result<()> {
         Ok(())
     }
+
+    /// The schedule preflight's lines for this host: whether a headless run of `agent` in
+    /// `project` (the task root `home`) can work unattended.
+    fn schedule_check(&self, _project: &Path, _home: &Path, _agent: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Record the usage of the run's headless worker once it has ended: its host and log from the
@@ -170,6 +176,24 @@ pub struct Cursor;
 pub struct Antigravity;
 
 impl HostAdapter for Claude {
+    /// A headless Claude Code run needs its permissions granted in one of the settings files.
+    fn schedule_check(&self, project: &Path, home: &Path, _agent: &str) -> Vec<String> {
+        let granted = [project, home]
+            .iter()
+            .flat_map(|d| {
+                ["settings.local.json", "settings.json"].map(|f| d.join(".claude").join(f))
+            })
+            .any(|f| {
+                fs::read_to_string(&f)
+                    .is_ok_and(|t| t.contains("bypassPermissions") || t.contains("allow"))
+            });
+        vec![if granted {
+            "OK   headless permissions look granted".to_owned()
+        } else {
+            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall".to_owned()
+        }]
+    }
+
     fn name(&self) -> &'static str {
         "claude"
     }
@@ -225,6 +249,20 @@ impl HostAdapter for Claude {
 }
 
 impl HostAdapter for Codex {
+    /// A Codex agent needs a sandbox grant to run headless.
+    fn schedule_check(&self, _project: &Path, _home: &Path, agent: &str) -> Vec<String> {
+        let recommended = crate::hosts::field("codex", "SCHEDULE_AGENT").unwrap_or_default();
+        let mut lines = vec![format!("OK   recommended agent: {recommended}")];
+        if agent.contains("codex") {
+            lines.push(if agent.contains("danger-full-access") || agent.contains("bypass") {
+                "OK   --agent carries a headless sandbox grant".to_owned()
+            } else {
+                "WARN --agent names Codex without a headless grant; the run may stall on the first tool".to_owned()
+            });
+        }
+        lines
+    }
+
     fn name(&self) -> &'static str {
         "codex"
     }

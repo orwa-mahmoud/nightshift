@@ -26,6 +26,12 @@ pub fn random_hex(digits: usize) -> String {
         .collect()
 }
 
+/// A random record id: a letter and three letters or digits, taken by no record yet checked.
+#[must_use]
+pub fn random_id() -> String {
+    id_from_bytes(random_bytes())
+}
+
 fn random_bytes() -> [u8; 4] {
     let b = random_u64().to_le_bytes();
     [b[0], b[1], b[2], b[3]]

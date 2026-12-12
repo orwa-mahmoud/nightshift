@@ -21,6 +21,7 @@ use serde_json::{Map, Value};
 
 const ROLES: [&str; 3] = ["coordinator", "helper", "reviewer"];
 const LOCK_TRIES: u32 = 20;
+const USAGE: &str = include_str!("../../usage/workers.txt");
 
 /// A refusal: its exit status, what failed, and what to do.
 struct Die(u8, String, Option<&'static str>);
@@ -53,6 +54,10 @@ fn parse(args: &[String]) -> Result<Args, Die> {
     let mut i = 0;
     while i < args.len() {
         let flag = args[i].as_str();
+        if matches!(flag, "-h" | "--help") {
+            print!("{USAGE}");
+            return Err(Die(1, String::new(), None));
+        }
         let valued = [
             "--project",
             "--role",
@@ -93,20 +98,15 @@ fn parse(args: &[String]) -> Result<Args, Die> {
 
 /// `ns workers [--project DIR] ...`.
 pub fn run(args: &[String]) -> u8 {
-    if args
-        .first()
-        .is_some_and(|a| matches!(a.as_str(), "-h" | "--help"))
-    {
-        eprintln!("workers: ns workers [--project DIR] [--role ROLE [--host H] [--model M] [--effort E]] [(--plan NAME | --run NAME) --item ID [--worker SPEC] [--review SPEC] [--fallback SPEC]]");
-        return 1;
-    }
     match parse(args).and_then(|a| dispatch(&a)) {
         Ok(out) => {
             print!("{out}");
             0
         }
         Err(Die(code, message, hint)) => {
-            eprintln!("workers: {message}");
+            if !message.is_empty() {
+                eprintln!("workers: {message}");
+            }
             if let Some(hint) = hint {
                 eprintln!("workers: {hint}");
             }

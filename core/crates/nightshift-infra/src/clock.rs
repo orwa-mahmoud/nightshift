@@ -76,6 +76,12 @@ pub fn utc_stamp() -> String {
     chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
 }
 
+/// Now in UTC to the second, `2026-12-12T08:00:00Z`: when a scheduled run started or ended.
+#[must_use]
+pub fn utc_moment() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
 /// The local time with its numeric offset, `2026-12-12 09:37:55 +0400`: when a worker ended.
 #[must_use]
 pub fn offset_stamp() -> String {

@@ -62,6 +62,7 @@ mod rules_notice;
 mod rules_read;
 mod run_page;
 mod scaffold;
+mod schedule;
 mod shift_estimate;
 mod shift_policy;
 mod shift_records;

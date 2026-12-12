@@ -259,7 +259,7 @@ pub fn start_snapshot(site: &Site) -> Result<String, Refusal> {
         } else {
             defaults.tooling.clone()
         };
-    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    let now = crate::clock::utc_moment();
     let candidate = format!(
         r#"{{"schemaVersion":1,"shiftId":"{id}","createdAt":"{now}","source":"start-defaults","deadlineEpoch":{deadline},"verificationLevel":{level},"toolingPolicy":{tooling}}}"#
     );

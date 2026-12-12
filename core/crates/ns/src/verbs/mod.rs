@@ -27,6 +27,8 @@ mod provision;
 mod punch_list;
 mod retain_history;
 mod scaffold;
+mod schedule;
+mod schedule_records;
 mod send_message;
 mod shift_estimate;
 mod shift_policy;
@@ -79,6 +81,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("reset-shift", stop_shift::run_reset),
     ("retain-history", retain_history::run),
     ("scaffold", scaffold::run),
+    ("schedule", schedule::run),
     ("send-message", send_message::run),
     ("shift-estimate", shift_estimate::run),
     ("shift-policy", shift_policy::run),
