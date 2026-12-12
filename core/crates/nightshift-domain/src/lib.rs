@@ -30,6 +30,7 @@ pub mod layout;
 pub mod migrate;
 pub mod morning_read;
 pub mod naming;
+pub mod normalize;
 pub mod pauses;
 pub mod plan;
 pub mod policy;

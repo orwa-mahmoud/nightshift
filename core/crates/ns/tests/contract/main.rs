@@ -35,6 +35,7 @@ mod migrate_state;
 mod morning_read;
 mod morning_receipt;
 mod naming;
+mod normalize_output;
 mod pages;
 mod path;
 mod plan_new;

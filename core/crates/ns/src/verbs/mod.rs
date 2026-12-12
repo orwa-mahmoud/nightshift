@@ -16,6 +16,7 @@ mod hosts;
 mod link_workspace;
 mod migrate_state;
 mod morning_receipt;
+mod normalize_output;
 mod pages;
 mod park_needs;
 mod path;
@@ -63,6 +64,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("migrate-state", migrate_state::run),
     ("morning-receipt", morning_receipt::run),
     ("pages", pages::run),
+    ("normalize-output", normalize_output::run),
     ("park-needs", park_needs::run),
     ("path", path::run),
     ("plan-enter", plan_room::run_enter),
