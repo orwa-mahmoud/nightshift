@@ -10,6 +10,7 @@ use nightshift_domain::layout::{
 use crate::state_dir::StateDir;
 
 /// A workspace and its `.nightshift/` folder.
+#[derive(Clone)]
 pub struct Site {
     workspace: PathBuf,
     state: StateDir,

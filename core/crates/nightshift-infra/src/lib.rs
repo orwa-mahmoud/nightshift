@@ -52,6 +52,8 @@ pub mod recovery;
 pub mod rules_check;
 pub mod rules_loader;
 pub mod run_page;
+pub mod runs;
+pub mod scaffold;
 pub mod setup;
 pub mod shift_log;
 pub mod shift_records;

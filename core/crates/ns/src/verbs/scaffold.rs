@@ -1,0 +1,94 @@
+//! `ns scaffold`: copy the state templates into the workspace, never over an existing file.
+
+use std::path::PathBuf;
+
+use nightshift_infra::scaffold::{scaffold, TEMPLATES};
+use nightshift_infra::site::Site;
+use nightshift_infra::{control, setup};
+
+const USAGE: &str = include_str!("../../usage/scaffold.txt");
+
+fn fail(message: &str, code: u8) -> u8 {
+    eprintln!("scaffold: {message}");
+    code
+}
+
+/// `ns scaffold --project <ws> [--list] [<file>...]`. Exit 0 done, 1 usage, 2 refused.
+pub fn run(args: &[String]) -> u8 {
+    let mut project = super::default_project();
+    let (mut list, mut keys) = (false, Vec::<String>::new());
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--project" => {
+                let Some(v) = args.get(i + 1) else {
+                    return fail("--project needs a value", 1);
+                };
+                project = PathBuf::from(v);
+                i += 1;
+            }
+            "--list" => list = true,
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return 1;
+            }
+            "work-orders" | "opportunity-map" | "product-research" | "plan-record" => {
+                keys.push(a.to_owned());
+            }
+            "product" => keys.extend(["opportunity-map".to_owned(), "product-research".to_owned()]),
+            "shared" => keys.extend(["gitignore".to_owned(), "gitattributes".to_owned()]),
+            other if other.starts_with('-') => return fail(&format!("unknown argument: {other}"), 1),
+            other => {
+                return fail(
+                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared)"),
+                    1,
+                )
+            }
+        }
+        i += 1;
+    }
+    if list {
+        for (_, file, _) in TEMPLATES {
+            println!("{file}");
+        }
+        return 0;
+    }
+    if !project.is_dir() {
+        return fail(&format!("cannot cd to {}", project.display()), 1);
+    }
+    let workspace = match control::resolve(&project) {
+        Ok(r) => r.workspace,
+        Err(2) => {
+            return fail(
+                "invalid .nightshift-link — Nightshift will not guess a workspace",
+                2,
+            )
+        }
+        Err(_) => return fail(&format!("cannot cd to {}", project.display()), 1),
+    };
+    let Ok(site) = Site::open(&workspace, super::named_run()) else {
+        return fail(
+            &format!("cannot create {}/.nightshift", workspace.display()),
+            2,
+        );
+    };
+    if setup::ensure_state_dir(&site).is_err() {
+        return fail(
+            &format!("cannot create {}", site.state().root().display()),
+            2,
+        );
+    }
+    match scaffold(&site, &keys) {
+        Ok(lines) => {
+            for l in lines {
+                println!("{l}");
+            }
+            0
+        }
+        Err((code, message)) => {
+            eprintln!("{message}");
+            code
+        }
+    }
+}

@@ -46,6 +46,7 @@ mod rules_load;
 mod rules_notice;
 mod rules_read;
 mod run_page;
+mod scaffold;
 mod shift_policy;
 mod shift_records;
 mod start_preflight;

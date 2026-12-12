@@ -199,8 +199,10 @@ pub enum Change {
 
 fn write(file: &Path, lines: &[String]) -> io::Result<()> {
     if lines.is_empty() {
-        let _ = fs::remove_file(file);
-        return Ok(());
+        return match fs::remove_file(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
     }
     let text = lines.iter().fold(String::new(), |out, l| out + l + "\n");
     crate::write::replace(file, &text)
@@ -476,4 +478,29 @@ pub fn found() -> Result<Vec<String>, String> {
         out.push(canonical);
     }
     Ok(out)
+}
+
+/// Record a workspace once on the person's project list, unless it sits under a temporary folder
+/// the list itself does not.
+///
+/// # Errors
+/// The workspace could not be recorded; the message names it.
+pub fn remember(workspace: &Path) -> Result<(), String> {
+    let folder = workspace.display().to_string();
+    if !workspace.is_dir() {
+        return Ok(());
+    }
+    let Some(file) = list_file() else {
+        return Ok(());
+    };
+    let list_dir = file
+        .parent()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    if under_temp(&folder) && !under_temp(&list_dir) {
+        return Ok(());
+    }
+    change(Change::Add, &folder)
+        .map(|_| ())
+        .map_err(|e| format!("projects: could not record {folder} ({e})"))
 }
