@@ -331,6 +331,10 @@ _ns_usage_live_id() {
   awk -F '\t' -v id="$2" '$1 == id || index($1, id "#") == 1 { last = $1 } END { print (last != "" ? last : id) }' "$1" 2>/dev/null
 }
 
+# _ns_usage_rows <segments-file> — the segment table with each tab turned into the unit separator,
+# so a read splits every column in place: a tab in IFS would merge the empty model or start columns.
+_ns_usage_rows() { tr '\t' '\037' <"$1"; }
+
 # _ns_usage_seg_field <file> <identity> <column> — one column of a segment, or empty.
 _ns_usage_seg_field() {
   local line
@@ -463,7 +467,7 @@ ns_usage_late_tick() {
   title="${title:0:40}"
   ticked="[x] **$title"
   open="[ ] **$title"
-  while IFS=$'\t' read -r path host model kind _ start cur _; do
+  while IFS=$'\037' read -r path host model kind _ start cur _; do
     case "$kind" in rollout | transcript | transcript-incremental) ;; *) continue ;; esac
     [ -n "$cur" ] && [ -f "$path" ] && [ ! -L "$path" ] || continue
     while IFS= read -r num; do
@@ -474,7 +478,7 @@ ns_usage_late_tick() {
       fi
       break
     done < <(grep -n -F -- "$ticked" "$path" 2>/dev/null | grep -F -- "$open" | cut -d: -f1)
-  done <"$state"
+  done < <(_ns_usage_rows "$state")
   [ -n "$best_at" ] || return 1
   # A tick recorded within two minutes of it happening needs no correction.
   [ $(($(date +%s) - best_at)) -gt 120 ] || return 1
@@ -660,7 +664,7 @@ _ns_usage_apply_limits() {
   local ns="$1" start="$2" end="$3" state path kind failed next seen=" "
   state="$(_ns_usage_state "$ns")"
   [ -f "$state" ] || return 0
-  while IFS=$'\t' read -r path _ _ kind _ _ _ _; do
+  while IFS=$'\037' read -r path _ _ kind _ _ _ _; do
     _ns_usage_read_kind "$kind" >/dev/null || continue
     [ -f "$path" ] && [ ! -L "$path" ] || continue
     case "$seen" in *" $path "*) continue ;; esac
@@ -670,7 +674,7 @@ _ns_usage_apply_limits() {
       [ "$failed" -gt "$start" ] && [ "$failed" -le "$end" ] || continue
       _ns_usage_note_limit_pause "$ns" "$failed" "$next" || return 1
     done < <(_ns_usage_limit_intervals "$path" "$kind")
-  done <"$state"
+  done < <(_ns_usage_rows "$state")
 }
 
 # _ns_usage_window <ns> <start> <end> — tokens spent in the span across every transcript, and the
@@ -680,7 +684,7 @@ _ns_usage_window() {
   local ns="$1" start="$2" end="$3" state path host model kind part spent="" hosts="" key any=0 seen=" "
   state="$(_ns_usage_state "$ns")"
   [ -f "$state" ] || return 1
-  while IFS=$'\t' read -r path host model kind _ _ _ _; do
+  while IFS=$'\037' read -r path host model kind _ _ _ _; do
     _ns_usage_read_kind "$kind" >/dev/null || continue
     [ -f "$path" ] && [ ! -L "$path" ] || continue
     case "$seen" in *" $path "*) continue ;; esac
@@ -690,7 +694,7 @@ _ns_usage_window() {
     spent="$(ns_usage_add "$spent" "$part")"
     key="$host/${model:--}"
     hosts="$(_ns_usage_hosts_add "$hosts" "$key" "$part")"
-  done <"$state"
+  done < <(_ns_usage_rows "$state")
   [ "$any" -eq 1 ] || return 1
   printf '%s\t%s\n' "$spent" "$hosts"
 }
@@ -773,13 +777,13 @@ ns_usage_rebuild_unhooked() {
   while IFS=$'\t' read -r label _; do
     [ -n "$label" ] || continue
     epoch=""
-    while IFS=$'\t' read -r path _ _ kind _ _ _ _; do
+    while IFS=$'\037' read -r path _ _ kind _ _ _ _; do
       _ns_usage_read_kind "$kind" >/dev/null || continue
       [ -f "$path" ] && [ ! -L "$path" ] || continue
       if at="$(_ns_usage_earliest_tick "$path" "$label" "$last_at")"; then
         if [ -z "$epoch" ] || [ "$at" -lt "$epoch" ]; then epoch="$at"; fi
       fi
-    done <"$(_ns_usage_state "$ns")"
+    done < <(_ns_usage_rows "$(_ns_usage_state "$ns")")
     [ -n "$epoch" ] || continue
     printf '%s\t%s\n' "$epoch" "$label" >>"$events"
   done < <(ns_item_rows "$list" all)
@@ -828,13 +832,13 @@ ns_usage_rebuild_unhooked() {
   punch="$list"
   if [ -n "$active" ] && ns_item_rows "$punch" open | cut -f1 | grep -qxF -- "$active"; then
     end=""
-    while IFS=$'\t' read -r path _ _ kind _ _ _ _; do
+    while IFS=$'\037' read -r path _ _ kind _ _ _ _; do
       _ns_usage_read_kind "$kind" >/dev/null || continue
       [ -f "$path" ] && [ ! -L "$path" ] || continue
       if at="$(_ns_usage_last_epoch "$path")" && { [ -z "$end" ] || [ "$at" -gt "$end" ]; }; then
         end="$at"
       fi
-    done <"$(_ns_usage_state "$ns")"
+    done < <(_ns_usage_rows "$(_ns_usage_state "$ns")")
     if [ -n "$end" ] && [ "$end" -gt "$start" ] && ! _ns_usage_span_marked "$marks" "$start" "$end"; then
       _ns_usage_apply_limits "$ns" "$start" "$end" || true
       if window="$(_ns_usage_window "$ns" "$start" "$end")"; then

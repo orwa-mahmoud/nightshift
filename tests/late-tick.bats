@@ -56,6 +56,17 @@ site() {
   fi
 }
 
+@test "a reading that named no model still has its tick recovered" {
+  site
+  rm -f "$(lib ns_usage_dir "$NS")/segments.tsv"
+  lib ns_usage_record "$NS" codex '' rollout "$R" 0 'input=1000,cache_write=0,cache_read=0,output=100,reasoning=0'
+  lib ns_usage_record "$NS" codex '' rollout "$R" 0 'input=5000,cache_write=0,cache_read=0,output=500,reasoning=0'
+  run lib ns_usage_late_tick "$NS" '2. Second item.' "$SINCE"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(printf '%s' "$output" | cut -f1)" = "$(epoch 2026-11-30T10:20:00)" ]
+  [ "$(printf '%s' "$output" | cut -f2)" = 'input=1000,cache_write=0,cache_read=0,output=100,reasoning=0' ]
+}
+
 @test "a tick the transcript shows only before the last mark, or never, is left to the running clock" {
   site
   run lib ns_usage_late_tick "$NS" '2. Second item.' "$(epoch 2026-11-30T10:30:00)"
