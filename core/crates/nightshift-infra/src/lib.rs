@@ -33,6 +33,7 @@ pub mod lock;
 pub mod paths;
 pub mod plans;
 pub mod plugin;
+pub mod policy_view;
 pub mod prefs;
 pub mod process;
 pub mod projects;

@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use nightshift_domain::policy::ShiftPolicy;
+use nightshift_infra::policy_view;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{workspace_root, LINK_FILE};
 
@@ -154,43 +155,11 @@ fn get(site: &Site) -> u8 {
 }
 
 fn resolve(site: &Site, table: bool) -> u8 {
-    use nightshift_domain::resolve::resolve as resolve_all;
-    use nightshift_infra::decisions::ParkNotice;
-    use nightshift_infra::rules_loader::{json_text, load, Strictness};
-
     let rules_file = site.path("rules").unwrap_or_default();
-    let why = if rules_file.is_file() {
-        match load(site, Strictness::Strict, &ParkNotice) {
-            Ok(_) => None,
-            Err(reason) if reason.is_empty() => Some("unreadable".to_owned()),
-            Err(reason) => Some(reason),
-        }
-    } else {
-        None
-    };
-    let rules = if rules_file.is_file() {
-        load(site, Strictness::Lenient, &ParkNotice).ok()
-    } else {
-        None
-    };
-    let policy = site
-        .path("shift-policy")
-        .and_then(|p| fs::read_to_string(p).ok());
-    let policy = ShiftPolicy::read(policy.as_deref());
-    let snapshot = match &policy {
-        ShiftPolicy::Ok(snapshot) => Some(snapshot),
-        _ => None,
-    };
-    let settings = resolve_all(rules.as_ref().map(|r| r.rows.as_slice()), snapshot);
+    let (settings, why) = policy_view::settings(site);
     if table {
         for s in &settings {
-            println!(
-                "{}={} ({}, {})",
-                s.name,
-                json_text(&s.value),
-                s.source,
-                s.expiry
-            );
+            println!("{}", policy_view::table_line(s));
         }
     } else {
         let mut map = serde_json::Map::new();
@@ -216,29 +185,8 @@ fn resolve(site: &Site, table: bool) -> u8 {
     0
 }
 
-struct RulesShift(Option<nightshift_infra::rules_loader::Rules>);
-
-impl nightshift_domain::defaults::ShiftBlock for RulesShift {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.as_ref()?.get_in("shift", key)
-    }
-}
-
 fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
-    use nightshift_infra::decisions::ParkNotice;
-    use nightshift_infra::rules_loader::{load, Strictness};
-    let legacy = site
-        .path("shift-defaults")
-        .filter(|p| p.is_file())
-        .and_then(|p| fs::read_to_string(p).ok());
-    let rules_file = site.path("rules").filter(|p| p.is_file());
-    let rules = rules_file.map(|_| RulesShift(load(site, Strictness::Lenient, &ParkNotice).ok()));
-    nightshift_domain::defaults::read(
-        legacy.as_deref(),
-        rules
-            .as_ref()
-            .map(|r| r as &dyn nightshift_domain::defaults::ShiftBlock),
-    )
+    policy_view::defaults(site)
 }
 
 fn defaults_set(site: &Site, args: &Args) -> u8 {
