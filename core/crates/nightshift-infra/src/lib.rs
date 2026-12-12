@@ -3,6 +3,7 @@
 
 pub mod clock;
 pub mod git;
+pub mod hosts;
 pub mod paths;
 pub mod records;
 pub mod rules_loader;

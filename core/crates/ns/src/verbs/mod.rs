@@ -2,6 +2,7 @@
 //! go to the streams the shell runtime used, byte for byte.
 
 mod check_items;
+mod hosts;
 mod path;
 mod punch_list;
 mod shift_policy;
@@ -14,6 +15,7 @@ pub type Verb = fn(&[String]) -> u8;
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("check-items", check_items::run),
+    ("hosts", hosts::run),
     ("path", path::run),
     ("punch-list", punch_list::run),
     ("shift-policy", shift_policy::run),

@@ -1,0 +1,272 @@
+//! The hosts Nightshift runs under, from the descriptors the plugin ships in `hosts/<host>.sh`,
+//! compiled in. A descriptor's data fields are read as text, never run.
+
+use std::fmt::Write as _;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Every descriptor the plugin ships, by host name, in name order.
+const DESCRIPTORS: &[(&str, &str)] = &[
+    (
+        "antigravity",
+        include_str!("../../../../plugins/nightshift/hosts/antigravity.sh"),
+    ),
+    (
+        "claude",
+        include_str!("../../../../plugins/nightshift/hosts/claude.sh"),
+    ),
+    (
+        "codex",
+        include_str!("../../../../plugins/nightshift/hosts/codex.sh"),
+    ),
+    (
+        "cursor",
+        include_str!("../../../../plugins/nightshift/hosts/cursor.sh"),
+    ),
+];
+
+/// Every host with a descriptor, in name order.
+#[must_use]
+pub fn names() -> Vec<&'static str> {
+    DESCRIPTORS.iter().map(|(name, _)| *name).collect()
+}
+
+/// Whether the plugin ships a descriptor for `name`.
+#[must_use]
+pub fn known(name: &str) -> bool {
+    DESCRIPTORS.iter().any(|(n, _)| *n == name)
+}
+
+/// A descriptor's `NS_HOST_<FIELD>` value: the first assignment, single-quoted or one plain word;
+/// empty when the descriptor does not set it; `None` for a host with no descriptor.
+#[must_use]
+pub fn field(host: &str, name: &str) -> Option<String> {
+    let (_, source) = DESCRIPTORS.iter().find(|(n, _)| *n == host)?;
+    let prefix = format!("NS_HOST_{name}=");
+    for line in source.lines() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let Some(value) = line.strip_prefix(&prefix) else {
+            continue;
+        };
+        if let Some(quoted) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+            return Some(quoted.to_owned());
+        }
+        if value.contains('\'') || value.contains(char::is_whitespace) {
+            return Some(String::new());
+        }
+        return Some(value.to_owned());
+    }
+    Some(String::new())
+}
+
+/// The full path of `bin` on `PATH`, as `command -v` finds it.
+#[must_use]
+pub fn on_path(bin: &str) -> Option<PathBuf> {
+    if bin.is_empty() {
+        return None;
+    }
+    if bin.contains('/') {
+        let path = PathBuf::from(bin);
+        return is_executable(&path).then_some(path);
+    }
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join(bin))
+            .find(|p| is_executable(p))
+    })
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// How long a probe may run before it is ended, so a CLI waiting on the network cannot hold the
+/// list: `NS_HOSTS_PROBE_SECONDS`, 10 by default.
+fn probe_limit() -> Duration {
+    let seconds = std::env::var("NS_HOSTS_PROBE_SECONDS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(10);
+    Duration::from_secs(seconds)
+}
+
+/// What a probe prints, with no prompt and stdin closed; its errors too, interleaved as written,
+/// when `merge` is set.
+#[must_use]
+pub fn probe(bin: &str, args: &str, merge: bool) -> String {
+    let file = std::env::temp_dir().join(format!(
+        "ns-hosts-{}-{}",
+        std::process::id(),
+        PROBES.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    ));
+    let Ok(out) = std::fs::File::create(&file) else {
+        return String::new();
+    };
+    let err = if merge {
+        out.try_clone().map_or_else(|_| Stdio::null(), Stdio::from)
+    } else {
+        Stdio::null()
+    };
+    let mut command = Command::new(bin);
+    command
+        .args(args.split_whitespace())
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(out))
+        .stderr(err);
+    if let Ok(mut child) = command.spawn() {
+        let started = Instant::now();
+        let limit = probe_limit();
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if started.elapsed() < limit => {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+            }
+        }
+    }
+    let mut text = Vec::new();
+    if let Ok(mut f) = std::fs::File::open(&file) {
+        let _ = f.read_to_end(&mut text);
+    }
+    let _ = std::fs::remove_file(&file);
+    String::from_utf8_lossy(&text).into_owned()
+}
+
+static PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The version a `--version` probe printed: the first word that starts with a digit on its first
+/// line with text, else that whole line.
+#[must_use]
+pub fn version_token(text: &str) -> String {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or_default();
+    line.split_whitespace()
+        .find(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+        .unwrap_or(line)
+        .to_owned()
+}
+
+/// `yes`, `no` or `unknown`, from what a sign-in probe printed.
+#[must_use]
+pub fn signed_in(text: &str, probed: bool) -> &'static str {
+    if !probed {
+        return "unknown";
+    }
+    let text = text.replace('\r', "");
+    let lower = text.to_lowercase();
+    let logged_in = |value: &str| {
+        text.match_indices("\"loggedIn\"").any(|(at, key)| {
+            let rest = text[at + key.len()..].trim_start();
+            rest.strip_prefix(':')
+                .is_some_and(|r| r.trim_start().starts_with(value))
+        })
+    };
+    if lower.contains("not logged in") || lower.contains("not signed in") || logged_in("false") {
+        "no"
+    } else if lower.contains("logged in") || logged_in("true") {
+        "yes"
+    } else {
+        "unknown"
+    }
+}
+
+/// A model or worker name Nightshift accepts: ASCII letters, digits and `._:+-` (brackets, `=`
+/// and commas aside), not starting with `-`, at most 120 characters.
+#[must_use]
+pub fn worker_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 120
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .filter(|c| !matches!(c, '[' | ']' | '=' | ','))
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '+' | '-'))
+}
+
+/// The models a model-list probe printed, one per line as `<id>\t<label>` or `<id> - <label>`,
+/// each once, with `default` after the one the CLI marks so. `model default` when there is none.
+#[must_use]
+pub fn models(text: &str) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        let pair = line.split_once('\t').or_else(|| line.split_once(" - "));
+        let Some((id, label)) = pair else { continue };
+        if !worker_name_ok(id) || seen.iter().any(|s| s == id) {
+            continue;
+        }
+        seen.push(id.to_owned());
+        out.push(if label.contains("(default)") {
+            format!("model {id} default")
+        } else {
+            format!("model {id}")
+        });
+    }
+    if out.is_empty() {
+        out.push("model default".to_owned());
+    }
+    out
+}
+
+/// One host's block, as `ns hosts` prints it.
+#[must_use]
+pub fn report(host: &str) -> String {
+    let get = |name| field(host, name).unwrap_or_default();
+    let (bin, version_args, auth_args, model_args) = (
+        get("BIN"),
+        get("VERSION_ARGS"),
+        get("AUTH_ARGS"),
+        get("MODELS_ARGS"),
+    );
+    let mut out = format!("host {host}\ncli {bin}\n");
+    if on_path(&bin).is_none() {
+        out.push_str("installed not installed\nversion\nsigned-in\nmodel\n");
+        return out;
+    }
+    out.push_str("installed yes\n");
+    let version = version_token(&probe(&bin, &version_args, true));
+    if version.is_empty() {
+        out.push_str(
+            "version
+",
+        );
+    } else {
+        let _ = writeln!(out, "version {version}");
+    }
+    let probed = !auth_args.is_empty();
+    let auth = if probed {
+        probe(&bin, &auth_args, true)
+    } else {
+        String::new()
+    };
+    let _ = writeln!(out, "signed-in {}", signed_in(&auth, probed));
+    let listed = if model_args.is_empty() {
+        vec!["model default".to_owned()]
+    } else {
+        models(&probe(&bin, &model_args, false))
+    };
+    for line in listed {
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
