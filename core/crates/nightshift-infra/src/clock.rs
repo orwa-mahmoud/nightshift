@@ -1,0 +1,53 @@
+//! Times as a person at this computer reads them: local date and time with the computer's own UTC
+//! offset, `2026-10-08 07:12 (UTC+04:00)`. Fields a program reads back keep UTC epochs.
+
+use chrono::{DateTime, Local, TimeZone};
+
+/// Whether a time is written to the minute or to the second.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Precision {
+    Minute,
+    Second,
+}
+
+fn render(moment: &DateTime<Local>, precision: Precision) -> String {
+    let stamp = match precision {
+        Precision::Minute => moment.format("%Y-%m-%d %H:%M"),
+        Precision::Second => moment.format("%Y-%m-%d %H:%M:%S"),
+    };
+    let offset = moment.format("%:z");
+    format!("{stamp} (UTC{offset})")
+}
+
+/// The UNIX epoch `seconds` in local time, or `None` when it is not a representable moment.
+#[must_use]
+pub fn local_time(seconds: i64, precision: Precision) -> Option<String> {
+    Local
+        .timestamp_opt(seconds, 0)
+        .single()
+        .map(|m| render(&m, precision))
+}
+
+/// Now, in local time.
+#[must_use]
+pub fn local_now(precision: Precision) -> String {
+    render(&Local::now(), precision)
+}
+
+/// Now, as a UNIX epoch.
+#[must_use]
+pub fn epoch_now() -> i64 {
+    Local::now().timestamp()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_local_time_carries_its_offset() {
+        let text = local_time(0, Precision::Second).expect("the epoch is a moment");
+        assert!(text.contains(" (UTC") && text.ends_with(')'), "{text}");
+        assert_eq!(text.len(), "1970-01-01 00:00:00 (UTC+00:00)".len());
+    }
+}

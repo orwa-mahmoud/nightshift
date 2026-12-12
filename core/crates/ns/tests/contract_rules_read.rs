@@ -84,6 +84,10 @@ fn the_reader_matches_the_shell_on_every_shape() {
         "{\"key\twith tab\" 1}",
     ];
     for doc in documents {
-        assert_eq!(native(doc), awk(doc), "the reader disagrees with rules-read.awk on {doc:?}");
+        assert_eq!(
+            native(doc),
+            awk(doc),
+            "the reader disagrees with rules-read.awk on {doc:?}"
+        );
     }
 }

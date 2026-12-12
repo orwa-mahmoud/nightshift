@@ -1,10 +1,12 @@
 //! Nightshift's adapters: the state folder on disk, workspace links and the layout table the
 //! plugin ships.
 
+pub mod clock;
 pub mod git;
 pub mod paths;
 pub mod records;
 pub mod setup;
+pub mod shift_log;
 pub mod site;
 pub mod state_dir;
 pub mod work_mode;
