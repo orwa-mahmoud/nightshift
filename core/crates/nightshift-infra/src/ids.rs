@@ -10,10 +10,24 @@ use nightshift_domain::punch::id_from_bytes;
 
 use crate::site::Site;
 
-/// Four bytes from the operating system's random source, through a freshly keyed hasher.
+/// Eight bytes from the operating system's random source, through a freshly keyed hasher: the one
+/// source every id, tag and shift id is drawn from.
+#[must_use]
+pub fn random_u64() -> u64 {
+    RandomState::new().hash_one(std::process::id())
+}
+
+/// `digits` random lowercase hex digits, at most sixteen.
+#[must_use]
+pub fn random_hex(digits: usize) -> String {
+    format!("{:016x}", random_u64())
+        .chars()
+        .take(digits)
+        .collect()
+}
+
 fn random_bytes() -> [u8; 4] {
-    let value = RandomState::new().hash_one(std::process::id());
-    let b = value.to_le_bytes();
+    let b = random_u64().to_le_bytes();
     [b[0], b[1], b[2], b[3]]
 }
 

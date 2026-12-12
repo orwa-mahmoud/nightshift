@@ -40,6 +40,7 @@ struct Args {
     hours: Option<String>,
     tooling: Option<String>,
     execution: Option<String>,
+    from: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Args, u8> {
@@ -63,6 +64,7 @@ fn parse(args: &[String]) -> Result<Args, u8> {
                     "--hours" => parsed.hours = Some(value.clone()),
                     "--toolingPolicy" => parsed.tooling = Some(value.clone()),
                     "--execution" => parsed.execution = Some(value.clone()),
+                    "--from-json" => parsed.from = Some(value.clone()),
                     _ => {}
                 }
                 i += 2;
@@ -129,11 +131,42 @@ pub fn run(args: &[String]) -> u8 {
     match parsed.command.as_deref() {
         Some("get") => get(&site),
         Some("resolve") => resolve(&site, parsed.table),
+        Some("set") => set(&site, &parsed),
         Some("defaults-get") => {
             println!("{}", read_defaults(&site).0.json());
             0
         }
         _ => die("this subcommand is not available in the native core yet", 2),
+    }
+}
+
+/// `set --from-json FILE|-`: write the candidate as tonight's policy and print where it went.
+fn set(site: &Site, args: &Args) -> u8 {
+    use std::io::Read as _;
+    let Some(from) = args.from.as_deref() else {
+        return usage();
+    };
+    let candidate = if from == "-" {
+        let mut text = String::new();
+        if let Err(e) = std::io::stdin().read_to_string(&mut text) {
+            return die(&format!("cannot read the policy from stdin: {e}"), 2);
+        }
+        text
+    } else {
+        match fs::read_to_string(from) {
+            Ok(text) => text,
+            Err(_) if !std::path::Path::new(from).is_file() => {
+                return die(&format!("no such file: {from}"), 1)
+            }
+            Err(e) => return die(&format!("cannot read {from}: {e}"), 2),
+        }
+    };
+    match nightshift_infra::policy_write::set(site, &candidate) {
+        Ok(path) => {
+            println!("{}", path.display());
+            0
+        }
+        Err((code, message)) => die(&message, code),
     }
 }
 

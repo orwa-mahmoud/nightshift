@@ -170,11 +170,7 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
 /// Six random hex digits naming one run or filed shift on a shared site.
 #[must_use]
 pub fn share_tag() -> String {
-    use std::hash::BuildHasher as _;
-    format!(
-        "{:06x}",
-        std::collections::hash_map::RandomState::new().hash_one(std::process::id()) & 0xff_ffff
-    )
+    crate::ids::random_hex(6)
 }
 
 /// The folder one shift is filed into, by the archive layout.

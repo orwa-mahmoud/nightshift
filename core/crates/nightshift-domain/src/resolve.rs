@@ -255,6 +255,64 @@ pub fn names() -> Vec<String> {
     names
 }
 
+/// The owner's preference block `block` as tonight's policy freezes it: each of its group keys,
+/// in their documented order, from the rules when they state it, else the built-in, else null;
+/// a key with a further dot nests in its sub-block. `None` when the block has no keys.
+#[must_use]
+pub fn freeze(rules: Option<&[Row]>, block: &str) -> Option<String> {
+    let facts = rules.map(Facts::new);
+    let prefix = format!("{block}.");
+    let mut out = String::new();
+    let (mut first, mut sub_first) = (true, true);
+    let mut open = String::new();
+    for name in GROUP_KEYS.iter().filter(|k| k.starts_with(&prefix)) {
+        let stated = facts
+            .as_ref()
+            .and_then(|f| f.value(name))
+            .filter(|(present, _)| *present)
+            .map(|(_, v)| v)
+            .filter(|v| !v.is_empty());
+        let val = stated
+            .or_else(|| builtin(name).map(str::to_owned))
+            .unwrap_or_else(|| "null".to_owned());
+        let leaf = &name[prefix.len()..];
+        let (sub, leaf) = leaf.split_once('.').unwrap_or(("", leaf));
+        if sub != open {
+            if !open.is_empty() {
+                out.push('}');
+            }
+            sub.clone_into(&mut open);
+            if !sub.is_empty() {
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                out.push('"');
+                out.push_str(sub);
+                out.push_str("\":{");
+                sub_first = true;
+            }
+        }
+        let fresh = if sub.is_empty() {
+            &mut first
+        } else {
+            &mut sub_first
+        };
+        if !*fresh {
+            out.push(',');
+        }
+        *fresh = false;
+        out.push('"');
+        out.push_str(leaf);
+        out.push_str("\":");
+        out.push_str(&val);
+    }
+    if !open.is_empty() {
+        out.push('}');
+    }
+    (!first).then(|| format!("{{{out}}}"))
+}
+
 /// One resolved setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setting {

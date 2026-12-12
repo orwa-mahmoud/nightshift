@@ -217,3 +217,89 @@ fn defaults_set_matches_the_shell_runtime() {
         with(&["--hours", "3"]),
     );
 }
+
+#[test]
+fn set_writes_the_policy_the_shell_writes() {
+    use crate::support::compare_writes_as;
+    let candidate = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools"}"#;
+    let site = |list: &'static str, rules: bool, armed: bool, cand: &'static str| {
+        move |f: &Fixture| {
+            f.file("state-version", "3\n");
+            f.file("runs/night/punch-list.md", list);
+            f.file("candidate.json", cand);
+            if rules {
+                f.file(
+                    "rules.json",
+                    "{\"shift\": {\"isolation\": \"worktree\", \"copyIn\": [\"a\"]}, \"handoff\": {\"view\": \"reviewer\"}, \"archive\": {\"layout\": \"name\"}}\n",
+                );
+            }
+            if armed {
+                f.file("runs/night/run/.shift-armed", "");
+            }
+        }
+    };
+    let with = |file: &'static str| {
+        move |p: &std::path::Path| {
+            vec![
+                "--project".to_owned(),
+                p.display().to_string(),
+                "set".to_owned(),
+                "--from-json".to_owned(),
+                p.join(".nightshift").join(file).display().to_string(),
+            ]
+        }
+    };
+    let ids = regex::Regex::new(r"id: [a-z][a-z0-9]{3}|\b[0-9a-f]{64}\b").expect("compiles");
+    let normal = move |t: &str| ids.replace_all(t, "<id>").into_owned();
+    let listed = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n";
+    let bare = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.**\n- [ ] **2. Two.**\n";
+    compare_writes_as(
+        "shift-policy",
+        "pset-basic",
+        site(listed, true, false, candidate),
+        with("candidate.json"),
+        &|t| t.to_owned(),
+    );
+    compare_writes_as(
+        "shift-policy",
+        "pset-norules",
+        site(listed, false, false, candidate),
+        with("candidate.json"),
+        &|t| t.to_owned(),
+    );
+    compare_writes_as(
+        "shift-policy",
+        "pset-ids",
+        site(bare, true, false, candidate),
+        with("candidate.json"),
+        &normal,
+    );
+    compare_writes_as(
+        "shift-policy",
+        "pset-armed",
+        site(listed, true, true, candidate),
+        with("candidate.json"),
+        &|t| t.to_owned(),
+    );
+    compare_writes_as(
+        "shift-policy",
+        "pset-invalid",
+        site(listed, true, false, r#"{"schemaVersion":2}"#),
+        with("candidate.json"),
+        &|t| t.to_owned(),
+    );
+    compare_writes_as(
+        "shift-policy",
+        "pset-empty",
+        site(listed, true, false, ""),
+        with("candidate.json"),
+        &|t| t.to_owned(),
+    );
+    compare_writes_as(
+        "shift-policy",
+        "pset-missing",
+        site(listed, true, false, candidate),
+        with("nothing.json"),
+        &|t| t.to_owned(),
+    );
+}

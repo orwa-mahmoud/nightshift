@@ -1,0 +1,268 @@
+//! Writing tonight's shift policy: the candidate validated, the launch it runs under noted, the
+//! items given their ids and the list digested, the owner's preference blocks frozen in, and the
+//! document written once, sorted and indented.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::punch;
+use nightshift_domain::resolve::{builtin, freeze};
+use serde_json::{Map, Value};
+
+use crate::decisions::ParkNotice;
+use crate::rules_loader::{load, Strictness};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{hosts, ids, policy_view, write};
+
+/// Why the policy was not written: the exit status `shift-policy set` gives, and its message.
+pub type Refusal = (u8, String);
+
+/// The preference blocks a shift freezes from the owner's rules.
+const FROZEN_BLOCKS: [&str; 7] = [
+    "shift", "recovery", "handoff", "archive", "receipts", "catalogs", "workers",
+];
+
+/// The launch this session runs under and how that is known: a host variable that names it, a
+/// bypass flag on an ancestor process, or unknown.
+#[must_use]
+pub fn launch_observed(host: &str) -> (String, &'static str) {
+    let names = |field: &str| hosts::field(host, field).unwrap_or_default();
+    for name in names("SCOPE_ENV").split_whitespace() {
+        if let Some(v) = std::env::var(name).ok().filter(|v| !v.is_empty()) {
+            return (v, "observed");
+        }
+    }
+    let from_args = names("SCOPE_FROM_ARGS");
+    if from_args
+        .split_whitespace()
+        .any(|n| std::env::var_os(n).is_some_and(|v| !v.is_empty()))
+        && bypass_in_ancestry()
+    {
+        return ("dangerously-skip-permissions".to_owned(), "observed");
+    }
+    ("unknown".to_owned(), "unavailable")
+}
+
+fn ps(pid: &str, field: &str) -> Option<String> {
+    let out = Command::new("ps")
+        .args(["-o", &format!("{field}="), "-p", pid])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn bypass_in_ancestry() -> bool {
+    let mut pid = std::process::id().to_string();
+    for _ in 0..16 {
+        if pid.is_empty() || pid == "0" || pid == "1" {
+            break;
+        }
+        let Some(args) = ps(&pid, "args") else { break };
+        if args.contains("dangerously-skip-permissions") || args.contains("bypass-permissions") {
+            return true;
+        }
+        pid = ps(&pid, "ppid").unwrap_or_default();
+    }
+    false
+}
+
+/// Give every item without an id a new one; items that carry one keep it.
+///
+/// # Errors
+/// No new id could be found, or the list could not be written.
+pub fn assign_ids(site: &Site) -> std::io::Result<()> {
+    let Some(list) = site.path("punch-list").filter(|p| is_plain_file(p)) else {
+        return Ok(());
+    };
+    let text = fs::read_to_string(&list)?;
+    let need = punch::items_without_id(&text);
+    if need == 0 {
+        return Ok(());
+    }
+    let mut taken: Vec<String> = punch::items(&text)
+        .into_iter()
+        .map(|i| i.id)
+        .filter(|i| !i.is_empty())
+        .collect();
+    let mut fresh = Vec::new();
+    for _ in 0..need {
+        let id = ids::fresh(site, &taken)
+            .ok_or_else(|| std::io::Error::other("no free item id was found"))?;
+        taken.push(id.clone());
+        fresh.push(id);
+    }
+    write::replace(&list, &punch::assign_ids(&text, &fresh))
+}
+
+fn rules_rows(site: &Site) -> Option<Vec<nightshift_domain::rules::Row>> {
+    site.path("rules")
+        .filter(|p| p.is_file())
+        .and_then(|_| load(site, Strictness::Strict, &ParkNotice).ok())
+        .map(|r| r.rows)
+}
+
+/// Write `candidate` as tonight's policy and return where it went.
+///
+/// # Errors
+/// No state folder, an armed shift, an empty or invalid candidate, or a write that failed.
+pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
+    let ns = site.state().root();
+    if !ns.is_dir() {
+        return Err((
+            2,
+            format!(
+                "no .nightshift/ at {} — run setup first",
+                site.workspace().display()
+            ),
+        ));
+    }
+    if site
+        .path("armed")
+        .is_some_and(|a| fs::symlink_metadata(a).is_ok())
+    {
+        return Err((
+            4,
+            "refuse to write the shift policy while the shift is armed — park the need".to_owned(),
+        ));
+    }
+    if let ShiftPolicy::Malformed(reason) = ShiftPolicy::read(Some(candidate)) {
+        return Err((2, format!("invalid shift-policy.json: {reason}")));
+    }
+    let Ok(Value::Object(mut doc)) = serde_json::from_str::<Value>(candidate) else {
+        return Err((
+            2,
+            "invalid shift-policy.json: the document is not JSON".to_owned(),
+        ));
+    };
+    let text = |doc: &Map<String, Value>| serde_json::to_string(doc).unwrap_or_default();
+    if !text(&doc).contains("\"launchScope\"") {
+        let (scope, provenance) = launch_observed(&hosts::env_host());
+        doc.insert("launchScope".into(), Value::String(scope));
+        doc.insert(
+            "launchProvenance".into(),
+            Value::String(provenance.to_owned()),
+        );
+    }
+    if !text(&doc).contains("\"itemsDigest\"") {
+        if let Err(e) = assign_ids(site) {
+            eprintln!(
+                "shift-policy: the items in {} could not be given ids; receipts stay named by label ({e})",
+                site.path("punch-list").unwrap_or_default().display()
+            );
+        }
+    }
+    if let Err(e) = crate::receipt_ledger::rename_receipts(site) {
+        eprintln!(
+            "shift-policy: a receipt in {} could not take its item's name; it keeps the one it has ({e})",
+            crate::receipts::dir(site).display()
+        );
+    }
+    let list = site
+        .path("punch-list")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok());
+    for key in ["contractDigest", "itemsDigest"] {
+        if text(&doc).contains(&format!("\"{key}\"")) {
+            continue;
+        }
+        let Some(list) = &list else { continue };
+        let value = if key == "contractDigest" {
+            punch::digest(&punch::contract_lines(list))
+        } else {
+            punch::digest(&punch::items_normalised(list))
+        };
+        doc.insert(key.into(), Value::String(value));
+    }
+    let rows = rules_rows(site);
+    for block in FROZEN_BLOCKS {
+        if text(&doc).contains(&format!("\"{block}\"")) {
+            continue;
+        }
+        if let Some(frozen) =
+            freeze(rows.as_deref(), block).and_then(|f| serde_json::from_str::<Value>(&f).ok())
+        {
+            doc.insert(block.into(), frozen);
+        }
+    }
+    let policy = site
+        .path("shift-policy")
+        .ok_or_else(|| (2, "no shift policy in this layout".to_owned()))?;
+    if let Some(dir) = policy.parent() {
+        fs::create_dir_all(dir)
+            .map_err(|e| (2, format!("cannot write {}: {e}", policy.display())))?;
+    }
+    let pretty = nightshift_domain::json::pretty(&Value::Object(doc));
+    write::replace(&policy, &format!("{pretty}\n"))
+        .map_err(|e| (2, format!("cannot write {}: {e}", policy.display())))?;
+    Ok(policy)
+}
+
+/// A lowercase 16-hex shift id that appears nowhere under the archive yet.
+#[must_use]
+pub fn new_shift_id(site: &Site) -> Option<String> {
+    let archive = site.path("archive");
+    (0..8).find_map(|_| {
+        let id = ids::random_hex(16);
+        let used = archive
+            .as_ref()
+            .is_some_and(|a| a.is_dir() && crate::ids::found_under(a, &id));
+        (!used).then_some(id)
+    })
+}
+
+/// The verification level a profile names, as JSON text.
+fn profile_level(profile: &str) -> Option<&'static str> {
+    match profile {
+        "fast" => Some("\"none\""),
+        "balanced" => Some("\"final\""),
+        "strict" => Some("\"per-item\""),
+        "custom" => Some("\"custom\""),
+        _ => None,
+    }
+}
+
+/// Tonight's snapshot for a Start with no composition behind it, written through the same writer
+/// composition uses. Returns the new shift id.
+///
+/// # Errors
+/// A policy is already there, no id could be drawn, or the writer refused.
+pub fn start_snapshot(site: &Site) -> Result<String, Refusal> {
+    if site
+        .path("shift-policy")
+        .is_some_and(|p| fs::symlink_metadata(p).is_ok())
+    {
+        return Err((1, "a shift policy is already there".to_owned()));
+    }
+    let id = new_shift_id(site).ok_or_else(|| (1, "no shift id could be drawn".to_owned()))?;
+    let deadline = site
+        .path("deadline")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+        .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
+        .unwrap_or_else(|| "null".to_owned());
+    let (defaults, _) = policy_view::defaults(site);
+    let level = profile_level(defaults.profile.trim_matches('"'))
+        .map(str::to_owned)
+        .or_else(|| builtin("verificationLevel").map(str::to_owned))
+        .unwrap_or_else(|| "null".to_owned());
+    let tooling =
+        if crate::work_target::work_mode(site) == Some(crate::work_mode::WorkMode::Artifact) {
+            "\"existing-tools\"".to_owned()
+        } else if defaults.tooling.is_empty() {
+            builtin("toolingPolicy").unwrap_or("null").to_owned()
+        } else {
+            defaults.tooling.clone()
+        };
+    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
+    let candidate = format!(
+        r#"{{"schemaVersion":1,"shiftId":"{id}","createdAt":"{now}","source":"start-defaults","deadlineEpoch":{deadline},"verificationLevel":{level},"toolingPolicy":{tooling}}}"#
+    );
+    set(site, &format!("{candidate}\n"))?;
+    Ok(id)
+}

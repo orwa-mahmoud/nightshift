@@ -76,6 +76,8 @@ impl ShiftPolicy {
         let Some(text) = text else {
             return Self::Absent;
         };
+        // A document with nothing in it reads as an empty object, so it names what is missing.
+        let text = if text.trim().is_empty() { "{}" } else { text };
         let Ok(value) = serde_json::from_str::<Value>(text) else {
             return Self::Malformed("the document is not JSON".to_owned());
         };
