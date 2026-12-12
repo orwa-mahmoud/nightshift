@@ -8,7 +8,7 @@
 // 404, as the public registry does for a name nobody published.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
@@ -34,11 +34,16 @@ for (const file of readdirSync(folder).filter((name) => name.endsWith(".tgz"))) 
   packages.set(manifest.name, versions);
 }
 
+// dist-tags.json beside the tarballs names each package's tags; `latest` is the highest version
+// without one.
+const tagsFile = join(folder, "dist-tags.json");
+const tags = existsSync(tagsFile) ? JSON.parse(readFileSync(tagsFile, "utf8")) : {};
+
 const packument = (name, versions, origin) => {
   const latest = [...versions.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
   return {
     name,
-    "dist-tags": { latest },
+    "dist-tags": { latest, ...tags[name] },
     versions: Object.fromEntries(
       [...versions].map(([version, { manifest, file, dist }]) => [
         version,

@@ -1,5 +1,6 @@
 //! The core a plugin copy runs. `runtime/core-release.tsv` names its version, where the release
-//! publishes its assets and, per platform, the asset's file name and pinned SHA-256. The installer
+//! publishes its assets, the app contract it speaks and, per platform, the asset's file name and
+//! pinned SHA-256. The installer
 //! (`runtime/install-core`) puts each verified core in a per-user store, one folder per version and
 //! platform, and nothing there is ever replaced by another version.
 
@@ -25,6 +26,8 @@ pub struct Release {
     pub version: String,
     /// The download address of the assets, with `{version}` in place of the version.
     pub source: String,
+    /// The digest of the app contract the pinned core speaks, once a release is pinned.
+    pub contract: Option<String>,
     pub assets: Vec<Asset>,
 }
 
@@ -36,13 +39,14 @@ impl Release {
     }
 }
 
-/// The release manifest's text, read: `version`, `source` and `asset` rows, tab-separated, with
-/// `#` comment lines.
+/// The release manifest's text, read: `version`, `source`, `contract` and `asset` rows,
+/// tab-separated, with `#` comment lines. A row of a kind this core does not know is one a newer
+/// release added, and is passed over, so the manifest of a newer plugin copy still reads.
 ///
 /// # Errors
-/// A row of another kind or with missing fields, or no version or source, each naming the line.
+/// A known row with missing fields, or no version or source, each naming the line.
 pub fn parse(text: &str) -> Result<Release, String> {
-    let (mut version, mut source, mut assets) = (None, None, Vec::new());
+    let (mut version, mut source, mut contract, mut assets) = (None, None, None, Vec::new());
     for (n, line) in text.lines().enumerate() {
         let line = line.trim_end_matches('\r');
         if line.trim().is_empty() || line.starts_with('#') {
@@ -52,6 +56,7 @@ pub fn parse(text: &str) -> Result<Release, String> {
         match fields.as_slice() {
             ["version", v] if !v.is_empty() => version = Some((*v).to_owned()),
             ["source", s] if !s.is_empty() => source = Some((*s).to_owned()),
+            ["contract", c] if !c.is_empty() => contract = Some((*c).to_owned()),
             ["asset", platform, name, sha]
                 if [platform, name, sha].iter().all(|f| !f.is_empty()) =>
             {
@@ -61,17 +66,20 @@ pub fn parse(text: &str) -> Result<Release, String> {
                     sha256: sha.to_ascii_lowercase(),
                 });
             }
-            _ => {
+            ["version" | "source" | "contract" | "asset", ..] => {
                 return Err(format!(
-                    "{RELEASE_FILE} line {}: not a version, source or asset row: {line}",
-                    n + 1
+                    "{RELEASE_FILE} line {}: a {} row with missing or extra fields: {line}",
+                    n + 1,
+                    fields[0]
                 ))
             }
+            _ => {}
         }
     }
     Ok(Release {
         version: version.ok_or_else(|| format!("{RELEASE_FILE} names no version"))?,
         source: source.ok_or_else(|| format!("{RELEASE_FILE} names no source"))?,
+        contract,
         assets,
     })
 }
@@ -161,6 +169,13 @@ mod tests {
             Some("abcdef")
         );
         assert!(release.asset("darwin-arm64").is_none());
+    }
+
+    #[test]
+    fn a_manifest_names_the_contract_and_reads_past_a_row_a_newer_release_added() {
+        let release = parse("version\t1\nsource\tx\ncontract\tabc\nsigner\tsomeone\n").unwrap();
+        assert_eq!(release.contract.as_deref(), Some("abc"));
+        assert_eq!(parse("version\t1\nsource\tx\n").unwrap().contract, None);
     }
 
     #[test]

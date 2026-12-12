@@ -13,11 +13,12 @@ pub const UI_VERB: &str = "ui";
 /// The verb that installs the core; the launchers answer it themselves, before any core exists.
 pub const INSTALL_CORE_VERB: &str = "install-core";
 
-/// The version this core was built as: the release's, set when the release builds it, or the
-/// workspace's for a build from a checkout. `ns version` prints it, and the installer checks it.
+/// The version this core was built as: `core/version.txt`, which the core's release writes, unless
+/// the build names another in `NIGHTSHIFT_CORE_VERSION`. `ns version` prints it, and the installer
+/// checks it.
 pub const CORE_VERSION: &str = match option_env!("NIGHTSHIFT_CORE_VERSION") {
     Some(v) => v,
-    None => env!("CARGO_PKG_VERSION"),
+    None => include_str!("../../../version.txt").trim_ascii(),
 };
 mod dispatch;
 mod hooks;

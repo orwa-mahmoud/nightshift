@@ -50,13 +50,17 @@ mod workers;
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
 
-/// `ns version`: the version this core was built as.
+/// `ns version`: the version this core was built as. `ns version --contract`: the digest of the
+/// app contract compiled into it, which the screens it serves were built for.
 fn version(args: &[String]) -> u8 {
-    if let Some(extra) = args.first() {
-        eprintln!("ns version: takes no arguments, got {extra}");
-        return 2;
+    match args {
+        [] => println!("{}", crate::CORE_VERSION),
+        [flag] if flag == "--contract" => println!("{}", crate::app::contract::digest()),
+        [extra, ..] => {
+            eprintln!("ns version: takes --contract or nothing, got {extra}");
+            return 2;
+        }
     }
-    println!("{}", crate::CORE_VERSION);
     0
 }
 

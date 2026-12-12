@@ -180,9 +180,3 @@ stand_in() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"release $VERSION publishes no core for $PLATFORM"* ]] || false
 }
-
-@test "the release manifest runs the plugin's own version" {
-  manifest="$BATS_TEST_DIRNAME/../plugins/nightshift/runtime/core-release.tsv"
-  plugin="$(jq -r .version "$BATS_TEST_DIRNAME/../plugins/nightshift/.claude-plugin/plugin.json")"
-  [ "$(awk -F '\t' '$1 == "version" { print $2 }' "$manifest")" = "$plugin" ]
-}

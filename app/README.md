@@ -2,8 +2,8 @@
 
 A local app for Nightshift's records: projects, runs, plans and decisions from every agent, in one
 place. Its server is the Nightshift core (`ns ui`); this folder holds the screens (`ui/`), the
-contracts the screens and the core share (`contracts/`), the npm launcher (`launcher/`) and the
-packaging tool (`tools/package.ts`).
+contracts the screens and the core share (`contracts/`) and the packaging and release tools
+(`tools/`). The npm launcher is `launcher/` at the repository root.
 
 ## Run it from a checkout
 
@@ -17,16 +17,27 @@ npm start --prefix app
 
 ## What a release ships
 
-`node app/tools/package.ts --out <folder> --core <asset>=<binary> [--core …]` builds every artifact
-from the release's core binaries, the built screens and the plugin folder:
+`node app/tools/package.ts --out <folder> --core <asset>=<binary> [--core …] --pin` builds every
+artifact from core binaries, the built screens and the plugin folder. The three components are
+versioned on their own:
 
-| Artifact | Holds | Installs with |
-| --- | --- | --- |
-| `assets/ns-<asset>` | The core for one platform. | The plugin's `ns install-core`, which checks its pinned SHA-256. |
-| `native/nightshift-<version>-<asset>.tar.gz` | The plugin folder with `bin/ns` and `ui/dist` beside it. | Unpacking it. `nightshift/runtime/ns ui` starts the app; nothing else is needed. |
-| `npm/nightshift-agents-<version>.tgz` | The launcher and the plugin folder. | `npm install nightshift-agents`, then `npx nightshift-agents`. |
-| `npm/nightshift-core-<platform>-<version>.tgz` | The core for one OS, CPU and Linux C library. | npm, as the one optional dependency whose `os`, `cpu` and `libc` match. |
-| `npm/nightshift-ui-<version>.tgz` | The compiled screens and their `manifest.json`. | npm, as a dependency. |
+| Artifact | Holds | Version | Installs with |
+| --- | --- | --- | --- |
+| `assets/ns-<asset>` | The core for one platform. | Core | The plugin's `ns install-core`, which checks its pinned SHA-256. |
+| `npm/nightshift-core-<platform>-<version>.tgz` | The same core for one OS, CPU and Linux C library. | Core | npm, as the one optional dependency whose `os`, `cpu` and `libc` match. |
+| `native/nightshift-<version>-<asset>.tar.gz` | The plugin folder with `bin/ns` and `ui/dist` beside it. | Plugin | Unpacking it. `nightshift/runtime/ns ui` starts the app; nothing else is needed. |
+| `npm/nightshift-agents-<version>.tgz` | The launcher (`launcher/`) and the plugin folder. | Plugin | `npm install nightshift-agents`, then `npx nightshift-agents`. |
+| `ui/nightshift-ui-<version>.tar.gz` | The compiled screens and their `manifest.json`, with a `.sha256` beside it. | App | A native install, on its own. |
+| `npm/nightshift-ui-<version>.tgz` | The same screens. | App | npm, as the dependency `nightshift-agents` names by contract. |
+
+The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`, and a plugin
+package carries exactly those cores; `--pin` pins the given cores instead, for a build no release
+published. `nightshift-agents` depends on the exact pinned core version and on the newest screens
+published for the contract that core speaks (the npm dist-tag `contract-<digest>`), so a release of
+the screens alone reaches it without a new plugin.
+`node app/tools/release.ts <core|plugin|app> --remote <github|folder:path> [--publish]` publishes
+one released component, or prints what it would publish; [Releasing](../CONTRIBUTING.md#releasing)
+describes the order.
 
 The npm package downloads and compiles nothing at install: no package has an install script. On
 its first start the launcher copies the platform package's core into the per-user store

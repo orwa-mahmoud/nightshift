@@ -88,13 +88,13 @@ core_packages() {
   done
 }
 
-# The release's version, from its native archive's name.
+# The core's version, from the name of a platform package.
 version=""
-for archive in "$release"/native/nightshift-*.tar.gz; do
-  version="${archive##*/nightshift-}"
-  version="${version%%-*}"
+for package in "$release"/npm/nightshift-core-*.tgz; do
+  version="${package##*-}"
+  version="${version%.tgz}"
 done
-[ -n "$version" ] || fail "no native archive in $release/native"
+[ -n "$version" ] || fail "no core package in $release/npm"
 
 case "${1:-}" in
   npm)

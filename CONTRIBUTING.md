@@ -135,11 +135,39 @@ commits, image pixels, and arbitrary binary payloads need separate review.
 
 ## Releasing
 
-Nothing is published by merging your pull request. Version numbers and the changelog are not
-yours to edit — [release-please](.github/workflows/release-please.yaml) writes both from commit
-subjects, and holds them in a pull request titled `chore: release x.y.z` that it refreshes on
-every merge. A releaser approves and merges that pull request when a release is due; that merge
-tags the commit and publishes the notes.
+Nothing is published by merging your pull request. Version numbers and the changelogs are not
+yours to edit: [release-please](.github/workflows/release-please.yaml) writes them from commit
+subjects, and holds them in pull requests it refreshes on every merge. A releaser approves and
+merges one when a release is due; that merge tags the commit, and the same workflow publishes it.
+
+Three components are released on their own, each with its version, tag and changelog. A commit
+counts for the component whose folder it changes:
+
+| Component | Folder | Tag | Publishes |
+| --- | --- | --- | --- |
+| Plugin | `plugins/`, `skills/`, `launcher/` and the repository root | `v1.2.3` | The marketplace version, the native archives, `nightshift-agents` on npm |
+| Core | `core/` | `core-v1.2.3` | One binary per platform, their checksums, the `nightshift-core-*` npm packages |
+| App | `app/` | `app-v1.2.3` | The screens: an archive with its checksum, `nightshift-ui` on npm |
+
+The core is built once per target, and the release assets and npm packages are those same files.
+The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`: version,
+contract and each asset's SHA-256. A core release ends by opening a pull request that moves that
+pin, after every published file reads back with the digest it records. Merge the pin, then the
+plugin's release: a plugin release ships the core its pin names. A change to the screens alone
+releases the app alone, and reaches every core whose contract the screens were built for.
+
+The core compiles in files from outside `core/` (the app's contract, host descriptors, catalog
+tables). `core/shared-inputs.lock` records them, and a core test fails until the lock is rewritten
+with the change, so such a change is released with the core too:
+
+```bash
+NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
+```
+
+`tests/release-dry-run.sh <binaries folder> <targets>` runs every release against a folder in place
+of GitHub and npm: each component alone, all three in order, a target that failed to build, and a
+publish cut off part way and run again. Publishing leaves alone what is already published with
+the same content, so a failed release job is run again as it is.
 
 Every pull request into `main` needs the `Release merge authorization` check, which passes once
 the author, or a reviewer who approved the latest commit, holds the role the change needs:
@@ -168,8 +196,8 @@ catalog behavior, and `docs:` for documentation-only changes.
 
 Only `fix:` and `feat:` reach the changelog, so a subject is user-facing text: say what the change
 does for someone running a shift, not how it was implemented. Do not tag by hand, and do not edit
-`plugins/nightshift/.claude-plugin/plugin.json` or `CHANGELOG.md` — a pull request that does will conflict with
-the release it is trying to describe.
+a host manifest's version, `core/version.txt`, the app's version or a `CHANGELOG.md` — a pull
+request that does will conflict with the release it is trying to describe.
 
 ## Project fit
 

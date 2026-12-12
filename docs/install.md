@@ -83,15 +83,15 @@ This adds one small skill that installs the full plugin into Claude Code, Codex,
 ## The core
 
 The plugin runs one native program, the Nightshift core, and installs no package. The first
-Nightshift command after an install or an update downloads the core for that release from its
-GitHub release, checks it against the SHA-256 the plugin pins, and keeps it in a per-user folder:
+Nightshift command after an install or an update downloads the core that plugin version runs from
+the core's GitHub release, checks it against the SHA-256 the plugin pins, and keeps it in a per-user folder:
 `~/.local/share/nightshift/core/<version>/<platform>/` (`$XDG_DATA_HOME` when set), or
 `%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows. Earlier versions stay, so a shift
 that is running through an update keeps its core. Hooks never download: until the core is
 installed, they say so and name the command that installs it.
 
 To install it yourself, or with no network on the computer that runs the agent, download the asset
-for your platform from the release (for example `ns-linux-x64`) and run the plugin's installer:
+for your platform from the core's release (for example `ns-linux-x64`) and run the plugin's installer:
 
 ```bash
 "<plugin folder>/runtime/ns" install-core --from <the downloaded file, or the folder that holds it>
@@ -103,10 +103,10 @@ download at a mirror of the release assets.
 
 ## Versions
 
-Each release carries one version number, shared by the Claude Code, Codex, Cursor, and Antigravity
-manifests.
-Release Please cuts releases from conventional commit subjects and writes the
-[changelog](../CHANGELOG.md). Only the latest release is supported.
+Each plugin release carries one version number, shared by the Claude Code, Codex, Cursor, and
+Antigravity manifests. The core has its own version: the plugin names the core it runs, and
+`ns version` prints it. Release Please cuts releases from conventional commit subjects and writes
+the plugin's [changelog](../CHANGELOG.md) and the core's. Only the latest release is supported.
 
 ## Platforms
 

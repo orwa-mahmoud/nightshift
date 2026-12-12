@@ -5,7 +5,8 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2023"],
     "types": ["node"],
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["vite.config.ts", "vitest.config.ts", "tools/**/*.ts"]
 }
