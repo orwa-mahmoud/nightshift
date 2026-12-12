@@ -66,6 +66,7 @@ pub mod receipt_ledger;
 pub mod receipts;
 pub mod receipts_index;
 pub mod record_files;
+pub mod record_watch;
 pub mod records;
 pub mod recovery;
 pub mod retention;

@@ -7,7 +7,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tiny_http::Request;
@@ -16,14 +16,11 @@ use crate::Shared;
 use nightshift_application::app::contract::value;
 use nightshift_application::app::{projects, runs, timeline};
 
-/// How often the records are looked at.
-const LOOK_EVERY: Duration = Duration::from_millis(150);
+/// How long the watcher gathers changes before it tells the screens, so one burst is one event.
+const CHANGE_BATCH: Duration = Duration::from_millis(150);
 /// How long a quiet stream waits before it sends a comment, so a proxy or a sleeping laptop finds a
 /// dead connection.
 const KEEPALIVE: Duration = Duration::from_secs(15);
-/// The record folders a project's screens follow; anything else under `.nightshift/` is filed
-/// history or a worktree.
-const SKIPPED: [&str; 3] = ["archive", "worktrees", ".git"];
 
 /// Every open stream.
 #[derive(Default)]
@@ -112,53 +109,6 @@ fn serve_stream(request: Request, rx: &Receiver<String>) {
             return;
         }
     }
-}
-
-/// Every record file of a project and when it last changed.
-fn snapshot(state: &Path) -> BTreeMap<PathBuf, SystemTime> {
-    fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<PathBuf, SystemTime>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.filter_map(Result::ok) {
-            let path = e.path();
-            let name = e.file_name();
-            if dir == root && SKIPPED.iter().any(|s| name == *s) {
-                continue;
-            }
-            match e.file_type() {
-                Ok(t) if t.is_dir() => walk(&path, root, out),
-                Ok(t) if t.is_file() => {
-                    if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
-                        out.insert(path, m);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut out = BTreeMap::new();
-    walk(state, state, &mut out);
-    out
-}
-
-/// The files that changed, appeared or went between two looks, relative to the project.
-fn changed(
-    before: &BTreeMap<PathBuf, SystemTime>,
-    after: &BTreeMap<PathBuf, SystemTime>,
-    project: &Path,
-) -> Vec<String> {
-    let mut out: Vec<String> = after
-        .iter()
-        .filter(|(p, t)| before.get(*p) != Some(t))
-        .map(|(p, _)| p)
-        .chain(before.keys().filter(|p| !after.contains_key(*p)))
-        .filter_map(|p| p.strip_prefix(project).ok())
-        .map(|p| p.display().to_string().replace('\\', "/"))
-        .collect();
-    out.sort();
-    out.dedup();
-    out
 }
 
 /// Read the schedules again and tell the screens they changed.
@@ -252,16 +202,147 @@ fn send_new_moments(
     }
 }
 
-/// Look at the project list and each ready project's records a few times a second, and send a
-/// `projects-changed`, `records-changed` or `timeline` event for each change.
+/// What the watcher knows between two batches of changes.
+struct Watched {
+    /// The listed projects that are set up, with their folder as given and as the system spells
+    /// it, which is how notifications name it.
+    ready: Vec<(projects::Summary, PathBuf)>,
+    fingerprint: String,
+    list_folder: Option<PathBuf>,
+    person: Option<PathBuf>,
+}
+
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The project list as it stands, and whether it changed.
+fn read_projects(w: &mut Watched) -> bool {
+    let all = match projects::list() {
+        Ok((_, all)) => all,
+        Err(e) => {
+            eprintln!("ns ui: reading the project list failed: {e}");
+            return false;
+        }
+    };
+    let fingerprint = all
+        .iter()
+        .map(|p| format!("{}={}", p.path, p.state.word()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let changed = fingerprint != w.fingerprint;
+    w.fingerprint = fingerprint;
+    w.ready = all
+        .into_iter()
+        .filter(|p| p.state == projects::State::Ready)
+        .map(|p| {
+            let state = real(&Path::new(&p.path).join(nightshift_domain::layout::STATE_FOLDER));
+            (p, state)
+        })
+        .collect();
+    changed
+}
+
+/// Every folder the watcher watches: the project list's, each project's record folders, and the
+/// person's schedules and their runs.
+fn folders(w: &Watched) -> BTreeSet<PathBuf> {
+    let mut all: BTreeSet<PathBuf> = w
+        .ready
+        .iter()
+        .flat_map(|(_, state)| nightshift_application::app::records::record_folders(state))
+        .collect();
+    all.extend(w.list_folder.clone());
+    if let Some(person) = &w.person {
+        all.insert(person.clone());
+        all.extend(
+            nightshift_application::app::records::record_folders(person)
+                .into_iter()
+                .filter(|f| f.starts_with(person)),
+        );
+    }
+    all
+}
+
+/// Wait for a change, then gather every change in the next batch window.
+fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
+    let first = rx.recv().ok()?;
+    let mut paths = BTreeSet::from([first]);
+    let until = std::time::Instant::now() + CHANGE_BATCH;
+    while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(p) => {
+                paths.insert(p);
+            }
+            Err(_) => break,
+        }
+    }
+    Some(paths)
+}
+
+/// The changes a batch brings to one project: its `records-changed` event, its timeline's new
+/// moments, and its schedules when they changed.
+fn project_changes(
+    shared: &Shared,
+    p: &projects::Summary,
+    state: &Path,
+    real_paths: &[PathBuf],
+    watching: &BTreeSet<PathBuf>,
+    schedules_prefix: Option<&str>,
+    sent: &mut Sent,
+) {
+    let mut changed: Vec<String> = real_paths
+        .iter()
+        .filter(|path| {
+            watching.contains(*path) || path.parent().is_some_and(|d| watching.contains(d))
+        })
+        .filter_map(|path| path.strip_prefix(state).ok())
+        .map(|rel| {
+            format!(
+                "{}/{}",
+                nightshift_domain::layout::STATE_FOLDER,
+                rel.to_string_lossy().replace('\\', "/")
+            )
+        })
+        .collect();
+    changed.sort();
+    changed.dedup();
+    if changed.is_empty() {
+        return;
+    }
+    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": changed, "at": now() }));
+    send_new_moments(shared, &p.id, Path::new(&p.path), &changed, sent);
+    if schedules_prefix
+        .as_ref()
+        .is_some_and(|pre| changed.iter().any(|path| path.starts_with(pre)))
+    {
+        reload_schedules(shared);
+    }
+}
+
+/// Follow the project list and each ready project's records through the system's file
+/// notifications, and send a `projects-changed`, `records-changed`, `timeline` or
+/// `schedules-changed` event for each change.
 pub fn watch_projects(shared: Arc<Shared>) {
     std::thread::spawn(move || {
-        let mut list_seen: Option<String> = None;
-        let mut list_failure: Option<String> = None;
-        let mut seen: BTreeMap<String, BTreeMap<PathBuf, SystemTime>> = BTreeMap::new();
-        let mut sent = Sent::new();
-        let person = person_schedules();
-        let mut person_seen = person.as_deref().map(snapshot);
+        let (tx, rx) = mpsc::channel::<PathBuf>();
+        let mut watcher = match nightshift_infra::record_watch::Watcher::new(tx) {
+            Ok(w) => w,
+            Err(e) => {
+                eprintln!("ns ui: {e}; the screens will not hear of changes until they reload");
+                return;
+            }
+        };
+        let list_file = nightshift_infra::projects::list_file();
+        let list_folder = list_file
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
+        if let Some(folder) = &list_folder {
+            // The project list's folder exists before anything watches it, so a first project shows at once.
+            if let Err(e) = std::fs::create_dir_all(folder) {
+                eprintln!("ns ui: creating {} failed: {e}", folder.display());
+            }
+        }
         let schedules_prefix = nightshift_infra::layout_table()
             .ok()
             .and_then(|t| {
@@ -269,64 +350,60 @@ pub fn watch_projects(shared: Arc<Shared>) {
                     .map(str::to_owned)
             })
             .map(|folder| format!("{}/{folder}", nightshift_domain::layout::STATE_FOLDER));
-        if schedules_prefix.is_none() {
-            eprintln!("ns ui: the layout names no schedules folder, so a project's schedule changes are seen only on a reload");
+        let person = person_schedules().map(|p| real(&p));
+        let mut w = Watched {
+            ready: Vec::new(),
+            fingerprint: String::new(),
+            list_folder: list_folder.as_deref().map(real),
+            person,
+        };
+        read_projects(&mut w);
+        let mut sent = Sent::new();
+        for (p, _) in &w.ready {
+            remember_shifts(&p.id, Path::new(&p.path), &mut sent);
         }
-        loop {
-            if let Some(folder) = person.as_deref() {
-                let now_seen = snapshot(folder);
-                if person_seen.as_ref() != Some(&now_seen) {
-                    person_seen = Some(now_seen);
-                    reload_schedules(&shared);
-                }
-            }
-            let all = match projects::list() {
-                Ok((_, all)) => {
-                    list_failure = None;
-                    all
-                }
-                Err(e) => {
-                    if list_failure.as_deref() != Some(e.as_str()) {
-                        eprintln!("ns ui: reading the project list failed: {e}");
-                        list_failure = Some(e);
-                    }
-                    std::thread::sleep(LOOK_EVERY);
-                    continue;
-                }
-            };
-            let fingerprint = all
+        let mut watching = folders(&w);
+        watcher.set(&watching);
+        while let Some(paths) = batch(&rx) {
+            let real_paths: Vec<PathBuf> = paths
                 .iter()
-                .map(|p| format!("{}={}", p.path, p.state.word()))
-                .collect::<Vec<_>>()
-                .join("\n");
-            if list_seen.as_ref().is_some_and(|s| *s != fingerprint) {
+                .map(|p| real(p.parent().unwrap_or(p)).join(p.file_name().unwrap_or_default()))
+                .collect();
+            let list_touched = list_file.as_ref().is_some_and(|f| {
+                real_paths.iter().any(|p| {
+                    p.file_name() == f.file_name() && p.parent() == w.list_folder.as_deref()
+                })
+            });
+            if list_touched && read_projects(&mut w) {
                 shared.events.publish(
                     &json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": now() }),
                 );
                 reload_schedules(&shared);
-            }
-            list_seen = Some(fingerprint);
-            for p in all.iter().filter(|p| p.state == projects::State::Ready) {
-                let project = Path::new(&p.path);
-                let now_seen = snapshot(&project.join(nightshift_domain::layout::STATE_FOLDER));
-                match seen.get(&p.id) {
-                    Some(before) => {
-                        let paths = changed(before, &now_seen, project);
-                        if !paths.is_empty() {
-                            shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": paths, "at": now() }));
-                            send_new_moments(&shared, &p.id, project, &paths, &mut sent);
-                            if schedules_prefix.as_ref().is_some_and(|pre| {
-                                paths.iter().any(|path| path.starts_with(pre.as_str()))
-                            }) {
-                                reload_schedules(&shared);
-                            }
-                        }
+                for (p, _) in &w.ready {
+                    if !sent.keys().any(|k| k.starts_with(&format!("{}/", p.id))) {
+                        remember_shifts(&p.id, Path::new(&p.path), &mut sent);
                     }
-                    None => remember_shifts(&p.id, project, &mut sent),
                 }
-                seen.insert(p.id.clone(), now_seen);
             }
-            std::thread::sleep(LOOK_EVERY);
+            if w.person
+                .as_ref()
+                .is_some_and(|person| real_paths.iter().any(|p| p.starts_with(person)))
+            {
+                reload_schedules(&shared);
+            }
+            for (p, state) in &w.ready {
+                project_changes(
+                    &shared,
+                    p,
+                    state,
+                    &real_paths,
+                    &watching,
+                    schedules_prefix.as_deref(),
+                    &mut sent,
+                );
+            }
+            watching = folders(&w);
+            watcher.set(&watching);
         }
     });
 }

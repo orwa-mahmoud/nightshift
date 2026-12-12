@@ -149,3 +149,55 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
+
+/// The folders under a records folder where records live, relative to it, `*` each subfolder.
+/// Only these are watched: worktrees and saved evidence can hold whole code trees.
+pub const RECORD_FOLDERS: [&str; 14] = [
+    "",
+    "runs",
+    "runs/*",
+    "runs/*/inbox",
+    "runs/*/inbox/decisions",
+    "runs/*/receipts",
+    "runs/*/run",
+    "staging",
+    "staging/plans",
+    "inbox",
+    "inbox/decisions",
+    "archive",
+    "schedules",
+    "schedules/runs/*",
+];
+
+/// The record folders under `root` that exist now, each `*` expanded to every real subfolder.
+#[must_use]
+pub fn record_folders(root: &Path) -> std::collections::BTreeSet<PathBuf> {
+    let mut found = std::collections::BTreeSet::new();
+    for pattern in RECORD_FOLDERS {
+        let mut current = vec![root.to_path_buf()];
+        for part in pattern.split('/').filter(|p| !p.is_empty()) {
+            current = current
+                .iter()
+                .flat_map(|dir| {
+                    let names = record_files::entries(dir).map_or_else(
+                        |e| {
+                            eprintln!(
+                                "ns ui: listing {} for its records failed: {e}",
+                                dir.display()
+                            );
+                            Vec::new()
+                        },
+                        |(folders, _)| folders,
+                    );
+                    names
+                        .into_iter()
+                        .filter(|n| part == "*" || n == part)
+                        .map(|n| dir.join(n))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+        }
+        found.extend(current.into_iter().filter(|d| d.is_dir()));
+    }
+    found
+}

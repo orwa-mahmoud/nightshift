@@ -64,7 +64,11 @@ pub fn version(root: &Path, host: Option<&str>) -> String {
         };
         let found = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
-            .and_then(|m| m.get("version").and_then(serde_json::Value::as_str).map(str::to_owned));
+            .and_then(|m| {
+                m.get("version")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            });
         if let Some(v) = found.filter(|v| !v.is_empty()) {
             return v;
         }
