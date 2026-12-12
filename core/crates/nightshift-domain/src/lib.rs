@@ -3,6 +3,7 @@
 
 pub mod budget;
 pub mod check_items;
+pub mod decision;
 pub mod defaults;
 pub mod inbox;
 pub mod json;
