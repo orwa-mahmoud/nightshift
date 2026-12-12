@@ -63,7 +63,7 @@ fn shell(f: &Fixture, user: &Path, call: &str, args: &[&str]) -> (String, String
             .arg(&f.project)
             .args(args)
             .env("XDG_CONFIG_HOME", user);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),

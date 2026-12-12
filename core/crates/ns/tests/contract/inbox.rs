@@ -28,7 +28,7 @@ fn awk(op: &str, file: &Path, filed: &Path) -> String {
             .arg("-f")
             .arg(program)
             .arg(file);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

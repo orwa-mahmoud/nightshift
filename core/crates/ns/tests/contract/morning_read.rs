@@ -16,21 +16,14 @@ fn programs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift")
 }
 
-fn awk(program: &str, vars: &[(&str, &str)], input: &str, files: &[&Path]) -> String {
+fn awk(program: &str, vars: &[(&str, &str)], files: &[&Path]) -> String {
     let mut cmd = Command::new("awk");
     for (k, v) in vars {
         cmd.arg("-v").arg(format!("{k}={v}"));
     }
     cmd.arg("-f").arg(programs().join(program));
     cmd.args(files);
-    String::from_utf8(crate::recorded::shell(&mut cmd, Some(input.as_bytes())).stdout)
-        .expect("utf-8")
-}
-
-fn scrubbed(text: &str) -> String {
-    nightshift_domain::morning_read::scrub(text)
-        .iter()
-        .fold(String::new(), |o, l| o + l + "\n")
+    String::from_utf8(crate::recorded::shell(&mut cmd).stdout).expect("utf-8")
 }
 
 const READ: &str = "runtime/morning-receipt-read.awk";
@@ -48,7 +41,7 @@ fn shift_log_lines_match_the_shell() {
         ("listchanges", LogLines::ListChanges),
     ] {
         for log in [LOG, "- no start line · stalled\n", ""] {
-            let theirs = awk(READ, &[("op", op)], &scrubbed(log), &[]);
+            let theirs = awk(READ, &[("op", op)], &[]);
             let ours = log_lines(log, which)
                 .iter()
                 .fold(String::new(), |o, l| o + l + "\n");
@@ -74,7 +67,6 @@ fn parked_decisions_match_the_shell() {
                 ("dot", "·"),
                 ("dispositions", DISPOSITIONS),
             ],
-            &scrubbed(lot),
             &[],
         );
         let ours = parked(lot, DISPOSITIONS)
@@ -101,7 +93,6 @@ fn snags_match_the_shell() {
         let theirs = awk(
             READ,
             &[("op", "snags"), ("fs", FS), ("dot", "·"), ("day", day)],
-            &scrubbed(SNAGS),
             &[],
         );
         let ours = snags(SNAGS, day)
@@ -135,7 +126,7 @@ fn review_groups_match_the_shell() {
     )
     .expect("marks");
     std::fs::write(&l, log).expect("log");
-    let theirs = awk(READ, &[("op", "review"), ("fs", FS)], "", &[&m, &l]);
+    let theirs = awk(READ, &[("op", "review"), ("fs", FS)], &[&m, &l]);
     std::fs::remove_dir_all(&dir).expect("the folder goes");
     let h = review(&marks, log);
     let mut ours = format!("{}{FS}{}\n", h.first, h.last);
@@ -174,12 +165,7 @@ fn repeats_collapse_as_the_shell_collapses_them() {
     .collect();
     let input = lines.iter().fold(String::new(), |o, l| o + l + "\n");
     assert!(input.contains("revived"));
-    let theirs = awk(
-        "lib/morning-receipt-collapse.awk",
-        &[("sep", " · ")],
-        &input,
-        &[],
-    );
+    let theirs = awk("lib/morning-receipt-collapse.awk", &[("sep", " · ")], &[]);
     let ours = collapse_repeats(&lines)
         .iter()
         .fold(String::new(), |o, l| o + l + "\n");
@@ -191,12 +177,7 @@ fn the_building_opportunity_matches_the_shell() {
     let map = "# Opportunity map\n\n<!--\n### Example\nStatus: building\nNext: no\n-->\n\
 ### First\nStatus: candidate\nNext: not this\n### Second\nStatus:  building \nCurrent phase:  verify\nNext: ship it\n\
 ### Third\nStatus: building\nNext: later\n";
-    let raw = awk(
-        "lib/morning-receipt-build-next.awk",
-        &[("tab", "\t")],
-        &scrubbed(map),
-        &[],
-    );
+    let raw = awk("lib/morning-receipt-build-next.awk", &[("tab", "\t")], &[]);
     let (mut t, mut p, mut n) = (String::new(), String::new(), String::new());
     for line in raw.lines() {
         let mut f = line.splitn(3, '\t');
@@ -239,7 +220,7 @@ Unclosed `npm run\n## Items\n- `not a gate here`\n";
             .arg(&file)
             .arg(&tmpd)
             .arg(programs().join("runtime/morning-receipt.sh"));
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     std::fs::remove_file(&file).expect("the list goes");
     std::fs::remove_dir_all(&tmpd).expect("the folder goes");

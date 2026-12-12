@@ -64,7 +64,7 @@ fn run_pages_match_the_shell() {
                     .arg("bash")
                     .arg(theirs.join(".nightshift"))
                     .env("NIGHTSHIFT_RUN", &run);
-                crate::recorded::shell(&mut command, None)
+                crate::recorded::shell(&mut command)
             };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");
             assert_eq!(write_page(&site).is_ok(), status.success(), "{label} {run}");

@@ -16,7 +16,7 @@ fn shell(bullet: &str) -> String {
             .arg(format!(". '{}'; _ns_decision_parse \"$1\"", lib.display()))
             .arg("bash")
             .arg(bullet);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -112,7 +112,7 @@ fn decision_files_render_as_the_shell_renders_them() {
                     "NS_REVIEW_DISPOSITIONS",
                     "fixed|ignored|answered|rejected-because|accepted-tradeoff",
                 );
-            crate::recorded::shell(&mut command, None)
+            crate::recorded::shell(&mut command)
         };
         assert_eq!(
             bullet(&text),

@@ -18,7 +18,7 @@ fn awk(program: &str, vars: &[(&str, &str)], file: &Path) -> String {
         command.arg("-v").arg(format!("{k}={v}"));
     }
     command.arg("-f").arg(lib().join(program)).arg(file);
-    crate::recorded::shell(&mut command, None).stdout_text()
+    crate::recorded::shell(&mut command).stdout_text()
 }
 
 fn shell(call: &str, args: &[&str]) -> String {
@@ -29,7 +29,7 @@ fn shell(call: &str, args: &[&str]) -> String {
             .arg(format!(". '{}'; {call}", lib().join("lib.sh").display()))
             .arg("bash")
             .args(args);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

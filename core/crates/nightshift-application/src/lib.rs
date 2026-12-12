@@ -7,6 +7,7 @@ extern crate nightshift_domain;
 
 mod dispatch;
 mod hooks;
+pub mod ports;
 mod verbs;
 mod watchman;
 

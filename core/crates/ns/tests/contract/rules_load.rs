@@ -22,7 +22,7 @@ fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
         command.env("NIGHTSHIFT_RUN", run);
     }
     command.current_dir(project);
-    crate::recorded::shell(&mut command, None).stdout_text()
+    crate::recorded::shell(&mut command).stdout_text()
 }
 
 fn native_get(project: &Path, run: Option<&str>, block: &str, key: &str) -> String {

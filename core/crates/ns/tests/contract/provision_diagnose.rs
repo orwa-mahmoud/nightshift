@@ -50,7 +50,7 @@ fn diagnoses_match_the_shell() {
                 .arg(&f.project)
                 .arg("--diagnose")
                 .env("NIGHTSHIFT_RUN", "night");
-            crate::recorded::shell(&mut command, None)
+            crate::recorded::shell(&mut command)
         };
         let theirs = String::from_utf8_lossy(&out.stdout).into_owned();
         let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");

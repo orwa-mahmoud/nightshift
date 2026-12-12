@@ -35,7 +35,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
             .args(args)
             .env("NIGHTSHIFT_RUN", "night")
             .env("PROJECT_DIR", &f.project);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     assert!(
         out.status.success(),

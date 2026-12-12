@@ -1,6 +1,7 @@
 //! `ns files`: the lifecycle of every file the layout names, resolved for one workspace and run,
 //! for Cleaner and anyone else deciding what may go.
 
+use crate::ports::Lifecycle as _;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
@@ -41,9 +42,9 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("unknown argument: {other}")),
         }
     }
-    let table = match nightshift_infra::lifecycle_table() {
+    let table = match crate::ports::ShippedLifecycle.classes() {
         Ok(t) => t,
-        Err(e) => return fail(&e.to_string()),
+        Err(e) => return fail(&e),
     };
     let Ok(host) = std::fs::canonicalize(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
@@ -54,7 +55,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
     let mut rows: Vec<Value> = Vec::new();
-    for class in table.values() {
+    for class in &table {
         let path = site.path(&class.key);
         let present = path
             .as_ref()

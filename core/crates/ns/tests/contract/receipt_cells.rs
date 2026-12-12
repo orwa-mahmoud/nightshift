@@ -34,7 +34,7 @@ fn usage_cells_match_the_shell() {
             ))
             .arg("bash")
             .args(&names);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     let theirs = String::from_utf8_lossy(&out.stdout).into_owned();
     let theirs: Vec<&str> = theirs.split_inclusive('\n').collect();

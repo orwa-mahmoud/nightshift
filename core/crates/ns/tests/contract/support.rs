@@ -244,7 +244,7 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
         let out = child.wait_with_output().expect("the command ends");
         crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
     } else {
-        crate::recorded::shell(&mut command, stdin)
+        crate::recorded::shell(&mut command)
     };
     (
         spelled(&ran.stdout_text()),

@@ -21,7 +21,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) {
             .args(args)
             .current_dir(&site.project)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     assert!(status.success(), "{call} {args:?}");
 }
@@ -216,7 +216,7 @@ fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
             .arg("bash")
             .arg(&sites[0].project)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     let site = nightshift_infra::site::Site::open(&sites[1].project, Some("night".to_owned()))
         .expect("the site opens");

@@ -20,7 +20,7 @@ fn shell_all(function: &str, inputs: &[String]) -> Vec<String> {
     }
     let mut command = Command::new("bash");
     command.arg("-c").arg(script);
-    let text = crate::recorded::shell(&mut command, Some(&input)).stdout_text();
+    let text = crate::recorded::shell(&mut command).stdout_text();
     let mut parts: Vec<String> = text
         .split('\0')
         .map(|s| s.trim_end_matches('\n').to_owned())

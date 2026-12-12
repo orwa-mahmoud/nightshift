@@ -60,7 +60,7 @@ fn the_shell_fixture_really_rebuilds_pages() {
     let status = {
         let mut command = std::process::Command::new("bash");
         command.arg(script).arg("--project").arg(&f.project);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     assert!(status.success());
     let read = |rel: &str| {

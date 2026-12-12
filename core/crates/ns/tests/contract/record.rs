@@ -21,7 +21,7 @@ fn shell(call: &str, file: &Path, args: &[&str]) -> Vec<u8> {
             lib.display(),
             file.display()
         ));
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     out.stdout
 }

@@ -18,7 +18,7 @@ fn shell(root: &Path, under: &[&str], page: &str, mode: &str) -> (String, String
         .arg(root)
         .args(under)
         ;
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     let list = String::from_utf8_lossy(&found.stdout).into_owned();
     let mut command = Command::new("awk");
@@ -33,7 +33,7 @@ fn shell(root: &Path, under: &[&str], page: &str, mode: &str) -> (String, String
         .arg(program)
         .current_dir(root)
         .env("LC_ALL", "C");
-    let out = crate::recorded::shell(&mut command, Some(list.as_bytes()));
+    let out = crate::recorded::shell(&mut command);
     (list, out.stdout_text())
 }
 

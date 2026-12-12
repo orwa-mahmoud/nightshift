@@ -154,7 +154,15 @@ fn from_events(events: &[Event]) -> Vec<Claim> {
 /// Every claim `site`'s run's records establish, and the ids its event streams disagree about.
 #[must_use]
 pub fn claims(site: &Site) -> (Vec<Claim>, Vec<String>) {
-    let merged = crate::events::read(site);
+    claims_from(site, crate::events::read(site))
+}
+
+/// The same, from event streams already read.
+#[must_use]
+pub fn claims_from(
+    site: &Site,
+    merged: nightshift_domain::events::Merged,
+) -> (Vec<Claim>, Vec<String>) {
     // The earlier records speak for the time before the run's first event; after it the events do.
     let first = merged.events.first().map_or(i64::MAX, |e| e.at);
     let mut out: Vec<Claim> = legacy(site)

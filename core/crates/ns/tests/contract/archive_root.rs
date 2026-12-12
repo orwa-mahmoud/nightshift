@@ -17,7 +17,7 @@ fn shell(site: &Fixture) -> (String, i32) {
             .arg("bash")
             .arg(&site.project)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),

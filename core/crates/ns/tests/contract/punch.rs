@@ -20,7 +20,7 @@ fn shell(call: &str, file: &Path) -> String {
             lib().display(),
             file.display()
         ));
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -35,7 +35,7 @@ fn shell_assign(file: &Path, ids: &str) -> String {
             .arg("-f")
             .arg(lib.join("state-punch-assign-ids-2.awk"))
             .arg(file);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

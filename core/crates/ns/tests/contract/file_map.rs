@@ -40,7 +40,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
             .arg(&f.project)
             .args(args)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     assert!(status.success(), "{call}");
 }
@@ -84,7 +84,7 @@ fn site(f: &Fixture, mode: &str) {
                 &[][..]
             })
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     assert!(
         status.status.success(),
@@ -210,7 +210,7 @@ fn file_map_listings_match_the_shell_at_every_size() {
                     .arg("bash")
                     .arg(&file)
                     .arg(word);
-                crate::recorded::shell(&mut command, None)
+                crate::recorded::shell(&mut command)
             };
             assert_eq!(
                 render(&rows, kind),

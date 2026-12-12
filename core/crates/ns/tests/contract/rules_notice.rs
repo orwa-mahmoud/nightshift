@@ -72,7 +72,7 @@ fn shell_hours(site: &Fixture) -> String {
             .arg(&ns)
             .env("NIGHTSHIFT_RUN", "night")
             .current_dir(&site.project);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

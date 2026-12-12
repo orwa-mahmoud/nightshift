@@ -16,7 +16,7 @@ fn shell(call: &str, args: &[&str]) -> (String, bool) {
             .arg(format!(". '{}'; {call}", lib.display()))
             .arg("bash")
             .args(args);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),

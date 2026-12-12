@@ -16,7 +16,7 @@ fn shell(fixture: &Fixture, call: &str) -> String {
             .arg(format!(". '{}'; {call}", lib.display()))
             .env("NIGHTSHIFT_RUN", "night")
             .current_dir(&fixture.project);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

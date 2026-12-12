@@ -91,7 +91,7 @@ fn receipt_indexes_match_the_shell() {
                     .arg("bash")
                     .arg(&theirs)
                     .env("NIGHTSHIFT_RUN", &run);
-                crate::recorded::shell(&mut command, None)
+                crate::recorded::shell(&mut command)
             };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");
             let native = write_index(&site, false);
@@ -145,7 +145,7 @@ fn database_diagrams_match_the_shell() {
                 .args(["-v", &format!("item={item}"), "-f"])
                 .arg(lib.join("state-receipts-database-rows.awk"))
                 .arg(&file);
-            crate::recorded::shell(&mut command, None)
+            crate::recorded::shell(&mut command)
         };
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
@@ -159,7 +159,7 @@ fn database_diagrams_match_the_shell() {
                 .args(["-v", &format!("net={net}"), "-f"])
                 .arg(lib.join("state-receipts-database.awk"))
                 .arg(&file);
-            crate::recorded::shell(&mut command, None)
+            crate::recorded::shell(&mut command)
         };
         String::from_utf8_lossy(&out.stdout).into_owned()
     };

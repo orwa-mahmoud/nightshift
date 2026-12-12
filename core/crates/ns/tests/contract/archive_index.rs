@@ -97,7 +97,7 @@ fn archive_indexes_match_the_shell() {
                 .arg("bash")
                 .arg(&theirs)
                 .arg(open);
-            crate::recorded::shell(&mut command, None)
+            crate::recorded::shell(&mut command)
         };
         assert!(out.status.success(), "shell index of {}", dir.display());
         write_archive_index(&ours, "2026-12-12", &[open.to_owned()]).expect("the index is written");

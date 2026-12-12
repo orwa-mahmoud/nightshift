@@ -88,7 +88,7 @@ fn decision_pages_match_the_shell() {
             .arg("bash")
             .arg(shell_site.project.join(".nightshift"))
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     std::env::set_var("NIGHTSHIFT_RUN", "night");
     let native =

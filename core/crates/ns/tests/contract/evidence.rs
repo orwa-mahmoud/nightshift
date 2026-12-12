@@ -76,7 +76,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> (String, i32) {
             .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
             .args(args)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),

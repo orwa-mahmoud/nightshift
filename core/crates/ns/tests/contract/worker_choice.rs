@@ -22,7 +22,7 @@ fn shell(host: &str, model: &str, effort: &str, extra: &[&str]) -> String {
             .arg(model)
             .arg(effort)
             .args(extra);
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

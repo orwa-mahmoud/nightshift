@@ -1,21 +1,18 @@
-//! The shell runtime's answers, kept as fixtures. With `NS_CONTRACT_RECORD=1` a call runs the
-//! shell, and what it printed, its exit status and every file it created, changed or removed in
-//! the throwaway folders it was handed are written to `tests/fixtures/shell/<test>/<n>.json`.
-//! Without it the same call is answered from that file: the folders get the same changes and the
-//! caller gets the same output, so no test needs the shell to run.
+//! The shell runtime's recorded answers, kept as fixtures in `tests/fixtures/shell/<test>/<n>.json`:
+//! what each call printed, its exit status and every file it created, changed or removed in the
+//! throwaway folders it was handed. A call is answered from its file: the folders get the same
+//! changes and the caller gets the same output, so no test runs the shell.
 //!
 //! A call is the `n`th one its test makes. Paths in it are written relative to the folders it
 //! names (`<root0>`, `<root1>`, ...), the repository (`<repo>`) and the home folder (`<home>`), so
-//! a fixture recorded on one machine answers on another.
+//! a fixture answers on any machine.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// How a call ended: its exit status, read the way a test reads a process's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,10 +65,6 @@ impl Ran {
 
 thread_local! {
     static CALLS: Cell<usize> = const { Cell::new(0) };
-}
-
-fn recording() -> bool {
-    std::env::var("NS_CONTRACT_RECORD").as_deref() == Ok("1")
 }
 
 fn fixture_file() -> PathBuf {
@@ -240,17 +233,6 @@ fn local(text: &str, tokens: &Tokens) -> String {
         })
 }
 
-fn bytes_value(b: &[u8], tokens: &Tokens) -> Value {
-    match std::str::from_utf8(b) {
-        Ok(text) => json!({ "text": portable(text, tokens) }),
-        Err(_) => json!({ "hex": b.iter().fold(String::new(), |mut h, x| {
-            use std::fmt::Write as _;
-            write!(h, "{x:02x}").expect("a String takes any text");
-            h
-        }) }),
-    }
-}
-
 fn value_bytes(v: &Value, tokens: &Tokens) -> Vec<u8> {
     if let Some(text) = v.get("text").and_then(Value::as_str) {
         return local(text, tokens).into_bytes();
@@ -259,51 +241,6 @@ fn value_bytes(v: &Value, tokens: &Tokens) -> Vec<u8> {
     (0..hex.len() / 2)
         .filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
         .collect()
-}
-
-/// A file's bytes and when it was last changed.
-type Seen = (Vec<u8>, Option<std::time::SystemTime>);
-
-/// Every file and folder under `root`, relative to it; a root that is a file is the one entry
-/// `""`.
-fn snapshot(root: &Path) -> (BTreeMap<String, Seen>, Vec<String>) {
-    let mut files = BTreeMap::new();
-    let mut dirs = Vec::new();
-    let seen = |p: &Path| -> Seen {
-        (
-            fs::read(p).unwrap_or_default(),
-            fs::metadata(p).and_then(|m| m.modified()).ok(),
-        )
-    };
-    if fs::symlink_metadata(root).is_ok_and(|m| m.is_file()) {
-        files.insert(String::new(), seen(root));
-        return (files, dirs);
-    }
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .display()
-                .to_string();
-            let Ok(meta) = fs::symlink_metadata(&path) else {
-                continue;
-            };
-            if meta.is_dir() {
-                dirs.push(rel);
-                stack.push(path);
-            } else if meta.is_file() {
-                files.insert(rel, seen(&path));
-            }
-        }
-    }
-    dirs.sort();
-    (files, dirs)
 }
 
 /// The path a change names: the root itself for `""`.
@@ -322,89 +259,22 @@ fn args_of(cmd: &Command, tokens: &Tokens) -> Vec<String> {
     out
 }
 
-/// Run `cmd`, or answer it from its fixture: see the module's note.
-pub fn shell(cmd: &mut Command, stdin: Option<&[u8]>) -> Ran {
+/// Answer `cmd` from its fixture: see the module's note.
+pub fn shell(cmd: &mut Command) -> Ran {
     crate::support::git_identity();
     let file = fixture_file();
     let roots = roots(cmd);
     let tokens = Tokens::new(&roots);
     let args = args_of(cmd, &tokens);
-    if recording() {
-        record(cmd, stdin, &file, &roots, &tokens, &args)
-    } else {
-        replay(&file, &roots, &tokens, &args)
-    }
-}
-
-fn record(
-    cmd: &mut Command,
-    stdin: Option<&[u8]>,
-    file: &Path,
-    roots: &[PathBuf],
-    tokens: &Tokens,
-    args: &[String],
-) -> Ran {
-    let before: Vec<_> = roots.iter().map(|r| snapshot(r)).collect();
-    cmd.stdin(if stdin.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
-    let mut child = cmd.spawn().expect("the shell runs");
-    if let Some(input) = stdin {
-        child
-            .stdin
-            .take()
-            .expect("stdin is piped")
-            .write_all(input)
-            .expect("the input is written");
-    }
-    let out = child.wait_with_output().expect("the shell ends");
-    let ran = Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1));
-    let mut changes: Vec<Value> = Vec::new();
-    for (i, root) in roots.iter().enumerate() {
-        let (old_files, old_dirs) = &before[i];
-        let (new_files, new_dirs) = snapshot(root);
-        for d in new_dirs.iter().filter(|d| !old_dirs.contains(d)) {
-            changes.push(json!({ "root": i, "dir": portable(d, tokens) }));
-        }
-        for (rel, (bytes, when)) in &new_files {
-            let old = old_files.get(rel);
-            if old.map(|o| &o.0) != Some(bytes) {
-                // A write that put the file's old modification time back is part of the answer.
-                let kept = old.is_some_and(|o| o.1.is_some() && o.1 == *when);
-                changes.push(json!({ "root": i, "path": portable(rel, tokens), "bytes": bytes_value(bytes, tokens), "keptTime": kept }));
-            }
-        }
-        for rel in old_files.keys().filter(|r| !new_files.contains_key(*r)) {
-            changes.push(json!({ "root": i, "path": portable(rel, tokens), "removed": true }));
-        }
-        for d in old_dirs.iter().filter(|d| !new_dirs.contains(d)) {
-            changes.push(json!({ "root": i, "dir": portable(d, tokens), "removed": true }));
-        }
-    }
-    let doc = json!({
-        "args": args,
-        "stdout": bytes_value(&ran.stdout, tokens),
-        "stderr": bytes_value(&ran.stderr, tokens),
-        "code": ran.status.0,
-        "changes": changes,
-    });
-    fs::create_dir_all(file.parent().expect("a fixture has a folder"))
-        .expect("the fixture folder is made");
-    fs::write(
-        file,
-        serde_json::to_string_pretty(&doc).expect("a fixture serialises") + "\n",
-    )
-    .expect("the fixture is written");
-    ran
+    replay(&file, &roots, &tokens, &args)
 }
 
 fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> Ran {
     let text = fs::read_to_string(file).unwrap_or_else(|_| {
-        panic!("no recorded shell answer at {}; record it with NS_CONTRACT_RECORD=1 while the shell runtime is present", file.display())
+        panic!(
+            "no recorded shell answer at {}: a new call needs its expected answer written there",
+            file.display()
+        )
     });
     let doc: Value = serde_json::from_str(&text).expect("a fixture parses");
     let recorded: Vec<String> = doc["args"]

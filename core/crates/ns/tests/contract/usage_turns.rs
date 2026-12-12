@@ -19,7 +19,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
             .arg(site.project.join(".nightshift"))
             .args(args)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -149,7 +149,7 @@ fn the_span_helpers_match_the_shell() {
                 .arg(&awk)
                 .arg(&file)
                 .env("NS_USAGE_BOUND_ID", id);
-            crate::recorded::shell(&mut command, None)
+            crate::recorded::shell(&mut command)
         };
         assert_eq!(
             bound_source(table, host, kind, id),

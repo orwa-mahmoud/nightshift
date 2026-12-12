@@ -25,7 +25,7 @@ fn shell_store(site: &Fixture, bullet: &str) -> i32 {
         .arg(bullet)
         .env("NIGHTSHIFT_RUN", "night")
         ;
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     }
         .code()
         .unwrap_or(-1)

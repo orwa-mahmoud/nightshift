@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::ports::Events as _;
 use nightshift_domain::time_states::{self, Claim, State, Stretch};
 use nightshift_infra::clock::{local_time, Precision};
 use nightshift_infra::receipts_index::run_intervals;
@@ -92,7 +93,8 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
-    let (claims, conflicts) = nightshift_infra::time_states::claims(&site);
+    let events = crate::ports::EventFiles(&site).read();
+    let (claims, conflicts) = nightshift_infra::time_states::claims_from(&site, events);
     let lanes = lanes(&site, &claims);
     let sessions: Vec<(String, i64, i64)> = run_intervals(&site)
         .into_iter()

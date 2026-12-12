@@ -83,7 +83,7 @@ ns_carry_open_snags \"$p/.nightshift\"; echo $?";
             .arg("bash")
             .arg(&f.project)
             .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command, None)
+        crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout)
         .lines()
