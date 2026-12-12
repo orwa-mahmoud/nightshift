@@ -4,6 +4,7 @@
 pub mod active;
 pub mod archive;
 pub mod clock;
+pub mod decision_pages;
 pub mod decisions;
 pub mod decisions_table;
 pub mod git;
