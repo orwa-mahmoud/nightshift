@@ -10,6 +10,9 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let rest: Vec<String> = args.collect();
+    if verb == "ui" {
+        return ExitCode::from(nightshift_http::run(&rest));
+    }
     if let Some(code) = nightshift_application::run(&verb, &rest) {
         return ExitCode::from(code);
     }

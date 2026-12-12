@@ -37,7 +37,7 @@ if ($null -eq $core) {
 $env:NIGHTSHIFT_PLUGIN_ROOT = $pluginRoot
 $first = ''
 if ($Rest.Count -gt 0) { $first = $Rest[0] }
-if (@('hook', 'watchman', 'worker-done', 'custom-done') -ccontains $first) {
+if (@('hook', 'watchman', 'worker-done', 'custom-done', 'ui') -ccontains $first) {
     & $core @Rest
 } else {
     & $core dispatch @Rest

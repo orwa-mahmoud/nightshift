@@ -5,6 +5,7 @@
 #[macro_use]
 extern crate nightshift_domain;
 
+pub mod app;
 mod dispatch;
 mod hooks;
 pub mod ports;

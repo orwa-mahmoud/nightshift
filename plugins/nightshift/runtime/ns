@@ -41,6 +41,6 @@ fi
 NIGHTSHIFT_PLUGIN_ROOT="$ns_root"
 export NIGHTSHIFT_PLUGIN_ROOT
 case "${1:-}" in
-  hook | watchman | worker-done | custom-done) exec "$ns_bin" "$@" ;;
+  hook | watchman | worker-done | custom-done | ui) exec "$ns_bin" "$@" ;;
 esac
 exec "$ns_bin" dispatch "$@"

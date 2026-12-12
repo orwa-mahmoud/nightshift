@@ -1,0 +1,4 @@
+# Where a plugin copy keeps the app's compiled screens, relative to the plugin folder, first match
+# wins: beside the core in an installed copy, the app's build in a checkout. `ns ui` reads this.
+ui/dist
+../../app/dist/ui

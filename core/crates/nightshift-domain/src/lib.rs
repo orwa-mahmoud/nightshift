@@ -41,6 +41,7 @@ pub mod pauses;
 pub mod plan;
 pub mod policy;
 pub mod preflight_needs;
+pub mod project;
 pub mod punch;
 pub mod receipt_cells;
 pub mod receipt_sessions;

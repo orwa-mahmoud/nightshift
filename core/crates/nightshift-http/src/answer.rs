@@ -1,0 +1,87 @@
+//! What the server sends back: a status, headers and a body, built from an operation's result.
+
+use serde_json::{json, Value};
+use tiny_http::{Request, Response};
+
+/// One response.
+pub struct Answer {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl Answer {
+    /// A JSON body.
+    #[must_use]
+    pub fn json(status: u16, value: &Value) -> Self {
+        Self {
+            status,
+            headers: vec![(
+                "content-type".into(),
+                "application/json; charset=utf-8".into(),
+            )],
+            body: value.to_string().into_bytes(),
+        }
+    }
+
+    /// The contract's error answer: a code the UI turns into a sentence, and for a refused request
+    /// what was wrong with it, in English for logs and agents.
+    #[must_use]
+    pub fn error(status: u16, code: &str, detail: Option<&str>) -> Self {
+        let mut body = json!({ "error": code });
+        if let Some(d) = detail {
+            body["detail"] = Value::String(d.to_owned());
+        }
+        Self::json(status, &body)
+    }
+
+    /// Nothing to say.
+    #[must_use]
+    pub fn no_content() -> Self {
+        Self {
+            status: crate::contract::status("noContent"),
+            headers: Vec::new(),
+            body: Vec::new(),
+        }
+    }
+
+    /// See the other address.
+    #[must_use]
+    pub fn redirect(location: &str) -> Self {
+        Self {
+            status: 303,
+            headers: vec![("location".into(), location.to_owned())],
+            body: Vec::new(),
+        }
+    }
+
+    /// Bytes of a given type.
+    #[must_use]
+    pub fn bytes(status: u16, content_type: &str, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            headers: vec![("content-type".into(), content_type.to_owned())],
+            body,
+        }
+    }
+
+    /// The same answer with one more header.
+    #[must_use]
+    pub fn with_header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+}
+
+/// Send `answer` for `request`; a client gone before the answer is only logged.
+pub fn send(request: Request, answer: Answer) {
+    let mut response = Response::from_data(answer.body).with_status_code(answer.status);
+    for (name, value) in &answer.headers {
+        if let Some(h) = crate::make_header(name, value) {
+            response.add_header(h);
+        }
+    }
+    if let Err(e) = request.respond(response) {
+        eprintln!("ns ui: the answer was not sent: {e}");
+    }
+}

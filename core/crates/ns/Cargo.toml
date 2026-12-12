@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 nightshift-application = { path = "../nightshift-application" }
+nightshift-http = { path = "../nightshift-http" }
 
 [lints]
 workspace = true

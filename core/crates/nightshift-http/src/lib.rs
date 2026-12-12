@@ -1,0 +1,210 @@
+//! The app's local HTTP server: `ns ui`. It listens on this computer only, refuses requests from
+//! other sites, needs the app's private key on every `/api/` call, serves the UI's files, and turns
+//! each request into an application operation. The server runs while the app is open; nothing
+//! about it runs in the background otherwise.
+
+mod answer;
+pub mod contract;
+mod events;
+pub mod guard;
+mod routes;
+mod ui;
+
+use std::sync::Arc;
+
+use tiny_http::{Header, Request, Server};
+
+pub use answer::Answer;
+
+/// How many ports past the first one the server tries when one is taken.
+const PORT_TRIES: u16 = 50;
+/// The port tried first when none is named.
+const DEFAULT_PORT: u16 = 4100;
+
+/// What the running server shares with every request.
+pub struct Shared {
+    pub port: u16,
+    pub key: String,
+    pub ui_root: Option<std::path::PathBuf>,
+    pub events: events::Hub,
+}
+
+/// The app's private key: 32 bytes from the system's random source, URL-safe.
+fn new_key() -> String {
+    let bytes: Vec<u8> = (0..4)
+        .flat_map(|_| nightshift_infra::ids::random_u64().to_le_bytes())
+        .collect();
+    nightshift_domain::base64::encode_url(&bytes)
+}
+
+fn usage() -> u8 {
+    eprintln!("Usage: ns ui [--port <number>] [--no-open]\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser");
+    2
+}
+
+/// Listen on the first free port from `first`, on this computer's loopback address.
+fn listen(first: u16) -> Result<Server, String> {
+    let mut last = String::new();
+    for port in (0..PORT_TRIES).filter_map(|n| first.checked_add(n)) {
+        match Server::http(("127.0.0.1", port)) {
+            Ok(server) => return Ok(server),
+            Err(e) => last = e.to_string(),
+        }
+        if first == 0 {
+            break;
+        }
+    }
+    Err(format!("no free port from {first}: {last}"))
+}
+
+/// `ns ui [--port N] [--no-open]`: start the app's server and print its link.
+#[must_use]
+pub fn run(args: &[String]) -> u8 {
+    let (mut port, mut open) = (DEFAULT_PORT, true);
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--port" => {
+                let Some(p) = args.get(i + 1).and_then(|v| v.parse::<u16>().ok()) else {
+                    eprintln!("--port must be a number from 0 to 65535");
+                    return usage();
+                };
+                port = p;
+                i += 2;
+            }
+            "--no-open" => {
+                open = false;
+                i += 1;
+            }
+            "-h" | "--help" => return usage(),
+            other => {
+                eprintln!("ns ui: unknown argument: {other}");
+                return usage();
+            }
+        }
+    }
+    let server = match listen(port) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Nightshift could not start: {e}");
+            return 1;
+        }
+    };
+    let port = server.server_addr().to_ip().map_or(port, |a| a.port());
+    let shared = Arc::new(Shared {
+        port,
+        key: new_key(),
+        ui_root: ui::root(),
+        events: events::Hub::default(),
+    });
+    events::watch_projects(Arc::clone(&shared));
+    let url = guard::app_origin(port);
+    let open_url = format!(
+        "{url}/?{}={}",
+        contract::value("AUTH", "queryParam"),
+        shared.key
+    );
+    println!("Nightshift is running at {url}\nOpen it with this link (it signs this browser in):\n{open_url}");
+    if open {
+        ui::open_in_browser(&open_url);
+    }
+    for request in server.incoming_requests() {
+        let shared = Arc::clone(&shared);
+        std::thread::spawn(move || handle(&shared, request));
+    }
+    0
+}
+
+fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+        .map(|h| h.value.as_str())
+}
+
+/// One request, start to finish.
+fn handle(shared: &Shared, mut request: Request) {
+    let method = request.method().as_str().to_owned();
+    let url = request.url().to_owned();
+    let refused = guard::check(
+        &guard::Request {
+            method: &method,
+            url: &url,
+            host: header(&request, "host"),
+            origin: header(&request, "origin"),
+            fetch_site: header(&request, "sec-fetch-site"),
+            fetch_mode: header(&request, "sec-fetch-mode"),
+            fetch_dest: header(&request, "sec-fetch-dest"),
+            key_header: header(&request, contract::value("AUTH", "headerName")),
+            cookie: header(&request, "cookie"),
+        },
+        shared.port,
+        &shared.key,
+    );
+    if let Some(r) = refused {
+        return answer::send(request, Answer::error(r.status, r.code, None));
+    }
+    if method == "GET" && !url.starts_with("/api/") {
+        if let Some(answer) = key_redirect(shared, &url) {
+            return answer::send(request, answer);
+        }
+    }
+    if url.starts_with("/api/") {
+        if method == "GET" && path_of(&url) == contract::value("API_PATHS", "events") {
+            return events::stream(shared, request);
+        }
+        let mut body = Vec::new();
+        if let Err(e) = std::io::Read::read_to_end(request.as_reader(), &mut body) {
+            eprintln!("ns ui: {method} {url}: the request body could not be read: {e}");
+            return answer::send(
+                request,
+                Answer::error(400, contract::error("invalidRequest"), None),
+            );
+        }
+        let answer = routes::route(shared, &method, &url, &body);
+        return answer::send(request, answer);
+    }
+    answer::send(request, ui::page(shared, &method, path_of(&url)));
+}
+
+/// The path of a request URL, without its query.
+#[must_use]
+pub fn path_of(url: &str) -> &str {
+    url.split_once('?').map_or(url, |(p, _)| p)
+}
+
+/// A page address that carries the key: the key moves into a cookie and leaves the address bar.
+fn key_redirect(shared: &Shared, url: &str) -> Option<Answer> {
+    let (path, query) = url.split_once('?')?;
+    let name = contract::value("AUTH", "queryParam");
+    let mut given = None;
+    let rest: Vec<&str> = query
+        .split('&')
+        .filter(|pair| {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            if k == name {
+                given = Some(v.to_owned());
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
+    let given = given?;
+    let location = if rest.is_empty() {
+        path.to_owned()
+    } else {
+        format!("{path}?{}", rest.join("&"))
+    };
+    let mut answer = Answer::redirect(&location);
+    if guard::keys_match(Some(&given), &shared.key) {
+        answer = answer.with_header("set-cookie", &guard::key_cookie(&shared.key));
+    }
+    Some(answer)
+}
+
+/// A header for a response, from its name and value.
+pub(crate) fn make_header(name: &str, value: &str) -> Option<Header> {
+    Header::from_bytes(name.as_bytes(), value.as_bytes()).ok()
+}

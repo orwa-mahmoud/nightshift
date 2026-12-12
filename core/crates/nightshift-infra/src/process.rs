@@ -272,6 +272,27 @@ pub fn supervised(
     sys::supervised(run, env, unset, then)
 }
 
+/// Open `url` with the system's own handler: the default browser for a web address.
+///
+/// # Errors
+/// The handler could not be started.
+pub fn open_url(url: &str) -> std::io::Result<()> {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer.exe"
+    } else {
+        "xdg-open"
+    };
+    Command::new(program)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(drop)
+}
+
 /// CPU time as `ps` prints it (`[dd-][hh:]mm:ss[.ff]`) in hundredths of a second.
 #[must_use]
 pub fn centiseconds(raw: &str) -> Option<i64> {
