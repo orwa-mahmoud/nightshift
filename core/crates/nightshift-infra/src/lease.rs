@@ -369,3 +369,23 @@ pub fn rebind_session(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
     };
     write(site, &Lease { session, ..current })
 }
+
+/// Take over a lease another host's hooks wrote for this same conversation (Cursor IDE also runs
+/// the Claude marketplace hooks), at generation 1 under this host's name.
+///
+/// # Errors
+/// The lease could not be written, or its lock is busy.
+pub fn adopt(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
+    let _held = lock(site)?;
+    write(
+        site,
+        &Lease {
+            session: who.session.to_owned(),
+            host: who.host.to_owned(),
+            generation: 1,
+            nonce: String::new(),
+            pid: who.pid.to_owned(),
+            start: who.start.to_owned(),
+        },
+    )
+}
