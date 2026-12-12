@@ -218,7 +218,7 @@ ns_evidence_hold() {
     # owner at clock-out, with the read error, and the tick stands.
     problems="$(ns_evidence_problems "$project" "$punch" "$label" 2>/dev/null)" || continue
     [ -n "$problems" ] || continue
-    flat="$(printf '%s\n' "$problems" | paste -sd ', ' -)"
+    flat="$(printf '%s\n' "$problems" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
     printf 'DO NOT STOP — %s is ticked and its evidence is not present: %s. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n' \
       "$label" "$flat"
     return 0

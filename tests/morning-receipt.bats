@@ -88,6 +88,21 @@ EOF
   [[ "$output" != *'evidence: missing shot.png'* ]] || false
 }
 
+@test "every missing evidence file of an item is named on one line, comma-separated" {
+  p="$(new_project morning-evidence-many)"
+  cat >"$p/.nightshift/punch-list.md" <<'EOF'
+# Punch list
+
+## Items
+
+- [x] **Shots.** <!-- id: ab13 -->
+  - Evidence: `a.png` `b.png` `c.png` check: report
+EOF
+  run bash "$RECEIPT" --project "$p" --view owner
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'  - evidence: missing a.png, missing b.png, missing c.png'* ]] || { printf '%s\n' "$output"; return 1; }
+}
+
 @test "a shift with no policy and no gates states the same reason without a gate line" {
   p="$(new_project receipt-no-gates)"
   printf '# Punch list\n\n## Items\n\n- [x] Tidy the changelog\n' >"$p/.nightshift/punch-list.md"

@@ -1052,7 +1052,7 @@ _lines_items() {
     errf="$(mktemp)"
     if missing="$(ns_evidence_problems "$WORKSPACE" "$PUNCH" "$label" 2>"$errf")"; then
       if [ -n "$missing" ]; then
-        flat="$(printf '%s\n' "$missing" | paste -sd ', ' -)"
+        flat="$(printf '%s\n' "$missing" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
         sec_add "  - evidence: $flat"
       fi
     else

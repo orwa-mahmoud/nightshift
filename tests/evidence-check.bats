@@ -28,6 +28,17 @@ write_item() { # <project> <evidence-line>
 EOF
 }
 
+@test "a hold names every missing file, comma-separated" {
+  p="$(new_project evidence-hold-many)"
+  write_item "$p" '`a.png` `b.png` check: block'
+  receipt="$(ns_receipt_path "$p" "Shot." ab12)"
+  mkdir -p "$(dirname "$receipt")"
+  printf '# Shot.\n' >"$receipt"
+  run ns_evidence_hold "$p" "$p/.nightshift/punch-list.md"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'is not present: missing a.png, missing b.png. A present file'* ]] || { printf '%s\n' "$output"; return 1; }
+}
+
 @test "a receipt read error never holds the stop: block parks it once, report only reports it" {
   p="$(new_project evidence-receipt-read-error)"
   ns="$p/.nightshift"
