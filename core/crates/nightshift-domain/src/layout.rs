@@ -12,6 +12,23 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 /// The newest layout this runtime writes.
 pub const LAYOUT_VERSION: u32 = 3;
 
+/// The folder in a project that holds its Nightshift records.
+pub const STATE_FOLDER: &str = ".nightshift";
+/// The file in a project folder that points at records kept in another folder.
+pub const LINK_FILE: &str = ".nightshift-link";
+/// The file inside a run's `evidence` folder that holds its findings, one JSON record a line.
+pub const FINDINGS_FILE: &str = "findings.jsonl";
+/// The file inside a run's `usage` folder that holds its usage segments.
+pub const SEGMENTS_FILE: &str = "segments.tsv";
+/// The file inside a run's `usage` folder that holds its tick and arm marks.
+pub const MARKS_FILE: &str = "marks.tsv";
+/// The file inside a run's `usage` folder that holds its pauses and their reasons.
+pub const PAUSES_FILE: &str = "pauses.tsv";
+/// The file inside a run's `usage` folder that holds the times work resumed.
+pub const RESUMES_FILE: &str = "resumes.tsv";
+/// The folder inside a shift's run folder that holds its helpers' run folders.
+pub const HELPERS_FOLDER: &str = "helpers";
+
 /// The folder a per-run key resolves in when no single run is named.
 pub const UNNAMED_RUN: &str = ".unnamed";
 

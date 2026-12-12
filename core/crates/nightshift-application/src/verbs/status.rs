@@ -43,7 +43,10 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("cannot cd to {}", project.display()));
     };
     let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
-    if !workspace.join(".nightshift").is_dir() {
+    if !workspace
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         print!("{}", status::missing(&workspace));
         return 0;
     }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::state_dir::is_plain_file;
 
 /// The file a project uses to point at a workspace elsewhere.
-pub const LINK_FILE: &str = ".nightshift-link";
+pub use nightshift_domain::layout::LINK_FILE;
 
 /// Why a workspace could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +55,10 @@ pub fn workspace_root(project: &Path) -> Result<PathBuf, WorkspaceError> {
         return Err(bad());
     }
     let resolved = fs::canonicalize(target).map_err(|_| bad())?;
-    if !resolved.join(".nightshift").is_dir() {
+    if !resolved
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         return Err(bad());
     }
     Ok(resolved)

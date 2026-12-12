@@ -137,7 +137,7 @@ pub fn run(args: &[String]) -> u8 {
 
 fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
     let project = abspath(project_arg);
-    let ns = project.join(".nightshift");
+    let ns = project.join(nightshift_domain::layout::STATE_FOLDER);
     let site = Site::open(&project, super::named_run())
         .map_err(|e| die(2, format!("the layout table cannot be read: {e}")))?;
     let rel = site
@@ -146,7 +146,7 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
         .unwrap_or_else(|| "evidence".into());
     let dir = site.path("evidence").unwrap_or_else(|| ns.join(&rel));
     let l = Ledger {
-        jsonl: dir.join("findings.jsonl"),
+        jsonl: dir.join(nightshift_domain::layout::FINDINGS_FILE),
         md: dir.join("findings.md"),
         raw: dir.join("raw"),
         version: dir.join("schema-version"),

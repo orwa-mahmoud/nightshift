@@ -1,50 +1,19 @@
 import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
-import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { AUTH } from "../../contracts/api.js";
-import type { AppEvent } from "../../contracts/events.js";
-import { EVENT_TYPES } from "../../contracts/events.js";
-import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../../contracts/runs.js";
-import type { EvidenceDocument, ReceiptDocument, RunActionReceipt, RunDetail, RunsResponse } from "../../contracts/runs.js";
-import type { TimelineEvent, TimelineResponse } from "../../contracts/timeline.js";
-import { projectIdOf } from "../domain/project.js";
-import { nsChildEnv, nsExit } from "../infrastructure/ns-runner.js";
-import { loadConfig } from "../infrastructure/config.js";
-import { type RunningApp, startApp } from "./start.js";
+import { AUTH } from "../contracts/api.js";
+import { EVENT_TYPES } from "../contracts/events.js";
+import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
+import type { ReceiptDocument, RunActionReceipt, RunDetail, RunsResponse } from "../contracts/runs.js";
+import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
+import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
-const harbor = fileURLToPath(new URL("../../fixtures/harbor", import.meta.url));
-const pluginRoot = fileURLToPath(new URL("../../../plugins/nightshift", import.meta.url));
+const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const WATCH_START_MS = 300;
 
-const nextEvent = (app: RunningApp, matches: (event: AppEvent) => boolean) =>
-  new Promise<{ event: Promise<AppEvent>; close: () => void }>((ready, fail) => {
-    const req = request(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } }, (res) => {
-      let buffer = "";
-      let resolveEvent: (event: AppEvent) => void = () => undefined;
-      const event = new Promise<AppEvent>((resolve) => {
-        resolveEvent = resolve;
-      });
-      res.setEncoding("utf8");
-      res.on("data", (chunk: string) => {
-        buffer += chunk;
-        for (const block of buffer.split("\n\n")) {
-          const data = block.split("\n").find((line) => line.startsWith("data: "));
-          if (data === undefined) continue;
-          const parsed = JSON.parse(data.slice("data: ".length)) as AppEvent;
-          if (matches(parsed)) resolveEvent(parsed);
-        }
-        buffer = buffer.slice(buffer.lastIndexOf("\n\n") + 2);
-      });
-      ready({ event, close: () => req.destroy() });
-    });
-    req.on("error", fail);
-    req.end();
-  });
-
-const headers = (app: RunningApp): Record<string, string> => ({
+const headers = (app: RunningServer): Record<string, string> => ({
   [AUTH.headerName]: app.key,
   "content-type": "application/json",
 });
@@ -57,7 +26,12 @@ const normalize = (text: string): string =>
     // Working seconds sit after the two epochs and move with the clock between the two stops.
     .replace(/EPOCH EPOCH \d+/g, "EPOCH EPOCH WORK")
     // So do the receipt's spans up to the stop, a minute apart when the two stops straddle one.
-    .replace(/\b\d+h(?: \d+m)?\b|\b\d+m\b/g, "SPAN");
+    .replace(/\b\d+h(?: \d+m)?\b|\b\d+m\b/g, "SPAN")
+    // An event's id is random, so the same event written twice carries two ids.
+    .replace(/"id":"[a-z0-9]+"(?=,"at":)/g, '"id":"EVENT"');
+
+/** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
+const normalizePath = (path: string): string => path.replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
 
 const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
@@ -65,7 +39,7 @@ const listing = async (root: string): Promise<[string, string][]> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (entry.name === ".DS_Store") continue;
       const abs = join(dir, entry.name);
-      const path = relative(root, abs).split(sep).join("/");
+      const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
       else if (entry.isDirectory()) await walk(abs);
       else if (entry.isFile()) out.push([path, normalize(await readFile(abs, "utf8"))]);
@@ -75,17 +49,17 @@ const listing = async (root: string): Promise<[string, string][]> => {
   return out.sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
 };
 
-const startListed = async (root: string, projectPath: string, envExtra: Record<string, string> = {}): Promise<RunningApp> => {
+const startListed = async (root: string, projectPath: string, envExtra: Record<string, string> = {}): Promise<RunningServer> => {
   const config = join(root, "config");
   await mkdir(join(config, "nightshift"), { recursive: true });
   const env = { HOME: root, XDG_CONFIG_HOME: config, ...envExtra };
   await writeFile(join(config, "nightshift", "projects.md"), `${projectPath}\n`);
-  return startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env });
+  return startServer(env);
 };
 
 describe("runs over HTTP", () => {
   let root: string | undefined;
-  let app: RunningApp | undefined;
+  let app: RunningServer | undefined;
 
   afterEach(async () => {
     await app?.close();
@@ -132,11 +106,8 @@ describe("runs over HTTP", () => {
     }
 
     const filed = encodeURIComponent("2026-11-18~export-notes");
-    const evidence = await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}/evidence/b-notes`, { headers: headers(app) });
-    expect(evidence.status).toBe(200);
-    const finding = (await evidence.json()) as EvidenceDocument;
-    expect(finding.kind).toBe("finding");
-    if (finding.kind === "finding") expect(finding.record.id).toBe("b-notes");
+    const exported = (await (await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}`, { headers: headers(app) })).json()) as RunDetail;
+    expect(exported.evidence.find((item) => item.id === "b-notes")?.kind).toBe("finding");
 
     const missing = await fetch(`${app.url}/api/projects/${projectId}/runs/no-such-run`, { headers: headers(app) });
     expect(missing.status).toBe(404);
@@ -277,11 +248,11 @@ describe("run actions", () => {
 
   const acted = async (
     argsFor: (projectPath: string) => readonly string[],
-    call: (app: RunningApp, projectId: string) => Promise<Response>,
+    call: (app: RunningServer, projectId: string) => Promise<Response>,
     accept: (code: number) => boolean,
   ): Promise<void> => {
     const { root, left, right } = await copies();
-    const direct = await nsExit(pluginRoot)(argsFor(left), { cwd: left, env: nsChildEnv() });
+    const direct = await nsExit(argsFor(left), { cwd: left, env: nsChildEnv() });
     const app = await startListed(root, right, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     try {
       const response = await call(app, projectIdOf(right));

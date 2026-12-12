@@ -2,7 +2,7 @@
 //! person's project records are watched by looking at them a few times a second, so the stream
 //! needs no notification service from the system.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -14,6 +14,7 @@ use tiny_http::Request;
 
 use crate::Shared;
 use nightshift_application::app::contract::value;
+use nightshift_application::app::{projects, runs, timeline};
 
 /// How often the records are looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(150);
@@ -132,14 +133,99 @@ fn changed(
     out
 }
 
+/// The moments already sent for each shift, by `<project>/<run>`.
+type Sent = BTreeMap<String, BTreeSet<String>>;
+
+/// Remember every shift's moments as they stand, so opening the app does not replay a finished
+/// night; the timeline route is that history.
+fn remember_shifts(project_id: &str, project: &Path, sent: &mut Sent) {
+    let all = match runs::all(project) {
+        Ok(all) => all,
+        Err(e) => {
+            eprintln!(
+                "ns ui: reading the runs of {} for the live timeline failed: {e:?}",
+                project.display()
+            );
+            return;
+        }
+    };
+    for run in all.iter().filter(|r| r.role == runs::Role::Shift) {
+        match timeline::of(project, &run.id) {
+            Ok((id, moments)) => {
+                sent.insert(
+                    format!("{project_id}/{id}"),
+                    moments.into_iter().map(|m| m.id).collect(),
+                );
+            }
+            Err(e) => eprintln!("ns ui: reading the timeline of {} failed: {e:?}", run.id),
+        }
+    }
+}
+
+/// Send each moment the changed `paths` added to a shift's timeline.
+fn send_new_moments(
+    shared: &Shared,
+    project_id: &str,
+    project: &Path,
+    paths: &[String],
+    sent: &mut Sent,
+) {
+    let touched = match timeline::shifts_touched(project, paths) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!(
+                "ns ui: finding the shifts a change touched in {} failed: {e:?}",
+                project.display()
+            );
+            return;
+        }
+    };
+    for run_id in touched {
+        let (id, moments) = match timeline::of(project, &run_id) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("ns ui: reading the timeline of {run_id} failed: {e:?}");
+                continue;
+            }
+        };
+        let key = format!("{project_id}/{id}");
+        let before = sent.remove(&key).unwrap_or_default();
+        for m in moments.iter().filter(|m| !before.contains(&m.id)) {
+            shared.events.publish(&json!({
+                "type": value("EVENT_TYPES", "timeline"),
+                "projectId": project_id,
+                "runId": id,
+                "event": crate::routes::timeline::moment_json(m),
+                "at": now(),
+            }));
+        }
+        sent.insert(key, moments.into_iter().map(|m| m.id).collect());
+    }
+}
+
 /// Look at the project list and each ready project's records a few times a second, and send a
-/// `projects-changed` or `records-changed` event for each change.
+/// `projects-changed`, `records-changed` or `timeline` event for each change.
 pub fn watch_projects(shared: Arc<Shared>) {
     std::thread::spawn(move || {
         let mut list_seen: Option<String> = None;
+        let mut list_failure: Option<String> = None;
         let mut seen: BTreeMap<String, BTreeMap<PathBuf, SystemTime>> = BTreeMap::new();
+        let mut sent = Sent::new();
         loop {
-            let (_, all) = nightshift_application::app::projects::list().unwrap_or_default();
+            let all = match projects::list() {
+                Ok((_, all)) => {
+                    list_failure = None;
+                    all
+                }
+                Err(e) => {
+                    if list_failure.as_deref() != Some(e.as_str()) {
+                        eprintln!("ns ui: reading the project list failed: {e}");
+                        list_failure = Some(e);
+                    }
+                    std::thread::sleep(LOOK_EVERY);
+                    continue;
+                }
+            };
             let fingerprint = all
                 .iter()
                 .map(|p| format!("{}={}", p.path, p.state.word()))
@@ -151,17 +237,18 @@ pub fn watch_projects(shared: Arc<Shared>) {
                 );
             }
             list_seen = Some(fingerprint);
-            for p in all
-                .iter()
-                .filter(|p| p.state == nightshift_application::app::projects::State::Ready)
-            {
+            for p in all.iter().filter(|p| p.state == projects::State::Ready) {
                 let project = Path::new(&p.path);
-                let now_seen = snapshot(&project.join(".nightshift"));
-                if let Some(before) = seen.get(&p.id) {
-                    let paths = changed(before, &now_seen, project);
-                    if !paths.is_empty() {
-                        shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": paths, "at": now() }));
+                let now_seen = snapshot(&project.join(nightshift_domain::layout::STATE_FOLDER));
+                match seen.get(&p.id) {
+                    Some(before) => {
+                        let paths = changed(before, &now_seen, project);
+                        if !paths.is_empty() {
+                            shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": paths, "at": now() }));
+                            send_new_moments(&shared, &p.id, project, &paths, &mut sent);
+                        }
                     }
+                    None => remember_shifts(&p.id, project, &mut sent),
                 }
                 seen.insert(p.id.clone(), now_seen);
             }

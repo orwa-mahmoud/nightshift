@@ -1,0 +1,330 @@
+//! A project's runs: the list, one run, its receipts, images and diff, and the start, stop and
+//! message actions.
+
+use std::path::PathBuf;
+
+use serde_json::{json, Value};
+
+use nightshift_application::app::contract::{error, path_match, status, text, value};
+use nightshift_application::app::projects;
+use nightshift_application::app::run_actions;
+use nightshift_application::app::runs::{self, Run, RunError};
+use nightshift_application::app::verbs::VerbError;
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::run_records::{RunState, Sender};
+
+use super::{internal, Call};
+use crate::Answer;
+
+/// A receipt image opened on its own runs no script and loads nothing.
+const IMAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+
+fn not_found() -> Answer {
+    Answer::error(status("notFound"), error("notFound"), None)
+}
+
+pub(super) fn run_error(what: &str, e: RunError) -> Answer {
+    match e {
+        RunError::NotFound => not_found(),
+        RunError::Unreadable(why) => internal(what, &why),
+    }
+}
+
+fn verb_error(e: &VerbError) -> Answer {
+    let code = match e {
+        VerbError::PluginMissing => value("RUN_ERROR_CODES", "pluginMissing"),
+        VerbError::Refused { .. } => value("RUN_ERROR_CODES", "actionFailed"),
+    };
+    Answer::error(status("conflict"), code, None)
+}
+
+fn invalid_action() -> Answer {
+    Answer::error(
+        status("badRequest"),
+        value("RUN_ERROR_CODES", "invalidAction"),
+        None,
+    )
+}
+
+/// The folder of the project `id` when it is listed and set up.
+pub(super) fn ready_project(id: &str) -> Result<PathBuf, Answer> {
+    match projects::by_id(id) {
+        Ok(Some(p)) if p.state == projects::State::Ready => Ok(PathBuf::from(p.path)),
+        Ok(_) => Err(not_found()),
+        Err(e) => Err(internal("reading the project list", &e)),
+    }
+}
+
+fn item_state(s: ItemState) -> &'static str {
+    match s {
+        ItemState::Open => value("ITEM_STATES", "open"),
+        ItemState::Ticked => value("ITEM_STATES", "ticked"),
+        ItemState::Stopped => value("ITEM_STATES", "stopped"),
+    }
+}
+
+fn run_state(s: RunState) -> &'static str {
+    match s {
+        RunState::Armed => value("RUN_STATES", "armed"),
+        RunState::Stopped => value("RUN_STATES", "stopped"),
+        RunState::Ended => value("RUN_STATES", "ended"),
+        RunState::NotArmed => value("RUN_STATES", "notArmed"),
+    }
+}
+
+fn summary(run: &Run) -> Value {
+    json!({
+        "id": run.id,
+        "place": value("RUN_PLACES", if run.filed_on.is_some() { "filed" } else { "live" }),
+        "filedOn": run.filed_on,
+        "role": run.role.word(),
+        "parentId": run.parent_id,
+        "itemId": run.item_id,
+        "state": run_state(run.state),
+        "title": run.title,
+        "open": run.count(ItemState::Open),
+        "ticked": run.count(ItemState::Ticked),
+        "stopped": run.count(ItemState::Stopped),
+        "openItemId": run.open_item_id(),
+        "tokens": {
+            "input": run.tokens.input,
+            "cacheWrite": run.tokens.cache_write,
+            "cacheRead": run.tokens.cache_read,
+            "output": run.tokens.output,
+            "reasoning": run.tokens.reasoning,
+        },
+        "models": run.models.iter().map(|(host, model)| json!({ "host": host, "model": model })).collect::<Vec<_>>(),
+        "time": { "workingSeconds": run.working_seconds, "pausedSeconds": run.paused_seconds },
+    })
+}
+
+fn detail(run: &Run, helpers: &[Run]) -> Value {
+    let mut out = summary(run);
+    let sender = |s: Sender| {
+        value(
+            "MESSAGE_SENDERS",
+            if s == Sender::Owner {
+                "owner"
+            } else {
+                "worker"
+            },
+        )
+    };
+    let more = json!({
+        "items": run.items.iter().map(|i| json!({
+            "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
+        })).collect::<Vec<_>>(),
+        "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path })).collect::<Vec<_>>(),
+        "evidence": run.evidence.iter().map(|e| json!({
+            "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
+        })).collect::<Vec<_>>(),
+        "snags": run.snags.as_ref().map(|s| json!({
+            "path": s.path,
+            "entries": s.entries.iter().map(|t| json!({ "text": t })).collect::<Vec<_>>(),
+            "filed": s.filed.as_ref().map(|(label, path)| json!({ "label": label, "path": path })),
+        })),
+        "messages": run.messages.as_ref().map(|t| json!({
+            "path": t.path,
+            "messages": t.messages.iter().map(|(who, time, text)| json!({ "from": sender(*who), "time": time, "text": text })).collect::<Vec<_>>(),
+        })),
+        "shiftLog": run.shift_log.as_ref().map(|l| json!({ "path": l.path, "lines": l.lines })),
+        "helpers": helpers.iter().map(summary).collect::<Vec<_>>(),
+    });
+    if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
+        o.extend(m);
+    }
+    out
+}
+
+fn list(project_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match runs::all(&project) {
+        Ok(all) => Answer::json(
+            status("ok"),
+            &json!({ "projectId": project_id, "runs": all.iter().map(summary).collect::<Vec<_>>() }),
+        ),
+        Err(e) => run_error("reading the runs", e),
+    }
+}
+
+fn one(project_id: &str, run_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match runs::one(&project, run_id) {
+        Ok((run, helpers)) => Answer::json(status("ok"), &detail(&run, &helpers)),
+        Err(e) => run_error("reading a run", e),
+    }
+}
+
+fn receipt(project_id: &str, run_id: &str, receipt_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match runs::receipt(&project, run_id, receipt_id) {
+        Ok((link, markdown)) => Answer::json(
+            status("ok"),
+            &json!({ "id": link.id, "itemId": link.item_id, "path": link.path, "markdown": markdown }),
+        ),
+        Err(e) => run_error("reading a receipt", e),
+    }
+}
+
+fn image(project_id: &str, run_id: &str, path: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match runs::image(&project, run_id, path) {
+        Ok((bytes, kind)) => Answer::bytes(status("ok"), kind, bytes)
+            .with_header("content-security-policy", IMAGE_POLICY)
+            .with_header("x-content-type-options", "nosniff")
+            .with_header("cache-control", "no-cache"),
+        Err(e) => run_error("reading a receipt image", e),
+    }
+}
+
+fn diff(project_id: &str, run_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match runs::diff(&project, run_id) {
+        Ok(Ok(d)) => Answer::json(
+            status("ok"),
+            &json!({
+                "diff": { "branch": d.branch, "base": d.base, "stat": d.stat, "patch": d.patch, "truncated": d.truncated },
+                "problem": null,
+            }),
+        ),
+        Ok(Err(problem)) => {
+            Answer::json(status("ok"), &json!({ "diff": null, "problem": problem }))
+        }
+        Err(e) => run_error("reading a run's diff", e),
+    }
+}
+
+fn acted(outcome: &str, run_id: &str) -> Answer {
+    Answer::json(
+        status("ok"),
+        &json!({ "outcome": value("RUN_OUTCOMES", outcome), "runId": run_id }),
+    )
+}
+
+/// The body as JSON; `Ok(None)` for an empty one, `Err` for one that is not JSON.
+fn body_json(body: &[u8]) -> Result<Option<Value>, Answer> {
+    if body.is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_slice(body)
+        .map(Some)
+        .map_err(|_| invalid_action())
+}
+
+fn start(project_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(a) => return a,
+    };
+    let Ok(request) = run_actions::parse_start(&parsed) else {
+        return invalid_action();
+    };
+    let env = nightshift_application::app::agents::environment_for(&request.host);
+    match run_actions::start(&project, &request, &env) {
+        Ok(run) => acted("started", &run),
+        Err(e) => verb_error(&e),
+    }
+}
+
+fn stop(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v,
+        Err(a) => return a,
+    };
+    let Ok(reason) = run_actions::parse_stop(parsed.as_ref()) else {
+        return invalid_action();
+    };
+    let name = match runs::action_name(&project, run_id) {
+        Ok(n) => n,
+        Err(e) => return run_error("finding a run to stop", e),
+    };
+    match run_actions::stop(&project, &name, reason.as_deref()) {
+        Ok(()) => acted("stopped", run_id),
+        Err(e) => verb_error(&e),
+    }
+}
+
+fn message(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(a) => return a,
+    };
+    let Ok(text) = run_actions::parse_message(&parsed) else {
+        return invalid_action();
+    };
+    let name = match runs::action_name(&project, run_id) {
+        Ok(n) => n,
+        Err(e) => return run_error("finding a run to message", e),
+    };
+    match run_actions::message(&project, &name, &text) {
+        Ok(()) => acted("sent", run_id),
+        Err(e) => verb_error(&e),
+    }
+}
+
+/// The answer when `call` is a run route; `None` when it is not one.
+#[must_use]
+pub fn route(call: &Call) -> Option<Answer> {
+    let path = crate::path_of(call.url);
+    let at = |key: &str| path_match(value("RUN_PATHS", key), path);
+    let get = call.method == "GET";
+    let post = call.method == "POST";
+    if let Some(h) = at("runs") {
+        return Some(if get {
+            list(&h[0])
+        } else if post {
+            start(&h[0], call.body)
+        } else {
+            not_found()
+        });
+    }
+    if let (true, Some(h)) = (get, at("run")) {
+        return Some(one(&h[0], &h[1]));
+    }
+    if let (true, Some(h)) = (get, path_match(text("TIMELINE_PATH"), path)) {
+        return Some(super::timeline::answer(&h[0], &h[1]));
+    }
+    if let (true, Some(h)) = (get, at("diff")) {
+        return Some(diff(&h[0], &h[1]));
+    }
+    if let (true, Some(h)) = (get, at("receipt")) {
+        return Some(receipt(&h[0], &h[1], &h[2]));
+    }
+    if let (true, Some(h)) = (get, at("image")) {
+        return Some(image(&h[0], &h[1], &h[2]));
+    }
+    if let (true, Some(h)) = (post, at("stop")) {
+        return Some(stop(&h[0], &h[1], call.body));
+    }
+    if let (true, Some(h)) = (post, at("message")) {
+        return Some(message(&h[0], &h[1], call.body));
+    }
+    None
+}

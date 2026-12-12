@@ -103,7 +103,7 @@ fn cold(host: &str, stop: bool) -> bool {
         return false;
     };
     let dir = PathBuf::from(dir);
-    let link = dir.join(".nightshift-link");
+    let link = dir.join(nightshift_domain::layout::LINK_FILE);
     if std::fs::symlink_metadata(&link).is_ok() {
         return false;
     }

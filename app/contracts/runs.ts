@@ -7,7 +7,6 @@ export const RUN_PATHS = {
   runs: "/api/projects/:projectId/runs",
   run: "/api/projects/:projectId/runs/:runId",
   receipt: "/api/projects/:projectId/runs/:runId/receipts/:receiptId",
-  evidence: "/api/projects/:projectId/runs/:runId/evidence/:evidenceId",
   stop: "/api/projects/:projectId/runs/:runId/stop",
   message: "/api/projects/:projectId/runs/:runId/messages",
   diff: "/api/projects/:projectId/runs/:runId/diff",
@@ -202,15 +201,6 @@ export interface ReceiptDocument {
   readonly path: string;
   readonly markdown: string;
 }
-
-export type EvidenceDocument =
-  | {
-    readonly kind: typeof EVIDENCE_KINDS.finding;
-    readonly id: string;
-    readonly path: string;
-    readonly record: Readonly<Record<string, unknown>>;
-  }
-  | { readonly kind: typeof EVIDENCE_KINDS.file; readonly id: string; readonly path: string; readonly text: string };
 
 /** What a run changed on its branch, from where it started. */
 export interface RunDiff {

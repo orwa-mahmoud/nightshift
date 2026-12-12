@@ -186,7 +186,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
             "run Setup in the project first",
         ));
     };
-    let ns = workspace.join(".nightshift");
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     if !ns.is_dir() || fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(refuse(
             &format!("workspace no .nightshift/ at {}", workspace.display()),

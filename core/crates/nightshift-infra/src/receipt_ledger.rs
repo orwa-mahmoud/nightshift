@@ -40,7 +40,10 @@ fn run_name_ok(name: &str) -> bool {
 pub fn session_file(receipt: &Path) -> Option<PathBuf> {
     let up = receipt.parent()?.parent()?;
     let name = receipt.file_name()?.to_string_lossy().into_owned();
-    let (ns, run) = if up.file_name().is_some_and(|n| n == ".nightshift") {
+    let (ns, run) = if up
+        .file_name()
+        .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
+    {
         (
             up.to_path_buf(),
             std::env::var("NIGHTSHIFT_RUN")
@@ -52,7 +55,9 @@ pub fn session_file(receipt: &Path) -> Option<PathBuf> {
         let runs = up.parent()?;
         let ns = runs.parent()?;
         let shaped = runs.file_name().is_some_and(|n| n == "runs")
-            && ns.file_name().is_some_and(|n| n == ".nightshift");
+            && ns
+                .file_name()
+                .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER);
         if !shaped || !run_name_ok(&run) {
             return None;
         }
@@ -109,7 +114,10 @@ pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
     let Some(ns) = receipt.parent().and_then(Path::parent) else {
         return Ok(());
     };
-    if ns.file_name().is_none_or(|n| n != ".nightshift") {
+    if ns
+        .file_name()
+        .is_none_or(|n| n != nightshift_domain::layout::STATE_FOLDER)
+    {
         return Ok(());
     }
     let Some(project) = ns.parent() else {

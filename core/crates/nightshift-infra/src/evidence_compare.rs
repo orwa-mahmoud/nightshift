@@ -14,7 +14,8 @@ use crate::site::Site;
 /// The findings ledger file.
 #[must_use]
 pub fn ledger_path(site: &Site) -> Option<PathBuf> {
-    site.path("evidence").map(|d| d.join("findings.jsonl"))
+    site.path("evidence")
+        .map(|d| d.join(nightshift_domain::layout::FINDINGS_FILE))
 }
 
 fn policy(site: &Site) -> ShiftPolicy {

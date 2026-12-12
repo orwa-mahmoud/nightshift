@@ -52,7 +52,7 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("path: invalid .nightshift-link — Nightshift will not guess a workspace");
         return 1;
     };
-    let ns = workspace.join(".nightshift");
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     let table = match nightshift_infra::layout_table() {
         Ok(table) => table,
         Err(error) => {

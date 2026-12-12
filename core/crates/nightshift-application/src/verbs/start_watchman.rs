@@ -81,7 +81,7 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(ws) = workspace::workspace_root(&state_dir_owner(Path::new(&project))) else {
         return fail(&format!("invalid .nightshift-link at {project}"), 1);
     };
-    if !ws.join(".nightshift").is_dir() {
+    if !ws.join(nightshift_domain::layout::STATE_FOLDER).is_dir() {
         return fail(&format!("no .nightshift at {}", ws.display()), 1);
     }
     let Some(core) = nightshift_infra::plugin::core_exe(&root) else {

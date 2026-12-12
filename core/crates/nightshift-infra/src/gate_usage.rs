@@ -35,7 +35,7 @@ fn open_labels(text: &str) -> Vec<String> {
 
 fn marks_text(site: &Site) -> String {
     usage::dir(site)
-        .and_then(|d| fs::read_to_string(d.join("marks.tsv")).ok())
+        .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
         .unwrap_or_default()
 }
 
@@ -53,12 +53,12 @@ fn log(site: &Site, line: &str) {
 pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
     fs::create_dir_all(&dir)?;
-    if fs::metadata(dir.join("marks.tsv")).is_ok_and(|m| m.len() > 0) {
+    if fs::metadata(dir.join(nightshift_domain::layout::MARKS_FILE)).is_ok_and(|m| m.len() > 0) {
         return Ok(());
     }
     for t in transcripts.iter().filter(|t| t.is_file()) {
         let bytes = fs::metadata(t)?.len();
-        let segments = dir.join("segments.tsv");
+        let segments = dir.join(nightshift_domain::layout::SEGMENTS_FILE);
         let id = t.display().to_string();
         let table = fs::read_to_string(&segments).unwrap_or_default();
         if !table.lines().any(|l| l.starts_with(&format!("{id}\t"))) {
@@ -77,7 +77,7 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     let mut f = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(dir.join("marks.tsv"))?;
+        .open(dir.join(nightshift_domain::layout::MARKS_FILE))?;
     std::io::Write::write_all(
         &mut f,
         format!("{}\tarm\t\t\t\t{generation}\n", crate::clock::epoch_now()).as_bytes(),
@@ -351,8 +351,8 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
 }
 
 fn bound_source(site: &Site, host: &str) -> String {
-    let Some(table) =
-        usage::dir(site).and_then(|d| fs::read_to_string(d.join("segments.tsv")).ok())
+    let Some(table) = usage::dir(site)
+        .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::SEGMENTS_FILE)).ok())
     else {
         return String::new();
     };
@@ -408,8 +408,9 @@ pub fn item_is_open(site: &Site, label: &str) -> bool {
 pub fn accounting(site: &Site) -> bool {
     site.path("armed").is_some_and(|a| a.is_file())
         && records::receipts_enabled(site)
-        && usage::dir(site)
-            .is_some_and(|d| fs::metadata(d.join("marks.tsv")).is_ok_and(|m| m.len() > 0))
+        && usage::dir(site).is_some_and(|d| {
+            fs::metadata(d.join(nightshift_domain::layout::MARKS_FILE)).is_ok_and(|m| m.len() > 0)
+        })
 }
 
 /// The marks the tick of `label` writes, its session row and the records each tick draws.
@@ -541,8 +542,8 @@ pub fn uncharged_labels(site: &Site, observe: bool) -> std::io::Result<Vec<Strin
     if observe && fs::symlink_metadata(&reopened).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(std::io::Error::other("the reopened record is a link"));
     }
-    let marks = if is_plain_file(&dir.join("marks.tsv")) {
-        fs::read_to_string(dir.join("marks.tsv"))?
+    let marks = if is_plain_file(&dir.join(nightshift_domain::layout::MARKS_FILE)) {
+        fs::read_to_string(dir.join(nightshift_domain::layout::MARKS_FILE))?
     } else {
         String::new()
     };
@@ -669,8 +670,8 @@ fn totals_at(marks: &str, end: i64) -> (String, String) {
 }
 
 fn readable_rows(site: &Site) -> Vec<PathBuf> {
-    let Some(table) =
-        usage::dir(site).and_then(|d| fs::read_to_string(d.join("segments.tsv")).ok())
+    let Some(table) = usage::dir(site)
+        .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::SEGMENTS_FILE)).ok())
     else {
         return Vec::new();
     };
@@ -737,11 +738,11 @@ fn close_from_transcript(
 /// A mark could not be written.
 pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
     let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
-    let marks_file = dir.join("marks.tsv");
+    let marks_file = dir.join(nightshift_domain::layout::MARKS_FILE);
     if !records::receipts_enabled(site)
         || !is_plain_file(&marks_file)
         || fs::metadata(&marks_file)?.len() == 0
-        || !dir.join("segments.tsv").is_file()
+        || !dir.join(nightshift_domain::layout::SEGMENTS_FILE).is_file()
     {
         return Ok(false);
     }

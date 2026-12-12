@@ -104,8 +104,10 @@ pub fn state_dir_owner(path: &Path) -> PathBuf {
     };
     let mut probe = dir.as_path();
     loop {
-        if probe.file_name().is_some_and(|n| n == ".nightshift")
-            && !probe.join(".nightshift").is_dir()
+        if probe
+            .file_name()
+            .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
+            && !probe.join(nightshift_domain::layout::STATE_FOLDER).is_dir()
         {
             return probe
                 .parent()

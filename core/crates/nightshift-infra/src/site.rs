@@ -26,7 +26,7 @@ impl Site {
     pub fn open(workspace: &Path, named_run: Option<String>) -> Result<Self, TableError> {
         Ok(Self {
             workspace: workspace.to_path_buf(),
-            state: StateDir::new(workspace.join(".nightshift")),
+            state: StateDir::new(workspace.join(nightshift_domain::layout::STATE_FOLDER)),
             table: crate::layout_table()?,
             named_run,
         })

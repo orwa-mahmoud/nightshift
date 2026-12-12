@@ -1,0 +1,575 @@
+//! A project's runs as the app shows them: every live and filed shift and its helpers, read from
+//! their records, and the actions a person takes on one, which go through the plugin's own verbs
+//! so the records keep one writer.
+
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::layout::{
+    LayoutTable, FINDINGS_FILE, HELPERS_FOLDER, SEGMENTS_FILE, STATE_FOLDER,
+};
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::run_records::{
+    self as records, HelperRole, RunItem, RunState, Sender, Tokens,
+};
+use nightshift_infra::record_files;
+
+pub use super::records::RunError;
+use super::records::{in_run, layout, present, relative, run_dir, shared, text, unreadable};
+
+use super::contract::{number, value};
+
+/// The most evidence files listed from one folder.
+const EVIDENCE_FILE_CAP: usize = 200;
+/// The longest patch the app reads; a longer one is cut and marked as cut.
+const DIFF_LIMIT_BYTES: usize = 512 * 1024;
+/// The receipts folder's own index, which is not a receipt.
+const RECEIPTS_INDEX: &str = "README.md";
+const RECEIPT_SUFFIX: &str = ".md";
+
+/// Which kind of run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Shift,
+    Helper(HelperRole),
+}
+
+impl Role {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Shift => value("RUN_ROLES", "shift"),
+            Self::Helper(HelperRole::Helper) => value("RUN_ROLES", "helper"),
+            Self::Helper(HelperRole::Review) => value("RUN_ROLES", "review"),
+        }
+    }
+}
+
+/// A receipt of the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptLink {
+    pub id: String,
+    pub item_id: Option<String>,
+    pub path: String,
+}
+
+/// A finding or a file the run kept as evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvidenceLink {
+    pub id: String,
+    pub path: String,
+    pub finding: bool,
+}
+
+/// A run's snag log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snags {
+    pub path: String,
+    pub entries: Vec<String>,
+    pub filed: Option<(String, String)>,
+}
+
+/// A run's messages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thread {
+    pub path: String,
+    pub messages: Vec<(Sender, String, String)>,
+}
+
+/// A run's shift log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Log {
+    pub path: String,
+    pub lines: Vec<String>,
+}
+
+/// One run, read whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Run {
+    pub id: String,
+    pub filed_on: Option<String>,
+    pub role: Role,
+    pub parent_id: Option<String>,
+    pub item_id: Option<String>,
+    pub state: RunState,
+    pub title: String,
+    pub items: Vec<RunItem>,
+    pub receipts: Vec<ReceiptLink>,
+    pub evidence: Vec<EvidenceLink>,
+    pub snags: Option<Snags>,
+    pub messages: Option<Thread>,
+    pub shift_log: Option<Log>,
+    pub tokens: Tokens,
+    pub models: Vec<records::Model>,
+    pub working_seconds: u64,
+    pub paused_seconds: u64,
+    /// The name `ns --run` takes: the shift's folder, or `<shift>-<role>-<item>` for a helper.
+    pub run_name: String,
+    /// The run's folder.
+    pub dir: PathBuf,
+}
+
+impl Run {
+    /// Items in `state`.
+    #[must_use]
+    pub fn count(&self, state: ItemState) -> usize {
+        self.items.iter().filter(|i| i.state == state).count()
+    }
+
+    /// The first open item's id.
+    #[must_use]
+    pub fn open_item_id(&self) -> Option<&str> {
+        self.items
+            .iter()
+            .find(|i| i.state == ItemState::Open)
+            .map(|i| i.id.as_str())
+    }
+}
+
+/// Every plain file under `folder`, sorted, up to the evidence cap.
+fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), RunError> {
+        let (folders, files) = record_files::entries(dir).map_err(|e| unreadable(dir, &e))?;
+        let mut names: Vec<(String, bool)> = folders
+            .into_iter()
+            .map(|f| (f, true))
+            .chain(files.into_iter().map(|f| (f, false)))
+            .collect();
+        names.sort();
+        for (name, is_dir) in names {
+            if found.len() >= EVIDENCE_FILE_CAP {
+                return Ok(());
+            }
+            let path = dir.join(name);
+            if is_dir {
+                walk(&path, found)?;
+            } else {
+                found.push(path);
+            }
+        }
+        Ok(())
+    }
+    if !record_files::is_folder(folder).map_err(|e| unreadable(folder, &e))? {
+        return Ok(Vec::new());
+    }
+    let mut found = Vec::new();
+    walk(folder, &mut found)?;
+    found.sort();
+    Ok(found)
+}
+
+/// Who a run folder is before its records are read.
+struct Identity {
+    id: String,
+    filed_on: Option<String>,
+    role: Role,
+    parent_id: Option<String>,
+    item_id: Option<String>,
+    run_name: String,
+}
+
+/// The receipts of a run folder: `(id, project-relative path, text)`, by name.
+fn receipts_of(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+) -> Result<Vec<(String, String, String)>, RunError> {
+    let folder = dir.join(in_run(table, "receipts")?);
+    let (_, files) = record_files::entries(&folder).map_err(|e| unreadable(&folder, &e))?;
+    let mut out = Vec::new();
+    for name in files {
+        let Some(id) = name
+            .strip_suffix(RECEIPT_SUFFIX)
+            .filter(|_| name != RECEIPTS_INDEX)
+        else {
+            continue;
+        };
+        let file = folder.join(&name);
+        if let Some(markdown) = text(&file)? {
+            out.push((id.to_owned(), relative(project, &file), markdown));
+        }
+    }
+    Ok(out)
+}
+
+/// The files a run kept as evidence, under its receipts' folders and its evidence folder, and the
+/// findings its findings file names, by id.
+fn evidence_of(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    receipts: &[(String, String, String)],
+) -> Result<Vec<EvidenceLink>, RunError> {
+    let at = |key: &str| -> Result<PathBuf, RunError> { Ok(dir.join(in_run(table, key)?)) };
+    let receipts_dir = at("receipts")?;
+    let evidence_dir = at("evidence")?;
+    let findings_file = evidence_dir.join(FINDINGS_FILE);
+    let mut evidence = Vec::new();
+    for (id, _, _) in receipts {
+        for file in files_under(&receipts_dir.join(id))? {
+            evidence.push(EvidenceLink {
+                id: records::evidence_file_id(&relative(dir, &file)),
+                path: relative(project, &file),
+                finding: false,
+            });
+        }
+    }
+    for file in files_under(&evidence_dir)?
+        .into_iter()
+        .filter(|f| *f != findings_file)
+    {
+        evidence.push(EvidenceLink {
+            id: records::evidence_file_id(&relative(dir, &file)),
+            path: relative(project, &file),
+            finding: false,
+        });
+    }
+    if let Some(findings) = text(&findings_file)? {
+        let path = relative(project, &findings_file);
+        evidence.extend(
+            records::finding_ids(&findings)
+                .into_iter()
+                .map(|id| EvidenceLink {
+                    id,
+                    path: path.clone(),
+                    finding: true,
+                }),
+        );
+    }
+    evidence.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(evidence)
+}
+
+fn load(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    who: Identity,
+    session_texts: &[String],
+) -> Result<Run, RunError> {
+    let at = |key: &str| -> Result<PathBuf, RunError> { Ok(dir.join(in_run(table, key)?)) };
+    let receipts = receipts_of(table, project, dir)?;
+    let evidence = evidence_of(table, project, dir, &receipts)?;
+
+    let punch = text(&at("punch-list")?)?;
+    let mut items = records::items(punch.as_deref());
+    let receipt_ids: Vec<String> = receipts.iter().map(|(id, _, _)| id.clone()).collect();
+    let links = records::link_receipts(&mut items, &receipt_ids);
+    let mut receipt_links: Vec<ReceiptLink> = links
+        .into_iter()
+        .zip(&receipts)
+        .map(|((id, item_id), (_, path, _))| ReceiptLink {
+            id,
+            item_id,
+            path: path.clone(),
+        })
+        .collect();
+    receipt_links.sort_by(|a, b| a.id.cmp(&b.id));
+
+    let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
+    let (tokens, mut models) = records::segments(segments.as_deref());
+    if models.is_empty() {
+        models = records::worker_model(text(&at("worker-result")?)?.as_deref());
+    }
+    let read_with_path = |key: &str| -> Result<Option<(String, String)>, RunError> {
+        let file = at(key)?;
+        Ok(text(&file)?.map(|t| (t, relative(project, &file))))
+    };
+    let snags = read_with_path("snag-log")?.map(|(t, path)| {
+        let (entries, filed) = records::snags(&t);
+        Snags {
+            path,
+            entries,
+            filed,
+        }
+    });
+    let messages = read_with_path("messages")?.map(|(t, path)| Thread {
+        path,
+        messages: records::messages(&t),
+    });
+    let shift_log = read_with_path("shift-log")?.map(|(t, path)| Log {
+        path,
+        lines: records::shift_log(&t),
+    });
+    let markers = records::Markers {
+        stop: present(&at("stop")?)?,
+        ended: present(&at("ended")?)?,
+        armed: present(&at("armed")?)?,
+    };
+    let state = records::run_state(markers, who.filed_on.is_some());
+    let shift_name = records::helper_name_parts(&who.run_name)
+        .map_or_else(|| who.run_name.clone(), |(s, _, _)| s);
+    let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
+    let (working_seconds, paused_seconds) =
+        records::session_time(&sessions, &who.run_name, &shift_name);
+    Ok(Run {
+        title: records::punch_title(punch.as_deref())
+            .or_else(|| who.item_id.clone())
+            .unwrap_or_else(|| who.id.clone()),
+        id: who.id,
+        filed_on: who.filed_on,
+        role: who.role,
+        parent_id: who.parent_id,
+        item_id: who.item_id,
+        state,
+        items,
+        receipts: receipt_links,
+        evidence,
+        snags,
+        messages,
+        shift_log,
+        tokens,
+        models,
+        working_seconds,
+        paused_seconds,
+        run_name: who.run_name,
+        dir: dir.to_path_buf(),
+    })
+}
+
+/// A shift run folder and its helpers.
+fn shift_and_helpers(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    filed_on: Option<&str>,
+    name: &str,
+    out: &mut Vec<Run>,
+) -> Result<(), RunError> {
+    if !records::is_run_name(name) {
+        return Ok(());
+    }
+    let id = records::shift_run_id(filed_on, name);
+    // A helper writes its sessions into its shift's receipts, so both read them from there.
+    let sessions: Vec<String> = receipts_of(table, project, dir)?
+        .into_iter()
+        .map(|(_, _, t)| t)
+        .collect();
+    let who = Identity {
+        id: id.clone(),
+        filed_on: filed_on.map(str::to_owned),
+        role: Role::Shift,
+        parent_id: None,
+        item_id: None,
+        run_name: name.to_owned(),
+    };
+    out.push(load(table, project, dir, who, &sessions)?);
+    let helpers = dir.join(HELPERS_FOLDER);
+    let (folders, _) = record_files::entries(&helpers).map_err(|e| unreadable(&helpers, &e))?;
+    for folder in folders {
+        let Some((role, item)) = records::helper_dir_parts(&folder) else {
+            continue;
+        };
+        let run_name = records::helper_run_name(name, role, &item);
+        let who = Identity {
+            id: records::shift_run_id(filed_on, &run_name),
+            filed_on: filed_on.map(str::to_owned),
+            role: Role::Helper(role),
+            parent_id: Some(id.clone()),
+            item_id: Some(item),
+            run_name,
+        };
+        out.push(load(table, project, &helpers.join(folder), who, &sessions)?);
+    }
+    Ok(())
+}
+
+/// Every run of the project at `project`, live then filed, each helper titled by its item and
+/// all sorted by id.
+///
+/// # Errors
+/// The records are there but cannot be read.
+pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
+    let table = layout()?;
+    let root = project.join(STATE_FOLDER);
+    let mut out = Vec::new();
+    if !record_files::is_folder(&root).map_err(|e| unreadable(&root, &e))? {
+        return Ok(out);
+    }
+    let live = root.join(shared(&table, "runs")?);
+    for name in record_files::entries(&live)
+        .map_err(|e| unreadable(&live, &e))?
+        .0
+    {
+        shift_and_helpers(&table, project, &live.join(&name), None, &name, &mut out)?;
+    }
+    let archive = root.join(shared(&table, "archive")?);
+    for bucket in record_files::entries(&archive)
+        .map_err(|e| unreadable(&archive, &e))?
+        .0
+    {
+        if !records::is_date_bucket(&bucket) {
+            continue;
+        }
+        let runs = archive.join(&bucket).join(shared(&table, "runs")?);
+        for name in record_files::entries(&runs)
+            .map_err(|e| unreadable(&runs, &e))?
+            .0
+        {
+            shift_and_helpers(
+                &table,
+                project,
+                &runs.join(&name),
+                Some(&bucket),
+                &name,
+                &mut out,
+            )?;
+        }
+    }
+    let titles: Vec<(String, String)> = out
+        .iter()
+        .filter_map(|run| {
+            let parent = out.iter().find(|p| Some(&p.id) == run.parent_id.as_ref())?;
+            let item = parent
+                .items
+                .iter()
+                .find(|i| Some(&i.id) == run.item_id.as_ref())?;
+            Some((run.id.clone(), item.title.clone()))
+        })
+        .collect();
+    for (id, title) in titles {
+        if let Some(run) = out.iter_mut().find(|r| r.id == id) {
+            run.title = title;
+        }
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(out)
+}
+
+/// The run `id` and the helpers that belong to it.
+///
+/// # Errors
+/// No such run, or its records cannot be read.
+pub fn one(project: &Path, id: &str) -> Result<(Run, Vec<Run>), RunError> {
+    let mut all = all(project)?;
+    let at = all
+        .iter()
+        .position(|r| r.id == id)
+        .ok_or(RunError::NotFound)?;
+    let run = all.remove(at);
+    let helpers = all
+        .into_iter()
+        .filter(|r| r.parent_id.as_deref() == Some(id))
+        .collect();
+    Ok((run, helpers))
+}
+
+/// A receipt's id, project-relative path, item and text.
+///
+/// # Errors
+/// No such run or receipt, or it cannot be read.
+pub fn receipt(
+    project: &Path,
+    run_id: &str,
+    receipt_id: &str,
+) -> Result<(ReceiptLink, String), RunError> {
+    let (run, _) = one(project, run_id)?;
+    let link = run
+        .receipts
+        .into_iter()
+        .find(|r| r.id == receipt_id)
+        .ok_or(RunError::NotFound)?;
+    let table = layout()?;
+    let file = run
+        .dir
+        .join(in_run(&table, "receipts")?)
+        .join(format!("{receipt_id}{RECEIPT_SUFFIX}"));
+    let markdown = text(&file)?.ok_or(RunError::NotFound)?;
+    Ok((link, markdown))
+}
+
+/// The type a receipts-relative image path is served as; `None` for a path that steps outside its
+/// folder or names a type the app does not serve.
+#[must_use]
+pub fn image_type(path: &str) -> Option<&'static str> {
+    if path.is_empty() || path.contains('\\') || path.contains('\0') || path.starts_with('/') {
+        return None;
+    }
+    if path
+        .split('/')
+        .any(|p| p.is_empty() || p == "." || p == "..")
+    {
+        return None;
+    }
+    let extension = path.rsplit('.').next()?.to_ascii_lowercase();
+    super::contract::entries("RECEIPT_IMAGE_TYPES")
+        .iter()
+        .find(|(k, _)| *k == extension)
+        .map(|(_, v)| *v)
+}
+
+/// An image from the run's receipts folder and its type.
+///
+/// # Errors
+/// No such run or image, a path the app does not serve, or an image too large to send.
+pub fn image(
+    project: &Path,
+    run_id: &str,
+    path: &str,
+) -> Result<(Vec<u8>, &'static str), RunError> {
+    let kind = image_type(path).ok_or(RunError::NotFound)?;
+    let dir = run_dir(project, run_id)?.ok_or(RunError::NotFound)?;
+    let table = layout()?;
+    let file = dir.join(in_run(&table, "receipts")?).join(path);
+    let bytes = record_files::bytes(&file, number("RECEIPT_IMAGE_MAX_BYTES"))
+        .map_err(|e| unreadable(&file, &e))?
+        .ok_or(RunError::NotFound)?;
+    Ok((bytes, kind))
+}
+
+/// What a run changed on its branch since it started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diff {
+    pub branch: String,
+    pub base: String,
+    pub stat: String,
+    pub patch: String,
+    pub truncated: bool,
+}
+
+/// The run's diff, or why there is none: it records no branch, or Git cannot read it.
+///
+/// # Errors
+/// No such run, or its records cannot be read.
+pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, String>, RunError> {
+    let (run, _) = one(project, run_id)?;
+    let table = layout()?;
+    let worktree = text(&run.dir.join(in_run(&table, "shift-worktree")?))?;
+    let branch = text(&run.dir.join(in_run(&table, "run-branch")?))?;
+    let Some(at) = records::run_branch(worktree.as_deref(), branch.as_deref()) else {
+        return Ok(Err("This run records no branch.".to_owned()));
+    };
+    let cwd = at
+        .checkout
+        .as_deref()
+        .map_or_else(|| project.to_path_buf(), PathBuf::from);
+    let limit = DIFF_LIMIT_BYTES;
+    let read = || -> Result<Diff, String> {
+        let base = match at.base.clone() {
+            Some(b) => b,
+            None => nightshift_infra::git::read(&cwd, &["merge-base", "HEAD", &at.branch], limit)?
+                .0
+                .trim()
+                .to_owned(),
+        };
+        let range = format!("{base}...{}", at.branch);
+        let (stat, _) = nightshift_infra::git::read(&cwd, &["diff", "--stat", &range], limit)?;
+        let (patch, truncated) = nightshift_infra::git::read(&cwd, &["diff", &range], limit)?;
+        Ok(Diff {
+            branch: at.branch.clone(),
+            base,
+            stat,
+            patch,
+            truncated,
+        })
+    };
+    Ok(read())
+}
+
+/// The run's folder name and whether the run exists, for the actions.
+///
+/// # Errors
+/// No such run, or its records cannot be read.
+pub fn action_name(project: &Path, run_id: &str) -> Result<String, RunError> {
+    let (run, _) = one(project, run_id)?;
+    Ok(run.run_name)
+}

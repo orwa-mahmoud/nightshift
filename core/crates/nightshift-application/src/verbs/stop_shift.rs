@@ -63,7 +63,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     let Ok(r) = control::resolve(project) else {
         return (1, None);
     };
-    let ns = r.workspace.join(".nightshift");
+    let ns = r.workspace.join(nightshift_domain::layout::STATE_FOLDER);
     if !ns.is_dir() {
         return (
             fail(
@@ -142,7 +142,8 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
 /// Close the item being worked: read back what no hook recorded, then the open span.
 fn settle_accounting(site: &Site, at: i64) {
     let Some(dir) = usage::dir(site) else { return };
-    if fs::metadata(dir.join("marks.tsv")).map_or(true, |m| m.len() == 0) {
+    if fs::metadata(dir.join(nightshift_domain::layout::MARKS_FILE)).map_or(true, |m| m.len() == 0)
+    {
         return;
     }
     let Some(held) = site
@@ -364,7 +365,7 @@ fn windows_broad(ws: &Path) -> bool {
 }
 
 fn read_link(host: &Path) -> Option<PathBuf> {
-    let link = host.join(".nightshift-link");
+    let link = host.join(nightshift_domain::layout::LINK_FILE);
     let text = fs::read_to_string(&link).ok()?;
     let lines: Vec<&str> = text.split_terminator('\n').collect();
     if lines.len() != 1
@@ -405,14 +406,14 @@ pub fn run_purge(argv: &[String]) -> u8 {
     let Ok(host) = fs::canonicalize(&project) else {
         return 1;
     };
-    let link = host.join(".nightshift-link");
+    let link = host.join(nightshift_domain::layout::LINK_FILE);
     let workspace = if link.exists() || fs::symlink_metadata(&link).is_ok() {
         let Some(w) = read_link(&host) else { return 1 };
         w
     } else {
         host.clone()
     };
-    let ns = workspace.join(".nightshift");
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(&confirm))
     else {
         return 1;

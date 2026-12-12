@@ -44,7 +44,7 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = fs::canonicalize(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
     };
-    let linked = fs::symlink_metadata(host.join(".nightshift-link")).is_ok();
+    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
     let (workspace, link) = if linked {
         workspace_root(&host).map_or_else(|_| (host.clone(), "invalid"), |w| (w, "valid"))
     } else {
@@ -55,7 +55,11 @@ pub fn run(args: &[String]) -> u8 {
         workspace,
         link,
     };
-    if !origin.workspace.join(".nightshift").is_dir() {
+    if !origin
+        .workspace
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         print!("{}", doctor::missing(&origin));
         return 0;
     }

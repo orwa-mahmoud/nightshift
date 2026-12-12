@@ -419,7 +419,9 @@ fn workspace_of(folder: &str) -> Option<String> {
                 .ok()
                 .map(|p| p.to_string_lossy().into_owned());
         }
-        if crate::state_dir::is_plain_folder(&Path::new(&d).join(".nightshift")) {
+        if crate::state_dir::is_plain_folder(
+            &Path::new(&d).join(nightshift_domain::layout::STATE_FOLDER),
+        ) {
             return Some(d);
         }
         let parent = d.rfind('/').map_or_default(|at| d[..at].to_owned());

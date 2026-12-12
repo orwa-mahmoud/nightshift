@@ -63,9 +63,9 @@ fn limit_end(from: i64, resumes: &[i64], again: &[i64]) -> Option<i64> {
 
 /// The claims the earlier runtime's records establish.
 fn legacy(site: &Site) -> Vec<Claim> {
-    let mut resumes = epochs(&usage_file(site, "resumes.tsv"));
+    let mut resumes = epochs(&usage_file(site, nightshift_domain::layout::RESUMES_FILE));
     resumes.sort_unstable();
-    let marks = usage_file(site, "marks.tsv");
+    let marks = usage_file(site, nightshift_domain::layout::MARKS_FILE);
     let mut starts: Vec<i64> = marks
         .lines()
         .filter_map(|l| {
@@ -81,7 +81,7 @@ fn legacy(site: &Site) -> Vec<Claim> {
         .map(|(t, _)| *t)
         .collect();
     let mut out = Vec::new();
-    for line in usage_file(site, "pauses.tsv").lines() {
+    for line in usage_file(site, nightshift_domain::layout::PAUSES_FILE).lines() {
         let mut f = line.splitn(2, '\t');
         let (Some(Ok(at)), why) = (f.next().map(str::parse::<i64>), f.next().unwrap_or("")) else {
             continue;

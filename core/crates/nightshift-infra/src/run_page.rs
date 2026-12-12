@@ -148,7 +148,9 @@ pub fn run_state(site: &Site) -> &'static str {
 }
 
 fn first_mark(site: &Site) -> Option<i64> {
-    let marks = fs::read_to_string(crate::usage::dir(site)?.join("marks.tsv")).ok()?;
+    let marks =
+        fs::read_to_string(crate::usage::dir(site)?.join(nightshift_domain::layout::MARKS_FILE))
+            .ok()?;
     marks.split_terminator('\n').find_map(|line| {
         let epoch = line.split(['\t', '\r']).next().unwrap_or("");
         (!epoch.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit()))

@@ -125,7 +125,7 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     });
     let workspace = workspace_root(&project)
         .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
-    let ns = workspace.join(".nightshift");
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     if !ns.is_dir() || ns.is_symlink() {
         return Err(die(
             1,

@@ -71,6 +71,18 @@ fn id_comment(line: &str) -> Option<(usize, String)> {
     Some((start, id.to_owned()))
 }
 
+/// The state an item line's checkbox gives it, when the line opens with one.
+#[must_use]
+pub fn box_state(line: &str) -> Option<ItemState> {
+    checkbox(line)
+}
+
+/// The line without its trailing `<!-- id: … -->` and the spaces before it.
+#[must_use]
+pub fn without_id(line: &str) -> &str {
+    id_comment(line).map_or(line, |(start, _)| &line[..start])
+}
+
 /// The id an item line carries, or empty.
 #[must_use]
 pub fn item_id(line: &str) -> String {

@@ -97,7 +97,9 @@ pub fn run(args: &[String]) -> u8 {
         return die("refuse to write through a symlink archive path", 2);
     }
     let rel = site.layout().relative("evidence", "").unwrap_or_default();
-    let dest = dated.join(rel).join("findings.jsonl");
+    let dest = dated
+        .join(rel)
+        .join(nightshift_domain::layout::FINDINGS_FILE);
     if !archive_files::dest_ok(&dest) {
         return die(&format!("refuse to write through {}", dest.display()), 2);
     }

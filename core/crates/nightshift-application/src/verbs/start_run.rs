@@ -363,7 +363,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let ns = ws.join(".nightshift");
+    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!link && ns.is_dir())
         .then(|| Site::open(&ws, None).ok())

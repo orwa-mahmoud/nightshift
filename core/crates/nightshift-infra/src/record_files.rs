@@ -1,0 +1,112 @@
+//! Reading a project's records for the app: only plain files and real folders count, so a link
+//! planted in a records folder never makes the app read outside it. A path that is not there
+//! reads as absent; any other failure is an error.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+fn absent(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
+fn plain_file(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_file() => Ok(Some(m)),
+        Ok(_) => Ok(None),
+        Err(e) if absent(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// A plain file's text, undecodable bytes replaced; `None` when the path is absent or not a plain
+/// file.
+///
+/// # Errors
+/// The file is there but cannot be read.
+pub fn text(path: &Path) -> io::Result<Option<String>> {
+    if plain_file(path)?.is_none() {
+        return Ok(None);
+    }
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if absent(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// A plain file's first `max` bytes as text, undecodable bytes replaced; `None` when the path is
+/// absent or not a plain file.
+///
+/// # Errors
+/// The file is there but cannot be read.
+pub fn head(path: &Path, max: u64) -> io::Result<Option<String>> {
+    if plain_file(path)?.is_none() {
+        return Ok(None);
+    }
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if absent(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let mut bytes = Vec::new();
+    io::Read::read_to_end(&mut io::Read::take(file, max), &mut bytes)?;
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// A plain file's bytes; `None` when the path is absent, not a plain file, or larger than `max`.
+///
+/// # Errors
+/// The file is there but cannot be read.
+pub fn bytes(path: &Path, max: u64) -> io::Result<Option<Vec<u8>>> {
+    match plain_file(path)? {
+        Some(m) if m.len() <= max => match fs::read(path) {
+            Ok(b) => Ok(Some(b)),
+            Err(e) if absent(&e) => Ok(None),
+            Err(e) => Err(e),
+        },
+        _ => Ok(None),
+    }
+}
+
+/// Whether the path is a real folder; a link to one is not.
+///
+/// # Errors
+/// The path cannot be looked at.
+pub fn is_folder(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(m) => Ok(m.file_type().is_dir()),
+        Err(e) if absent(&e) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// The names of a folder's real subfolders and of its plain files, each sorted by byte; both empty
+/// when the folder is absent.
+///
+/// # Errors
+/// The folder is there but cannot be listed.
+pub fn entries(dir: &Path) -> io::Result<(Vec<String>, Vec<String>)> {
+    let listing = match fs::read_dir(dir) {
+        Ok(l) => l,
+        Err(e) if absent(&e) => return Ok((Vec::new(), Vec::new())),
+        Err(e) => return Err(e),
+    };
+    let (mut folders, mut files) = (Vec::new(), Vec::new());
+    for entry in listing {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if kind.is_dir() {
+            folders.push(name);
+        } else if kind.is_file() {
+            files.push(name);
+        }
+    }
+    folders.sort();
+    files.sort();
+    Ok((folders, files))
+}

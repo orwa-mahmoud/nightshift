@@ -324,7 +324,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let ns = ws.join(".nightshift");
+    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     if !nightshift_infra::state_dir::is_plain_folder(&ns) {
         return Err(refuse(
             &format!("workspace no .nightshift/ at {}", ws.display()),
@@ -802,7 +802,7 @@ fn start(o: &Opts) -> Result<(), u8> {
         site: parent.for_run(&name),
         dir: ns
             .join(&parent_rel)
-            .join("helpers")
+            .join(nightshift_domain::layout::HELPERS_FOLDER)
             .join(format!("{role}-{}", o.item)),
         parent,
         name,

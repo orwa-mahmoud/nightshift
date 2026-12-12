@@ -394,7 +394,7 @@ fn release_shift_worktree(site: &Site) {
 
 /// Each helper folder of a finished run, once it is inside the run.
 fn release_helpers(run_dir: &Path) {
-    let helpers = run_dir.join("helpers");
+    let helpers = run_dir.join(nightshift_domain::layout::HELPERS_FOLDER);
     if !is_plain_folder(&helpers) {
         return;
     }

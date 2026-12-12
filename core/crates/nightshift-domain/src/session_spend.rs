@@ -1,0 +1,184 @@
+//! A session line's figures as the app reads them: when it ran, what it spent and on which model.
+//! A receipt carries its lines in its `<!-- session-data` block; an item's session ledger is the
+//! lines alone.
+
+/// The positional fields a session line opens with.
+const POSITIONAL: usize = 7;
+
+/// One session. `None` is a figure the line left out, which is not zero.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Spend {
+    pub run: Option<String>,
+    pub host: Option<String>,
+    pub model: Option<String>,
+    pub checkpoint: Option<String>,
+    pub started_at: Option<u64>,
+    pub ended_at: Option<u64>,
+    pub working_seconds: Option<u64>,
+    pub paused_seconds: Option<u64>,
+    pub pause_reason: Option<String>,
+    pub input: Option<u64>,
+    pub cache_write: Option<u64>,
+    pub cache_read: Option<u64>,
+    pub output: Option<u64>,
+    pub reasoning: Option<u64>,
+    /// How the session ended: `ticked`, `stopped` and the rest, as the line wrote it.
+    pub outcome: String,
+}
+
+/// The runtime's own encoding for a value that rides in one field.
+fn decode(value: &str) -> String {
+    value
+        .replace("%20", " ")
+        .replace("%09", "\t")
+        .replace("%25", "%")
+}
+
+/// A count the line reports; `-` and `off` are not reported.
+fn count(value: Option<&str>) -> Option<u64> {
+    value
+        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|v| v.parse().ok())
+}
+
+/// A session that names one host and model is that model's; one that names several keeps the
+/// whole host field as its model, so its tokens stay one figure.
+fn host_and_model(value: Option<&str>) -> (Option<String>, Option<String>) {
+    let Some(value) = value.filter(|v| !v.is_empty()) else {
+        return (None, None);
+    };
+    let parts: Vec<&str> = value.split('+').filter(|p| !p.is_empty()).collect();
+    let [only] = parts.as_slice() else {
+        return (None, Some(value.to_owned()));
+    };
+    match only.split_once('/') {
+        Some((host, model)) if !host.is_empty() && !model.is_empty() => {
+            (Some(host.to_owned()), Some(model.to_owned()))
+        }
+        _ => (None, Some((*only).to_owned())),
+    }
+}
+
+/// One session line; `None` for a line that is not one.
+#[must_use]
+pub fn parse(line: &str) -> Option<Spend> {
+    let fields: Vec<&str> = line.split([' ', '\t']).filter(|f| !f.is_empty()).collect();
+    if fields.len() < POSITIONAL || fields[6].is_empty() {
+        return None;
+    }
+    let extras: Vec<(&str, String)> = fields[POSITIONAL..]
+        .iter()
+        .filter_map(|f| {
+            let (k, v) = f.split_once('=')?;
+            (!k.is_empty()).then(|| (k, decode(v)))
+        })
+        .collect();
+    let extra = |name: &str| {
+        extras
+            .iter()
+            .rev()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    let (host, model) = host_and_model(extra("host"));
+    Some(Spend {
+        run: extra("run").map(str::to_owned),
+        host,
+        model,
+        checkpoint: extra("checkpoint").map(str::to_owned),
+        started_at: count(Some(fields[1])),
+        ended_at: count(Some(fields[2])),
+        working_seconds: count(Some(fields[3])),
+        paused_seconds: count(extra("paused")),
+        pause_reason: extra("why").map(str::to_owned),
+        input: count(Some(fields[4])),
+        cache_write: count(extra("cw")),
+        cache_read: count(extra("cr")),
+        output: count(Some(fields[5])),
+        reasoning: count(extra("rea")),
+        outcome: fields[6].to_owned(),
+    })
+}
+
+/// The lines a receipt's session block carries; text outside the block is not a measurement.
+#[must_use]
+pub fn lines_from_receipt(text: &str) -> Vec<&str> {
+    let mut lines = text.lines();
+    if !lines.any(|l| l.contains("<!-- session-data")) {
+        return Vec::new();
+    }
+    lines
+        .take_while(|l| !l.contains("-->"))
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// The lines of an item's session ledger.
+#[must_use]
+pub fn lines_from_ledger(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// The sessions of `lines`, a checkpoint written twice once: the later line is the one the
+/// runtime kept. A line with no checkpoint is its own session.
+#[must_use]
+pub fn dedupe(lines: &[&str]) -> Vec<Spend> {
+    let mut plain = Vec::new();
+    let mut by_checkpoint: Vec<(String, Spend)> = Vec::new();
+    for spend in lines.iter().filter_map(|l| parse(l)) {
+        match spend.checkpoint.clone() {
+            None => plain.push(spend),
+            Some(c) => match by_checkpoint.iter_mut().find(|(k, _)| *k == c) {
+                Some(slot) => slot.1 = spend,
+                None => by_checkpoint.push((c, spend)),
+            },
+        }
+    }
+    plain.extend(by_checkpoint.into_iter().map(|(_, s)| s));
+    plain
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{dedupe, lines_from_receipt, parse};
+
+    const LINE: &str = "b22d 1796148000 1796149800 1800 500 200 ticked cw=50 cr=1000 rea=20 paused=0 host=claude/claude-haiku run=tidy-logs checkpoint=b22d:2";
+
+    #[test]
+    fn a_line_names_its_figures_and_its_model() {
+        let s = parse(LINE).unwrap();
+        assert_eq!(
+            (s.started_at, s.working_seconds, s.input, s.cache_read),
+            (Some(1_796_148_000), Some(1800), Some(500), Some(1000))
+        );
+        assert_eq!(
+            (s.host.as_deref(), s.model.as_deref(), s.run.as_deref()),
+            (Some("claude"), Some("claude-haiku"), Some("tidy-logs"))
+        );
+        assert_eq!(parse("a b c"), None);
+        assert_eq!(
+            parse("x - - - off off open host=a/b+c/d")
+                .unwrap()
+                .model
+                .as_deref(),
+            Some("a/b+c/d")
+        );
+    }
+
+    #[test]
+    fn a_receipt_gives_its_block_and_a_checkpoint_counts_once() {
+        let text = format!(
+            "x\n<!-- session-data\n{LINE}\n{}\n-->\n{LINE}\n",
+            LINE.replace(" 500 ", " 600 ")
+        );
+        let lines = lines_from_receipt(&text);
+        assert_eq!(lines.len(), 2);
+        let sessions = dedupe(&lines);
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].input, Some(600));
+    }
+}

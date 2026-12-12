@@ -906,7 +906,7 @@ impl Ctx {
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let host =
             fs::canonicalize(&given).map_err(|_| format!("cannot cd to {}", given.display()))?;
-        let link = host.join(".nightshift-link");
+        let link = host.join(nightshift_domain::layout::LINK_FILE);
         let ws = if link.exists() || link.is_symlink() {
             workspace_root(&host).map_err(|_| {
                 format!(
@@ -927,7 +927,7 @@ impl Ctx {
             return Ok(d.0.clone());
         }
         let ws = self.workspace()?;
-        let ns = ws.join(".nightshift");
+        let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
         let dir = if ns.is_dir() {
             let kind = nightshift_infra::state_dir::kind(&ws);
             if matches!(kind, StateKind::Malformed | StateKind::Future) {

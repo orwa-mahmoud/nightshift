@@ -430,7 +430,10 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: cannot cd to {}", project.display());
         return Err(1);
     };
-    if !project.join(".nightshift").is_dir() {
+    if !project
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         eprintln!("watchman: no .nightshift at {}", project.display());
         return Err(1);
     }

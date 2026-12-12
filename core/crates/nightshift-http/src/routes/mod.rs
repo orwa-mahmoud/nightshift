@@ -4,6 +4,9 @@
 use serde_json::{json, Value};
 
 use crate::{Answer, Shared};
+
+mod runs;
+pub mod timeline;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::{folders, plugin, projects, settings};
 
@@ -34,7 +37,7 @@ fn refused(detail: &str) -> Answer {
     Answer::error(status("badRequest"), error("invalidRequest"), Some(detail))
 }
 
-fn internal(what: &str, e: &str) -> Answer {
+pub(super) fn internal(what: &str, e: &str) -> Answer {
     eprintln!("ns ui: {what} failed: {e}");
     Answer::error(status("internalError"), error("internal"), None)
 }
@@ -222,6 +225,9 @@ fn client_error(body: &[u8]) -> Answer {
 /// The answer to one call.
 #[must_use]
 pub fn route(_shared: &Shared, call: &Call) -> Answer {
+    if let Some(answer) = runs::route(call) {
+        return answer;
+    }
     let (method, url, body) = (call.method, call.url, call.body);
     let path = crate::path_of(url);
     match (method, path) {

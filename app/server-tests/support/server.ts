@@ -1,6 +1,8 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { request } from "node:http";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API_PATHS, AUTH } from "../../contracts/api.js";
 import type { AppEvent } from "../../contracts/events.js";
@@ -107,4 +109,23 @@ export const nextEvent = (server: RunningServer, matches: (event: AppEvent) => b
     });
     req.on("error", fail);
     req.end();
+  });
+
+/** A project's id as the server gives it: the first characters of its path's SHA-256. */
+export const projectIdOf = (path: string): string => createHash("sha256").update(path).digest("base64url").slice(0, 12);
+
+/** Bindings of a conversation that would steer `ns` at another project or run. */
+const SESSION_BINDINGS = ["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_RUN", "CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR", "CURSOR_PROJECT_DIR"];
+
+/** The environment a direct `ns` gets: this process's, without a conversation's bindings. */
+export const nsChildEnv = (): Record<string, string> =>
+  Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && !SESSION_BINDINGS.includes(entry[0])));
+
+/** Run the checkout plugin's `ns` directly; its exit code and output whatever the exit. */
+export const nsExit = (args: readonly string[], options: { readonly cwd: string; readonly env: Readonly<Record<string, string>> }) =>
+  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+    execFile(join(pluginRoot, "runtime", "ns"), [...args], { cwd: options.cwd, env: options.env, timeout: 60_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
+      resolve({ code, stdout, stderr });
+    });
   });

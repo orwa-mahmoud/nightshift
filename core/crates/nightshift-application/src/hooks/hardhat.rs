@@ -170,7 +170,7 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     let Ok(mut resolved) = std::fs::canonicalize(&project) else {
         return false;
     };
-    if std::fs::symlink_metadata(resolved.join(".nightshift-link")).is_ok() {
+    if std::fs::symlink_metadata(resolved.join(nightshift_domain::layout::LINK_FILE)).is_ok() {
         match nightshift_infra::workspace::workspace_root(&resolved) {
             Ok(w) => resolved = w,
             Err(_) => return false,

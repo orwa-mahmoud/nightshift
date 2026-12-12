@@ -1,8 +1,14 @@
 //! The operations the app calls: what each screen reads and each action it takes, as typed
 //! answers. The transport (the HTTP server) turns them into responses; nothing here knows it.
 
+pub mod agents;
 pub mod contract;
 pub mod folders;
 pub mod plugin;
 pub mod projects;
+pub mod records;
+pub mod run_actions;
+pub mod runs;
 pub mod settings;
+pub mod timeline;
+pub mod verbs;

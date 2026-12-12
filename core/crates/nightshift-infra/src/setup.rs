@@ -82,7 +82,10 @@ pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
         )));
     }
     let canonical = fs::canonicalize(target)?;
-    if !canonical.join(".nightshift").is_dir() {
+    if !canonical
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         return Err(invalid(format!(
             "{} holds no .nightshift/",
             canonical.display()

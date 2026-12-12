@@ -12,6 +12,7 @@ macro_rules! put {
 pub mod archive;
 pub mod base64;
 pub mod budget;
+pub mod calendar;
 pub mod catalog;
 pub mod cksum;
 pub mod database;
@@ -50,7 +51,10 @@ pub mod receipts_index;
 pub mod record;
 pub mod resolve;
 pub mod rules;
+pub mod run_records;
+pub mod run_timeline;
 pub mod schedule;
+pub mod session_spend;
 pub mod session_words;
 pub mod shift_estimate;
 pub mod state_kind;

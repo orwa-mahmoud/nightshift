@@ -87,7 +87,7 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = fs::canonicalize(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
-    let linked = fs::symlink_metadata(host.join(".nightshift-link")).is_ok();
+    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
     let (workspace, link) = if linked {
         match workspace_root(&host) {
             Ok(w) => (w, "valid"),
@@ -101,7 +101,10 @@ pub fn run(args: &[String]) -> u8 {
     } else {
         (host.clone(), "absent")
     };
-    if !workspace.join(".nightshift").is_dir() {
+    if !workspace
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         return fail(&format!("no .nightshift/ at {}", workspace.display()), 2);
     }
     let site = match Site::open(&workspace, super::named_run()) {

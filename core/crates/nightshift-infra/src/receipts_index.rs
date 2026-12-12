@@ -69,7 +69,7 @@ pub fn shift_date(site: &Site) -> String {
         return day;
     }
     let armed = crate::usage::dir(site)
-        .and_then(|d| fs::read_to_string(d.join("marks.tsv")).ok())
+        .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
         .and_then(|m| {
             m.lines().find_map(|l| {
                 let mut c = l.split('\t');

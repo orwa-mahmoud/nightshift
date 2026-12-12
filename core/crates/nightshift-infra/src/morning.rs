@@ -265,7 +265,8 @@ fn read(path: Option<PathBuf>) -> Option<String> {
 }
 
 fn marks(site: &Site) -> Vec<(i64, String)> {
-    let Some(text) = read(usage::dir(site).map(|d| d.join("marks.tsv"))) else {
+    let Some(text) = read(usage::dir(site).map(|d| d.join(nightshift_domain::layout::MARKS_FILE)))
+    else {
         return Vec::new();
     };
     text.split_terminator('\n')

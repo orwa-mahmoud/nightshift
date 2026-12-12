@@ -1,0 +1,606 @@
+//! A run's records as the app shows them: its id, its items, tokens and models, time, snags,
+//! messages, shift log and state, read from the text of its files.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::punch::{box_state, item_id, without_id, ItemState};
+
+/// The mark between a filed run's archive date and its name, `2026-11-18~export-notes`. A run
+/// name never holds it, so the two come apart again without looking at the disk.
+pub const FILED_SEPARATOR: char = '~';
+
+static LIVE_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9-]*$").expect("compiles"));
+static FILED_ID: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})~([a-z0-9][a-z0-9-]*)$").expect("compiles")
+});
+static HELPER_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(.+)-(helper|review)-([a-z0-9]+)$").expect("compiles"));
+static HELPER_DIR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(helper|review)-([a-z0-9]+)$").expect("compiles"));
+static DATE_BUCKET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
+static NUMBERED_TITLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([0-9]+)\. (.+)$").expect("compiles"));
+static RECEIPT_ITEM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"-([a-z0-9]+)$").expect("compiles"));
+static SESSION_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\S+)\s+([0-9]+)\s+([0-9]+)\s+([0-9]+)\s+").expect("compiles"));
+static PAUSED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bpaused=([0-9]+)\b").expect("compiles"));
+static SESSION_RUN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\brun=(\S+)").expect("compiles"));
+static MESSAGE_HEADING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^##\s+(Owner|Worker)\s+·\s(.+)$").expect("compiles"));
+static SNAG_DIVIDER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\r?\n---\r?\n").expect("compiles"));
+
+/// Where a run is: in the live `runs/` folder, or filed under `archive/<date>/runs/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunId {
+    Live { name: String },
+    Filed { filed_on: String, name: String },
+}
+
+impl RunId {
+    /// The run's folder name, which `ns --run` takes.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Live { name } | Self::Filed { name, .. } => name,
+        }
+    }
+}
+
+/// A run id the app gave out; `None` for anything else.
+#[must_use]
+pub fn parse_run_id(id: &str) -> Option<RunId> {
+    if let Some(c) = FILED_ID.captures(id) {
+        return Some(RunId::Filed {
+            filed_on: c[1].to_owned(),
+            name: c[2].to_owned(),
+        });
+    }
+    LIVE_NAME.is_match(id).then(|| RunId::Live {
+        name: id.to_owned(),
+    })
+}
+
+/// Whether `name` can be a run folder's name.
+#[must_use]
+pub fn is_run_name(name: &str) -> bool {
+    LIVE_NAME.is_match(name)
+}
+
+/// Whether `name` is an archive's date folder.
+#[must_use]
+pub fn is_date_bucket(name: &str) -> bool {
+    DATE_BUCKET.is_match(name)
+}
+
+/// The id of the shift run `name`, filed on `filed_on` when it was.
+#[must_use]
+pub fn shift_run_id(filed_on: Option<&str>, name: &str) -> String {
+    filed_on.map_or_else(
+        || name.to_owned(),
+        |d| format!("{d}{FILED_SEPARATOR}{name}"),
+    )
+}
+
+/// What a helper runs as, beside its shift.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelperRole {
+    Helper,
+    Review,
+}
+
+impl HelperRole {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Helper => "helper",
+            Self::Review => "review",
+        }
+    }
+
+    fn from_word(word: &str) -> Option<Self> {
+        match word {
+            "helper" => Some(Self::Helper),
+            "review" => Some(Self::Review),
+            _ => None,
+        }
+    }
+}
+
+/// A helper's run name, `<shift>-<role>-<item>`, taken apart.
+#[must_use]
+pub fn helper_name_parts(name: &str) -> Option<(String, HelperRole, String)> {
+    let c = HELPER_NAME.captures(name)?;
+    let role = HelperRole::from_word(&c[2])?;
+    is_run_name(&c[1]).then(|| (c[1].to_owned(), role, c[3].to_owned()))
+}
+
+/// A helper's folder name under its shift's `helpers/`, `<role>-<item>`, taken apart.
+#[must_use]
+pub fn helper_dir_parts(dir: &str) -> Option<(HelperRole, String)> {
+    let c = HELPER_DIR.captures(dir)?;
+    Some((HelperRole::from_word(&c[1])?, c[2].to_owned()))
+}
+
+/// A helper's run name.
+#[must_use]
+pub fn helper_run_name(shift: &str, role: HelperRole, item: &str) -> String {
+    format!("{shift}-{}-{item}", role.word())
+}
+
+/// An evidence file's id: its run-relative path in one URL segment.
+#[must_use]
+pub fn evidence_file_id(run_relative: &str) -> String {
+    run_relative.replace('/', &FILED_SEPARATOR.to_string())
+}
+
+/// Tokens as the usage segments record them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tokens {
+    pub input: u64,
+    pub cache_write: u64,
+    pub cache_read: u64,
+    pub output: u64,
+    pub reasoning: u64,
+}
+
+impl Tokens {
+    fn from_field(field: &str) -> Self {
+        let mut t = Self::default();
+        for part in field.split(',') {
+            let Some((key, raw)) = part.split_once('=') else {
+                continue;
+            };
+            let Ok(n) = raw.parse::<u64>() else { continue };
+            match key {
+                "input" => t.input = n,
+                "cache_write" => t.cache_write = n,
+                "cache_read" => t.cache_read = n,
+                "output" => t.output = n,
+                "reasoning" => t.reasoning = n,
+                _ => {}
+            }
+        }
+        t
+    }
+
+    fn spent_since(self, start: Self) -> Self {
+        Self {
+            input: self.input.saturating_sub(start.input),
+            cache_write: self.cache_write.saturating_sub(start.cache_write),
+            cache_read: self.cache_read.saturating_sub(start.cache_read),
+            output: self.output.saturating_sub(start.output),
+            reasoning: self.reasoning.saturating_sub(start.reasoning),
+        }
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self {
+            input: self.input + other.input,
+            cache_write: self.cache_write + other.cache_write,
+            cache_read: self.cache_read + other.cache_read,
+            output: self.output + other.output,
+            reasoning: self.reasoning + other.reasoning,
+        }
+    }
+}
+
+/// A host and the model it ran.
+pub type Model = (String, String);
+
+/// What the usage segments add up to: each segment's spend after its start line, and every host
+/// and model in the order they first appear.
+#[must_use]
+pub fn segments(text: Option<&str>) -> (Tokens, Vec<Model>) {
+    let (mut tokens, mut models) = (Tokens::default(), Vec::<Model>::new());
+    for line in text.unwrap_or("").lines().filter(|l| !l.is_empty()) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        let col = |i: usize| cols.get(i).copied().unwrap_or("");
+        tokens = tokens.plus(Tokens::from_field(col(6)).spent_since(Tokens::from_field(col(5))));
+        let model = (col(1).to_owned(), col(2).to_owned());
+        if !model.0.is_empty() && !model.1.is_empty() && !models.contains(&model) {
+            models.push(model);
+        }
+    }
+    (tokens, models)
+}
+
+/// The host and model a worker's result names, when it names both.
+#[must_use]
+pub fn worker_model(text: Option<&str>) -> Vec<Model> {
+    let (mut host, mut model) = (String::new(), String::new());
+    for line in text.unwrap_or("").lines() {
+        match line.split_once('=') {
+            Some(("host", v)) => v.trim().clone_into(&mut host),
+            Some(("model", v)) => v.trim().clone_into(&mut model),
+            _ => {}
+        }
+    }
+    if host.is_empty() || model.is_empty() {
+        Vec::new()
+    } else {
+        vec![(host, model)]
+    }
+}
+
+/// One item as the app lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunItem {
+    pub number: u64,
+    pub id: String,
+    pub title: String,
+    pub state: ItemState,
+    pub receipt_id: Option<String>,
+}
+
+/// The lines of the `## Items` section, up to the next section; `None` without one.
+fn items_block(markdown: &str) -> Option<Vec<&str>> {
+    let mut lines = markdown.lines().map(|l| l.strip_suffix('\r').unwrap_or(l));
+    lines.find(|l| {
+        l.strip_prefix("##")
+            .is_some_and(|rest| rest.trim_matches([' ', '\t']) == "Items")
+    })?;
+    Some(lines.take_while(|l| !l.starts_with("## ")).collect())
+}
+
+/// An item line's state, id and title: the text after its checkbox, without the id comment or
+/// the bold around a whole title.
+fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
+    let state = box_state(line)?;
+    let body = line[5..].trim_start_matches([' ', '\t']);
+    let id = Some(item_id(body)).filter(|i| !i.is_empty());
+    let raw = without_id(body).trim();
+    let title = raw
+        .strip_prefix("**")
+        .and_then(|t| t.strip_suffix("**"))
+        .map_or(raw, str::trim);
+    Some((state, id, title.to_owned()))
+}
+
+/// The items of a punch list. Without an Items section, only numbered checkbox lines count.
+#[must_use]
+pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
+    let Some(markdown) = markdown else {
+        return Vec::new();
+    };
+    let block = items_block(markdown);
+    let sectioned = block.is_some();
+    let lines = block.unwrap_or_else(|| {
+        markdown
+            .lines()
+            .map(|l| l.strip_suffix('\r').unwrap_or(l))
+            .collect()
+    });
+    let mut out: Vec<RunItem> = Vec::new();
+    for line in lines {
+        let Some((state, id, title)) = item_line(line) else {
+            continue;
+        };
+        let numbered = NUMBERED_TITLE.captures(&title);
+        if !sectioned && numbered.is_none() {
+            continue;
+        }
+        let number = match &numbered {
+            Some(c) => match c[1].parse() {
+                Ok(n) => n,
+                Err(_) => continue,
+            },
+            None => out.len() as u64 + 1,
+        };
+        let shown = numbered.as_ref().map_or(title.clone(), |c| c[2].to_owned());
+        out.push(RunItem {
+            number,
+            id: id.unwrap_or_else(|| number.to_string()),
+            title: shown,
+            state,
+            receipt_id: None,
+        });
+    }
+    out
+}
+
+/// A punch list's title, without the `Punch List — ` its heading opens with.
+#[must_use]
+pub fn punch_title(markdown: Option<&str>) -> Option<String> {
+    let heading = markdown?.lines().find(|l| l.starts_with("# "))?;
+    let text = heading[2..].trim();
+    Some(
+        text.strip_prefix("Punch List — ")
+            .unwrap_or(text)
+            .to_owned(),
+    )
+}
+
+/// Link each item to its first receipt, a receipt whose name ends in the item's id; every receipt
+/// with the item it belongs to, when it belongs to one.
+#[must_use]
+pub fn link_receipts(
+    items: &mut [RunItem],
+    receipt_ids: &[String],
+) -> Vec<(String, Option<String>)> {
+    let mut links = Vec::new();
+    for receipt in receipt_ids {
+        let item = RECEIPT_ITEM
+            .captures(receipt)
+            .map(|c| c[1].to_owned())
+            .filter(|id| items.iter().any(|i| i.id == *id));
+        if let Some(id) = &item {
+            if let Some(i) = items
+                .iter_mut()
+                .find(|i| i.id == *id && i.receipt_id.is_none())
+            {
+                i.receipt_id = Some(receipt.clone());
+            }
+        }
+        links.push((receipt.clone(), item));
+    }
+    links
+}
+
+/// Working and paused seconds from the receipts' session lines: a shift counts every session, a
+/// helper only those whose `run=` names it.
+#[must_use]
+pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
+    let (mut working, mut paused) = (0, 0);
+    for text in receipts {
+        for line in crate::receipt_sessions::session_data(text).lines() {
+            let Some(c) = SESSION_LINE.captures(line.trim()) else {
+                continue;
+            };
+            if run_name != shift_name
+                && SESSION_RUN
+                    .captures(line)
+                    .map(|r| r[1].to_owned())
+                    .as_deref()
+                    != Some(run_name)
+            {
+                continue;
+            }
+            working += c[4].parse::<u64>().unwrap_or(0);
+            paused += PAUSED
+                .captures(line)
+                .and_then(|p| p[1].parse::<u64>().ok())
+                .unwrap_or(0);
+        }
+    }
+    (working, paused)
+}
+
+/// Where a snag log went when its shift was filed: `Filed: <label>; <path>`.
+fn filed_pointer(line: &str) -> Option<(String, String)> {
+    let rest = line.strip_prefix("Filed:")?;
+    let lead = rest.len() - rest.trim_start().len();
+    let sep = rest[(lead + 1).min(rest.len())..].find(';')? + lead + 1;
+    let (label, path) = (rest[..sep].trim(), rest[sep + 1..].trim());
+    (!label.is_empty() && !path.is_empty()).then(|| (label.to_owned(), path.to_owned()))
+}
+
+/// A snag log's entries, the lines after its `---` divider that open with `- `, and where it was
+/// filed.
+#[must_use]
+pub fn snags(text: &str) -> (Vec<String>, Option<(String, String)>) {
+    let parts: Vec<&str> = SNAG_DIVIDER.split(text).collect();
+    let body = if parts.len() > 1 {
+        parts[1..].join("\n---\n")
+    } else {
+        text.to_owned()
+    };
+    let (mut entries, mut filed) = (Vec::new(), None);
+    for line in body.lines() {
+        let t = line.trim();
+        if let Some(entry) = t.strip_prefix("- ") {
+            entries.push(entry.to_owned());
+        }
+        if let Some(p) = filed_pointer(t) {
+            filed = Some(p);
+        }
+    }
+    (entries, filed)
+}
+
+/// Who wrote a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sender {
+    Owner,
+    Worker,
+}
+
+/// A run's messages: each `## Owner · <time>` or `## Worker · <time>` section, in order.
+#[must_use]
+pub fn messages(text: &str) -> Vec<(Sender, String, String)> {
+    let mut out = Vec::new();
+    let mut current: Option<(Sender, String, Vec<&str>)> = None;
+    for line in text.lines().map(|l| l.strip_suffix('\r').unwrap_or(l)) {
+        if let Some(c) = MESSAGE_HEADING.captures(line) {
+            if let Some((who, time, lines)) = current.take() {
+                out.push((who, time, lines.join("\n").trim().to_owned()));
+            }
+            let who = if &c[1] == "Owner" {
+                Sender::Owner
+            } else {
+                Sender::Worker
+            };
+            current = Some((who, c[2].trim().to_owned(), Vec::new()));
+        } else if let Some((_, _, lines)) = current.as_mut() {
+            lines.push(line);
+        }
+    }
+    if let Some((who, time, lines)) = current {
+        out.push((who, time, lines.join("\n").trim().to_owned()));
+    }
+    out
+}
+
+/// A shift log's lines, without blank lines and its title.
+#[must_use]
+pub fn shift_log(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .filter(|l| !l.trim().is_empty() && !l.starts_with("# "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The finding ids a findings file names, one JSON record a line; a line that is not a record
+/// with an id names none.
+#[must_use]
+pub fn finding_ids(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| {
+            v.get("id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// A run's state, as `ns status` reports it: stopped, then ended, then armed. A filed run that
+/// has lost its markers has ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunState {
+    Armed,
+    Stopped,
+    Ended,
+    NotArmed,
+}
+
+/// The marker files a run's state is read from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Markers {
+    /// The stop-work order.
+    pub stop: bool,
+    /// The end marker.
+    pub ended: bool,
+    /// The armed marker.
+    pub armed: bool,
+}
+
+/// A run's state from its markers; `filed` for a run under the archive.
+#[must_use]
+pub fn run_state(markers: Markers, filed: bool) -> RunState {
+    if markers.stop {
+        RunState::Stopped
+    } else if markers.ended || (!markers.armed && filed) {
+        RunState::Ended
+    } else if markers.armed {
+        RunState::Armed
+    } else {
+        RunState::NotArmed
+    }
+}
+
+/// Where a run's work lives: its branch, the commit it started from, and the checkout that holds
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunBranch {
+    pub branch: String,
+    pub base: Option<String>,
+    pub checkout: Option<String>,
+}
+
+/// A run's branch: from its worktree record's `branch=`, `base=` and `checkout=` lines, else from
+/// its branch record, the name alone.
+#[must_use]
+pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<RunBranch> {
+    if let Some(text) = worktree {
+        let field = |name: &str| {
+            text.lines()
+                .find_map(|l| {
+                    let (k, v) = l.trim().split_once('=')?;
+                    (k == name).then(|| v.trim().to_owned())
+                })
+                .filter(|v| !v.is_empty())
+        };
+        if let Some(branch) = field("branch") {
+            return Some(RunBranch {
+                branch,
+                base: field("base"),
+                checkout: field("checkout"),
+            });
+        }
+    }
+    let named = branch_file.map(str::trim).filter(|b| !b.is_empty())?;
+    Some(RunBranch {
+        branch: named.to_owned(),
+        base: None,
+        checkout: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{items, parse_run_id, run_branch, segments, snags, RunId};
+    use crate::punch::ItemState;
+
+    #[test]
+    fn a_run_id_names_a_live_or_filed_run() {
+        assert_eq!(
+            parse_run_id("tidy-logs"),
+            Some(RunId::Live {
+                name: "tidy-logs".into()
+            })
+        );
+        assert_eq!(
+            parse_run_id("2026-11-18~export-notes"),
+            Some(RunId::Filed {
+                filed_on: "2026-11-18".into(),
+                name: "export-notes".into()
+            })
+        );
+        assert_eq!(parse_run_id("../rules"), None);
+        assert_eq!(parse_run_id("Tidy"), None);
+    }
+
+    #[test]
+    fn items_come_from_the_items_section_only() {
+        let list = "# Punch List — T\r\n## Contract\r\n- [ ] outside\r\n## Items\r\n- [x] **Drop lines.** <!-- id: t1dy -->\r\n- [ ] Leave a note. <!-- id: r0un -->\r\n  - [ ] detail\r\n## Notes\r\n- [ ] after\r\n";
+        let got = items(Some(list));
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            (
+                got[0].number,
+                got[0].id.as_str(),
+                got[0].title.as_str(),
+                got[0].state
+            ),
+            (1, "t1dy", "Drop lines.", ItemState::Ticked)
+        );
+        assert_eq!((got[1].number, got[1].title.as_str()), (2, "Leave a note."));
+    }
+
+    #[test]
+    fn segments_add_what_each_spent_after_its_start() {
+        let text = "a\tclaude\thaiku\t\t\tinput=10,output=1\tinput=60,output=5\n";
+        let (tokens, models) = segments(Some(text));
+        assert_eq!((tokens.input, tokens.output), (50, 4));
+        assert_eq!(models, [("claude".to_owned(), "haiku".to_owned())]);
+    }
+
+    #[test]
+    fn snags_read_after_the_divider_and_name_where_they_were_filed() {
+        let (entries, filed) =
+            snags("# Snags\n\nintro\n\n---\n- one\nFiled: archive; archive/x.md\n");
+        assert_eq!(entries, ["one"]);
+        assert_eq!(filed, Some(("archive".into(), "archive/x.md".into())));
+    }
+
+    #[test]
+    fn a_branch_comes_from_the_worktree_record_first() {
+        let b = run_branch(Some("branch=shift/x\nbase=abc\n"), Some("other")).unwrap();
+        assert_eq!(
+            (b.branch.as_str(), b.base.as_deref(), b.checkout),
+            ("shift/x", Some("abc"), None)
+        );
+        assert_eq!(run_branch(None, Some(" main \n")).unwrap().branch, "main");
+        assert_eq!(run_branch(None, None), None);
+    }
+}

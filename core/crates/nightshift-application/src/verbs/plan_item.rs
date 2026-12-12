@@ -176,7 +176,7 @@ struct Plans {
 fn resolve(a: &Args) -> Result<Plans, Die> {
     let workspace = workspace_root(Path::new(&a.project))
         .map_err(|_| die(1, format!("no workspace at {}", a.project)))?;
-    let ns = workspace.join(".nightshift");
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     if !ns.is_dir() || ns.is_symlink() {
         return Err(die(
             1,

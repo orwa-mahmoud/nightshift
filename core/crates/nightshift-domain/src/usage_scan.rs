@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::calendar::{days_from_civil, month_days};
+
 static STAMP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""timestamp":"[0-9-]*T[0-9:]*[.0-9]*Z""#).expect("compiles"));
 static ISO: LazyLock<Regex> =
@@ -15,25 +17,6 @@ static SHAPE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static COMPLETED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""completed_at":([0-9]+)"#).expect("compiles"));
-
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = y - i64::from(m <= 2);
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-fn month_days(y: i64, m: i64) -> i64 {
-    match m {
-        2 if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => 0,
-    }
-}
 
 /// The epoch of `YYYY-MM-DDTHH:MM:SS` in UTC, or `None` when it is not a real moment.
 #[must_use]

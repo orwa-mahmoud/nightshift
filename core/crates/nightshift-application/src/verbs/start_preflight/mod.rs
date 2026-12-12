@@ -121,7 +121,7 @@ fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
         return Err(1);
     };
     let mut ws = host_root.clone();
-    if exists_or_link(&host_root.join(".nightshift-link")) {
+    if exists_or_link(&host_root.join(nightshift_domain::layout::LINK_FILE)) {
         if let Ok(w) = workspace::workspace_root(&host_root) {
             ws = w;
             v.ok(&format!("link {} -> {}", host_root.display(), ws.display()));
@@ -145,7 +145,7 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
     if opened == host_root {
         return Ok(());
     }
-    let bound = if exists_or_link(&opened.join(".nightshift-link")) {
+    let bound = if exists_or_link(&opened.join(nightshift_domain::layout::LINK_FILE)) {
         workspace::workspace_root(&opened).unwrap_or_else(|_| opened.clone())
     } else {
         opened.clone()
@@ -170,7 +170,7 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
 }
 
 fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8> {
-    let ns = ws.join(".nightshift");
+    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!is_link && ns.is_dir())
         .then(|| Site::open(ws, super::named_run()).ok())

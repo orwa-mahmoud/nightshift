@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("park-needs: cannot cd to {}", project.display());
         return 1;
     };
-    let linked = fs::symlink_metadata(host.join(".nightshift-link")).is_ok();
+    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
     let workspace = if linked {
         let Ok(w) = workspace_root(&host) else {
             eprintln!(
@@ -60,7 +60,10 @@ pub fn run(args: &[String]) -> u8 {
     } else {
         host
     };
-    if !workspace.join(".nightshift").is_dir() {
+    if !workspace
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         eprintln!(
             "park-needs: no .nightshift/ at {} — run setup first",
             workspace.display()

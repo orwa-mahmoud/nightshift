@@ -157,7 +157,7 @@ fn os_for(target: &str) -> Result<Os, u8> {
 fn entry(a: &Args) -> Result<Entry, u8> {
     let host = fs::canonicalize(&a.project)
         .map_err(|_| fail(&format!("cannot cd to {}", a.project.display())))?;
-    let link = host.join(".nightshift-link");
+    let link = host.join(nightshift_domain::layout::LINK_FILE);
     let project = if link.exists() || link.is_symlink() {
         workspace_root(&host).map_err(|_| {
             fail(&format!(
@@ -168,7 +168,10 @@ fn entry(a: &Args) -> Result<Entry, u8> {
     } else {
         host.clone()
     };
-    if !project.join(".nightshift").is_dir() {
+    if !project
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         return Err(fail(&format!(
             "no .nightshift at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)",
             project.display()

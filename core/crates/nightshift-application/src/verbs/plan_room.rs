@@ -29,7 +29,7 @@ fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
             1,
         ));
     };
-    let ns = ws.join(".nightshift");
+    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
         return Err(fail(

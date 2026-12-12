@@ -60,7 +60,7 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(ws) = workspace_root(&project) else {
         return fail(&format!("no workspace at {}", project.display()));
     };
-    let ns = ws.join(".nightshift");
+    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return fail(&format!("no .nightshift/ at {}", ws.display()));
     }

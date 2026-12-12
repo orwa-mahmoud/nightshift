@@ -61,7 +61,10 @@ pub fn run(args: &[String]) -> u8 {
         }
         Err(_) => return die(&format!("cannot cd to {}", project.display()), 1),
     };
-    if !workspace.join(".nightshift").is_dir() {
+    if !workspace
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         return die(
             &format!(
                 "no .nightshift/ at {} — run setup first",

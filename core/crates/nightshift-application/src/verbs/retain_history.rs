@@ -45,7 +45,7 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = fs::canonicalize(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
-    let linked = fs::symlink_metadata(host.join(".nightshift-link")).is_ok();
+    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
     let workspace = if linked {
         match workspace_root(&host) {
             Ok(w) => w,

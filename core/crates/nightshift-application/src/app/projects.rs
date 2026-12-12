@@ -39,7 +39,10 @@ fn summary(path: &str) -> Summary {
     let folder = Path::new(path);
     let state = if !folder.is_dir() {
         State::Missing
-    } else if folder.join(".nightshift").is_dir() {
+    } else if folder
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
         State::Ready
     } else {
         State::NotSetUp

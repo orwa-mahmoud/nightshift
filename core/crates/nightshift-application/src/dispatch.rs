@@ -173,7 +173,12 @@ pub fn run(args: &[String]) -> u8 {
             for (k, v) in [
                 ("TASK_ROOT", task.display().to_string()),
                 ("NIGHTSHIFT_WORKSPACE", ws.display().to_string()),
-                ("NS", ws.join(".nightshift").display().to_string()),
+                (
+                    "NS",
+                    ws.join(nightshift_domain::layout::STATE_FOLDER)
+                        .display()
+                        .to_string(),
+                ),
                 ("NIGHTSHIFT_PLUGIN_ROOT", root.display().to_string()),
                 ("HOST", host.clone()),
                 ("SOURCE", source.to_owned()),

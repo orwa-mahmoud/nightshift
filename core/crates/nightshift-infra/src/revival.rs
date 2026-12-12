@@ -182,7 +182,8 @@ mod tests {
         if dir.exists() {
             fs::remove_dir_all(&dir).expect("the old fixture is removed");
         }
-        fs::create_dir_all(dir.join(".nightshift")).expect("the fixture is made");
+        fs::create_dir_all(dir.join(nightshift_domain::layout::STATE_FOLDER))
+            .expect("the fixture is made");
         let site = Site::open(&dir, None).expect("the site opens");
         let file = site.path("lease").expect("the layout keeps a lease");
         fs::write(&file, format!("{session}\nclaude\n2\nclaude.2.nonce\n\n\n"))

@@ -100,7 +100,7 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(ws) = workspace_root(Path::new(&project)) else {
         return fail(&format!("no workspace at {project}"));
     };
-    if !is_plain_folder(&ws.join(".nightshift")) {
+    if !is_plain_folder(&ws.join(nightshift_domain::layout::STATE_FOLDER)) {
         return fail(&format!("no .nightshift/ at {}", ws.display()));
     }
     let site = match Site::open(&ws, super::named_run()) {

@@ -115,7 +115,8 @@ pub fn run_recover(args: &[String]) -> u8 {
         eprintln!("provision-recover: cannot cd to {}", project.display());
         return 1;
     };
-    let workspace = if fs::symlink_metadata(host.join(".nightshift-link")).is_ok() {
+    let workspace = if fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok()
+    {
         let Ok(w) = workspace_root(&host) else {
             eprintln!("provision-recover: invalid .nightshift-link — Nightshift will not guess a workspace");
             return 1;
@@ -147,7 +148,7 @@ fn contain(target: &Path, rel: &str) -> Option<String> {
         return None;
     }
     let first = rel.split('/').next().unwrap_or_default();
-    if first == ".nightshift" || first == ".git" {
+    if first == nightshift_domain::layout::STATE_FOLDER || first == ".git" {
         return None;
     }
     let inside = |p: &Path| p == target || p.starts_with(target);
@@ -356,7 +357,7 @@ impl Seatbelt {
             let first = rel.split('/').next().unwrap_or_default();
             if nightshift_domain::path_text::is_absolute(&rel)
                 || rel.contains("..")
-                || first == ".nightshift"
+                || first == nightshift_domain::layout::STATE_FOLDER
                 || first == ".git"
                 || LOCKED.contains(&rel.as_str())
             {
@@ -445,7 +446,7 @@ pub fn run(args: &[String]) -> u8 {
     let target = work_target::work_target(&site).unwrap_or_else(|_| workspace.clone());
     let belt = Seatbelt {
         target,
-        ns: workspace.join(".nightshift"),
+        ns: workspace.join(nightshift_domain::layout::STATE_FOLDER),
         base: site.path("provision-baseline").unwrap_or_default(),
         manifest: site.path("provision-surface").unwrap_or_default(),
         tx: site.path("provision-transaction").unwrap_or_default(),

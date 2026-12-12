@@ -79,7 +79,7 @@ impl StateView for StateDir {
 #[must_use]
 pub fn kind(workspace: &Path) -> nightshift_domain::state_kind::StateKind {
     use nightshift_domain::state_kind::{classify, StateKind};
-    let ns = workspace.join(".nightshift");
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     if !ns.is_dir() {
         return StateKind::Absent;
     }

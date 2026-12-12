@@ -568,7 +568,7 @@ fn receipt_hash(receipt: &Path) -> Option<String> {
 /// nothing else does.
 fn cadence_window(site: &Site, receipt: &Path) -> Option<(i64, String)> {
     let dir = usage::dir(site)?;
-    let marks = fs::read_to_string(dir.join("marks.tsv")).ok()?;
+    let marks = fs::read_to_string(dir.join(nightshift_domain::layout::MARKS_FILE)).ok()?;
     let last = marks.lines().last().unwrap_or("");
     let cells: Vec<&str> = last.split('\t').collect();
     let mut epoch: i64 = cells.first().and_then(|e| e.parse().ok()).unwrap_or(0);
@@ -823,7 +823,7 @@ fn budget_spent(site: &Site, label: &str) -> (Option<i64>, Option<i64>) {
         let (since, mut span) = usage::since_last_mark(site);
         span = span.max(0);
         let last = usage::dir(site)
-            .and_then(|d| fs::read_to_string(d.join("marks.tsv")).ok())
+            .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
             .and_then(|t| {
                 t.lines()
                     .last()

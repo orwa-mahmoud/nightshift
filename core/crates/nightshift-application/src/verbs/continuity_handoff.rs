@@ -19,7 +19,7 @@ fn usage() -> u8 {
 fn site_of(project: &str) -> Option<Site> {
     let host = std::fs::canonicalize(msys_path(project)).ok()?;
     let ws = workspace_root(&host).ok()?;
-    let ns = ws.join(".nightshift");
+    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
         return None;

@@ -13,8 +13,8 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::write;
 
-const SEGMENTS: &str = "segments.tsv";
-const MARKS: &str = "marks.tsv";
+const SEGMENTS: &str = nightshift_domain::layout::SEGMENTS_FILE;
+const MARKS: &str = nightshift_domain::layout::MARKS_FILE;
 const ACTIVE: &str = "active";
 const ITEM_START: &str = "item-start";
 
@@ -354,8 +354,8 @@ pub fn limit_intervals(path: &Path, source: &str) -> String {
     }
 }
 
-const PAUSES: &str = "pauses.tsv";
-const RESUMES: &str = "resumes.tsv";
+const PAUSES: &str = nightshift_domain::layout::PAUSES_FILE;
+const RESUMES: &str = nightshift_domain::layout::RESUMES_FILE;
 const PAUSE_OPEN: &str = "pause-open";
 
 fn is_link(path: &Path) -> bool {
@@ -915,7 +915,7 @@ pub fn carries_open(site: &Site, list: &str) -> bool {
         return true;
     }
     dir(site)
-        .map(|d| d.join("marks.tsv"))
+        .map(|d| d.join(nightshift_domain::layout::MARKS_FILE))
         .filter(|f| crate::state_dir::is_plain_file(f))
         .and_then(|f| std::fs::read_to_string(f).ok())
         .is_some_and(|t| {

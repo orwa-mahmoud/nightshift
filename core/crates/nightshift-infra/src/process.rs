@@ -272,6 +272,106 @@ pub fn supervised(
     sys::supervised(run, env, unset, then)
 }
 
+/// How a bounded command ended.
+#[derive(Debug)]
+pub struct Finished {
+    /// The exit code; `None` when a signal or the time limit ended it.
+    pub code: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    /// The output passed its limit, was cut there, and the command was stopped.
+    pub cut: bool,
+    /// The command ran past its time and was stopped.
+    pub timed_out: bool,
+}
+
+/// The most of a command's error output a bounded run keeps.
+const STDERR_KEPT: usize = 64 * 1024;
+/// How often a bounded run checks whether its command has ended.
+const WAIT_STEP: std::time::Duration = std::time::Duration::from_millis(20);
+
+fn read_capped(
+    mut from: impl std::io::Read,
+    limit: usize,
+    over: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<Vec<u8>> {
+    let mut kept = Vec::new();
+    let mut chunk = [0_u8; 8192];
+    loop {
+        let n = match from.read(&mut chunk) {
+            Ok(0) => return Ok(kept),
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        let room = limit.saturating_sub(kept.len());
+        kept.extend_from_slice(&chunk[..n.min(room)]);
+        if n > room {
+            over.store(true, std::sync::atomic::Ordering::SeqCst);
+            return Ok(kept);
+        }
+    }
+}
+
+/// Run `cmd` with no input, keeping at most `limit` bytes of its output, and stop it once it runs
+/// past `timeout` or its output passes the limit.
+///
+/// # Errors
+/// The command cannot be started.
+pub fn run_bounded(
+    mut cmd: Command,
+    timeout: std::time::Duration,
+    limit: usize,
+) -> std::io::Result<Finished> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let cut = Arc::new(AtomicBool::new(false));
+    let out = child.stdout.take().map(|pipe| {
+        let cut = Arc::clone(&cut);
+        std::thread::spawn(move || read_capped(pipe, limit, &cut))
+    });
+    let err = child.stderr.take().map(|pipe| {
+        std::thread::spawn(move || read_capped(pipe, STDERR_KEPT, &AtomicBool::new(false)))
+    });
+    let started = std::time::Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        let over = cut.load(Ordering::SeqCst);
+        if over || started.elapsed() > timeout {
+            timed_out = !over;
+            // The command may end on its own between the check and the stop.
+            if let Err(e) = child.kill() {
+                if e.kind() != std::io::ErrorKind::InvalidInput {
+                    return Err(e);
+                }
+            }
+            break child.wait()?;
+        }
+        std::thread::sleep(WAIT_STEP);
+    };
+    let joined = |h: Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| match h {
+        None => Ok(Vec::new()),
+        Some(h) => h
+            .join()
+            .map_err(|_| std::io::Error::other("a reader of the command's output stopped"))?,
+    };
+    Ok(Finished {
+        code: status.code().filter(|_| !timed_out),
+        stdout: joined(out)?,
+        stderr: joined(err)?,
+        cut: cut.load(Ordering::SeqCst),
+        timed_out,
+    })
+}
+
 /// Open `url` with the system's own handler: the default browser for a web address.
 ///
 /// # Errors
