@@ -18,6 +18,7 @@ mod projects;
 mod punch;
 mod punch_list;
 mod receipt_files;
+mod receipt_sessions;
 mod receipts;
 mod record;
 mod rules_load;
