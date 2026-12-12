@@ -1,0 +1,352 @@
+//! The runtime's session ledger for each live item, beside the receipt it draws. A journal is
+//! written before the ledger changes, so an interrupted checkpoint is recovered whole on the next
+//! refresh. Once a ledger exists, edits to the receipt cannot change it.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::receipt_sessions as rs;
+use nightshift_domain::session_words::extra;
+use nightshift_domain::usage_section::{section, Context};
+
+use crate::clock::{local_time, Precision};
+use crate::hosts;
+use crate::receipt_files::rewrite_keeping_time;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::write;
+
+const OVERLAP_UNKNOWN: &str = "Overlap between the dimensions is unknown for this host.";
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn refused(what: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("{} is a link", what.display()),
+    )
+}
+
+fn run_name_ok(name: &str) -> bool {
+    !(name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\n']))
+}
+
+/// The ledger file of a live item's receipt, kept under the run's `item-sessions` folder; `None`
+/// for a receipt anywhere else, such as one already filed.
+#[must_use]
+pub fn session_file(receipt: &Path) -> Option<PathBuf> {
+    let up = receipt.parent()?.parent()?;
+    let name = receipt.file_name()?.to_string_lossy().into_owned();
+    let (ns, run) = if up.file_name().is_some_and(|n| n == ".nightshift") {
+        (
+            up.to_path_buf(),
+            std::env::var("NIGHTSHIFT_RUN")
+                .ok()
+                .filter(|r| !r.is_empty()),
+        )
+    } else {
+        let run = up.file_name()?.to_string_lossy().into_owned();
+        let runs = up.parent()?;
+        let ns = runs.parent()?;
+        let shaped = runs.file_name().is_some_and(|n| n == "runs")
+            && ns.file_name().is_some_and(|n| n == ".nightshift");
+        if !shaped || !run_name_ok(&run) {
+            return None;
+        }
+        (ns.to_path_buf(), Some(run))
+    };
+    let site = Site::open(ns.parent()?, run).ok()?;
+    Some(site.path("item-sessions")?.join(format!("{name}.tsv")))
+}
+
+fn pending(file: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.pending", file.display()))
+}
+
+/// The session lines of a receipt: its journal's when one is pending, its ledger's, or an older
+/// receipt's first runtime section.
+///
+/// # Errors
+/// The ledger, its journal or a folder above them is a link.
+pub fn session_data(receipt: &Path) -> io::Result<String> {
+    if let Some(file) = session_file(receipt) {
+        let journal = pending(&file);
+        let dir = file.parent().unwrap_or(Path::new(""));
+        for path in [
+            dir,
+            dir.parent().unwrap_or(dir),
+            file.as_path(),
+            journal.as_path(),
+        ] {
+            if is_link(path) {
+                return Err(refused(path));
+            }
+        }
+        if journal.is_file() {
+            let text = fs::read_to_string(&journal)?;
+            return Ok(text
+                .split_once('\n')
+                .map_or(String::new(), |(_, rest)| rest.to_owned()));
+        }
+        if file.is_file() {
+            return fs::read_to_string(&file);
+        }
+    }
+    if !is_plain_file(receipt) {
+        return Ok(String::new());
+    }
+    Ok(rs::session_data(&fs::read_to_string(receipt)?))
+}
+
+/// A receipts repository made before the ledger existed learns to leave it out.
+///
+/// # Errors
+/// The ignore file is a link or cannot be written.
+pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
+    let Some(ns) = receipt.parent().and_then(Path::parent) else {
+        return Ok(());
+    };
+    if ns.file_name().is_none_or(|n| n != ".nightshift") {
+        return Ok(());
+    }
+    let Some(project) = ns.parent() else {
+        return Ok(());
+    };
+    let Ok(site) = Site::open(
+        project,
+        std::env::var("NIGHTSHIFT_RUN")
+            .ok()
+            .filter(|r| !r.is_empty()),
+    ) else {
+        return Ok(());
+    };
+    if !site.path("receipts-repo").is_some_and(|p| p.is_dir())
+        || site.path("item-sessions") != Some(ns.join(".item-sessions"))
+    {
+        return Ok(());
+    }
+    let Some(ignore) = site.path("gitignore") else {
+        return Ok(());
+    };
+    if is_link(&ignore) {
+        return Err(refused(&ignore));
+    }
+    let text = fs::read_to_string(&ignore).unwrap_or_default();
+    let listed = text.lines().any(|l| {
+        let l = l.strip_prefix('/').unwrap_or(l);
+        l.strip_prefix(".item-sessions/")
+            .is_some_and(|rest| rest.chars().all(char::is_whitespace))
+    });
+    if listed {
+        return Ok(());
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&ignore)?;
+    io::Write::write_all(&mut file, b"\n.item-sessions/\n")
+}
+
+fn write_state(file: &Path, text: &str) -> io::Result<()> {
+    let dir = file.parent().unwrap_or(Path::new(""));
+    for path in [dir, dir.parent().unwrap_or(dir), file] {
+        if is_link(path) {
+            return Err(refused(path));
+        }
+    }
+    fs::create_dir_all(dir)?;
+    write::replace(file, &format!("{text}\n"))
+}
+
+/// Store a receipt's session lines in its ledger.
+///
+/// # Errors
+/// The ledger could not be written.
+pub fn store_sessions(receipt: &Path, data: &str) -> io::Result<()> {
+    let Some(file) = session_file(receipt) else {
+        return Ok(());
+    };
+    ignore_sessions(receipt)?;
+    write_state(&file, data)
+}
+
+/// Drop a receipt's ledger, after the receipt moved to another name.
+///
+/// # Errors
+/// A folder above the ledger is a link, or it could not be removed.
+pub fn forget_sessions(receipt: &Path) -> io::Result<()> {
+    let Some(file) = session_file(receipt) else {
+        return Ok(());
+    };
+    let dir = file.parent().unwrap_or(Path::new(""));
+    if is_link(dir) || is_link(dir.parent().unwrap_or(dir)) {
+        return Err(refused(dir));
+    }
+    match fs::remove_file(&file) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+fn local(e: &str) -> Option<String> {
+    (!e.is_empty() && e.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| local_time(e.parse().ok()?, Precision::Minute))
+        .flatten()
+}
+
+fn overlap(host: &str) -> String {
+    hosts::field(host, "USAGE_OVERLAP")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| OVERLAP_UNKNOWN.to_owned())
+}
+
+/// The usage section for some session lines, with the local clock and the hosts' overlap notes.
+#[must_use]
+pub fn usage_section(data: &str) -> String {
+    section(
+        data,
+        &Context {
+            local_time: &local,
+            overlap: &overlap,
+        },
+    )
+}
+
+/// Draw the receipt's runtime section from `data`. A receipt that does not exist yet is created
+/// with its heading; one that does keeps its modification time.
+///
+/// # Errors
+/// The receipt is a link, or it could not be written.
+pub fn redraw(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
+    if is_link(receipt) {
+        return Err(refused(receipt));
+    }
+    if let Some(dir) = receipt.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let fresh = !receipt.is_file();
+    if fresh {
+        fs::write(receipt, format!("# {label}\n"))?;
+    }
+    let text = fs::read_to_string(receipt)?;
+    let next = rs::redraw(&text, &usage_section(data));
+    if fresh {
+        write::replace(receipt, &next)
+    } else {
+        rewrite_keeping_time(receipt, &next)
+    }
+}
+
+/// Finish a checkpoint an interrupted write left in its journal.
+///
+/// # Errors
+/// The journal could not be read or the receipt redrawn.
+pub fn refresh(receipt: &Path) -> io::Result<()> {
+    let Some(file) = session_file(receipt) else {
+        return Ok(());
+    };
+    let journal = pending(&file);
+    if is_link(&journal) {
+        return Err(refused(&journal));
+    }
+    if !journal.is_file() {
+        return Ok(());
+    }
+    let label = fs::read_to_string(&journal)?
+        .split('\n')
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    let data = trimmed(&session_data(receipt)?);
+    store_sessions(receipt, &data)?;
+    redraw(receipt, &label, &data)?;
+    fs::remove_file(journal)
+}
+
+fn trimmed(text: &str) -> String {
+    text.trim_end_matches('\n').to_owned()
+}
+
+/// Write session lines through the journal: the journal first, then the ledger and the receipt,
+/// then the journal goes.
+fn commit(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
+    ignore_sessions(receipt)?;
+    let file = session_file(receipt);
+    if let Some(file) = &file {
+        write_state(&pending(file), &format!("{label}\n{data}"))?;
+    }
+    store_sessions(receipt, data)?;
+    redraw(receipt, label, data)?;
+    if let Some(file) = file {
+        match fs::remove_file(pending(&file)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Add one session to an item's receipt and redraw its section. `row` is the seven positional
+/// fields and any named ones; a session already recorded, by its row or its checkpoint, only
+/// finishes a pending write.
+///
+/// # Errors
+/// The ledger or the receipt could not be written.
+pub fn add_session(receipt: &Path, label: &str, row: &str) -> io::Result<()> {
+    if is_link(receipt) {
+        return Ok(());
+    }
+    let mut data = trimmed(&session_data(receipt)?);
+    if data.is_empty() && is_plain_file(receipt) {
+        data = trimmed(&rs::legacy_sessions(&fs::read_to_string(receipt)?));
+    }
+    let mut row = row.to_owned();
+    if let Ok(run) = std::env::var("NIGHTSHIFT_RUN") {
+        if !run.is_empty() && extra(&row, "run").is_empty() {
+            row.push_str(" run=");
+            row.push_str(&run);
+        }
+    }
+    let key = extra(&row, "checkpoint");
+    if data
+        .split('\n')
+        .any(|prior| prior == row || (!key.is_empty() && extra(prior, "checkpoint") == key))
+    {
+        return refresh(receipt);
+    }
+    let joined: Vec<&str> = data
+        .split('\n')
+        .chain(std::iter::once(row.as_str()))
+        .filter(|l| !l.is_empty())
+        .collect();
+    commit(receipt, label, &joined.join("\n"))
+}
+
+/// Give the session that closed at `checkpoint` the Cursor turns that cover it, replacing any it
+/// had; `model` fills a Cursor host recorded before its model was known.
+///
+/// # Errors
+/// The ledger or the receipt could not be written.
+pub fn set_turns(
+    receipt: &Path,
+    label: &str,
+    checkpoint: &str,
+    turns: &str,
+    model: &str,
+) -> io::Result<()> {
+    if !is_plain_file(receipt) {
+        return Ok(());
+    }
+    let data = trimmed(&session_data(receipt)?);
+    if data.is_empty() {
+        return Ok(());
+    }
+    let next = trimmed(&rs::set_turns(&data, checkpoint, turns, model));
+    if next == data {
+        return Ok(());
+    }
+    commit(receipt, label, &next)
+}
