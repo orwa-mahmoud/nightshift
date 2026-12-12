@@ -193,3 +193,95 @@ pub fn file_id(name: &str) -> Option<String> {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
     .then(|| id.to_owned())
 }
+
+/// Whether a decision file is a notice: `kind: notice`, or an older notice written as a decision.
+#[must_use]
+pub fn is_notice(text: &str) -> bool {
+    if record::get(text, "kind") == "notice" {
+        return true;
+    }
+    let body = record::body(text);
+    let first = body.split('\n').next().unwrap_or_default();
+    let first = first.strip_suffix('\r').unwrap_or(first);
+    is_notice_title(first.strip_prefix("# ").unwrap_or(first))
+}
+
+/// A decision file as the parking-lot bullet a reader expects, with its markers after it; empty
+/// for a notice or a file with no title. An answered decision ends with its disposition unless its
+/// prose already carries one.
+#[must_use]
+pub fn bullet(text: &str) -> String {
+    if is_notice(text) {
+        return String::new();
+    }
+    let body = record::body(text);
+    if body.is_empty() {
+        return String::new();
+    }
+    let (mut title, mut prose, mut markers) = (String::new(), String::new(), Vec::new());
+    for (index, line) in body.split_terminator('\n').enumerate() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if index == 0 {
+            line.strip_prefix("# ")
+                .unwrap_or(line)
+                .trim_matches(' ')
+                .clone_into(&mut title);
+            continue;
+        }
+        if is_marker(line) {
+            markers.push(line.to_owned());
+        } else if !line.is_empty() {
+            if !prose.is_empty() {
+                prose.push(' ');
+            }
+            prose.push_str(line);
+        }
+    }
+    if title.is_empty() {
+        return String::new();
+    }
+    let status = record::get(text, "status");
+    let (by, answered) = (record::get(text, "by"), record::get(text, "answered"));
+    let low = prose.to_lowercase();
+    let disposed = DISPOSITIONS
+        .iter()
+        .any(|(name, _)| low.contains(&format!("{SEPARATOR}{name}")));
+    let suffix = match status.as_str() {
+        _ if disposed => String::new(),
+        "approved" | "follow-up" => {
+            let mut s = format!("{SEPARATOR}answered by");
+            if !by.is_empty() {
+                s.push(' ');
+                s.push_str(&by);
+            }
+            s.push(':');
+            if !answered.is_empty() {
+                s.push(' ');
+                s.push_str(&answered);
+            }
+            s
+        }
+        "rejected" => {
+            let mut s = format!("{SEPARATOR}rejected-because");
+            if !answered.is_empty() {
+                s.push(' ');
+                s.push_str(&answered);
+            }
+            s
+        }
+        "ignored" => format!("{SEPARATOR}ignored"),
+        _ => String::new(),
+    };
+    let mut out = format!("- {title}");
+    if !prose.is_empty() {
+        out.push_str(SEPARATOR);
+        out.push_str(&prose);
+    }
+    out.push_str(&suffix);
+    out.push('\n');
+    for marker in markers {
+        out.push_str(&marker);
+        out.push('\n');
+    }
+    out
+}
