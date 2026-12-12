@@ -81,7 +81,7 @@ fn report(text: &str) -> String {
         |label: &mut Option<String>, findings: usize, with: &mut usize, out: &mut String| {
             if let Some(name) = label.take() {
                 if findings == 0 {
-                    let _ = writeln!(out, "{name}: ok");
+                    put!(out, "{name}: ok\n");
                 } else {
                     *with += 1;
                 }
@@ -96,14 +96,14 @@ fn report(text: &str) -> String {
                 items += 1;
             }
             Event::Find(finding) => {
-                let _ = writeln!(out, "{}: {finding}", label.as_deref().unwrap_or_default());
+                put!(out, "{}: {finding}\n", label.as_deref().unwrap_or_default());
                 findings += 1;
             }
             Event::Budget(text) => {
                 if budget::parse(&text).is_err() {
-                    let _ = writeln!(
+                    put!(
                         out,
-                        "{}: Budget: does not parse ({text})",
+                        "{}: Budget: does not parse ({text})\n",
                         label.as_deref().unwrap_or_default()
                     );
                     findings += 1;
@@ -111,9 +111,9 @@ fn report(text: &str) -> String {
             }
             Event::Outside(line) => {
                 close(&mut label, findings, &mut with, &mut out);
-                let _ = writeln!(
+                put!(
                     out,
-                    "line {line}: a checkbox outside an item line counts as an open item"
+                    "line {line}: a checkbox outside an item line counts as an open item\n"
                 );
                 outside += 1;
             }
@@ -123,12 +123,12 @@ fn report(text: &str) -> String {
     if items == 0 && outside == 0 {
         return "no items to check\n".to_owned();
     }
-    let _ = write!(out, "checked {items} items: {with} with findings");
+    put!(out, "checked {items} items: {with} with findings");
     match outside {
         0 => {}
         1 => out.push_str(", 1 stray checkbox"),
         n => {
-            let _ = write!(out, ", {n} stray checkboxes");
+            put!(out, ", {n} stray checkboxes");
         }
     }
     out.push('\n');

@@ -13,9 +13,9 @@ fn shell(fixture: &Fixture, call: &str) -> String {
         .arg("-c")
         .arg(format!(". '{}'; {call}", lib.display()))
         .env("NIGHTSHIFT_RUN", "night")
+        .current_dir(&fixture.project)
         .output()
         .expect("bash runs");
-    let _ = fixture;
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 

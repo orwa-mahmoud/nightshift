@@ -155,7 +155,7 @@ fn receipt_writes_match_the_shell() {
             folder.display()
         );
     }
-    let _ = std::fs::remove_dir_all(&temp);
+    crate::support::clean(&temp);
 }
 
 #[test]
@@ -196,5 +196,5 @@ fn an_evidence_folder_moves_with_its_receipt() {
         receipt_files::cell(&ours, "01-new-aa11.md"),
         shell("ns_receipt_cell \"$1\" \"$2\"", &[&t, "01-new-aa11.md"])
     );
-    let _ = std::fs::remove_dir_all(&temp);
+    crate::support::clean(&temp);
 }

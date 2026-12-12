@@ -213,5 +213,5 @@ fn file_map_listings_match_the_shell_at_every_size() {
             );
         }
     }
-    let _ = std::fs::remove_dir_all(&temp);
+    crate::support::clean(&temp);
 }

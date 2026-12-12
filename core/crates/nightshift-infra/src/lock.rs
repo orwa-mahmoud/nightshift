@@ -44,7 +44,13 @@ impl PidLock {
     #[must_use]
     pub fn acquire(dir: &Path, tries: u32) -> Option<Self> {
         if let Some(parent) = dir.parent() {
-            let _ = fs::create_dir_all(parent);
+            if let Err(e) = fs::create_dir_all(parent) {
+                eprintln!(
+                    "ns: the lock folder {} was not created: {e}",
+                    parent.display()
+                );
+                return None;
+            }
         }
         let mut n = 0;
         while n < tries {
@@ -60,7 +66,9 @@ impl PidLock {
                     && holder.bytes().all(|b| b.is_ascii_digit())
                     && !alive(pid)
                 {
-                    let _ = fs::remove_dir_all(dir);
+                    if let Err(e) = crate::write::drop_path(dir) {
+                        eprintln!("ns: the stale lock {} was not removed: {e}", dir.display());
+                    }
                     continue;
                 }
             }
@@ -72,6 +80,8 @@ impl PidLock {
 
 impl Drop for PidLock {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
+        if let Err(e) = crate::write::drop_path(&self.dir) {
+            eprintln!("ns: the lock {} was not released: {e}", self.dir.display());
+        }
     }
 }

@@ -98,7 +98,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     }
     settle_accounting(&site, at);
     if let Some(session) = site.path("session") {
-        if let Err(e) = control::drop_path(&session) {
+        if let Err(e) = nightshift_infra::write::drop_path(&session) {
             eprintln!("ns: could not remove {}: {e}", session.display());
         }
     }
@@ -302,7 +302,7 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
             continue;
         }
         if let Some(p) = site.path(key) {
-            if let Err(e) = control::drop_path(&p) {
+            if let Err(e) = nightshift_infra::write::drop_path(&p) {
                 eprintln!("ns: could not remove {}: {e}", p.display());
             }
         }

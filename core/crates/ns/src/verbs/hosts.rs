@@ -91,7 +91,7 @@ fn custom_report() -> String {
         } else {
             "not installed"
         };
-        let _ = write!(
+        put!(
             out,
             "custom {name}
 command {bin}

@@ -121,7 +121,7 @@ fn receipt_indexes_match_the_shell() {
             assert_eq!(page(&ours), page(&theirs), "{ws} {run} run page");
         }
     }
-    let _ = std::fs::remove_dir_all(&temp);
+    crate::support::clean(&temp);
 }
 
 const FACTS_ONE: &str = "| Database | Table | Change | Column | Type | Detail | References |\n| --- | --- | --- | --- | --- | --- | --- |\n\
@@ -181,5 +181,5 @@ fn database_diagrams_match_the_shell() {
         awk_svg(&all_text, "1"),
         "the shift"
     );
-    let _ = std::fs::remove_dir_all(&temp);
+    crate::support::clean(&temp);
 }

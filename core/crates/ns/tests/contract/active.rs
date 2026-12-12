@@ -104,6 +104,6 @@ fn the_active_item_matches_the_shell_runtime() {
         shell(&held),
         "an item a running helper holds"
     );
-    let _ = sleeper.kill();
-    let _ = sleeper.wait();
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
 }

@@ -113,7 +113,7 @@ fn receipt_sections_match_the_shell() {
             "legacy sessions {name}"
         );
     }
-    let _ = std::fs::remove_file(&block);
+    crate::support::clean(&block);
 }
 
 #[test]
@@ -142,5 +142,5 @@ fn turns_are_set_as_the_shell_sets_them() {
             "{cp} {turns} {model}"
         );
     }
-    let _ = std::fs::remove_file(&file);
+    crate::support::clean(&file);
 }

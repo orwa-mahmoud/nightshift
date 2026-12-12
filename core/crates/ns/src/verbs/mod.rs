@@ -21,6 +21,7 @@ mod plan_room;
 mod preflight_needs;
 mod projects;
 mod punch_list;
+mod retain_history;
 mod scaffold;
 mod send_message;
 mod shift_policy;
@@ -65,6 +66,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("punch-list", punch_list::run),
     ("purge-workspace", stop_shift::run_purge),
     ("reset-shift", stop_shift::run_reset),
+    ("retain-history", retain_history::run),
     ("scaffold", scaffold::run),
     ("send-message", send_message::run),
     ("shift-policy", shift_policy::run),

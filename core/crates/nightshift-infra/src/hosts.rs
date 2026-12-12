@@ -132,8 +132,14 @@ pub fn probe(bin: &str, args: &str, merge: bool) -> String {
                     std::thread::sleep(Duration::from_millis(100));
                 }
                 _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    if let Err(e) = child.kill() {
+                        if e.kind() != std::io::ErrorKind::InvalidInput {
+                            eprintln!("ns: the probe {bin} was not stopped: {e}");
+                        }
+                    }
+                    if let Err(e) = child.wait() {
+                        eprintln!("ns: the probe {bin} was not reaped: {e}");
+                    }
                     break;
                 }
             }
@@ -141,9 +147,19 @@ pub fn probe(bin: &str, args: &str, merge: bool) -> String {
     }
     let mut text = Vec::new();
     if let Ok(mut f) = std::fs::File::open(&file) {
-        let _ = f.read_to_end(&mut text);
+        if let Err(e) = f.read_to_end(&mut text) {
+            eprintln!(
+                "ns: the output of {bin} was not read from {}: {e}",
+                file.display()
+            );
+        }
     }
-    let _ = std::fs::remove_file(&file);
+    if let Err(e) = crate::write::drop_path(&file) {
+        eprintln!(
+            "ns: the probe output {} was not removed: {e}",
+            file.display()
+        );
+    }
     String::from_utf8_lossy(&text).into_owned()
 }
 
@@ -250,7 +266,7 @@ pub fn report(host: &str) -> String {
 ",
         );
     } else {
-        let _ = writeln!(out, "version {version}");
+        put!(out, "version {version}\n");
     }
     let probed = !auth_args.is_empty();
     let auth = if probed {
@@ -258,7 +274,7 @@ pub fn report(host: &str) -> String {
     } else {
         String::new()
     };
-    let _ = writeln!(out, "signed-in {}", signed_in(&auth, probed));
+    put!(out, "signed-in {}\n", signed_in(&auth, probed));
     let listed = if model_args.is_empty() {
         vec!["model default".to_owned()]
     } else {

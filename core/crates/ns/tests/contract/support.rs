@@ -8,6 +8,23 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
+/// Remove a test's file or folder; one already gone is fine, anything else fails the test.
+pub fn clean(path: &Path) {
+    let link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    let result = if path.is_dir() && !link {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    if let Err(e) = result {
+        assert!(
+            e.kind() == std::io::ErrorKind::NotFound,
+            "{} was not removed: {e}",
+            path.display()
+        );
+    }
+}
+
 /// A throwaway project whose state lives under `.nightshift/`.
 pub struct Fixture {
     pub project: PathBuf,
@@ -18,7 +35,7 @@ impl Fixture {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let project =
             std::env::temp_dir().join(format!("ns-contract-{}-{n}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&project);
+        clean(&project);
         fs::create_dir_all(project.join(".nightshift")).expect("the fixture folder is created");
         let project = fs::canonicalize(&project).expect("the fixture folder resolves");
         Self { project }
@@ -39,7 +56,7 @@ impl Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.project);
+        clean(&self.project);
     }
 }
 

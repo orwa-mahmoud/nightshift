@@ -564,14 +564,14 @@ impl Main<'_> {
             self.continue_shift(v, last_activity);
         }
         if let Some(stop) = self.site.path("stop") {
-            if let Err(e) = control::drop_path(&stop) {
+            if let Err(e) = nightshift_infra::write::drop_path(&stop) {
                 eprintln!("start-preflight: {} was not removed: {e}", stop.display());
             }
         }
         control::drop_runtime_markers(&self.site);
         if fence::deadline_passed(&self.site) {
             if let Some(d) = self.site.path("deadline") {
-                if let Err(e) = control::drop_path(&d) {
+                if let Err(e) = nightshift_infra::write::drop_path(&d) {
                     eprintln!("start-preflight: {} was not removed: {e}", d.display());
                 }
             }

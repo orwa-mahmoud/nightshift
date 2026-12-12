@@ -2,6 +2,7 @@
 //! or the clock: callers pass what they read through the small views each module declares.
 
 /// Append formatted text to a `String`, which accepts every write.
+#[macro_export]
 macro_rules! put {
     ($out:expr, $($arg:tt)*) => {
         $out.write_fmt(format_args!($($arg)*)).expect("a String accepts every write")

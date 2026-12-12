@@ -1,5 +1,8 @@
 //! `ns`: every verb the plugin, its hooks, schedules and the app call, in one executable.
 
+#[macro_use]
+extern crate nightshift_domain;
+
 mod verbs;
 
 use std::process::ExitCode;

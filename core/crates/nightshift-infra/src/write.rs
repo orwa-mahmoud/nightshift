@@ -96,3 +96,20 @@ fn place(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Remove a file, link or folder without following a link. One already gone is fine.
+///
+/// # Errors
+/// It could not be removed.
+pub fn drop_path(path: &Path) -> std::io::Result<()> {
+    let result =
+        if path.is_dir() && !fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+            fs::remove_dir_all(path)
+        } else {
+            fs::remove_file(path)
+        };
+    match result {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}

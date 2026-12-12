@@ -16,25 +16,9 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-/// Remove a file, link or folder without following a link. One already gone is fine.
-///
-/// # Errors
-/// It could not be removed.
-pub fn drop_path(path: &Path) -> std::io::Result<()> {
-    let result = if path.is_dir() && !is_link(path) {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
-    };
-    match result {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
-}
-
 fn drop_key(site: &Site, key: &str) {
     if let Some(p) = site.path(key) {
-        if let Err(e) = drop_path(&p) {
+        if let Err(e) = crate::write::drop_path(&p) {
             eprintln!("ns: could not remove {}: {e}", p.display());
         }
     }
@@ -101,7 +85,7 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
     };
     let clear = || {
         for p in [Some(file.clone()), tick.clone()].into_iter().flatten() {
-            if let Err(e) = drop_path(&p) {
+            if let Err(e) = crate::write::drop_path(&p) {
                 eprintln!("ns: could not remove {}: {e}", p.display());
             }
         }
@@ -147,7 +131,7 @@ pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
     let stop = site
         .path("stop")
         .ok_or_else(|| std::io::Error::other("no stop path"))?;
-    drop_path(&stop)?;
+    crate::write::drop_path(&stop)?;
     let reason = if reason.is_empty() {
         "stopped by owner"
     } else {
@@ -167,7 +151,7 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
     let one = site.for_run(helper);
     let stop = one.path("stop").ok_or("no stop path")?;
     if !stop.exists() || is_link(&stop) {
-        if let Err(e) = drop_path(&stop) {
+        if let Err(e) = crate::write::drop_path(&stop) {
             eprintln!("ns: could not remove {}: {e}", stop.display());
         }
         if let Err(e) = fs::write(
@@ -218,7 +202,7 @@ pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
     if !ended.is_file() {
         fs::write(&ended, "")?;
     }
-    drop_path(&armed)
+    crate::write::drop_path(&armed)
 }
 
 /// Stop every live helper of `run`, one `helper <name> <item> <state>` line each.
@@ -261,10 +245,10 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
     let (Some(lease), Some(lock)) = (site.path("lease"), site.path("lease-lock")) else {
         return Ok(());
     };
-    drop_path(&lock)?;
+    crate::write::drop_path(&lock)?;
     let _held = crate::lock::PidLock::acquire(&lock, 20)
         .ok_or_else(|| std::io::Error::other("the lease lock is busy"))?;
-    drop_path(&lease)?;
+    crate::write::drop_path(&lease)?;
     let prefix = format!(
         "{}.tmp.",
         lease
@@ -279,7 +263,7 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
             .filter_map(Result::ok)
         {
             if e.file_name().to_string_lossy().starts_with(&prefix) {
-                drop_path(&e.path())?;
+                crate::write::drop_path(&e.path())?;
             }
         }
     }
@@ -326,7 +310,7 @@ pub fn drop_runtime_markers(site: &Site) {
             .filter_map(Result::ok)
         {
             if e.file_name().to_string_lossy().starts_with(&prefix) {
-                if let Err(err) = drop_path(&e.path()) {
+                if let Err(err) = crate::write::drop_path(&e.path()) {
                     eprintln!("ns: could not remove {}: {err}", e.path().display());
                 }
             }

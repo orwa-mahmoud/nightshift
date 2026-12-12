@@ -68,5 +68,5 @@ fn hosts_matches_the_shell_runtime() {
             "ns hosts {args:?}"
         );
     }
-    let _ = std::fs::remove_dir_all(&root);
+    crate::support::clean(&root);
 }

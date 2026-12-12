@@ -11,7 +11,7 @@ const MARKER: &str = "waiting for owner";
 fn awk(op: &str, file: &Path, filed: &Path) -> String {
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../plugins/nightshift/lib/inbox-entries.awk");
-    let _ = std::fs::remove_file(filed);
+    crate::support::clean(filed);
     let out = Command::new("awk")
         .args([
             "-v",

@@ -82,16 +82,18 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("punch-list: no punch list at {}", punch.display());
         return 2;
     };
-    let mut out = std::io::stdout().lock();
-    let _ = out.write_all(gates_block(&text).as_bytes());
-    if let Some(body) = item_text(&text, want.as_deref()) {
-        let _ = writeln!(out, "{body}");
-    } else {
-        if let Some(label) = want {
-            eprintln!("punch-list: no item {label} in {}", punch.display());
-            return 2;
-        }
-        let _ = writeln!(out, "none");
+    let (report, missing) = match item_text(&text, want.as_deref()) {
+        Some(body) => (format!("{}{body}\n", gates_block(&text)), None),
+        None if want.is_some() => (gates_block(&text), want),
+        None => (format!("{}none\n", gates_block(&text)), None),
+    };
+    if let Err(e) = std::io::stdout().lock().write_all(report.as_bytes()) {
+        eprintln!("punch-list: the item was not printed: {e}");
+        return 1;
+    }
+    if let Some(label) = missing {
+        eprintln!("punch-list: no item {label} in {}", punch.display());
+        return 2;
     }
     0
 }

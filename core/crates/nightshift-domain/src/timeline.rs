@@ -62,9 +62,7 @@ fn model_name(host: &str, helper: bool) -> String {
         return String::new();
     }
     for part in host.split('+') {
-        let mut hm = part.split('/');
-        let _ = hm.next();
-        let m = hm.next().unwrap_or("");
+        let m = part.split('/').nth(1).unwrap_or("");
         if !m.is_empty() && m != "-" && m != "unknown" {
             return pretty(m);
         }

@@ -54,7 +54,7 @@ fn projects_matches_the_shell_runtime() {
     let root = std::env::current_dir()
         .expect("a working folder")
         .join("target/ns-projects-contract");
-    let _ = std::fs::remove_dir_all(&root);
+    crate::support::clean(&root);
     let home = root.join("home");
     let alpha = home.join("work/alpha");
     let beta = home.join("work/beta");
@@ -113,5 +113,5 @@ fn projects_matches_the_shell_runtime() {
             "projects.md after {step:?}"
         );
     }
-    let _ = std::fs::remove_dir_all(&root);
+    crate::support::clean(&root);
 }

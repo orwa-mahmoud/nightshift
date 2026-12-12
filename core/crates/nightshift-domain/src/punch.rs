@@ -391,7 +391,7 @@ pub fn digest_bytes(bytes: &[u8]) -> String {
         .iter()
         .fold(String::with_capacity(64), |mut out, byte| {
             use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
+            put!(out, "{byte:02x}");
             out
         })
 }
@@ -409,7 +409,7 @@ pub fn digest(lines: &[String]) -> String {
         .iter()
         .fold(String::with_capacity(64), |mut out, byte| {
             use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
+            put!(out, "{byte:02x}");
             out
         })
 }
@@ -445,7 +445,7 @@ pub fn assign_ids(text: &str, ids: &[String]) -> String {
         if !done && checkbox(line).is_some() && item_id(line).is_empty() {
             if let Some(id) = pool.next() {
                 use std::fmt::Write as _;
-                let _ = write!(out, "{line} <!-- id: {id} -->{cr}{newline}");
+                put!(out, "{line} <!-- id: {id} -->{cr}{newline}");
                 continue;
             }
         }

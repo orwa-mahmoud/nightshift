@@ -90,5 +90,5 @@ fn run_pages_match_the_shell() {
         compared > 0 && written > 0,
         "runs compared {compared}, pages written {written}"
     );
-    let _ = std::fs::remove_dir_all(&temp);
+    crate::support::clean(&temp);
 }

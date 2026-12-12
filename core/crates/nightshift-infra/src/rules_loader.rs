@@ -203,7 +203,10 @@ fn copy_if_changed(src: &Path, dest: &Path) -> bool {
         return false;
     }
     if fs::symlink_metadata(dest).is_ok_and(|m| m.file_type().is_symlink()) {
-        let _ = fs::remove_file(dest);
+        if let Err(e) = crate::write::drop_path(dest) {
+            eprintln!("ns: the link at {} was not removed: {e}", dest.display());
+            return false;
+        }
     } else if fs::read(src)
         .ok()
         .zip(fs::read(dest).ok())
@@ -215,6 +218,13 @@ fn copy_if_changed(src: &Path, dest: &Path) -> bool {
     fs::copy(src, &tmp)
         .and_then(|_| fs::rename(&tmp, dest))
         .is_ok()
+}
+
+/// Remove a kept copy that no longer applies; one already gone is fine.
+fn forget(path: &Path) {
+    if let Err(e) = crate::write::drop_path(path) {
+        eprintln!("ns: the stale copy {} was not removed: {e}", path.display());
+    }
 }
 
 fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path>) {
@@ -234,12 +244,10 @@ fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path
                     return;
                 }
             }
-            None => {
-                let _ = fs::remove_file(dir.join(name));
-            }
+            None => forget(&dir.join(name)),
         }
     }
-    let _ = fs::remove_file(dir.join(NOTED));
+    forget(&dir.join(NOTED));
 }
 
 fn note_once(site: &Site, dir: &Path, reason: &str, notice: &dyn Notice) {
@@ -258,10 +266,12 @@ fn note_once(site: &Site, dir: &Path, reason: &str, notice: &dyn Notice) {
     } else {
         cleaned.as_str()
     };
-    let _ = shift_log::append(
+    if let Err(e) = shift_log::append(
         site,
         &format!("rules.json could not be read ({reason}); the shift keeps the last rules that read correctly"),
-    );
+    ) {
+        eprintln!("ns: the shift log was not written: {e}");
+    }
     notice.park(
         site,
         &format!(
