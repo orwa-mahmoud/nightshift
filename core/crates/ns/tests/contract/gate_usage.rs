@@ -204,3 +204,93 @@ fn item_accounting_runs_as_the_shell_runs_it() {
         "the shell recorded the tick: {receipt}"
     );
 }
+
+fn count(iso: &str, input: u32, output: u32) -> String {
+    format!(
+        "{{\"timestamp\":\"{iso}.000Z\",\"type\":\"event_msg\",\"payload\":{{\"type\":\"token_count\",\"info\":{{\"total_token_usage\":{{\"input_tokens\":{input},\"cached_input_tokens\":0,\"output_tokens\":{output},\"reasoning_output_tokens\":0,\"total_tokens\":{}}}}}}}}}\n",
+        input + output
+    )
+}
+
+fn rollout() -> String {
+    [
+        "{\"timestamp\":\"2026-11-30T10:00:00.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5.5\"}}\n".to_owned(),
+        count("2026-11-30T10:00:00", 1000, 100),
+        "{\"timestamp\":\"2026-11-30T10:10:00.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"content\":\"the list reads - [x] **2. Second item.**\"}}\n".to_owned(),
+        "{\"timestamp\":\"2026-11-30T10:12:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"reason\":\"usage_limit_exceeded\"}}\n".to_owned(),
+        count("2026-11-30T10:15:00", 2000, 200),
+        "{\"timestamp\":\"2026-11-30T10:18:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n".to_owned(),
+        "{\"timestamp\":\"2026-11-30T10:20:00.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call\",\"input\":\"-- [ ] **2. Second item.**\\n+- [x] **2. Second item.**\"}}\n".to_owned(),
+        count("2026-11-30T10:40:00", 5000, 500),
+    ]
+    .concat()
+}
+
+fn rebuild_site(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file("runs/night/punch-list.md", "# Punch List — night\n\nDate: 2026-11-30\n\n## Items\n\n- [x] **1. First item.** <!-- id: aa11 -->\n- [x] **2. Second item.** <!-- id: bb22 -->\n- [ ] **3. Third item.** <!-- id: cc33 -->\n");
+    f.file("rollout.jsonl", &rollout());
+    f.file(
+        "runs/night/receipts/01-first-item-aa11.md",
+        "item 1 stood\n",
+    );
+    let r = f
+        .project
+        .join(".nightshift/rollout.jsonl")
+        .display()
+        .to_string();
+    let epoch = |iso: &str| {
+        nightshift_domain::usage_scan::epoch_of(iso)
+            .expect("a moment")
+            .to_string()
+    };
+    let base = "input=1000,cache_write=0,cache_read=0,output=100,reasoning=0";
+    shell(
+        f,
+        "ns_usage_mark \"$1\" arm arm \"$4\"",
+        &[&epoch("2026-11-30T09:59:00")],
+    );
+    shell(
+        f,
+        "ns_usage_record \"$1\" codex gpt-5.5 rollout \"$4\" 0 \"$5\"",
+        &[&r, base],
+    );
+    shell(
+        f,
+        "ns_usage_mark \"$1\" '1. First item.' tick \"$4\" \"$5\" \"$6\"",
+        &[
+            &epoch("2026-11-30T10:05:00"),
+            base,
+            &format!("codex/gpt-5.5:{base}"),
+        ],
+    );
+    shell(f, "ns_usage_set_active \"$1\" '3. Third item.'", &[]);
+}
+
+#[test]
+fn unhooked_items_are_read_back_as_the_shell_reads_them() {
+    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    let (theirs, ours) = (
+        Fixture::new("rebuild-shell"),
+        Fixture::new("rebuild-native"),
+    );
+    rebuild_site(&theirs);
+    rebuild_site(&ours);
+    shell(&theirs, "ns_usage_rebuild_unhooked \"$1\" \"$2\"", &[]);
+    let native = Site::open(&ours.project, Some("night".to_owned())).expect("the site opens");
+    assert!(
+        gate_usage::rebuild_unhooked(&native).expect("the rebuild runs"),
+        "the native rebuild wrote a span"
+    );
+    same(&ours, &theirs, "the rebuild");
+    let marks = std::fs::read_to_string(
+        theirs
+            .project
+            .join(".nightshift/runs/night/run/usage/marks.tsv"),
+    )
+    .unwrap_or_default();
+    assert!(
+        marks.contains("2. Second item.\t") && marks.contains("\tpause\t"),
+        "the shell closed both spans: {marks}"
+    );
+}
