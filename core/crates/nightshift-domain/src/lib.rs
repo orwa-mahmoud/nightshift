@@ -9,6 +9,7 @@ macro_rules! put {
     };
 }
 
+pub mod apply_profile;
 pub mod archive;
 pub mod base64;
 pub mod budget;

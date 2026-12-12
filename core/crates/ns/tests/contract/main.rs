@@ -4,6 +4,7 @@
 mod support;
 
 mod active;
+mod apply_profile;
 mod architecture;
 mod archive_files;
 mod archive_index;
