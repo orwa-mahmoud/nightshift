@@ -1,0 +1,254 @@
+//! The Codex watchman: it reads the rollout the session record names, resumes a resumable
+//! thread first and otherwise starts a fresh `codex exec`, and reads Codex's own usage-limit
+//! errors and resets.
+
+use std::path::Path;
+
+use nightshift_domain::session_words::codex_identity_kind;
+use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::shift_records::session_line;
+use nightshift_infra::{limits, watch};
+
+use super::{Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
+
+const PROGRAMS: Programs = Programs {
+    names: &["codex"],
+    tree: "codex",
+};
+
+#[derive(Default)]
+pub struct Codex {
+    /// When the last errored turn this watchman logged completed.
+    wedge_seen: Option<i64>,
+    /// The rollout's size at the wake's baseline.
+    rollout_seen: Baseline,
+}
+
+fn rollout(w: &Watch) -> String {
+    session_line(&w.site, 2)
+}
+
+impl Codex {
+    fn grew(&self, w: &Watch) -> bool {
+        self.rollout_seen.grew(&rollout(w))
+    }
+
+    /// The verdict a failed last turn gives, or `None` when the last turn did not fail.
+    fn turn_verdict(&mut self, w: &Watch, peek: bool) -> Option<(String, Option<i64>)> {
+        let path = rollout(w);
+        let error = limits::codex_turn_error(Path::new(&path));
+        if error.is_empty() || self.grew(w) {
+            return None;
+        }
+        let limit = error == "usage_limit_exceeded";
+        let reset = limit
+            .then(|| limits::codex_limit_reset(Path::new(&path)))
+            .filter(|r| *r > 0);
+        if !peek {
+            let failed = limits::codex_turn_error_at(Path::new(&path));
+            if failed != self.wedge_seen {
+                self.wedge_seen = failed;
+                if let Err(e) = nightshift_infra::usage::pause(
+                    &w.site,
+                    &format!("the session stopped on an API error ({error})"),
+                    failed,
+                ) {
+                    eprintln!("nightshift: the pause was not recorded: {e}");
+                }
+                w.log(&format!("watchman: the last turn ended on an API error ({error}) — the session is wedged, not working"));
+                if limit && reset.is_none() {
+                    w.log("watchman: Codex usage limit reset time is unknown");
+                }
+            }
+        }
+        if limit {
+            if reset.is_some_and(|r| nightshift_infra::clock::epoch_now() < r) {
+                return Some(("wait".into(), reset));
+            }
+            if nightshift_infra::shift_end::rule(
+                &w.site,
+                "watchAfterUsageLimit",
+                "NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT",
+            ) == "false"
+            {
+                return Some(("usage-limited".into(), reset));
+            }
+        }
+        if !peek {
+            w.note("api-error", &error);
+        }
+        Some(("wedge".into(), reset))
+    }
+
+    fn spawn_rung(w: &mut Watch, rung: usize) -> Spawned {
+        w.link_work_target();
+        let open_before = w.open_boxes();
+        let scope = nightshift_infra::recovery::effective_scope(&w.site, "codex");
+        if nightshift_infra::recovery::refusal(&scope).is_some() {
+            w.refuse_scope(&scope, true);
+            return Spawned::Failed;
+        }
+        let sid = w.session();
+        let project = w.project.display().to_string();
+        let sandbox = scope.strip_prefix("recorded:").map(str::to_owned);
+        let argv: Vec<String> = if !w.agent_is_default {
+            let prompt = if rung == 1 {
+                &w.prompt_resume
+            } else {
+                &w.prompt_fresh
+            };
+            w.agent
+                .split_whitespace()
+                .map(str::to_owned)
+                .chain(std::iter::once(prompt.clone()))
+                .collect()
+        } else if rung == 1 && codex_identity_kind(&sid) == "resumable" {
+            w.log(&format!("watchman: reviving under launch scope {scope}"));
+            match (&*scope, &sandbox) {
+                ("host-default", _) => vec![
+                    "codex".into(),
+                    "exec".into(),
+                    "resume".into(),
+                    sid.clone(),
+                    w.prompt_resume.clone(),
+                ],
+                (_, Some(mode)) => vec![
+                    "codex".into(),
+                    "exec".into(),
+                    "resume".into(),
+                    "-c".into(),
+                    format!("sandbox_mode=\"{mode}\""),
+                    sid.clone(),
+                    w.prompt_resume.clone(),
+                ],
+                _ => return Spawned::Failed,
+            }
+        } else {
+            let kind = codex_identity_kind(&sid);
+            if kind != "resumable" && kind != "missing" {
+                w.log(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
+            }
+            w.log(&format!("watchman: reviving under launch scope {scope}"));
+            match (&*scope, &sandbox) {
+                ("host-default", _) => vec![
+                    "codex".into(),
+                    "exec".into(),
+                    "--add-dir".into(),
+                    project,
+                    w.prompt_fresh.clone(),
+                ],
+                (_, Some(mode)) => vec![
+                    "codex".into(),
+                    "exec".into(),
+                    "-s".into(),
+                    mode.clone(),
+                    "--add-dir".into(),
+                    project,
+                    w.prompt_fresh.clone(),
+                ],
+                _ => return Spawned::Failed,
+            }
+        };
+        let child = revival::run_child(
+            &w.site,
+            &Revival {
+                host: "codex",
+                session: &sid,
+                work_target: &w.work_target,
+                project_env: "CODEX_PROJECT_DIR",
+                project: &w.project,
+                argv,
+            },
+        );
+        if child == Child::LeaseRefused {
+            w.log(
+                "watchman: process lease transfer failed — not spawning beside an unfenced session",
+            );
+            return Spawned::Failed;
+        }
+        let limited = limits::codex_turn_error(Path::new(&rollout(w))) == "usage_limit_exceeded";
+        if watch::revival_proved(&w.site, w.interval_min, open_before, limited) {
+            return Spawned::Revived;
+        }
+        w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+        Spawned::Failed
+    }
+}
+
+impl WatchHost for Codex {
+    fn setup(&mut self, _w: &mut Watch) {
+        self.wedge_seen = None;
+        self.rollout_seen.clear();
+    }
+
+    fn verdict(&mut self, w: &Watch, peek: bool) -> (String, Option<i64>) {
+        if let Some(v) = self.turn_verdict(w, peek) {
+            return v;
+        }
+        super::process_verdict(w, &PROGRAMS, &rollout(w), self.grew(w), peek)
+    }
+
+    fn spawn(&mut self, w: &mut Watch, attempt: usize, _total: usize) -> Spawned {
+        Self::spawn_rung(w, if attempt == 1 { 1 } else { 2 })
+    }
+
+    fn clock_out(&mut self, w: &mut Watch, _why: &str) -> Clocked {
+        // The clock-out revival's own outcome is read from the ended marker that follows.
+        let _ = Self::spawn_rung(w, 1);
+        super::clock_out_pending(w)
+    }
+
+    fn rung_label(&self, w: &Watch, attempt: usize, _total: usize) -> String {
+        if !w.agent_is_default {
+            return "owner agent".into();
+        }
+        if attempt == 1 && codex_identity_kind(&w.session()) == "resumable" {
+            "resuming the recorded conversation".into()
+        } else {
+            "fresh session".into()
+        }
+    }
+
+    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
+        let id = w.session();
+        let kind = codex_identity_kind(&id);
+        if w.agent_is_default && kind != "resumable" && kind != "missing" {
+            w.note("fresh-fallback", "");
+            w.log("watchman: revival returned — a fresh session; the punch list is the handover");
+            return Some(format!("the shift session {how} and the watchman started a fresh session; the punch list is the handover"));
+        }
+        let thread = if id.is_empty() {
+            String::new()
+        } else {
+            format!(": codex resume {id}")
+        };
+        w.log(&format!(
+            "watchman: revival returned — the night continues{thread}"
+        ));
+        let one = if id.is_empty() {
+            String::new()
+        } else {
+            format!(". One thread: codex resume {id}")
+        };
+        Some(format!(
+            "the shift session {how} and the watchman revived it{one}"
+        ))
+    }
+
+    fn rebaseline(&mut self, w: &Watch) {
+        self.rollout_seen.mark(&rollout(w));
+    }
+
+    fn transcript(&self, w: &Watch) -> String {
+        rollout(w)
+    }
+
+    fn resume_command(&self, w: &Watch) -> String {
+        let id = w.session();
+        if !id.is_empty() && codex_identity_kind(&id) == "resumable" {
+            format!("codex resume {id}")
+        } else {
+            String::new()
+        }
+    }
+}

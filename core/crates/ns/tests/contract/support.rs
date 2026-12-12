@@ -346,3 +346,97 @@ pub fn compare_hook(
         );
     }
 }
+
+/// One watchman run: the host, its flags (`<project>` stands for each fixture's own folder), and
+/// the variables set for it.
+pub struct WatchCall<'a> {
+    pub host: &'a str,
+    pub args: &'a [&'a str],
+    pub env: &'a [(String, String)],
+}
+
+fn watch_command(
+    mut command: Command,
+    fixture: &Fixture,
+    call: &WatchCall<'_>,
+) -> (String, String, i32) {
+    let p = fixture.project.to_string_lossy().into_owned();
+    command
+        .args(["--project", &p, "--interval", "20"])
+        .args(call.args.iter().map(|a| a.replace("<project>", &p)))
+        .env("NIGHTSHIFT_WATCH_SLEEP", "0")
+        .env("NIGHTSHIFT_WATCH_RETRY", "0 0")
+        .env("CLAUDE_CONFIG_DIR", fixture.project.join("claude-config"))
+        .env_remove("NIGHTSHIFT_WATCH_AGENT")
+        .env_remove("NIGHTSHIFT_WATCH")
+        .env_remove("NIGHTSHIFT_LEASE_NONCE")
+        .env_remove("NIGHTSHIFT_LEASE_GENERATION")
+        .env_remove("NIGHTSHIFT_REVIVAL")
+        .env_remove("CURSOR_PROJECT_DIR")
+        .envs(call.env.iter().cloned());
+    run(command, fixture, None)
+}
+
+/// Build twin fixtures, run the host's shell watchman in one and `ns watchman` in the other, and
+/// require the same answer and the same files, each fixture's path read as `<project>` and every
+/// text passed through `normal`.
+pub fn compare_watchman(
+    name: &str,
+    build: impl Fn(&Fixture),
+    call: &WatchCall<'_>,
+    normal: &dyn Fn(&str) -> String,
+) {
+    let shell_fixture = Fixture::new(&format!("{name}-shell"));
+    let native_fixture = Fixture::new(&format!("{name}-native"));
+    build(&shell_fixture);
+    build(&native_fixture);
+    let plugin = repo().join("plugins/nightshift");
+    let mut shell = Command::new("bash");
+    shell.arg(plugin.join(format!("runtime/{}/watchman.sh", call.host)));
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native
+        .args(["watchman", "--host", call.host])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", &plugin);
+    let scrub = |(out, err, code): (String, String, i32), project: &Path| {
+        let p = project.to_string_lossy();
+        (
+            normal(&out.replace(&*p, "<project>")),
+            normal(&err.replace(&*p, "<project>")),
+            code,
+        )
+    };
+    let expected = scrub(
+        watch_command(shell, &shell_fixture, call),
+        &shell_fixture.project,
+    );
+    let actual = scrub(
+        watch_command(native, &native_fixture, call),
+        &native_fixture.project,
+    );
+    assert_eq!(
+        actual, expected,
+        "ns watchman --host {} answers as the shell does ({name})",
+        call.host
+    );
+    let files = |f: &Fixture| -> Vec<(String, String)> {
+        tree(&f.project, &f.project)
+            .into_iter()
+            .map(|(p, t)| (normal(&p), normal(&t)))
+            .collect()
+    };
+    let (ours, theirs) = (files(&native_fixture), files(&shell_fixture));
+    let names = |t: &[(String, String)]| t.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        names(&ours),
+        names(&theirs),
+        "ns watchman --host {} leaves the same files ({name})",
+        call.host
+    );
+    for ((path, a), (_, b)) in ours.iter().zip(&theirs) {
+        assert_eq!(
+            a, b,
+            "ns watchman --host {} writes {path} as the shell does ({name})",
+            call.host
+        );
+    }
+}

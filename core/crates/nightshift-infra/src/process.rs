@@ -155,3 +155,40 @@ pub fn ps_text(pid: &str, args: &[&str]) -> Option<String> {
             .to_owned()
     })
 }
+
+/// A process's working folder: `/proc` first, then `lsof`; `None` when neither can answer.
+#[must_use]
+pub fn cwd(pid: &str) -> Option<String> {
+    if !pid.bytes().all(|b| b.is_ascii_digit()) || pid.is_empty() {
+        return None;
+    }
+    if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
+        return Some(p.display().to_string());
+    }
+    let out = std::process::Command::new("lsof")
+        .args(["-a", "-p", pid, "-d", "cwd", "-Fn"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix('n').map(str::to_owned))
+}
+
+/// The pids of processes named exactly `name`, as `pgrep -x` finds them; `None` without `pgrep`.
+#[must_use]
+pub fn named(name: &str) -> Option<Vec<String>> {
+    let out = std::process::Command::new("pgrep")
+        .args(["-x", name])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    Some(
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    )
+}

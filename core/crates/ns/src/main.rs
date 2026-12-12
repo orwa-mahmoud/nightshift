@@ -5,6 +5,7 @@ extern crate nightshift_domain;
 
 mod hooks;
 mod verbs;
+mod watchman;
 
 use std::process::ExitCode;
 

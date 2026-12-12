@@ -378,6 +378,24 @@ fn cpu_label(c: i64) -> String {
 /// program, the pulse and the transcript. Past the window the tree is stopped before a revival.
 #[must_use]
 pub fn take(site: &Site, transcript: &str, fresh: bool, pids: &[u32]) -> Idle {
+    examine(site, transcript, fresh, pids, Purpose::Revive)
+}
+
+/// The idle check before a clock-out: the same evidence as [`take`], and past the window the tree
+/// is stopped so the shift can be ended, without starting a revival episode.
+#[must_use]
+pub fn take_for_clock_out(site: &Site, transcript: &str, pids: &[u32]) -> Idle {
+    examine(site, transcript, false, pids, Purpose::ClockOut)
+}
+
+/// What an idle check past the window leads to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Revive,
+    ClockOut,
+}
+
+fn examine(site: &Site, transcript: &str, fresh: bool, pids: &[u32], purpose: Purpose) -> Idle {
     let mut r = load(site);
     if r.stuck {
         return Idle::Stuck;
@@ -428,6 +446,13 @@ pub fn take(site: &Site, transcript: &str, fresh: bool, pids: &[u32]) -> Idle {
             }
             if v == Verdict::Pending {
                 return Idle::Quiet;
+            }
+            if purpose == Purpose::ClockOut {
+                return if stop_tree(pids) {
+                    Idle::Revive
+                } else {
+                    Idle::Unstoppable
+                };
             }
             let mins = ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1);
             log(site, &format!("watchman: worker alive but idle for {mins} min — {} — stopping it and reviving", r.evidence));
@@ -509,6 +534,20 @@ fn stop_tree(pids: &[u32]) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     false
+}
+
+/// Whether a `comm` process works in `project` outside the trees under `roots`: another session
+/// of the host in the same project.
+#[must_use]
+pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
+    let Some(pids) = crate::process::named(comm) else {
+        return false;
+    };
+    let members = snapshot().map(|map| tree(&map, roots)).unwrap_or_default();
+    pids.iter().any(|p| {
+        crate::process::cwd(p).as_deref() == Some(project)
+            && p.parse::<u32>().is_ok_and(|n| !members.contains(&n))
+    })
 }
 
 #[cfg(test)]

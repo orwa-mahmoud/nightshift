@@ -85,6 +85,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("start-watchman", start_watchman::run),
     ("status", status::run),
     ("stop-shift", stop_shift::run_stop),
+    ("watchman", crate::watchman::run),
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
     ("worker-done", worker_done::run),

@@ -104,3 +104,80 @@ pub fn refusal(scope: &str) -> Option<String> {
         }
     })
 }
+
+/// What the owner can do about a refused revival scope.
+#[must_use]
+pub fn repair(site: &Site, scope: &str) -> String {
+    let rules = site.name("rules");
+    if let Some(f) = scope.strip_prefix("unavailable:missing-file:") {
+        return format!("Nightshift file missing: {f}");
+    }
+    let configured = launch_scope(site);
+    if configured == "host-default" {
+        return format!("recovery.launchScope is already host-default in {rules}");
+    }
+    if let Some(f) = configured.strip_prefix("unavailable:missing-file:") {
+        return format!("Nightshift file missing: {f}");
+    }
+    format!("Resume the shift yourself, or configure permissions directly in the host and set recovery.launchScope to host-default in {rules}")
+}
+
+/// Whether unattended recovery is stuck on a scope Nightshift can never restore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hold {
+    /// Recovery can proceed; an earlier stuck record was cleared.
+    Clear,
+    /// Already recorded as stuck on this scope.
+    Stuck,
+    /// Newly stuck on this scope: the reason and one notice are written.
+    NewlyStuck(String),
+}
+
+/// A scope that no change but the owner's own makes restorable.
+#[must_use]
+pub fn is_terminal(scope: &str) -> bool {
+    scope == "unavailable:unrecorded" || scope.starts_with("unavailable:unsupported:")
+}
+
+/// Record, once, that revival and clock-out for `host` are stuck on a terminal scope, and clear
+/// the record once the scope is restorable again.
+#[must_use]
+pub fn hold(site: &Site, host: &str) -> Hold {
+    let scope = effective_scope(site, host);
+    let prev = crate::fence::reason_code(site);
+    let reason = site.path("watch-reason");
+    let detail = reason
+        .as_ref()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| {
+            t.lines()
+                .nth(1)
+                .map(|l| l.trim_end_matches('\r').to_owned())
+        })
+        .unwrap_or_default();
+    if is_terminal(&scope) {
+        if prev == "recovery-stuck" && detail == scope {
+            return Hold::Stuck;
+        }
+        if let Err(e) = crate::shift_records::record_reason(site, "recovery-stuck", &scope) {
+            eprintln!("nightshift: the watchman reason was not recorded: {e}");
+        }
+        let sentence = refusal(&scope).unwrap_or_default();
+        crate::watch::park(
+            site,
+            &format!(
+                "unattended revival and watchman clock-out are stuck: {sentence}. {}",
+                repair(site, &scope)
+            ),
+        );
+        return Hold::NewlyStuck(scope);
+    }
+    if prev == "recovery-stuck" {
+        if let Some(f) = reason {
+            if let Err(e) = std::fs::remove_file(&f) {
+                eprintln!("nightshift: {} was not removed: {e}", f.display());
+            }
+        }
+    }
+    Hold::Clear
+}

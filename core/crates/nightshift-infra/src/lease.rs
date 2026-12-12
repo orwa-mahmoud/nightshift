@@ -65,10 +65,21 @@ pub fn load(site: &Site) -> Option<Lease> {
 /// Why the lease was not changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
+    /// No lease is on disk: nothing holds the shift.
+    Absent,
     /// The lease exists but does not read, or does not name this worker.
     Invalid,
     /// The lock that guards the lease is busy.
     Busy,
+}
+
+/// The lease on disk; `Absent` when there is none, `Invalid` when it does not read.
+fn current(site: &Site) -> Result<Lease, Refused> {
+    let file = site.path("lease").ok_or(Refused::Invalid)?;
+    if fs::symlink_metadata(&file).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return Err(Refused::Absent);
+    }
+    load(site).ok_or(Refused::Invalid)
 }
 
 fn lock(site: &Site) -> Result<crate::lock::PidLock, Refused> {
@@ -408,10 +419,10 @@ pub fn release(site: &Site) -> Result<(), Refused> {
 /// `None` leaves it as it is and refuses.
 ///
 /// # Errors
-/// The lease does not read, `next` refused, the write failed, or the lock is busy.
+/// No lease is on disk, it does not read, `next` refused, the write failed, or the lock is busy.
 pub fn rewrite(site: &Site, next: impl FnOnce(&Lease) -> Option<Lease>) -> Result<(), Refused> {
     let _held = lock(site)?;
-    let current = load(site).ok_or(Refused::Invalid)?;
+    let current = current(site)?;
     let lease = next(&current).ok_or(Refused::Invalid)?;
     if lease == current {
         return Ok(());
@@ -423,30 +434,65 @@ pub fn rewrite(site: &Site, next: impl FnOnce(&Lease) -> Option<Lease>) -> Resul
 /// that is not provably dead keeps it; a lease with no conversation to name is removed.
 ///
 /// # Errors
-/// The lease does not read, its holder is not provably dead, a write failed, or the lock is busy.
+/// No lease is on disk, it does not read, its holder is not provably dead, a write failed, or the
+/// lock is busy.
 pub fn restore_interactive(site: &Site) -> Result<(), Refused> {
+    restore_to(site, "", None, |current| {
+        current.pid.is_empty()
+            || crate::process::recorded(&current.pid, &current.start) == crate::process::Alive::No
+    })
+}
+
+/// Give a revival's lease back to `session` (the lease's own when empty) at the next generation,
+/// naming `process` (pid, start) when the conversation's process is alive. A lease with no
+/// conversation to name fences nobody and is removed, and an interactive lease is left as it is.
+/// `holder` decides whether this lease is the one to give back.
+///
+/// # Errors
+/// No lease is on disk, it does not read, `holder` refused it, a write failed, or the lock is busy.
+pub fn restore_to(
+    site: &Site,
+    session: &str,
+    process: Option<(&str, &str)>,
+    holder: impl FnOnce(&Lease) -> bool,
+) -> Result<(), Refused> {
     let _held = lock(site)?;
-    let current = load(site).ok_or(Refused::Invalid)?;
+    let current = current(site)?;
+    // An interactive lease was never taken: there is nothing to give back.
     if current.nonce.is_empty() {
         return Ok(());
     }
-    if !current.pid.is_empty()
-        && crate::process::recorded(&current.pid, &current.start) != crate::process::Alive::No
-    {
+    if !holder(&current) {
         return Err(Refused::Invalid);
     }
-    if current.session.is_empty() {
+    let session = if session.is_empty() {
+        current.session.clone()
+    } else {
+        session.to_owned()
+    };
+    if session.is_empty() {
         let file = site.path("lease").ok_or(Refused::Invalid)?;
         return fs::remove_file(file).map_err(|_| Refused::Invalid);
     }
-    write(
-        site,
-        &Lease {
-            generation: current.generation + 1,
-            nonce: String::new(),
-            pid: String::new(),
-            start: String::new(),
-            ..current
-        },
-    )
+    let (pid, start) = process.unwrap_or(("", ""));
+    let next = Lease {
+        session,
+        generation: current.generation + 1,
+        nonce: String::new(),
+        pid: pid.to_owned(),
+        start: start.to_owned(),
+        ..current.clone()
+    };
+    if next == current {
+        return Ok(());
+    }
+    write(site, &next)
+}
+
+/// Say on stderr that `what` did not happen to the lease, unless there was no lease to change.
+pub fn report(what: &str, result: Result<(), Refused>) {
+    match result {
+        Ok(()) | Err(Refused::Absent) => {}
+        Err(e) => eprintln!("nightshift: the lease was not {what}: {e:?}"),
+    }
 }

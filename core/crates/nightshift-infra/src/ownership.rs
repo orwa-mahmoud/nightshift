@@ -485,3 +485,12 @@ pub fn ownership(site: &Site, c: &Caller, mode: Mode) -> Verdict {
 pub fn session_present(site: &Site) -> bool {
     site.path("session").is_some_and(|p| is_plain_file(&p))
 }
+
+/// Point the conversation record at `session`, its process and host, after the coordinator moved
+/// to another host.
+///
+/// # Errors
+/// The record is not valid or could not be written.
+pub fn session_replace_for(site: &Site, c: &Caller, session: &str) -> io::Result<()> {
+    session_replace(site, c, session, "")
+}

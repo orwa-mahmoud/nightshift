@@ -125,6 +125,46 @@ pub fn codex_turn_error(rollout: &Path) -> String {
         .map_or_else(|| "error".to_owned(), |c| c[1].to_owned())
 }
 
+static TURN: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"(user|assistant)""#));
+static API_LIMITED: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(rate|usage)[ _-]?limit|(^|[^0-9])(429|529)([^0-9]|$)|(^|[^a-z])api([^a-z]|$)")
+});
+
+/// Whether the last user or assistant line of a Claude transcript's tail passes `test`.
+fn claude_last_turn(transcript: &Path, lines: usize, test: &dyn Fn(&str) -> bool) -> bool {
+    tail_lines(transcript, lines)
+        .unwrap_or_default()
+        .iter()
+        .rfind(|l| TURN.is_match(l))
+        .is_some_and(|l| test(l))
+}
+
+/// The owner pressed Esc: the last turn of a Claude transcript is the owner's interrupt.
+#[must_use]
+pub fn claude_owner_paused(transcript: &Path) -> bool {
+    claude_last_turn(transcript, 25, &|l| {
+        l.contains("Request interrupted by user")
+    })
+}
+
+/// The last turn of a Claude transcript is an API error.
+#[must_use]
+pub fn claude_errored_tail(transcript: &Path) -> bool {
+    claude_last_turn(transcript, CLAUDE_TAIL_LINES, &|l| API_ERROR.is_match(l))
+}
+
+/// The last API error of a Claude transcript names a rate or usage limit, a 429 or 529, or the
+/// API itself: failed revivals back off.
+#[must_use]
+pub fn claude_api_limited_tail(transcript: &Path) -> bool {
+    tail_lines(transcript, CLAUDE_TAIL_LINES)
+        .unwrap_or_default()
+        .iter()
+        .rfind(|l| API_ERROR.is_match(l))
+        .is_some_and(|l| API_LIMITED.is_match(&l.to_lowercase()))
+}
+
 /// The last `bytes` of a record, when it is a plain file.
 #[must_use]
 pub fn tail(record: &Path, bytes: u64) -> Option<String> {
@@ -380,7 +420,8 @@ pub fn codex_limit_reset(rollout: &Path) -> i64 {
 }
 
 /// When the rollout's errored turn completed.
-fn codex_turn_error_at(rollout: &Path) -> Option<i64> {
+#[must_use]
+pub fn codex_turn_error_at(rollout: &Path) -> Option<i64> {
     static DONE: LazyLock<Regex> = LazyLock::new(|| re(r#""payload":\{"type":"task_complete""#));
     static AT: LazyLock<Regex> = LazyLock::new(|| re(r#""completed_at":([0-9]+)"#));
     if codex_turn_error(rollout).is_empty() {

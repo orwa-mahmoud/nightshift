@@ -278,13 +278,9 @@ impl HostAdapter for Cursor {
     }
 
     fn stale_origin_message(&self, site: &Site, workspace: &Path) -> Option<String> {
-        let worker = cursor_worker_id(site);
-        let workspace = workspace.display().to_string();
-        if worker.is_empty() || workspace.is_empty() {
-            return None;
-        }
+        let cmd = cursor_resume_command(site, workspace)?;
         Some(format!(
-            "BLOCKED: this shift session died and continued in a recovered CLI session. To see it, run this in a terminal: agent --resume=\"{worker}\" --workspace \"{workspace}\". To stop it from this chat, ask Nightshift to stop."
+            "BLOCKED: this shift session died and continued in a recovered CLI session. To see it, run this in a terminal: {cmd}. To stop it from this chat, ask Nightshift to stop."
         ))
     }
 
@@ -668,6 +664,120 @@ pub fn cursor_worker_ran(site: &Site) -> bool {
         return false;
     }
     lease_pid_live(&lease) || cursor_shift_moved(site)
+}
+
+/// Where a Cursor conversation is kept: the IDE's agent transcripts or the CLI's chats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorStore {
+    Ide,
+    Cli,
+    Unknown,
+}
+
+/// The store a Cursor transcript path belongs to.
+#[must_use]
+pub fn cursor_store(transcript: &str) -> CursorStore {
+    if transcript.contains("/agent-transcripts/") {
+        CursorStore::Ide
+    } else if transcript.contains("/.cursor/chats/") || transcript.ends_with("/.cursor/chats") {
+        CursorStore::Cli
+    } else {
+        CursorStore::Unknown
+    }
+}
+
+/// Record the CLI conversation a Cursor revival runs in.
+///
+/// # Errors
+/// The id is empty or not one word a shell passes unquoted, or the record could not be written.
+pub fn cursor_worker_write(site: &Site, id: &str) -> io::Result<()> {
+    let unsafe_char = |c: char| c.is_whitespace() || c.is_control() || "/\\$`;|&<>*".contains(c);
+    if id.is_empty() || id.chars().any(unsafe_char) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("not a Cursor conversation id: {id:?}"),
+        ));
+    }
+    let record = site
+        .path("worker")
+        .ok_or_else(|| io::Error::other("this layout keeps no worker record"))?;
+    if let Some(dir) = record.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    if fs::symlink_metadata(&record).is_ok_and(|m| m.file_type().is_symlink()) {
+        fs::remove_file(&record)?;
+    }
+    crate::write::replace(&record, &format!("{id}\n"))
+}
+
+/// What the first Cursor hook recorded of the CLI launch: each field is `None` when the record
+/// does not name it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CursorLaunch {
+    pub model: Option<String>,
+    pub force: Option<bool>,
+    pub trust: Option<bool>,
+}
+
+/// The run's Cursor launch record; a model Cursor would not accept reads as named but empty.
+#[must_use]
+pub fn cursor_launch(site: &Site) -> CursorLaunch {
+    let mut launch = CursorLaunch::default();
+    let Some(text) = site
+        .path("cursor-launch")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+    else {
+        return launch;
+    };
+    for line in text.lines() {
+        let (key, value) = line.split_once('=').unwrap_or((line, ""));
+        match key {
+            "model" => {
+                launch.model = Some(if cursor_model_safe(value) {
+                    value.to_owned()
+                } else {
+                    String::new()
+                })
+            }
+            "force" => launch.force = Some(value == "1"),
+            "trust" => launch.trust = Some(value == "1"),
+            _ => {}
+        }
+    }
+    launch
+}
+
+/// Whether Cursor's own model list leaves `model` out; `false` when the list cannot be read.
+#[must_use]
+pub fn cursor_model_missing(model: &str) -> bool {
+    if model.is_empty() {
+        return false;
+    }
+    let Ok(out) = std::process::Command::new("agent")
+        .arg("--list-models")
+        .stderr(std::process::Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    let list = String::from_utf8_lossy(&out.stdout);
+    if list.trim().is_empty() {
+        return false;
+    }
+    !list.lines().map(|l| l.trim_end_matches('\r')).any(|l| {
+        l.strip_prefix(model)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+    })
+}
+
+/// The command that opens the Cursor CLI worker by hand; `None` when no worker is recorded.
+#[must_use]
+pub fn cursor_resume_command(site: &Site, workspace: &Path) -> Option<String> {
+    let worker = cursor_worker_id(site);
+    let workspace = workspace.display().to_string();
+    (!worker.is_empty() && !workspace.is_empty())
+        .then(|| format!("agent --resume=\"{worker}\" --workspace \"{workspace}\""))
 }
 
 /// The adapter for `host`, when it is one this plugin ships.

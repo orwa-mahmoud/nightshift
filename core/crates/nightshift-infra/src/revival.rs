@@ -150,35 +150,69 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     if cli_worker {
         crate::host_adapter::worker_usage_record(site);
     } else if code == 0 {
-        if let Err(e) = hand_back(site, r.host, &nonce, generation) {
-            eprintln!("nightshift: the lease was not handed back after the revival: {e:?}");
-        }
+        lease::report(
+            "handed back after the revival",
+            hand_back(site, r.host, &nonce, generation),
+        );
     }
     Child::Exited(code)
 }
 
 /// After a revival that returned cleanly: the lease goes back to the recorded conversation at
-/// the next generation, with no nonce and no process.
+/// the next generation, with no nonce and no process, or is removed when no conversation is
+/// recorded.
 ///
 /// # Errors
 /// The lease no longer names this revival, or its lock is busy.
 pub fn hand_back(site: &Site, host: &str, nonce: &str, generation: u64) -> Result<(), Refused> {
-    let session = session_line(site, 1);
-    lease::rewrite(site, |current| {
-        if current.host != host || current.nonce != nonce || current.generation != generation {
-            return None;
-        }
-        Some(lease::Lease {
-            session: if session.is_empty() {
-                current.session.clone()
-            } else {
-                session.clone()
-            },
-            host: host.to_owned(),
-            generation: generation + 1,
-            nonce: String::new(),
-            pid: String::new(),
-            start: String::new(),
-        })
+    lease::restore_to(site, &session_line(site, 1), None, |current| {
+        current.host == host && current.nonce == nonce && current.generation == generation
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A single-shift site whose lease a revival of `host` holds, for `session`.
+    fn leased(name: &str, session: &str) -> (std::path::PathBuf, Site) {
+        let dir = std::env::temp_dir().join(format!("ns-revival-{name}-{}", std::process::id()));
+        if dir.exists() {
+            fs::remove_dir_all(&dir).expect("the old fixture is removed");
+        }
+        fs::create_dir_all(dir.join(".nightshift")).expect("the fixture is made");
+        let site = Site::open(&dir, None).expect("the site opens");
+        let file = site.path("lease").expect("the layout keeps a lease");
+        fs::write(&file, format!("{session}\nclaude\n2\nclaude.2.nonce\n\n\n"))
+            .expect("the lease is written");
+        (dir, site)
+    }
+
+    #[test]
+    fn a_revival_with_no_conversation_to_name_removes_its_lease() {
+        let (dir, site) = leased("unowned", "");
+        assert_eq!(hand_back(&site, "claude", "claude.2.nonce", 2), Ok(()));
+        assert!(
+            lease::load(&site).is_none(),
+            "an unowned lease fences nobody and is removed"
+        );
+        fs::remove_dir_all(dir).expect("the fixture is removed");
+    }
+
+    #[test]
+    fn a_revival_hands_its_lease_back_to_the_conversation() {
+        let (dir, site) = leased("owned", "s1");
+        assert_eq!(hand_back(&site, "claude", "claude.2.nonce", 2), Ok(()));
+        let back = lease::load(&site).expect("the lease is kept");
+        assert_eq!(
+            (back.session.as_str(), back.generation, back.nonce.as_str()),
+            ("s1", 3, "")
+        );
+        assert_eq!(
+            hand_back(&site, "claude", "another", 3),
+            Ok(()),
+            "an interactive lease has nothing to give back"
+        );
+        fs::remove_dir_all(dir).expect("the fixture is removed");
+    }
 }

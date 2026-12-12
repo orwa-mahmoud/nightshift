@@ -734,3 +734,23 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
         &format!("helper {helper} clocked out: the worker finished"),
     );
 }
+
+/// The last non-blank line the run's worker output holds, cut to 200 characters: what a revival
+/// child said before it returned.
+#[must_use]
+pub fn child_last_line(site: &Site) -> String {
+    let Some(log) = site
+        .path("worker-output")
+        .filter(|p| crate::state_dir::is_plain_file(p))
+    else {
+        return String::new();
+    };
+    let text = fs::read(&log)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    text.lines()
+        .map(|l| l.trim_end_matches('\r'))
+        .rfind(|l| !l.trim().is_empty())
+        .map(|l| l.chars().take(200).collect())
+        .unwrap_or_default()
+}
