@@ -13,6 +13,7 @@ mod decision;
 mod decision_pages;
 mod decisions_store;
 mod decisions_table;
+mod evidence;
 mod file_map;
 mod hosts;
 mod inbox;

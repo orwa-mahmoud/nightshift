@@ -1,0 +1,415 @@
+//! The evidence check: whether the files an item's `- Evidence:` line names, and the files its
+//! catalog kinds ask for, are present beside its receipt and of the type they claim. The check only
+//! confirms presence; it never claims the work is right.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::catalog::evidence_block;
+use nightshift_domain::evidence as ev;
+use nightshift_domain::punch;
+
+use crate::receipt_files::write_block;
+use crate::site::Site;
+use crate::state_dir::{is_plain_file, is_plain_folder};
+
+const UNAVAILABLE_MARK: &str = "<!-- nightshift:evidence-unavailable -->";
+
+fn punch_text(site: &Site) -> Option<String> {
+    site.path("punch-list")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+}
+
+fn shift_value(site: &Site, key: &str) -> String {
+    crate::prefs::pref(site, "receipts", &format!("evidence.{key}"))
+}
+
+/// The item's setting in force for `field`.
+#[must_use]
+pub fn effective(site: &Site, line: &str, field: &str) -> String {
+    ev::effective(line, field, &|key| shift_value(site, key))
+}
+
+fn kind_file(site: &Site, kind: &str) -> Option<PathBuf> {
+    crate::catalog::file(
+        "evidence-check",
+        &crate::plugin::root()?,
+        Some(site),
+        "evidence",
+        kind,
+    )
+}
+
+fn typed(path: &Path, kind: &str) -> bool {
+    match kind {
+        "image" => fs::read(path).is_ok_and(|b| ev::is_image(&b)),
+        "json" => {
+            fs::read(path).is_ok_and(|b| serde_json::from_slice::<serde_json::Value>(&b).is_ok())
+        }
+        "text" | "any" => true,
+        _ => false,
+    }
+}
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+/// Why one named file does not count: missing, a link or not a file, empty, or not its type.
+#[must_use]
+pub fn file_problem(dir: &Path, name: &str) -> Option<String> {
+    let path = dir.join(name);
+    if !path.exists() && !is_link(&path) {
+        return Some(format!("missing {name}"));
+    }
+    if is_link(&path) || !path.is_file() {
+        return Some(format!("link {name}"));
+    }
+    if fs::metadata(&path).is_ok_and(|m| m.len() == 0) {
+        return Some(format!("empty {name}"));
+    }
+    (!typed(&path, ev::type_of(name))).then(|| format!("type {name}"))
+}
+
+/// A shell glob of `*`, `?` and `[…]` against one file name; a leading dot is matched only by a
+/// leading dot.
+#[must_use]
+pub fn glob(pattern: &str, name: &str) -> bool {
+    if name.starts_with('.') && !pattern.starts_with('.') {
+        return false;
+    }
+    let p: Vec<char> = pattern.chars().collect();
+    let n: Vec<char> = name.chars().collect();
+    glob_chars(&p, &n)
+}
+
+/// `glob` over characters.
+fn glob_chars(p: &[char], n: &[char]) -> bool {
+    match p.first() {
+        None => n.is_empty(),
+        Some('*') => (0..=n.len()).any(|i| glob_chars(&p[1..], &n[i..])),
+        Some('?') => !n.is_empty() && glob_chars(&p[1..], &n[1..]),
+        Some('[') => {
+            let Some(close) = p.iter().skip(1).position(|c| *c == ']').map(|i| i + 1) else {
+                return n.first() == Some(&'[') && glob_chars(&p[1..], &n[1..]);
+            };
+            let Some(c) = n.first() else { return false };
+            let set = &p[1..close];
+            let (negate, set) = match set.first() {
+                Some('!' | '^') => (true, &set[1..]),
+                _ => (false, set),
+            };
+            let mut hit = false;
+            let mut i = 0;
+            while i < set.len() {
+                if i + 2 < set.len() && set[i + 1] == '-' {
+                    hit |= (set[i]..=set[i + 2]).contains(c);
+                    i += 3;
+                } else {
+                    hit |= set[i] == *c;
+                    i += 1;
+                }
+            }
+            hit != negate && glob_chars(&p[close + 1..], &n[1..])
+        }
+        Some(ch) => n.first() == Some(ch) && glob_chars(&p[1..], &n[1..]),
+    }
+}
+
+fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
+    let Some(file) = kind_file(site, kind) else {
+        return Some(format!("missing kind {kind}"));
+    };
+    let (files, min, kind_type) = evidence_block(&fs::read_to_string(file).unwrap_or_default())?;
+    let pattern = || Some(format!("pattern {kind}"));
+    if files.is_empty() || files.contains('/') || files.contains("..") {
+        return pattern();
+    }
+    if min.is_empty() || !min.bytes().all(|b| b.is_ascii_digit()) || min == "0" {
+        return pattern();
+    }
+    if !matches!(kind_type.as_str(), "image" | "text" | "json" | "any") {
+        return pattern();
+    }
+    let count = if is_plain_folder(dir) {
+        fs::read_dir(dir).map_or(0, |e| {
+            e.filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .is_some_and(|n| glob(&files, &n.to_string_lossy()))
+                })
+                .filter(|p| {
+                    is_plain_file(p)
+                        && fs::metadata(p).is_ok_and(|m| m.len() > 0)
+                        && typed(p, &kind_type)
+                })
+                .count()
+        })
+    } else {
+        0
+    };
+    (count < min.parse::<usize>().unwrap_or(usize::MAX)).then(|| format!("pattern {kind}"))
+}
+
+/// What is missing or wrong in an item's evidence, one line each; nothing when the check is off or
+/// the receipt marks the evidence unavailable.
+///
+/// # Errors
+/// The receipt could not be read.
+pub fn problems(site: &Site, punch_text: &str, label: &str) -> Result<Vec<String>, String> {
+    let line = punch::item_evidence(punch_text, label);
+    if effective(site, &line, "check") == "off" {
+        return Ok(Vec::new());
+    }
+    let id = punch::item_id_for(punch_text, label);
+    let receipt = crate::receipts::path(site, label, (!id.is_empty()).then_some(id.as_str()));
+    let text = if is_plain_file(&receipt) {
+        Some(fs::read_to_string(&receipt).map_err(|e| format!("{}: {e}", receipt.display()))?)
+    } else {
+        None
+    };
+    if text
+        .as_deref()
+        .is_some_and(|t| t.lines().any(|l| l == UNAVAILABLE_MARK))
+    {
+        return Ok(Vec::new());
+    }
+    let dir = receipt.with_extension("");
+    let mut out: Vec<String> = ev::files(&line)
+        .iter()
+        .filter_map(|f| file_problem(&dir, f))
+        .collect();
+    if text.as_deref().is_some_and(|t| {
+        t.lines()
+            .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes")
+    }) {
+        out.extend(file_problem(&dir, crate::receipts_index::DATABASE_FACTS));
+    }
+    out.extend(
+        ev::kinds(&line)
+            .iter()
+            .filter_map(|k| kind_problem(site, &dir, k)),
+    );
+    Ok(out)
+}
+
+fn mechanical(site: &Site, line: &str) -> bool {
+    if !ev::files(line).is_empty() {
+        return true;
+    }
+    ev::kinds(line).iter().any(|k| {
+        kind_file(site, k)
+            .is_none_or(|f| evidence_block(&fs::read_to_string(f).unwrap_or_default()).is_some())
+    })
+}
+
+/// The receipt's evidence block for an item, or `None` when the check is off.
+#[must_use]
+pub fn receipt_text(site: &Site, punch_text: &str, label: &str) -> Option<String> {
+    let line = punch::item_evidence(punch_text, label);
+    if effective(site, &line, "check") == "off" {
+        return None;
+    }
+    let problems = match problems(site, punch_text, label) {
+        Ok(p) => p,
+        Err(why) => return Some(format!("Evidence could not be checked: {why}\n")),
+    };
+    let list = problems.iter().fold(String::new(), |out, p| out + p + "\n");
+    Some(if mechanical(site, &line) {
+        if problems.is_empty() {
+            "present\n".to_owned()
+        } else {
+            list
+        }
+    } else {
+        format!("Nothing mechanical to check.\n{list}")
+    })
+}
+
+/// Record the item's evidence check in its receipt at its tick.
+///
+/// # Errors
+/// The receipt's block could not be written.
+pub fn record(site: &Site, label: &str) -> std::io::Result<()> {
+    if !crate::shift_records::receipts_enabled(site) {
+        return Ok(());
+    }
+    let Some(punch_text) = punch_text(site) else {
+        return Ok(());
+    };
+    let Some(text) = receipt_text(site, &punch_text, label) else {
+        return Ok(());
+    };
+    let receipt = crate::receipts::path(site, label, None);
+    if !is_plain_file(&receipt)
+        || fs::read_to_string(&receipt).is_ok_and(|t| t.lines().any(|l| l == UNAVAILABLE_MARK))
+    {
+        return Ok(());
+    }
+    write_block(&receipt, "evidence-check", &text)
+}
+
+fn ticked(punch_text: &str) -> Vec<String> {
+    punch::items(punch_text)
+        .into_iter()
+        .filter(|i| i.state.as_str() == "ticked")
+        .map(|i| i.label)
+        .collect()
+}
+
+/// The clock-out hold: the first ticked item whose blocking evidence is not there.
+#[must_use]
+pub fn hold(site: &Site) -> Option<String> {
+    let punch_text = punch_text(site)?;
+    ticked(&punch_text).into_iter().find_map(|label| {
+        let line = punch::item_evidence(&punch_text, &label);
+        if effective(site, &line, "check") != "block" {
+            return None;
+        }
+        let problems = problems(site, &punch_text, &label).ok().filter(|p| !p.is_empty())?;
+        Some(format!(
+            "DO NOT STOP — {label} is ticked and its evidence is not present: {}. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n",
+            problems.join(", ")
+        ))
+    })
+}
+
+fn park(site: &Site, title: &str, default: &str, reason: &str) -> bool {
+    if let Some(lot) = crate::run_page::parking_entries(site).filter(|l| is_plain_file(l)) {
+        if fs::read_to_string(lot).is_ok_and(|t| t.contains(title)) {
+            return true;
+        }
+    }
+    crate::decisions::parking_add(site, &format!("- {title} · {default} · {reason}")).is_ok()
+}
+
+/// Park each ticked item whose blocking evidence could not be checked, and say which.
+///
+/// # Errors
+/// A parking entry could not be written; the message names the items.
+pub fn park_unreadable(site: &Site) -> Result<String, String> {
+    let Some(punch_text) = punch_text(site) else {
+        return Ok(String::new());
+    };
+    let (mut parked, mut failed) = (Vec::new(), Vec::new());
+    for label in ticked(&punch_text) {
+        let line = punch::item_evidence(&punch_text, &label);
+        if effective(site, &line, "check") != "block" {
+            continue;
+        }
+        let Err(why) = problems(site, &punch_text, &label) else {
+            continue;
+        };
+        let reason = why.lines().next().unwrap_or("").replace(['\t', '\r'], " ");
+        let reason = if reason.is_empty() {
+            "the item receipt could not be read".to_owned()
+        } else {
+            reason
+        };
+        if park(
+            site,
+            &format!("Evidence for {label} could not be checked"),
+            "restore read access to its receipt; the tick stands",
+            &reason,
+        ) {
+            parked.push(label);
+        } else {
+            failed.push(label);
+        }
+    }
+    let mut out = String::new();
+    if !parked.is_empty() {
+        for part in [
+            "evidence could not be checked for ",
+            &parked.join(", "),
+            "; parked for the owner, the tick stands\n",
+        ] {
+            out.push_str(part);
+        }
+    }
+    if failed.is_empty() {
+        return Ok(out);
+    }
+    for part in [
+        "evidence could not be checked for ",
+        &failed.join(", "),
+        ", and its parking entry could not be written; the tick stands\n",
+    ] {
+        out.push_str(part);
+    }
+    Err(out)
+}
+
+/// Record that an item's evidence could not be produced, and act on the item's setting: `hold`
+/// closes it as stopped with an accepted-tradeoff snag, `park` parks a decision and leaves it
+/// open, `note` ticks it. Returns the mode acted on; `None` for an unknown item or a write that
+/// failed.
+#[must_use]
+pub fn unavailable(site: &Site, label: &str, reason: &str) -> Option<String> {
+    let punch_file = site.path("punch-list").filter(|p| is_plain_file(p))?;
+    let text = fs::read_to_string(&punch_file).ok()?;
+    if !punch::items(&text).iter().any(|i| i.label == label) {
+        return None;
+    }
+    let reason = reason.replace(['\n', '\r', '\t'], " ");
+    let reason = reason
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let reason = if reason.is_empty() {
+        "not produced".to_owned()
+    } else {
+        reason
+    };
+    let line = punch::item_evidence(&text, label);
+    let mode = effective(site, &line, "unavailable");
+    if mode == "hold" || mode == "note" {
+        let receipt = crate::receipts::path(site, label, None);
+        if is_link(&receipt) {
+            return None;
+        }
+        if !receipt.is_file() {
+            fs::create_dir_all(receipt.parent()?).ok()?;
+            fs::write(&receipt, format!("# {label}\n")).ok()?;
+        }
+        write_block(
+            &receipt,
+            "evidence-unavailable",
+            &ev::unavailable_text(&line, &reason),
+        )
+        .ok()?;
+    }
+    match mode.as_str() {
+        "hold" => {
+            crate::write::replace(&punch_file, &punch::set_box(&text, label, '-')).ok()?;
+            let snag = site.path("snag-log")?;
+            fs::create_dir_all(snag.parent()?).ok()?;
+            let marker = format!(
+                "- {label} · {reason} · accepted-tradeoff · {}",
+                chrono::Utc::now().format("%Y-%m-%d")
+            );
+            if !snag.is_file() {
+                fs::write(&snag, "# Snag Log\n\n").ok()?;
+            }
+            if !is_link(&snag) && !fs::read_to_string(&snag).ok()?.lines().any(|l| l == marker) {
+                let mut f = fs::OpenOptions::new().append(true).open(&snag).ok()?;
+                std::io::Write::write_all(&mut f, format!("{marker}\n").as_bytes()).ok()?;
+            }
+        }
+        "park" => {
+            if !park(
+                site,
+                &format!("Evidence for {label} could not be produced"),
+                "leave the item open and keep working",
+                &reason,
+            ) {
+                return None;
+            }
+        }
+        _ => crate::write::replace(&punch_file, &punch::set_box(&text, label, 'x')).ok()?,
+    }
+    Some(mode)
+}

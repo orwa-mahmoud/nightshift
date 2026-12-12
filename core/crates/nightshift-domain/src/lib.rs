@@ -14,6 +14,7 @@ pub mod check_items;
 pub mod database;
 pub mod decision;
 pub mod defaults;
+pub mod evidence;
 pub mod file_map;
 pub mod history;
 pub mod inbox;

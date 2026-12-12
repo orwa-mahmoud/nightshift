@@ -509,6 +509,19 @@ pub fn item_id_for(text: &str, label: &str) -> String {
 /// The budget an item states for itself on an indented `- Budget:` line, or empty.
 #[must_use]
 pub fn item_budget(text: &str, label: &str) -> String {
+    item_field(text, label, "Budget")
+}
+
+/// The evidence an item asks for on an indented `- Evidence:` line, or empty.
+#[must_use]
+pub fn item_evidence(text: &str, label: &str) -> String {
+    item_field(text, label, "Evidence")
+}
+
+/// The value of an item's first indented `- <name>:` line, or empty.
+#[must_use]
+pub fn item_field(text: &str, label: &str, name: &str) -> String {
+    let tag = format!("{name}:");
     let mut inside = false;
     for line in items_section(text) {
         if checkbox(line).is_some() {
@@ -525,13 +538,27 @@ pub fn item_budget(text: &str, label: &str) -> String {
         let rest = plain.trim_start();
         if let Some(rest) = rest.strip_prefix('-') {
             if rest.starts_with(|c: char| c.is_whitespace()) {
-                if let Some(value) = rest.trim_start().strip_prefix("Budget:") {
+                if let Some(value) = rest.trim_start().strip_prefix(tag.as_str()) {
                     return value.trim_start().to_owned();
                 }
             }
         }
     }
     String::new()
+}
+
+/// The list with the box of the item called `label` set to `mark` (` `, `x` or `-`).
+#[must_use]
+pub fn set_box(text: &str, label: &str, mark: char) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if checkbox(line).is_some() && item_label(line) == label {
+                format!("- [{mark}]{}", &line[5..])
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
