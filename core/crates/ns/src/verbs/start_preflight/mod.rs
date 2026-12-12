@@ -2,6 +2,7 @@
 //! 1 refused, 2 usage.
 
 mod bind;
+mod preflight;
 mod snapshot;
 mod worktree;
 
@@ -199,6 +200,7 @@ pub fn run(args: &[String]) -> u8 {
         "worktree" => worktree::run(&site, &o, &mut v),
         "snapshot" => snapshot::run(&site, &o, &mut v),
         "bind" => bind::run(&site, &o, &mut v),
+        "preflight" => preflight::run(site, &o, &mut v),
         other => {
             eprintln!("start-preflight: the {other} phase runs in the shell runtime");
             2
