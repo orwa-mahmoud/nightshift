@@ -41,6 +41,7 @@ pub mod policy_write;
 pub mod prefs;
 pub mod process;
 pub mod projects;
+pub mod provision;
 pub mod receipt_files;
 pub mod receipt_ledger;
 pub mod receipts;

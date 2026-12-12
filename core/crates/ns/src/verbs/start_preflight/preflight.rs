@@ -768,6 +768,28 @@ impl Main<'_> {
     }
 }
 
+impl Main<'_> {
+    /// An interrupted install must be proven recoverable before a shift arms over it.
+    fn provisioning(&self, v: &mut Verdicts) {
+        let tx = self.site.path("provision-transaction").unwrap_or_default();
+        if !exists_or_link(&tx) {
+            v.ok("provision none pending");
+            return;
+        }
+        let line = nightshift_infra::provision::diagnose(&self.site).unwrap_or_default();
+        if line.split('\t').next() == Some("provable") {
+            v.ok("provision an interrupted install is proven recovered");
+        } else {
+            v.refuse("provision an interrupted install cannot be proven recovered");
+            v.repair(&format!(
+                "{} and {}/, restore by hand or run ns provision rollback after fixing the target, then Start again",
+                self.site.name("provision-transaction"),
+                self.site.name("provision-baseline")
+            ));
+        }
+    }
+}
+
 /// Run the phase. Returns the exit status.
 pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let mut m = Main {
@@ -796,6 +818,7 @@ pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     m.rules(v);
+    m.provisioning(v);
     eprintln!("start-preflight: the rest of the preflight phase runs in the shell runtime");
     2
 }

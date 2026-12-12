@@ -32,6 +32,7 @@ mod pages;
 mod path;
 mod plan_new;
 mod projects;
+mod provision_diagnose;
 mod punch;
 mod punch_list;
 mod receipt_cells;

@@ -9,6 +9,7 @@ macro_rules! put {
 }
 
 pub mod archive;
+pub mod base64;
 pub mod budget;
 pub mod catalog;
 pub mod check_items;
