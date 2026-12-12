@@ -526,17 +526,30 @@ pub struct Diff {
     pub truncated: bool,
 }
 
-/// The run's diff, or why there is none: it records no branch, or Git cannot read it.
+/// Why a run shows no diff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoDiff {
+    /// The run's records name no branch.
+    NoBranch,
+    /// Git could not read `branch` in `folder`; `why` is Git's own report.
+    Unreadable {
+        branch: String,
+        folder: PathBuf,
+        why: String,
+    },
+}
+
+/// The run's diff, or why there is none.
 ///
 /// # Errors
 /// No such run, or its records cannot be read.
-pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, String>, RunError> {
+pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunError> {
     let (run, _) = one(project, run_id)?;
     let table = layout()?;
     let worktree = text(&run.dir.join(in_run(&table, "shift-worktree")?))?;
     let branch = text(&run.dir.join(in_run(&table, "run-branch")?))?;
     let Some(at) = records::run_branch(worktree.as_deref(), branch.as_deref()) else {
-        return Ok(Err("This run records no branch.".to_owned()));
+        return Ok(Err(NoDiff::NoBranch));
     };
     let cwd = at
         .checkout
@@ -562,7 +575,11 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, String>, RunErr
             truncated,
         })
     };
-    Ok(read())
+    Ok(read().map_err(|why| NoDiff::Unreadable {
+        branch: at.branch.clone(),
+        folder: cwd.clone(),
+        why,
+    }))
 }
 
 /// The run's folder name and whether the run exists, for the actions.

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
-import type { ReceiptDocument, RunActionReceipt, RunDetail, RunsResponse } from "../contracts/runs.js";
+import type { ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
@@ -118,6 +118,21 @@ describe("runs over HTTP", () => {
     });
     expect(empty.status).toBe(400);
     expect(await empty.json()).toEqual({ error: RUN_ERROR_CODES.invalidAction });
+  });
+
+  it("explains a diff Git cannot read in plain words, and logs Git's own report", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const response = await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/${filed}/diff`, { headers: headers(app) });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as RunDiffResponse;
+    expect(body.diff).toBeNull();
+    expect(body.problem).toContain(project);
+    expect(body.problem).not.toMatch(/fatal:|exit \d+/);
+    expect(app.log()).toMatch(/fatal:/);
   });
 
   it("shows progress and receipts for an armed run with unnumbered items", async () => {

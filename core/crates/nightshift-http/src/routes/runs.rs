@@ -202,10 +202,32 @@ fn diff(project_id: &str, run_id: &str) -> Answer {
                 "problem": null,
             }),
         ),
-        Ok(Err(problem)) => {
-            Answer::json(status("ok"), &json!({ "diff": null, "problem": problem }))
-        }
+        Ok(Err(why)) => Answer::json(
+            status("ok"),
+            &json!({ "diff": null, "problem": no_diff_problem(project_id, run_id, why) }),
+        ),
         Err(e) => run_error("reading a run's diff", e),
+    }
+}
+
+/// The sentence the panel shows for a missing diff; Git's own report goes to the log.
+fn no_diff_problem(project_id: &str, run_id: &str, why: runs::NoDiff) -> String {
+    match why {
+        runs::NoDiff::NoBranch => "This run records no branch.".to_owned(),
+        runs::NoDiff::Unreadable {
+            branch,
+            folder,
+            why,
+        } => {
+            eprintln!(
+                "ns ui: reading the diff of run {run_id} in project {project_id} failed: git in {} on {branch}: {why}",
+                folder.display()
+            );
+            format!(
+                "Git could not read the branch {branch} in {}. Check that the folder is a Git repository and that the branch still exists.",
+                folder.display()
+            )
+        }
     }
 }
 
