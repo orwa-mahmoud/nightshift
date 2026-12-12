@@ -50,6 +50,7 @@ mod scaffold;
 mod shift_policy;
 mod shift_records;
 mod start_preflight;
+mod start_run;
 mod template_status;
 mod usage;
 mod usage_pauses;
