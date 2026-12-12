@@ -183,6 +183,15 @@ pub fn park(site: &Site, message: &str) {
     }
 }
 
+/// Park a notice stamped to the minute, the way the watchman's revival and coordinator notices
+/// are stamped.
+pub fn park_minute(site: &Site, message: &str) {
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M");
+    if let Err(e) = decisions::parking_add(site, &format!("- [notice] {stamp} — {message}")) {
+        eprintln!("nightshift: the notice was not parked: {e:?}");
+    }
+}
+
 /// Record a watchman reason, naming a failure on stderr.
 pub fn note(site: &Site, code: &str, detail: &str) {
     if let Err(e) = record_reason(site, code, detail) {

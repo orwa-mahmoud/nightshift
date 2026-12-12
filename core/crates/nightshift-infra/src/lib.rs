@@ -13,6 +13,7 @@ pub mod ask_owner;
 pub mod catalog;
 pub mod clock;
 pub mod control;
+pub mod coordinator;
 pub mod decision_pages;
 pub mod decisions;
 pub mod decisions_table;
