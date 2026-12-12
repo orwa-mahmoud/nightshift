@@ -496,6 +496,44 @@ pub fn shift_name(text: &str) -> String {
     String::new()
 }
 
+/// The id of the item called `label`, or empty.
+#[must_use]
+pub fn item_id_for(text: &str, label: &str) -> String {
+    items(text)
+        .into_iter()
+        .find(|i| i.label == label)
+        .map(|i| i.id)
+        .unwrap_or_default()
+}
+
+/// The budget an item states for itself on an indented `- Budget:` line, or empty.
+#[must_use]
+pub fn item_budget(text: &str, label: &str) -> String {
+    let mut inside = false;
+    for line in items_section(text) {
+        if checkbox(line).is_some() {
+            inside = item_label(line) == label;
+            continue;
+        }
+        if line.chars().next().is_some_and(|c| !c.is_whitespace()) {
+            inside = false;
+        }
+        if !inside {
+            continue;
+        }
+        let plain = line.strip_suffix('\r').unwrap_or(line);
+        let rest = plain.trim_start();
+        if let Some(rest) = rest.strip_prefix('-') {
+            if rest.starts_with(|c: char| c.is_whitespace()) {
+                if let Some(value) = rest.trim_start().strip_prefix("Budget:") {
+                    return value.trim_start().to_owned();
+                }
+            }
+        }
+    }
+    String::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

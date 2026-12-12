@@ -1,0 +1,256 @@
+//! Small records the gate reads and writes as a shift runs: the receipts settings, an item's budget
+//! state, which inbox entries an item's session has already counted, the session record, and the
+//! reason the watchman last stood down.
+
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::Path;
+
+use nightshift_domain::inbox;
+use nightshift_domain::punch;
+
+use crate::prefs::pref;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+/// One receipts setting, as the shift reads it.
+#[must_use]
+pub fn receipts(site: &Site, key: &str) -> String {
+    pref(site, "receipts", key)
+}
+
+/// Whether the shift keeps receipts.
+#[must_use]
+pub fn receipts_enabled(site: &Site) -> bool {
+    receipts(site, "enabled") != "false"
+}
+
+fn punch_text(site: &Site) -> String {
+    site.path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
+
+/// When an item reached its budget's `soft` or `hard` limit, as the budget state records it.
+#[must_use]
+pub fn budget_reached(site: &Site, label: &str, kind: &str) -> Option<String> {
+    let file = site.path("budget").filter(|f| is_plain_file(f))?;
+    let id = punch::item_id_for(&punch_text(site), label);
+    fs::read_to_string(file)
+        .ok()?
+        .split_terminator('\n')
+        .find_map(|line| {
+            let c: Vec<&str> = line.split('\t').collect();
+            let cell = |n: usize| c.get(n).copied().unwrap_or("");
+            let mine =
+                (!cell(3).is_empty() && cell(3) == id) || (cell(3).is_empty() && cell(0) == label);
+            (mine && cell(1) == kind).then(|| cell(2).to_owned())
+        })
+}
+
+/// The budget an item works under: its own line, else the shift's item budget.
+#[must_use]
+pub fn budget_text(site: &Site, label: &str) -> String {
+    let own = punch::item_budget(&punch_text(site), label);
+    if own.is_empty() {
+        pref(site, "shift", "itemBudget")
+    } else {
+        own
+    }
+}
+
+/// Drop an item's budget state once it is ticked.
+///
+/// # Errors
+/// The state could not be rewritten.
+pub fn budget_forget(site: &Site, label: &str) -> io::Result<()> {
+    let Some(file) = site.path("budget").filter(|f| is_plain_file(f)) else {
+        return Ok(());
+    };
+    let id = punch::item_id_for(&punch_text(site), label);
+    let text = fs::read_to_string(&file)?;
+    let kept: String = text
+        .split_inclusive('\n')
+        .filter(|line| {
+            let c: Vec<&str> = line.trim_end_matches('\n').split('\t').collect();
+            let id_cell = c.get(3).copied().unwrap_or("");
+            !((id_cell.is_empty() && c.first() == Some(&label))
+                || (!id.is_empty() && id_cell == id))
+        })
+        .collect();
+    crate::write::replace(&file, &kept)
+}
+
+/// The keys of the entries below an inbox file's rule.
+#[must_use]
+pub fn inbox_keys(site: &Site, kind: &str) -> Vec<String> {
+    let file = if kind == "parking-lot" {
+        crate::run_page::parking_entries(site)
+    } else {
+        site.path(kind)
+    };
+    let Some(file) = file.filter(|f| is_plain_file(f)) else {
+        return Vec::new();
+    };
+    inbox::read(&fs::read_to_string(file).unwrap_or_default()).keys()
+}
+
+fn seen_file(site: &Site) -> Option<std::path::PathBuf> {
+    crate::usage::dir(site)
+        .map(|d| d.join("inbox-seen"))
+        .filter(|f| is_plain_file(f))
+}
+
+/// The inbox keys of `kind` no session has counted yet, once each.
+#[must_use]
+pub fn unseen_keys(site: &Site, kind: &str) -> Vec<String> {
+    let Some(seen) = seen_file(site) else {
+        return Vec::new();
+    };
+    let known: Vec<String> = fs::read_to_string(seen)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            l.split_once('\t')
+                .filter(|(k, _)| *k == kind)
+                .map(|(_, key)| key.to_owned())
+        })
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    for key in inbox_keys(site, kind) {
+        if !key.is_empty() && !known.contains(&key) && !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    out
+}
+
+/// Record that a session counted these keys.
+///
+/// # Errors
+/// The record could not be written.
+pub fn remember(site: &Site, kind: &str, keys: &[String]) -> io::Result<()> {
+    let Some(seen) = seen_file(site) else {
+        return Ok(());
+    };
+    let mut file = fs::OpenOptions::new().append(true).open(seen)?;
+    for key in keys.iter().filter(|k| !k.is_empty()) {
+        file.write_all(format!("{kind}\t{key}\n").as_bytes())?;
+    }
+    Ok(())
+}
+
+/// Whether a conversation holds the shift's session record.
+#[must_use]
+pub fn session_present(site: &Site) -> bool {
+    site.path("session").is_some_and(|p| is_plain_file(&p))
+}
+
+/// One line of the session record, counted from one.
+#[must_use]
+pub fn session_line(site: &Site, n: usize) -> String {
+    if !session_present(site) {
+        return String::new();
+    }
+    let text = site
+        .path("session")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    text.split('\n')
+        .nth(n.saturating_sub(1))
+        .unwrap_or("")
+        .trim_end_matches('\r')
+        .to_owned()
+}
+
+/// The host the session runs on: the record's fifth line, else the lease's, else Claude Code.
+#[must_use]
+pub fn session_host(site: &Site) -> String {
+    let h: String = session_line(site, 5)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if !h.is_empty() {
+        return h;
+    }
+    crate::lease::load(site)
+        .map(|l| l.host)
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "claude".to_owned())
+}
+
+/// The effort the session was launched with, as its launch record says.
+#[must_use]
+pub fn launch_effort(site: &Site) -> String {
+    if let Some(run) = std::env::var("NIGHTSHIFT_RUN")
+        .ok()
+        .filter(|r| !r.is_empty())
+    {
+        return crate::helpers::worker_result(site, &run, "effort").unwrap_or_default();
+    }
+    let Some(file) = site.path("worker-result").filter(|f| is_plain_file(f)) else {
+        return String::new();
+    };
+    fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix("effort="))
+        .unwrap_or("")
+        .to_owned()
+}
+
+const REASONS: &[&str] = &[
+    "completed",
+    "owner-stop",
+    "owner-disarm",
+    "stale-pid",
+    "invalid-session",
+    "exhausted-retry",
+    "unknown-wedge",
+    "revived",
+    "stand-down",
+    "wrong-host",
+    "deadline",
+    "clean-session-end",
+    "esc-standby",
+    "silent-standby",
+    "non-resumable-session",
+    "unreadable-rules",
+    "fresh-fallback",
+    "unsupported-state",
+    "process-evidence-unavailable",
+    "clock-out-failed",
+    "recovery-scope-unavailable",
+    "api-error",
+    "usage-limit",
+    "idle-after-limit",
+    "install-pending",
+    "install-removed",
+    "install-mismatch",
+    "recovery-stuck",
+    "idle-stuck",
+];
+
+/// Record why the watchman stood down; an unknown code is recorded as `stand-down`.
+///
+/// # Errors
+/// The state folder is missing or the record could not be written.
+pub fn record_reason(site: &Site, code: &str, detail: &str) -> io::Result<()> {
+    if !site.state().root().is_dir() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "no state folder"));
+    }
+    let code = if REASONS.contains(&code) {
+        code
+    } else {
+        "stand-down"
+    };
+    let detail: String = detail.chars().filter(|c| u32::from(*c) >= 0x20).collect();
+    let file = site
+        .path("watch-reason")
+        .ok_or_else(|| io::Error::other("no watch-reason path"))?;
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(Path::new(&file), format!("{code}\n{}\n", detail.trim_end()))
+}

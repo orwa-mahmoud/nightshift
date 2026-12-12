@@ -33,6 +33,7 @@ mod rules_notice;
 mod rules_read;
 mod run_page;
 mod shift_policy;
+mod shift_records;
 mod template_status;
 mod usage;
 mod usage_pauses;

@@ -36,6 +36,7 @@ pub mod rules_loader;
 pub mod run_page;
 pub mod setup;
 pub mod shift_log;
+pub mod shift_records;
 pub mod site;
 pub mod state_dir;
 pub mod usage;
