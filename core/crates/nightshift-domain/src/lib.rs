@@ -9,6 +9,7 @@ pub mod inbox;
 pub mod json;
 pub mod layout;
 pub mod naming;
+pub mod pauses;
 pub mod policy;
 pub mod punch;
 pub mod record;

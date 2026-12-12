@@ -6,7 +6,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::usage::{self as domain, Reading};
-use nightshift_domain::{usage_read, usage_scan};
+use nightshift_domain::{pauses, usage_read, usage_scan};
 
 use crate::clock::epoch_now;
 use crate::site::Site;
@@ -340,5 +340,232 @@ pub fn limit_intervals(path: &Path, source: &str) -> String {
     match (read_kind(source), plain_text(path)) {
         (Some(kind), Some(text)) => usage_scan::intervals(&text, kind),
         _ => String::new(),
+    }
+}
+
+const PAUSES: &str = "pauses.tsv";
+const RESUMES: &str = "resumes.tsv";
+const PAUSE_OPEN: &str = "pause-open";
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn refused(what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, format!("{what} is a link"))
+}
+
+fn digits(value: &str) -> Option<i64> {
+    (!value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| value.parse().unwrap_or(i64::MAX))
+}
+
+fn append(path: &Path, line: &str) -> io::Result<()> {
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(format!("{line}\n").as_bytes())
+}
+
+/// Record a gap that was not work, starting at `at` or now.
+///
+/// # Errors
+/// The records could not be written, or the open-pause marker is a link.
+pub fn pause(site: &Site, reason: &str, at: Option<i64>) -> io::Result<()> {
+    let dir = dir(site).ok_or_else(missing)?;
+    fs::create_dir_all(&dir)?;
+    let reason = if reason.is_empty() { "paused" } else { reason };
+    append(
+        &dir.join(PAUSES),
+        &format!("{}\t{reason}", at.unwrap_or_else(epoch_now)),
+    )?;
+    let open = dir.join(PAUSE_OPEN);
+    if is_link(&open) {
+        return Err(refused("the open-pause marker"));
+    }
+    fs::write(open, "")
+}
+
+/// Work is under way again at `at` or now. The same moment twice is one resume.
+///
+/// # Errors
+/// There is no usage folder, a record is a link, or a write failed.
+pub fn resume(site: &Site, at: Option<i64>) -> io::Result<()> {
+    let dir = dir(site).ok_or_else(missing)?;
+    if !crate::state_dir::is_plain_folder(&dir) {
+        return Err(missing());
+    }
+    let (file, open) = (dir.join(RESUMES), dir.join(PAUSE_OPEN));
+    if is_link(&file) || is_link(&open) {
+        return Err(refused("a resume record"));
+    }
+    let at = at.unwrap_or_else(epoch_now).to_string();
+    let seen = fs::read_to_string(&file).is_ok_and(|t| t.lines().any(|l| l == at));
+    if !seen {
+        append(&file, &at)?;
+    }
+    match fs::remove_file(open) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The most recent recorded pause.
+#[must_use]
+pub fn last_pause(site: &Site) -> Option<i64> {
+    let file = dir(site)?.join(PAUSES);
+    if !is_plain_file(&file) {
+        return None;
+    }
+    fs::read_to_string(file)
+        .ok()?
+        .split_terminator('\n')
+        .filter_map(|l| digits(l.split('\t').next().unwrap_or("")))
+        .max()
+        .filter(|m| *m != 0)
+}
+
+fn pause_records(site: &Site, how: pauses::Reading) -> Option<pauses::Records> {
+    let dir = dir(site)?;
+    let file = dir.join(PAUSES);
+    if !is_plain_file(&file) {
+        return None;
+    }
+    let read = |name: &str| {
+        let path = dir.join(name);
+        if is_link(&path) {
+            String::new()
+        } else {
+            fs::read_to_string(path).unwrap_or_default()
+        }
+    };
+    Some(pauses::Records::read(
+        &read(MARKS),
+        &read(RESUMES),
+        &fs::read_to_string(file).ok()?,
+        how,
+    ))
+}
+
+/// The not-work inside a span, and the reason of the last pause counted: `seconds\treason`.
+#[must_use]
+pub fn paused_between(site: &Site, from: i64, to: i64) -> Option<String> {
+    pause_records(
+        site,
+        pauses::Reading {
+            partial_last: false,
+            unnamed: None,
+        },
+    )?
+    .between(from, to)
+}
+
+/// The not-work inside a span, one `reason\tseconds` line per reason.
+#[must_use]
+pub fn pauses_by_reason(site: &Site, from: i64, to: i64) -> Option<String> {
+    if !dir(site)?.join(MARKS).is_file() {
+        return None;
+    }
+    Some(
+        pause_records(
+            site,
+            pauses::Reading {
+                partial_last: true,
+                unnamed: Some("paused"),
+            },
+        )?
+        .by_reason(from, to),
+    )
+}
+
+fn marks_text(site: &Site) -> String {
+    dir(site)
+        .and_then(|d| fs::read_to_string(d.join(MARKS)).ok())
+        .unwrap_or_default()
+}
+
+/// The shift's accounting generation: the arm mark's sixth cell, else `fallback`, else the arm
+/// mark's epoch.
+#[must_use]
+pub fn generation(site: &Site, fallback: Option<&str>) -> String {
+    let marks = marks_text(site);
+    let first = marks.split('\n').next().unwrap_or("");
+    let cell = |n: usize| first.split('\t').nth(n).unwrap_or("").to_owned();
+    let own = if first.contains('\t') {
+        cell(5)
+    } else {
+        String::new()
+    };
+    if !own.is_empty() {
+        return own;
+    }
+    match fallback {
+        Some(f) => f.to_owned(),
+        None if first.contains('\t') => cell(0),
+        None => first.to_owned(),
+    }
+}
+
+/// The span between the last two marks: `fields\tseconds\tlabel`.
+#[must_use]
+pub fn last_item(site: &Site) -> Option<String> {
+    let marks = marks_text(site);
+    let lines: Vec<&str> = marks.split_terminator('\n').collect();
+    let two = &lines[lines.len().checked_sub(2)?..];
+    if two.iter().any(|l| l.is_empty()) {
+        return None;
+    }
+    let cell = |line: &str, n: usize| line.split('\t').nth(n).unwrap_or("").to_owned();
+    let seconds =
+        cell(two[1], 0).parse::<i64>().unwrap_or(0) - cell(two[0], 0).parse::<i64>().unwrap_or(0);
+    Some(format!(
+        "{}\t{seconds}\t{}",
+        domain::sub(&cell(two[1], 2), &cell(two[0], 2)),
+        cell(two[1], 1)
+    ))
+}
+
+/// Record the usage-limit pause a transcript shows, from the failed turn to the next one. An
+/// estimated usage-limit pause already written inside that gap is the same pause and is replaced.
+///
+/// # Errors
+/// The records could not be written.
+pub fn note_limit_pause(site: &Site, failed: i64, next: Option<i64>) -> io::Result<()> {
+    if next.is_some_and(|n| n <= failed) {
+        return Ok(());
+    }
+    let dir = dir(site).ok_or_else(missing)?;
+    fs::create_dir_all(&dir)?;
+    let file = dir.join(PAUSES);
+    if is_link(&file) {
+        return Err(refused("the pauses record"));
+    }
+    let mut out = String::new();
+    let mut kept = false;
+    let failed_text = failed.to_string();
+    for line in fs::read_to_string(&file)
+        .unwrap_or_default()
+        .split_terminator('\n')
+        .filter(|l| !l.is_empty())
+    {
+        let mut cells = line.split('\t');
+        let (at, reason) = (cells.next().unwrap_or(""), cells.next().unwrap_or(""));
+        let inside = next.is_some_and(|n| digits(at).is_some_and(|a| a >= failed && a < n));
+        if reason == "usage limit" && at != failed_text && inside {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+        kept |= at == failed_text && reason == "usage limit";
+    }
+    if !kept {
+        out.push_str(&failed_text);
+        out.push_str("\tusage limit\n");
+    }
+    write::replace(&file, &out)?;
+    match next {
+        Some(n) => resume(site, Some(n)),
+        None => fs::write(dir.join(PAUSE_OPEN), ""),
     }
 }
