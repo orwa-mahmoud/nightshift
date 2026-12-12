@@ -24,7 +24,7 @@ fn awk(text: &str) -> String {
 
 fn native(text: &str) -> String {
     match scan(text) {
-        Ok(rows) => rows.iter().map(|r: &Row| format!("{}\n", r.line())).collect(),
+        Ok(rows) => rows.iter().map(|r: &Row| r.line() + "\n").collect(),
         Err(reason) => format!("ERR\t{reason}\n"),
     }
 }
