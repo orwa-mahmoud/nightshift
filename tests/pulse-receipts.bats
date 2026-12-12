@@ -232,6 +232,13 @@ pulse_sid() {
   [ ! -e "$p/.nightshift/runs/a/inbox/messages.md" ]
 }
 
+@test "a message to a workspace whose layout keeps no messages file says so" {
+  p="$(new_project pulse-message-layout)"
+  run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$SEND" --project "$p" --text hello
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -qF 'this layout keeps no messages file'
+}
+
 @test "a message to a run that does not exist is refused with the runs" {
   p="$(two_runs pulse-message-unknown)"
   run env -u NIGHTSHIFT_RUN -u CLAUDE_CODE_SESSION_ID bash "$SEND" --project "$p" --run c --text hello

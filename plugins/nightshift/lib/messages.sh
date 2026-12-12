@@ -22,7 +22,10 @@ ns_message_append() {
     Worker) header="$NS_MESSAGE_WORKER" ;;
     *) printf 'messages: author must be Owner or Worker, not %s\n' "$who" >&2; return 2 ;;
   esac
-  ns_layout_set file "$ns" messages || return 1
+  ns_layout_set file "$ns" messages || {
+    printf 'messages: this layout keeps no messages file\n' >&2
+    return 1
+  }
   if [ -L "$file" ]; then
     printf 'messages: %s is a symlink; not writing through it\n' "$file" >&2
     return 1
