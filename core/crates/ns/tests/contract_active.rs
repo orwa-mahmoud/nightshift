@@ -1,0 +1,111 @@
+//! The item being worked is chosen as the shell runtime chooses it.
+
+mod support;
+
+use std::fs::File;
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+use nightshift_infra::active::item;
+use nightshift_infra::site::Site;
+use support::Fixture;
+
+const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n- [ ] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third.** <!-- id: cc33 -->\n- [ ] **4. Fourth.**\n";
+
+fn touch(site: &Fixture, rel: &str, seconds_ago: u64) {
+    let path = site.project.join(".nightshift").join(rel);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder is created");
+    if !path.exists() {
+        std::fs::write(&path, "x\n").expect("the file is written");
+    }
+    let when = SystemTime::now() - Duration::from_secs(seconds_ago);
+    File::options()
+        .write(true)
+        .open(&path)
+        .expect("opens")
+        .set_modified(when)
+        .expect("the time is set");
+}
+
+fn shell(site: &Fixture) -> String {
+    let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/lib/lib.sh");
+    let out = Command::new("bash")
+        .arg("-c")
+        .arg(format!(
+            ". '{}'; ns_active_item '{}'",
+            lib.display(),
+            site.project.display()
+        ))
+        .env("NIGHTSHIFT_RUN", "night")
+        .output()
+        .expect("bash runs");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn native(site: &Fixture) -> String {
+    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    let s = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
+    item(&s).unwrap_or_default()
+}
+
+fn base(name: &str) -> Fixture {
+    let site = Fixture::new(name);
+    site.file("state-version", "3\n");
+    site.file("runs/night/punch-list.md", LIST);
+    site
+}
+
+#[test]
+fn the_active_item_matches_the_shell_runtime() {
+    let none = base("active-none");
+    assert_eq!(native(&none), shell(&none), "no receipts");
+
+    let newer = base("active-newer");
+    touch(&newer, "runs/night/receipts/02-second-bb22.md", 300);
+    touch(&newer, "runs/night/receipts/03-third-cc33.md", 100);
+    assert_eq!(native(&newer), shell(&newer), "the newest receipt");
+
+    let reference = base("active-reference");
+    touch(&reference, "runs/night/receipts/03-third-cc33.md", 600);
+    touch(&reference, "runs/night/run/usage/item-start", 60);
+    reference.file("runs/night/run/usage/active", "4. Fourth.\n");
+    assert_eq!(
+        native(&reference),
+        shell(&reference),
+        "a receipt older than Start, the active span"
+    );
+
+    let legacy = base("active-legacy");
+    touch(&legacy, "runs/night/receipts/04-fourth.md", 10);
+    assert_eq!(native(&legacy), shell(&legacy), "a receipt named by label");
+
+    let held = base("active-held");
+    let mut sleeper = Command::new("sleep").arg("60").spawn().expect("sleep runs");
+    let pid = sleeper.id().to_string();
+    let start = String::from_utf8_lossy(
+        &Command::new("ps")
+            .args(["-o", "lstart=", "-p", &pid])
+            .output()
+            .expect("ps runs")
+            .stdout,
+    )
+    .trim()
+    .to_owned();
+    held.file(
+        "runs/night/helpers/helper-bb22/run/helper",
+        "parent=night\nitem=bb22\n",
+    );
+    held.file(
+        "runs/night/helpers/helper-bb22/run/.shift-lease",
+        &format!("s1\nclaude\n1\n\n{pid}\n{start}\n"),
+    );
+    touch(&held, "runs/night/receipts/02-second-bb22.md", 10);
+    assert_eq!(
+        native(&held),
+        shell(&held),
+        "an item a running helper holds"
+    );
+    let _ = sleeper.kill();
+    let _ = sleeper.wait();
+}
