@@ -12,6 +12,7 @@ pub mod naming;
 pub mod pauses;
 pub mod policy;
 pub mod punch;
+pub mod receipt_text;
 pub mod record;
 pub mod resolve;
 pub mod rules;

@@ -18,6 +18,7 @@ pub mod plugin;
 pub mod prefs;
 pub mod process;
 pub mod projects;
+pub mod receipt_files;
 pub mod receipts;
 pub mod records;
 pub mod rules_loader;
