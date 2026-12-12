@@ -2,7 +2,7 @@
 //! owner's work target, recorded by Setup or found beside the workspace.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use nightshift_domain::policy::ShiftPolicy;
 
@@ -182,15 +182,6 @@ pub fn msys_path(text: &str) -> PathBuf {
         return PathBuf::from(format!("/{drive}{}", &p[2..]));
     }
     PathBuf::from(p)
-}
-
-/// Whether `path` names the same folder as `other` once both are resolved.
-#[must_use]
-pub fn same_folder(path: &Path, other: &Path) -> bool {
-    match (fs::canonicalize(path), fs::canonicalize(other)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
 }
 
 /// A continued shift keeps the worktree, branch and file map it started: their records take the

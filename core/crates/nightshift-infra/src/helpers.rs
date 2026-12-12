@@ -63,12 +63,6 @@ pub fn held_items(site: &Site, run: &str) -> Vec<String> {
         .collect()
 }
 
-/// A run record's `field=` value; kept here so helper callers read records one way.
-#[must_use]
-pub fn record_field(path: &std::path::Path, field: &str) -> Option<String> {
-    records::field(path, field)
-}
-
 /// A field of a helper's worktree record.
 fn worktree_field(run: &Site, field: &str) -> Option<String> {
     records::field(&run.path("shift-worktree")?, field)

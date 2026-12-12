@@ -21,16 +21,6 @@ fn number(value: &str) -> i64 {
     value.parse().unwrap_or(0)
 }
 
-/// One field of a reading, or nothing when the host did not report it: a dimension the host does
-/// not report is absent, never zero.
-#[must_use]
-pub fn kv(key: &str, value: &str) -> String {
-    if value.is_empty() || value == "null" || !value.bytes().all(|b| b.is_ascii_digit()) {
-        return String::new();
-    }
-    format!("{key}={value}")
-}
-
 /// `a` minus `b`, dimension by dimension, over the dimensions `a` carries; never below zero.
 #[must_use]
 pub fn sub(a: &str, b: &str) -> String {

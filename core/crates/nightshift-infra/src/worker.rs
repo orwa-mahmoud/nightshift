@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
@@ -472,12 +472,6 @@ pub fn cli_text(log: &Path) -> String {
     } else {
         words.join(" ")
     }
-}
-
-/// The run's worker-result file, for the wrapper.
-#[must_use]
-pub fn result_path(site: &Site) -> Option<PathBuf> {
-    site.path("worker-result")
 }
 
 /// A custom worker as `workers.custom.<name>` defines it in the rules.
