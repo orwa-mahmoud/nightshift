@@ -66,3 +66,45 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
         Alive::No
     }
 }
+
+/// Start `argv` detached in `dir`: its own session where the system can give one, no terminal,
+/// output appended to `out`. The returned child is the program itself, once `nohup` and the
+/// session starter have exec'd into it.
+///
+/// # Errors
+/// The output file could not be opened, or the program not started.
+pub fn detach(
+    dir: &std::path::Path,
+    out: &std::path::Path,
+    argv: &[String],
+) -> std::io::Result<std::process::Child> {
+    use std::process::{Command, Stdio};
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out)?;
+    let err = log.try_clone()?;
+    let mut cmd = Command::new("nohup");
+    if crate::hosts::on_path("perl").is_some() {
+        cmd.args([
+            "perl",
+            "-MPOSIX",
+            "-e",
+            "POSIX::setsid(); exec @ARGV or die \"exec: $!\\n\"",
+        ]);
+    } else if crate::hosts::on_path("setsid").is_some() {
+        cmd.arg("setsid");
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt as _;
+            cmd.process_group(0);
+        }
+    }
+    cmd.args(argv)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(log)
+        .stderr(err)
+        .spawn()
+}

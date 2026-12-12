@@ -72,7 +72,9 @@ pub fn pidfile(path: &Path) -> Option<[String; 4]> {
     Some([pid, start, script, version])
 }
 
-fn watchman_command_ok(pid: &str, script: &str) -> bool {
+/// Whether the process `pid` runs a watchman: its command names one, or the recorded script.
+#[must_use]
+pub fn watchman_command_ok(pid: &str, script: &str) -> bool {
     let out = Command::new("ps")
         .args(["-ww", "-o", "command=", "-p", pid])
         .output()

@@ -17,6 +17,7 @@ mod scaffold;
 mod shift_policy;
 mod start_preflight;
 mod start_run;
+mod start_watchman;
 mod stop_shift;
 mod template_status;
 mod work_mode;
@@ -46,6 +47,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("shift-policy", shift_policy::run),
     ("start-preflight", start_preflight::run),
     ("start-run", start_run::run),
+    ("start-watchman", start_watchman::run),
     ("stop-shift", stop_shift::run_stop),
     ("template-status", template_status::run),
     ("work-mode", work_mode::run),

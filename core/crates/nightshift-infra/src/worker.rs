@@ -363,40 +363,6 @@ pub fn checkpoint_token(site: &Site) -> String {
         .unwrap_or_else(|| "none".to_owned())
 }
 
-/// Start `argv` detached in `dir`: its own session, no terminal, output appended to `out`.
-fn detach(dir: &Path, out: &Path, argv: &[String]) -> std::io::Result<u32> {
-    let log = fs::OpenOptions::new().create(true).append(true).open(out)?;
-    let err = log.try_clone()?;
-    let mut cmd = if crate::hosts::on_path("perl").is_some() {
-        let mut c = Command::new("nohup");
-        c.args([
-            "perl",
-            "-MPOSIX",
-            "-e",
-            "POSIX::setsid(); exec @ARGV or die \"exec: $!\\n\"",
-        ]);
-        c
-    } else if crate::hosts::on_path("setsid").is_some() {
-        let mut c = Command::new("nohup");
-        c.arg("setsid");
-        c
-    } else {
-        let mut c = Command::new("nohup");
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt as _;
-            c.process_group(0);
-        }
-        c
-    };
-    cmd.args(argv)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err);
-    Ok(cmd.spawn()?.id())
-}
-
 /// Start a headless worker on the site's run and return its pid. The lease is taken first and
 /// the process attached to it, the run's worker-result names the host, its session and choice,
 /// and the wrapper records how the worker ended.
@@ -468,8 +434,9 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         format!("NIGHTSHIFT_WORKER_EFFORT={}", choice.effort),
     ];
     wrapped.extend(argv);
-    let pid =
-        detach(spec.work, spec.output, &wrapped).map_err(|e| Refused::NotStarted(e.to_string()))?;
+    let pid = process::detach(spec.work, spec.output, &wrapped)
+        .map_err(|e| Refused::NotStarted(e.to_string()))?
+        .id();
     let start = process::start_time(&pid.to_string());
     lease::attach_process(
         site,
