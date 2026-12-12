@@ -16,14 +16,20 @@ fn shell(call: &str, file: &Path, args: &[&str]) -> Vec<u8> {
     }
     let out = Command::new("bash")
         .arg("-c")
-        .arg(format!(". '{}'; {call} '{}'{quoted}", lib.display(), file.display()))
+        .arg(format!(
+            ". '{}'; {call} '{}'{quoted}",
+            lib.display(),
+            file.display()
+        ))
         .output()
         .expect("bash runs");
     out.stdout
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
     let mut files = Vec::new();
     for root in [
         home.join("Developer/oss/nightshift/.nightshift"),
@@ -33,11 +39,16 @@ fn corpus() -> Vec<PathBuf> {
     ] {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for entry in entries.filter_map(Result::ok) {
                 let path = entry.path();
                 if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    if !path.ends_with("worktrees") && !path.ends_with(".git") && !path.ends_with("node_modules") {
+                    if !path.ends_with("worktrees")
+                        && !path.ends_with(".git")
+                        && !path.ends_with("node_modules")
+                    {
                         stack.push(path);
                     }
                 } else if path.parent().is_some_and(|p| p.ends_with("decisions")) {
@@ -73,10 +84,24 @@ fn headers_read_and_change_as_the_shell_does() {
     for file in corpus() {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         for key in ["status", "kind", "by", "answered", "key", "id"] {
-            assert_eq!(get(&text, key).as_bytes(), shell("ns_record_header_get", &file, &[key]), "{key} of {}", file.display());
+            assert_eq!(
+                get(&text, key).as_bytes(),
+                shell("ns_record_header_get", &file, &[key]),
+                "{key} of {}",
+                file.display()
+            );
         }
-        assert_eq!(body(&text).as_bytes(), shell("ns_record_header_body", &file, &[]), "body of {}", file.display());
-        for (key, value) in [("status", "approved"), ("answered", "2026-12-12 10:00 (UTC+04:00)"), ("by", "")] {
+        assert_eq!(
+            body(&text).as_bytes(),
+            shell("ns_record_header_body", &file, &[]),
+            "body of {}",
+            file.display()
+        );
+        for (key, value) in [
+            ("status", "approved"),
+            ("answered", "2026-12-12 10:00 (UTC+04:00)"),
+            ("by", ""),
+        ] {
             let copy = scratch.join("copy.md");
             std::fs::write(&copy, &text).expect("the copy is written");
             shell("ns_record_header_set", &copy, &[key, value]);

@@ -6,6 +6,7 @@ pub mod check_items;
 pub mod defaults;
 pub mod json;
 pub mod layout;
+pub mod naming;
 pub mod policy;
 pub mod punch;
 pub mod record;
