@@ -1,0 +1,14 @@
+ns files — every file and folder a workspace's layout names, with its lifecycle.
+
+  ns files [--project DIR] [--run NAME] [--json]
+
+Each key is one of: temporary (scratch a step makes and needs no more once it ends), operational
+(what a running or interrupted shift needs to go on, restart or recover), historical (the record
+of what happened, kept and filed with its run), derived (rebuilt from other files at any time) or
+personal (the owner's own settings and writing). The writer is the owner, the model, the core or
+the host CLI. Cleaner reads this list; a file no key names is never touched.
+
+Prints, tab separated, one line per key:
+  <key> <lifecycle> <writer> <path> <present|absent> <what proves it kept> <depends on>
+With --json, an array of objects with the same fields.
+Exit: 0 printed · 1 usage

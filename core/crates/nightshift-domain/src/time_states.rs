@@ -56,7 +56,8 @@ impl State {
 }
 
 /// A stretch a record establishes: from, to (UNIX seconds), its state and why. An empty worker
-/// claims the time of every worker (an owner stop halts them all).
+/// claims the time of every worker (an owner stop halts them all); a host name claims every worker
+/// on that host (`cursor` for `cursor/grok`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Claim {
     pub from: i64,
@@ -75,6 +76,15 @@ pub struct Stretch {
     pub reason: String,
 }
 
+/// Whether a claim naming `claimed` covers the lane of `worker`.
+fn concerns(claimed: &str, worker: &str) -> bool {
+    claimed.is_empty()
+        || claimed == worker
+        || worker
+            .strip_prefix(claimed)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// The reason a stretch nothing explains carries.
 pub const UNEXPLAINED: &str = "no record explains this time";
 
@@ -88,7 +98,7 @@ pub fn lane(claims: &[Claim], worker: &str, start: i64, end: i64) -> Vec<Stretch
     }
     let mine: Vec<&Claim> = claims
         .iter()
-        .filter(|c| c.to > c.from && (c.worker.is_empty() || c.worker == worker))
+        .filter(|c| c.to > c.from && concerns(&c.worker, worker))
         .filter(|c| c.to > start && c.from < end)
         .collect();
     let mut cuts: Vec<i64> = vec![start, end];
@@ -138,8 +148,8 @@ pub fn worker_lanes(claims: &[Claim], sessions: &[(String, i64, i64)]) -> Vec<Ve
         workers.entry(worker).or_default().push((*from, *to));
     }
     workers
-        .into_values()
-        .map(|spans| {
+        .into_iter()
+        .map(|(worker, spans)| {
             let start = spans.iter().map(|s| s.0).min().unwrap_or(0);
             let end = spans.iter().map(|s| s.1).max().unwrap_or(0);
             let mut all = claims.to_vec();
@@ -150,7 +160,7 @@ pub fn worker_lanes(claims: &[Claim], sessions: &[(String, i64, i64)]) -> Vec<Ve
                 worker: String::new(),
                 reason: State::Working.label().to_owned(),
             }));
-            lane(&all, "", start, end)
+            lane(&all, worker, start, end)
         })
         .collect()
 }

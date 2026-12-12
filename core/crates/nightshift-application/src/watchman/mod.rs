@@ -1272,6 +1272,29 @@ fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verdict: &str) 
     }
     pace.standby_prev.clear();
     let sid = w.session();
+    let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));
+    if !matches!(verdict, "limited" | "idle") {
+        nightshift_infra::events::record(
+            &w.site,
+            &writer,
+            nightshift_infra::events::note(
+                nightshift_domain::events::Kind::Interrupted,
+                "",
+                "",
+                &format!("the watchman found the session {verdict}"),
+            ),
+        );
+    }
+    nightshift_infra::events::record(
+        &w.site,
+        &writer,
+        nightshift_infra::events::note(
+            nightshift_domain::events::Kind::Attempt,
+            "",
+            "",
+            &format!("revival after {verdict}"),
+        ),
+    );
     match verdict {
         "wedge" => w.log("watchman: probable wedge — the session sits at an errored turn with nobody there; reviving its conversation"),
         "limited" => w.log("watchman: the session's turn ended at a usage limit and nothing continued it — reviving its conversation"),
@@ -1289,6 +1312,16 @@ fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verdict: &str) 
         idle::note_busy(&w.site);
     }
     if l.revived {
+        nightshift_infra::events::record(
+            &w.site,
+            &writer,
+            nightshift_infra::events::note(
+                nightshift_domain::events::Kind::Revived,
+                "",
+                "",
+                "the revival took",
+            ),
+        );
         revived(w, h, pace, verdict, sid.is_empty(), &l);
     } else if !w.recovery_refused && !l.aborted {
         failed_revival(w, h, pace, verdict, l.attempt, l.limit_held);

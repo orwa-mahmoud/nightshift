@@ -1078,7 +1078,25 @@ impl Main<'_> {
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status();
-            match status.map(|s| s.code().unwrap_or(1)) {
+            let code = status.map(|s| s.code().unwrap_or(1));
+            let mut data = serde_json::Map::new();
+            data.insert("command".into(), cmd.clone().into());
+            data.insert(
+                "exit".into(),
+                code.as_ref().map_or(127, |c| i64::from(*c)).into(),
+            );
+            nightshift_infra::events::record(
+                &self.site,
+                &nightshift_infra::events::writer("cli"),
+                nightshift_infra::events::Note {
+                    kind: nightshift_domain::events::Kind::Check,
+                    worker: "",
+                    item: "",
+                    reason: "gate baseline before the shift",
+                    data,
+                },
+            );
+            match code {
                 Ok(0) => v.ok(&format!("gate-baseline green before the shift: {cmd}")),
                 other => {
                     let code = other.unwrap_or(127);

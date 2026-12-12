@@ -36,7 +36,8 @@ const WRITING: [&str; 18] = [
 ];
 
 /// The verbs any copy answers, whichever host it was installed for.
-const READ_ONLY: [&str; 7] = [
+const READ_ONLY: [&str; 8] = [
+    "files",
     "help",
     "bind",
     "path",
@@ -47,7 +48,7 @@ const READ_ONLY: [&str; 7] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 44] = [
+const TAKE_PROJECT: [&str; 45] = [
     "archive-receipts",
     "catalog-index",
     "continuity-handoff",
@@ -58,6 +59,7 @@ const TAKE_PROJECT: [&str; 44] = [
     "evidence-unavailable",
     "evidence",
     "export-support",
+    "files",
     "migrate-state",
     "morning-receipt",
     "pages",

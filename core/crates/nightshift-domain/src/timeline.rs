@@ -155,6 +155,8 @@ struct Piece {
     e: i64,
     d: i64,
     name: String,
+    /// The worker that held the session, as `host/model`.
+    host: String,
     tin: Option<i64>,
     tout: Option<i64>,
 }
@@ -175,6 +177,19 @@ struct Item {
     e: i64,
     pieces: Vec<usize>,
     lanes: Vec<Vec<usize>>,
+}
+
+/// A session's tokens in (fresh, cache written and cache read together) and out, each `None`
+/// when the record does not carry it.
+fn tokens(r: &Interval) -> (Option<i64>, Option<i64>) {
+    let ins: Vec<i64> = [&r.input, &r.cache_write, &r.cache_read]
+        .iter()
+        .filter_map(|v| count(v))
+        .collect();
+    (
+        (!ins.is_empty()).then(|| ins.iter().sum()),
+        count(&r.output),
+    )
 }
 
 /// The chart and its summary. `None` when no session has a span; the chart is `None` when every
@@ -225,12 +240,7 @@ pub fn timeline(
         if name.is_empty() {
             "unknown".clone_into(&mut name);
         }
-        let ins: Vec<i64> = [&r.input, &r.cache_write, &r.cache_read]
-            .iter()
-            .filter_map(|v| count(v))
-            .collect();
-        let tin = (!ins.is_empty()).then(|| ins.iter().sum());
-        let tout = count(&r.output);
+        let (tin, tout) = tokens(r);
         let at = models
             .iter()
             .position(|(n, _)| *n == name)
@@ -260,6 +270,7 @@ pub fn timeline(
             e,
             d: if e <= s { s + 60 } else { e },
             name,
+            host: r.host.clone(),
             tin,
             tout,
         });
@@ -381,7 +392,8 @@ fn state_lanes(items: &[Item], pieces: &[Piece], claims: &[Claim]) -> Lanes {
                         worker: String::new(),
                         reason: pieces[i].name.clone(),
                     }));
-                    time_states::lane(&all, "", start, end)
+                    let worker = lane.first().map_or("", |&i| pieces[i].host.as_str());
+                    time_states::lane(&all, worker, start, end)
                 })
                 .collect()
         })
@@ -496,7 +508,7 @@ impl Chart<'_> {
         let sessions: Vec<(String, i64, i64)> = self
             .pieces
             .iter()
-            .map(|p| (p.name.clone(), p.s, p.d))
+            .map(|p| (p.host.clone(), p.s, p.d))
             .collect();
         let all = time_states::worker_lanes(self.claims, &sessions);
         let (wall, worker) = (time_states::elapsed(&all), time_states::accumulated(&all));

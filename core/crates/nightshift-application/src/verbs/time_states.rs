@@ -48,7 +48,7 @@ fn lanes(site: &Site, claims: &[Claim]) -> Vec<Lane> {
                 reason: "a session worked the item".to_owned(),
             }));
             Lane {
-                stretches: time_states::lane(&all, "", start, end),
+                stretches: time_states::lane(&all, &worker, start, end),
                 item,
                 worker,
             }

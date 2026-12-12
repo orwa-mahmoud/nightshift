@@ -11,6 +11,7 @@ mod evidence_archive;
 mod evidence_compare;
 mod evidence_unavailable;
 mod export_support;
+mod files;
 mod hosts;
 mod link_workspace;
 mod migrate_state;
@@ -62,6 +63,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("evidence-compare", evidence_compare::run),
     ("evidence-unavailable", evidence_unavailable::run),
     ("export-support", export_support::run),
+    ("files", files::run),
     ("hook", crate::hooks::run),
     ("hosts", hosts::run),
     ("link-workspace", link_workspace::run),

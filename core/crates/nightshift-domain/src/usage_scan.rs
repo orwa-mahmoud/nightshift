@@ -85,6 +85,13 @@ pub fn last(text: &str) -> Option<i64> {
     text.split_terminator('\n').filter_map(line_epoch).max()
 }
 
+/// Whether an assistant line is the usage-limit error rather than a reply.
+fn limit_reply(line: &str) -> bool {
+    line.contains("Usage limit reached")
+        || line.contains("usage_limit_reached")
+        || line.contains("\"error\":\"rate_limit\"")
+}
+
 /// One `failed\tnext` line per usage-limit pause, `next` empty when the transcript never shows the
 /// following turn. A Codex rollout (`rollout`) fails on its limit error and resumes at the next
 /// task; a Claude Code transcript fails on its limit note and resumes at the next real user turn.
@@ -92,6 +99,7 @@ pub fn last(text: &str) -> Option<i64> {
 pub fn intervals(text: &str, kind: &str) -> String {
     let mut pauses: Vec<(String, String)> = Vec::new();
     let mut failed: Option<String> = None;
+    let mut tried: Option<String> = None;
     for line in text.split_terminator('\n') {
         let mut at = line_epoch(line).map(|e| e.to_string());
         if kind == "rollout" {
@@ -117,10 +125,20 @@ pub fn intervals(text: &str, kind: &str) -> String {
             && !line.contains("\"isMeta\":true")
             && !line.contains("\"tool_use_id\"")
             && !line.contains("Usage limit reached");
-        if user_turn {
-            if let Some(f) = failed.take() {
-                if let Some(a) = &at {
-                    pauses.push((f.clone(), a.clone()));
+        // A turn ends the pause only once it gets a real reply: a revival the limit answers
+        // leaves the pause open.
+        if user_turn && failed.is_some() {
+            if let Some(a) = &at {
+                tried.get_or_insert_with(|| a.clone());
+            }
+        }
+        if line.contains("\"type\":\"assistant\"") {
+            if let Some(t) = tried.take() {
+                if limit_reply(line) {
+                    continue;
+                }
+                if let Some(f) = failed.take() {
+                    pauses.push((f, t));
                 }
             }
         }
@@ -138,4 +156,35 @@ pub fn intervals(text: &str, kind: &str) -> String {
     pauses
         .iter()
         .fold(String::new(), |out, (f, a)| out + f + "\t" + a + "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{intervals, line_epoch};
+
+    fn at(stamp: &str) -> String {
+        line_epoch(&format!("{{\"timestamp\":\"{stamp}Z\"}}"))
+            .expect("a stamp")
+            .to_string()
+    }
+
+    #[test]
+    fn a_revival_the_limit_answers_leaves_the_pause_open() {
+        let transcript = [
+            r#"{"type":"user","isMeta":true,"message":"Usage limit reached","timestamp":"2026-12-12T02:14:33Z"}"#,
+            r#"{"type":"user","message":"Continue the shift","timestamp":"2026-12-12T02:36:16Z"}"#,
+            r#"{"type":"assistant","isApiErrorMessage":true,"message":"Usage limit reached","timestamp":"2026-12-12T02:36:17Z"}"#,
+            r#"{"type":"user","message":"Continue the shift","timestamp":"2026-12-12T03:47:06Z"}"#,
+            r#"{"type":"assistant","message":"Picking up item 1","timestamp":"2026-12-12T03:47:10Z"}"#,
+        ]
+        .join("\n");
+        assert_eq!(
+            intervals(&transcript, "transcript"),
+            format!(
+                "{}\t{}\n",
+                at("2026-12-12T02:14:33"),
+                at("2026-12-12T03:47:06")
+            )
+        );
+    }
 }

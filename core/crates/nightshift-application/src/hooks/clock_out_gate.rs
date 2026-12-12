@@ -694,6 +694,16 @@ fn owned(
             }
         } else {
             gate.log("blocked worker released — it moved nothing since its launch; no revival until Start is run again");
+            nightshift_infra::events::record(
+                &gate.site,
+                &nightshift_infra::events::writer(&format!("session-{}", hook.input.session_id)),
+                nightshift_infra::events::note(
+                    nightshift_domain::events::Kind::Blocked,
+                    hook.host,
+                    "",
+                    "a headless worker moved nothing and parked what blocks it",
+                ),
+            );
             return Answer::Release;
         }
     }

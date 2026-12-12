@@ -81,6 +81,9 @@ pub fn owner_ok(site: &Site, session: &str) -> bool {
     !record.is_empty() && session == record
 }
 
+/// Seconds between two activity events of one session.
+const ACTIVITY_EVERY: i64 = 60;
+
 /// Write the liveness pulse, `epoch session`, while the shift is armed, has open boxes and this
 /// session owns it.
 ///
@@ -107,7 +110,27 @@ pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
     if fs::symlink_metadata(&pulse).is_ok_and(|m| m.file_type().is_symlink()) {
         fs::remove_file(&pulse)?;
     }
-    fs::write(&pulse, format!("{} {session}\n", epoch_now()))
+    let now = epoch_now();
+    // One activity event a minute per session is enough to tell work from a pause.
+    let previous = fs::read_to_string(&pulse).ok().and_then(|t| {
+        let mut w = t.split_whitespace();
+        let at: i64 = w.next()?.parse().ok()?;
+        (w.next() == Some(session)).then_some(at)
+    });
+    if previous.is_none_or(|at| now - at >= ACTIVITY_EVERY) {
+        let item = crate::usage::active(site).unwrap_or_default();
+        crate::events::record(
+            site,
+            &crate::events::writer(&format!("session-{session}")),
+            crate::events::note(
+                nightshift_domain::events::Kind::Activity,
+                session,
+                &item,
+                "",
+            ),
+        );
+    }
+    fs::write(&pulse, format!("{now} {session}\n"))
 }
 
 /// Whether the owner wants usage measured for this session's reading: armed, no stop-work order,
