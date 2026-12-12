@@ -49,7 +49,8 @@ fn kill(signal: &str, target: &str) -> bool {
 }
 
 /// The watchman's pid file: pid, start time, script and version.
-fn pidfile(path: &Path) -> Option<[String; 4]> {
+#[must_use]
+pub fn pidfile(path: &Path) -> Option<[String; 4]> {
     if !is_plain_file(path) {
         return None;
     }

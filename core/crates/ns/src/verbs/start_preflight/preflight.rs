@@ -8,11 +8,15 @@ use std::process::{Command, Stdio};
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
+use nightshift_infra::fence::{self, Fence};
+use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
-use nightshift_infra::{prefs, receipts, run_page, setup, state_dir};
+use nightshift_infra::{
+    control, lease, prefs, receipts, run_page, setup, shift_records, state_dir,
+};
 
 use super::Opts;
 
@@ -263,6 +267,119 @@ impl Main<'_> {
     }
 }
 
+impl Main<'_> {
+    /// One shift, one agent: a live session, a live lease holder or a recovering watchman refuse.
+    fn ownership(&self, v: &mut Verdicts) -> Result<bool, u8> {
+        let site = &self.site;
+        let lease_file = site.path("lease").unwrap_or_default();
+        let lease = lease::load(site);
+        let lease_valid = lease.is_some();
+        if exists_or_link(&lease_file) && !lease_valid {
+            v.refuse("lease malformed - ownership cannot be proven, so this is unowned state");
+            v.repair("issue STOP, then run ns stop-shift in a terminal and start again; never edit or delete .shift-lease by hand");
+            v.repair("if the lease is still unowned after that, reset it yourself with: bash -c '. \"$NIGHTSHIFT_PLUGIN_ROOT/lib/lib.sh\"; ns_lease_reset_stale \"$NIGHTSHIFT_WORKSPACE/.nightshift\"' - a false result is a refusal, not permission to delete the lease directly");
+        }
+        let paused = fence::site_paused(site);
+        if shift_records::session_present(site) {
+            let pid: String = shift_records::session_line(site, 3)
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            let start = shift_records::session_line(site, 4);
+            let host = shift_records::session_host(site);
+            let alive = (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| recorded(&pid, &start));
+            if !paused && alive == Some(Alive::Yes) {
+                v.refuse(&format!(
+                    "session an agent is already working this punch list on {host}"
+                ));
+                v.repair("ask Nightshift for status, or pause it with ns stop-shift before starting a second shift");
+                v.repair("if that shift is already stopped, clear the leftover session with ns reset-shift");
+            } else if !paused && matches!(alive, Some(Alive::Unknown | Alive::Invalid)) {
+                v.refuse("session process-evidence-unavailable - a pid that kill -0 cannot classify is not a dead session");
+                v.repair("run Start from a shell that can see the recorded process, or pause the shift with ns stop-shift");
+                v.repair("if that shift is already stopped, clear the leftover session with ns reset-shift");
+            }
+        }
+        if let Some(l) = lease
+            .as_ref()
+            .filter(|l| !paused && fence::lease_pid_live(l))
+        {
+            v.refuse(&format!(
+                "lease a live process holds generation {} of this shift",
+                l.generation
+            ));
+            v.repair("wait for that worker to exit, or pause the shift with ns stop-shift");
+            v.repair(
+                "if that shift is already stopped, clear the leftover session with ns reset-shift",
+            );
+        }
+        if fence::reason_code(site) == "clock-out-failed"
+            && lease.as_ref().is_some_and(|l| l.nonce.is_empty())
+        {
+            v.warn("lease terminal clock-out failed without releasing the shift - reopen the recorded conversation rather than resetting the lease");
+        }
+        let open = site
+            .path("punch-list")
+            .filter(|p| state_dir::is_plain_file(p))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map_or(0, |t| count_boxes(&t, ' '));
+        let watchman_live = site
+            .path("watchman")
+            .and_then(|p| control::pidfile(&p))
+            .is_some_and(|[pid, start, _, _]| {
+                !pid.is_empty()
+                    && pid.bytes().all(|b| b.is_ascii_digit())
+                    && recorded(&pid, &start) == Alive::Yes
+            });
+        let armed = site.path("armed").is_some_and(|a| a.is_file());
+        if watchman_live && armed && open > 0 {
+            v.refuse("watchman a live watchman is recovering this shift, including between recovery attempts");
+            v.repair("ask Nightshift for status, or pause it with ns stop-shift; never kill that watchman as stale");
+            v.repair(&format!(
+                "if you cannot run that, write the marker yourself with: touch \"{}\" - the watchman then stands down at its next Stop event",
+                site.path("stop").unwrap_or_default().display()
+            ));
+        }
+        if v.refused {
+            return Err(1);
+        }
+        Ok(lease_valid)
+    }
+
+    /// The cross-host handoff: a prior worker must be fenced before this one takes over.
+    fn handoff(&self, v: &mut Verdicts, lease_valid: bool) -> Result<(), u8> {
+        if lease_valid {
+            match fence::check(&self.site) {
+                Fence::Proceed => v.ok(
+                    "fence takeover allowed - the prior worker is fenced and no duplicate is live",
+                ),
+                Fence::Refuse => {
+                    v.refuse("fence the on-disk fence does not permit takeover");
+                    v.repair("pause the shift with ns stop-shift, then start again");
+                }
+                Fence::Unavailable => {
+                    v.refuse("fence the on-disk fence is missing or unreadable");
+                    v.repair("pause the shift with ns stop-shift, then start again");
+                }
+            }
+        } else {
+            v.ok("fence no prior worker to fence");
+        }
+        if v.refused {
+            return Err(1);
+        }
+        if fence::start_refuse_reason(&self.site).is_some() {
+            v.refuse(
+                "control a paused shift with an expired deadline does not get a silent new budget",
+            );
+            v.repair("run Reset then Start, or write the new UNIX epoch yourself; never clear STOP and never invent a time budget");
+            return Err(1);
+        }
+        Ok(())
+    }
+}
+
 /// Run the phase. Returns the exit status.
 pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let mut m = Main {
@@ -279,6 +396,13 @@ pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     m.work_mode(v);
     m.work_target(v);
     m.tree(v);
+    let lease_valid = match m.ownership(v) {
+        Ok(valid) => valid,
+        Err(code) => return code,
+    };
+    if let Err(code) = m.handoff(v, lease_valid) {
+        return code;
+    }
     eprintln!("start-preflight: the rest of the preflight phase runs in the shell runtime");
     2
 }

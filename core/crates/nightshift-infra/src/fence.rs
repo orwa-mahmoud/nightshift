@@ -1,0 +1,143 @@
+//! Who may take a shift over: a paused site, a paused shift whose deadline has passed, and the
+//! worker fence read from the lease, the session record and their processes. Nothing a model
+//! wrote is consulted.
+
+use std::fs;
+
+use crate::lease::{self, Lease};
+use crate::process::{recorded, Alive};
+use crate::shift_records::{session_line, session_present};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{clock, hosts};
+
+fn plain(site: &Site, key: &str) -> bool {
+    site.path(key).is_some_and(|p| is_plain_file(&p))
+}
+
+/// A stop-work order or a written ending: the recorded pid is leftover, not a second agent.
+#[must_use]
+pub fn site_paused(site: &Site) -> bool {
+    plain(site, "stop") || plain(site, "ended")
+}
+
+/// Whether the deadline on file has passed.
+#[must_use]
+pub fn deadline_passed(site: &Site) -> bool {
+    let Some(text) = site
+        .path("deadline")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+    else {
+        return false;
+    };
+    let dl: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    !dl.is_empty()
+        && dl.bytes().all(|b| b.is_ascii_digit())
+        && dl.parse::<i64>().is_ok_and(|d| clock::epoch_now() >= d)
+}
+
+/// Why Start must not arm a paused shift; `None` when it may.
+#[must_use]
+pub fn start_refuse_reason(site: &Site) -> Option<String> {
+    let stop = site.path("stop")?;
+    if !stop.is_file() || plain(site, "ended") || !deadline_passed(site) {
+        return None;
+    }
+    Some(format!(
+        "paused shift deadline has expired — write a new UNIX epoch to {}, or run Reset then Start; refusing to invent a time budget",
+        site.path("deadline").unwrap_or_default().display()
+    ))
+}
+
+/// The first word of the watchman's last reason.
+#[must_use]
+pub fn reason_code(site: &Site) -> String {
+    site.path("watch-reason")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| {
+            t.lines()
+                .next()
+                .map(|l| l.chars().filter(|c| !c.is_whitespace()).collect())
+        })
+        .unwrap_or_default()
+}
+
+/// Whether the lease's own process is alive.
+#[must_use]
+pub fn lease_pid_live(lease: &Lease) -> bool {
+    !lease.pid.is_empty() && recorded(&lease.pid, &lease.start) == Alive::Yes
+}
+
+/// The fence's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fence {
+    /// The prior worker is fenced and no duplicate is live.
+    Proceed,
+    /// The fence does not permit takeover.
+    Refuse,
+    /// The fence is missing or unreadable.
+    Unavailable,
+}
+
+/// The worker fence from the lease, the session record and their processes.
+#[must_use]
+pub fn check(site: &Site) -> Fence {
+    let ns = site.state().root();
+    if !ns.is_dir() || fs::symlink_metadata(ns).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Fence::Unavailable;
+    }
+    let Some(lease) = lease::load(site) else {
+        return Fence::Unavailable;
+    };
+    let record = site.path("session").unwrap_or_default();
+    let mut session: Option<(String, String)> = None;
+    if fs::symlink_metadata(&record).is_ok() {
+        if !session_present(site) {
+            return Fence::Unavailable;
+        }
+        let sid = session_line(site, 1);
+        let pid: String = session_line(site, 3)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        let start = session_line(site, 4);
+        let mut host: String = session_line(site, 5)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        if host.is_empty() {
+            "claude".clone_into(&mut host);
+        }
+        if !hosts::known(&host) || sid.is_empty() {
+            return Fence::Unavailable;
+        }
+        session = Some((pid, start));
+    }
+    let (mut fenced, mut active, mut duplicate) = (false, false, false);
+    if lease.pid.is_empty() {
+        fenced = true;
+    } else {
+        match recorded(&lease.pid, &lease.start) {
+            Alive::Yes => active = true,
+            Alive::No => fenced = true,
+            _ => return Fence::Unavailable,
+        }
+    }
+    if let Some((pid, start)) = session.filter(|(pid, _)| !pid.is_empty()) {
+        match recorded(&pid, &start) {
+            Alive::Yes => {
+                duplicate = !lease.pid.is_empty() && pid != lease.pid;
+                active = true;
+                fenced = false;
+            }
+            Alive::No => {}
+            _ => return Fence::Unavailable,
+        }
+    }
+    if !active && !duplicate && fenced {
+        Fence::Proceed
+    } else {
+        Fence::Refuse
+    }
+}
