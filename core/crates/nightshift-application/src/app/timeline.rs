@@ -13,7 +13,7 @@ use super::records::{
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
 /// draft or an original kept beside a renamed one.
-fn is_receipt(name: &str, skipped: &[String]) -> bool {
+pub(super) fn is_receipt(name: &str, skipped: &[String]) -> bool {
     has_extension(name, "md")
         && !name.starts_with('.')
         && !name.starts_with("morning-")
@@ -49,7 +49,7 @@ fn run_field(markdown: &str) -> String {
 }
 
 /// The receipts folder's own files, which are not receipts: its index and the shift's pages.
-fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RunError> {
+pub(super) fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RunError> {
     [
         "receipts-index",
         "shift-map",

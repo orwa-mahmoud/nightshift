@@ -4,6 +4,7 @@
 pub mod agents;
 pub mod contract;
 pub mod folders;
+pub mod history;
 pub mod plans;
 pub mod plugin;
 pub mod projects;

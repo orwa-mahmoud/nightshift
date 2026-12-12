@@ -26,6 +26,14 @@ pub const MARKS_FILE: &str = "marks.tsv";
 pub const PAUSES_FILE: &str = "pauses.tsv";
 /// The file inside a run's `usage` folder that holds the times work resumed.
 pub const RESUMES_FILE: &str = "resumes.tsv";
+/// The index of filed shifts, at the top of the archive.
+pub const HISTORY_INDEX_FILE: &str = "history-index.md";
+/// The index older archives kept, read when there is no history index.
+pub const LEGACY_HISTORY_INDEX_FILE: &str = "index.md";
+/// The heading a legacy index opens with.
+pub const LEGACY_HISTORY_HEADING: &str = "# Archived shifts";
+/// The folder inside the archive that holds condensed history, one file a subject.
+pub const HISTORY_SUBJECTS_FOLDER: &str = "history";
 /// The folder inside a shift's run folder that holds its helpers' run folders.
 pub const HELPERS_FOLDER: &str = "helpers";
 

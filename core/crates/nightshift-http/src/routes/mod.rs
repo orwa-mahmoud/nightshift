@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use crate::{Answer, Shared};
 
+mod history;
 mod plans;
 mod runs;
 pub mod timeline;
@@ -226,7 +227,10 @@ fn client_error(body: &[u8]) -> Answer {
 /// The answer to one call.
 #[must_use]
 pub fn route(_shared: &Shared, call: &Call) -> Answer {
-    if let Some(answer) = runs::route(call).or_else(|| plans::route(call)) {
+    if let Some(answer) = runs::route(call)
+        .or_else(|| plans::route(call))
+        .or_else(|| history::route(call))
+    {
         return answer;
     }
     let (method, url, body) = (call.method, call.url, call.body);

@@ -58,7 +58,7 @@ fn filed_indexes(root: &Path) -> Vec<PathBuf> {
 /// # Errors
 /// A page could not be written.
 pub fn history_table(root: &Path) -> io::Result<()> {
-    let file = root.join("history-index.md");
+    let file = root.join(nightshift_domain::layout::HISTORY_INDEX_FILE);
     if !is_plain_file(&file) {
         return Ok(());
     }
