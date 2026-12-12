@@ -25,6 +25,7 @@ pub mod setup;
 pub mod shift_log;
 pub mod site;
 pub mod state_dir;
+pub mod usage;
 pub mod work_mode;
 pub mod work_target;
 pub mod workspace;
