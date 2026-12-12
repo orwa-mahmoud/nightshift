@@ -20,6 +20,7 @@ mod start_helper;
 mod start_preflight;
 mod start_run;
 mod start_watchman;
+mod status;
 mod stop_shift;
 mod template_status;
 mod work_mode;
@@ -53,6 +54,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("start-preflight", start_preflight::run),
     ("start-run", start_run::run),
     ("start-watchman", start_watchman::run),
+    ("status", status::run),
     ("stop-shift", stop_shift::run_stop),
     ("template-status", template_status::run),
     ("work-mode", work_mode::run),

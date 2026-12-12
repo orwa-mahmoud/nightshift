@@ -92,3 +92,28 @@ pub fn kind(workspace: &Path) -> nightshift_domain::state_kind::StateKind {
         .flatten();
     classify(Some(text.as_deref()))
 }
+
+/// The state-version a workspace reports: this runtime's for a current folder, the marker's text
+/// for an older or newer one (`0` for an older folder with no marker), `None` with no state folder
+/// or a marker that cannot be read.
+#[must_use]
+pub fn version_text(site: &crate::site::Site) -> Option<String> {
+    use nightshift_domain::state_kind::StateKind;
+    let marker = || {
+        site.path("state-version")
+            .filter(|p| p.is_file())
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map(|t| t.lines().next().unwrap_or("").replace('\r', ""))
+            .unwrap_or_default()
+    };
+    match kind(site.workspace()) {
+        StateKind::Current => Some(nightshift_domain::layout::LAYOUT_VERSION.to_string()),
+        StateKind::Legacy => Some(
+            Some(marker())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "0".to_owned()),
+        ),
+        StateKind::Future => Some(marker()),
+        StateKind::Absent | StateKind::Malformed => None,
+    }
+}

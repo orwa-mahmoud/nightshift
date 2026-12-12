@@ -1,5 +1,7 @@
 //! A shift's helper runs: which helpers belong to it, and which are working now.
 
+use std::fmt::Write as _;
+
 use nightshift_domain::layout::runs;
 
 use crate::hosts;
@@ -65,4 +67,111 @@ pub fn held_items(site: &Site, run: &str) -> Vec<String> {
 #[must_use]
 pub fn record_field(path: &std::path::Path, field: &str) -> Option<String> {
     records::field(path, field)
+}
+
+/// A field of a helper's worktree record.
+fn worktree_field(run: &Site, field: &str) -> Option<String> {
+    records::field(&run.path("shift-worktree")?, field)
+}
+
+/// How far a running helper has got: commits on its branch, whether its worktree is clean, and
+/// how long ago it last called a tool.
+#[must_use]
+pub fn progress(site: &Site, helper: &str) -> String {
+    let run = site.for_run(helper);
+    let mut out = String::new();
+    let wt = worktree_field(&run, "path").unwrap_or_default();
+    let base = worktree_field(&run, "base").unwrap_or_default();
+    let wt = std::path::Path::new(&wt);
+    if !base.is_empty() && wt.is_dir() {
+        let count = std::process::Command::new("git")
+            .arg("-C")
+            .arg(wt)
+            .args(["rev-list", "--count", &format!("{base}..HEAD")])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success());
+        if let Some(count) = count {
+            let n = String::from_utf8_lossy(&count.stdout).trim().to_owned();
+            let dirty = std::process::Command::new("git")
+                .arg("-C")
+                .arg(wt)
+                .args(["status", "--porcelain"])
+                .stderr(std::process::Stdio::null())
+                .output()
+                .is_ok_and(|o| !o.stdout.is_empty());
+            put!(out, ", {n} commit(s)");
+            out.push_str(if dirty {
+                ", uncommitted changes"
+            } else {
+                ", clean worktree"
+            });
+        }
+    }
+    let at = run
+        .path("pulse")
+        .filter(|p| crate::state_dir::is_plain_file(p))
+        .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_secs()).ok());
+    if let Some(at) = at {
+        put!(
+            out,
+            ", last tool call {}m ago",
+            (crate::clock::epoch_now() - at) / 60
+        );
+    }
+    out
+}
+
+/// One helper as status reports it: its item, whether it runs, how its worker ended, and its
+/// branch.
+#[must_use]
+pub fn status_line(site: &Site, helper: &str) -> String {
+    let run = site.for_run(helper);
+    let item = site
+        .layout()
+        .helper_field(helper, "item")
+        .unwrap_or_default();
+    let ended = run
+        .path("ended")
+        .is_some_and(|e| crate::state_dir::is_plain_file(&e));
+    let mut state = if ended {
+        "ended".to_owned()
+    } else if running(site, helper) {
+        let pid = lease::load(&run).map(|l| l.pid).unwrap_or_default();
+        format!("running (pid {pid}){}", progress(site, helper))
+    } else {
+        "not running".to_owned()
+    };
+    if !state.starts_with("running") {
+        if let Some(code) = worker_result(site, helper, "exit") {
+            put!(state, ", worker exit {code}");
+            if let Some(sig) = worker_result(site, helper, "signal") {
+                put!(state, " (signal {sig})");
+            }
+        }
+        let has_log = run
+            .path("worker-output")
+            .and_then(|o| std::fs::metadata(o).ok())
+            .is_some_and(|m| m.len() > 0);
+        if has_log {
+            put!(state, ", log {}", run.name("worker-output"));
+        }
+        let text = run
+            .path("punch-list")
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        let open = nightshift_domain::punch::items(&text)
+            .iter()
+            .any(|i| i.state == nightshift_domain::punch::ItemState::Open && i.id == item);
+        if open {
+            state.push_str(", item still open");
+        }
+    }
+    let branch = worktree_field(&run, "branch")
+        .map(|b| format!(", branch {b}"))
+        .unwrap_or_default();
+    format!("{helper}, item {item}, {state}{branch}")
 }

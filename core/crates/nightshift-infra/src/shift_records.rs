@@ -200,38 +200,6 @@ pub fn launch_effort(site: &Site) -> String {
         .to_owned()
 }
 
-const REASONS: &[&str] = &[
-    "completed",
-    "owner-stop",
-    "owner-disarm",
-    "stale-pid",
-    "invalid-session",
-    "exhausted-retry",
-    "unknown-wedge",
-    "revived",
-    "stand-down",
-    "wrong-host",
-    "deadline",
-    "clean-session-end",
-    "esc-standby",
-    "silent-standby",
-    "non-resumable-session",
-    "unreadable-rules",
-    "fresh-fallback",
-    "unsupported-state",
-    "process-evidence-unavailable",
-    "clock-out-failed",
-    "recovery-scope-unavailable",
-    "api-error",
-    "usage-limit",
-    "idle-after-limit",
-    "install-pending",
-    "install-removed",
-    "install-mismatch",
-    "recovery-stuck",
-    "idle-stuck",
-];
-
 /// Record why the watchman stood down; an unknown code is recorded as `stand-down`.
 ///
 /// # Errors
@@ -240,7 +208,7 @@ pub fn record_reason(site: &Site, code: &str, detail: &str) -> io::Result<()> {
     if !site.state().root().is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no state folder"));
     }
-    let code = if REASONS.contains(&code) {
+    let code = if nightshift_domain::watch_reason::known(code) {
         code
     } else {
         "stand-down"

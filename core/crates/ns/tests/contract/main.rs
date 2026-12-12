@@ -54,6 +54,7 @@ mod start_helper;
 mod start_preflight;
 mod start_run;
 mod start_watchman;
+mod status;
 mod template_status;
 mod usage;
 mod usage_pauses;

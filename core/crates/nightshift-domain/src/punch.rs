@@ -308,7 +308,8 @@ pub fn gates_block(text: &str) -> String {
 }
 
 /// The number an item is called by: its leading digits, or a code such as `P03`.
-fn item_number(label: &str) -> &str {
+#[must_use]
+pub fn item_number(label: &str) -> &str {
     let digits = label.bytes().take_while(u8::is_ascii_digit).count();
     if digits > 0 {
         return &label[..digits];

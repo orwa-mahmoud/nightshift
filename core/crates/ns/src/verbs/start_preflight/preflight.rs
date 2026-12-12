@@ -46,19 +46,6 @@ fn exists_or_link(p: &std::path::Path) -> bool {
     fs::symlink_metadata(p).is_ok()
 }
 
-fn state_version(site: &Site, kind: StateKind) -> String {
-    match kind {
-        StateKind::Current => LAYOUT_VERSION.to_string(),
-        _ => site
-            .path("state-version")
-            .filter(|p| p.is_file())
-            .and_then(|p| fs::read_to_string(p).ok())
-            .map(|t| t.lines().next().unwrap_or("").replace('\r', ""))
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "0".to_owned()),
-    }
-}
-
 fn layout_note(version: &str) -> &'static str {
     if matches!(version, "0" | "1") {
         "keeps every state file at the top of .nightshift/"
@@ -73,10 +60,10 @@ impl Main<'_> {
         match kind {
             StateKind::Current => v.ok(&format!(
                 "state-version {} (current)",
-                state_version(&self.site, kind)
+                state_dir::version_text(&self.site).unwrap_or_default()
             )),
             StateKind::Legacy => {
-                let ver = state_version(&self.site, kind);
+                let ver = state_dir::version_text(&self.site).unwrap_or_default();
                 v.ok(&format!("state-version {ver} (legacy)"));
                 v.warn(&format!(
                     "state-version {ver} {} - Doctor offers the move to version {LAYOUT_VERSION}, previewed by ns migrate-state and made only with --apply",
