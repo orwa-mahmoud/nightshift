@@ -21,24 +21,6 @@ fn plugin_root() -> PathBuf {
     nightshift_infra::plugin::root().unwrap_or_default()
 }
 
-/// The refusal a copy installed for another host prints.
-fn ownership_refuse(root: &Path, host: &str) {
-    let owner = hosts::installing_host(root);
-    let shown = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    println!(
-        "refuse ownership this copy was installed for {owner} ({}); this session is {host}",
-        shown.display()
-    );
-    if host == "unknown" {
-        println!("repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.");
-    } else {
-        println!(
-            "repair Use the copy installed for {host}, under the user profile's {} directory.",
-            hosts::field(host, "PLUGIN_DIR").unwrap_or_default()
-        );
-    }
-}
-
 /// What the watchman said since this launch, quoted in a refusal.
 fn did_not_arm(message: &str, output: &Path, from: usize) -> u8 {
     eprintln!("start-watchman: {message}");
@@ -93,7 +75,7 @@ pub fn run(args: &[String]) -> u8 {
     let root = plugin_root();
     let owner = hosts::installing_host(&root);
     if owner != "any" && owner != host {
-        ownership_refuse(&root, &host);
+        print!("{}", hosts::ownership_refusal(&root, &host));
         return 2;
     }
     let Ok(ws) = workspace::workspace_root(&state_dir_owner(Path::new(&project))) else {

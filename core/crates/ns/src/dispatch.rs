@@ -1,0 +1,214 @@
+//! `ns dispatch <verb> [args…]`: how the plugin's launcher runs a verb for a skill. It names the
+//! host, refuses a state-changing verb from a copy installed for another host, resolves the
+//! workspace (a bound `NIGHTSHIFT_WORKSPACE` must agree with the derived one), selects the run
+//! this conversation is on, says which workspace a writing verb changes, and hands the verb the
+//! workspace as `--project` when it takes one. `help` and `bind` answer here.
+
+use std::path::{Path, PathBuf};
+
+use nightshift_infra::hosts;
+use nightshift_infra::site::Site;
+use nightshift_infra::watchman_start::state_dir_owner;
+use nightshift_infra::workspace::workspace_root;
+
+use crate::verbs;
+
+/// The verbs that change something on disk: each says first which workspace it changes.
+const WRITING: [&str; 18] = [
+    "scaffold",
+    "archive-receipts",
+    "stop-shift",
+    "link-workspace",
+    "evidence-archive",
+    "migrate-state",
+    "plan-enter",
+    "plan-exit",
+    "plan-new",
+    "plan-item",
+    "evidence-unavailable",
+    "start-run",
+    "start-helper",
+    "send-message",
+    "pages",
+    "decide",
+    "workers",
+    "work-target",
+];
+
+/// The verbs any copy answers, whichever host it was installed for.
+const READ_ONLY: [&str; 6] = ["help", "bind", "path", "status", "doctor", "hosts"];
+
+/// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
+const TAKE_PROJECT: [&str; 43] = [
+    "archive-receipts",
+    "catalog-index",
+    "continuity-handoff",
+    "decide",
+    "doctor",
+    "evidence-archive",
+    "evidence-compare",
+    "evidence-unavailable",
+    "evidence",
+    "export-support",
+    "migrate-state",
+    "morning-receipt",
+    "pages",
+    "park-needs",
+    "path",
+    "plan-enter",
+    "plan-exit",
+    "plan-item",
+    "plan-new",
+    "plan-record",
+    "preflight-needs",
+    "projects",
+    "provision-recover",
+    "provision",
+    "punch-list",
+    "purge-workspace",
+    "reset-shift",
+    "retain-history",
+    "scaffold",
+    "schedule",
+    "send-message",
+    "shift-estimate",
+    "shift-policy",
+    "start-helper",
+    "start-preflight",
+    "start-run",
+    "start-watchman",
+    "status",
+    "stop-shift",
+    "work-mode",
+    "work-target",
+    "workers",
+    "watchman",
+];
+
+/// The project a host names for this conversation, else the working folder.
+fn task_root() -> PathBuf {
+    let named = verbs::project_from(&[
+        "CLAUDE_PROJECT_DIR",
+        "CODEX_PROJECT_DIR",
+        "CURSOR_PROJECT_DIR",
+    ]);
+    state_dir_owner(&named)
+}
+
+fn invalid_link(at: &Path) -> u8 {
+    println!(
+        "refuse workspace invalid .nightshift-link at {}",
+        at.display()
+    );
+    println!("repair Fix or remove .nightshift-link so it holds one absolute path to a folder containing .nightshift/, then run the command again.");
+    2
+}
+
+fn canonical(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// The workspace and whether it was bound by the caller or derived from the task root.
+fn workspace(task: &Path) -> Result<(PathBuf, &'static str), u8> {
+    let derived = workspace_root(task).map_err(|_| invalid_link(task))?;
+    let Some(bound) = std::env::var_os("NIGHTSHIFT_WORKSPACE")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+    else {
+        return Ok((derived, "derived"));
+    };
+    let bound_root = workspace_root(&state_dir_owner(&bound)).map_err(|_| invalid_link(&bound))?;
+    if canonical(&bound_root) != canonical(&derived) {
+        println!(
+            "refuse workspace bound {} differs from derived {}",
+            bound_root.display(),
+            derived.display()
+        );
+        println!("repair cd to the bound workspace, or unset NIGHTSHIFT_WORKSPACE, then run the command again.");
+        return Err(2);
+    }
+    Ok((bound_root, "bound"))
+}
+
+/// `ns dispatch <verb> [args…]`.
+pub fn run(args: &[String]) -> u8 {
+    let Some((verb, rest)) = args.split_first() else {
+        eprintln!("ns: usage: ns <verb> [args…] — run ns help for this host's verbs");
+        return 1;
+    };
+    let root = nightshift_infra::plugin::root().unwrap_or_default();
+    let host = hosts::env_host();
+    if !READ_ONLY.contains(&verb.as_str()) {
+        let owner = hosts::installing_host(&root);
+        if owner != "any" && owner != host {
+            print!("{}", hosts::ownership_refusal(&root, &host));
+            return 2;
+        }
+    }
+    let task = task_root();
+    let (ws, source) = match workspace(&task) {
+        Ok(found) => found,
+        Err(code) => return code,
+    };
+    match verb.as_str() {
+        "help" => {
+            println!("ns <verb> [args…] — host {host}\n");
+            for name in verbs::names() {
+                println!("  {name}");
+            }
+            return 0;
+        }
+        "bind" => {
+            for (k, v) in [
+                ("TASK_ROOT", task.display().to_string()),
+                ("NIGHTSHIFT_WORKSPACE", ws.display().to_string()),
+                ("NS", ws.join(".nightshift").display().to_string()),
+                ("NIGHTSHIFT_PLUGIN_ROOT", root.display().to_string()),
+                ("HOST", host.clone()),
+                ("SOURCE", source.to_owned()),
+            ] {
+                println!("{k}\t{v}");
+            }
+            return 0;
+        }
+        _ => {}
+    }
+    select_run(&ws);
+    let Some(target) = verbs::find(verb) else {
+        eprintln!("ns: no verb {verb} on {host} — run ns help for this host's verbs");
+        return 1;
+    };
+    if WRITING.contains(&verb.as_str()) {
+        println!("workspace {}", ws.display());
+    }
+    target(&with_defaults(verb, rest, &ws, &host))
+}
+
+/// The run this conversation is on, as `NIGHTSHIFT_RUN`, when it can be told and none is named.
+fn select_run(ws: &Path) {
+    if verbs::named_run().is_some_and(|r| !r.is_empty()) {
+        return;
+    }
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID").unwrap_or_default();
+    let Ok(site) = Site::open(ws, None) else {
+        return;
+    };
+    if let Some(run) = site.for_session(&session).selected_run() {
+        std::env::set_var("NIGHTSHIFT_RUN", run);
+    }
+}
+
+/// The verb's arguments with the workspace as `--project`, and the host for the watchman, where
+/// the caller named neither.
+fn with_defaults(verb: &str, rest: &[String], ws: &Path, host: &str) -> Vec<String> {
+    let before_end = || rest.iter().take_while(|a| *a != "--");
+    let mut args: Vec<String> = Vec::new();
+    if TAKE_PROJECT.contains(&verb) && !before_end().any(|a| a == "--project") {
+        args.extend(["--project".to_owned(), ws.display().to_string()]);
+    }
+    if verb == "watchman" && !before_end().any(|a| a == "--host") {
+        args.extend(["--host".to_owned(), host.to_owned()]);
+    }
+    args.extend(rest.iter().cloned());
+    args
+}

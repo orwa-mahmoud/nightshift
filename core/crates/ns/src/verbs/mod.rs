@@ -101,6 +101,11 @@ const VERBS: &[(&str, Verb)] = &[
 ];
 
 /// The verb called `name`.
+/// Every verb's name, in table order.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    VERBS.iter().map(|(n, _)| *n)
+}
+
 pub fn find(name: &str) -> Option<Verb> {
     VERBS.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
 }

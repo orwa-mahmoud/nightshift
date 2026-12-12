@@ -3,6 +3,7 @@
 #[macro_use]
 extern crate nightshift_domain;
 
+mod dispatch;
 mod hooks;
 mod verbs;
 mod watchman;
@@ -16,6 +17,9 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let rest: Vec<String> = args.collect();
+    if verb == "dispatch" {
+        return ExitCode::from(dispatch::run(&rest));
+    }
     let Some(run) = verbs::find(&verb) else {
         eprintln!("ns: unknown verb: {verb}");
         return ExitCode::from(2);
