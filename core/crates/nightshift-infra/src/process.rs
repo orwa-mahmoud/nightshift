@@ -108,3 +108,43 @@ pub fn detach(
         .stderr(err)
         .spawn()
 }
+
+/// The nearest process named `wanted`, starting at `from` and climbing at most six parents, as
+/// `ps` sees it: the host process every hook of a conversation descends from. `None` without
+/// `ps`, past the first process, or when none of them is named that.
+#[must_use]
+pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
+    const CLIMB: usize = 6;
+    let mut pid = from.to_string();
+    for _ in 0..CLIMB {
+        if pid.is_empty()
+            || !pid.bytes().all(|b| b.is_ascii_digit())
+            || pid.parse::<u64>().ok()? <= 1
+        {
+            return None;
+        }
+        let comm = ps_field(&pid, "comm=")?;
+        if comm.rsplit('/').next() == Some(wanted) {
+            return Some(pid);
+        }
+        pid = ps_field(&pid, "ppid=")?
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+    }
+    None
+}
+
+fn ps_field(pid: &str, field: &str) -> Option<String> {
+    let out = std::process::Command::new("ps")
+        .args(["-o", field, "-p", pid])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .trim_end_matches('\n')
+            .to_owned()
+    })
+}

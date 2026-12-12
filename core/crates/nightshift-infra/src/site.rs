@@ -145,6 +145,40 @@ impl Site {
         armed && !ended
     }
 
+    /// The site a hook works on for conversation `session`: a run already named stays named;
+    /// otherwise the run whose session record names this conversation, while that run is armed
+    /// and has not ended, else the one armed run no conversation has bound yet (the binding probe
+    /// right after Start). With none of those the resolver's own rule stands: the only run, or no
+    /// run, which leaves a hook on a workspace of several runs off every shift.
+    #[must_use]
+    pub fn for_session(&self, session: &str) -> Self {
+        if self.named_run.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_runs() {
+            return self.clone();
+        }
+        let mut unbound: Vec<String> = Vec::new();
+        for run in runs(&self.state) {
+            let site = self.for_run(&run);
+            let (Some(record), Some(armed)) = (site.path("session"), site.path("armed")) else {
+                continue;
+            };
+            if !session.is_empty() && crate::state_dir::is_plain_file(&record) {
+                let first = std::fs::read_to_string(&record).unwrap_or_default();
+                let first = first.lines().next().unwrap_or("");
+                if first.strip_suffix('\r').unwrap_or(first) == session && site.is_live() {
+                    return site;
+                }
+            }
+            let record_there = std::fs::symlink_metadata(&record).is_ok();
+            if armed.is_file() && !record_there {
+                unbound.push(run);
+            }
+        }
+        if let [only] = unbound.as_slice() {
+            return self.for_run(only);
+        }
+        self.clone()
+    }
+
     /// The path of `key` as a message names it, `.nightshift/<path>`.
     #[must_use]
     pub fn name(&self, key: &str) -> String {

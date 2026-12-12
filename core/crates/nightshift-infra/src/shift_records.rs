@@ -272,6 +272,85 @@ pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)
     out
 }
 
+/// Record that the plugin copy at `root` answered a hook of `host` in `session`, at most once a
+/// minute per copy, as `epoch<TAB>host<TAB>session<TAB>root<TAB>version`. Two copies answering one
+/// session leave two roots under one session id, which Start refuses and Doctor names. Appends, so
+/// two copies writing at once keep each other's line; past 500 lines the record is cut back to
+/// its last day. Nothing without a session or where the record is a link.
+///
+/// # Errors
+/// The record cannot be read, appended to or cut back.
+pub fn note_hook_copy(site: &Site, host: &str, session: &str, root: &Path) -> std::io::Result<()> {
+    use std::io::Write as _;
+    const ONCE_A: i64 = 60;
+    const KEEP_LINES: usize = 500;
+    const KEEP_SECONDS: i64 = 86_400;
+    if session.is_empty() {
+        return Ok(());
+    }
+    let Some(file) = site.path("hook-copies") else {
+        return Ok(());
+    };
+    if std::fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Ok(());
+    }
+    let Ok(root) = std::fs::canonicalize(root) else {
+        return Ok(());
+    };
+    let root_text = root.display().to_string();
+    let now = crate::clock::epoch_now();
+    let existing = match std::fs::read_to_string(&file) {
+        Ok(t) => Some(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    if let Some(text) = &existing {
+        let last = text
+            .lines()
+            .map(|l| l.split('\t').collect::<Vec<_>>())
+            .filter(|f| {
+                f.get(1) == Some(&host)
+                    && f.get(2) == Some(&session)
+                    && f.get(3) == Some(&root_text.as_str())
+            })
+            .filter_map(|f| f.first().and_then(|e| e.parse::<i64>().ok()))
+            .next_back()
+            .unwrap_or(0);
+        if now - last < ONCE_A {
+            return Ok(());
+        }
+    }
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let version = crate::plugin::version(&root, Some(host));
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)?;
+    writeln!(out, "{now}\t{host}\t{session}\t{root_text}\t{version}")?;
+    drop(out);
+    let text = std::fs::read_to_string(&file)?;
+    if text.lines().count() > KEEP_LINES {
+        let cut = now - KEEP_SECONDS;
+        let kept: String = text
+            .lines()
+            .filter(|l| {
+                l.split('\t')
+                    .next()
+                    .and_then(|e| e.parse::<i64>().ok())
+                    .is_some_and(|e| e >= cut)
+            })
+            .fold(String::new(), |mut acc, l| {
+                acc.push_str(l);
+                acc.push('\n');
+                acc
+            });
+        crate::write::replace(&file, &kept)?;
+    }
+    Ok(())
+}
+
 /// The last sign of work: the epoch the pulse record starts with.
 #[must_use]
 pub fn pulse_epoch(site: &Site) -> Option<i64> {

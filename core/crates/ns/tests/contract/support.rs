@@ -226,3 +226,118 @@ pub fn compare_writes_env(
         assert_eq!(a, b, "ns {verb} writes {path} as the shell does ({name})");
     }
 }
+
+/// One hook call: the host, the hook, its payload on stdin and the variables its host sets.
+pub struct HookCall<'a> {
+    pub host: &'a str,
+    pub hook: &'a str,
+    pub payload: &'a str,
+    pub env: &'a dyn Fn(&Path) -> Vec<(String, String)>,
+}
+
+fn hook_command(
+    mut command: Command,
+    fixture: &Fixture,
+    call: &HookCall<'_>,
+) -> (String, String, i32) {
+    use std::io::Write as _;
+    command
+        .current_dir(&fixture.project)
+        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_REVIVAL")
+        .env_remove("NIGHTSHIFT_LEASE_NONCE")
+        .env_remove("NIGHTSHIFT_LEASE_GENERATION")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CURSOR_PROJECT_DIR")
+        .env_remove("CLAUDE_PLUGIN_ROOT")
+        .envs((call.env)(&fixture.project))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().expect("the hook runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(call.payload.as_bytes())
+        .expect("the payload is written");
+    let out = child.wait_with_output().expect("the hook ends");
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    (
+        text(&out.stdout),
+        text(&out.stderr),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
+/// Build twin fixtures, run `call` through `hooks/run.sh` in one and through `ns hook` in the
+/// other, and require the same reply and the same files, each fixture's path read as
+/// `<project>` and every text passed through `normal`.
+pub fn compare_hook(
+    name: &str,
+    build: impl Fn(&Fixture),
+    call: &HookCall<'_>,
+    normal: &dyn Fn(&str) -> String,
+) {
+    let shell_fixture = Fixture::new(&format!("{name}-shell"));
+    let native_fixture = Fixture::new(&format!("{name}-native"));
+    build(&shell_fixture);
+    build(&native_fixture);
+    let plugin = repo().join("plugins/nightshift");
+    let mut shell = Command::new("bash");
+    shell
+        .arg(plugin.join("hooks/run.sh"))
+        .args([call.host, call.hook]);
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native
+        .args(["hook", call.host, call.hook])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", &plugin);
+    let plugin_text = fs::canonicalize(&plugin)
+        .expect("the plugin resolves")
+        .display()
+        .to_string();
+    let scrub = |(out, err, code): (String, String, i32), project: &Path| {
+        let p = project.to_string_lossy();
+        (
+            normal(&out.replace(&*p, "<project>")),
+            normal(&err.replace(&*p, "<project>")),
+            code,
+        )
+    };
+    let expected = scrub(
+        hook_command(shell, &shell_fixture, call),
+        &shell_fixture.project,
+    );
+    let actual = scrub(
+        hook_command(native, &native_fixture, call),
+        &native_fixture.project,
+    );
+    assert_eq!(
+        actual, expected,
+        "ns hook {} {} answers as the shell does ({name})",
+        call.host, call.hook
+    );
+    let files = |f: &Fixture| -> Vec<(String, String)> {
+        tree(&f.project, &f.project)
+            .into_iter()
+            .map(|(p, t)| (normal(&p), normal(&t.replace(&plugin_text, "<plugin>"))))
+            .collect()
+    };
+    let (ours, theirs) = (files(&native_fixture), files(&shell_fixture));
+    let names = |t: &[(String, String)]| t.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        names(&ours),
+        names(&theirs),
+        "ns hook {} {} leaves the same files ({name})",
+        call.host,
+        call.hook
+    );
+    for ((path, a), (_, b)) in ours.iter().zip(&theirs) {
+        assert_eq!(
+            a, b,
+            "ns hook {} {} writes {path} as the shell does ({name})",
+            call.host, call.hook
+        );
+    }
+}

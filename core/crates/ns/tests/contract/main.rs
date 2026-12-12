@@ -25,6 +25,7 @@ mod expand_paths;
 mod export_support;
 mod file_map;
 mod gate_usage;
+mod hooks;
 mod hosts;
 mod inbox;
 mod link_workspace;

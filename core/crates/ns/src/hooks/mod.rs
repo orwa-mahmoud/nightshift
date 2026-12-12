@@ -1,0 +1,222 @@
+//! `ns hook <host> <hook> [payload]`: the one entry every host's hook manifest calls. The host's
+//! wire format comes from its descriptor and its own behaviour from its adapter; the hooks here
+//! decide and never name a host.
+
+mod prompt_expansion;
+mod prompt_submit;
+mod session_end;
+mod session_start;
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use nightshift_infra::hook_io::{self, HookInput};
+use nightshift_infra::host_adapter::{self, HostAdapter};
+use nightshift_infra::site::Site;
+use nightshift_infra::{hosts, plugin, workspace};
+
+/// What a hook runs with: its host, the payload it read and the plugin copy answering.
+pub struct Hook {
+    pub host: &'static str,
+    pub adapter: &'static dyn HostAdapter,
+    pub input: HookInput,
+    pub plugin_root: Option<PathBuf>,
+}
+
+impl Hook {
+    /// The folder the host names for this hook, else the payload's, else the working one.
+    pub fn host_dir(&self) -> String {
+        hook_io::project_dir(self.host, &self.input)
+    }
+
+    /// The workspace the host's folder belongs to, following its link.
+    pub fn workspace(&self) -> Option<PathBuf> {
+        workspace::workspace_root(Path::new(&self.host_dir())).ok()
+    }
+
+    /// The workspace's site, resolved for this conversation's run.
+    pub fn site(&self, workspace: &Path) -> Option<Site> {
+        Site::open(workspace, crate::verbs::named_run())
+            .ok()
+            .map(|s| s.for_session(&self.input.session_id))
+    }
+
+    /// Print a reply for the host, as one write.
+    pub fn say(text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let mut out = std::io::stdout().lock();
+        // A host that closed its end of the pipe has stopped listening; there is no one to tell.
+        if out
+            .write_all(text.as_bytes())
+            .and_then(|()| out.flush())
+            .is_err()
+        {
+            std::process::exit(0);
+        }
+    }
+}
+
+/// A hook's entry point.
+type Body = fn(&Hook) -> u8;
+
+/// Every hook, by the name the manifests use.
+const HOOKS: &[(&str, Body, bool)] = &[
+    ("prompt-expansion", prompt_expansion::run, false),
+    ("prompt-submit", prompt_submit::run, false),
+    ("session-end", session_end::run, false),
+    ("session-start", session_start::run, false),
+];
+
+fn word_ok(word: &str, extra: &[u8]) -> bool {
+    !word.is_empty()
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || extra.contains(&b))
+}
+
+/// Whether a revival worker runs this hook: it always reads on.
+pub fn revival() -> bool {
+    std::env::var("NIGHTSHIFT_REVIVAL").as_deref() == Ok("1")
+}
+
+/// The fast path every hook shares. Hosts fire every registered hook on every event; when the host
+/// named the project and that site has no armed shift, leave before reading the payload. A stop
+/// hook releases in the host's own words; any other stays silent. An open plan room holds whether
+/// or not a shift is armed. Revival workers always read on.
+fn cold(host: &str, stop: bool) -> bool {
+    if revival() {
+        return false;
+    }
+    let named = hosts::field(host, "PROJECT_ENV")
+        .unwrap_or_default()
+        .split_whitespace()
+        .find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty()));
+    let Some(dir) = named else {
+        return false;
+    };
+    let dir = PathBuf::from(dir);
+    let link = dir.join(".nightshift-link");
+    if std::fs::symlink_metadata(&link).is_ok() {
+        return false;
+    }
+    let Ok(site) = Site::open(&dir, crate::verbs::named_run()) else {
+        return false;
+    };
+    if site.is_live() {
+        return false;
+    }
+    if stop {
+        return true;
+    }
+    !site.path("plan-room").is_some_and(|p| p.is_file())
+}
+
+/// Whether the workspace has a live shift, or an open plan room, which holds whether or not a
+/// shift is armed: the check every hook makes once the workspace is known.
+pub fn live_or_planning(workspace: &Path) -> bool {
+    Site::open(workspace, crate::verbs::named_run())
+        .is_ok_and(|site| site.path("plan-room").is_some_and(|p| p.is_file()) || site.is_live())
+}
+
+/// `ns hook <host> <hook> [payload]`.
+pub fn run(args: &[String]) -> u8 {
+    let host_arg = args.first().map_or("", String::as_str);
+    let hook_arg = args.get(1).map_or("", String::as_str);
+    let host = if word_ok(host_arg, b"0123456789-") {
+        hosts::names().into_iter().find(|h| *h == host_arg)
+    } else {
+        None
+    };
+    let (Some(host), Some(adapter)) = (host, host.and_then(host_adapter::for_host)) else {
+        eprintln!(
+            "nightshift: hooks/run.sh has no host named \"{host_arg}\" (expected a file in hosts/)"
+        );
+        return 2;
+    };
+    let found = (word_ok(hook_arg, b"-") && hook_arg != "run")
+        .then(|| HOOKS.iter().find(|(n, _, _)| *n == hook_arg))
+        .flatten();
+    let Some((_, body, stop)) = found else {
+        eprintln!("nightshift: hooks/run.sh has no hook named \"{hook_arg}\" for {host_arg}");
+        return 2;
+    };
+    if cold(host, *stop) {
+        if *stop {
+            Hook::say(&hook_io::release(host));
+        }
+        return 0;
+    }
+    let plugin_root = plugin::root();
+    if let Some(root) = &plugin_root {
+        let owner = hosts::installing_host(root);
+        if owner != "any" && owner != host {
+            if *stop {
+                Hook::say(&hook_io::release(host));
+            }
+            return 0;
+        }
+    }
+    let input = hook_io::read_input(host, args.get(2).map(String::as_str));
+    body(&Hook {
+        host,
+        adapter,
+        input,
+        plugin_root,
+    })
+}
+
+/// `plan-exit` or `start` when the owner's prompt is an exit command: its first word is
+/// `/nightshift:plan-exit` or `/nightshift:start`, or the same name after `$`, the way Codex
+/// mentions a skill. Anything else, the same words mid-sentence included, is not.
+pub fn plan_room_exit_word(prompt: &str) -> Option<&'static str> {
+    let first = prompt.replace('\r', "");
+    let first = first.split_whitespace().next()?;
+    match first {
+        "/nightshift:plan-exit" | "$nightshift:plan-exit" => Some("plan-exit"),
+        "/nightshift:start" | "$nightshift:start" => Some("start"),
+        _ => None,
+    }
+}
+
+/// What the conversation is told after the owner's command closed the room.
+pub fn plan_room_left_context(word: &str) -> &'static str {
+    if word == "start" {
+        "nightshift: the owner left the plan room by starting the shift. Nothing is fenced any more."
+    } else {
+        "nightshift: the owner left the plan room. Nothing is fenced any more; to build the plan, promote it into the punch list and Start."
+    }
+}
+
+/// Record that this plugin copy answered a hook of this conversation. A record that cannot be
+/// written is named on stderr and never stops the hook.
+pub fn note_copy(hook: &Hook, site: &Site) {
+    let Some(root) = &hook.plugin_root else {
+        return;
+    };
+    if let Err(e) = nightshift_infra::shift_records::note_hook_copy(
+        site,
+        hook.host,
+        &hook.input.session_id,
+        root,
+    ) {
+        eprintln!("nightshift: the hook-copies record was not written: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_leading_exit_command_leaves_the_room() {
+        assert_eq!(plan_room_exit_word("/nightshift:start now"), Some("start"));
+        assert_eq!(
+            plan_room_exit_word("\n  $nightshift:plan-exit"),
+            Some("plan-exit")
+        );
+        assert_eq!(plan_room_exit_word("please /nightshift:start"), None);
+        assert_eq!(plan_room_exit_word(""), None);
+    }
+}

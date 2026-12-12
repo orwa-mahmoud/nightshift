@@ -1,0 +1,111 @@
+//! The session-end hook. The watchman revives a session that dies mid-shift, but a session the
+//! owner ended on purpose stays ended: the host's descriptor names which end reasons are the
+//! owner's hand on the door, and only the shift's own session ending writes the marker the
+//! watchman stands down on. Inert outside an active shift.
+
+use nightshift_domain::state_kind::StateKind;
+use nightshift_infra::clock::plain_now;
+use nightshift_infra::lease::{self, Allows, Claimant};
+use nightshift_infra::{hosts, process, punch_file, state_dir, usage};
+
+use super::Hook;
+
+pub fn run(hook: &Hook) -> u8 {
+    // A watchman-spawned revival's exit is never the owner's hand on the door.
+    if super::revival() {
+        return 0;
+    }
+    let session = hook.input.session_id.as_str();
+    let Some(workspace) = hook.workspace() else {
+        return 0;
+    };
+    if !super::live_or_planning(&workspace) {
+        return 0;
+    }
+    if matches!(
+        state_dir::kind(&workspace),
+        StateKind::Malformed | StateKind::Future
+    ) {
+        return 0;
+    }
+    let Some(site) = hook.site(&workspace) else {
+        return 0;
+    };
+    super::note_copy(hook, &site);
+    let (Some(punch), Some(armed), Some(ended), Some(record), Some(lease_file), Some(end_file)) = (
+        site.path("punch-list"),
+        site.path("armed"),
+        site.path("ended"),
+        site.path("session"),
+        site.path("lease"),
+        site.path("session-end"),
+    ) else {
+        return 0;
+    };
+    if !armed.is_file() || !punch.is_file() || state_dir::is_plain_file(&ended) {
+        return 0;
+    }
+    // A failed count is not zero: an unreadable punch list leaves the shift standing.
+    if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
+        return 0;
+    }
+    match hook.adapter.session_end_owner(&site, session) {
+        Some(false) => return 0,
+        Some(true) => {}
+        None => {
+            if state_dir::is_plain_file(&record) {
+                let first = std::fs::read_to_string(&record).unwrap_or_default();
+                let first = first.lines().next().unwrap_or("");
+                if !first.is_empty() && session != first {
+                    return 0;
+                }
+            }
+            if std::fs::symlink_metadata(&lease_file).is_ok() {
+                let pid = process::ancestor(hook.host, std::process::id()).unwrap_or_default();
+                let start = if pid.is_empty() {
+                    String::new()
+                } else {
+                    process::start_time(&pid)
+                };
+                let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+                let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
+                let who = Claimant {
+                    session,
+                    host: hook.host,
+                    pid: &pid,
+                    start: &start,
+                    nonce: &nonce,
+                    generation: &generation,
+                };
+                if lease::allows(&site, &who) != Allows::Yes {
+                    return 0;
+                }
+            }
+        }
+    }
+    let reasons = hosts::field(hook.host, "OWNER_END_REASONS").unwrap_or_default();
+    let reason = if hook.input.end_reason.is_empty() {
+        hosts::field(hook.host, "END_REASON_DEFAULT").unwrap_or_default()
+    } else {
+        hook.input.end_reason.clone()
+    };
+    if reasons != "*" && !reasons.split_whitespace().any(|r| r == reason) {
+        return 0;
+    }
+    if std::fs::symlink_metadata(&end_file).is_ok_and(|m| m.file_type().is_symlink()) {
+        let _ = std::fs::remove_file(&end_file);
+    }
+    if let Err(e) = std::fs::write(
+        &end_file,
+        format!("{} · clean session end ({reason})\n", plain_now()),
+    ) {
+        eprintln!("nightshift: {} was not written: {e}", end_file.display());
+        return 0;
+    }
+    // The session is over while the shift is not: what passes until something works again is a
+    // gap nobody spent, recorded so the duration line can list it.
+    if let Err(e) = usage::pause(&site, "the session ended and the shift was revived", None) {
+        eprintln!("nightshift: the pause was not recorded: {e}");
+    }
+    0
+}

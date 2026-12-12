@@ -3,6 +3,7 @@
 #[macro_use]
 extern crate nightshift_domain;
 
+mod hooks;
 mod verbs;
 
 use std::process::ExitCode;

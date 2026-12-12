@@ -169,3 +169,203 @@ pub fn attach_process(
         },
     )
 }
+
+/// Whether a process may act for the shift under the lease.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Allows {
+    /// It holds the lease, or took it back from a provably dead holder.
+    Yes,
+    /// Another process holds it, or the evidence does not let this one take it.
+    No,
+    /// There is no lease that reads.
+    Missing,
+}
+
+/// The process evidence a hook carries: the conversation, its host, its ancestor process and that
+/// process's start time, and the revival nonce and generation a watchman handed it.
+#[derive(Debug, Clone, Default)]
+pub struct Claimant<'a> {
+    pub session: &'a str,
+    pub host: &'a str,
+    pub pid: &'a str,
+    pub start: &'a str,
+    pub nonce: &'a str,
+    pub generation: &'a str,
+}
+
+/// Whether `who` may act under the lease. A revival is allowed by its nonce and generation alone.
+/// The original conversation is allowed while its process holds the lease, and takes the lease
+/// back at the next generation when the recorded process is provably dead.
+#[must_use]
+pub fn allows(site: &Site, who: &Claimant<'_>) -> Allows {
+    let Some(lease) = load(site) else {
+        return Allows::Missing;
+    };
+    if lease.host != who.host {
+        return Allows::No;
+    }
+    if !lease.nonce.is_empty() {
+        return if who.nonce == lease.nonce && who.generation == lease.generation.to_string() {
+            Allows::Yes
+        } else {
+            Allows::No
+        };
+    }
+    if lease.session != who.session || !who.nonce.is_empty() || !who.generation.is_empty() {
+        return Allows::No;
+    }
+    // A host that cannot vouch for an interactive process records no pid.
+    if lease.pid.is_empty() {
+        return Allows::Yes;
+    }
+    let recorded = crate::process::recorded(&lease.pid, &lease.start);
+    if !who.pid.is_empty() && who.pid == lease.pid {
+        return if recorded == crate::process::Alive::Yes {
+            Allows::Yes
+        } else {
+            Allows::No
+        };
+    }
+    if who.pid.is_empty() || recorded != crate::process::Alive::No {
+        return Allows::No;
+    }
+    if reclaim_interactive(site, who, lease.generation).is_ok() {
+        Allows::Yes
+    } else {
+        Allows::No
+    }
+}
+
+/// Take the lease back for the original conversation's new process when the recorded one is
+/// provably dead and no revival holds it.
+///
+/// # Errors
+/// The lease changed meanwhile, its holder is not provably dead, or its lock is busy.
+pub fn reclaim_interactive(
+    site: &Site,
+    who: &Claimant<'_>,
+    old_generation: u64,
+) -> Result<(), Refused> {
+    if who.pid.is_empty() {
+        return Err(Refused::Invalid);
+    }
+    let _held = lock(site)?;
+    let current = load(site).ok_or(Refused::Invalid)?;
+    if current.session != who.session
+        || current.host != who.host
+        || current.generation != old_generation
+        || !current.nonce.is_empty()
+        || crate::process::recorded(&current.pid, &current.start) != crate::process::Alive::No
+    {
+        return Err(Refused::Invalid);
+    }
+    write(
+        site,
+        &Lease {
+            session: who.session.to_owned(),
+            host: who.host.to_owned(),
+            generation: current.generation + 1,
+            nonce: String::new(),
+            pid: who.pid.to_owned(),
+            start: who.start.to_owned(),
+        },
+    )
+}
+
+/// Take back a lease whose recovery holder is gone, for the conversation the record names: the
+/// revival's process is provably dead, or the lease names the caller's own process. Logs the
+/// generation it moved from and to.
+///
+/// # Errors
+/// No session, a lease that is not a live revival's for this host, a holder not provably dead,
+/// or a busy lock.
+pub fn reclaim_recorded(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
+    if who.session.is_empty() {
+        return Err(Refused::Invalid);
+    }
+    let held = lock(site)?;
+    let current = load(site).ok_or(Refused::Invalid)?;
+    if current.host != who.host || current.nonce.is_empty() || current.pid.is_empty() {
+        return Err(Refused::Invalid);
+    }
+    let why = if !who.pid.is_empty() && current.pid == who.pid && current.start == who.start {
+        "from a recovery lease that named its own process"
+    } else if crate::process::recorded(&current.pid, &current.start) == crate::process::Alive::No {
+        "after a dead recovery attempt"
+    } else {
+        return Err(Refused::Invalid);
+    };
+    let reclaimed = current.generation + 1;
+    write(
+        site,
+        &Lease {
+            session: who.session.to_owned(),
+            host: who.host.to_owned(),
+            generation: reclaimed,
+            nonce: String::new(),
+            pid: who.pid.to_owned(),
+            start: who.start.to_owned(),
+        },
+    )?;
+    drop(held);
+    crate::shift_log::append(
+        site,
+        &format!(
+            "lease reclaimed by the recorded conversation {why} (generation {} → {reclaimed})",
+            current.generation
+        ),
+    )
+    .map_err(|_| Refused::Invalid)
+}
+
+/// Claim generation 1 for the first conversation of a shift. A lease already there is left as
+/// it is and answers whether it reads.
+///
+/// # Errors
+/// No session, a lease there that does not read, a write that failed, or a busy lock.
+pub fn claim_initial(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
+    if who.session.is_empty() {
+        return Err(Refused::Invalid);
+    }
+    let _held = lock(site)?;
+    let file = site.path("lease").ok_or(Refused::Invalid)?;
+    if fs::symlink_metadata(&file).is_ok() {
+        return load(site).map(|_| ()).ok_or(Refused::Invalid);
+    }
+    write(
+        site,
+        &Lease {
+            session: who.session.to_owned(),
+            host: who.host.to_owned(),
+            generation: 1,
+            nonce: String::new(),
+            pid: who.pid.to_owned(),
+            start: who.start.to_owned(),
+        },
+    )
+}
+
+/// Fill an empty session scope on a revival's lease, for the conversation the revival started.
+///
+/// # Errors
+/// The lease no longer names this revival, a write that failed, or a busy lock.
+pub fn rebind_session(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
+    if who.session.is_empty() {
+        return Err(Refused::Invalid);
+    }
+    let _held = lock(site)?;
+    let current = load(site).ok_or(Refused::Invalid)?;
+    if who.nonce.is_empty()
+        || current.host != who.host
+        || current.generation.to_string() != who.generation
+        || current.nonce != who.nonce
+    {
+        return Err(Refused::Invalid);
+    }
+    let session = if current.session.is_empty() {
+        who.session.to_owned()
+    } else {
+        current.session.clone()
+    };
+    write(site, &Lease { session, ..current })
+}

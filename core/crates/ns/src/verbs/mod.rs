@@ -54,6 +54,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("evidence-compare", evidence_compare::run),
     ("evidence-unavailable", evidence_unavailable::run),
     ("export-support", export_support::run),
+    ("hook", crate::hooks::run),
     ("hosts", hosts::run),
     ("link-workspace", link_workspace::run),
     ("migrate-state", migrate_state::run),

@@ -34,6 +34,13 @@ pub fn local_now(precision: Precision) -> String {
     render(&Local::now(), precision)
 }
 
+/// Now, in local time without its offset, `2026-12-12 09:37:55`: what a marker that a person
+/// reads beside the shift log says.
+#[must_use]
+pub fn plain_now() -> String {
+    Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
 /// Now, as a UNIX epoch.
 #[must_use]
 pub fn epoch_now() -> i64 {
