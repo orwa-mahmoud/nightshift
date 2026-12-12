@@ -1,0 +1,385 @@
+//! Waiting plans, parked decisions and the role defaults, as the app shows them, read from the
+//! text of their files.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::punch::{box_state, item_id, without_id, ItemState};
+use crate::worker_seats::{self, Seat};
+
+static PLAN_TITLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
+static ITEM_FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*- (Worker|Review|Fallback):(.*)$").expect("compiles"));
+static ITEMS_HEADING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
+static FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([A-Za-z]+):(.*)$").expect("compiles"));
+static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+$").expect("compiles"));
+static FILE_ID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9]{3}$").expect("compiles"));
+
+/// A seat as an item line names it: a host and, when given, its model and effort.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostSeat {
+    pub host: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// A review seat: a host, or `none` for no review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Review {
+    None,
+    Seat(HostSeat),
+}
+
+/// One item of a plan and who it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanItem {
+    pub id: String,
+    pub title: String,
+    pub state: ItemState,
+    pub worker: Option<HostSeat>,
+    pub review: Option<Review>,
+    pub fallback: Vec<HostSeat>,
+}
+
+/// One waiting plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    pub key: String,
+    pub name: String,
+    /// The text above `## Items`.
+    pub contract: String,
+    pub items: Vec<PlanItem>,
+    /// The plan's attribution record, when it has one.
+    pub record: Option<String>,
+}
+
+fn any(_: &str) -> bool {
+    true
+}
+
+fn seat(spec: &str) -> Option<Seat> {
+    worker_seats::parse(spec, &any, &any)
+}
+
+fn host_seat(s: Seat) -> Option<HostSeat> {
+    match s {
+        Seat::None => None,
+        Seat::Host {
+            host,
+            model,
+            effort,
+        } => Some(HostSeat {
+            host,
+            model: Some(model).filter(|m| !m.is_empty()),
+            effort: Some(effort).filter(|e| !e.is_empty()),
+        }),
+    }
+}
+
+fn apply_field(item: &mut PlanItem, line: &str) {
+    let Some(c) = ITEM_FIELD.captures(line) else {
+        return;
+    };
+    let value = c[2].trim_start();
+    match &c[1] {
+        "Worker" => item.worker = seat(value).and_then(host_seat),
+        "Review" => {
+            item.review = seat(value).map(|s| match s {
+                Seat::None => Review::None,
+                host @ Seat::Host { .. } => host_seat(host).map_or(Review::None, Review::Seat),
+            });
+        }
+        _ => {
+            item.fallback = value
+                .replace(" then ", ";")
+                .split(';')
+                .filter_map(|p| seat(p).and_then(host_seat))
+                .collect();
+        }
+    }
+}
+
+/// The contract above `## Items` and the lines of the Items section, when the list has one.
+#[must_use]
+pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {
+    let Some(heading) = ITEMS_HEADING.find(markdown) else {
+        return (markdown.to_owned(), None);
+    };
+    let lines: Vec<String> = markdown[heading.end()..]
+        .lines()
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned())
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    (markdown[..heading.start()].to_owned(), Some(lines))
+}
+
+/// An item line's state, id and title: the bold around a whole title dropped.
+fn item_line(line: &str) -> Option<(ItemState, String, String)> {
+    let state = box_state(line)?;
+    let body = line[5..].trim_start_matches([' ', '\t']);
+    let id = item_id(body);
+    let raw = without_id(body).trim();
+    let title = raw
+        .strip_prefix("**")
+        .and_then(|t| t.strip_suffix("**"))
+        .map_or(raw, str::trim);
+    (!id.is_empty()).then(|| (state, id, title.to_owned()))
+}
+
+fn plan_items(lines: &[String]) -> Vec<PlanItem> {
+    let mut out = Vec::new();
+    let mut current: Option<PlanItem> = None;
+    for line in lines {
+        if let Some((state, id, title)) = item_line(line) {
+            out.extend(current.take());
+            current = Some(PlanItem {
+                id,
+                title,
+                state,
+                worker: None,
+                review: None,
+                fallback: Vec::new(),
+            });
+        } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
+            out.extend(current.take());
+        } else if let Some(item) = current.as_mut() {
+            apply_field(item, line);
+        }
+    }
+    out.extend(current);
+    out
+}
+
+/// One plan file, with its record's text when it has one.
+#[must_use]
+pub fn plan(key: &str, markdown: &str, record: Option<String>) -> Plan {
+    let (contract, lines) = split(markdown);
+    let first = markdown.lines().next().unwrap_or("");
+    let name = PLAN_TITLE
+        .captures(first)
+        .map(|c| c[1].trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| key.to_owned());
+    Plan {
+        key: key.to_owned(),
+        name,
+        contract,
+        items: plan_items(&lines.unwrap_or_default()),
+        record,
+    }
+}
+
+/// One parked decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decision {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub status: String,
+    pub run: String,
+    pub item: String,
+    pub by: String,
+    pub created: String,
+    pub answered: String,
+    pub notice: bool,
+    /// The Markdown below its title.
+    pub text: String,
+    /// Relative to the records folder.
+    pub path: String,
+    pub receipt: Option<String>,
+}
+
+/// A decision whose kind is notice, or whose title uses the older `[notice]` form.
+fn is_notice(kind: &str, title: &str) -> bool {
+    kind == "notice" || title.starts_with("[notice]")
+}
+
+/// The id at the end of a decision's file name, `keep-the-name-k7qm.md` → `k7qm`.
+fn decision_file_id(path: &str) -> String {
+    let base = path.rsplit('/').next().unwrap_or(path);
+    let base = base.strip_suffix(".md").unwrap_or(base);
+    let id = base.rsplit('-').next().unwrap_or(base);
+    if FILE_ID.is_match(id) {
+        id.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// One decision file; `None` for one without front matter or an id.
+#[must_use]
+pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
+    let text = markdown.replace("\r\n", "\n");
+    let rest = text.strip_prefix("---\n")?;
+    let end = rest.find("\n---\n")?;
+    let fields: Vec<(String, String)> = rest[..end]
+        .lines()
+        .filter_map(|l| {
+            FIELD
+                .captures(l)
+                .map(|c| (c[1].to_owned(), c[2].trim_start().to_owned()))
+        })
+        .collect();
+    let field = |k: &str| {
+        fields
+            .iter()
+            .rev()
+            .find(|(n, _)| n == k)
+            .map_or_default(|(_, v)| v.clone())
+    };
+    let id = Some(field("id"))
+        .filter(|i| !i.is_empty())
+        .unwrap_or_else(|| decision_file_id(path));
+    if !ID.is_match(&id) {
+        return None;
+    }
+    let body: Vec<&str> = rest[end + "\n---\n".len()..].split('\n').collect();
+    let heading = body
+        .iter()
+        .position(|l| l.starts_with('#') && l[1..].starts_with(char::is_whitespace));
+    let title = heading
+        .map(|at| body[at].trim_start_matches('#').trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| id.clone());
+    let kind = Some(field("kind"))
+        .filter(|k| !k.is_empty())
+        .unwrap_or_else(|| "decision".to_owned());
+    let after = heading.map_or(0, |at| at + 1);
+    Some(Decision {
+        notice: is_notice(&kind, &title),
+        text: body[after.min(body.len())..].join("\n").trim().to_owned(),
+        status: field("status"),
+        run: field("run"),
+        item: field("item"),
+        by: field("by"),
+        created: field("created"),
+        answered: field("answered"),
+        path: path.to_owned(),
+        receipt: None,
+        id,
+        title,
+        kind,
+    })
+}
+
+/// The id at the end of a receipt's file name, after its last hyphen.
+#[must_use]
+pub fn receipt_item_id(file_name: &str) -> Option<String> {
+    let base = file_name.strip_suffix(".md").unwrap_or(file_name);
+    let (_, id) = base.rsplit_once('-')?;
+    (!id.is_empty() && ID.is_match(id)).then(|| id.to_owned())
+}
+
+/// Where filed shifts live, relative to the records folder.
+const FILED_PREFIX: &str = "archive/";
+
+/// The receipt that names the decision's item and belongs to its run, a live one first;
+/// `receipts` are `(item id, records-relative path)` pairs.
+#[must_use]
+pub fn linked_receipt(d: &Decision, receipts: &[(String, String)]) -> Option<String> {
+    if d.run.is_empty() || d.item.is_empty() {
+        return None;
+    }
+    // Each path is read with a leading `/`, so a folder at the top matches as any other.
+    let run = format!("/runs/{}/", d.run);
+    let filed = format!("/{FILED_PREFIX}");
+    let mut matches: Vec<&String> = receipts
+        .iter()
+        .filter(|(item, path)| *item == d.item && format!("/{path}").contains(&run))
+        .map(|(_, path)| path)
+        .collect();
+    matches.sort();
+    matches
+        .iter()
+        .find(|p| !format!("/{p}").contains(&filed))
+        .or_else(|| matches.first())
+        .map(|p| (*p).clone())
+}
+
+/// A role's default seat in the rules: host, model and effort, each empty when unset.
+pub type RoleSeat = [String; 3];
+
+/// The coordinator's, helper's and reviewer's defaults from the rules' `workers`; a missing or
+/// unreadable rules file gives three empty seats.
+#[must_use]
+pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
+    let parsed: Option<serde_json::Value> = rules.and_then(|t| serde_json::from_str(t).ok());
+    let workers = parsed.as_ref().and_then(|v| v.get("workers"));
+    ["coordinator", "helper", "reviewer"].map(|role| {
+        let seat = workers.and_then(|w| w.get(role));
+        ["host", "model", "effort"].map(|f| {
+            seat.and_then(|s| s.get(f))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_owned()
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decision, linked_receipt, plan, receipt_item_id, role_defaults, HostSeat, Review};
+
+    #[test]
+    fn a_plan_reads_its_name_contract_items_and_seats() {
+        let text = "# Punch List — Alpha\n\n## Contract\n\nKeep.\n\n## Items\n\n- [ ] **1. Keep.** <!-- id: aa11 -->\n  - Worker: cursor model grok effort xhigh\n  - Review: none\n  - Fallback: claude then cursor model gpt\n- [ ] Two <!-- id: bb22 -->\n\n## Notes\n- [ ] not an item <!-- id: cc33 -->\n";
+        let p = plan("alpha", text, None);
+        assert_eq!(p.name, "Alpha");
+        assert!(!p.contract.contains("## Items"));
+        assert_eq!(
+            p.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+            ["aa11", "bb22"]
+        );
+        assert_eq!(
+            p.items[0].worker,
+            Some(HostSeat {
+                host: "cursor".into(),
+                model: Some("grok".into()),
+                effort: Some("xhigh".into())
+            })
+        );
+        assert_eq!(p.items[0].review, Some(Review::None));
+        assert_eq!(p.items[0].fallback.len(), 2);
+    }
+
+    #[test]
+    fn a_decision_reads_its_front_matter_and_links_its_runs_receipt() {
+        let d = decision("inbox/decisions/keep-the-name-k7qm.md", "---\nkind: decision\nrun: live\nitem: cc33\nstatus: open\n---\n# Keep the name\n\nLeave it.\n").unwrap();
+        assert_eq!(
+            (d.id.as_str(), d.title.as_str(), d.text.as_str(), d.notice),
+            ("k7qm", "Keep the name", "Leave it.", false)
+        );
+        let receipts = vec![
+            (
+                "cc33".to_owned(),
+                "archive/2026-11-18/runs/live/receipts/01-x-cc33.md".to_owned(),
+            ),
+            (
+                "cc33".to_owned(),
+                "runs/live/receipts/01-x-cc33.md".to_owned(),
+            ),
+        ];
+        assert_eq!(
+            linked_receipt(&d, &receipts).as_deref(),
+            Some("runs/live/receipts/01-x-cc33.md")
+        );
+        assert_eq!(receipt_item_id("01-x-cc33.md").as_deref(), Some("cc33"));
+    }
+
+    #[test]
+    fn role_defaults_read_the_rules_or_stay_empty() {
+        let [_, helper, _] = role_defaults(Some(
+            r#"{"workers":{"helper":{"host":"cursor","model":"g"}}}"#,
+        ));
+        assert_eq!(helper, ["cursor".to_owned(), "g".to_owned(), String::new()]);
+        assert_eq!(
+            role_defaults(None)[0],
+            [String::new(), String::new(), String::new()]
+        );
+    }
+}

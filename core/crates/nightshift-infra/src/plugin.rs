@@ -4,6 +4,9 @@ use std::path::{Path, PathBuf};
 
 use crate::hosts;
 
+/// The shipped punch-list template, relative to the plugin folder.
+pub const PUNCH_LIST_TEMPLATE: &str = "skills/nightshift/references/templates/punch-list.md";
+
 /// The plugin folder: `NIGHTSHIFT_PLUGIN_ROOT` when the launcher names it, else the nearest
 /// folder above this executable that holds the plugin's skills.
 #[must_use]

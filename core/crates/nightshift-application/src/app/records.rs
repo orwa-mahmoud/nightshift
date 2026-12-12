@@ -141,3 +141,11 @@ pub fn folder_names(dir: &Path) -> Result<Vec<String>, RunError> {
         .map_err(|e| unreadable(dir, &e))?
         .0)
 }
+
+/// Whether `name` ends in the extension `ext`, in any case.
+#[must_use]
+pub fn has_extension(name: &str, ext: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+}

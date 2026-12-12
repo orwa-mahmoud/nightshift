@@ -5,14 +5,12 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../../contracts/api.js";
-import type { Decision, Plan, WorkerDefaults } from "../../contracts/plans.js";
-import { projectIdOf } from "../domain/project.js";
-import { loadConfig } from "../infrastructure/config.js";
-import { type RunningApp, startApp } from "./start.js";
+import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import type { Decision, Plan, WorkerDefaults } from "../contracts/plans.js";
+import { projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
+const repo = fileURLToPath(new URL("../..", import.meta.url));
 const plugin = join(repo, "plugins/nightshift");
 const harbor = join(repo, "app/fixtures/harbor");
 const template = join(plugin, "config/nightshift-rules-template.json");
@@ -102,7 +100,7 @@ const seedProject = async (root: string): Promise<string> => {
 
 describe("plans and decisions", () => {
   let root: string;
-  let app: RunningApp;
+  let app: RunningServer;
   let project: string;
   let direct: string;
   let harborId: string;
@@ -126,7 +124,7 @@ describe("plans and decisions", () => {
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${harbor}\n${project}\n`);
     const env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
-    app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env });
+    app = await startServer(env);
     harborId = projectIdOf(harbor);
     projectId = projectIdOf(project);
   });
@@ -192,41 +190,12 @@ describe("plans and decisions", () => {
       await readFile(join(direct, ".nightshift/staging/plans/alpha.md"), "utf8"),
     );
 
-    const moved = await call("POST", `/api/projects/${projectId}/plan-items`, { id: "bb22", from: "Alpha", to: "Beta" });
-    expect(moved.status).toBe(200);
-    await ns("plan-item", direct, ["bb22", "--from", "Alpha", "--to", "Beta"]);
-    expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/staging/plans/alpha.md"), "utf8"),
-    );
-    expect(await readFile(join(project, ".nightshift/staging/plans/beta.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/staging/plans/beta.md"), "utf8"),
-    );
-
-    const recorded = await call("POST", `/api/projects/${projectId}/plan-records`, { plan: "Gamma", action: "approved", by: "Mina Chen", note: "ship it" });
-    expect(recorded.status).toBe(200);
-    await ns("plan-record", direct, ["--plan", "Gamma", "--action", "approved", "--by", "Mina Chen", "--note", "ship it"]);
-    expect(normalize(await readFile(join(project, ".nightshift/staging/records/gamma.md"), "utf8"))).toBe(
-      normalize(await readFile(join(direct, ".nightshift/staging/records/gamma.md"), "utf8")),
-    );
-
     const answered = await call("POST", `/api/projects/${projectId}/decisions/k7qm`, { answer: "approve", by: "Mina Chen", note: "keep it" });
     expect(answered.status).toBe(200);
     await ns("decide", direct, ["k7qm", "approve", "--by", "Mina Chen", "--note", "keep it"]);
     const decisionPath = ".nightshift/inbox/decisions/keep-the-name-k7qm.md";
     expect(normalize(await readFile(join(project, decisionPath), "utf8"))).toBe(normalize(await readFile(join(direct, decisionPath), "utf8")));
 
-    const shift = await call("POST", `/api/projects/${projectId}/punch-lists/live/items/cc33/assignment`, { worker: { host: "cursor" }, review: "none" });
-    expect(shift.status).toBe(200);
-    await ns("workers", direct, ["--run", "live", "--item", "cc33", "--worker", "cursor", "--review", "none"]);
-    expect(await readFile(join(project, ".nightshift/runs/live/punch-list.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/runs/live/punch-list.md"), "utf8"),
-    );
-    const { stdout } = await run(join(plugin, "runtime/ns"), ["punch-list", "--project", project, "item", "cc33"], {
-      cwd: project,
-      env: { ...cleanEnv(), NIGHTSHIFT_RUN: "live" },
-    });
-    expect(stdout).toContain("  - Worker: cursor\n");
-    expect(stdout).toContain("  - Review: none\n");
   });
 
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {

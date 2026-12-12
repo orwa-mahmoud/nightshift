@@ -1,4 +1,4 @@
-import type { AssignmentResponse, ItemAssignment, PlanResponse, Seat, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
+import type { ItemAssignment, PlanResponse, Seat, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
 import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
@@ -16,7 +16,7 @@ export const useWorkers = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: () => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId })) });
 
 export const assignItem = (projectId: string, planKey: string, itemId: string, update: Partial<ItemAssignment>) =>
-  sendJson<AssignmentResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
+  sendJson<PlanResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
 
 export const setRoleDefault = (projectId: string, role: WorkerRole, seat: Seat) =>
   sendJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });

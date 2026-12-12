@@ -40,6 +40,7 @@ pub mod normalize;
 pub mod path_text;
 pub mod pauses;
 pub mod plan;
+pub mod plan_records;
 pub mod policy;
 pub mod preflight_needs;
 pub mod project;

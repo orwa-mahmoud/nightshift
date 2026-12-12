@@ -1,0 +1,210 @@
+//! A project's waiting plans, its open decisions, the role defaults and the contract template.
+
+use std::path::PathBuf;
+
+use serde_json::{json, Value};
+
+use nightshift_application::app::contract::{error, path_match, status, value};
+use nightshift_application::app::plans::{self, PlansError};
+use nightshift_application::app::projects;
+use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat};
+use nightshift_domain::punch::ItemState;
+
+use super::{internal, Call};
+use crate::Answer;
+
+/// The one contract template there is, and where it comes from, as the contract types them.
+const TEMPLATE_ID: &str = "punch-list";
+const TEMPLATE_SOURCE: &str = "shipped";
+
+fn failed(what: &str, e: PlansError) -> Answer {
+    let (code, key) = match e {
+        PlansError::NotFound => ("notFound", "notFound"),
+        PlansError::Invalid => ("badRequest", "invalidRequest"),
+        PlansError::PluginMissing => ("conflict", "pluginMissing"),
+        PlansError::Refused => ("conflict", "nsRefused"),
+        PlansError::Unreadable(why) => return internal(what, &why),
+    };
+    Answer::error(status(code), error(key), None)
+}
+
+fn project(id: &str) -> Result<PathBuf, Answer> {
+    match projects::by_id(id) {
+        Ok(Some(p)) if p.state == projects::State::Ready => Ok(PathBuf::from(p.path)),
+        Ok(_) => Err(Answer::error(
+            status("notFound"),
+            error("unknownProject"),
+            None,
+        )),
+        Err(e) => Err(internal("reading the project list", &e)),
+    }
+}
+
+fn seat_json(s: &HostSeat) -> Value {
+    let mut out = json!({ "host": s.host });
+    if let Some(m) = &s.model {
+        out["model"] = json!(m);
+    }
+    if let Some(e) = &s.effort {
+        out["effort"] = json!(e);
+    }
+    out
+}
+
+fn item_state(s: ItemState) -> &'static str {
+    match s {
+        ItemState::Open => value("ITEM_STATES", "open"),
+        ItemState::Ticked => value("ITEM_STATES", "ticked"),
+        ItemState::Stopped => value("ITEM_STATES", "stopped"),
+    }
+}
+
+fn plan_json(p: &Plan) -> Value {
+    json!({
+        "key": p.key,
+        "name": p.name,
+        "contract": p.contract,
+        "items": p.items.iter().map(|i| json!({
+            "id": i.id,
+            "title": i.title,
+            "state": item_state(i.state),
+            "worker": i.worker.as_ref().map(seat_json),
+            "review": i.review.as_ref().map(|r| match r {
+                Review::None => json!("none"),
+                Review::Seat(s) => seat_json(s),
+            }),
+            "fallback": i.fallback.iter().map(seat_json).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "record": p.record,
+    })
+}
+
+fn decision_json(d: &Decision) -> Value {
+    json!({
+        "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "run": d.run, "item": d.item,
+        "by": d.by, "created": d.created, "answered": d.answered, "notice": d.notice, "text": d.text,
+        "path": d.path, "receipt": d.receipt,
+    })
+}
+
+fn workers_json(seats: &[RoleSeat; 3]) -> Value {
+    let one = |s: &RoleSeat| json!({ "host": s[0], "model": s[1], "effort": s[2] });
+    json!({
+        "workers": {
+            value("WORKER_ROLES", "coordinator"): one(&seats[0]),
+            value("WORKER_ROLES", "helper"): one(&seats[1]),
+            value("WORKER_ROLES", "reviewer"): one(&seats[2]),
+        }
+    })
+}
+
+fn body(call: &Call) -> Result<Value, Answer> {
+    serde_json::from_slice(call.body)
+        .map_err(|_| Answer::error(status("badRequest"), error("invalidRequest"), None))
+}
+
+fn ok(v: &Value) -> Answer {
+    Answer::json(status("ok"), v)
+}
+
+fn answer_for(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
+    let (get, post) = (call.method == "GET", call.method == "POST");
+    let with = |id: &str, work: &dyn Fn(PathBuf) -> Answer| match project(id) {
+        Ok(p) => work(p),
+        Err(a) => a,
+    };
+    let parsed = || body(call);
+    if let Some(h) = at("plans") {
+        return Some(with(&h[0], &|p| {
+            if get {
+                return plans::plans(&p).map_or_else(
+                    |e| failed("reading plans", e),
+                    |all| ok(&json!({ "plans": all.iter().map(plan_json).collect::<Vec<_>>() })),
+                );
+            }
+            if !post {
+                return Answer::error(status("notFound"), error("notFound"), None);
+            }
+            match parsed() {
+                Ok(b) => plans::create(&p, &b).map_or_else(
+                    |e| failed("starting a plan", e),
+                    |plan| ok(&json!({ "plan": plan_json(&plan) })),
+                ),
+                Err(a) => a,
+            }
+        }));
+    }
+    if let (true, Some(h)) = (get, at("plan")) {
+        return Some(with(&h[0], &|p| {
+            plans::plan(&p, &h[1]).map_or_else(
+                |e| failed("reading a plan", e),
+                |plan| ok(&json!({ "plan": plan_json(&plan) })),
+            )
+        }));
+    }
+    if let (true, Some(h)) = (get, at("templates")) {
+        return Some(with(&h[0], &|_| match plans::template() {
+            Ok(Some(text)) => ok(
+                &json!({ "templates": [{ "id": TEMPLATE_ID, "source": TEMPLATE_SOURCE, "text": text }] }),
+            ),
+            Ok(None) => ok(&json!({ "templates": [] })),
+            Err(e) => failed("reading the contract template", e),
+        }));
+    }
+    if let (true, Some(h)) = (get, at("decisions")) {
+        return Some(with(&h[0], &|p| {
+            plans::decisions(&p).map_or_else(
+                |e| failed("reading decisions", e),
+                |all| {
+                    ok(&json!({ "decisions": all.iter().map(decision_json).collect::<Vec<_>>() }))
+                },
+            )
+        }));
+    }
+    if let (true, Some(h)) = (post, at("decision")) {
+        return Some(with(&h[0], &|p| match parsed() {
+            Ok(b) => plans::answer(&p, &h[1], &b).map_or_else(
+                |e| failed("answering a decision", e),
+                |d| ok(&json!({ "decision": decision_json(&d) })),
+            ),
+            Err(a) => a,
+        }));
+    }
+    if let Some(h) = at("workers") {
+        return Some(with(&h[0], &|p| {
+            if get {
+                return plans::workers(&p).map_or_else(
+                    |e| failed("reading the role defaults", e),
+                    |w| ok(&workers_json(&w)),
+                );
+            }
+            if !post {
+                return Answer::error(status("notFound"), error("notFound"), None);
+            }
+            match parsed() {
+                Ok(b) => plans::set_workers(&p, &b).map_or_else(
+                    |e| failed("setting a role default", e),
+                    |w| ok(&workers_json(&w)),
+                ),
+                Err(a) => a,
+            }
+        }));
+    }
+    if let (true, Some(h)) = (post, at("assignment")) {
+        return Some(with(&h[0], &|p| match parsed() {
+            Ok(b) => plans::assign(&p, &h[1], &h[2], &b).map_or_else(
+                |e| failed("assigning an item", e),
+                |plan| ok(&json!({ "plan": plan_json(&plan) })),
+            ),
+            Err(a) => a,
+        }));
+    }
+    None
+}
+
+/// The answer when `call` is a plans route; `None` when it is not one.
+#[must_use]
+pub fn route(call: &Call) -> Option<Answer> {
+    answer_for(call, crate::path_of(call.url))
+}

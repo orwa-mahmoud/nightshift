@@ -7,14 +7,9 @@ use nightshift_domain::run_records::{self as records, RunId};
 use nightshift_domain::run_timeline::{self, Moment, Records};
 
 use super::contract::value;
-use super::records::{file_names, folder_names, head, in_run, layout, shared, RunError};
-
-/// Whether `name` ends in the extension `ext`, in any case.
-fn has_extension(name: &str, ext: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
-}
+use super::records::{
+    file_names, folder_names, has_extension, head, in_run, layout, shared, RunError,
+};
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
 /// draft or an original kept beside a renamed one.

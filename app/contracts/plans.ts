@@ -97,16 +97,13 @@ export interface WorkersResponse {
   readonly workers: WorkerDefaults;
 }
 
-/** Who an item names. A null clears that line. */
+/** Who an item names, as a change sends it. A null clears that line. */
 export interface ItemAssignment {
   readonly worker: Seat | null;
   readonly review: ReviewSeat | null;
   readonly fallback: readonly Seat[];
 }
 
-export interface AssignmentResponse {
-  readonly assignment: ItemAssignment;
-}
 
 export const PLAN_PATHS = {
   plans: "/api/projects/:projectId/plans",
@@ -116,7 +113,4 @@ export const PLAN_PATHS = {
   decision: "/api/projects/:projectId/decisions/:decisionId",
   workers: "/api/projects/:projectId/workers",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
-  runAssignment: "/api/projects/:projectId/punch-lists/:runName/items/:itemId/assignment",
-  planItems: "/api/projects/:projectId/plan-items",
-  planRecords: "/api/projects/:projectId/plan-records",
 } as const;

@@ -118,7 +118,7 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
         }
         Source::Name(name) => {
             let root = crate::plugin::root().unwrap_or_default();
-            let template = root.join("skills/nightshift/references/templates/punch-list.md");
+            let template = root.join(crate::plugin::PUNCH_LIST_TEMPLATE);
             if !template.is_file() {
                 return Err(refused(
                     1,
