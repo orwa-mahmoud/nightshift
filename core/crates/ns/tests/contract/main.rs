@@ -60,3 +60,4 @@ mod usage_turns;
 mod usage_window;
 mod work_mode;
 mod work_target;
+mod worker_choice;

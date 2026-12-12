@@ -45,3 +45,4 @@ pub mod usage_read;
 pub mod usage_scan;
 pub mod usage_section;
 pub mod usage_turns;
+pub mod worker_choice;
