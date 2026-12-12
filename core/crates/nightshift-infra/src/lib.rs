@@ -11,6 +11,7 @@ macro_rules! put {
 pub mod active;
 pub mod architecture;
 pub mod archive;
+pub mod archive_files;
 pub mod catalog;
 pub mod clock;
 pub mod control;

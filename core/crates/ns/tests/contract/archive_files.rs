@@ -1,0 +1,163 @@
+//! Filing a shift's records into its archive folder leaves the same files as the shell: the punch
+//! list's ticked items, the shift log, the handled review entries with a pointer left live, the
+//! answered decisions, a broken pointer named as a snag, and the open decisions and snags carried
+//! to the project.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use nightshift_infra::archive_files as files;
+use nightshift_infra::site::Site;
+
+use crate::support::Fixture;
+
+const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
+- [x] **1. One.** <!-- id: aa11 -->\n  - Gate: `true`\n\
+- [ ] **2. Two.** <!-- id: bb22 -->\n\
+- [x] **3. Three.** see [r](receipts/03-three-cc33.md) <!-- id: cc33 -->\n";
+
+const RULE: &str = "\n---\n\n";
+
+fn site(f: &Fixture, list: &str) {
+    f.file("state-version", "3\n");
+    f.file("runs/night/punch-list.md", list);
+    f.file("runs/night/receipts/03-three-cc33.md", "# 3. Three\n");
+    f.file(
+        "runs/night/run/shift-log.md",
+        "# Shift Log\n- 01:00 shift started\n- 02:00 item 1 ticked\n",
+    );
+    f.file(
+        "runs/night/inbox/snag-log.md",
+        &format!(
+            "# Snag Log\n\nHow to use it.\n{RULE}- a flake · seen twice · fixed in abc123 · 2026-12-12\n\
+- an open one · evidence\n  wrapped on\n- ignored thing · ignored, harmless\n\
+Filed: [gone](../../../archive/nowhere/snag-log.md)\n"
+        ),
+    );
+    f.file(
+        "runs/night/inbox/parking-lot.md",
+        &format!("# Parking Lot\n{RULE}- a choice · answered with A\n- still open · waiting\n"),
+    );
+    f.file(
+        "runs/night/inbox/decisions/one.md",
+        "---\nstatus: answered\n---\n# One\n\nA.\n",
+    );
+    f.file(
+        "runs/night/inbox/decisions/two.md",
+        "---\nstatus: open\n---\n# Two\n\nWhich?\n",
+    );
+    f.file(
+        "runs/night/inbox/decisions/three.md",
+        "---\nstatus: open\n---\n# Three\n\nAlready carried.\n",
+    );
+    f.file(
+        "inbox/decisions/three.md",
+        "---\nstatus: open\n---\n# Three\n\nAlready carried.\n",
+    );
+    f.file("archive/g/.shift-id", "abcdef0123456789\n");
+}
+
+fn plugin() -> PathBuf {
+    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
+        .expect("the plugin resolves")
+}
+
+/// The shell's status for each step, in order.
+fn shell(f: &Fixture) -> Vec<i32> {
+    let script = "p=\"$1\"; g=\"$p/.nightshift/archive/g\"; \
+ns_archive_punch_list \"$p\" \"$g\" >/dev/null; echo $?; \
+ns_archive_file_journal \"$p\" \"$g\" >/dev/null; echo $?; \
+ns_archive_file_review_source \"$p\" snag-log \"$g\" snags; echo $?; \
+ns_archive_file_review_source \"$p\" parking-lot \"$g\" parked; echo $?; \
+ns_archive_check_review_pointers \"$p\"; echo $?; \
+ns_carry_open_decisions \"$p/.nightshift\" 2>/dev/null; echo $?; \
+ns_carry_open_snags \"$p/.nightshift\"; echo $?";
+    let out = Command::new("bash")
+        .arg("-c")
+        .arg(format!(
+            ". '{}'; {script}",
+            plugin().join("lib/lib.sh").display()
+        ))
+        .arg("bash")
+        .arg(&f.project)
+        .env("NIGHTSHIFT_RUN", "night")
+        .output()
+        .expect("bash runs");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| l.trim().parse().expect("a status"))
+        .collect()
+}
+
+fn code<T>(r: Result<T, u8>) -> i32 {
+    r.map_or_else(i32::from, |_| 0)
+}
+
+fn native(f: &Fixture) -> Vec<i32> {
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let g = f.project.join(".nightshift/archive/g");
+    vec![
+        code(files::punch_list(&site, &g)),
+        code(files::journal(&site, &g)),
+        code(files::review_source(&site, "snag-log", &g, "snags", false)),
+        code(files::review_source(
+            &site,
+            "parking-lot",
+            &g,
+            "parked",
+            false,
+        )),
+        code(files::check_pointers(&site)),
+        code(files::carry_decisions(&site)),
+        code(files::carry_snags(&site)),
+    ]
+}
+
+fn tree(root: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d)
+            .expect("the folder reads")
+            .filter_map(Result::ok)
+        {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push((
+                    p.strip_prefix(root).expect("inside").display().to_string(),
+                    std::fs::read_to_string(&p).unwrap_or_default(),
+                ));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn twin(name: &str, list: &str) {
+    let (theirs, ours) = (
+        Fixture::new(&format!("{name}-shell")),
+        Fixture::new(&format!("{name}-native")),
+    );
+    site(&theirs, list);
+    site(&ours, list);
+    assert_eq!(native(&ours), shell(&theirs), "statuses of {name}");
+    let (a, b) = (
+        tree(&ours.project.join(".nightshift")),
+        tree(&theirs.project.join(".nightshift")),
+    );
+    for (x, y) in a.iter().zip(&b) {
+        assert_eq!(x, y, "{name}");
+    }
+    assert_eq!(a.len(), b.len(), "{name}");
+}
+
+#[test]
+fn filing_matches_the_shell() {
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin());
+    twin("file-open", LIST);
+    twin("file-done", &LIST.replace("- [ ] **2.", "- [x] **2."));
+    twin("file-none", &LIST.replace("- [x]", "- [ ]"));
+}

@@ -1,0 +1,328 @@
+//! Filing a shift: the folder name a layout gives it, the links a filed record keeps pointing at
+//! the right places, and which review entries a filed record does not hold yet.
+
+use std::collections::HashSet;
+
+use crate::naming::slug;
+
+/// The first folder name a layout gives a shift, before any `-shift-N`: `shift-<id>`, the name's
+/// slug, `<date>-<slug>`, or the date for a shift with no name.
+#[must_use]
+pub fn named_base(layout: &str, date: &str, id: &str, name: &str) -> String {
+    if layout == "shift" && id != "unknown" {
+        return format!("shift-{id}");
+    }
+    let s = if name.is_empty() {
+        String::new()
+    } else {
+        slug(name)
+    };
+    match layout {
+        "name" if !s.is_empty() => s,
+        "date-name" if !s.is_empty() => format!("{date}-{s}"),
+        _ => date.to_owned(),
+    }
+}
+
+/// A path relative to `dir`, with `.` and inner `..` steps resolved.
+fn resolve(dir: &str, path: &str) -> String {
+    let joined = if dir.is_empty() {
+        path.to_owned()
+    } else {
+        format!("{dir}/{path}")
+    };
+    let mut out: Vec<&str> = Vec::new();
+    for seg in joined.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." && out.last().is_some_and(|l| *l != "..") {
+            out.pop();
+            continue;
+        }
+        out.push(seg);
+    }
+    out.join("/")
+}
+
+/// Where a filed record's relative links point: `back` climbs from the filed copy to the state
+/// folder, `dir` is the copy's folder inside the archive folder, and `moved` holds every path
+/// filed there.
+pub struct Relocation<'a> {
+    pub back: String,
+    pub dir: String,
+    pub moved: &'a HashSet<String>,
+}
+
+impl Relocation<'_> {
+    fn repoint(&self, target: &str) -> String {
+        let (path, frag) = target
+            .find('#')
+            .map_or((target, ""), |h| (&target[..h], &target[h..]));
+        if path.is_empty() || path.starts_with('/') || self.moved.contains(path) {
+            return target.to_owned();
+        }
+        let scheme = path.find(':').is_some_and(|c| {
+            let s = &path[..c];
+            s.chars().next().is_some_and(|f| f.is_ascii_alphabetic())
+                && s.chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || "+.-".contains(ch))
+        });
+        if scheme {
+            return target.to_owned();
+        }
+        let rel = resolve(&self.dir, path);
+        if rel.is_empty() || self.moved.contains(&rel) {
+            return target.to_owned();
+        }
+        format!("{}{rel}{frag}", self.back)
+    }
+
+    fn rewrite(&self, line: &str) -> String {
+        let b = line.as_bytes();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'`' {
+                let close = b[i + 1..]
+                    .iter()
+                    .position(|c| *c == b'`')
+                    .map_or(b.len(), |p| i + 1 + p + 1);
+                out.push_str(&line[i..close.min(b.len())]);
+                i = close;
+                continue;
+            }
+            if b[i] == b']' && b.get(i + 1) == Some(&b'(') {
+                let mut depth = 1;
+                let mut stop = i + 2;
+                while stop < b.len() {
+                    match b[stop] {
+                        b'(' => depth += 1,
+                        b')' => depth -= 1,
+                        _ => {}
+                    }
+                    if depth == 0 {
+                        break;
+                    }
+                    stop += 1;
+                }
+                if depth == 0 {
+                    out.push_str("](");
+                    out.push_str(&self.repoint(&line[i + 2..stop]));
+                    out.push(')');
+                    i = stop + 1;
+                    continue;
+                }
+            }
+            let ch = line[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+        out
+    }
+
+    /// The record with its relative links repointed for where its copy sits.
+    #[must_use]
+    pub fn relocate(&self, text: &str) -> String {
+        let back = if self.back.is_empty() || self.back.ends_with('/') {
+            self.back.clone()
+        } else {
+            format!("{}/", self.back)
+        };
+        let dir = self.dir.strip_suffix('/').unwrap_or(&self.dir).to_owned();
+        let me = Relocation {
+            back,
+            dir,
+            moved: self.moved,
+        };
+        let mut fence = false;
+        let mut out = String::new();
+        for line in text.split_terminator('\n') {
+            let lead = line.trim_start();
+            if lead.starts_with("```") || lead.starts_with("~~~") {
+                fence = !fence;
+                out.push_str(line);
+            } else if fence {
+                out.push_str(line);
+            } else if let Some(def) = reference(line) {
+                for part in [def.0.as_str(), &me.repoint(def.1), def.2] {
+                    out.push_str(part);
+                }
+            } else {
+                out.push_str(&me.rewrite(line));
+            }
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// A reference definition `[label]: target rest` split into its head, target and tail.
+fn reference(line: &str) -> Option<(String, &str, &str)> {
+    let lead = line.len() - line.trim_start().len();
+    let rest = line[lead..].strip_prefix('[')?;
+    let close = rest.find(']')?;
+    let after = rest[close + 1..].strip_prefix(':')?;
+    let target_and_tail = after.trim_start();
+    if target_and_tail.is_empty() {
+        return None;
+    }
+    let head = format!("{}]: ", &line[..lead + 1 + close]);
+    let (target, tail) = target_and_tail
+        .find(char::is_whitespace)
+        .map_or((target_and_tail, ""), |w| {
+            (&target_and_tail[..w], &target_and_tail[w..])
+        });
+    Some((head, target, tail))
+}
+
+/// The entries of `chunk` that `filed` does not already hold, whole: a top-level `- ` line with
+/// the lines under it, its Default and Rollback lines included.
+#[must_use]
+pub fn missing_blocks(filed: &str, chunk: &str) -> String {
+    let have = filed.split_terminator('\n').fold("\n".to_owned(), |h, l| {
+        h + l.strip_suffix('\r').unwrap_or(l) + "\n"
+    });
+    let mut out = String::new();
+    let mut buf = String::new();
+    let flush = |buf: &mut String, out: &mut String| {
+        if buf.is_empty() {
+            return;
+        }
+        let b = buf.trim_end_matches('\n');
+        if !have.contains(&format!("\n{b}\n")) {
+            out.push_str(b);
+            out.push('\n');
+        }
+        buf.clear();
+    };
+    for raw in chunk.split_terminator('\n') {
+        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        if !buf.is_empty() && crate::decision::is_marker(l) {
+            buf.push_str(l);
+            buf.push('\n');
+        } else if l.starts_with("- ") {
+            flush(&mut buf, &mut out);
+            buf.push_str(l);
+            buf.push('\n');
+        } else if !buf.is_empty() {
+            buf.push_str(l);
+            buf.push('\n');
+        }
+    }
+    flush(&mut buf, &mut out);
+    out
+}
+
+/// The live list once its ticked items are filed: the contract, the open and stopped items with
+/// the lines under them, and whatever follows the items.
+#[must_use]
+pub fn drop_ticked(text: &str) -> String {
+    let (mut out, mut blanks) = (String::new(), String::new());
+    let (mut items, mut done, mut drop) = (false, false, false);
+    for raw in text.split_terminator('\n') {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let push = |out: &mut String, s: &str| {
+            out.push_str(s);
+            out.push('\n');
+        };
+        if !items {
+            push(&mut out, raw);
+            items = line
+                .strip_prefix("## Items")
+                .is_some_and(|r| r.chars().all(char::is_whitespace));
+        } else if done {
+            push(&mut out, raw);
+        } else if line.starts_with("## ") {
+            out.push_str(&std::mem::take(&mut blanks));
+            done = true;
+            push(&mut out, raw);
+        } else if line.is_empty() {
+            blanks.push_str(raw);
+            blanks.push('\n');
+        } else if line.starts_with("- [x]") || line.starts_with("- [X]") {
+            drop = true;
+            blanks.clear();
+        } else if line.starts_with(|c: char| c.is_whitespace()) {
+            if !drop {
+                out.push_str(&blanks);
+                push(&mut out, raw);
+            }
+            blanks.clear();
+        } else {
+            drop = false;
+            out.push_str(&std::mem::take(&mut blanks));
+            push(&mut out, raw);
+        }
+    }
+    if !drop {
+        out.push_str(&blanks);
+    }
+    out
+}
+
+/// A review file's heading down to its `---` rule, which a first filing carries above the
+/// entries; the whole text above the first entry when there is no rule.
+#[must_use]
+pub fn review_head(text: &str) -> String {
+    let (mut head, mut blanks) = (String::new(), String::new());
+    for raw in text.split_terminator('\n') {
+        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        if l.starts_with("---") && l[3..].chars().all(|c| c == ' ') {
+            return format!("{head}{blanks}{raw}\n");
+        }
+        if l.starts_with("- ") {
+            break;
+        }
+        if l.is_empty() {
+            blanks.push_str(raw);
+            blanks.push('\n');
+            continue;
+        }
+        head.push_str(&blanks);
+        head.push_str(raw);
+        head.push('\n');
+        blanks.clear();
+    }
+    head
+}
+
+/// A path with `.` and `..` steps resolved, as written.
+#[must_use]
+pub fn normalize_path(path: &str) -> String {
+    let lead = if path.starts_with('/') { "/" } else { "" };
+    let mut out: Vec<&str> = Vec::new();
+    for seg in path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." if out.last().is_none_or(|l| *l == "..") => out.push(".."),
+            ".." => {
+                out.pop();
+            }
+            s => out.push(s),
+        }
+    }
+    format!("{lead}{}", out.join("/"))
+}
+
+/// What a Filed pointer is labelled: the shift id in the shift layout, the folder's name otherwise.
+#[must_use]
+pub fn review_label(folder: &str, id: &str, layout: &str) -> String {
+    if layout == "shift" && !id.is_empty() && id != "unknown" {
+        id.to_owned()
+    } else {
+        folder.to_owned()
+    }
+}
+
+/// The pointer a live review file keeps to its filed copy.
+#[must_use]
+pub fn pointer_line(label: &str, rel: &str) -> String {
+    format!("Filed: [{label}]({rel})")
+}
+
+/// The filed list with `add` placed at the end of its `## Items` section.
+#[must_use]
+pub fn insert_items_text(filed: &str, add: &str) -> String {
+    crate::plan::insert_items(filed, add)
+}
