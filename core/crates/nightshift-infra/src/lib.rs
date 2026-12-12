@@ -51,6 +51,7 @@ pub mod shift_records;
 pub mod site;
 pub mod state_dir;
 pub mod usage;
+pub mod verdicts;
 pub mod work_mode;
 pub mod work_target;
 pub mod workspace;
