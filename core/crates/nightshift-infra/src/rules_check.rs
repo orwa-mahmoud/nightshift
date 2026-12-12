@@ -1,0 +1,123 @@
+//! What Start asks of the rules before it arms: that they read strictly, that a member's settings
+//! read, the value of one setting with its session override, the keys a file names, and how an
+//! ask tool is set.
+
+use std::path::Path;
+
+use nightshift_domain::rules::{Kind, Row};
+
+use crate::decisions::ParkNotice;
+use crate::rules_loader::{ingest, json_text, load, Strictness};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+/// How the rules read.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Check {
+    Readable,
+    Missing,
+    /// Not the accepted shape, and why.
+    Broken(String),
+}
+
+/// Whether the rules read strictly, their item budget included.
+#[must_use]
+pub fn check(site: &Site) -> Check {
+    if !site.path("rules").is_some_and(|r| r.is_file()) {
+        return Check::Missing;
+    }
+    match load(site, Strictness::Strict, &ParkNotice) {
+        Err(reason) if reason.is_empty() => Check::Broken("unreadable".to_owned()),
+        Err(reason) => Check::Broken(reason),
+        Ok(rules) => {
+            let budget = rules.get_in("shift", "itemBudget").unwrap_or_default();
+            if !budget.is_empty() && nightshift_domain::budget::parse(&budget).is_err() {
+                return Check::Broken("shift.itemBudget is not a valid budget".to_owned());
+            }
+            Check::Readable
+        }
+    }
+}
+
+/// What keeps the member settings `name` from being used: one line per problem.
+#[must_use]
+pub fn member_problems(site: &Site, name: &str) -> Vec<String> {
+    let ok_name = !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !ok_name {
+        return vec![format!(
+            "the name {name} is not a settings name: lowercase letters, digits and hyphens"
+        )];
+    }
+    let Some(dir) = site.path("settings") else {
+        return vec!["this layout keeps no member settings".to_owned()];
+    };
+    let file = dir.join(format!("{name}.json"));
+    if !is_plain_file(&file) {
+        return vec![format!("settings/{name}.json is not there")];
+    }
+    match ingest(&file) {
+        Ok(_) => Vec::new(),
+        Err(reason) => vec![format!("settings/{name}.json: {reason}")],
+    }
+}
+
+/// One top-level setting: the session's override when it is set, else the rules' value.
+#[must_use]
+pub fn rule(site: &Site, key: &str, overriding: Option<&str>) -> String {
+    if let Some(v) = overriding.filter(|v| !v.is_empty()) {
+        return v.to_owned();
+    }
+    if !site.path("rules").is_some_and(|r| r.is_file()) {
+        return String::new();
+    }
+    load(site, Strictness::Lenient, &ParkNotice)
+        .ok()
+        .and_then(|r| r.get_scalar(key))
+        .unwrap_or_default()
+}
+
+/// The top-level keys a rules file names, in the order it names them.
+#[must_use]
+pub fn keys(file: &Path) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for row in ingest(file).unwrap_or_default() {
+        if !row.p1.is_empty() && !out.contains(&row.p1) {
+            out.push(row.p1);
+        }
+    }
+    out
+}
+
+fn find<'a>(rows: &'a [Row], p1: &str, p2: &str) -> Option<&'a Row> {
+    rows.iter()
+        .find(|r| r.p1 == p1 && r.p2 == p2 && r.p3.is_empty())
+}
+
+/// How the rules set an ask tool: `allow` (an empty value), `deny`, `missing` or `invalid`.
+#[must_use]
+pub fn tool_state(file: &Path, tool: &str) -> &'static str {
+    let Ok(rows) = ingest(file) else {
+        return "invalid";
+    };
+    let Some(block) = find(&rows, "toolDeny", "") else {
+        return "missing";
+    };
+    if block.kind != Kind::Object {
+        return "invalid";
+    }
+    let Some(row) = find(&rows, "toolDeny", tool) else {
+        return "missing";
+    };
+    if row.kind != Kind::String {
+        return "invalid";
+    }
+    if json_text(&row.value).is_empty() {
+        "allow"
+    } else {
+        "deny"
+    }
+}

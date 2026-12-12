@@ -124,7 +124,11 @@ fn pattern_problem(rows: &[Row]) -> Option<String> {
         })
 }
 
-fn ingest(path: &Path) -> Result<Vec<Row>, String> {
+/// The rows of one rules file, read strictly.
+///
+/// # Errors
+/// The file cannot be read, or the reason it is not the accepted shape.
+pub fn ingest(path: &Path) -> Result<Vec<Row>, String> {
     let text = fs::read_to_string(path).map_err(|_| "rules.json cannot be read".to_owned())?;
     scan(&text).map_err(str::to_owned)
 }

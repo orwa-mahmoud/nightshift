@@ -11,6 +11,7 @@ use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::fence::{self, Fence};
 use nightshift_infra::policy_write::{restore_continued, Restored};
 use nightshift_infra::process::{recorded, Alive};
+use nightshift_infra::rules_check::{self, Check};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
@@ -607,6 +608,166 @@ impl Main<'_> {
     }
 }
 
+/// The shipped rules template, written when a site has no rules file.
+const RULES_TEMPLATE: &str =
+    include_str!("../../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+/// The ask tools whose policy the rules must state.
+const ASK_TOOLS: [&str; 3] = ["AskUserQuestion", "request_user_input", "AskQuestion"];
+
+impl Main<'_> {
+    fn log(&self, line: &str) {
+        if let Err(e) = nightshift_infra::shift_log::append(&self.site, line) {
+            eprintln!("start-preflight: the shift log was not written: {e}");
+        }
+    }
+
+    /// The rules read strictly, or are written from the template when the file is missing.
+    fn rules_readable(&self, v: &mut Verdicts) -> bool {
+        let rules = self.site.path("rules").unwrap_or_default();
+        match rules_check::check(&self.site) {
+            Check::Readable => {
+                v.ok("rules readable");
+                true
+            }
+            Check::Broken(reason) => {
+                v.refuse(&format!(
+                    "rules rules.json is not the accepted shape: {reason}"
+                ));
+                v.repair(&format!(
+                    "fix that named reason in {} or re-run Setup; never half-apply a broken file",
+                    rules.display()
+                ));
+                false
+            }
+            Check::Missing if exists_or_link(&rules) => {
+                v.refuse("rules rules.json is missing");
+                v.repair("run Setup and accept the shipped rules template");
+                false
+            }
+            Check::Missing if self.o.dry_run => {
+                v.warn("rules rules.json is missing - would write it from the shipped template");
+                false
+            }
+            Check::Missing => {
+                let wrote = rules
+                    .parent()
+                    .is_some_and(|d| fs::create_dir_all(d).is_ok())
+                    && fs::write(&rules, RULES_TEMPLATE).is_ok()
+                    && rules_check::check(&self.site) == Check::Readable;
+                if wrote {
+                    v.warn("rules rules.json is missing - wrote it from the shipped template");
+                    self.log("rules: rules.json was missing - wrote it from the shipped template");
+                    v.ok("rules readable");
+                    true
+                } else {
+                    if let Err(e) = fs::remove_file(&rules) {
+                        if e.kind() != std::io::ErrorKind::NotFound {
+                            eprintln!("start-preflight: {} was not removed: {e}", rules.display());
+                        }
+                    }
+                    v.refuse("rules rules.json is missing");
+                    v.repair("run Setup and accept the shipped rules template");
+                    false
+                }
+            }
+        }
+    }
+
+    /// The member settings the run selected, checked again: the file may have changed in Git.
+    fn member_settings(&self, v: &mut Verdicts) {
+        let Some(record) = self.site.path("member-settings").filter(|p| p.is_file()) else {
+            return;
+        };
+        let name = records::first_line(&record).unwrap_or_default();
+        let problems = rules_check::member_problems(&self.site, &name);
+        if problems.is_empty() {
+            v.ok(&format!(
+                "settings settings/{name}.json over the team's rules.json"
+            ));
+        } else {
+            v.refuse(&format!("settings {name} cannot be used for this run"));
+            for p in problems {
+                println!("explain {p}");
+            }
+            v.repair(&format!("fix settings/{name}.json"));
+        }
+    }
+
+    /// The watchman's cadence and prompts, the knobs a plugin update brought, the ask tools.
+    fn watch_settings(&self, v: &mut Verdicts) {
+        let env = |name: &str| std::env::var(name).ok();
+        let minutes = rules_check::rule(
+            &self.site,
+            "watchMinutes",
+            env("NIGHTSHIFT_WATCH").as_deref(),
+        );
+        let minutes: u64 = if minutes.bytes().all(|b| b.is_ascii_digit()) {
+            minutes.parse().unwrap_or(0)
+        } else {
+            0
+        };
+        if minutes > 0 {
+            v.ok(&format!("watch-minutes {minutes}"));
+            let ws = self.site.workspace().display().to_string();
+            let run = self.site.selected_run().unwrap_or_default();
+            let expand = |text: String| {
+                nightshift_domain::layout::expand_injected(
+                    self.site.table(),
+                    &ws,
+                    nightshift_domain::layout::layout_version(self.site.state()),
+                    &run,
+                    &text,
+                )
+            };
+            for (key, var, injected) in [
+                ("watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY", false),
+                ("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT", true),
+                ("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT", true),
+            ] {
+                let value = rules_check::rule(&self.site, key, env(var).as_deref());
+                let value = if injected { expand(value) } else { value };
+                if value.is_empty() {
+                    v.refuse(&format!(
+                        "rules {key} is empty, so the watchman would refuse to arm"
+                    ));
+                    v.repair(&format!(
+                        "restore {key} from the shipped rules template with Setup"
+                    ));
+                }
+            }
+        } else {
+            v.ok("watch-minutes 0 (watchman disarmed)");
+        }
+        let rules = self.site.path("rules").unwrap_or_default();
+        let present = rules_check::keys(&rules);
+        let mut new_keys: Vec<String> = Vec::new();
+        for row in nightshift_domain::rules::scan(RULES_TEMPLATE).unwrap_or_default() {
+            if !row.p1.is_empty() && !present.contains(&row.p1) && !new_keys.contains(&row.p1) {
+                new_keys.push(row.p1);
+            }
+        }
+        for tool in ASK_TOOLS {
+            if !matches!(rules_check::tool_state(&rules, tool), "allow" | "deny") {
+                v.warn(&format!("rules toolDeny.{tool} has no explicit policy and must be repaired with Setup before that ask tool can run; a non-empty value denies, an empty value allows"));
+            }
+        }
+        if !new_keys.is_empty() {
+            v.warn(&format!(
+                "rules a plugin update brought knobs this file lacks: {} - review them with Setup; Start never adds them",
+                new_keys.join(" ")
+            ));
+        }
+    }
+
+    fn rules(&self, v: &mut Verdicts) {
+        if self.rules_readable(v) {
+            self.member_settings(v);
+            self.watch_settings(v);
+        }
+    }
+}
+
 /// Run the phase. Returns the exit status.
 pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let mut m = Main {
@@ -634,6 +795,7 @@ pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if let Err(code) = m.reset(v) {
         return code;
     }
+    m.rules(v);
     eprintln!("start-preflight: the rest of the preflight phase runs in the shell runtime");
     2
 }
