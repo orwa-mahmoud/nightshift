@@ -3,6 +3,7 @@
 
 mod check_items;
 mod hosts;
+mod pages;
 mod path;
 mod projects;
 mod punch_list;
@@ -18,6 +19,7 @@ pub type Verb = fn(&[String]) -> u8;
 const VERBS: &[(&str, Verb)] = &[
     ("check-items", check_items::run),
     ("hosts", hosts::run),
+    ("pages", pages::run),
     ("path", path::run),
     ("projects", projects::run),
     ("punch-list", punch_list::run),
@@ -35,7 +37,13 @@ pub fn find(name: &str) -> Option<Verb> {
 /// The project a verb acts on when no `--project` is given: the host's project folder, else the
 /// working folder.
 pub fn default_project() -> std::path::PathBuf {
-    ["CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR"]
+    project_from(&["CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR"])
+}
+
+/// The project from the first of the host variables `names` that is set, else the working
+/// folder. Verbs a Cursor hook calls read Cursor's as well.
+pub fn project_from(names: &[&str]) -> std::path::PathBuf {
+    names
         .iter()
         .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
         .map_or_else(

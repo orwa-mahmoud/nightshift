@@ -13,6 +13,7 @@ mod decisions_table;
 mod hosts;
 mod inbox;
 mod naming;
+mod pages;
 mod path;
 mod projects;
 mod punch;

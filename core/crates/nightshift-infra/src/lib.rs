@@ -16,6 +16,7 @@ pub mod decisions;
 pub mod decisions_table;
 pub mod git;
 pub mod helpers;
+pub mod history;
 pub mod hosts;
 pub mod ids;
 pub mod lease;
