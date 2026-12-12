@@ -16,11 +16,8 @@ fn sibling(path: &Path) -> io::Result<PathBuf> {
     )))
 }
 
-/// Replace `path` with `text`, atomically. A link at `path` is refused.
-///
-/// # Errors
-/// A link at `path`, or the write or rename failing.
-pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+/// A link at `path` refused: Nightshift writes no file through a link.
+fn refuse_link(path: &Path) -> io::Result<()> {
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -30,7 +27,24 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
             ),
         ));
     }
-    place(path, text, false)
+    Ok(())
+}
+
+/// Replace `path` with `text`, atomically. A link at `path` is refused.
+///
+/// # Errors
+/// A link at `path`, or the write or rename failing.
+pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+    replace_bytes(path, text.as_bytes())
+}
+
+/// Replace `path` with `bytes`, atomically, whatever they hold. A link at `path` is refused.
+///
+/// # Errors
+/// A link at `path`, or the write or rename failing.
+pub fn replace_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    refuse_link(path)?;
+    place(path, bytes, false)
 }
 
 /// Replace `path` with `text`, atomically, readable by its owner alone: a record that names who
@@ -39,16 +53,8 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
 /// # Errors
 /// A link at `path`, or the write or rename failing.
 pub fn replace_private(path: &Path, text: &str) -> io::Result<()> {
-    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!(
-                "{} is a link; Nightshift writes no file through a link",
-                path.display()
-            ),
-        ));
-    }
-    place(path, text, true)
+    refuse_link(path)?;
+    place(path, text.as_bytes(), true)
 }
 
 /// Open the new file readable by its owner alone.
@@ -71,11 +77,11 @@ fn create(tmp: &Path, private: bool) -> io::Result<fs::File> {
     options.open(tmp)
 }
 
-fn place(path: &Path, text: &str, private: bool) -> io::Result<()> {
+fn place(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
     use std::io::Write as _;
     let tmp = sibling(path)?;
     let written = create(&tmp, private)
-        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .and_then(|mut f| f.write_all(bytes))
         .and_then(|()| fs::rename(&tmp, path));
     if let Err(error) = written {
         if let Err(cleanup) = fs::remove_file(&tmp) {
