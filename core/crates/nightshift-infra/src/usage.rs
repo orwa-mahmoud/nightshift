@@ -6,7 +6,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::usage::{self as domain, Reading};
-use nightshift_domain::usage_read;
+use nightshift_domain::{usage_read, usage_scan};
 
 use crate::clock::epoch_now;
 use crate::site::Site;
@@ -223,7 +223,11 @@ pub fn read_codex(rollout: &Path) -> Option<String> {
     if !is_plain_file(rollout) {
         return None;
     }
-    let text = String::from_utf8_lossy(&fs::read(rollout).ok()?).into_owned();
+    codex_text(&String::from_utf8_lossy(&fs::read(rollout).ok()?))
+}
+
+/// The Codex reading of a rollout's text.
+fn codex_text(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.split_terminator('\n').collect();
     let at = lines.iter().rposition(|l| l.contains("\"token_count\""))?;
     let named = lines[..=at]
@@ -276,4 +280,65 @@ pub fn subagents(transcript: &Path) -> Vec<PathBuf> {
         .unwrap_or_default();
     out.sort();
     out
+}
+
+/// Which reader a segment's source uses: `rollout` or `transcript`.
+#[must_use]
+pub fn read_kind(source: &str) -> Option<&'static str> {
+    match source {
+        "rollout" => Some("rollout"),
+        "transcript" | "transcript-incremental" => Some("transcript"),
+        _ => None,
+    }
+}
+
+fn plain_text(path: &Path) -> Option<String> {
+    if !is_plain_file(path) {
+        return None;
+    }
+    fs::read(path)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// The counter on the first `lines` lines of a transcript.
+fn prefix_reading(text: &str, kind: &str, lines: usize) -> Option<String> {
+    if lines == 0 {
+        return None;
+    }
+    let prefix: String = text.split_inclusive('\n').take(lines).collect();
+    let reading = match read_kind(kind)? {
+        "rollout" => codex_text(&prefix)?,
+        _ => usage_read::claude(&prefix, &prefix.len().to_string(), ""),
+    };
+    let fields = reading.split('\t').next().unwrap_or("").to_owned();
+    (!fields.is_empty()).then_some(fields)
+}
+
+/// What a transcript records as spent after `start` and up through `end`: the file is cut at each
+/// moment and the earlier reading taken off the later one. `None` when the file cannot be read or
+/// the later moment has no counter.
+#[must_use]
+pub fn transcript_spent(path: &Path, kind: &str, start: i64, end: i64) -> Option<String> {
+    let text = plain_text(path)?;
+    read_kind(kind)?;
+    let end_line = usage_scan::cut(&text, end);
+    let later = prefix_reading(&text, kind, end_line)?;
+    let earlier = prefix_reading(&text, kind, usage_scan::cut(&text, start)).unwrap_or_default();
+    Some(domain::sub(&later, &earlier))
+}
+
+/// The latest stamp a transcript carries.
+#[must_use]
+pub fn last_epoch(path: &Path) -> Option<i64> {
+    usage_scan::last(&plain_text(path)?)
+}
+
+/// The usage-limit pauses a transcript shows, one `failed\tnext` line each.
+#[must_use]
+pub fn limit_intervals(path: &Path, source: &str) -> String {
+    match (read_kind(source), plain_text(path)) {
+        (Some(kind), Some(text)) => usage_scan::intervals(&text, kind),
+        _ => String::new(),
+    }
 }
