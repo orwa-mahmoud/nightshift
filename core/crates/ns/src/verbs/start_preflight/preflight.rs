@@ -9,13 +9,15 @@ use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::fence::{self, Fence};
+use nightshift_infra::policy_write::{restore_continued, Restored};
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
 use nightshift_infra::{
-    control, lease, prefs, receipts, run_page, setup, shift_records, state_dir,
+    archive, control, gate_usage, lease, prefs, receipts, records, run_page, setup, shift_records,
+    state_dir, usage, work_target as targets,
 };
 
 use super::Opts;
@@ -26,6 +28,8 @@ pub struct Main<'a> {
     pub o: &'a Opts,
     pub mode: Option<WorkMode>,
     pub target: Option<PathBuf>,
+    /// The folder the last shift filed into, read before its ending marker is cleared.
+    pub ended_group: Option<PathBuf>,
 }
 
 fn exists_or_link(p: &std::path::Path) -> bool {
@@ -380,6 +384,229 @@ impl Main<'_> {
     }
 }
 
+/// The markers a Start clears, in the order it names them.
+const CLEARED: [&str; 12] = [
+    "stop",
+    "stall",
+    "notified",
+    "ended",
+    "session-end",
+    "pulse",
+    "mint-failed",
+    "session",
+    "armed",
+    "watchman-tick",
+    "lock",
+    "idle-watch",
+];
+
+fn file_name(p: &std::path::Path) -> String {
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+impl Main<'_> {
+    fn punch_text(&self) -> Option<String> {
+        self.site
+            .path("punch-list")
+            .filter(|p| p.is_file())
+            .and_then(|p| fs::read_to_string(p).ok())
+    }
+
+    fn ended_id(&self) -> String {
+        self.site
+            .path("ended")
+            .and_then(|e| records::field(&e, "shiftId"))
+            .unwrap_or_default()
+    }
+
+    /// A run that has ended and whose list has no open and no stopped item: its files stay for
+    /// Archive to file.
+    fn run_finished(&self) -> bool {
+        let site = &self.site;
+        if self.o.dry_run || !site.keeps_runs() || site.selected_run().is_none() {
+            return false;
+        }
+        if !site
+            .path("ended")
+            .is_some_and(|e| state_dir::is_plain_file(&e))
+        {
+            return false;
+        }
+        let punch = site.path("punch-list").unwrap_or_default();
+        let link = fs::symlink_metadata(&punch).is_ok_and(|m| m.file_type().is_symlink());
+        if link || (punch.exists() && !punch.is_file()) {
+            return false;
+        }
+        self.punch_text()
+            .is_none_or(|t| count_boxes(&t, ' ') == 0 && count_boxes(&t, '-') == 0)
+    }
+
+    /// Copy (`keep`) or move aside the live readings as the ended shift's. A failure is named.
+    fn handover(&self, v: &Verdicts, keep: bool, id: &str) -> Option<PathBuf> {
+        let done = if keep {
+            usage::snapshot(&self.site, id)
+        } else {
+            usage::retire(&self.site, id)
+        };
+        match done {
+            Ok(dest) => dest,
+            Err(e) => {
+                eprintln!("start-preflight: {e}");
+                let verb = if keep { "kept" } else { "set aside" };
+                v.warn(&format!(
+                    "usage readings of shift {id} could not be {verb} - {e}"
+                ));
+                None
+            }
+        }
+    }
+
+    /// Accounting follows the work: a finished list sets its readings aside, a continued one keeps
+    /// them live. Returns whether the shift is continued.
+    fn accounting(&self, v: &Verdicts, cleared: &mut Vec<String>, was_armed: bool) -> bool {
+        let site = &self.site;
+        let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
+        let id = self.ended_id();
+        let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
+        let aside = |cleared: &mut Vec<String>| {
+            if let Some(d) = self.handover(v, false, &id) {
+                cleared.push(format!("usage->{}", file_name(&d)));
+            }
+        };
+        if plain("ended") {
+            if open_now > 0 {
+                if let Some(d) = self.handover(v, true, &id) {
+                    cleared.push(format!("usage=>{}", file_name(&d)));
+                }
+                return true;
+            }
+            aside(cleared);
+            return false;
+        }
+        if plain("stop") || was_armed {
+            return true;
+        }
+        if open_now > 0
+            && self
+                .punch_text()
+                .is_some_and(|t| usage::carries_open(site, &t))
+        {
+            return true;
+        }
+        aside(cleared);
+        false
+    }
+
+    /// A continued shift records where it broke off, keeps its item's time, comes back with its
+    /// own policy and keeps its worktree.
+    fn continue_shift(&self, v: &mut Verdicts, last_activity: Option<i64>) {
+        let site = &self.site;
+        let mut last_pause = usage::last_pause(site);
+        let readings = usage::dir(site).is_some_and(|d| d.is_dir());
+        if let Some(at) = last_activity.filter(|a| readings && *a > last_pause.unwrap_or(0)) {
+            if usage::pause(
+                site,
+                "the shift broke off here and Start resumed it",
+                Some(at),
+            )
+            .is_ok()
+            {
+                last_pause = Some(at);
+            }
+        }
+        let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
+        if open_now > 0 && gate_usage::start(site, last_pause).is_err() {
+            v.warn("usage the accounting baseline for this Start could not be recorded");
+        }
+        if site
+            .path("ended")
+            .is_some_and(|e| state_dir::is_plain_file(&e))
+        {
+            match restore_continued(site, &self.ended_id()) {
+                Restored::From(src) => {
+                    let shown = src
+                        .strip_prefix(site.workspace())
+                        .map_or_else(|_| src.display().to_string(), |r| r.display().to_string());
+                    v.ok(&format!(
+                        "policy the continued shift resumes with the policy it ran with, from {shown}"
+                    ));
+                }
+                Restored::Failed => v.warn("policy the continued shift's filed policy could not be brought back; this Start records start-defaults"),
+                Restored::Nothing => {}
+            }
+        }
+        if targets::shift_carry(site).is_err() {
+            v.warn("worktree the continued shift could not keep its worktree record; the worktree step names what to do");
+        }
+    }
+
+    /// Clear what the last shift left, hand its readings over, and reset the lease.
+    fn reset(&mut self, v: &mut Verdicts) -> Result<(), u8> {
+        let keep = self.run_finished();
+        if keep {
+            v.ok("markers kept");
+            return Ok(());
+        }
+        if self.o.dry_run {
+            v.ok("markers dry-run");
+            v.ok("lease dry-run");
+            return Ok(());
+        }
+        if control::stop_watchman(&self.site).is_err() {
+            v.refuse(
+                "watchman a recorded watchman pid could not be verified, so it was left running",
+            );
+            v.repair("pause the shift with ns stop-shift, then start again");
+            return Err(1);
+        }
+        self.ended_group = archive::group_if_claimed(&self.site, &self.ended_id());
+        let last_activity = shift_records::pulse_epoch(&self.site);
+        let was_armed = self.site.path("armed").is_some_and(|a| a.is_file());
+        let mut cleared: Vec<String> = CLEARED
+            .iter()
+            .filter_map(|k| self.site.path(k))
+            .filter(|p| exists_or_link(p))
+            .map(|p| file_name(&p))
+            .collect();
+        if self.accounting(v, &mut cleared, was_armed) {
+            self.continue_shift(v, last_activity);
+        }
+        if let Some(stop) = self.site.path("stop") {
+            if let Err(e) = control::drop_path(&stop) {
+                eprintln!("start-preflight: {} was not removed: {e}", stop.display());
+            }
+        }
+        control::drop_runtime_markers(&self.site);
+        if fence::deadline_passed(&self.site) {
+            if let Some(d) = self.site.path("deadline") {
+                if let Err(e) = control::drop_path(&d) {
+                    eprintln!("start-preflight: {} was not removed: {e}", d.display());
+                }
+            }
+            cleared.push("deadline".to_owned());
+        }
+        if let Some(parent) = self
+            .site
+            .path("armed")
+            .and_then(|a| a.parent().map(PathBuf::from))
+        {
+            if let Err(e) = fs::create_dir_all(&parent) {
+                eprintln!("start-preflight: {} was not created: {e}", parent.display());
+            }
+        }
+        let shown = if cleared.is_empty() {
+            "none".to_owned()
+        } else {
+            cleared.join(" ")
+        };
+        v.ok(&format!("markers {shown}"));
+        v.ok("lease reset");
+        Ok(())
+    }
+}
+
 /// Run the phase. Returns the exit status.
 pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let mut m = Main {
@@ -387,6 +614,7 @@ pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
         o,
         mode: None,
         target: None,
+        ended_group: None,
     };
     m.state(v);
     m.plan_room(v);
@@ -401,6 +629,9 @@ pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
         Err(code) => return code,
     };
     if let Err(code) = m.handoff(v, lease_valid) {
+        return code;
+    }
+    if let Err(code) = m.reset(v) {
         return code;
     }
     eprintln!("start-preflight: the rest of the preflight phase runs in the shell runtime");
