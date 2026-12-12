@@ -20,6 +20,7 @@ pub mod defaults;
 pub mod elevation;
 pub mod evidence;
 pub mod evidence_compare;
+pub mod evidence_ledger;
 pub mod file_map;
 pub mod gate;
 pub mod hardhat_heredoc;

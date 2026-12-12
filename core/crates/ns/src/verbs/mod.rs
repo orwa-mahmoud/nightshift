@@ -6,6 +6,7 @@ mod catalog_index;
 mod continuity_handoff;
 mod decide;
 mod doctor;
+mod evidence;
 mod evidence_archive;
 mod evidence_compare;
 mod evidence_unavailable;
@@ -54,6 +55,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("custom-done", worker_done::run_custom),
     ("decide", decide::run),
     ("doctor", doctor::run),
+    ("evidence", evidence::run),
     ("evidence-archive", evidence_archive::run),
     ("evidence-compare", evidence_compare::run),
     ("evidence-unavailable", evidence_unavailable::run),
