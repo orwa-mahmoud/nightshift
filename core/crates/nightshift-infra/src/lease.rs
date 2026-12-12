@@ -163,7 +163,7 @@ pub fn attach_process(
     start: &str,
 ) -> Result<(), Refused> {
     let _held = lock(site)?;
-    let current = load(site).ok_or(Refused::Invalid)?;
+    let current = current(site)?;
     if nonce.is_empty()
         || current.host != host
         || current.generation != generation

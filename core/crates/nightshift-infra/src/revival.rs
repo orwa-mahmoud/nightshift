@@ -143,9 +143,11 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     };
     let pid = child.id().to_string();
     let start = crate::process::start_time(&pid);
-    if let Err(e) = lease::attach_process(site, r.host, &nonce, generation, &pid, &start) {
-        eprintln!("nightshift: the revival's process was not attached to its lease: {e:?}");
-    }
+    // A revival that already ended its shift has removed the lease: nothing is left to attach.
+    lease::report(
+        "attached to the revival's process",
+        lease::attach_process(site, r.host, &nonce, generation, &pid, &start),
+    );
     let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
     if cli_worker {
         crate::host_adapter::worker_usage_record(site);

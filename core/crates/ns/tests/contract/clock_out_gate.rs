@@ -21,9 +21,13 @@ fn normal(t: &str) -> String {
         .expect("compiles")
         .replace_all(&t, "<svg/>");
     // A session measured up to now: two runs seconds apart record their own elapsed seconds.
-    Regex::new(r"(?m)^- <epoch> <epoch> [0-9]+ ")
+    let t = Regex::new(r"(?m)^- <epoch> <epoch> [0-9]+ ")
         .expect("compiles")
-        .replace_all(&t, "- <epoch> <epoch> <seconds> ")
+        .replace_all(&t, "- <epoch> <epoch> <seconds> ");
+    // A span measured up to now may fall either side of a minute.
+    Regex::new(r"[0-9]+h [0-9]+m")
+        .expect("compiles")
+        .replace_all(&t, "<duration>")
         .into_owned()
 }
 
