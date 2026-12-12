@@ -3,6 +3,7 @@
 
 mod archive_receipts;
 mod check_items;
+mod continuity_handoff;
 mod decide;
 mod doctor;
 mod evidence_compare;
@@ -39,6 +40,7 @@ pub type Verb = fn(&[String]) -> u8;
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
     ("check-items", check_items::run),
+    ("continuity-handoff", continuity_handoff::run),
     ("custom-done", worker_done::run_custom),
     ("decide", decide::run),
     ("doctor", doctor::run),

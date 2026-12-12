@@ -11,6 +11,7 @@ mod archive_receipts;
 mod archive_root;
 mod catalog;
 mod check_items;
+mod continuity_handoff;
 mod control;
 mod decide;
 mod decision;

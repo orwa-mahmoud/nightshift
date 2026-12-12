@@ -80,21 +80,65 @@ pub enum Fence {
     Unavailable,
 }
 
+/// What the fence read: its verdict and the facts behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reading {
+    pub verdict: Fence,
+    /// A second live worker beside the one the lease names.
+    pub duplicate: bool,
+    /// The prior owner can no longer act.
+    pub fenced: bool,
+    /// A prior worker is still alive.
+    pub active: bool,
+}
+
+impl Reading {
+    /// The reading of a fence that cannot be read.
+    #[must_use]
+    pub fn unavailable() -> Self {
+        Self {
+            verdict: Fence::Unavailable,
+            duplicate: false,
+            fenced: false,
+            active: false,
+        }
+    }
+
+    /// The reading as the handoff-fence JSON document.
+    #[must_use]
+    pub fn json(&self) -> String {
+        let proceed = self.verdict == Fence::Proceed;
+        format!(
+            "{{\n  \"action\": \"{}\",\n  \"duplicateWorkerRejected\": {},\n  \"kind\": \"handoff-fence\",\n  \"priorOwnerFenced\": {},\n  \"priorWorkerActive\": {},\n  \"schemaVersion\": 1,\n  \"takeoverAllowed\": {proceed},\n  \"twoActiveWorkersAllowed\": false\n}}\n",
+            if proceed { "proceed" } else { "refuse" },
+            self.duplicate,
+            self.fenced,
+            self.active
+        )
+    }
+}
+
 /// The worker fence from the lease, the session record and their processes.
 #[must_use]
 pub fn check(site: &Site) -> Fence {
+    read(site).verdict
+}
+
+/// The fence, read with the facts behind its verdict.
+#[must_use]
+pub fn read(site: &Site) -> Reading {
     let ns = site.state().root();
     if !ns.is_dir() || fs::symlink_metadata(ns).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Fence::Unavailable;
+        return Reading::unavailable();
     }
     let Some(lease) = lease::load(site) else {
-        return Fence::Unavailable;
+        return Reading::unavailable();
     };
     let record = site.path("session").unwrap_or_default();
     let mut session: Option<(String, String)> = None;
     if fs::symlink_metadata(&record).is_ok() {
         if !session_present(site) {
-            return Fence::Unavailable;
+            return Reading::unavailable();
         }
         let sid = session_line(site, 1);
         let pid: String = session_line(site, 3)
@@ -110,7 +154,7 @@ pub fn check(site: &Site) -> Fence {
             "claude".clone_into(&mut host);
         }
         if !hosts::known(&host) || sid.is_empty() {
-            return Fence::Unavailable;
+            return Reading::unavailable();
         }
         session = Some((pid, start));
     }
@@ -121,7 +165,7 @@ pub fn check(site: &Site) -> Fence {
         match recorded(&lease.pid, &lease.start) {
             Alive::Yes => active = true,
             Alive::No => fenced = true,
-            _ => return Fence::Unavailable,
+            _ => return Reading::unavailable(),
         }
     }
     if let Some((pid, start)) = session.filter(|(pid, _)| !pid.is_empty()) {
@@ -132,12 +176,18 @@ pub fn check(site: &Site) -> Fence {
                 fenced = false;
             }
             Alive::No => {}
-            _ => return Fence::Unavailable,
+            _ => return Reading::unavailable(),
         }
     }
-    if !active && !duplicate && fenced {
+    let verdict = if !active && !duplicate && fenced {
         Fence::Proceed
     } else {
         Fence::Refuse
+    };
+    Reading {
+        verdict,
+        duplicate,
+        fenced,
+        active,
     }
 }
