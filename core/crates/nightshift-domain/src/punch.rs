@@ -356,6 +356,32 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
     (!out.is_empty()).then(|| out.join("\n"))
 }
 
+/// The whole title of the item carrying `id`: its bold text, or the line after its checkbox, without
+/// the id comment, trailing spaces trimmed.
+#[must_use]
+pub fn item_title_for(text: &str, id: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = strip_cr(line);
+        if checkbox(line).is_none() {
+            continue;
+        }
+        let Some((start, found)) = id_comment(line) else {
+            continue;
+        };
+        if found != id {
+            continue;
+        }
+        let head = &line[..start];
+        let rest = &head[after_spaces(head, 5)..];
+        let rest = match rest.strip_prefix("**") {
+            Some(bold) => bold.find("**").map_or(bold, |end| &bold[..end]),
+            None => rest,
+        };
+        return Some(rest.trim_end_matches(is_space).to_owned());
+    }
+    None
+}
+
 /// The SHA-256 of bytes, as 64 lowercase hex characters.
 #[must_use]
 pub fn digest_bytes(bytes: &[u8]) -> String {

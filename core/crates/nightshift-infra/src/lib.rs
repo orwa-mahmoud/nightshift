@@ -8,6 +8,7 @@ pub mod lock;
 pub mod paths;
 pub mod plugin;
 pub mod projects;
+pub mod receipts;
 pub mod records;
 pub mod rules_loader;
 pub mod setup;
