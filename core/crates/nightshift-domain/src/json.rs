@@ -68,6 +68,49 @@ fn sorted(value: &Value) -> Value {
     }
 }
 
+/// The value as `jq -aS --indent 2` writes it: sorted keys, two spaces a level, every string in
+/// ASCII with `\uXXXX` escapes.
+#[must_use]
+pub fn pretty_ascii(value: &Value) -> String {
+    let mut out = String::new();
+    write_pretty_ascii(value, 0, &mut out);
+    out
+}
+
+fn write_pretty_ascii(value: &Value, depth: usize, out: &mut String) {
+    let pad = |n: usize| "  ".repeat(n);
+    match value {
+        Value::String(s) => out.push_str(&canonical_string(s)),
+        Value::Array(items) if items.is_empty() => out.push_str("[]"),
+        Value::Object(map) if map.is_empty() => out.push_str("{}"),
+        Value::Array(items) => {
+            out.push_str("[\n");
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                out.push_str(&pad(depth + 1));
+                write_pretty_ascii(item, depth + 1, out);
+            }
+            put!(out, "\n{}]", pad(depth));
+        }
+        Value::Object(map) => {
+            out.push_str("{\n");
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            for (i, key) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                put!(out, "{}{}: ", pad(depth + 1), canonical_string(key));
+                write_pretty_ascii(&map[key], depth + 1, out);
+            }
+            put!(out, "\n{}}}", pad(depth));
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
 /// The value as compact JSON in its own key order, strings in UTF-8 with control characters and
 /// DEL escaped: the text a ledger value is compared and spliced by.
 #[must_use]
@@ -147,5 +190,19 @@ mod tests {
             r#"{"a":true,"b":[1,{"a":null,"z":"\u00e9"}]}"#
         );
         assert_eq!(pretty(&value), "{\n  \"a\": true,\n  \"b\": [\n    1,\n    {\n      \"a\": null,\n      \"z\": \"é\"\n    }\n  ]\n}");
+    }
+}
+
+#[cfg(test)]
+mod pretty_tests {
+    use super::*;
+
+    #[test]
+    fn pretty_ascii_sorts_indents_and_escapes() {
+        let v: Value = serde_json::from_str(r#"{"b":[1,{"z":"é","a":[]}],"a":{}}"#).expect("json");
+        assert_eq!(
+            pretty_ascii(&v),
+            "{\n  \"a\": {},\n  \"b\": [\n    1,\n    {\n      \"a\": [],\n      \"z\": \"\\u00e9\"\n    }\n  ]\n}"
+        );
     }
 }

@@ -69,6 +69,12 @@ pub struct Transaction {
     pub capability: String,
     pub target: PathBuf,
     entries: Vec<Entry>,
+    /// The paths the install reported touching.
+    touched: Vec<String>,
+    /// Whether the install recorded that it failed.
+    failed: bool,
+    /// The recipe the transaction names, as written.
+    recipe: Value,
 }
 
 /// Why a transaction does not read: the field it fails on.
@@ -157,9 +163,11 @@ pub fn read(text: &str, workspace_target: &Path) -> Result<Transaction, Malforme
         .filter(|c| !c.is_empty())
         .ok_or("capabilityId")?
         .to_owned();
-    if !matches!(field("failed"), Value::Null | Value::Bool(_)) {
-        return Err("failed".into());
-    }
+    let failed = match field("failed") {
+        Value::Null | Value::Bool(false) => false,
+        Value::Bool(true) => true,
+        _ => return Err("failed".into()),
+    };
     let target = match field("workTarget") {
         Value::Null => workspace_target.to_path_buf(),
         t => PathBuf::from(
@@ -172,17 +180,23 @@ pub fn read(text: &str, workspace_target: &Path) -> Result<Transaction, Malforme
         .ok()
         .filter(|t| t.is_dir())
         .ok_or("workTarget")?;
-    match field("touched") {
-        Value::Null => {}
-        Value::Array(a) if a.iter().all(|t| plain(t).is_some()) => {}
+    let touched = match field("touched") {
+        Value::Null => Vec::new(),
+        Value::Array(a) if a.iter().all(|t| plain(t).is_some()) => a
+            .iter()
+            .filter_map(|t| plain(t).map(str::to_owned))
+            .collect(),
         _ => return Err("touched".into()),
-    }
+    };
     let entries = entries(field("baseline"))?;
     Ok(Transaction {
         stage,
         capability,
         target,
         entries,
+        touched,
+        failed,
+        recipe: field("recipePath").clone(),
     })
 }
 
@@ -241,4 +255,377 @@ pub fn diagnose(site: &Site) -> Option<String> {
             ))
         }
     }
+}
+
+/// How a settled transaction ended, as the one line of JSON every host prints, and its exit status.
+pub struct Settled {
+    pub line: String,
+    pub code: u8,
+}
+
+fn settled(line: String, code: u8) -> Settled {
+    Settled { line, code }
+}
+
+/// The reply for a transaction that does not read, naming the field.
+#[must_use]
+pub fn malformed_reply(field: &str) -> Settled {
+    let doc = serde_json::json!({
+        "detail": format!("malformed transaction: {field}"),
+        "malformed": true,
+        "ok": false,
+        "recovered": false,
+    });
+    settled(format!("{}\n", nightshift_domain::json::pretty(&doc)), 2)
+}
+
+fn unproven(detail: &str) -> Settled {
+    settled(
+        format!("{{\"detail\":\"{detail}\",\"ok\":false,\"proven\":false,\"rolledBack\":false}}\n"),
+        3,
+    )
+}
+
+fn is_link(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn is_real_dir(p: &Path) -> bool {
+    p.is_dir() && !is_link(p)
+}
+
+impl Transaction {
+    fn touched_json(&self) -> String {
+        let items: Vec<String> = self.touched.iter().map(|t| format!("\"{t}\"")).collect();
+        format!("[{}]", items.join(","))
+    }
+
+    /// The baseline bytes of one entry: its stored blob, else its inline copy.
+    fn baseline_bytes(e: &Entry, store: &Path) -> Option<Vec<u8>> {
+        if !e.blob.is_empty() && store.join(&e.blob).is_file() {
+            return fs::read(store.join(&e.blob)).ok();
+        }
+        e.content
+            .as_deref()
+            .and_then(nightshift_domain::base64::decode)
+            .filter(|b| !b.is_empty())
+    }
+
+    /// Put one existing path back by rename, so a link the install left cannot redirect the
+    /// write. Neither source surviving leaves the file for the owner and the proof to report.
+    fn restore(&self, e: &Entry, store: &Path) {
+        let abs = self.target.join(&e.rel);
+        if is_real_dir(&abs) {
+            return;
+        }
+        if let Some(parent) = abs.parent() {
+            if !parent.is_dir() && fs::create_dir_all(parent).is_err() {
+                return;
+            }
+        }
+        let Some(bytes) = Self::baseline_bytes(e, store) else {
+            return;
+        };
+        let tmp = abs.with_file_name(format!(
+            "{}.ns-restore.{}",
+            abs.file_name().unwrap_or_default().to_string_lossy(),
+            std::process::id()
+        ));
+        if fs::write(&tmp, bytes).is_err() {
+            crate::write::drop_path(&tmp).ok();
+            return;
+        }
+        if is_link(&abs) {
+            crate::write::drop_path(&abs).ok();
+        }
+        if fs::rename(&tmp, &abs).is_err() {
+            crate::write::drop_path(&tmp).ok();
+        }
+    }
+
+    /// Remove a path the install created, then the empty folders above it, never the target.
+    fn remove(&self, rel: &str) {
+        let abs = self.target.join(rel);
+        if is_link(&abs) || abs.is_file() {
+            crate::write::drop_path(&abs).ok();
+        }
+        let mut parent = abs.parent().map(Path::to_path_buf);
+        while let Some(dir) = parent {
+            if dir == self.target || !dir.starts_with(&self.target) || fs::remove_dir(&dir).is_err()
+            {
+                break;
+            }
+            parent = dir.parent().map(Path::to_path_buf);
+        }
+    }
+
+    /// The first entry, in sorted order, that does not match its baseline.
+    fn proof_failure(&self) -> Option<String> {
+        self.entries.iter().find_map(|e| {
+            let abs = self.target.join(&e.rel);
+            if e.existed {
+                if is_real_dir(&abs) {
+                    return Some(format!("a directory blocks the baseline path: {}", e.rel));
+                }
+                if !abs.is_file() {
+                    return Some(format!("baseline file missing after restore: {}", e.rel));
+                }
+                let got = fs::read(&abs).map(|b| digest_bytes(&b)).unwrap_or_default();
+                (got != e.digest)
+                    .then(|| format!("restored bytes do not match baseline digest: {}", e.rel))
+            } else {
+                fs::symlink_metadata(&abs)
+                    .is_ok()
+                    .then(|| format!("created path still present: {}", e.rel))
+            }
+        })
+    }
+
+    /// Return every recorded path to its baseline and prove it; only a proven restore clears the
+    /// blob store and the transaction.
+    #[must_use]
+    pub fn rollback(&self, tx: &Path, store: &Path) -> Settled {
+        for e in &self.entries {
+            if e.existed {
+                self.restore(e, store);
+            } else {
+                self.remove(&e.rel);
+            }
+        }
+        if let Some(detail) = self.proof_failure() {
+            return unproven(&detail);
+        }
+        if let Err(e) = crate::write::drop_path(store).and_then(|()| crate::write::drop_path(tx)) {
+            return settled(
+                format!("provision-recover: cannot clear the transaction: {e}\n"),
+                1,
+            );
+        }
+        settled(
+            format!(
+                "{{\"capabilityId\":\"{}\",\"ok\":true,\"proven\":true,\"rolledBack\":true,\"touched\":{}}}\n",
+                self.capability,
+                self.touched_json()
+            ),
+            0,
+        )
+    }
+
+    /// The recipe's allowed files, when it still names this capability.
+    fn recipe_allowed(&self) -> Option<(PathBuf, Value, Vec<String>)> {
+        let path = PathBuf::from(plain(&self.recipe)?);
+        if !path.is_absolute() || !path.is_file() {
+            return None;
+        }
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).ok()?).ok()?;
+        if plain(doc.get("capabilityId")?)? != self.capability {
+            return None;
+        }
+        let allowed: Vec<String> = doc
+            .get("allowedFiles")?
+            .as_array()?
+            .iter()
+            .map(|a| plain(a).map(|p| p.strip_prefix("./").unwrap_or(p).to_owned()))
+            .collect::<Option<_>>()?;
+        (!allowed.is_empty()).then_some((path, doc, allowed))
+    }
+
+    /// Commit the touched paths the recipe allows; the commit, empty when there was nothing to.
+    fn commit_tooling(&self, allowed: &[String]) -> Option<String> {
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(&self.target)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+        };
+        let inside = git(&["rev-parse", "--is-inside-work-tree"])
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "true");
+        if !inside {
+            return Some(String::new());
+        }
+        let paths: Vec<&str> = self
+            .touched
+            .iter()
+            .filter(|rel| {
+                allowed.iter().any(|a| {
+                    let a = a.strip_suffix('/').unwrap_or(a);
+                    *rel == a || rel.starts_with(&format!("{a}/"))
+                })
+            })
+            .map(String::as_str)
+            .collect();
+        if paths.is_empty() {
+            return Some(String::new());
+        }
+        for p in &paths {
+            if let Err(e) = git(&["add", "--", p]) {
+                eprintln!("provision-recover: {p} was not staged: {e}");
+            }
+        }
+        let message = format!("chore(tooling): {}", self.capability);
+        let mut commit = vec!["commit", "-m", &message, "--"];
+        commit.extend(paths.iter().copied());
+        if git(&commit).is_ok_and(|o| o.status.success()) {
+            return git(&["rev-parse", "HEAD"])
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+        }
+        let mut status = vec!["status", "--porcelain", "--"];
+        status.extend(paths.iter().copied());
+        git(&status)
+            .is_ok_and(|o| o.stdout.is_empty())
+            .then(String::new)
+    }
+
+    /// Finish a transaction that reached record or commit-tooling: the inventory row and the
+    /// tooling commit. Anything the late stages cannot do rolls the transaction back.
+    #[must_use]
+    pub fn finish(&self, tx: &Path, store: &Path, inventory: &Path) -> Settled {
+        let Some((_, recipe, allowed)) = self.recipe_allowed() else {
+            return self.rollback(tx, store);
+        };
+        if self.stage == "record"
+            && (write_inventory(inventory, &recipe, &self.capability, "").is_err()
+                || advance_stage(tx).is_err())
+        {
+            return self.rollback(tx, store);
+        }
+        let Some(setup) = self.commit_tooling(&allowed) else {
+            return self.rollback(tx, store);
+        };
+        if !setup.is_empty()
+            && write_inventory(inventory, &recipe, &self.capability, &setup).is_err()
+        {
+            return self.rollback(tx, store);
+        }
+        if let Err(e) = crate::write::drop_path(store).and_then(|()| crate::write::drop_path(tx)) {
+            return settled(
+                format!("provision-recover: cannot clear the transaction: {e}\n"),
+                1,
+            );
+        }
+        settled(
+            format!(
+                "{{\"capabilityId\":\"{}\",\"finished\":true,\"ok\":true,\"recovered\":true,\"setupCommit\":\"{setup}\",\"touched\":{}}}\n",
+                self.capability,
+                self.touched_json()
+            ),
+            0,
+        )
+    }
+
+    /// Settle the transaction: finish one that reached its late stages without failing, roll
+    /// back everything else.
+    #[must_use]
+    pub fn settle(&self, tx: &Path, store: &Path, inventory: &Path, rollback: bool) -> Settled {
+        if !rollback && !self.failed && matches!(self.stage.as_str(), "record" | "commit-tooling") {
+            return self.finish(tx, store, inventory);
+        }
+        self.rollback(tx, store)
+    }
+}
+
+fn utc_now() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// Rewrite a JSON file as `jq -aS --indent 2` writes it, through a sibling.
+fn write_json(path: &Path, doc: &Value) -> std::io::Result<()> {
+    let tmp = path.with_file_name(format!(
+        "{}.tmp",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    fs::write(
+        &tmp,
+        format!("{}\n", nightshift_domain::json::pretty_ascii(doc)),
+    )?;
+    fs::rename(&tmp, path).inspect_err(|_| {
+        crate::write::drop_path(&tmp).ok();
+    })
+}
+
+/// The tooling cache with this capability's row in place of any earlier one.
+fn write_inventory(
+    path: &Path,
+    recipe: &Value,
+    capability: &str,
+    setup: &str,
+) -> std::io::Result<()> {
+    let base = if crate::state_dir::is_plain_file(path) {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({"items": []}))
+    } else {
+        serde_json::json!({"schemaVersion": 1, "source": "default", "items": [], "updatedAt": null, "tickProof": false})
+    };
+    let text_of = |v: Option<&Value>| match v {
+        None | Some(Value::Null | Value::Bool(false)) => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    };
+    let command = match recipe.get("smoke") {
+        Some(smoke @ Value::Object(_)) => {
+            let pick = |k: &str| {
+                smoke
+                    .get(k)
+                    .filter(|v| !text_of(Some(v)).is_empty())
+                    .cloned()
+            };
+            pick("command")
+                .or_else(|| pick("cmd"))
+                .unwrap_or_else(|| Value::String(String::new()))
+        }
+        Some(s @ Value::String(_)) => s.clone(),
+        _ => Value::String(String::new()),
+    };
+    let now = utc_now();
+    let item = serde_json::json!({
+        "capability": capability,
+        "command": command,
+        "source": "recipe",
+        "verifiedAt": now,
+        "configFiles": recipe.get("allowedFiles").filter(|a| a.is_array()).cloned().unwrap_or_else(|| serde_json::json!([])),
+        "recipeVersion": recipe.get("recipeVersion").cloned().unwrap_or(Value::Null),
+        "setupCommit": setup,
+    });
+    let mut doc = base;
+    let items: Vec<Value> = doc
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter(|i| {
+                    i.is_object() && i.get("capability").and_then(Value::as_str) != Some(capability)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let map = doc
+        .as_object_mut()
+        .ok_or_else(|| std::io::Error::other("the cache is not an object"))?;
+    let mut items = items;
+    items.push(item);
+    map.insert("items".into(), Value::Array(items));
+    map.insert("schemaVersion".into(), Value::from(1));
+    map.insert("updatedAt".into(), Value::String(now));
+    map.insert("tickProof".into(), Value::Bool(false));
+    write_json(path, &doc)
+}
+
+/// Move a transaction from record to commit-tooling.
+fn advance_stage(tx: &Path) -> std::io::Result<()> {
+    let mut doc: Value = serde_json::from_str(&fs::read_to_string(tx)?)
+        .map_err(|e| std::io::Error::other(format!("{} is not JSON: {e}", tx.display())))?;
+    let map = doc
+        .as_object_mut()
+        .ok_or_else(|| std::io::Error::other("the transaction is not an object"))?;
+    map.insert("stage".into(), Value::String("commit-tooling".into()));
+    map.insert("updatedAt".into(), Value::String(utc_now()));
+    write_json(tx, &doc)
 }

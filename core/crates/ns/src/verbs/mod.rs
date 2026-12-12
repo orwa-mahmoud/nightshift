@@ -25,6 +25,7 @@ mod plan_new;
 mod plan_room;
 mod preflight_needs;
 mod projects;
+mod provision;
 mod punch_list;
 mod remote_control;
 mod retain_history;
@@ -75,6 +76,8 @@ const VERBS: &[(&str, Verb)] = &[
     ("plan-record", plan_room::run_record),
     ("preflight-needs", preflight_needs::run),
     ("projects", projects::run),
+    ("provision", provision::run),
+    ("provision-recover", provision::run_recover),
     ("punch-list", punch_list::run),
     ("purge-workspace", stop_shift::run_purge),
     ("remote-control", remote_control::run),

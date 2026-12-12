@@ -43,6 +43,7 @@ mod plan_new;
 mod plan_room;
 mod preflight_needs;
 mod projects;
+mod provision;
 mod provision_diagnose;
 mod punch;
 mod punch_list;
