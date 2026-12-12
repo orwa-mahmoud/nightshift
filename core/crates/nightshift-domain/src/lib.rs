@@ -23,6 +23,7 @@ pub mod file_map;
 pub mod gate;
 pub mod hardhat_heredoc;
 pub mod hardhat_lex;
+pub mod hardhat_text;
 pub mod history;
 pub mod inbox;
 pub mod json;
