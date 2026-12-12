@@ -49,7 +49,7 @@ ns_usage_retire() {
   dir="$(ns_usage_dir "$ns")"
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
   case "$id" in '' | */* | .*) id="" ;; esac
-  [ -n "$id" ] || id="$(date +%Y%m%dT%H%M%SZ)"
+  [ -n "$id" ] || id="$(date -u +%Y%m%dT%H%M%SZ)"
   ns_layout_set dest "$ns" usage-shift "$id"
   # A second shift ending under the same id would otherwise clobber the first one's record.
   [ ! -e "$dest" ] || ns_layout_set dest "$ns" usage-shift "$id-$(date +%s)"
@@ -65,7 +65,7 @@ ns_usage_snapshot() {
   dir="$(ns_usage_dir "$ns")"
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
   case "$id" in '' | */* | .*) id="" ;; esac
-  [ -n "$id" ] || id="$(date +%Y%m%dT%H%M%SZ)"
+  [ -n "$id" ] || id="$(date -u +%Y%m%dT%H%M%SZ)"
   ns_layout_set dest "$ns" usage-shift "$id"
   [ ! -e "$dest" ] || ns_layout_set dest "$ns" usage-shift "$id-$(date +%s)"
   cp -Rp "$dir" "$dest" || return 1

@@ -1073,6 +1073,21 @@ marks() { cat "$1/.nightshift/usage/marks.tsv"; }
   [ "$(find "$p/.nightshift" -maxdepth 1 -name 'usage-dup*' -type d | wc -l | tr -d ' ')" -eq 2 ]
 }
 
+@test "readings set aside without a shift id are named by the UTC clock" {
+  p="$(three_open usage-retire-utc)"
+  mkdir -p "$p/.nightshift/usage"
+  printf '1\tarm\n' >"$p/.nightshift/usage/marks.tsv"
+  before="$(date -u +%Y%m%dT%H)"
+  run env TZ=Etc/GMT-14 bash -c '. "$1"; ns_usage_retire "$2" ""' _ "$LIB" "$p/.nightshift"
+  after="$(date -u +%Y%m%dT%H)"
+  [ "$status" -eq 0 ]
+  name="${output##*/}"
+  case "$name" in
+    "usage-$before"*Z | "usage-$after"*Z) ;;
+    *) printf 'named %s, the UTC hour is %s\n' "$name" "$before"; return 1 ;;
+  esac
+}
+
 @test "retiring is silent when there is nothing to retire" {
   p="$(three_open usage-retire-none)"
   run lib ns_usage_retire "$p/.nightshift" someid
