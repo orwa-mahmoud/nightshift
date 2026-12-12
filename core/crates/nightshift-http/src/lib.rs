@@ -11,7 +11,9 @@ mod ui;
 
 use std::sync::Arc;
 
-use nightshift_application::app::contract;
+use nightshift_application::app::chat::{Chat, ChatPrompts};
+use nightshift_application::app::schedules::Scheduler;
+use nightshift_application::app::{catalog, connectors, contract, settings};
 use tiny_http::{Header, Request, Server};
 
 pub use answer::Answer;
@@ -26,7 +28,9 @@ pub struct Shared {
     pub port: u16,
     pub key: String,
     pub ui_root: Option<std::path::PathBuf>,
-    pub events: events::Hub,
+    pub events: Arc<events::Hub>,
+    pub chat: Arc<Chat>,
+    pub scheduler: Arc<Scheduler>,
 }
 
 /// The size of the app's private key.
@@ -98,11 +102,36 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
     };
+    let app_folder = match settings::folder() {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("Nightshift could not start: {e}");
+            return 1;
+        }
+    };
+    let hub = Arc::new(events::Hub::default());
+    let sink: Arc<dyn catalog::Sink> = hub.clone();
+    let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
+    let chat = Chat::new(
+        sink,
+        bridge,
+        connectors::system_spawner(),
+        app_folder,
+        guard::app_origin(port),
+    );
+    if let Err(e) = chat.load() {
+        eprintln!("Nightshift could not start: {e:?}");
+        return 1;
+    }
+    let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&chat))));
+    scheduler.start();
     let shared = Arc::new(Shared {
         port,
         key,
         ui_root: ui::root(),
-        events: events::Hub::default(),
+        events: hub,
+        chat,
+        scheduler,
     });
     events::watch_projects(Arc::clone(&shared));
     let url = guard::app_origin(port);
@@ -174,13 +203,16 @@ fn handle(shared: &Shared, mut request: Request) {
                 return answer::send(request, answer);
             }
         };
+        let authorization = header(&request, "authorization").map(str::to_owned);
         let call = routes::Call {
             method: &method,
             url: &url,
             content_type: &content_type,
+            authorization: authorization.as_deref(),
             body: &body,
         };
-        return answer::send(request, routes::route(shared, &call));
+        let answer = routes::route(shared, &call);
+        return answer::send(request, answer);
     }
     answer::send(request, ui::page(shared, &method, path_of(&url)));
 }

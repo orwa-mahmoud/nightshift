@@ -96,6 +96,15 @@ pub fn utc_moment() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
+/// The UTC moment to the millisecond, `2026-12-06T05:00:00.000Z`: how the app stamps a chat's
+/// events and transcript.
+#[must_use]
+pub fn utc_millis() -> String {
+    chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string()
+}
+
 /// The local time with its numeric offset, `2026-12-12 09:37:55 +0400`: when a worker ended.
 #[must_use]
 pub fn offset_stamp() -> String {

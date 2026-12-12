@@ -5,9 +5,12 @@ use serde_json::{json, Value};
 
 use crate::{Answer, Shared};
 
+mod agents;
+mod chat;
 mod history;
 mod plans;
 mod runs;
+mod schedules;
 pub mod timeline;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::{folders, plugin, projects, settings};
@@ -18,6 +21,8 @@ pub struct Call<'a> {
     pub url: &'a str,
     /// The media type, lowercase, without its parameters.
     pub content_type: &'a str,
+    /// The `Authorization` header, which a session's MCP endpoint reads.
+    pub authorization: Option<&'a str>,
     pub body: &'a [u8],
 }
 
@@ -226,10 +231,13 @@ fn client_error(body: &[u8]) -> Answer {
 
 /// The answer to one call.
 #[must_use]
-pub fn route(_shared: &Shared, call: &Call) -> Answer {
+pub fn route(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = runs::route(call)
         .or_else(|| plans::route(call))
         .or_else(|| history::route(call))
+        .or_else(|| schedules::route(shared, call))
+        .or_else(|| chat::route(shared, call))
+        .or_else(|| agents::route(call))
     {
         return answer;
     }

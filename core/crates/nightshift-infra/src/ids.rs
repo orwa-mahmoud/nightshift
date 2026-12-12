@@ -29,6 +29,37 @@ pub fn secret(n: usize) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// The digits of lowercase hexadecimal.
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+
+/// A random version 4 UUID, `xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`, from the system's secure source.
+///
+/// # Errors
+/// The system's random source cannot be read.
+pub fn uuid() -> Result<String, String> {
+    let mut b = secret(16)?;
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let hex: String = b
+        .iter()
+        .flat_map(|x| {
+            [
+                HEX_DIGITS[usize::from(x >> 4)],
+                HEX_DIGITS[usize::from(x & 0x0f)],
+            ]
+        })
+        .map(char::from)
+        .collect();
+    Ok(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    ))
+}
+
 /// `digits` random lowercase hex digits, at most sixteen.
 #[must_use]
 pub fn random_hex(digits: usize) -> String {

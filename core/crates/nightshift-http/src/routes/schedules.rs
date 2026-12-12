@@ -17,7 +17,9 @@ fn failed(e: ScheduleError) -> Answer {
         ScheduleError::Invalid(why) | ScheduleError::Refused(why) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
-        ScheduleError::PluginMissing => Answer::error(status("conflict"), error("pluginMissing"), None),
+        ScheduleError::PluginMissing => {
+            Answer::error(status("conflict"), error("pluginMissing"), None)
+        }
         ScheduleError::Unreadable(why) => internal("reading schedules", &why),
     }
 }
@@ -42,7 +44,10 @@ fn summary_json(s: &Summary) -> Value {
 
 fn listed(shared: &Shared, code: u16) -> Answer {
     let all = shared.scheduler.summaries();
-    Answer::json(code, &json!({ "schedules": all.iter().map(summary_json).collect::<Vec<_>>() }))
+    Answer::json(
+        code,
+        &json!({ "schedules": all.iter().map(summary_json).collect::<Vec<_>>() }),
+    )
 }
 
 fn body(call: &Call) -> Result<Map<String, Value>, Answer> {
@@ -51,7 +56,11 @@ fn body(call: &Call) -> Result<Map<String, Value>, Answer> {
     }
     match serde_json::from_slice::<Value>(call.body) {
         Ok(Value::Object(m)) => Ok(m),
-        _ => Err(Answer::error(status("badRequest"), error("invalidRequest"), Some("the body must be a JSON object"))),
+        _ => Err(Answer::error(
+            status("badRequest"),
+            error("invalidRequest"),
+            Some("the body must be a JSON object"),
+        )),
     }
 }
 
@@ -103,7 +112,11 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
         Err(e) => return Some(failed(e)),
     };
     Some(match verb {
-        "add" => changed(shared, status("created"), schedules::add(&place, b.get("fields"))),
+        "add" => changed(
+            shared,
+            status("created"),
+            schedules::add(&place, b.get("fields")),
+        ),
         "runs" => match schedules::id_of(b.get("id")).and_then(|id| schedules::runs(&place, &id)) {
             Ok(runs) => Answer::json(
                 status("ok"),
@@ -114,10 +127,16 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
             ),
             Err(e) => failed(e),
         },
-        "run" => match schedules::id_of(b.get("id")).and_then(|id| shared.scheduler.run_now(&place, &id)) {
+        "run" => match schedules::id_of(b.get("id"))
+            .and_then(|id| shared.scheduler.run_now(&place, &id))
+        {
             Ok(()) => listed(shared, status("accepted")),
             Err(e) => failed(e),
         },
-        action => changed(shared, status("ok"), schedules::id_of(b.get("id")).and_then(|id| schedules::act(&place, action, &id, &b))),
+        action => changed(
+            shared,
+            status("ok"),
+            schedules::id_of(b.get("id")).and_then(|id| schedules::act(&place, action, &id, &b)),
+        ),
     })
 }

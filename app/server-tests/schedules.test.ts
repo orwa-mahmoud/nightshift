@@ -5,15 +5,13 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../../contracts/api.js";
-import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "../../contracts/schedules.js";
-import { SCHEDULE_PATHS } from "../../contracts/schedules.js";
-import { projectIdOf } from "../domain/project.js";
-import { loadConfig } from "../infrastructure/config.js";
-import { type RunningApp, startApp } from "./start.js";
+import { AUTH } from "../contracts/api.js";
+import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "../contracts/schedules.js";
+import { SCHEDULE_PATHS } from "../contracts/schedules.js";
+import { projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
-const repo = fileURLToPath(new URL("../../..", import.meta.url));
+const repo = fileURLToPath(new URL("../..", import.meta.url));
 const plugin = join(repo, "plugins/nightshift");
 const template = join(plugin, "config/nightshift-rules-template.json");
 
@@ -35,7 +33,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
   let root: string;
   let config: string;
   let project: string;
-  let app: RunningApp;
+  let app: RunningServer;
   let env: Record<string, string>;
 
   const call = async (method: string, path: string, body?: unknown) =>
@@ -62,7 +60,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
     env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
-    app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env });
+    app = await startServer(env);
   });
 
   afterEach(async () => {

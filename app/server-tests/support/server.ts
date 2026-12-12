@@ -1,8 +1,9 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API_PATHS, AUTH } from "../../contracts/api.js";
 import type { AppEvent } from "../../contracts/events.js";
@@ -129,3 +130,28 @@ export const nsExit = (args: readonly string[], options: { readonly cwd: string;
       resolve({ code, stdout, stderr });
     });
   });
+
+/** A folder holding a fake `command` that records its arguments to `argsFile`, to put first on the server's path. */
+export const fakeAgentPath = async (folder: string, command: string, argsFile: string): Promise<Record<string, string>> => {
+  const script = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
+  await mkdir(folder, { recursive: true });
+  const launcher = join(folder, command);
+  await writeFile(launcher, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+  await chmod(launcher, 0o755);
+  return { PATH: `${folder}${delimiter}${process.env.PATH ?? ""}`, NIGHTSHIFT_FAKE_AGENT_ARGS: argsFile };
+};
+
+/** The MCP endpoint and token a fake Claude was started with, once it has started. */
+export const claudeMcpOf = async (argsFile: string): Promise<{ url: string; token: string }> => {
+  for (let tries = 0; tries < 250; tries += 1) {
+    try {
+      const args = JSON.parse(await readFile(argsFile, "utf8")) as string[];
+      const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
+      const server = Object.values(config.mcpServers)[0];
+      if (server !== undefined) return { url: server.url, token: server.headers.Authorization.replace(/^Bearer /, "") };
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+  throw new Error(`the fake agent never wrote ${argsFile}`);
+};

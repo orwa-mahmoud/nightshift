@@ -387,7 +387,7 @@ pub struct PromptRun {
     pub session_id: String,
     /// Says once how the run ended, by outcome key: `done`, `failed` or `stopped`.
     pub finished: std::sync::mpsc::Receiver<&'static str>,
-    pub stop: Box<dyn Fn() + Send>,
+    pub stop: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// What starts a schedule's work.
@@ -402,7 +402,7 @@ pub trait Launcher: Send + Sync {
 struct Running {
     run_id: String,
     name: String,
-    stop: Box<dyn Fn() + Send>,
+    stop: Arc<dyn Fn() + Send + Sync>,
 }
 
 #[derive(Default)]
@@ -763,8 +763,10 @@ impl Scheduler {
                 .map(|m| Duration::from_secs(m * 60));
             let ended = match limit {
                 Some(l) => finished.recv_timeout(l).unwrap_or_else(|_| {
-                    if let Some(r) = me.lock().running.get(&k) {
-                        (r.stop)();
+                    // The stop runs after the lock is let go: it waits for the agent to exit.
+                    let stop = me.lock().running.get(&k).map(|r| Arc::clone(&r.stop));
+                    if let Some(stop) = stop {
+                        stop();
                     }
                     "stopped"
                 }),

@@ -2,10 +2,13 @@
 //! answers. The transport (the HTTP server) turns them into responses; nothing here knows it.
 
 pub mod agents;
+pub mod catalog;
+pub mod chat;
 pub mod connectors;
 pub mod contract;
 pub mod folders;
 pub mod history;
+pub mod mcp;
 pub mod plans;
 pub mod plugin;
 pub mod projects;

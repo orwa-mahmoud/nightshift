@@ -1,0 +1,259 @@
+//! Chat sessions, the catalog the open screen reports and its receipts, and the two MCP
+//! endpoints: a session's own, reachable only with its token, and the catalog's, behind the app's
+//! key.
+
+use serde_json::{json, Value};
+
+use nightshift_application::app::chat::{ChatError, OpenDoor};
+use nightshift_application::app::contract::{error, path_match, status, text, value, values};
+use nightshift_application::app::mcp;
+use nightshift_domain::chat::Purpose;
+
+use super::{internal, Call};
+use crate::{Answer, Shared};
+
+const BEARER: &str = "Bearer ";
+
+fn failed(e: ChatError) -> Answer {
+    match e {
+        ChatError::Unknown(_) => Answer::error(status("notFound"), error("notFound"), None),
+        ChatError::Invalid(why) => {
+            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+        }
+        ChatError::Store(why) => internal("keeping a chat session", &why),
+    }
+}
+
+fn invalid(why: &str) -> Answer {
+    Answer::error(status("badRequest"), error("invalidRequest"), Some(why))
+}
+
+fn body(call: &Call) -> Value {
+    serde_json::from_slice(call.body).unwrap_or(Value::Null)
+}
+
+fn one_of(table: &str, v: Option<&Value>) -> Option<String> {
+    v.and_then(Value::as_str)
+        .filter(|s| values(table).contains(s))
+        .map(str::to_owned)
+}
+
+fn start(shared: &Shared, call: &Call) -> Answer {
+    let b = body(call);
+    let Some(host) = one_of("CHAT_HOSTS", b.get("host")) else {
+        return invalid("host must be one of the chat agents");
+    };
+    let Some(purpose) = b
+        .get("purpose")
+        .and_then(Value::as_str)
+        .and_then(Purpose::from_key)
+    else {
+        return invalid(&format!(
+            "purpose must be one of {}",
+            values("SESSION_PURPOSES").join(", ")
+        ));
+    };
+    let text_field = |k: &str| match b.get(k) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(invalid(&format!("{k} must be text"))),
+    };
+    let (model, project) = match (text_field("model"), text_field("projectId")) {
+        (Ok(m), Ok(p)) => (m, p),
+        (Err(a), _) | (_, Err(a)) => return a,
+    };
+    match shared.chat.start(&host, model, purpose, project) {
+        Ok(s) => Answer::json(status("ok"), &s.to_json()),
+        Err(e) => failed(e),
+    }
+}
+
+fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
+    let b = body(call);
+    let host = match b.get("host") {
+        None => None,
+        h => match one_of("CHAT_HOSTS", h) {
+            Some(h) => Some(h),
+            None => return invalid("host must be one of the chat agents"),
+        },
+    };
+    let model = match b.get("model") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(m)) => Some(Some(m.clone()).filter(|m| !m.is_empty())),
+        Some(_) => return invalid("model must be text, or null for the host's default"),
+    };
+    if host.is_none() && model.is_none() {
+        return invalid("name a host, a model or both");
+    }
+    match shared.chat.change(id, host, model) {
+        Ok(s) => Answer::json(status("ok"), &s.to_json()),
+        Err(e) => failed(e),
+    }
+}
+
+fn answer(shared: &Shared, id: &str, call: &Call) -> Answer {
+    let b = body(call);
+    let Some(request) = b.get("requestId").and_then(Value::as_str) else {
+        return invalid("requestId is required");
+    };
+    let Some(decision) = one_of("PERMISSION_DECISIONS", b.get("decision")) else {
+        return invalid("decision must be allow or deny");
+    };
+    let answers = b.get("answers").cloned();
+    if answers.as_ref().is_some_and(|a| {
+        !a.as_object()
+            .is_some_and(|o| o.values().all(Value::is_string))
+    }) {
+        return invalid("answers must map each question to the chosen answer");
+    }
+    let message = b.get("message").and_then(Value::as_str).map(str::to_owned);
+    match shared.chat.answer(
+        id,
+        request,
+        decision == value("PERMISSION_DECISIONS", "allow"),
+        answers,
+        message,
+    ) {
+        Ok(()) => Answer::no_content(),
+        Err(e) => failed(e),
+    }
+}
+
+fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("CHAT_PATHS", key), path).map(|h| h[0].clone());
+    let (get, post) = (call.method == "GET", call.method == "POST");
+    if let Some(id) = at("messages").filter(|_| post) {
+        let b = body(call);
+        let Some(text) = b.get("text").and_then(Value::as_str) else {
+            return Some(invalid("text is required"));
+        };
+        return Some(match shared.chat.send(&id, text) {
+            Ok(()) => Answer::json(status("accepted"), &json!({ "accepted": true })),
+            Err(e) => failed(e),
+        });
+    }
+    if let Some(id) = at("answers").filter(|_| post) {
+        return Some(answer(shared, &id, call));
+    }
+    if let Some(id) = at("stop").filter(|_| post) {
+        return Some(
+            shared
+                .chat
+                .stop_session(&id)
+                .map_or_else(failed, |()| Answer::no_content()),
+        );
+    }
+    if let Some(id) = at("transcript").filter(|_| get) {
+        return Some(shared.chat.transcript(&id).map_or_else(failed, |t| {
+            Answer::bytes(status("ok"), "text/markdown; charset=utf-8", t.into_bytes())
+        }));
+    }
+    let id = at("session")?;
+    match call.method {
+        "GET" => Some(
+            shared
+                .chat
+                .detail(&id)
+                .map_or_else(failed, |d| Answer::json(status("ok"), &d)),
+        ),
+        "PATCH" => Some(change(shared, &id, call)),
+        _ => None,
+    }
+}
+
+fn catalog_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
+    if path == value("CHAT_PATHS", "catalogEntries") && call.method == "PUT" {
+        let b = body(call);
+        let (Some(screen), Some(list)) = (
+            b.get("screenId").and_then(Value::as_str),
+            b.get("descriptors").and_then(Value::as_array),
+        ) else {
+            return Some(invalid("screenId and a list of descriptors are required"));
+        };
+        shared.chat.bridge().report(screen, list.clone());
+        return Some(Answer::no_content());
+    }
+    if path == value("CHAT_PATHS", "catalogReceipts") && call.method == "POST" {
+        let b = body(call);
+        let (Some(id), Some(receipt)) = (
+            b.get("callId").and_then(Value::as_str),
+            b.get("receipt").filter(|r| r.is_object()),
+        ) else {
+            return Some(invalid("callId and receipt are required"));
+        };
+        return Some(
+            shared
+                .chat
+                .bridge()
+                .resolve(id, receipt.clone())
+                .map_or_else(|e| invalid(&e), |()| Answer::no_content()),
+        );
+    }
+    None
+}
+
+/// An MCP request's answer: JSON-RPC in, JSON-RPC out; a body of notifications only is accepted.
+fn mcp_answer(door: &dyn mcp::Door, permission: bool, call: &Call) -> Answer {
+    if call.method != "POST" {
+        return Answer::bytes(
+            status("methodNotAllowed"),
+            "text/plain; charset=utf-8",
+            Vec::new(),
+        );
+    }
+    let Ok(message) = serde_json::from_slice::<Value>(call.body) else {
+        return Answer::json(
+            status("badRequest"),
+            &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } }),
+        );
+    };
+    match mcp::handle(door, permission, &message) {
+        Some(reply) => Answer::json(status("ok"), &reply),
+        None => Answer::bytes(status("accepted"), "text/plain; charset=utf-8", Vec::new()),
+    }
+}
+
+/// A session's own MCP endpoint: the session's token, never the app's key.
+fn session_mcp(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
+    let id = path_match(value("CHAT_PATHS", "mcp"), path)?.remove(0);
+    let token = call
+        .authorization
+        .and_then(|a| a.strip_prefix(BEARER))
+        .map_or("", str::trim);
+    if !shared.chat.token_matches(&id, token) {
+        return Some(Answer::error(
+            status("unauthorized"),
+            error("unauthorized"),
+            None,
+        ));
+    }
+    Some(mcp_answer(&shared.chat.door(&id), true, call))
+}
+
+/// The answer when `call` is a chat, catalog or MCP route; `None` when it is not one.
+#[must_use]
+pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
+    let path = crate::path_of(call.url);
+    if path == value("CHAT_PATHS", "sessions") {
+        return match call.method {
+            "GET" => Some(Answer::json(
+                status("ok"),
+                &json!({ "hosts": nightshift_application::app::chat::Chat::hosts(), "sessions": shared.chat.list().iter().map(nightshift_application::app::chat::Summary::to_json).collect::<Vec<_>>() }),
+            )),
+            "POST" => Some(start(shared, call)),
+            _ => None,
+        };
+    }
+    if path.starts_with(value("CHAT_PATHS", "mcpPrefix")) {
+        return session_mcp(shared, call, path);
+    }
+    if path == text("CATALOG_MCP_PATH") {
+        return Some(mcp_answer(
+            &OpenDoor(std::sync::Arc::clone(shared.chat.bridge())),
+            false,
+            call,
+        ));
+    }
+    catalog_route(shared, call, path).or_else(|| session_route(shared, call, path))
+}

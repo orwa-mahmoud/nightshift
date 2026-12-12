@@ -21,6 +21,20 @@ pub fn percent_decoded(raw: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// `raw` with every byte outside the unreserved set as a `%XX` escape, as one URL segment.
+#[must_use]
+pub fn percent_encoded(raw: &str) -> String {
+    raw.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 /// The value of `name` in a URL's query, `+` read as a space; `None` when the query does not name
 /// it or the value's escapes are broken.
 #[must_use]

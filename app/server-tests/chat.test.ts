@@ -4,17 +4,15 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../../contracts/api.js";
-import type { Receipt } from "../../contracts/catalog.js";
-import type { ChatSessionSummary } from "../../contracts/chat.js";
-import { CHAT_PATHS } from "../../contracts/chat.js";
-import type { AppEvent } from "../../contracts/events.js";
-import type { ChatConnector, LaunchOptions } from "../application/chat/ports.js";
-import { loadConfig } from "../infrastructure/config.js";
-import { type RunningApp, startApp } from "./start.js";
+import { AUTH } from "../contracts/api.js";
+import type { Receipt } from "../contracts/catalog.js";
+import type { ChatSessionSummary } from "../contracts/chat.js";
+import { CHAT_PATHS } from "../contracts/chat.js";
+import type { AppEvent } from "../contracts/events.js";
+import { claudeMcpOf, fakeAgentPath, type RunningServer, startServer } from "./support/server.js";
 
 /** Reads the live stream as the screen would, keeping every event. */
-const openStream = async (app: RunningApp) => {
+const openStream = async (app: RunningServer) => {
   const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
   const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
   if (reader === undefined) throw new Error("the live stream has no body");
@@ -54,8 +52,8 @@ const openStream = async (app: RunningApp) => {
 
 describe("a session's MCP endpoint", () => {
   let root: string;
-  let app: RunningApp;
-  let launched: LaunchOptions | undefined;
+  let app: RunningServer;
+  let argsFile: string;
   const call = (path: string, body: unknown) =>
     fetch(`${app.url}${path}`, {
       method: path === CHAT_PATHS.catalogEntries ? "PUT" : "POST",
@@ -65,15 +63,9 @@ describe("a session's MCP endpoint", () => {
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-chat-"));
-    const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
-    const connector: ChatConnector = {
-      host: "claude",
-      launch: (options) => {
-        launched = options;
-        return { send: () => undefined, stop: () => Promise.resolve() };
-      },
-    };
-    app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env, connectors: [connector] });
+    argsFile = join(root, "agent-args.json");
+    const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), ...(await fakeAgentPath(join(root, "bin"), "claude", argsFile)) };
+    app = await startServer(env);
   });
 
   afterEach(async () => {
@@ -92,7 +84,7 @@ describe("a session's MCP endpoint", () => {
     expect((await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [descriptor] })).status).toBe(204);
     const session = (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
     expect((await call(CHAT_PATHS.messages(session.id), { text: "hello" })).status).toBe(202);
-    if (launched === undefined) throw new Error("the agent was not launched");
+    const launched = { mcp: await claudeMcpOf(argsFile) };
 
     const outsider = new Client({ name: "outsider", version: "1" });
     await expect(
@@ -139,7 +131,7 @@ describe("a session's MCP endpoint", () => {
     expect((await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [descriptor] })).status).toBe(204);
     const session = (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
     await call(CHAT_PATHS.messages(session.id), { text: "hello" });
-    if (launched === undefined) throw new Error("the agent was not launched");
+    const launched = { mcp: await claudeMcpOf(argsFile) };
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
     const described: unknown = JSON.parse(((await client.callTool({ name: "describe", arguments: { key: "table.runs.view.set" } })).content as { text: string }[])[0]?.text ?? "{}");
@@ -168,7 +160,7 @@ describe("a session's MCP endpoint", () => {
     await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [action("project.open")] });
     const session = (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
     await call(CHAT_PATHS.messages(session.id), { text: "hello" });
-    if (launched === undefined) throw new Error("the agent was not launched");
+    const launched = { mcp: await claudeMcpOf(argsFile) };
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
     const keys = async () =>

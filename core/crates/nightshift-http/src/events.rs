@@ -28,36 +28,64 @@ const SKIPPED: [&str; 3] = ["archive", "worktrees", ".git"];
 /// Every open stream.
 #[derive(Default)]
 pub struct Hub {
-    listeners: Mutex<Vec<Sender<String>>>,
+    listeners: Mutex<Vec<(u64, Sender<String>)>>,
+    next: Mutex<u64>,
 }
 
 impl Hub {
+    fn all(&self) -> std::sync::MutexGuard<'_, Vec<(u64, Sender<String>)>> {
+        self.listeners
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Send `event` to every open stream; a stream that has closed is dropped.
     pub fn publish(&self, event: &Value) {
         let text = event.to_string();
-        let Ok(mut all) = self.listeners.lock() else {
-            eprintln!("ns ui: the event listeners are poisoned; the event is not sent");
-            return;
-        };
-        all.retain(|tx| tx.send(text.clone()).is_ok());
+        self.all().retain(|(_, tx)| tx.send(text.clone()).is_ok());
     }
 
-    fn listen(&self) -> Option<Receiver<String>> {
+    fn listen(&self) -> (u64, Receiver<String>) {
         let (tx, rx) = mpsc::channel();
-        self.listeners.lock().ok()?.push(tx);
-        Some(rx)
+        let id = {
+            let mut n = self
+                .next
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *n += 1;
+            *n
+        };
+        self.all().push((id, tx));
+        (id, rx)
+    }
+
+    fn unlisten(&self, id: u64) {
+        self.all().retain(|(n, _)| *n != id);
+    }
+}
+
+impl nightshift_application::app::catalog::Sink for Hub {
+    fn publish(&self, event: &Value) {
+        Hub::publish(self, event);
+    }
+
+    fn listeners(&self) -> usize {
+        self.all().len()
     }
 }
 
 fn now() -> String {
-    nightshift_infra::clock::utc_moment()
+    nightshift_infra::clock::utc_millis()
 }
 
 /// Hold `request` open as an event stream until the screen goes away.
 pub fn stream(shared: &Shared, request: Request) {
-    let Some(rx) = shared.events.listen() else {
-        return;
-    };
+    let (id, rx) = shared.events.listen();
+    serve_stream(request, &rx);
+    shared.events.unlisten(id);
+}
+
+fn serve_stream(request: Request, rx: &Receiver<String>) {
     let mut out = request.into_writer();
     let head = format!(
         "HTTP/1.1 {} OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n",
@@ -131,6 +159,27 @@ fn changed(
     out.sort();
     out.dedup();
     out
+}
+
+/// Read the schedules again and tell the screens they changed.
+pub fn schedules_changed(shared: &Shared) {
+    shared
+        .events
+        .publish(&json!({ "type": value("EVENT_TYPES", "schedulesChanged"), "at": now() }));
+}
+
+fn reload_schedules(shared: &Shared) {
+    shared.scheduler.reload();
+    schedules_changed(shared);
+}
+
+/// The person's own schedules folder, which no project's records hold.
+fn person_schedules() -> Option<PathBuf> {
+    let table = nightshift_infra::layout_table().ok()?;
+    let name = table
+        .path_at(nightshift_domain::layout::LAYOUT_VERSION, "schedules")?
+        .to_owned();
+    nightshift_infra::paths::user_folder().map(|f| f.join(name))
 }
 
 /// The moments already sent for each shift, by `<project>/<run>`.
@@ -211,7 +260,26 @@ pub fn watch_projects(shared: Arc<Shared>) {
         let mut list_failure: Option<String> = None;
         let mut seen: BTreeMap<String, BTreeMap<PathBuf, SystemTime>> = BTreeMap::new();
         let mut sent = Sent::new();
+        let person = person_schedules();
+        let mut person_seen = person.as_deref().map(snapshot);
+        let schedules_prefix = nightshift_infra::layout_table()
+            .ok()
+            .and_then(|t| {
+                t.path_at(nightshift_domain::layout::LAYOUT_VERSION, "schedules")
+                    .map(str::to_owned)
+            })
+            .map(|folder| format!("{}/{folder}", nightshift_domain::layout::STATE_FOLDER));
+        if schedules_prefix.is_none() {
+            eprintln!("ns ui: the layout names no schedules folder, so a project's schedule changes are seen only on a reload");
+        }
         loop {
+            if let Some(folder) = person.as_deref() {
+                let now_seen = snapshot(folder);
+                if person_seen.as_ref() != Some(&now_seen) {
+                    person_seen = Some(now_seen);
+                    reload_schedules(&shared);
+                }
+            }
             let all = match projects::list() {
                 Ok((_, all)) => {
                     list_failure = None;
@@ -235,6 +303,7 @@ pub fn watch_projects(shared: Arc<Shared>) {
                 shared.events.publish(
                     &json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": now() }),
                 );
+                reload_schedules(&shared);
             }
             list_seen = Some(fingerprint);
             for p in all.iter().filter(|p| p.state == projects::State::Ready) {
@@ -246,6 +315,11 @@ pub fn watch_projects(shared: Arc<Shared>) {
                         if !paths.is_empty() {
                             shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": paths, "at": now() }));
                             send_new_moments(&shared, &p.id, project, &paths, &mut sent);
+                            if schedules_prefix.as_ref().is_some_and(|pre| {
+                                paths.iter().any(|path| path.starts_with(pre.as_str()))
+                            }) {
+                                reload_schedules(&shared);
+                            }
                         }
                     }
                     None => remember_shifts(&p.id, project, &mut sent),
