@@ -241,3 +241,38 @@ pub fn items_words(items: &str) -> String {
 pub fn is_count(value: &str) -> bool {
     digits(value)
 }
+
+/// How a recorded Codex session id stands for resuming the same thread: `resumable`, `missing`,
+/// `malformed` (it holds a character a command line would read), or `unsupported`.
+#[must_use]
+pub fn codex_identity_kind(id: &str) -> &'static str {
+    if id.is_empty() {
+        return "missing";
+    }
+    if id
+        .chars()
+        .any(|c| c.is_whitespace() || "/\\$`;|&<>*".contains(c))
+    {
+        return "malformed";
+    }
+    let prefixed = [
+        "thread_", "conv_", "chatgpt-", "rollout-", "task_", "scratch_",
+    ]
+    .iter()
+    .any(|p| id.starts_with(p));
+    if prefixed || id == "local" || id == "unknown" {
+        return "unsupported";
+    }
+    let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
+    let parts: Vec<&str> = id.split('-').collect();
+    let uuid = parts.len() == 5
+        && [8, 4, 4, 4, 12]
+            .iter()
+            .zip(&parts)
+            .all(|(n, p)| p.len() == *n && hex(p));
+    if uuid || (id.len() >= 32 && hex(id)) {
+        "resumable"
+    } else {
+        "unsupported"
+    }
+}

@@ -1,0 +1,96 @@
+//! The bind phase: after the binding probe and before the watchman, one plugin copy must answer
+//! the session, and a host whose recorded identity decides how a revival resumes checks it. A
+//! refused bind takes back what this start armed.
+
+use nightshift_domain::session_words::codex_identity_kind;
+use nightshift_infra::site::Site;
+use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::{control, shift_log, shift_records};
+
+use super::Opts;
+
+/// How far back a copy's answer counts, in seconds.
+const COPIES_WINDOW: i64 = 600;
+
+fn log(site: &Site, line: &str) {
+    if let Err(e) = shift_log::append(site, line) {
+        eprintln!("start-preflight: the shift log was not written: {e}");
+    }
+}
+
+fn remove(path: Option<std::path::PathBuf>) {
+    let Some(path) = path else { return };
+    if let Err(e) = std::fs::remove_file(&path) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("start-preflight: {} was not removed: {e}", path.display());
+        }
+    }
+}
+
+/// Take back the marker, the session the probe claimed and the lease, in this one process.
+fn undo_start(site: &Site, o: &Opts, v: &mut Verdicts, topic: &str) {
+    if o.dry_run {
+        return;
+    }
+    remove(site.path("armed"));
+    remove(site.path("session"));
+    if control::lease_reset_stale(site).is_ok() {
+        log(site, &format!("start: refused at bind ({topic}) - removed .shift-armed and .shift-session and reset the lease; nothing was armed"));
+        v.ok("disarmed removed .shift-armed and .shift-session and reset the lease");
+    } else {
+        log(site, &format!("start: refused at bind ({topic}) - removed .shift-armed and .shift-session; the lease could not be reset"));
+        v.refuse(&format!(
+            "lease could not be reset after the refused start at {}",
+            site.path("lease").unwrap_or_default().display()
+        ));
+        v.repair("run Nightshift reset to clear the lease, then run Start again");
+    }
+}
+
+/// The host's own identity check; `false` when the host has none.
+fn check_identity(host: &str, sid: &str, v: &mut Verdicts) -> bool {
+    if host != "codex" {
+        return false;
+    }
+    match codex_identity_kind(sid) {
+        "resumable" => v.ok("codex-identity resumable"),
+        "missing" => v.warn("codex-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list"),
+        kind => {
+            v.refuse(&format!(
+                "codex-identity {kind} - the watchman must not claim it resumed that thread"
+            ));
+            v.repair("stop before the watchman or item work; the bind phase has taken this start back and nothing is armed");
+        }
+    }
+    true
+}
+
+/// Run the phase. Returns the exit status.
+pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
+    let sid = shift_records::session_line(site, 1);
+    let host = shift_records::session_host(site);
+    v.ok(&format!("session-host {host}"));
+    let copies = shift_records::hook_copies(site, &host, COPIES_WINDOW);
+    if copies.len() > 1 {
+        let named: Vec<String> = copies
+            .iter()
+            .map(|(root, version)| format!("{root} ({version})"))
+            .collect();
+        v.refuse(&format!(
+            "copies {} Nightshift copies answer this {host} session: {} - each writes every usage mark and receipt again",
+            copies.len(),
+            named.join(" and ")
+        ));
+        v.repair("disable the extra copy in this host's plugin settings and leave copies installed by another host enabled, start a new conversation, and run Start again");
+        undo_start(site, o, v, "copies");
+        return 1;
+    }
+    if !check_identity(&host, &sid, v) {
+        v.ok("session-identity not-applicable");
+    }
+    if v.refused {
+        undo_start(site, o, v, "session-identity");
+        return 1;
+    }
+    0
+}

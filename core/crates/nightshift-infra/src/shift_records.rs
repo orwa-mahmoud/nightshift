@@ -254,3 +254,52 @@ pub fn record_reason(site: &Site, code: &str, detail: &str) -> io::Result<()> {
     }
     fs::write(Path::new(&file), format!("{code}\n{}\n", detail.trim_end()))
 }
+
+/// The plugin copies that answered the latest session of `host` within the last `window`
+/// seconds: `(root, version)` once each, in byte order.
+#[must_use]
+pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)> {
+    let Some(text) = site
+        .path("hook-copies")
+        .filter(|p| crate::state_dir::is_plain_file(p))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+    else {
+        return Vec::new();
+    };
+    let cut = crate::clock::epoch_now() - window;
+    let rows: Vec<Vec<&str>> = text
+        .lines()
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .filter(|f| f.get(1) == Some(&host))
+        .filter(|f| {
+            f.first()
+                .and_then(|e| e.parse::<i64>().ok())
+                .is_some_and(|e| e >= cut)
+        })
+        .collect();
+    let mut latest = i64::MIN;
+    let mut session = "";
+    for f in &rows {
+        let at = f[0].parse::<i64>().unwrap_or(i64::MIN);
+        if at >= latest {
+            latest = at;
+            session = f.get(2).copied().unwrap_or("");
+        }
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for f in rows
+        .iter()
+        .filter(|f| f.get(2).copied().unwrap_or("") == session)
+    {
+        let root = f.get(3).copied().unwrap_or("").to_owned();
+        if !out.iter().any(|(r, _)| *r == root) {
+            out.push((root, f.get(4).copied().unwrap_or("").to_owned()));
+        }
+    }
+    out.sort_by(|a, b| {
+        format!("{}\t{}", a.0, a.1)
+            .as_bytes()
+            .cmp(format!("{}\t{}", b.0, b.1).as_bytes())
+    });
+    out
+}

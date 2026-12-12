@@ -314,3 +314,124 @@ fn the_snapshot_phase_matches_the_shell() {
         &normal,
     );
 }
+
+#[test]
+fn the_bind_phase_matches_the_shell() {
+    let bind: &'static [&'static str] = &["--phase", "bind"];
+    let session = |sid: &'static str, host: &'static str| {
+        move |f: &Fixture| {
+            f.file("state-version", "3\n");
+            f.file(
+                "runs/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+            );
+            f.file("runs/night/run/.shift-armed", "");
+            f.file(
+                "runs/night/run/.shift-session",
+                &format!("{sid}\n/t.jsonl\n\n\n{host}\n"),
+            );
+            f.file("runs/night/run/.shift-lease", "sid\nclaude\n1\n\n\n\n");
+        }
+    };
+    let uuid = "0199f0a1-1c2b-7d3e-8f40-a1b2c3d4e5f6";
+    compare_writes_as(
+        "start-preflight",
+        "bind-claude",
+        session("abc", "claude"),
+        args(bind),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "bind-codex",
+        session(uuid, "codex"),
+        args(bind),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "bind-codex-missing",
+        session("", "codex"),
+        args(bind),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "bind-codex-thread",
+        session("thread_abc", "codex"),
+        args(bind),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "bind-codex-bad",
+        session("a b", "codex"),
+        args(bind),
+        &normal,
+    );
+    compare_writes_as(
+        "start-preflight",
+        "bind-codex-dry",
+        session("thread_abc", "codex"),
+        args(&["--phase", "bind", "--dry-run"]),
+        &normal,
+    );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs();
+    compare_writes_as(
+        "start-preflight",
+        "bind-copies",
+        move |f: &Fixture| {
+            session("abc", "claude")(f);
+            f.file(
+                "run/hook-copies",
+                &format!(
+                    "{}\tclaude\told\t/x/old\t0.1.0\n{now}\tclaude\tabc\t/x/one\t0.55.0\n{now}\tclaude\tabc\t/x/two\t0.54.0\n{now}\tcodex\tabc\t/x/three\t0.1.0\n",
+                    now - 60
+                ),
+            );
+        },
+        args(bind),
+        &normal,
+    );
+}
+
+#[test]
+fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
+    let f = Fixture::new("bind-two");
+    f.file("state-version", "3\n");
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("runs/night/run/.shift-armed", "");
+    f.file(
+        "runs/night/run/.shift-session",
+        "abc\n/t.jsonl\n\n\nclaude\n",
+    );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs();
+    f.file(
+        "run/hook-copies",
+        &format!("{now}\tclaude\tabc\t/x/one\t0.55.0\n{now}\tclaude\tabc\t/x/two\t0.54.0\n"),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-preflight")
+        .args(args(&["--phase", "bind"])(&f.project))
+        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("refuse copies 2 Nightshift copies answer this claude session: /x/one (0.55.0) and /x/two (0.54.0)"), "{text}");
+    assert!(!f
+        .project
+        .join(".nightshift/runs/night/run/.shift-armed")
+        .exists());
+}
