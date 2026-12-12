@@ -104,7 +104,9 @@ pub enum Split<'a> {
     Ticked,
 }
 
-fn carries(line: &str, id: &str) -> bool {
+/// Whether `line` carries the `<!-- id: <id> -->` comment.
+#[must_use]
+pub fn carries(line: &str, id: &str) -> bool {
     if id.is_empty() {
         return false;
     }

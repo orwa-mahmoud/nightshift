@@ -166,22 +166,12 @@ fn is_box(line: &str) -> bool {
         && b[4] == b']'
 }
 
-fn carries(line: &str, id: &str) -> bool {
-    line.match_indices("<!--").any(|(i, _)| {
-        let rest = line[i + 4..].trim_start();
-        rest.strip_prefix("id:")
-            .map(str::trim_start)
-            .and_then(|r| r.strip_prefix(id))
-            .is_some_and(|r| r.trim_start().starts_with("-->"))
-    })
-}
-
 /// The item's box line and the last line under it: the lines up to the next box, heading or
 /// unindented line.
 #[must_use]
 pub fn span(lines: &[&str], id: &str) -> Option<(usize, usize)> {
     let text = |i: usize| lines[i].strip_suffix('\r').unwrap_or(lines[i]);
-    let start = (0..lines.len()).find(|&i| is_box(text(i)) && carries(text(i), id))?;
+    let start = (0..lines.len()).find(|&i| is_box(text(i)) && crate::plan::carries(text(i), id))?;
     let end = (start + 1..lines.len())
         .find(|&i| {
             let t = text(i);

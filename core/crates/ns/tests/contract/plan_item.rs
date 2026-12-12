@@ -1,0 +1,126 @@
+//! `ns plan-item` moves and copies an item between plans as `runtime/plan-item.sh` does: into an
+//! existing plan, into a plan it starts, a copy under a fresh id, a move that already reached the
+//! target, and each refusal (a ticked item, an item not there, a live run's punch list, the same
+//! plan, a target that already holds a different item of that id).
+
+use std::path::Path;
+
+use regex::Regex;
+
+use crate::support::{compare_writes_as, Fixture};
+
+const PLAN: &str = "# Punch List — Later\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - Done when: it works.\n- [ ] **3. Open two.** <!-- id: cc33 -->\n\n## Notes\n\nAfter the items.\n";
+
+const OTHER: &str = "# Punch List — Other\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n";
+
+fn plugin() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var(
+        "NIGHTSHIFT_PLUGIN_ROOT",
+        std::fs::canonicalize(root).expect("the plugin resolves"),
+    );
+}
+
+fn site(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file("staging/plans/later.md", PLAN);
+    f.file("staging/plans/other.md", OTHER);
+    f.file(
+        "runs/busy/punch-list.md",
+        "# Punch List — Busy\n\n## Items\n\n- [ ] **1. A.** <!-- id: ee55 -->\n",
+    );
+    f.file("runs/busy/run/.shift-armed", "");
+}
+
+/// A copy's id is drawn at random; the two runs each draw their own.
+fn normal(t: &str) -> String {
+    let t = Regex::new(r"copied cc33 [a-z0-9]+")
+        .expect("compiles")
+        .replace_all(t, "copied cc33 <id>");
+    Regex::new(r"Open two\.\*\* <!-- id: [a-z0-9]+ -->\n$")
+        .expect("compiles")
+        .replace_all(&t, "Open two.** <!-- id: <id> -->\n")
+        .into_owned()
+}
+
+#[test]
+fn items_move_and_copy_as_the_shell_moves_them() {
+    plugin();
+    let cases: [(&str, &[&str], Option<(&str, &str)>); 11] = [
+        ("move", &["bb22", "--from", "later", "--to", "other"], None),
+        (
+            "move-new",
+            &["bb22", "--from", "later", "--to", "Next week"],
+            None,
+        ),
+        (
+            "copy",
+            &["cc33", "--from", "later", "--to", "other", "--copy"],
+            None,
+        ),
+        (
+            "finish-move",
+            &["dd44", "--from", "other", "--to", "later"],
+            Some((
+                "staging/plans/later.md",
+                "# Punch List — Later\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n",
+            )),
+        ),
+        (
+            "clash",
+            &["dd44", "--from", "other", "--to", "later"],
+            Some((
+                "staging/plans/later.md",
+                "# Punch List — Later\n\n## Items\n\n- [ ] **9. Mine.** <!-- id: dd44 -->\n",
+            )),
+        ),
+        (
+            "ticked",
+            &["aa11", "--from", "later", "--to", "other"],
+            None,
+        ),
+        (
+            "no-item",
+            &["zz99", "--from", "later", "--to", "other"],
+            None,
+        ),
+        (
+            "no-plan",
+            &["bb22", "--from", "gone", "--to", "other"],
+            None,
+        ),
+        (
+            "live-run",
+            &["bb22", "--from", "later", "--to", "Busy"],
+            None,
+        ),
+        (
+            "same-plan",
+            &["bb22", "--from", "later", "--to", "Later"],
+            None,
+        ),
+        (
+            "bad-id",
+            &["BB-2", "--from", "later", "--to", "other"],
+            None,
+        ),
+    ];
+    for (name, rest, extra) in cases {
+        compare_writes_as(
+            "plan-item",
+            &format!("plan-item-{name}"),
+            |f| {
+                site(f);
+                if let Some((rel, text)) = extra {
+                    f.file(rel, text);
+                }
+            },
+            |p| {
+                let mut a = vec!["--project".to_owned(), p.display().to_string()];
+                a.extend(rest.iter().map(|s| (*s).to_owned()));
+                a
+            },
+            &normal,
+        );
+    }
+}

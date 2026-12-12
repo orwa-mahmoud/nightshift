@@ -39,6 +39,7 @@ mod naming;
 mod normalize_output;
 mod pages;
 mod path;
+mod plan_item;
 mod plan_new;
 mod plan_room;
 mod preflight_needs;
