@@ -34,6 +34,7 @@ fn die(message: &str, code: u8) -> u8 {
 struct Args {
     project: Option<PathBuf>,
     command: Option<String>,
+    table: bool,
 }
 
 fn parse(args: &[String]) -> Result<Args, u8> {
@@ -56,7 +57,14 @@ fn parse(args: &[String]) -> Result<Args, u8> {
                 }
                 i += 2;
             }
-            "--json" | "--table" | "--dry-run" => i += 1,
+            "--json" | "--table" | "--dry-run" => {
+                match arg {
+                    "--table" => parsed.table = true,
+                    "--json" => parsed.table = false,
+                    _ => {}
+                }
+                i += 1;
+            }
             "-h" | "--help" => return Err(usage()),
             command if SUBCOMMANDS.contains(&command) => {
                 if parsed.command.is_some() {
@@ -104,6 +112,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     match parsed.command.as_deref() {
         Some("get") => get(&site),
+        Some("resolve") => resolve(&site, parsed.table),
         _ => die("this subcommand is not available in the native core yet", 2),
     }
 }
@@ -123,4 +132,66 @@ fn get(site: &Site) -> u8 {
             0
         }
     }
+}
+
+fn resolve(site: &Site, table: bool) -> u8 {
+    use nightshift_domain::resolve::resolve as resolve_all;
+    use nightshift_infra::rules_loader::{json_text, load, NoNotice, Strictness};
+
+    let rules_file = site.path("rules").unwrap_or_default();
+    let why = if rules_file.is_file() {
+        match load(site, Strictness::Strict, &NoNotice) {
+            Ok(_) => None,
+            Err(reason) if reason.is_empty() => Some("unreadable".to_owned()),
+            Err(reason) => Some(reason),
+        }
+    } else {
+        None
+    };
+    let rules = if rules_file.is_file() {
+        load(site, Strictness::Lenient, &NoNotice).ok()
+    } else {
+        None
+    };
+    let policy = site
+        .path("shift-policy")
+        .and_then(|p| fs::read_to_string(p).ok());
+    let policy = ShiftPolicy::read(policy.as_deref());
+    let snapshot = match &policy {
+        ShiftPolicy::Ok(snapshot) => Some(snapshot),
+        _ => None,
+    };
+    let settings = resolve_all(rules.as_ref().map(|r| r.rows.as_slice()), snapshot);
+    if table {
+        for s in &settings {
+            println!(
+                "{}={} ({}, {})",
+                s.name,
+                json_text(&s.value),
+                s.source,
+                s.expiry
+            );
+        }
+    } else {
+        let mut map = serde_json::Map::new();
+        for s in &settings {
+            let value = serde_json::from_str(&s.value).unwrap_or(serde_json::Value::Null);
+            map.insert(
+                s.name.clone(),
+                serde_json::json!({"value": value, "source": s.source, "expiry": s.expiry}),
+            );
+        }
+        let view = serde_json::json!({"schemaVersion": 1, "settings": map});
+        println!("{}", nightshift_domain::json::canonical(&view));
+    }
+    if let Some(why) = why {
+        return die(
+            &format!(
+                "{} cannot be loaded: {why}; the values above are the built-ins",
+                rules_file.display()
+            ),
+            5,
+        );
+    }
+    0
 }

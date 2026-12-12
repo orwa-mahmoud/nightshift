@@ -1,0 +1,467 @@
+//! The one resolved view of every setting: its value, where it came from and when that expires.
+//! A built-in answers unless the owner's rules state the setting; tonight's snapshot answers over
+//! both for what it froze.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use crate::policy::Snapshot;
+use crate::rules::{Kind, Row};
+
+/// The elevation categories, in the order the plugin names them.
+pub const CATEGORIES: &[&str] = &[
+    "sudo",
+    "containers",
+    "global-packages",
+    "daemons",
+    "external-services",
+];
+
+/// Top-level rules settings the view reports.
+const TOP: &[&str] = &[
+    "forbiddenCommands",
+    "neverCommitPatterns",
+    "expectedEmail",
+    "protectedDirs",
+    "stallMax",
+    "watchMinutes",
+];
+
+/// The block settings the view reports, as `block.key`.
+pub const GROUP_KEYS: &[&str] = &[
+    "archive.automatic",
+    "archive.historyTemplatePath",
+    "archive.layout",
+    "archive.root",
+    "archive.templatePath",
+    "catalogs.edge-cases.paths",
+    "catalogs.edge-cases.template",
+    "catalogs.evidence.paths",
+    "catalogs.evidence.template",
+    "catalogs.gates.paths",
+    "catalogs.gates.template",
+    "catalogs.shifts.paths",
+    "catalogs.shifts.template",
+    "handoff.detail",
+    "handoff.enabled",
+    "handoff.language",
+    "handoff.sections",
+    "handoff.templatePath",
+    "handoff.view",
+    "recovery.launchScope",
+    "receipts.duration",
+    "receipts.enabled",
+    "receipts.evidence.architecture",
+    "receipts.evidence.check",
+    "receipts.evidence.default",
+    "receipts.evidence.fileMap",
+    "receipts.evidence.review",
+    "receipts.evidence.unavailable",
+    "receipts.progressMinutes",
+    "receipts.progressMode",
+    "receipts.progressTokens",
+    "receipts.templatePath",
+    "receipts.usage",
+    "shift.copyIn",
+    "shift.execution",
+    "shift.hours",
+    "shift.isolation",
+    "shift.itemBudget",
+    "shift.prepare",
+    "shift.toolingPolicy",
+    "shift.verificationProfile",
+    "shift.worktreeRoot",
+    "workers.coordinator.effort",
+    "workers.coordinator.fallback",
+    "workers.coordinator.host",
+    "workers.coordinator.model",
+    "workers.helper.effort",
+    "workers.helper.fallback",
+    "workers.helper.host",
+    "workers.helper.model",
+    "workers.reviewer.effort",
+    "workers.reviewer.fallback",
+    "workers.reviewer.host",
+    "workers.reviewer.model",
+];
+
+/// The preference fields a snapshot freezes, per block.
+const FROZEN: &[(&str, &[&str])] = &[
+    (
+        "shift",
+        &[
+            "copyIn",
+            "execution",
+            "hours",
+            "isolation",
+            "itemBudget",
+            "prepare",
+            "toolingPolicy",
+            "verificationProfile",
+            "worktreeRoot",
+        ],
+    ),
+    ("recovery", &["launchScope"]),
+    (
+        "handoff",
+        &[
+            "detail",
+            "enabled",
+            "language",
+            "sections",
+            "templatePath",
+            "view",
+        ],
+    ),
+    (
+        "archive",
+        &[
+            "automatic",
+            "historyTemplatePath",
+            "layout",
+            "root",
+            "templatePath",
+        ],
+    ),
+    (
+        "receipts",
+        &[
+            "duration",
+            "enabled",
+            "evidence.architecture",
+            "evidence.check",
+            "evidence.default",
+            "evidence.fileMap",
+            "evidence.review",
+            "evidence.unavailable",
+            "progressMinutes",
+            "progressMode",
+            "progressTokens",
+            "templatePath",
+            "usage",
+        ],
+    ),
+    (
+        "catalogs",
+        &[
+            "edge-cases.paths",
+            "edge-cases.template",
+            "evidence.paths",
+            "evidence.template",
+            "gates.paths",
+            "gates.template",
+            "shifts.paths",
+            "shifts.template",
+        ],
+    ),
+    (
+        "workers",
+        &[
+            "coordinator.effort",
+            "coordinator.fallback",
+            "coordinator.host",
+            "coordinator.model",
+            "helper.effort",
+            "helper.fallback",
+            "helper.host",
+            "helper.model",
+            "reviewer.effort",
+            "reviewer.fallback",
+            "reviewer.host",
+            "reviewer.model",
+        ],
+    ),
+];
+
+/// A setting's value when nobody states it, as JSON; `None` for a name the view does not carry.
+#[must_use]
+pub fn builtin(name: &str) -> Option<&'static str> {
+    let block_field = |suffix: &str| {
+        name.split_once('.')
+            .map(|(_, rest)| rest)
+            .and_then(|rest| rest.rsplit_once('.'))
+            .is_some_and(|(_, f)| f == suffix)
+    };
+    Some(match name {
+        "verificationLevel" => "\"none\"",
+        "toolingPolicy" | "shift.toolingPolicy" => "\"auto-add\"",
+        "deadlineEpoch" | "shift.hours" => "null",
+        n if n.starts_with("elevation.") => "\"allow\"",
+        "forbiddenCommands" | "protectedDirs" | "neverCommitPatterns" | "expectedEmail" => "\"\"",
+        "stallMax" => "0",
+        "watchMinutes" => "10",
+        "archive.automatic" => "false",
+        "archive.layout" => "\"date\"",
+        "archive.root" => "\"archive\"",
+        "handoff.detail" => "\"concise\"",
+        "handoff.enabled" | "receipts.enabled" => "true",
+        "handoff.language" => "\"auto\"",
+        "handoff.sections" | "shift.copyIn" => "[]",
+        n if n.starts_with("catalogs.") && block_field("paths") => "[]",
+        n if n.starts_with("catalogs.") && block_field("template") => "\"\"",
+        "handoff.view" => "\"owner\"",
+        "recovery.launchScope" => "\"host-default\"",
+        "receipts.duration" | "receipts.evidence.architecture" => "\"on\"",
+        "receipts.evidence.fileMap" | "receipts.evidence.review" | "receipts.evidence.check" => {
+            "\"off\""
+        }
+        "receipts.progressMinutes" => "20",
+        "receipts.progressMode" => "\"time\"",
+        "receipts.progressTokens" => "100000",
+        "receipts.usage" => "\"when-available\"",
+        "shift.execution" => "\"run-direct\"",
+        "shift.isolation" => "\"none\"",
+        "shift.itemBudget"
+        | "shift.prepare"
+        | "receipts.evidence.default"
+        | "receipts.evidence.unavailable" => "\"\"",
+        "shift.worktreeRoot" => "\".nightshift/worktrees\"",
+        "shift.verificationProfile" => "\"fast\"",
+        n if n.starts_with("workers.")
+            && (block_field("host") || block_field("model") || block_field("effort")) =>
+        {
+            "\"\""
+        }
+        n if n.starts_with("workers.") && block_field("fallback") => "[]",
+        "archive.historyTemplatePath"
+        | "archive.templatePath"
+        | "handoff.templatePath"
+        | "receipts.templatePath" => "\"\"",
+        _ => return None,
+    })
+}
+
+/// Every setting name the view carries, in byte order.
+#[must_use]
+pub fn names() -> Vec<String> {
+    let mut names: Vec<String> = [
+        "deadlineEpoch",
+        "expectedEmail",
+        "forbiddenCommands",
+        "neverCommitPatterns",
+        "protectedDirs",
+        "stallMax",
+        "toolingPolicy",
+        "verificationLevel",
+        "watchMinutes",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    names.extend(CATEGORIES.iter().map(|c| format!("elevation.{c}")));
+    names.extend(GROUP_KEYS.iter().map(|k| (*k).to_owned()));
+    names.sort();
+    names
+}
+
+/// One resolved setting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Setting {
+    pub name: String,
+    /// The value as compact JSON.
+    pub value: String,
+    pub source: String,
+    pub expiry: String,
+}
+
+/// What the rules state for the view: the first row for each path, as a lookup finds it.
+struct Facts<'a> {
+    rows: HashMap<(String, String, String), &'a Row>,
+}
+
+impl<'a> Facts<'a> {
+    fn new(rows: &'a [Row]) -> Self {
+        let mut map = HashMap::new();
+        for row in rows {
+            map.entry((row.p1.clone(), row.p2.clone(), row.p3.clone()))
+                .or_insert(row);
+        }
+        Self { rows: map }
+    }
+
+    fn get(&self, p1: &str, p2: &str, p3: &str) -> Option<&'a Row> {
+        self.rows
+            .get(&(p1.to_owned(), p2.to_owned(), p3.to_owned()))
+            .copied()
+    }
+
+    fn array(&self, p1: &str, p2: &str) -> String {
+        let mut out = Vec::new();
+        for j in 0.. {
+            let Some(row) = self.get(p1, p2, &j.to_string()) else {
+                break;
+            };
+            if row.kind != Kind::String {
+                return "null".to_owned();
+            }
+            out.push(row.value.clone());
+        }
+        format!("[{}]", out.join(","))
+    }
+
+    /// `(present, value)` for a top-level or block setting.
+    fn value(&self, name: &str) -> Option<(bool, String)> {
+        if TOP.contains(&name) {
+            let row = self.get(name, "", "");
+            let value = match row {
+                Some(r) if matches!(r.kind, Kind::String | Kind::Number | Kind::Bool) => {
+                    r.value.clone()
+                }
+                _ => "null".to_owned(),
+            };
+            return Some((row.is_some(), value));
+        }
+        if !GROUP_KEYS.contains(&name) {
+            return None;
+        }
+        let (block, rest) = name.split_once('.')?;
+        let row = self.get(block, rest, "");
+        let value = match row {
+            Some(r) => match r.kind {
+                Kind::String | Kind::Number | Kind::Bool | Kind::Null | Kind::Json => {
+                    r.value.clone()
+                }
+                Kind::Array => self.array(block, rest),
+                Kind::Object => "null".to_owned(),
+            },
+            None => "null".to_owned(),
+        };
+        Some((row.is_some(), value))
+    }
+
+    /// `(present, policy)` for an elevation category.
+    fn elevation(&self, category: &str) -> (bool, String) {
+        let present = self.get("elevation", category, "").is_some();
+        let policy = self
+            .get("elevation", category, "policy")
+            .filter(|r| r.kind == Kind::String)
+            .map(|r| serde_json::from_str::<String>(&r.value).unwrap_or_default())
+            .map(|p| {
+                p.chars()
+                    .map(|c| if c.is_control() { ' ' } else { c })
+                    .collect()
+            })
+            .unwrap_or_default();
+        (present, policy)
+    }
+}
+
+fn snapshot_value(snapshot: &Snapshot, path: &str) -> Value {
+    let mut value = Value::Object(snapshot.document.clone());
+    for part in path.split('.') {
+        value = value
+            .as_object()
+            .and_then(|o| o.get(part))
+            .cloned()
+            .unwrap_or(Value::Null);
+    }
+    value
+}
+
+fn compact(value: &Value) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "null".to_owned())
+}
+
+/// A category's allowance in the snapshot: its first category-wide one, as `(true, provenance)`,
+/// else its first exact plan, as `(false, provenance)`.
+fn allowance(snapshot: &Snapshot, category: &str) -> Option<(bool, String)> {
+    let allowances = snapshot.document.get("allowances")?.as_array()?;
+    let of = |scope: &str| {
+        allowances.iter().find_map(|a| {
+            let a = a.as_object()?;
+            (a.get("category")?.as_str()? == category && a.get("scope")?.as_str()? == scope).then(
+                || {
+                    a.get("provenance")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned()
+                },
+            )
+        })
+    };
+    of("category")
+        .map(|p| (true, p))
+        .or_else(|| of("exact-plan").map(|p| (false, p)))
+}
+
+fn frozen_field(name: &str) -> Option<&'static str> {
+    let (block, field) = name.split_once('.')?;
+    let (block, fields) = FROZEN.iter().find(|(b, _)| *b == block)?;
+    fields.contains(&field).then_some(*block)
+}
+
+/// One setting resolved.
+#[must_use]
+pub fn setting(name: &str, rules: Option<&[Row]>, snapshot: Option<&Snapshot>) -> Option<Setting> {
+    let mut value = builtin(name)?.to_owned();
+    let (source, expiry) = ("built-in", "-");
+    let facts = rules.map(Facts::new);
+    let done = |value: String, source: &str, expiry: &str| {
+        Some(Setting {
+            name: name.to_owned(),
+            value,
+            source: source.to_owned(),
+            expiry: expiry.to_owned(),
+        })
+    };
+    if matches!(
+        name,
+        "verificationLevel" | "toolingPolicy" | "deadlineEpoch"
+    ) {
+        if let Some(snapshot) = snapshot {
+            return done(
+                compact(&snapshot_value(snapshot, name)),
+                "one-shift",
+                "shift",
+            );
+        }
+        return done(value, source, expiry);
+    }
+    if let Some(category) = name.strip_prefix("elevation.") {
+        if let Some(snapshot) = snapshot {
+            match allowance(snapshot, category) {
+                Some((true, provenance)) => {
+                    let expiry = if provenance == "rules" {
+                        "permanent"
+                    } else {
+                        "shift"
+                    };
+                    return done("\"allow\"".to_owned(), &provenance, expiry);
+                }
+                Some((false, _)) => {
+                    return done("\"exact-plan\"".to_owned(), "exact-plan", "shift")
+                }
+                None => {}
+            }
+        }
+        if let Some((true, policy)) = facts.as_ref().map(|f| f.elevation(category)) {
+            if policy == "allow" || policy == "deny" {
+                value = format!("\"{policy}\"");
+            }
+            return done(value, "rules", "permanent");
+        }
+        return done(value, source, expiry);
+    }
+    if let (Some(snapshot), Some(block)) = (snapshot, frozen_field(name)) {
+        if snapshot.document.get(block).is_some_and(Value::is_object) {
+            let frozen = snapshot_value(snapshot, name);
+            if !frozen.is_null() {
+                return done(compact(&frozen), "one-shift", "shift");
+            }
+        }
+    }
+    if let Some((true, stated)) = facts.as_ref().and_then(|f| f.value(name)) {
+        return done(stated, "rules", "permanent");
+    }
+    done(value, source, expiry)
+}
+
+/// Every setting resolved, in name order.
+#[must_use]
+pub fn resolve(rules: Option<&[Row]>, snapshot: Option<&Snapshot>) -> Vec<Setting> {
+    names()
+        .iter()
+        .filter_map(|name| setting(name, rules, snapshot))
+        .collect()
+}
