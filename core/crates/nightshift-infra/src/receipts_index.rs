@@ -447,9 +447,19 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     if remaining && g.rows.is_empty() {
         remove_stale(&index_file);
         remove_stale(&dir.join("timeline.svg"));
+        run_page(site);
         return Ok(());
     }
     let page = g.page(&date, &dir, &nightshift_domain::punch::shift_name(&punch));
     write::replace(&index_file, &page)?;
-    stamp_nav(&dir, &g.nav)
+    let stamped = stamp_nav(&dir, &g.nav);
+    run_page(site);
+    stamped
+}
+
+/// The run's overview page follows its index; a page that cannot be written leaves the index.
+fn run_page(site: &Site) {
+    if let Err(e) = crate::run_page::write_page(site) {
+        eprintln!("ns: the run page was not written: {e}");
+    }
 }

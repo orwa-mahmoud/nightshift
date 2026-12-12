@@ -114,6 +114,11 @@ fn receipt_indexes_match_the_shell() {
                 assert_eq!(ta, tb, "{ws} {run}: {pa}");
             }
             assert_eq!(a.len(), b.len(), "{ws} {run}");
+            let page = |root: &Path| {
+                std::fs::read_to_string(root.join(".nightshift/runs").join(&run).join("README.md"))
+                    .ok()
+            };
+            assert_eq!(page(&ours), page(&theirs), "{ws} {run} run page");
         }
     }
     let _ = std::fs::remove_dir_all(&temp);
