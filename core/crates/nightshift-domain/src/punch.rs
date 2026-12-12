@@ -561,6 +561,18 @@ pub fn set_box(text: &str, label: &str, mark: char) -> String {
         .collect()
 }
 
+/// Every top-level item in list order: whether it is closed (ticked or stopped), and its label,
+/// empty when the label cannot be read.
+#[must_use]
+pub fn items_any(text: &str) -> Vec<(bool, String)> {
+    items_section(text)
+        .filter_map(|line| {
+            let state = checkbox(line)?;
+            Some((state != ItemState::Open, item_label(line)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

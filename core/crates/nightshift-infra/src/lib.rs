@@ -18,6 +18,7 @@ pub mod decisions;
 pub mod decisions_table;
 pub mod evidence;
 pub mod file_map;
+pub mod gate_usage;
 pub mod git;
 pub mod helpers;
 pub mod history;

@@ -15,6 +15,7 @@ mod decisions_store;
 mod decisions_table;
 mod evidence;
 mod file_map;
+mod gate_usage;
 mod hosts;
 mod inbox;
 mod link_workspace;

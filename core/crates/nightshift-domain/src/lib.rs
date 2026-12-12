@@ -16,6 +16,7 @@ pub mod decision;
 pub mod defaults;
 pub mod evidence;
 pub mod file_map;
+pub mod gate;
 pub mod history;
 pub mod inbox;
 pub mod json;

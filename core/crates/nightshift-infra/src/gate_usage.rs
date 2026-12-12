@@ -1,0 +1,652 @@
+//! The clock-out gate's item accounting: the marks that close each item's span, the session row
+//! each span becomes in the item's receipt, and following the item being worked.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use nightshift_domain::gate;
+use nightshift_domain::punch;
+use nightshift_domain::session_words::{decode, encode, extra, host_words};
+use nightshift_domain::usage::{field, span_hosts};
+use nightshift_domain::usage_turns::span_fields;
+
+use crate::clock::{local_time, Precision};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{
+    receipt_files, receipt_ledger, receipts_index, shift_log, shift_records as records, usage,
+};
+
+fn punch_text(site: &Site) -> String {
+    site.path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
+
+fn open_labels(text: &str) -> Vec<String> {
+    punch::items(text)
+        .into_iter()
+        .filter(|i| i.state.as_str() == "open")
+        .map(|i| i.label)
+        .collect()
+}
+
+fn marks_text(site: &Site) -> String {
+    usage::dir(site)
+        .and_then(|d| fs::read_to_string(d.join("marks.tsv")).ok())
+        .unwrap_or_default()
+}
+
+fn log(site: &Site, line: &str) {
+    if let Err(e) = shift_log::append(site, line) {
+        eprintln!("ns: the shift log was not written: {e}");
+    }
+}
+
+/// The shift's own start mark, written before any reading, with each transcript given a baseline
+/// at what it already holds so the first item is not billed for the planning before it.
+///
+/// # Errors
+/// The marks or the baseline could not be written.
+pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
+    let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
+    fs::create_dir_all(&dir)?;
+    if fs::metadata(dir.join("marks.tsv")).is_ok_and(|m| m.len() > 0) {
+        return Ok(());
+    }
+    for t in transcripts.iter().filter(|t| t.is_file()) {
+        let bytes = fs::metadata(t)?.len();
+        let segments = dir.join("segments.tsv");
+        let id = t.display().to_string();
+        let table = fs::read_to_string(&segments).unwrap_or_default();
+        if !table.lines().any(|l| l.starts_with(&format!("{id}\t"))) {
+            let mut f = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&segments)?;
+            std::io::Write::write_all(
+                &mut f,
+                format!("{id}\tclaude\t\ttranscript-incremental\t{bytes}\t\t\t\n").as_bytes(),
+            )?;
+        }
+    }
+    let generation =
+        crate::ids::shift_id(site).ok_or_else(|| std::io::Error::other("no shift id"))?;
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("marks.tsv"))?;
+    std::io::Write::write_all(
+        &mut f,
+        format!("{}\tarm\t\t\t\t{generation}\n", crate::clock::epoch_now()).as_bytes(),
+    )?;
+    let mut seen = String::new();
+    for kind in ["parking-lot", "snag-log"] {
+        for key in records::inbox_keys(site, kind)
+            .into_iter()
+            .filter(|k| !k.is_empty())
+        {
+            put!(seen, "{kind}\t{key}\n");
+        }
+    }
+    fs::write(dir.join("inbox-seen"), seen)?;
+    receipts_index::write_index(site, false)
+}
+
+/// How a session that is not a tick ended: blocked when a parked decision records the item as
+/// stalled, switched away otherwise.
+#[must_use]
+pub fn session_end(site: &Site, label: &str) -> &'static str {
+    let lot = crate::run_page::parking_entries(site)
+        .and_then(|l| fs::read_to_string(l).ok())
+        .unwrap_or_default();
+    let stalled = lot
+        .lines()
+        .any(|l| l.contains(label) && l.to_lowercase().contains("stalled"));
+    if stalled {
+        "blocked"
+    } else {
+        "switched-away"
+    }
+}
+
+fn commits(site: &Site, start: i64, end: i64) -> String {
+    if crate::work_target::work_mode(site) != Some(crate::work_mode::WorkMode::Repository) {
+        return String::new();
+    }
+    let Ok(target) = crate::work_target::work_target(site) else {
+        return String::new();
+    };
+    Command::new("git")
+        .arg("-C")
+        .arg(target)
+        .args([
+            "log",
+            &format!("--since=@{start}"),
+            &format!("--until=@{end}"),
+            "--format=%h",
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .unwrap_or_default()
+}
+
+fn progress_note(receipt: &Path) -> String {
+    let text = fs::read_to_string(receipt).unwrap_or_default();
+    nightshift_domain::receipt_sessions::model_lines(&text)
+        .lines()
+        .find(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| l.chars().take(160).collect())
+        .unwrap_or_default()
+}
+
+/// The span the last two marks enclose: its figures, the hosts whose readings moved, its clock
+/// and the number of the mark that closed it.
+struct Span {
+    fields: String,
+    hosts: String,
+    start: i64,
+    end: i64,
+    nr: usize,
+}
+
+fn span(site: &Site) -> Option<Span> {
+    let last = usage::last_item(site)?;
+    let mut cells = last.split('\t');
+    let mut fields = cells.next().unwrap_or("").to_owned();
+    let seconds: i64 = cells.next().unwrap_or("0").parse().unwrap_or(0);
+    let marks = marks_text(site);
+    let lines: Vec<&str> = marks.split_terminator('\n').collect();
+    let col = |line: &str, n: usize| line.split('\t').nth(n).unwrap_or("").to_owned();
+    let (earlier, later) = match lines.len() {
+        0 => (String::new(), String::new()),
+        1 => (col(lines[0], 4), col(lines[0], 4)),
+        n => (col(lines[n - 2], 4), col(lines[n - 1], 4)),
+    };
+    let mut hosts = span_hosts(&earlier, &later);
+    let mut source = hosts.clone();
+    if hosts.is_empty() && records::session_present(site) {
+        let host = records::session_host(site);
+        source = bound_source(site, &host);
+        hosts = if source.is_empty() {
+            format!("{host}/-")
+        } else {
+            source.clone()
+        };
+        if source.is_empty() {
+            fields.clear();
+        }
+    }
+    if !format!("{earlier}{later}").is_empty() && (!source.is_empty() || hosts.is_empty()) {
+        fields = span_fields(&earlier, &later, "cursor", &source);
+    }
+    let end = lines
+        .last()
+        .map(|l| col(l, 0))
+        .filter(|e| !e.is_empty() && e.bytes().all(|b| b.is_ascii_digit()))?;
+    let end: i64 = end.parse().ok()?;
+    Some(Span {
+        fields,
+        hosts,
+        start: end - seconds,
+        end,
+        nr: lines.len(),
+    })
+}
+
+/// The session line's figures: working time, input, output, and the named fields up to the
+/// checkpoint.
+fn figures(
+    site: &Site,
+    label: &str,
+    sp: &mut Span,
+    receipt: &Path,
+) -> (String, String, String, String) {
+    let paused = usage::paused_between(site, sp.start, sp.end).unwrap_or_else(|| "0".to_owned());
+    let (paused_sec, why) = paused
+        .split_once('\t')
+        .map_or((paused.clone(), String::new()), |(s, w)| {
+            (s.to_owned(), w.to_owned())
+        });
+    let mut work = (sp.end - sp.start - paused_sec.parse::<i64>().unwrap_or(0))
+        .max(0)
+        .to_string();
+    let mut paused_out = paused_sec;
+    if records::receipts(site, "duration") == "off" {
+        work = "off".into();
+        paused_out = "off".into();
+    }
+    let (input, output, mut extras) = if records::receipts(site, "usage") == "off" {
+        (
+            "off".to_owned(),
+            "off".to_owned(),
+            "cw=off cr=off rea=off".to_owned(),
+        )
+    } else {
+        let get = |d: &str| {
+            field(&sp.fields, d).map_or_else(
+                || "-".to_owned(),
+                |v| {
+                    if v.is_empty() {
+                        "-".to_owned()
+                    } else {
+                        v.to_owned()
+                    }
+                },
+            )
+        };
+        (
+            get("input"),
+            get("output"),
+            format!(
+                "cw={} cr={} rea={}",
+                get("cache_write"),
+                get("cache_read"),
+                get("reasoning")
+            ),
+        )
+    };
+    put!(extras, " paused={paused_out}");
+    if !why.is_empty() {
+        put!(extras, " why={}", encode(&why));
+    }
+    if sp.hosts.is_empty() {
+        sp.hosts = usage::hosts(site)
+            .unwrap_or_default()
+            .replace("; ", "+")
+            .replace(' ', "/");
+    }
+    if !sp.hosts.is_empty() {
+        put!(extras, " host={}", sp.hosts);
+    }
+    let effort = records::launch_effort(site);
+    if !effort.is_empty() {
+        put!(extras, " effort={effort}");
+    }
+    let commits = commits(site, sp.start, sp.end);
+    if !commits.is_empty() {
+        put!(extras, " commits={commits}");
+    }
+    let note = progress_note(receipt);
+    if !note.is_empty() {
+        put!(extras, " note={}", encode(&note));
+    }
+    for kind in ["soft", "hard"] {
+        if let Some(at) = records::budget_reached(site, label, kind) {
+            put!(extras, " {kind}={at}");
+            if !extras.contains(" limit=") {
+                put!(
+                    extras,
+                    " limit={}",
+                    encode(&records::budget_text(site, label))
+                );
+            }
+        }
+    }
+    (work, input, output, extras)
+}
+
+/// The span the last mark just closed, recorded as one session in the item's receipt.
+pub fn session_row(site: &Site, label: &str, ended: &str) {
+    let Some(mut sp) = span(site) else { return };
+    let receipt = crate::receipts::path(site, label, None);
+    let (work, input, output, mut extras) = figures(site, label, &mut sp, &receipt);
+    let prev = receipt_ledger::session_data(&receipt)
+        .ok()
+        .and_then(|d| d.lines().last().map(str::to_owned))
+        .unwrap_or_default();
+    let sid = crate::work_target::policy_shift_id(site).unwrap_or_default();
+    let generation = usage::generation(
+        site,
+        Some(&sid).filter(|s| !s.is_empty()).map(String::as_str),
+    );
+    put!(extras, " checkpoint={generation}:{}", sp.nr);
+    if records::receipts(site, "usage") != "off" {
+        if let Err(e) = usage::turn_resolve(site, label, &sp.nr.to_string()) {
+            eprintln!("ns: Cursor turns were not resolved: {e}");
+        }
+        for turn in usage::turns_for(site, label, &sp.nr.to_string())
+            .lines()
+            .filter(|t| !t.is_empty())
+        {
+            put!(extras, " turn={turn}");
+        }
+    }
+    let (park_keys, snag_keys) = (
+        records::unseen_keys(site, "parking-lot"),
+        records::unseen_keys(site, "snag-log"),
+    );
+    if !park_keys.is_empty() {
+        put!(extras, " parked={}", park_keys.len());
+    }
+    if !snag_keys.is_empty() {
+        put!(extras, " snags={}", snag_keys.len());
+    }
+    let sid_cell = if sid.is_empty() { "-".to_owned() } else { sid };
+    let row = format!(
+        "{sid_cell} {} {} {work} {input} {output} {ended} {extras}",
+        sp.start, sp.end
+    );
+    match receipt_ledger::add_session(&receipt, label, &row) {
+        Ok(()) => {
+            let remembered = records::remember(site, "parking-lot", &park_keys)
+                .and_then(|()| records::remember(site, "snag-log", &snag_keys));
+            if let Err(e) = remembered {
+                eprintln!("ns: the counted inbox entries were not recorded: {e}");
+            }
+        }
+        Err(e) => eprintln!(
+            "ns: the session was not recorded in {}: {e}",
+            receipt.display()
+        ),
+    }
+    handoff_log(site, label, &prev, &sp.hosts);
+}
+
+fn bound_source(site: &Site, host: &str) -> String {
+    let Some(table) =
+        usage::dir(site).and_then(|d| fs::read_to_string(d.join("segments.tsv")).ok())
+    else {
+        return String::new();
+    };
+    let payload = crate::hosts::field(host, "USAGE_SOURCE").as_deref() == Some("payload");
+    let id = if payload {
+        format!("{host}:{}", records::session_line(site, 1))
+    } else {
+        records::session_line(site, 2)
+    };
+    if id.is_empty() || id == format!("{host}:") {
+        return String::new();
+    }
+    let kind = crate::hosts::field(host, "USAGE_SOURCE").unwrap_or_default();
+    nightshift_domain::usage_turns::bound_source(&table, host, &kind, &id)
+}
+
+/// When the session that just closed ran on another host or model than the one before it, the
+/// shift log records the handoff and what the outgoing session left.
+pub fn handoff_log(site: &Site, label: &str, prev: &str, hosts: &str) {
+    if prev.is_empty() || hosts.is_empty() {
+        return;
+    }
+    let was = extra(prev, "host");
+    if was.is_empty() || was == hosts {
+        return;
+    }
+    let commits = extra(prev, "commits");
+    let note = decode(extra(prev, "note"));
+    let commits = if commits.is_empty() {
+        "none".to_owned()
+    } else {
+        commits.replace(',', ", ")
+    };
+    let mut line = format!(
+        "handoff · {label} · {} → {} · outgoing commits: {commits}",
+        host_words(was),
+        host_words(hosts)
+    );
+    if !note.is_empty() {
+        put!(line, " · last note: {note}");
+    }
+    log(site, &line);
+}
+
+/// Whether the item is still an open box.
+#[must_use]
+pub fn item_is_open(site: &Site, label: &str) -> bool {
+    open_labels(&punch_text(site)).iter().any(|l| l == label)
+}
+
+/// Whether an armed shift with receipts on is keeping marks.
+#[must_use]
+pub fn accounting(site: &Site) -> bool {
+    site.path("armed").is_some_and(|a| a.is_file())
+        && records::receipts_enabled(site)
+        && usage::dir(site)
+            .is_some_and(|d| fs::metadata(d.join("marks.tsv")).is_ok_and(|m| m.len() > 0))
+}
+
+/// The marks the tick of `label` writes, its session row and the records each tick draws.
+pub fn usage_tick(site: &Site, label: &str) {
+    if !site.state().root().is_dir() || !records::receipts_enabled(site) {
+        return;
+    }
+    let marks = marks_text(site);
+    let since: i64 = marks
+        .lines()
+        .last()
+        .and_then(|l| l.split('\t').next())
+        .and_then(|e| e.parse().ok())
+        .unwrap_or(0);
+    let (mut at, mut total, mut hosts) = (None, None, None);
+    if let Some(late) = usage::late_tick(site, label, since) {
+        let mut c = late.trim_end_matches('\n').split('\t');
+        at = c.next().and_then(|v| v.parse().ok());
+        total = c.next().map(str::to_owned);
+        hosts = c.next().map(str::to_owned);
+        let when = at
+            .and_then(|a| local_time(a, Precision::Second))
+            .unwrap_or_default();
+        log(site, &format!("gate: \"{label}\" was ticked at {when} and recorded late; its time and tokens come from the session transcript"));
+    }
+    if usage::mark(site, label, "tick", at, total.as_deref(), hosts.as_deref()).is_err() {
+        return;
+    }
+    let receipt = crate::receipts::path(site, label, None);
+    let stopped = punch::items(&punch_text(site))
+        .iter()
+        .any(|i| i.state.as_str() == "stopped" && i.label == label);
+    session_row(site, label, if stopped { "stopped" } else { "ticked" });
+    let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let steps: [(&str, std::io::Result<()>); 5] = [
+        ("budget", records::budget_forget(site, label)),
+        ("label", receipt_files::track_label(&receipt, label, &day)),
+        ("file map", crate::file_map::tick(site, label)),
+        ("architecture", crate::architecture::tick(site, label)),
+        ("evidence", crate::evidence::record(site, label)),
+    ];
+    for (what, result) in steps {
+        if let Err(e) = result {
+            eprintln!("ns: the {what} record of {label} was not updated: {e}");
+        }
+    }
+    for key in ["receipt-due", "report-due"] {
+        if let Some(f) = site.path(key) {
+            if let Err(e) = fs::remove_file(&f) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!("ns: could not remove {}: {e}", f.display());
+                }
+            }
+        }
+    }
+    if let Err(e) = receipts_index::write_index(site, false) {
+        eprintln!("ns: the receipts index was not rewritten: {e}");
+    }
+}
+
+/// Follow the item being worked: when it changes, the span so far closes on the item that was
+/// being worked, and the running span is charged to the new one.
+pub fn switch(site: &Site, active: &str) {
+    if active.is_empty() {
+        return;
+    }
+    let owner = usage::active(site).unwrap_or_default();
+    if owner == active || !accounting(site) {
+        return;
+    }
+    if !owner.is_empty() && item_is_open(site, &owner) {
+        if usage::mark(site, &owner, "switch", None, None, None).is_err() {
+            return;
+        }
+        session_row(site, &owner, session_end(site, &owner));
+    }
+    set_active(site, Some(active));
+}
+
+fn set_active(site: &Site, label: Option<&str>) {
+    if let Err(e) = usage::set_active(site, label) {
+        eprintln!("ns: the item being worked was not recorded: {e}");
+    }
+}
+
+/// A helper clocking out closes the session of the item it worked.
+///
+/// # Errors
+/// The mark could not be written.
+pub fn handback(site: &Site) -> std::io::Result<()> {
+    if !accounting(site) {
+        return Ok(());
+    }
+    let Some(owner) = usage::active(site) else {
+        return Ok(());
+    };
+    usage::mark(site, &owner, "switch", None, None, None)?;
+    session_row(site, &owner, "switched-away");
+    set_active(site, None);
+    receipts_index::write_index(site, false)
+}
+
+/// A shift ending with an item open closes that item's session as paused.
+///
+/// # Errors
+/// The mark could not be written.
+pub fn flush(site: &Site, at: Option<i64>) -> std::io::Result<()> {
+    if !accounting(site) {
+        return Ok(());
+    }
+    let Some(owner) = usage::active(site) else {
+        return Ok(());
+    };
+    if item_is_open(site, &owner) {
+        usage::mark(site, &owner, "pause", at, None, None)?;
+        session_row(site, &owner, "paused");
+    }
+    set_active(site, None);
+    Ok(())
+}
+
+/// The closed items that still need a mark; observing records the open boxes' earlier marks.
+///
+/// # Errors
+/// The reopened record is a link, or could not be written.
+pub fn uncharged_labels(site: &Site, observe: bool) -> std::io::Result<Vec<String>> {
+    let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
+    let reopened = dir.join("reopened.tsv");
+    if observe && fs::symlink_metadata(&reopened).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::other("the reopened record is a link"));
+    }
+    let marks = if is_plain_file(&dir.join("marks.tsv")) {
+        fs::read_to_string(dir.join("marks.tsv"))?
+    } else {
+        String::new()
+    };
+    let known = if is_plain_file(&reopened) {
+        fs::read_to_string(&reopened)?
+    } else {
+        String::new()
+    };
+    let text = punch_text(site);
+    let (labels, added) = gate::uncharged(
+        &marks,
+        &known,
+        &open_labels(&text),
+        &gate::ticked_labels(&text),
+        observe,
+    );
+    if !added.is_empty() {
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&reopened)?;
+        for line in added {
+            std::io::Write::write_all(&mut f, format!("{line}\n").as_bytes())?;
+        }
+    }
+    Ok(labels)
+}
+
+/// Each Start gives the new work its own baseline and selects the first open box; a span an older
+/// Stop left open closes at `prior_end`.
+///
+/// # Errors
+/// A mark or the start record could not be written.
+pub fn start(site: &Site, prior_end: Option<i64>) -> std::io::Result<()> {
+    if !records::receipts_enabled(site) {
+        return Ok(());
+    }
+    let Some(first) = open_labels(&punch_text(site)).into_iter().next() else {
+        return Ok(());
+    };
+    let reference =
+        usage::start_ref(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
+    if let Some(parent) = reference.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let marks = marks_text(site);
+    if !marks.is_empty() {
+        let last: i64 = marks
+            .lines()
+            .last()
+            .and_then(|l| l.split('\t').next())
+            .and_then(|e| e.parse().ok())
+            .unwrap_or(0);
+        if let Some(end) = prior_end.filter(|e| last < *e) {
+            flush(site, Some(end))?;
+        }
+        uncharged_labels(site, true)?;
+        usage::mark(site, "", "resume", None, None, None)?;
+    }
+    fs::write(&reference, "")?;
+    usage::set_active(site, Some(&first))
+}
+
+/// Catch the marks up to the boxes: each newly closed item gets its tick, the item being worked
+/// first; `transcripts` arm the shift when no mark exists yet.
+///
+/// # Errors
+/// The reopened record could not be read or written.
+pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
+    if !site.state().root().is_dir() || !site.path("punch-list").is_some_and(|p| p.is_file()) {
+        return Ok(());
+    }
+    if !site.path("armed").is_some_and(|a| a.is_file()) || !records::receipts_enabled(site) {
+        return Ok(());
+    }
+    if usage::mark_count(site) == 0 {
+        mark_arm(site, transcripts)?;
+    }
+    if let Some(run) = site.selected_run() {
+        if site.layout().helper_field(&run, "parent").is_some() {
+            return Ok(());
+        }
+    }
+    let mut labels = uncharged_labels(site, true)?;
+    if labels.is_empty() {
+        return Ok(());
+    }
+    let owner = usage::active(site).unwrap_or_default();
+    if !owner.is_empty() {
+        if labels.contains(&owner) {
+            let mut seen = false;
+            labels.retain(|l| *l != owner || std::mem::replace(&mut seen, true));
+            labels.insert(0, owner.clone());
+        } else if item_is_open(site, &owner)
+            && usage::mark(site, &owner, "switch", None, None, None).is_ok()
+        {
+            session_row(site, &owner, session_end(site, &owner));
+        }
+    }
+    for label in labels {
+        usage_tick(site, &label);
+    }
+    set_active(site, None);
+    Ok(())
+}

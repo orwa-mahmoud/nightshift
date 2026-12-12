@@ -65,3 +65,34 @@ pub fn fresh(site: &Site, taken: &[String]) -> Option<String> {
         .map(|_| id_from_bytes(random_bytes()))
         .find(|id| !used(site, id, taken))
 }
+
+/// Whether any file under `dir` holds `needle`.
+#[must_use]
+pub fn found_under(dir: &Path, needle: &str) -> bool {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(path);
+            } else if fs::read(&path)
+                .is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle.as_bytes()))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// A fresh shift id: sixteen hex digits no filed shift mentions, or `None` after 8 tries.
+#[must_use]
+pub fn shift_id(site: &Site) -> Option<String> {
+    let archive = site.path("archive").filter(|a| a.is_dir());
+    (0..8)
+        .map(|_| format!("{:016x}", RandomState::new().hash_one(std::process::id())))
+        .find(|id| archive.as_deref().is_none_or(|a| !found_under(a, id)))
+}
