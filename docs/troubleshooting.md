@@ -340,6 +340,26 @@ gaps would remove the manual reopen and make the handoff more consistent; it wou
 recovery on. The watchman already runs the recovery, and the process lease already fences the stale
 worker.
 
+## 9. The core is not installed
+
+**Symptom:** a hook, or an `ns` command, prints `the Nightshift core this plugin runs is not
+installed`, or `install-core:` followed by a reason.
+
+**Check:** `"<plugin folder>/runtime/ns" install-core --check` (native Windows:
+`ns.ps1 install-core --check`) names the version, the platform and where the core belongs.
+
+**Repair:** run `ns install-core` without `--check`. Each refusal names its own repair:
+
+- `could not download`: the network or a proxy blocked the release. Download the named asset with a
+  browser and run `ns install-core --from <file>`.
+- `does not match the SHA-256 pinned`: the file is not the release's. Download it again; nothing
+  was installed or run.
+- `refused to run the core`: the per-user folder does not allow programs (a `noexec` mount or an
+  application-control policy). Point `XDG_DATA_HOME` (`LOCALAPPDATA` on Windows) at a folder that
+  does, and run `ns install-core` again.
+- `publishes no core for`: no core is built for this operating system and processor. Build one in a
+  checkout with `cargo build --release --manifest-path core/Cargo.toml`.
+
 ## Known limitations
 
 - **A tick is the agent's claim.** The clock-out gate checks that every box is ticked, not that

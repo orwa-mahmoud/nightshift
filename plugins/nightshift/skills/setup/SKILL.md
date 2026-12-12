@@ -24,6 +24,11 @@ verbs, and `ns bind` prints the six resolved facts (`TASK_ROOT`, `NIGHTSHIFT_WOR
 directory persists between calls. Each `$NS/...` path below is where the current layout keeps that file;
 `ns path <key>` prints where this workspace keeps it, and `ns path --list` names every key.
 
+The first `ns` command installs the core this copy runs when it is missing: it downloads this
+platform's core from the release, checks the SHA-256 the plugin pins and says where it put it. When
+it cannot, relay its `install-core:` lines; each names its repair. With no network, the user
+downloads the named asset elsewhere and runs `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" install-core --from <file>`.
+
 If the user explicitly identifies a different existing workspace containing `.nightshift/`, show
 both absolute paths and ask for confirmation. On yes, run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" link-workspace --host-root "$TASK_ROOT" --workspace "$PROPOSED_WORKSPACE"`.

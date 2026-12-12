@@ -26,6 +26,10 @@
           "type": "json",
           "path": "plugins/nightshift/.antigravity-plugin/plugin.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "plugins/nightshift/runtime/core-release.tsv"
         }
       ]
     }

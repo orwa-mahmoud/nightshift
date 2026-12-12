@@ -15,6 +15,7 @@ pub mod catalog;
 pub mod clock;
 pub mod control;
 pub mod coordinator;
+pub mod core_release;
 pub mod decision_pages;
 pub mod decisions;
 pub mod decisions_table;

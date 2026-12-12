@@ -164,7 +164,7 @@ pub fn run(args: &[String]) -> u8 {
     match verb.as_str() {
         "help" => {
             println!("ns <verb> [args…] — host {host}\n");
-            for name in verbs::names().chain([crate::UI_VERB]) {
+            for name in verbs::names().chain([crate::UI_VERB, crate::INSTALL_CORE_VERB]) {
                 println!("  {name}");
             }
             return 0;

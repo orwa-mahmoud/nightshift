@@ -22,9 +22,18 @@ pub fn root() -> Option<PathBuf> {
 }
 
 /// The core executable of the copy at `root`: the first path in its `runtime/core-locations`
-/// list that holds one, the list the launcher reads too. `None` when the copy has none.
+/// list that holds one, else the core its release manifest names in the per-user store, the order
+/// the launcher reads them in too. `None` when the copy has none.
 #[must_use]
 pub fn core_exe(root: &Path) -> Option<PathBuf> {
+    find_core(root, crate::core_release::store().as_deref())
+}
+
+fn find_core(root: &Path, store: Option<&Path>) -> Option<PathBuf> {
+    listed_core(root).or_else(|| store.and_then(|s| crate::core_release::installed_in(root, s)))
+}
+
+fn listed_core(root: &Path) -> Option<PathBuf> {
     let list = std::fs::read_to_string(root.join("runtime/core-locations")).ok()?;
     list.lines()
         .map(str::trim)
@@ -74,4 +83,38 @@ pub fn version(root: &Path, host: Option<&str>) -> String {
         }
     }
     "unknown".to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_runs_its_listed_core_first_then_the_one_its_release_names_in_the_store() {
+        let dir = std::env::temp_dir().join(format!("nightshift-core-{}", std::process::id()));
+        let (root, store) = (dir.join("plugin"), dir.join("store"));
+        std::fs::create_dir_all(root.join("runtime")).unwrap();
+        std::fs::write(root.join("runtime/core-locations"), "bin/ns\n").unwrap();
+        std::fs::write(
+            root.join(crate::core_release::RELEASE_FILE),
+            "version\t1.2.3\nsource\thttps://example.invalid\n",
+        )
+        .unwrap();
+        assert_eq!(find_core(&root, Some(&store)), None);
+
+        let platform = crate::core_release::platform().unwrap();
+        let stored = crate::core_release::store_path(&store, "1.2.3", &platform);
+        std::fs::create_dir_all(stored.parent().unwrap()).unwrap();
+        std::fs::write(&stored, "").unwrap();
+        assert_eq!(find_core(&root, Some(&store)), Some(stored));
+
+        let bundled = root.join(format!("bin/ns{}", std::env::consts::EXE_SUFFIX));
+        std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        std::fs::write(&bundled, "").unwrap();
+        assert_eq!(
+            find_core(&root, Some(&store)),
+            Some(std::fs::canonicalize(&bundled).unwrap())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

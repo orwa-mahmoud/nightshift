@@ -50,6 +50,16 @@ mod workers;
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
 
+/// `ns version`: the version this core was built as.
+fn version(args: &[String]) -> u8 {
+    if let Some(extra) = args.first() {
+        eprintln!("ns version: takes no arguments, got {extra}");
+        return 2;
+    }
+    println!("{}", crate::CORE_VERSION);
+    0
+}
+
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
@@ -97,6 +107,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("start-watchman", start_watchman::run),
     ("status", status::run),
     ("time-states", time_states::run),
+    ("version", version),
     ("stop-shift", stop_shift::run_stop),
     ("watchman", crate::watchman::run),
     ("work-mode", work_mode::run),

@@ -9,6 +9,16 @@ pub mod app;
 
 /// The verb that serves the app; the core's HTTP server answers it, not the dispatcher.
 pub const UI_VERB: &str = "ui";
+
+/// The verb that installs the core; the launchers answer it themselves, before any core exists.
+pub const INSTALL_CORE_VERB: &str = "install-core";
+
+/// The version this core was built as: the release's, set when the release builds it, or the
+/// workspace's for a build from a checkout. `ns version` prints it, and the installer checks it.
+pub const CORE_VERSION: &str = match option_env!("NIGHTSHIFT_CORE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 mod dispatch;
 mod hooks;
 pub mod ports;

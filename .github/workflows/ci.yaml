@@ -283,9 +283,11 @@ jobs:
         if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
         working-directory: core
         run: cargo test --workspace --locked
-      - name: Skip shard
-        if: needs.changes.outputs.suite == 'true' && matrix.shard != 1
-        run: echo 'The core suite runs once per shell, on shard 1.'
+      - name: Install the core into a plugin copy under ${{ matrix.shell }}
+        if: needs.changes.outputs.suite == 'true' && matrix.shard == 2
+        run: |
+          cargo build --release --locked --manifest-path core/Cargo.toml
+          & ./tests/windows/install-core.ps1
 
   remote-ssh:
     needs: changes

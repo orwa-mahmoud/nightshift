@@ -1,15 +1,19 @@
 #!/bin/sh
+# shellcheck source-path=SCRIPTDIR
 # ns — the plugin's launcher for the native core.
 #
 #   ns <verb> [args…]     run <verb> for this host, in this conversation's workspace
 #   ns bind               the six resolved facts
 #   ns help               the verbs
+#   ns install-core       install the core this copy runs (runtime/install-core), with no core
 #
 # Every verb is implemented by the core executable. This finds it where runtime/core-locations
-# says (the plugin's own bin/ns, or a core built in the checkout the plugin folder sits in) and
-# hands it the arguments, stdin, stdout and exit status untouched. Hook, watchman and worker verbs
-# run as given; every other verb goes through the core's dispatcher, which resolves the host, the
-# workspace and the run.
+# says (the plugin's own bin/ns, or a core built in the checkout the plugin folder sits in), else in
+# the per-user store runtime/install-core fills, and hands it the arguments, stdin, stdout and exit
+# status untouched. Hook, watchman and worker verbs run as given; every other verb goes through the
+# core's dispatcher, which resolves the host, the workspace and the run.
+#
+# A verb finding no core installs it first. A hook never downloads: it names what is missing.
 #
 # Exit: the verb's own status. 1 when the core is not installed.
 set -u
@@ -23,6 +27,11 @@ ns_root="$(cd -P "$ns_dir/.." 2>/dev/null && pwd)" || {
   exit 1
 }
 
+if [ "${1:-}" = install-core ]; then
+  shift
+  exec "$ns_root/runtime/install-core" "$@"
+fi
+
 # The places a copy keeps its core, first match wins; the core reads the same list.
 ns_bin=""
 while IFS= read -r ns_rel || [ -n "$ns_rel" ]; do
@@ -33,14 +42,25 @@ while IFS= read -r ns_rel || [ -n "$ns_rel" ]; do
   fi
 done <"$ns_root/runtime/core-locations"
 if [ -z "$ns_bin" ]; then
-  printf 'ns: the Nightshift core is not installed at %s/bin/ns\n' "$ns_root" >&2
-  printf 'ns: run Setup to install it, or build it in a checkout with: cargo build --release --manifest-path core/Cargo.toml\n' >&2
-  exit 1
+  # shellcheck source=core-release.sh
+  . "$ns_root/runtime/core-release.sh"
+  ns_bin="$(ns_store_core)" || ns_bin=""
+  if [ -z "$ns_bin" ] || [ ! -x "$ns_bin" ]; then
+    case "${1:-}" in
+      hook | watchman | worker-done | custom-done)
+        printf 'ns: the Nightshift core this plugin runs is not installed%s\n' "${ns_bin:+ at $ns_bin}" >&2
+        printf 'ns: install it with: "%s/runtime/ns" install-core\n' "$ns_root" >&2
+        exit 1
+        ;;
+    esac
+    "$ns_root/runtime/install-core" >&2 || exit 1
+    ns_bin="$(ns_store_core)" || exit 1
+  fi
 fi
 
 NIGHTSHIFT_PLUGIN_ROOT="$ns_root"
 export NIGHTSHIFT_PLUGIN_ROOT
 case "${1:-}" in
-  hook | watchman | worker-done | custom-done | ui) exec "$ns_bin" "$@" ;;
+  hook | watchman | worker-done | custom-done | ui | version) exec "$ns_bin" "$@" ;;
 esac
 exec "$ns_bin" dispatch "$@"

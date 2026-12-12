@@ -73,13 +73,33 @@ This adds one small skill that installs the full plugin into Claude Code, Codex,
 ## Requirements
 
 - **A supported host:** Claude Code, Codex, Cursor, or Antigravity.
-- **macOS or Linux:** a POSIX `sh` for the launcher. No `jq`, Python or Node.js.
+- **macOS or Linux:** a POSIX `sh` for the launcher, `curl` or `wget` to download the core, and
+  `sha256sum`, `shasum` or `openssl` to verify it. No `jq`, Python or Node.js.
 - **Native Windows:** PowerShell 5.1 or later for the launcher. No Git Bash, WSL, Node.js, Python,
   or `jq`.
 - **Git:** for a shift that works a repository. A plain folder needs none.
-- **No network access** for Nightshift itself. The coding agent uses the network as it always does.
+- **Network access once per release**, to download the core. Shifts and hooks need none.
 
-The plugin runs one native program, the Nightshift core, and installs no package.
+## The core
+
+The plugin runs one native program, the Nightshift core, and installs no package. The first
+Nightshift command after an install or an update downloads the core for that release from its
+GitHub release, checks it against the SHA-256 the plugin pins, and keeps it in a per-user folder:
+`~/.local/share/nightshift/core/<version>/<platform>/` (`$XDG_DATA_HOME` when set), or
+`%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows. Earlier versions stay, so a shift
+that is running through an update keeps its core. Hooks never download: until the core is
+installed, they say so and name the command that installs it.
+
+To install it yourself, or with no network on the computer that runs the agent, download the asset
+for your platform from the release (for example `ns-linux-x64`) and run the plugin's installer:
+
+```bash
+"<plugin folder>/runtime/ns" install-core --from <the downloaded file, or the folder that holds it>
+```
+
+Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from <file or folder>`.
+`ns install-core --check` says whether the core is installed. `NIGHTSHIFT_CORE_MIRROR` points the
+download at a mirror of the release assets.
 
 ## Versions
 
