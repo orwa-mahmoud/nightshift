@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_infra::shift_end;
 use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::worker::{custom_done, record_end, Custom};
 
 fn status(text: Option<&String>) -> i32 {
@@ -18,13 +20,40 @@ fn end(result: &str, rc: i32) -> u8 {
     0
 }
 
-/// `ns worker-done <result> <status>`.
+/// After a background worker exits: its usage recorded where its host can read the stream, and
+/// a helper run whose worker exited cleanly, and that has not ended, clocked out to its parent.
+fn after_worker(workspace: &str, run: &str, rc: i32) {
+    let named = (!run.is_empty()).then(|| run.to_owned());
+    let site = match Site::open(Path::new(workspace), named) {
+        Ok(site) => site,
+        Err(e) => {
+            eprintln!("worker-done: the site at {workspace} did not open: {e}");
+            return;
+        }
+    };
+    let helper = rc == 0 && !run.is_empty() && site.layout().helper_field(run, "parent").is_some();
+    let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
+    if helper && !ended {
+        // The helper's ending records the worker's usage before it closes the run.
+        if !shift_end::end(&site, "the worker finished") {
+            eprintln!("worker-done: helper {run} was not clocked out");
+        }
+        return;
+    }
+    nightshift_infra::host_adapter::worker_usage_record(&site);
+}
+
+/// `ns worker-done <result> <status> [<workspace> <run>]`.
 pub fn run(args: &[String]) -> u8 {
     let Some(result) = args.first() else {
-        eprintln!("worker-done: usage: ns worker-done <result> <status>");
+        eprintln!("worker-done: usage: ns worker-done <result> <status> [<workspace> <run>]");
         return 2;
     };
-    end(result, status(args.get(1)))
+    let rc = status(args.get(1));
+    if let Some(workspace) = args.get(2) {
+        after_worker(workspace, args.get(3).map_or("", String::as_str), rc);
+    }
+    end(result, rc)
 }
 
 /// `ns custom-done <result> <state-folder> <parent> <helper> <worker> <log> <format> <input>

@@ -734,11 +734,8 @@ pub fn cursor_launch(site: &Site) -> CursorLaunch {
         let (key, value) = line.split_once('=').unwrap_or((line, ""));
         match key {
             "model" => {
-                launch.model = Some(if cursor_model_safe(value) {
-                    value.to_owned()
-                } else {
-                    String::new()
-                })
+                let safe = cursor_model_safe(value).then(|| value.to_owned());
+                launch.model = Some(safe.unwrap_or_default());
             }
             "force" => launch.force = Some(value == "1"),
             "trust" => launch.trust = Some(value == "1"),

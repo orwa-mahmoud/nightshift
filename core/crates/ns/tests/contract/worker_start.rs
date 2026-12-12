@@ -65,3 +65,84 @@ fn a_background_worker_runs_detached_and_records_its_end() {
     assert_eq!(lines.get(2), Some(&"1"));
     assert_eq!(lines.get(4), Some(&pid.to_string().as_str()));
 }
+
+/// Start a background worker for helper run `night-h1` of parent `night`, with `agent` as the
+/// worker, and wait for the trampoline to record its end.
+fn helper_worker(name: &str, agent: &str) -> Fixture {
+    let f = Fixture::new(name);
+    f.file("state-version", "3\n");
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file(
+        "runs/night-h1/punch-list.md",
+        "# Punch List — night-h1\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("runs/night-h1/run/helper", "parent=night\nitem=aa11\n");
+    f.file("runs/night-h1/run/.shift-armed", "");
+    f.file("rules.json", &format!("{{\"watchAgent\": \"{agent}\"}}\n"));
+    let site = Site::open(&f.project, Some("night-h1".to_owned())).expect("the site opens");
+    let out = f
+        .project
+        .join(".nightshift/runs/night-h1/run/worker-output.log");
+    let spec = Spec {
+        ns: std::path::Path::new(env!("CARGO_BIN_EXE_ns")),
+        host: "claude",
+        work: &f.project,
+        project_env: "CLAUDE_PROJECT_DIR",
+        output: &out,
+        scope: "host-default",
+        prompt: "work the item",
+        model: "",
+        effort: "",
+        extra: &[],
+    };
+    start_background(&site, &spec).expect("the worker starts");
+    let result = f
+        .project
+        .join(".nightshift/runs/night-h1/run/worker-result");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline
+        && !std::fs::read_to_string(&result)
+            .unwrap_or_default()
+            .contains("ended=")
+    {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    f
+}
+
+#[test]
+fn a_helper_whose_worker_finishes_is_clocked_out_to_its_parent() {
+    let f = helper_worker("worker-helper-done", "true");
+    let run = f.project.join(".nightshift/runs/night-h1/run");
+    assert!(run.join(".ended").is_file(), "the helper run ended");
+    assert!(
+        !run.join(".shift-armed").exists(),
+        "the helper run is disarmed"
+    );
+    let parent_log =
+        std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
+            .unwrap_or_default();
+    assert!(
+        parent_log.contains("helper night-h1 clocked out: the worker finished"),
+        "{parent_log}"
+    );
+}
+
+#[test]
+fn a_helper_whose_worker_fails_stays_open() {
+    let f = helper_worker("worker-helper-failed", "false");
+    let run = f.project.join(".nightshift/runs/night-h1/run");
+    let result = std::fs::read_to_string(run.join("worker-result")).unwrap_or_default();
+    assert!(result.contains("\nexit=1\n"), "{result}");
+    assert!(
+        !run.join(".ended").exists(),
+        "a failed worker leaves its run open"
+    );
+    assert!(
+        run.join(".shift-armed").exists(),
+        "a failed worker leaves its run armed"
+    );
+}

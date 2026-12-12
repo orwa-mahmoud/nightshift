@@ -393,7 +393,7 @@ fn parse(args: &[String]) -> Result<Args, ExitCode> {
             "--max-wakes" => {
                 a.max_wakes = value()?
                     .parse()
-                    .map_err(|_| usage_error("--max-wakes takes whole wakes"))?
+                    .map_err(|_| usage_error("--max-wakes takes whole wakes"))?;
             }
             other => return Err(usage_error(&format!("unknown argument: {other}"))),
         }

@@ -13,7 +13,7 @@ use crate::site::Site;
 use crate::{clock, ids, lease, process, recovery, rules_check};
 
 /// Runs the worker, then hands its status to `ns worker-done`.
-const WRAPPER: &str = "ns=\"$1\"; result=\"$2\"; shift 2; trap : TERM INT HUP; \"$@\"; rc=$?; \"$ns\" worker-done \"$result\" \"$rc\"; exit \"$rc\"";
+const WRAPPER: &str = "ns=\"$1\"; result=\"$2\"; workspace=\"$3\"; run=\"$4\"; shift 4; trap : TERM INT HUP; \"$@\"; rc=$?; \"$ns\" worker-done \"$result\" \"$rc\" \"$workspace\" \"$run\"; exit \"$rc\"";
 
 /// A host's command line for a worker, and the session it names when the host lets one be named.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -423,6 +423,8 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         "ns-worker".to_owned(),
         spec.ns.display().to_string(),
         result.display().to_string(),
+        site.workspace().display().to_string(),
+        run.clone(),
         "env".to_owned(),
         format!("{}={}", spec.project_env, site.workspace().display()),
         format!("NIGHTSHIFT_RUN={run}"),
