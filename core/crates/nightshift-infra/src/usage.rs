@@ -3,9 +3,10 @@
 
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::usage::{self as domain, Reading};
+use nightshift_domain::usage_read;
 
 use crate::clock::epoch_now;
 use crate::site::Site;
@@ -183,4 +184,96 @@ pub fn set_active(site: &Site, label: Option<&str>) -> io::Result<()> {
 #[must_use]
 pub fn start_ref(site: &Site) -> Option<PathBuf> {
     dir(site).map(|d| d.join(ITEM_START))
+}
+
+/// One reading of the bytes a Claude Code transcript gained since `offset`, as
+/// `usage_read::claude` prints it. A transcript that shrank is read from its start, and the
+/// carried identity goes with it. `None` when the transcript is not a plain file.
+#[must_use]
+pub fn read_claude(transcript: &Path, offset: &str, carry: &str) -> Option<String> {
+    if !is_plain_file(transcript) {
+        return None;
+    }
+    let bytes = fs::read(transcript).ok()?;
+    let size = bytes.len();
+    let mut from: usize = if !offset.is_empty() && offset.bytes().all(|b| b.is_ascii_digit()) {
+        offset.parse().unwrap_or(0)
+    } else {
+        0
+    };
+    let mut carry = carry;
+    if from > size {
+        from = 0;
+        carry = "";
+    }
+    if from == size {
+        return Some(format!("\t{size}\t\t0\t{carry}"));
+    }
+    Some(usage_read::claude(
+        &String::from_utf8_lossy(&bytes[from..]),
+        &size.to_string(),
+        carry,
+    ))
+}
+
+/// The cumulative reading of a Codex rollout: its last token-count line, with the model the
+/// rollout last named before it.
+#[must_use]
+pub fn read_codex(rollout: &Path) -> Option<String> {
+    if !is_plain_file(rollout) {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&fs::read(rollout).ok()?).into_owned();
+    let lines: Vec<&str> = text.split_terminator('\n').collect();
+    let at = lines.iter().rposition(|l| l.contains("\"token_count\""))?;
+    let named = lines[..=at]
+        .iter()
+        .rev()
+        .find(|l| l.contains("\"model\":\""))
+        .copied()
+        .unwrap_or("");
+    usage_read::codex(&format!("{named}\n{}\n", lines[at]))
+}
+
+/// The reading a Cursor stop payload carries.
+#[must_use]
+pub fn read_cursor(payload: &str) -> Option<String> {
+    if payload.is_empty() {
+        return None;
+    }
+    usage_read::cursor(payload)
+}
+
+/// The subagent transcripts beside a session transcript, in byte order.
+#[must_use]
+pub fn subagents(transcript: &Path) -> Vec<PathBuf> {
+    let (Some(dir), Some(name)) = (transcript.parent(), transcript.file_name()) else {
+        return Vec::new();
+    };
+    let name = name.to_string_lossy();
+    let sub = dir
+        .join(name.strip_suffix(".jsonl").unwrap_or(&name))
+        .join("subagents");
+    if fs::symlink_metadata(&sub).map_or(true, |m| !m.is_dir()) {
+        return Vec::new();
+    }
+    let mut out: Vec<PathBuf> = fs::read_dir(&sub)
+        .map(|e| {
+            e.filter_map(Result::ok)
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name().is_some_and(|n| {
+                        let n = n.to_string_lossy();
+                        n.starts_with("agent-")
+                            && Path::new(n.as_ref())
+                                .extension()
+                                .is_some_and(|x| x == "jsonl")
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
 }
