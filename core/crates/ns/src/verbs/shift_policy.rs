@@ -35,6 +35,10 @@ struct Args {
     project: Option<PathBuf>,
     command: Option<String>,
     table: bool,
+    profile: Option<String>,
+    hours: Option<String>,
+    tooling: Option<String>,
+    execution: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Args, u8> {
@@ -52,8 +56,13 @@ fn parse(args: &[String]) -> Result<Args, u8> {
                 let Some(value) = args.get(i + 1) else {
                     return Err(usage());
                 };
-                if arg == "--project" {
-                    parsed.project = Some(PathBuf::from(value));
+                match arg {
+                    "--project" => parsed.project = Some(PathBuf::from(value)),
+                    "--verificationProfile" => parsed.profile = Some(value.clone()),
+                    "--hours" => parsed.hours = Some(value.clone()),
+                    "--toolingPolicy" => parsed.tooling = Some(value.clone()),
+                    "--execution" => parsed.execution = Some(value.clone()),
+                    _ => {}
                 }
                 i += 2;
             }
@@ -90,7 +99,10 @@ pub fn run(args: &[String]) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let project = parsed.project.unwrap_or_else(super::default_project);
+    let project = parsed
+        .project
+        .clone()
+        .unwrap_or_else(super::default_project);
     let Ok(host) = fs::canonicalize(&project) else {
         return die(&format!("cannot cd to {}", project.display()), 1);
     };
@@ -110,6 +122,9 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(error) => return die(&error.to_string(), 2),
     };
+    if parsed.command.as_deref() == Some("defaults-set") {
+        return defaults_set(&site, &parsed);
+    }
     match parsed.command.as_deref() {
         Some("get") => get(&site),
         Some("resolve") => resolve(&site, parsed.table),
@@ -222,4 +237,118 @@ fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
             .as_ref()
             .map(|r| r as &dyn nightshift_domain::defaults::ShiftBlock),
     )
+}
+
+fn defaults_set(site: &Site, args: &Args) -> u8 {
+    if !site.state().root().is_dir() {
+        return die(
+            &format!(
+                "no .nightshift/ at {} — run setup first",
+                site.workspace().display()
+            ),
+            2,
+        );
+    }
+    if site
+        .path("armed")
+        .is_some_and(|a| fs::symlink_metadata(a).is_ok())
+    {
+        return die(
+            "refuse to write the shift policy while the shift is armed — park the need",
+            4,
+        );
+    }
+    let mut d = read_defaults(site).0;
+    if let Err(code) = apply_choices(args, &mut d) {
+        return code;
+    }
+    write_shift_block(site, &d)
+}
+
+/// The choices the command line names, checked, over the remembered ones.
+fn apply_choices(args: &Args, d: &mut nightshift_domain::defaults::Defaults) -> Result<(), u8> {
+    let choose =
+        |value: &Option<String>, allowed: &[&str], message: &str| -> Result<Option<String>, u8> {
+            match value.as_deref().filter(|v| !v.is_empty()) {
+                None => Ok(None),
+                Some(v) if allowed.contains(&v) => Ok(Some(format!("\"{v}\""))),
+                Some(_) => Err(die(message, 2)),
+            }
+        };
+    if let Some(v) = choose(
+        &args.profile,
+        &["fast", "balanced", "strict", "custom"],
+        "verificationProfile must be fast, balanced, strict, or custom",
+    )? {
+        d.profile = v;
+    }
+    match args.hours.as_deref().filter(|v| !v.is_empty()) {
+        None => {}
+        Some(h) if h == "null" || h.bytes().all(|b| b.is_ascii_digit()) => {
+            h.clone_into(&mut d.hours);
+        }
+        Some(_) => return Err(die("hours must be a whole number of hours or null", 2)),
+    }
+    if let Some(v) = choose(
+        &args.tooling,
+        &["existing-tools", "review-missing", "auto-add"],
+        "toolingPolicy must be existing-tools, review-missing, or auto-add",
+    )? {
+        d.tooling = v;
+    }
+    if let Some(v) = choose(
+        &args.execution,
+        &["review-first", "run-direct"],
+        "execution must be review-first or run-direct",
+    )? {
+        d.execution = v;
+    }
+    Ok(())
+}
+
+/// Set the choices in the shift block of `rules.json`, every other key kept, sorted and indented.
+fn write_shift_block(site: &Site, d: &nightshift_domain::defaults::Defaults) -> u8 {
+    let rules_file = site.path("rules").unwrap_or_default();
+    if !rules_file.is_file() {
+        return die(
+            &format!(
+                "no owner rules file at {} — run setup first",
+                rules_file.display()
+            ),
+            2,
+        );
+    }
+    let Ok(text) = fs::read_to_string(&rules_file) else {
+        return die("cannot write the shift block", 2);
+    };
+    let Ok(serde_json::Value::Object(mut doc)) = serde_json::from_str::<serde_json::Value>(&text)
+    else {
+        return die("cannot write the shift block", 2);
+    };
+    let block = doc
+        .entry("shift")
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+    let Some(block) = block.as_object_mut() else {
+        return die("cannot write the shift block", 2);
+    };
+    for (key, value) in [
+        ("verificationProfile", &d.profile),
+        ("hours", &d.hours),
+        ("execution", &d.execution),
+        ("toolingPolicy", &d.tooling),
+    ] {
+        block.insert(
+            key.to_owned(),
+            serde_json::from_str(value).unwrap_or(serde_json::Value::Null),
+        );
+    }
+    let next = nightshift_domain::json::pretty(&serde_json::Value::Object(doc)) + "\n";
+    if nightshift_domain::rules::scan(&next).is_err() {
+        return die("the updated owner file would not load", 2);
+    }
+    if nightshift_infra::write::replace(&rules_file, &next).is_err() {
+        return die(&format!("cannot write {}", rules_file.display()), 2);
+    }
+    println!("{}", rules_file.display());
+    0
 }

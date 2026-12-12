@@ -104,11 +104,31 @@ fn resolve_matches_the_shell_runtime() {
 fn defaults_get_matches_the_shell_runtime() {
     let cases: [(&str, Option<&str>, Option<&str>); 6] = [
         ("none", None, None),
-        ("legacy", Some(r#"{"schemaVersion":1,"verificationProfile":"strict","hours":4,"toolingPolicy":"review-missing","execution":"review-first","updatedAt":"2026-01-01T00:00:00Z"}"#), None),
-        ("legacy-bad", Some(r#"{"verificationProfile":"slow","hours":4}"#), None),
+        (
+            "legacy",
+            Some(
+                r#"{"schemaVersion":1,"verificationProfile":"strict","hours":4,"toolingPolicy":"review-missing","execution":"review-first","updatedAt":"2026-01-01T00:00:00Z"}"#,
+            ),
+            None,
+        ),
+        (
+            "legacy-bad",
+            Some(r#"{"verificationProfile":"slow","hours":4}"#),
+            None,
+        ),
         ("legacy-not-json", Some("{"), None),
-        ("rules", Some(r#"{"hours":4}"#), Some(r#"{"shift": {"verificationProfile": "balanced", "hours": null, "execution": "review-first"}}"#)),
-        ("rules-only", None, Some(r#"{"shift": {"hours": 8, "toolingPolicy": "existing-tools"}}"#)),
+        (
+            "rules",
+            Some(r#"{"hours":4}"#),
+            Some(
+                r#"{"shift": {"verificationProfile": "balanced", "hours": null, "execution": "review-first"}}"#,
+            ),
+        ),
+        (
+            "rules-only",
+            None,
+            Some(r#"{"shift": {"hours": 8, "toolingPolicy": "existing-tools"}}"#),
+        ),
     ];
     for (name, legacy, rules) in cases {
         let site = Fixture::new(&format!("defaults-{name}"));
@@ -122,4 +142,80 @@ fn defaults_get_matches_the_shell_runtime() {
         }
         compare("shift-policy", &site, Some("night"), &["defaults-get"]);
     }
+}
+
+#[test]
+fn defaults_set_matches_the_shell_runtime() {
+    use support::compare_writes;
+    let site = |rules: Option<&'static str>, armed: bool| {
+        move |f: &Fixture| {
+            f.file("state-version", "3\n");
+            f.file("runs/night/punch-list.md", "# Punch List — night\n");
+            if let Some(rules) = rules {
+                f.file("rules.json", rules);
+            }
+            if armed {
+                f.file("runs/night/run/.shift-armed", "");
+            }
+        }
+    };
+    let rules = Some("{\n  \"watchMinutes\": 10,\n  \"shift\": {\"isolation\": \"worktree\", \"hours\": 2},\n  \"zeta\": \"é\",\n  \"alpha\": [\"b\", \"a\"]\n}\n");
+    let with = |rest: &[&str]| {
+        let rest: Vec<String> = rest.iter().map(|s| (*s).to_owned()).collect();
+        move |p: &std::path::Path| {
+            let mut args = vec![
+                "--project".to_owned(),
+                p.to_string_lossy().into_owned(),
+                "defaults-set".to_owned(),
+            ];
+            args.extend(rest.clone());
+            args
+        }
+    };
+    compare_writes(
+        "shift-policy",
+        "set-all",
+        site(rules, false),
+        with(&[
+            "--verificationProfile",
+            "strict",
+            "--hours",
+            "6",
+            "--toolingPolicy",
+            "review-missing",
+            "--execution",
+            "review-first",
+        ]),
+    );
+    compare_writes(
+        "shift-policy",
+        "set-null",
+        site(rules, false),
+        with(&["--hours", "null"]),
+    );
+    compare_writes("shift-policy", "set-none", site(rules, false), with(&[]));
+    compare_writes(
+        "shift-policy",
+        "bad-profile",
+        site(rules, false),
+        with(&["--verificationProfile", "slow"]),
+    );
+    compare_writes(
+        "shift-policy",
+        "bad-hours",
+        site(rules, false),
+        with(&["--hours", "6h"]),
+    );
+    compare_writes(
+        "shift-policy",
+        "armed",
+        site(rules, true),
+        with(&["--hours", "3"]),
+    );
+    compare_writes(
+        "shift-policy",
+        "no-rules",
+        site(None, false),
+        with(&["--hours", "3"]),
+    );
 }
