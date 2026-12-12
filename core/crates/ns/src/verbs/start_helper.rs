@@ -1,0 +1,846 @@
+//! `ns start-helper`: hand one item of a running shift to a helper worker, or to its reviewer.
+//! One verdict per line; a refusal is followed by its repair. Exit 0 started, 1 refused, 2 usage.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::worker_choice::launch_choice;
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::process::{pid_alive, Alive};
+use nightshift_infra::site::Site;
+use nightshift_infra::{
+    control, gate_usage, hosts, prefs, records, recovery, shift_log, shift_records, usage,
+    work_target, worker, workspace,
+};
+
+const USAGE: &str = include_str!("../../usage/start-helper.txt");
+
+#[derive(Default)]
+struct Opts {
+    project: PathBuf,
+    item: String,
+    host: String,
+    parent: String,
+    review: bool,
+    model: String,
+    effort: String,
+    worker: String,
+    extra: Vec<String>,
+}
+
+fn usage_error(message: &str) -> u8 {
+    eprintln!("start-helper: {message}");
+    2
+}
+
+fn parse(args: &[String]) -> Result<Opts, u8> {
+    let mut o = Opts {
+        project: super::project_from(&[
+            "CLAUDE_PROJECT_DIR",
+            "CODEX_PROJECT_DIR",
+            "CURSOR_PROJECT_DIR",
+        ]),
+        ..Opts::default()
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--project" | "--item" | "--host" | "--run" | "--model" | "--effort" | "--worker" => {
+                let Some(v) = args.get(i + 1).cloned() else {
+                    return Err(usage_error(&format!("{a} needs a value")));
+                };
+                match a {
+                    "--project" => o.project = PathBuf::from(v),
+                    "--item" => o.item = v,
+                    "--host" => o.host = v,
+                    "--run" => o.parent = v,
+                    "--model" => o.model = v,
+                    "--effort" => o.effort = v,
+                    _ => o.worker = v,
+                }
+                i += 2;
+            }
+            "--review" => {
+                o.review = true;
+                i += 1;
+            }
+            "--" => {
+                o.extra = args[i + 1..].to_vec();
+                break;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(2);
+            }
+            _ => return Err(usage_error(&format!("unknown argument: {a}"))),
+        }
+    }
+    if o.item.is_empty()
+        || !o
+            .item
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        return Err(usage_error(
+            "--item needs the item id, the letters and digits of its <!-- id: --> comment",
+        ));
+    }
+    if o.worker.is_empty() {
+        if !hosts::known(&o.host) {
+            let names = hosts::names()
+                .iter()
+                .fold(String::new(), |s, n| s + n + " ");
+            return Err(usage_error(&format!(
+                "--host must name a host in hosts/: {names}"
+            )));
+        }
+    } else {
+        if !o.host.is_empty() {
+            return Err(usage_error("--worker and --host cannot both be set"));
+        }
+        if !worker::custom_name_ok(&o.worker) {
+            return Err(usage_error("--worker needs the name from workers.custom"));
+        }
+        if !o.model.is_empty() || !o.effort.is_empty() || !o.extra.is_empty() {
+            return Err(usage_error("a custom worker runs the command in rules.json; --model, --effort and extra arguments are not added"));
+        }
+    }
+    Ok(o)
+}
+
+fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
+    println!("refuse {verdict}");
+    if let Some(r) = repair {
+        println!("repair {r}");
+    }
+    1
+}
+
+fn ok(line: &str) {
+    println!("ok {line}");
+}
+
+fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn remove(path: &Path) {
+    let gone = if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    if let Err(e) = gone {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("start-helper: {} was not removed: {e}", path.display());
+        }
+    }
+}
+
+/// One shell word, as bash's `%q` writes it.
+fn quoted(arg: &str) -> String {
+    if arg.is_empty() {
+        return "''".to_owned();
+    }
+    arg.chars().fold(String::new(), |mut out, c| {
+        if !(c.is_ascii_alphanumeric() || "_./:=@%+,-".contains(c)) {
+            out.push('\\');
+        }
+        out.push(c);
+        out
+    })
+}
+
+/// The helper being started, and what it takes back when a step fails.
+struct Helper<'a> {
+    o: &'a Opts,
+    parent: Site,
+    site: Site,
+    name: String,
+    dir: PathBuf,
+    resume: bool,
+    model: String,
+    effort: String,
+}
+
+impl Helper<'_> {
+    fn worktree_field(&self, key: &str) -> String {
+        self.site
+            .path("shift-worktree")
+            .and_then(|r| records::field(&r, key))
+            .unwrap_or_default()
+    }
+
+    /// Take back the run folder, its worktree, and its branch when that has no commit of its
+    /// own. A resumed helper keeps everything. Returns a branch kept because it has a commit.
+    fn undo(&self) -> String {
+        if self.resume {
+            if let Some(armed) = self.site.path("armed") {
+                remove(&armed);
+            }
+            return String::new();
+        }
+        let (wt, branch, base, checkout) = (
+            self.worktree_field("path"),
+            self.worktree_field("branch"),
+            self.worktree_field("base"),
+            self.worktree_field("checkout"),
+        );
+        let ws = self.site.workspace().display().to_string();
+        let co = Path::new(&checkout);
+        if !wt.is_empty() && wt != ws && wt != checkout && Path::new(&wt).exists() {
+            if !checkout.is_empty() && co.is_dir() {
+                git(co, &["worktree", "remove", "--force", &wt]);
+                if Path::new(&wt).exists() {
+                    remove(Path::new(&wt));
+                }
+                git(co, &["worktree", "prune"]);
+            } else {
+                remove(Path::new(&wt));
+            }
+        }
+        let mut kept = String::new();
+        if co.is_dir() && !branch.is_empty() && !base.is_empty() {
+            let tip = git(
+                co,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    &format!("refs/heads/{branch}"),
+                ],
+            )
+            .unwrap_or_default();
+            let current =
+                git(co, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
+            if !tip.is_empty() && tip == base && branch != current {
+                git(co, &["branch", "-D", &branch]);
+            } else if !tip.is_empty() {
+                kept = branch;
+            }
+        }
+        remove(&self.dir);
+        if let Some(up) = self.dir.parent() {
+            if fs::read_dir(up).is_ok_and(|mut e| e.next().is_none()) {
+                remove(up);
+            }
+        }
+        kept
+    }
+
+    /// Whether the helper already there ended and left no work.
+    fn spent(&self) -> bool {
+        if !nightshift_infra::state_dir::is_plain_folder(&self.dir) || self.site.is_live() {
+            return false;
+        }
+        let (wt, branch, base, checkout) = (
+            self.worktree_field("path"),
+            self.worktree_field("branch"),
+            self.worktree_field("base"),
+            self.worktree_field("checkout"),
+        );
+        if !wt.is_empty()
+            && Path::new(&wt).is_dir()
+            && git(Path::new(&wt), &["status", "--porcelain"]).is_some_and(|s| !s.is_empty())
+        {
+            return false;
+        }
+        if branch.is_empty() || checkout.is_empty() || !Path::new(&checkout).is_dir() {
+            return true;
+        }
+        let tip = git(
+            Path::new(&checkout),
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{branch}"),
+            ],
+        )
+        .unwrap_or_default();
+        tip.is_empty() || tip == base
+    }
+
+    fn log(&self, line: &str) {
+        if let Err(e) = shift_log::append(&self.parent, line) {
+            eprintln!("start-helper: the shift log was not written: {e}");
+        }
+    }
+
+    fn retry(&self) -> String {
+        let o = self.o;
+        let mut cmd = if o.worker.is_empty() {
+            format!(
+                "ns start-helper --item {} --host {}",
+                quoted(&o.item),
+                quoted(&o.host)
+            )
+        } else {
+            format!(
+                "ns start-helper --item {} --worker {}",
+                quoted(&o.item),
+                quoted(&o.worker)
+            )
+        };
+        if o.review {
+            cmd.push_str(" --review");
+        }
+        for (flag, v) in [("--model", &self.model), ("--effort", &self.effort)] {
+            if !v.is_empty() {
+                cmd.push(' ');
+                cmd.push_str(flag);
+                cmd.push(' ');
+                cmd.push_str(&quoted(v));
+            }
+        }
+        cmd.push_str(" --");
+        for a in &o.extra {
+            cmd.push(' ');
+            cmd.push_str(&quoted(a));
+        }
+        cmd
+    }
+}
+
+/// The parent shift, checked: a run that keeps runs, on shift, not a helper, with no stop order.
+fn parent_site(o: &Opts) -> Result<Site, u8> {
+    let Ok(ws) = workspace::workspace_root(&o.project) else {
+        return Err(refuse(
+            &format!("workspace no workspace at {}", o.project.display()),
+            Some("run Setup in the project first"),
+        ));
+    };
+    let ns = ws.join(".nightshift");
+    if !nightshift_infra::state_dir::is_plain_folder(&ns) {
+        return Err(refuse(
+            &format!("workspace no .nightshift/ at {}", ws.display()),
+            Some("run Setup in the project first"),
+        ));
+    }
+    let named = (!o.parent.is_empty()).then(|| o.parent.clone());
+    let probe = Site::open(&ws, None).map_err(|_| {
+        refuse(
+            &format!("workspace no .nightshift/ at {}", ws.display()),
+            Some("run Setup in the project first"),
+        )
+    })?;
+    if !probe.keeps_runs() {
+        return Err(refuse("layout this workspace keeps one shift at a time", Some("preview the move to run folders with ns migrate-state, make it with --apply, then run this again")));
+    }
+    let site = Site::choose(&ws, named).map_err(|e| {
+        refuse(
+            &format!("run {e}"),
+            Some("name the shift that hands the item out with --run or NIGHTSHIFT_RUN"),
+        )
+    })?;
+    let parent = site.selected_run().unwrap_or_default();
+    if site.layout().helper_field(&parent, "parent").is_some() {
+        return Err(refuse(
+            &format!("run {parent} is itself a helper"),
+            Some("hand items out from the shift that started it"),
+        ));
+    }
+    if !site.is_live() {
+        return Err(refuse(
+            &format!("run {parent} is not on shift"),
+            Some("start the shift first; a helper works an item of a running shift"),
+        ));
+    }
+    if site.path("stop").is_some_and(|s| s.exists()) {
+        return Err(refuse(
+            &format!("stop a stop-work order is in place for {parent}, so no helper starts"),
+            Some("start the shift again first"),
+        ));
+    }
+    Ok(site)
+}
+
+/// The model and effort this role runs with: the command's, else the role's in the rules.
+fn role_choice(site: &Site, o: &Opts) -> Result<(String, String), u8> {
+    let key = if o.review { "reviewer" } else { "helper" };
+    let role = |field: &str| {
+        let v = prefs::pref(site, "workers", &format!("{key}.{field}"));
+        if v == "null" {
+            String::new()
+        } else {
+            v
+        }
+    };
+    let model = if o.model.is_empty() {
+        role("model")
+    } else {
+        o.model.clone()
+    };
+    let effort = if o.effort.is_empty() {
+        role("effort")
+    } else {
+        o.effort.clone()
+    };
+    if !model.is_empty() || !effort.is_empty() {
+        if let Err(e) = launch_choice(&o.host, &model, &effort, &o.extra) {
+            return Err(refuse(
+                &format!("worker {e}"),
+                Some("change the model or the effort, then run this again"),
+            ));
+        }
+    }
+    Ok((model, effort))
+}
+
+/// An ended helper with work is resumed in place: its ending and stop order lifted, armed again.
+fn resume(h: &mut Helper, running: &str) -> Result<(), u8> {
+    if h.site.is_live() {
+        return Err(refuse(
+            &format!("helper {} already exists", h.name),
+            Some(running),
+        ));
+    }
+    let Some(rel) = nightshift_domain::layout::run_dir(h.site.state(), &h.name) else {
+        return Err(refuse(
+            &format!("helper {} already exists", h.name),
+            Some(running),
+        ));
+    };
+    h.resume = true;
+    let lock_dir = h.site.state().root().join(rel).join("run/.resume-lock");
+    let Some(held) = PidLock::acquire(&lock_dir, 20) else {
+        h.resume = false;
+        return Err(refuse(
+            &format!("helper {} could not claim its run folder", h.name),
+            Some("check its status and try again"),
+        ));
+    };
+    if h.site.is_live() {
+        drop(held);
+        h.resume = false;
+        return Err(refuse(
+            &format!("helper {} already exists", h.name),
+            Some(running),
+        ));
+    }
+    for key in ["ended", "stop"] {
+        if let Some(p) = h.site.path(key) {
+            remove(&p);
+        }
+    }
+    let armed = h.site.path("armed").unwrap_or_default();
+    if fs::write(&armed, "").is_err() {
+        drop(held);
+        h.resume = false;
+        return Err(refuse(
+            &format!("armed could not write {}", armed.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    drop(held);
+    Ok(())
+}
+
+/// The helper's run folder, made or resumed, and its record written.
+fn claim(h: &mut Helper, legacy: &Path) -> Result<(), u8> {
+    let running = "check its status; a helper that is still running is left as it is";
+    if h.spent() {
+        h.undo();
+        ok(&format!(
+            "helper {} already done - it had ended with no work; cleared it to start again",
+            h.name
+        ));
+    }
+    let exists = |p: &Path| fs::symlink_metadata(p).is_ok();
+    if exists(&h.dir) || exists(legacy) {
+        resume(h, running)?;
+    }
+    if !h.resume {
+        if let Some(up) = h.dir.parent() {
+            if fs::create_dir_all(up).is_err() {
+                return Err(refuse(
+                    &format!("helper could not make {}", up.display()),
+                    Some("check that .nightshift/ is writable, then run this again"),
+                ));
+            }
+        }
+        if let Err(e) = fs::create_dir(&h.dir) {
+            if exists(&h.dir) {
+                return Err(refuse(
+                    &format!("helper {} already exists", h.name),
+                    Some(running),
+                ));
+            }
+            return Err(refuse(
+                &format!("helper could not make {}: {e}", h.dir.display()),
+                Some("check that .nightshift/ is writable, then run this again"),
+            ));
+        }
+    }
+    let record = h.site.path("helper").unwrap_or_default();
+    let mut text = format!(
+        "parent={}\nitem={}\n",
+        h.parent.selected_run().unwrap_or_default(),
+        h.o.item
+    );
+    if h.o.review {
+        text.push_str("role=review\n");
+    }
+    if !h.o.worker.is_empty() {
+        text.push_str("worker=");
+        text.push_str(&h.o.worker);
+        text.push('\n');
+    }
+    let written = record
+        .parent()
+        .is_some_and(|d| fs::create_dir_all(d).is_ok())
+        && nightshift_infra::write::replace(&record, &text).is_ok();
+    if !written {
+        h.undo();
+        return Err(refuse(
+            &format!(
+                "helper could not write its record {}",
+                h.site.name("helper")
+            ),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    Ok(())
+}
+
+/// The helper's worktree, made by the Start worktree phase from the parent's current commit.
+fn worktree(h: &Helper) -> Result<PathBuf, u8> {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let out = Command::new(exe)
+        .args(["start-preflight", "--project"])
+        .arg(h.site.workspace())
+        .args(["--phase", "worktree"])
+        .env("NIGHTSHIFT_RUN", &h.name)
+        .stdin(Stdio::null())
+        .output();
+    let (good, text) = match out {
+        Ok(o) => (
+            o.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ),
+        ),
+        Err(e) => (false, e.to_string()),
+    };
+    for line in text.lines() {
+        if ["warn ", "refuse ", "explain ", "repair ", "ok worktree "]
+            .iter()
+            .any(|p| line.starts_with(p))
+        {
+            println!("{line}");
+        }
+    }
+    if !good {
+        h.undo();
+        return Err(refuse(
+            "worktree the helper has no worktree",
+            Some("fix what the worktree step named, then run this again"),
+        ));
+    }
+    let Ok(work) = work_target::work_target(&h.site) else {
+        h.undo();
+        return Err(refuse(
+            "worktree the helper's work target cannot be resolved",
+            Some("run ns doctor, then run this again"),
+        ));
+    };
+    if work_target::work_target(&h.parent).ok().as_ref() == Some(&work) {
+        h.undo();
+        let parent = h.parent.selected_run().unwrap_or_default();
+        return Err(refuse(
+            &format!("worktree {parent} works without a worktree of its own, so a helper would write the same files"),
+            Some("set shift.isolation to worktree in the run's rules file and start the shift again, or work the item in the shift itself"),
+        ));
+    }
+    Ok(work)
+}
+
+fn prompt(h: &Helper) -> String {
+    let (name, item) = (&h.name, &h.o.item);
+    let parent = h.parent.selected_run().unwrap_or_default();
+    match (h.o.review, h.resume) {
+        (false, false) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, write the item's receipt, never tick it, then stop."),
+        (false, true) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, write the item's receipt, never tick it, then stop."),
+        (true, false) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."),
+        (true, true) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, resuming that review, as the Helpers section of the nightshift skill says. Continue from what is already in this worktree. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."),
+    }
+}
+
+/// Start the helper's worker: a custom one from the rules, or the host's headless CLI.
+fn launch(
+    h: &Helper,
+    custom: Option<&worker::Custom>,
+    work: &Path,
+    scope: &str,
+    program: &str,
+) -> Result<u32, u8> {
+    let o = h.o;
+    let armed = h.site.path("armed").unwrap_or_default();
+    let disarm = || remove(&armed);
+    let exe = std::env::current_exe().unwrap_or_default();
+    let parent = h.parent.selected_run().unwrap_or_default();
+    let text = prompt(h);
+    if let Some(c) = custom {
+        return worker::custom_launch(&h.site, &exe, c, work, &text, &parent).map_err(|_| {
+            disarm();
+            refuse(
+                "worker the custom worker could not be started",
+                Some(&format!(
+                    "check that {} is on PATH; the helper's worktree {} is left as it is",
+                    c.bin,
+                    work.display()
+                )),
+            )
+        });
+    }
+    let project_env = hosts::field(&o.host, "PROJECT_ENV").unwrap_or_default();
+    let project_env = project_env.split_whitespace().next().unwrap_or("");
+    let out = h.site.path("worker-output").unwrap_or_default();
+    let spec = worker::Spec {
+        ns: &exe,
+        host: &o.host,
+        work,
+        project_env,
+        output: &out,
+        scope,
+        prompt: &text,
+        model: &h.model,
+        effort: &h.effort,
+        extra: &o.extra,
+    };
+    worker::start_background(&h.site, &spec).map_err(|e| {
+        disarm();
+        let msg = match e {
+            worker::Refused::NoCommand(m) if !m.is_empty() => m,
+            _ => format!("the {} CLI could not be started headless", o.host),
+        };
+        refuse(
+            &format!("worker {msg}"),
+            Some(&format!("check that {program} is installed and signed in; the helper's worktree {} is left as it is", work.display())),
+        )
+    })
+}
+
+/// A host CLI that exits at once never worked the item: it is cleared and refused.
+fn settle(h: &Helper, pid: u32) -> Result<(), u8> {
+    let settle: u64 = std::env::var("NIGHTSHIFT_WORKER_SETTLE_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5);
+    let alive = || pid_alive(&pid.to_string()) == Alive::Yes;
+    for _ in 0..settle {
+        if !alive() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    if alive() {
+        return Ok(());
+    }
+    let out = h.site.path("worker-output").unwrap_or_default();
+    let msg = worker::cli_text(&out);
+    h.log(&format!("helper {} exited at once: {msg}", h.name));
+    let verdict = format!("worker the {} CLI exited at once: {msg}", h.o.host);
+    if h.resume {
+        h.undo();
+        return Err(refuse(&verdict, Some(&format!("the worktree and branch were left as they are; read the message and the CLI's --help, add the option after --, and retry: {}", h.retry()))));
+    }
+    let kept = h.undo();
+    if !kept.is_empty() {
+        return Err(refuse(
+            &verdict,
+            Some(&format!(
+                "its branch {kept} has a commit of its own and was kept"
+            )),
+        ));
+    }
+    Err(refuse(
+        &verdict,
+        Some(&format!(
+            "read the message and the CLI's --help, add the option after --, and retry: {}",
+            h.retry()
+        )),
+    ))
+}
+
+/// The host program a helper's worker runs, at the launch scope; a custom worker has none.
+fn host_program(h: &Helper, custom: Option<&worker::Custom>) -> Result<(String, String), u8> {
+    let o = h.o;
+    Ok(if custom.is_some() {
+        (String::new(), String::new())
+    } else {
+        let scope = recovery::effective_scope(&h.parent, &o.host);
+        let program = match worker::program(&h.parent, &o.host, &scope) {
+            Ok(p) => p,
+            Err(e) => {
+                h.undo();
+                return Err(refuse(
+                    &format!("worker {e}"),
+                    Some("work the item in the shift itself"),
+                ));
+            }
+        };
+        if hosts::on_path(&program).is_none() {
+            h.undo();
+            return Err(refuse(
+                &format!("worker {program} is not installed or not on PATH"),
+                Some(&format!(
+                    "install and sign in to the {} CLI, or work the item in the shift itself",
+                    o.host
+                )),
+            ));
+        }
+        (scope, program)
+    })
+}
+
+/// A stop order that arrived while the worker started reaches it now; a host CLI that exited at
+/// once is refused; a started worker is logged.
+fn finish(h: &Helper, custom: bool, pid: u32, work: &Path) -> Result<(), u8> {
+    let o = h.o;
+    let stopped = h.parent.path("stop").is_some_and(|s| s.exists())
+        || h.site.path("stop").is_some_and(|s| s.exists());
+    if stopped {
+        if let Err(e) = control::helper_stop(&h.parent, &h.name, "stopped with its shift") {
+            eprintln!("start-helper: {e}");
+        }
+        return Err(refuse(
+            &format!(
+                "stop a stop-work order arrived while {} was starting, so it was stopped",
+                h.name
+            ),
+            Some("start the shift again before handing items out"),
+        ));
+    }
+    if !custom {
+        settle(h, pid)?;
+    }
+    let verb = if h.resume { "resumed" } else { "started" };
+    h.log(&format!(
+        "helper {} {verb} on item {} (pid {pid}, worktree {})",
+        h.name,
+        o.item,
+        work.display()
+    ));
+    ok(&format!(
+        "worker started for {} (pid {pid}) in {}",
+        h.name,
+        work.display()
+    ));
+    if h.resume {
+        ok(&format!("resumed {} in its worktree", h.name));
+    }
+    Ok(())
+}
+
+fn start(o: &Opts) -> Result<(), u8> {
+    let parent = parent_site(o)?;
+    let parent_run = parent.selected_run().unwrap_or_default();
+    let list = parent
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    let Some(label) = items(&list)
+        .into_iter()
+        .find(|i| i.state == ItemState::Open && i.id == o.item)
+        .map(|i| i.label)
+    else {
+        return Err(refuse(
+            &format!(
+                "item no open item with id {} in {}",
+                o.item,
+                parent.name("punch-list")
+            ),
+            Some("pass the id of an open item, from its <!-- id: --> comment"),
+        ));
+    };
+    let custom = if o.worker.is_empty() {
+        None
+    } else {
+        Some(worker::custom_load(&parent, &o.worker).map_err(|e| {
+            refuse(&format!("worker {e}"), Some("define it under workers.custom in rules.json, or work the item in the shift itself"))
+        })?)
+    };
+    let (model, effort) = if custom.is_some() {
+        (String::new(), String::new())
+    } else {
+        role_choice(&parent, o)?
+    };
+    let role = if o.review { "review" } else { "helper" };
+    let name = format!("{parent_run}-{role}-{}", o.item);
+    if !nightshift_domain::layout::run_name_ok(&name) {
+        return Err(refuse(
+            &format!("helper {name} is not a run folder name"),
+            None,
+        ));
+    }
+    let Some(parent_rel) = nightshift_domain::layout::run_dir(parent.state(), &parent_run) else {
+        return Err(refuse(
+            &format!("run {parent_run} has no folder"),
+            Some("start the shift first; a helper works an item of a running shift"),
+        ));
+    };
+    let ns = parent.state().root().to_path_buf();
+    let mut h = Helper {
+        o,
+        site: parent.for_run(&name),
+        dir: ns
+            .join(&parent_rel)
+            .join("helpers")
+            .join(format!("{role}-{}", o.item)),
+        parent,
+        name,
+        resume: false,
+        model,
+        effort,
+    };
+    let legacy = ns.join("runs").join(&h.name);
+    claim(&mut h, &legacy)?;
+    let (scope, program) = host_program(&h, custom.as_ref())?;
+    ok(&format!("helper {}", h.name));
+    let work = worktree(&h)?;
+    let armed = h.site.path("armed").unwrap_or_default();
+    if fs::write(&armed, "").is_err() {
+        return Err(refuse(
+            &format!("armed could not write {}", armed.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    if shift_records::receipts_enabled(&h.site)
+        && (gate_usage::mark_arm(&h.site, &[]).is_err()
+            || usage::set_active(&h.site, Some(&label)).is_err())
+    {
+        h.log(&format!("helper {}: its usage could not be armed, so item {}'s receipt will not show its time and tokens", h.name, o.item));
+    }
+    let pid = launch(&h, custom.as_ref(), &work, &scope, &program)?;
+    finish(&h, custom.is_some(), pid, &work)
+}
+
+/// `ns start-helper --project DIR --item ID --host HOST|--worker NAME [--run PARENT] [--review]
+/// [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
+pub fn run(args: &[String]) -> u8 {
+    let o = match parse(args) {
+        Ok(o) => o,
+        Err(code) => return code,
+    };
+    match start(&o) {
+        Ok(()) => 0,
+        Err(code) => code,
+    }
+}

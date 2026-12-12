@@ -475,3 +475,262 @@ pub fn cli_text(log: &Path) -> String {
 pub fn result_path(site: &Site) -> Option<PathBuf> {
     site.path("worker-result")
 }
+
+/// A custom worker as `workers.custom.<name>` defines it in the rules.
+#[derive(Debug, Clone, Default)]
+pub struct Custom {
+    pub name: String,
+    pub command: String,
+    pub format: String,
+    pub input: String,
+    pub output: String,
+    pub bin: String,
+}
+
+/// A custom worker name: lowercase letters, digits and hyphens, not leading with a hyphen.
+#[must_use]
+pub fn custom_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Read the custom worker `name` from the rules.
+///
+/// # Errors
+/// What keeps it from running: no such worker, a template without its placeholders, or a
+/// program not on `PATH`.
+pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
+    if !custom_name_ok(name) {
+        return Err(format!("custom worker {name} is not a worker name"));
+    }
+    site.path("rules")
+        .filter(|r| crate::state_dir::is_plain_file(r))
+        .ok_or("no rules file")?;
+    let loaded = crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .ok();
+    let get = |key: &str| {
+        loaded
+            .as_ref()
+            .and_then(|r| r.get_in("workers", &format!("custom.{name}.{key}")))
+            .unwrap_or_default()
+    };
+    let command = get("command");
+    if command.is_empty() {
+        return Err(format!("custom worker {name} is not defined in rules.json"));
+    }
+    if !command.contains("{prompt}") {
+        return Err(format!(
+            "custom worker {name} command has no {{prompt}} placeholder"
+        ));
+    }
+    if !command.contains("{workdir}") {
+        return Err(format!(
+            "custom worker {name} command has no {{workdir}} placeholder"
+        ));
+    }
+    let bin = command.split_whitespace().next().unwrap_or("").to_owned();
+    if bin.contains('{') {
+        return Err(format!(
+            "custom worker {name} command does not start with a program"
+        ));
+    }
+    if crate::hosts::on_path(&bin).is_none() {
+        return Err(format!(
+            "custom worker {bin} is not installed or not on PATH"
+        ));
+    }
+    Ok(Custom {
+        name: name.to_owned(),
+        format: get("usage.format"),
+        input: get("usage.inputTokens"),
+        output: get("usage.outputTokens"),
+        command,
+        bin,
+    })
+}
+
+/// The custom command line: its words, with `{prompt}` and `{workdir}` replaced as text.
+#[must_use]
+pub fn custom_argv(template: &str, prompt: &str, workdir: &str) -> Vec<String> {
+    template
+        .split_whitespace()
+        .map(|w| w.replace("{prompt}", prompt).replace("{workdir}", workdir))
+        .collect()
+}
+
+/// `input=N,output=N` from the dotted fields of the log's last JSON line, when both are
+/// whole numbers; `None` otherwise, which is never zero.
+#[must_use]
+pub fn custom_usage(log: &Path, format: &str, input: &str, output: &str) -> Option<String> {
+    if format != "json-line"
+        || input.is_empty()
+        || output.is_empty()
+        || !crate::state_dir::is_plain_file(log)
+    {
+        return None;
+    }
+    let text = fs::read_to_string(log).ok()?;
+    let last = text
+        .lines()
+        .map(str::trim)
+        .rfind(|l| l.starts_with('{') && l.ends_with('}'))?;
+    let doc: serde_json::Value = serde_json::from_str(last).ok()?;
+    let at = |path: &str| {
+        path.split('.')
+            .try_fold(&doc, |v, k| v.get(k))
+            .and_then(serde_json::Value::as_u64)
+    };
+    Some(format!("input={},output={}", at(input)?, at(output)?))
+}
+
+/// Start a custom worker on a helper run and return its pid; its end is recorded by
+/// `ns custom-done`.
+///
+/// # Errors
+/// The command line is empty, or the worker could not be started.
+pub fn custom_launch(
+    site: &Site,
+    ns_bin: &Path,
+    custom: &Custom,
+    work: &Path,
+    prompt: &str,
+    parent: &str,
+) -> std::io::Result<u32> {
+    let argv = custom_argv(&custom.command, prompt, &work.display().to_string());
+    if argv.is_empty() {
+        return Err(std::io::Error::other("the custom command has no words"));
+    }
+    let missing = || std::io::Error::other("this layout keeps no worker record");
+    let out = site.path("worker-output").ok_or_else(missing)?;
+    let result = site.path("worker-result").ok_or_else(missing)?;
+    for dir in [out.parent(), result.parent()].into_iter().flatten() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(
+        &result,
+        format!(
+            "host={0}\nworker={0}\noutput={1}\nstarted={2}\n",
+            custom.name,
+            out.display(),
+            clock::local_now(clock::Precision::Second)
+        ),
+    )?;
+    let helper = site.selected_run().unwrap_or_default();
+    let done: Vec<String> = vec![
+        ns_bin.display().to_string(),
+        "custom-done".to_owned(),
+        result.display().to_string(),
+        site.state().root().display().to_string(),
+        parent.to_owned(),
+        helper,
+        custom.name.clone(),
+        out.display().to_string(),
+        custom.format.clone(),
+        custom.input.clone(),
+        custom.output.clone(),
+    ];
+    // The trampoline holds the no-op trap, drops the coordinator's lease from the worker's
+    // environment, runs the worker and hands its status to `ns custom-done`.
+    let trampoline = "trap : TERM INT HUP; unset NIGHTSHIFT_REVIVAL NIGHTSHIFT_LEASE_GENERATION NIGHTSHIFT_LEASE_NONCE NIGHTSHIFT_WORKER_MARK; d1=$1 d2=$2 d3=$3 d4=$4 d5=$5 d6=$6 d7=$7 d8=$8 d9=$9 d10=${10} d11=${11}; shift 11; rc=127; if [ \"$#\" -gt 0 ]; then \"$@\"; rc=$?; fi; \"$d1\" \"$d2\" \"$d3\" \"$d4\" \"$d5\" \"$d6\" \"$d7\" \"$d8\" \"$d9\" \"$d10\" \"$d11\" \"$rc\"; exit \"$rc\"";
+    let mut full = vec![
+        "sh".to_owned(),
+        "-c".to_owned(),
+        trampoline.to_owned(),
+        "ns-custom".to_owned(),
+    ];
+    full.extend(done);
+    full.extend(argv);
+    let pid = process::detach(work, &out, &full)?.id();
+    let mut f = fs::OpenOptions::new().append(true).open(&result)?;
+    std::io::Write::write_all(&mut f, format!("pid={pid}\n").as_bytes())?;
+    Ok(pid)
+}
+
+/// The signal name `kill -l` gives a number.
+fn signal_name(n: i32) -> String {
+    Command::new("sh")
+        .arg("-c")
+        .arg("kill -l \"$1\"")
+        .arg("sh")
+        .arg(n.to_string())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// Append how a worker ended to its result record: its status, the signal that ended it, when.
+///
+/// # Errors
+/// The record could not be written.
+pub fn record_end(result: &Path, rc: i32) -> std::io::Result<()> {
+    let mut text = format!("exit={rc}\n");
+    if rc > 128 {
+        put!(text, "signal={}\n", signal_name(rc - 128));
+    }
+    put!(text, "ended={}\n", clock::offset_stamp());
+    let mut f = fs::OpenOptions::new().append(true).open(result)?;
+    std::io::Write::write_all(&mut f, text.as_bytes())
+}
+
+fn parent_log(site: &Site, parent: &str, line: &str) {
+    if let Err(e) = crate::shift_log::append(&site.for_run(parent), line) {
+        eprintln!("ns: the shift log was not written: {e}");
+    }
+}
+
+/// After a custom worker exits: its usage recorded from its log, and on a clean exit its item's
+/// session closed, its run ended and disarmed, and the parent told.
+pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i32) {
+    let helper = site.selected_run().unwrap_or_default();
+    if let Some(fields) = custom_usage(log, &custom.format, &custom.input, &custom.output) {
+        let id = format!("custom:{}:{helper}", custom.name);
+        let reading = nightshift_domain::usage::Reading {
+            host: &custom.name,
+            model: "",
+            source: "stop-payload",
+            id: &id,
+            offset: "0",
+            fields: &fields,
+            carry: "",
+        };
+        if let Err(e) = crate::usage::record(site, &reading) {
+            eprintln!("ns: the custom worker's usage was not recorded: {e}");
+        }
+    }
+    if rc != 0 {
+        return;
+    }
+    if crate::gate_usage::handback(site).is_err() {
+        parent_log(
+            site,
+            parent,
+            &format!("helper {helper} could not close its item's session"),
+        );
+    }
+    if let Some(ended) = site.path("ended") {
+        if let Err(e) = fs::write(&ended, "") {
+            eprintln!("ns: {} was not written: {e}", ended.display());
+        }
+    }
+    if let Some(armed) = site.path("armed") {
+        if let Err(e) = fs::remove_file(&armed) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("ns: {} was not removed: {e}", armed.display());
+            }
+        }
+    }
+    parent_log(
+        site,
+        parent,
+        &format!("helper {helper} clocked out: the worker finished"),
+    );
+}

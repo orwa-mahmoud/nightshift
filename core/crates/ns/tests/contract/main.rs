@@ -49,6 +49,7 @@ mod run_page;
 mod scaffold;
 mod shift_policy;
 mod shift_records;
+mod start_helper;
 mod start_preflight;
 mod start_run;
 mod start_watchman;

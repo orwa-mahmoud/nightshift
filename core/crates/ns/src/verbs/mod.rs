@@ -15,6 +15,7 @@ mod projects;
 mod punch_list;
 mod scaffold;
 mod shift_policy;
+mod start_helper;
 mod start_preflight;
 mod start_run;
 mod start_watchman;
@@ -31,6 +32,7 @@ pub type Verb = fn(&[String]) -> u8;
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
     ("check-items", check_items::run),
+    ("custom-done", worker_done::run_custom),
     ("decide", decide::run),
     ("evidence-compare", evidence_compare::run),
     ("hosts", hosts::run),
@@ -45,6 +47,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("reset-shift", stop_shift::run_reset),
     ("scaffold", scaffold::run),
     ("shift-policy", shift_policy::run),
+    ("start-helper", start_helper::run),
     ("start-preflight", start_preflight::run),
     ("start-run", start_run::run),
     ("start-watchman", start_watchman::run),
