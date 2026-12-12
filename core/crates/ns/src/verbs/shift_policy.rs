@@ -113,6 +113,10 @@ pub fn run(args: &[String]) -> u8 {
     match parsed.command.as_deref() {
         Some("get") => get(&site),
         Some("resolve") => resolve(&site, parsed.table),
+        Some("defaults-get") => {
+            println!("{}", read_defaults(&site).0.json());
+            0
+        }
         _ => die("this subcommand is not available in the native core yet", 2),
     }
 }
@@ -194,4 +198,28 @@ fn resolve(site: &Site, table: bool) -> u8 {
         );
     }
     0
+}
+
+struct RulesShift(Option<nightshift_infra::rules_loader::Rules>);
+
+impl nightshift_domain::defaults::ShiftBlock for RulesShift {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.as_ref()?.get_in("shift", key)
+    }
+}
+
+fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
+    use nightshift_infra::rules_loader::{load, NoNotice, Strictness};
+    let legacy = site
+        .path("shift-defaults")
+        .filter(|p| p.is_file())
+        .and_then(|p| fs::read_to_string(p).ok());
+    let rules_file = site.path("rules").filter(|p| p.is_file());
+    let rules = rules_file.map(|_| RulesShift(load(site, Strictness::Lenient, &NoNotice).ok()));
+    nightshift_domain::defaults::read(
+        legacy.as_deref(),
+        rules
+            .as_ref()
+            .map(|r| r as &dyn nightshift_domain::defaults::ShiftBlock),
+    )
 }

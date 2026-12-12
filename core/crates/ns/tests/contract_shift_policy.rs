@@ -99,3 +99,27 @@ fn resolve_matches_the_shell_runtime() {
         );
     }
 }
+
+#[test]
+fn defaults_get_matches_the_shell_runtime() {
+    let cases: [(&str, Option<&str>, Option<&str>); 6] = [
+        ("none", None, None),
+        ("legacy", Some(r#"{"schemaVersion":1,"verificationProfile":"strict","hours":4,"toolingPolicy":"review-missing","execution":"review-first","updatedAt":"2026-01-01T00:00:00Z"}"#), None),
+        ("legacy-bad", Some(r#"{"verificationProfile":"slow","hours":4}"#), None),
+        ("legacy-not-json", Some("{"), None),
+        ("rules", Some(r#"{"hours":4}"#), Some(r#"{"shift": {"verificationProfile": "balanced", "hours": null, "execution": "review-first"}}"#)),
+        ("rules-only", None, Some(r#"{"shift": {"hours": 8, "toolingPolicy": "existing-tools"}}"#)),
+    ];
+    for (name, legacy, rules) in cases {
+        let site = Fixture::new(&format!("defaults-{name}"));
+        site.file("state-version", "3\n");
+        site.file("runs/night/punch-list.md", "# Punch List — night\n");
+        if let Some(legacy) = legacy {
+            site.file("shift-defaults.json", legacy);
+        }
+        if let Some(rules) = rules {
+            site.file("rules.json", rules);
+        }
+        compare("shift-policy", &site, Some("night"), &["defaults-get"]);
+    }
+}
