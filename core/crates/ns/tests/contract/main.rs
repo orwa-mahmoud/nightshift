@@ -24,6 +24,7 @@ mod gate_usage;
 mod hosts;
 mod inbox;
 mod link_workspace;
+mod morning_read;
 mod naming;
 mod pages;
 mod path;
