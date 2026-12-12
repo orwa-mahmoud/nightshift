@@ -38,6 +38,7 @@ mod stop_shift;
 mod work_mode;
 mod work_target;
 mod worker_done;
+mod workers;
 
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
@@ -89,6 +90,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
     ("worker-done", worker_done::run),
+    ("workers", workers::run),
 ];
 
 /// The verb called `name`.

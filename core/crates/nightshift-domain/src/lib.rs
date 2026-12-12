@@ -57,3 +57,4 @@ pub mod usage_section;
 pub mod usage_turns;
 pub mod watch_reason;
 pub mod worker_choice;
+pub mod worker_seats;
