@@ -29,12 +29,12 @@ pub struct Shared {
     pub events: events::Hub,
 }
 
-/// The app's private key: 32 bytes from the system's random source, URL-safe.
-fn new_key() -> String {
-    let bytes: Vec<u8> = (0..4)
-        .flat_map(|_| nightshift_infra::ids::random_u64().to_le_bytes())
-        .collect();
-    nightshift_domain::base64::encode_url(&bytes)
+/// The size of the app's private key.
+const KEY_BYTES: usize = 32;
+
+/// The app's private key: random bytes from the system's secure source, URL-safe.
+fn new_key() -> Result<String, String> {
+    nightshift_infra::ids::secret(KEY_BYTES).map(|b| nightshift_domain::base64::encode_url(&b))
 }
 
 fn usage() -> u8 {
@@ -91,9 +91,16 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let port = server.server_addr().to_ip().map_or(port, |a| a.port());
+    let key = match new_key() {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("Nightshift could not start: {e}");
+            return 1;
+        }
+    };
     let shared = Arc::new(Shared {
         port,
-        key: new_key(),
+        key,
         ui_root: ui::root(),
         events: events::Hub::default(),
     });

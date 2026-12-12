@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10.4"
+getrandom = "0.4.4"
 nightshift-domain = { path = "../nightshift-domain" }
 regex = "1.13.2"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

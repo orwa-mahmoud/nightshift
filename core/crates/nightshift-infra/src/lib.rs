@@ -5,6 +5,7 @@
 extern crate nightshift_domain;
 
 pub mod active;
+pub mod agent_process;
 pub mod architecture;
 pub mod archive;
 pub mod archive_files;
@@ -92,6 +93,7 @@ pub mod worker;
 pub mod workspace;
 pub mod worktree_release;
 pub mod write;
+pub mod zones;
 
 use nightshift_domain::layout::{LayoutTable, TableError};
 

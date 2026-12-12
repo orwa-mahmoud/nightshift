@@ -1,0 +1,526 @@
+//! A chat session's events as the screen shows them, its Markdown transcript, what its agent is
+//! told at the start, and the person's answers to what the agent asks. Every host's protocol turns
+//! into these events.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde_json::{json, Value};
+
+/// A session's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Starting,
+    Working,
+    Idle,
+    Ended,
+}
+
+impl State {
+    /// The contract's key for the state.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Starting => "starting",
+            Self::Working => "working",
+            Self::Idle => "idle",
+            Self::Ended => "ended",
+        }
+    }
+}
+
+/// One question an agent puts to the person, with its choices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub question: String,
+    pub options: Vec<String>,
+}
+
+/// One thing a session streams to the screen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    TextDelta(String),
+    /// A whole message; `assistant` true for the agent's, false for the person's.
+    Message {
+        assistant: bool,
+        text: String,
+    },
+    ToolCall {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolResult {
+        id: String,
+        is_error: bool,
+        text: String,
+    },
+    PermissionRequest {
+        request_id: String,
+        tool: String,
+        input: Value,
+    },
+    Question {
+        request_id: String,
+        questions: Vec<Question>,
+    },
+    State(State),
+    /// The agent stopped waiting on this ask, so it needs no answer.
+    AskClosed {
+        request_id: String,
+    },
+    TurnEnd {
+        is_error: bool,
+        text: String,
+    },
+    Error(String),
+}
+
+fn questions_json(questions: &[Question]) -> Value {
+    Value::Array(
+        questions
+            .iter()
+            .map(|q| json!({ "question": q.question, "options": q.options }))
+            .collect(),
+    )
+}
+
+impl Event {
+    /// The event as the contract shapes it; `state` names a state the contract's way.
+    #[must_use]
+    pub fn to_json(&self, state: impl Fn(State) -> String) -> Value {
+        match self {
+            Self::TextDelta(text) => json!({ "kind": "text-delta", "text": text }),
+            Self::Message { assistant, text } => {
+                json!({ "kind": "message", "role": if *assistant { "assistant" } else { "user" }, "text": text })
+            }
+            Self::ToolCall { id, name, input } => {
+                json!({ "kind": "tool-call", "id": id, "name": name, "input": input })
+            }
+            Self::ToolResult { id, is_error, text } => {
+                json!({ "kind": "tool-result", "id": id, "isError": is_error, "text": text })
+            }
+            Self::PermissionRequest {
+                request_id,
+                tool,
+                input,
+            } => {
+                json!({ "kind": "permission-request", "requestId": request_id, "tool": tool, "input": input })
+            }
+            Self::Question {
+                request_id,
+                questions,
+            } => {
+                json!({ "kind": "question", "requestId": request_id, "questions": questions_json(questions) })
+            }
+            Self::State(s) => json!({ "kind": "state", "state": state(*s) }),
+            Self::AskClosed { request_id } => {
+                json!({ "kind": "ask-closed", "requestId": request_id })
+            }
+            Self::TurnEnd { is_error, text } => {
+                json!({ "kind": "turn-end", "isError": is_error, "text": text })
+            }
+            Self::Error(message) => json!({ "kind": "error", "message": message }),
+        }
+    }
+}
+
+/// The person's answer to a permission or a question an agent raised.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    /// Allowed, with the tool's input as the person changed it, when they did.
+    Allow(Option<Value>),
+    Deny(String),
+}
+
+impl Answer {
+    /// The answer as the permission tool returns it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Allow(None) => json!({ "behavior": "allow" }),
+            Self::Allow(Some(input)) => json!({ "behavior": "allow", "updatedInput": input }),
+            Self::Deny(message) => json!({ "behavior": "deny", "message": message }),
+        }
+    }
+
+    /// The option the person chose for each question, keyed by the question's text; `None` when
+    /// they declined.
+    #[must_use]
+    pub fn chosen(&self) -> Option<Vec<(String, String)>> {
+        let Self::Allow(Some(input)) = self else {
+            return None;
+        };
+        let answers = input.get("answers")?.as_object()?;
+        Some(
+            answers
+                .iter()
+                .filter_map(|(q, a)| a.as_str().map(|a| (q.clone(), a.to_owned())))
+                .collect(),
+        )
+    }
+}
+
+/// The tool an agent names when it asks the person a question rather than for permission.
+pub const QUESTION_TOOL: &str = "AskUserQuestion";
+
+/// A host's questions as the one ask a session records: the question tool and its input.
+#[must_use]
+pub fn question_ask(questions: &[Question]) -> (String, Value) {
+    let input = json!({ "questions": questions.iter().map(|q| json!({
+        "question": q.question,
+        "options": q.options.iter().map(|o| json!({ "label": o })).collect::<Vec<_>>(),
+    })).collect::<Vec<_>>() });
+    (QUESTION_TOOL.to_owned(), input)
+}
+
+/// The questions in a question tool's input, each option by its label.
+#[must_use]
+pub fn questions_in(input: &Value) -> Option<Vec<Question>> {
+    let list = input.get("questions")?.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|q| {
+                Some(Question {
+                    question: q.get("question")?.as_str()?.to_owned(),
+                    options: q
+                        .get("options")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|o| o.get("label")?.as_str().map(str::to_owned))
+                        .collect(),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// What a session is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Assistant,
+    Plan,
+    Run,
+    Review,
+    Setup,
+}
+
+impl Purpose {
+    /// The purpose its contract key names.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "assistant" => Self::Assistant,
+            "plan" => Self::Plan,
+            "run" => Self::Run,
+            "review" => Self::Review,
+            "setup" => Self::Setup,
+            _ => return None,
+        })
+    }
+
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Assistant => "assistant",
+            Self::Plan => "plan",
+            Self::Run => "run",
+            Self::Review => "review",
+            Self::Setup => "setup",
+        }
+    }
+
+    fn what_for(self) -> &'static str {
+        match self {
+            Self::Assistant => "You are the Nightshift app's assistant. Answer questions about any of the person's projects and show them what you mean in the app.",
+            Self::Plan => "This is a planning session for one project: work out the plan with the person, using Nightshift's plan room.",
+            Self::Run => "This session runs or steers a Nightshift shift for one project, from one of its plans.",
+            Self::Review => "This session reviews a finished Nightshift run of one project with the person: its receipts, diff and evidence.",
+            Self::Setup => "This session sets Nightshift up in one project: run Nightshift's setup skill there and put each of its questions to the person in this chat, then tell them the project is ready.",
+        }
+    }
+}
+
+/// What an agent is told when its session starts: its purpose, its reach, and how to drive the
+/// screen through the server named `server`.
+#[must_use]
+pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> String {
+    let mut parts = vec![purpose.what_for().to_owned()];
+    if let Some(name) = project {
+        parts.push(format!("The project is {name}. Act only on this project."));
+    }
+    parts.push(format!("The app's screen is yours to drive through three tools on the {server} MCP server: catalog lists what the open screen offers right now, describe gives one action's arguments, and execute runs it. Use them to go to a page, open a record or filter a list while you talk about it, so the person sees what you mean. The actions change with the page, so read catalog again after a page changes. Each call returns a receipt; plan the next call on the revision it reports."));
+    parts.join("\n\n")
+}
+
+/// A session's opening transcript lines.
+#[must_use]
+pub fn transcript_header(
+    title: &str,
+    host: &str,
+    model: Option<&str>,
+    purpose: &str,
+    project: Option<&str>,
+    started: &str,
+) -> String {
+    let model = model.map_or_else(String::new, |m| format!(" · model {m}"));
+    let project = project.map_or_else(String::new, |p| format!(" · project {p}"));
+    format!(
+        "# {title}\n\n- host: {host}{model}\n- purpose: {purpose}{project}\n- started: {started}\n"
+    )
+}
+
+/// The longest tool failure a transcript keeps.
+const FAILURE_KEPT: usize = 500;
+
+/// What an event adds to the transcript; a streaming delta adds nothing, the whole message does.
+#[must_use]
+pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
+    match event {
+        Event::Message {
+            assistant: false,
+            text,
+        } => format!("\n## Person · {at}\n\n{text}\n\n"),
+        Event::Message {
+            assistant: true,
+            text,
+        } => format!("\n## Agent · {host} · {at}\n\n{text}\n\n"),
+        Event::ToolCall { name, .. } => format!("- tool `{name}` · {at}\n"),
+        Event::ToolResult {
+            is_error: true,
+            text,
+            ..
+        } => format!(
+            "- tool failed · {at}: {}\n",
+            text.chars().take(FAILURE_KEPT).collect::<String>()
+        ),
+        Event::PermissionRequest { tool, .. } => format!("- asked to use `{tool}` · {at}\n"),
+        Event::Question { questions, .. } => format!(
+            "- asked: {} · {at}\n",
+            questions
+                .iter()
+                .map(|q| q.question.as_str())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        ),
+        Event::TurnEnd {
+            is_error: true,
+            text,
+        } => format!("- the turn failed · {at}: {text}\n\n"),
+        Event::Error(message) => format!("- error · {at}: {message}\n\n"),
+        _ => String::new(),
+    }
+}
+
+/// The note a transcript gets when the conversation moves to another host.
+#[must_use]
+pub fn host_change_line(from: &str, to: &str, at: &str) -> String {
+    format!("---\n\n_Moved from {from} to {to} · {at}_\n\n")
+}
+
+static MESSAGE_HEADING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$").expect("compiles"));
+static NOTE_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
+});
+static HOST_CHANGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^_Moved from (\S+) to (\S+) · (\S+)_$").expect("compiles"));
+
+/// One turn or note of a transcript.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    Message {
+        person: bool,
+        host: Option<String>,
+        at: String,
+        text: String,
+    },
+    Note {
+        at: Option<String>,
+        text: String,
+    },
+}
+
+impl Entry {
+    /// The entry as the contract shapes it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Message {
+                person,
+                host,
+                at,
+                text,
+            } => {
+                json!({ "kind": "message", "role": if *person { "person" } else { "agent" }, "host": host, "at": at, "text": text })
+            }
+            Self::Note { at, text } => json!({ "kind": "note", "at": at, "text": text }),
+        }
+    }
+}
+
+fn note_of(line: &str) -> Option<Entry> {
+    if let Some(c) = NOTE_LINE.captures(line) {
+        let text = c.get(3).map_or_else(
+            || c[1].to_owned(),
+            |rest| format!("{}: {}", &c[1], rest.as_str()),
+        );
+        return Some(Entry::Note {
+            at: Some(c[2].to_owned()),
+            text,
+        });
+    }
+    let c = HOST_CHANGE.captures(line)?;
+    Some(Entry::Note {
+        at: Some(c[3].to_owned()),
+        text: format!("moved from {} to {}", &c[1], &c[2]),
+    })
+}
+
+/// A transcript read back into turns and notes, oldest first; its header is left out.
+#[must_use]
+pub fn parse_transcript(markdown: &str) -> Vec<Entry> {
+    let mut out = Vec::new();
+    let mut message: Option<(bool, Option<String>, String, Vec<&str>)> = None;
+    let text = markdown.replace("\r\n", "\n");
+    let close = |m: &mut Option<(bool, Option<String>, String, Vec<&str>)>,
+                 out: &mut Vec<Entry>| {
+        if let Some((person, host, at, lines)) = m.take() {
+            out.push(Entry::Message {
+                person,
+                host,
+                at,
+                text: lines.join("\n").trim().to_owned(),
+            });
+        }
+    };
+    for line in text.split('\n') {
+        if let Some(c) = MESSAGE_HEADING.captures(line) {
+            close(&mut message, &mut out);
+            message = Some((
+                &c[1] == "Person",
+                c.get(2).map(|h| h.as_str().to_owned()),
+                c[3].to_owned(),
+                Vec::new(),
+            ));
+            continue;
+        }
+        let note = note_of(line);
+        if note.is_some() || line == "---" {
+            close(&mut message, &mut out);
+            out.extend(note);
+            continue;
+        }
+        if let Some((_, _, _, lines)) = message.as_mut() {
+            lines.push(line);
+        }
+    }
+    close(&mut message, &mut out);
+    out
+}
+
+/// How much of an earlier transcript a new agent is handed, from the end.
+pub const HANDOFF_LIMIT: usize = 60_000;
+
+/// What an agent that takes over a conversation is told about it; `None` when nothing was said.
+#[must_use]
+pub fn handoff(markdown: &str) -> Option<String> {
+    let said: Vec<String> = parse_transcript(markdown)
+        .into_iter()
+        .filter_map(|e| match e {
+            Entry::Message {
+                person,
+                host,
+                at,
+                text,
+            } => {
+                let who = if person {
+                    "The person".to_owned()
+                } else {
+                    host.map_or_else(|| "The agent".to_owned(), |h| format!("The agent ({h})"))
+                };
+                Some(format!("{who} at {at}:\n{text}"))
+            }
+            Entry::Note { .. } => None,
+        })
+        .collect();
+    if said.is_empty() {
+        return None;
+    }
+    let body = said.join("\n\n");
+    let count = body.chars().count();
+    let kept = if count > HANDOFF_LIMIT {
+        format!(
+            "…\n{}",
+            body.chars().skip(count - HANDOFF_LIMIT).collect::<String>()
+        )
+    } else {
+        body
+    };
+    Some(format!("This conversation started earlier, before you joined it. Carry it on from where it stands. What was said so far, oldest first:\n\n{kept}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{handoff, parse_transcript, transcript_lines, Entry, Event};
+
+    #[test]
+    fn a_transcript_reads_back_into_the_turns_and_notes_it_was_written_from() {
+        let at = "2026-12-06T05:00:00.000Z";
+        let mut md = "# hello\n\n- host: claude\n".to_owned();
+        md += &transcript_lines(
+            &Event::Message {
+                assistant: false,
+                text: "hi\n- a list item".into(),
+            },
+            at,
+            "claude",
+        );
+        md += &transcript_lines(
+            &Event::ToolCall {
+                id: "1".into(),
+                name: "Bash".into(),
+                input: serde_json::json!({}),
+            },
+            at,
+            "claude",
+        );
+        md += &transcript_lines(
+            &Event::Message {
+                assistant: true,
+                text: "done".into(),
+            },
+            at,
+            "claude",
+        );
+        md += &super::host_change_line("claude", "codex", at);
+        let entries = parse_transcript(&md);
+        assert_eq!(
+            entries,
+            vec![
+                Entry::Message {
+                    person: true,
+                    host: None,
+                    at: at.into(),
+                    text: "hi\n- a list item".into()
+                },
+                Entry::Note {
+                    at: Some(at.into()),
+                    text: "tool `Bash`".into()
+                },
+                Entry::Message {
+                    person: false,
+                    host: Some("claude".into()),
+                    at: at.into(),
+                    text: "done".into()
+                },
+                Entry::Note {
+                    at: Some(at.into()),
+                    text: "moved from claude to codex".into()
+                },
+            ]
+        );
+        assert!(handoff(&md).unwrap().contains("The agent (claude) at"));
+        assert_eq!(handoff("# empty\n"), None);
+    }
+}

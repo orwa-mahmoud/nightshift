@@ -17,6 +17,18 @@ pub fn random_u64() -> u64 {
     RandomState::new().hash_one(std::process::id())
 }
 
+/// `n` bytes from the operating system's secure random source, for a secret a person or a process
+/// proves itself with.
+///
+/// # Errors
+/// The system's random source cannot be read.
+pub fn secret(n: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = vec![0_u8; n];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| format!("the system's random source cannot be read: {e}"))?;
+    Ok(bytes)
+}
+
 /// `digits` random lowercase hex digits, at most sixteen.
 #[must_use]
 pub fn random_hex(digits: usize) -> String {

@@ -1,0 +1,123 @@
+//! Schedules: the list with each one's next due time, a schedule's runs, and the changes, which go
+//! through the plugin's `ns schedule`.
+
+use serde_json::{json, Map, Value};
+
+use nightshift_application::app::contract::{error, path_match, status, value};
+use nightshift_application::app::schedules::{self, ScheduleError, Summary};
+
+use super::{internal, Call};
+use crate::{Answer, Shared};
+
+/// The actions the action path takes, as the contract names them.
+const ACTIONS: [&str; 5] = ["change", "pause", "resume", "remove", "run"];
+
+fn failed(e: ScheduleError) -> Answer {
+    match e {
+        ScheduleError::Invalid(why) | ScheduleError::Refused(why) => {
+            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+        }
+        ScheduleError::PluginMissing => Answer::error(status("conflict"), error("pluginMissing"), None),
+        ScheduleError::Unreadable(why) => internal("reading schedules", &why),
+    }
+}
+
+fn summary_json(s: &Summary) -> Value {
+    let k = &s.schedule;
+    json!({
+        "id": k.id,
+        "scope": k.scope,
+        "projectPath": k.project_path,
+        "projectId": k.project_path.as_deref().map(nightshift_domain::project::id),
+        "name": k.name,
+        "active": k.active,
+        "cadence": k.cadence.word(),
+        "kind": k.kind,
+        "host": k.host,
+        "nextDue": s.next_due,
+        "running": s.running,
+        "file": k.file,
+    })
+}
+
+fn listed(shared: &Shared, code: u16) -> Answer {
+    let all = shared.scheduler.summaries();
+    Answer::json(code, &json!({ "schedules": all.iter().map(summary_json).collect::<Vec<_>>() }))
+}
+
+fn body(call: &Call) -> Result<Map<String, Value>, Answer> {
+    if call.body.is_empty() {
+        return Ok(Map::new());
+    }
+    match serde_json::from_slice::<Value>(call.body) {
+        Ok(Value::Object(m)) => Ok(m),
+        _ => Err(Answer::error(status("badRequest"), error("invalidRequest"), Some("the body must be a JSON object"))),
+    }
+}
+
+fn changed(shared: &Shared, code: u16, result: Result<(), ScheduleError>) -> Answer {
+    match result {
+        Ok(()) => {
+            shared.scheduler.reload();
+            crate::events::schedules_changed(shared);
+            listed(shared, code)
+        }
+        Err(e) => failed(e),
+    }
+}
+
+/// The answer when `call` is a schedules route; `None` when it is not one.
+#[must_use]
+pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
+    let path = crate::path_of(call.url);
+    let root = value("SCHEDULE_PATHS", "schedules");
+    if path == root && call.method == "GET" {
+        let all = shared.scheduler.summaries();
+        let problems = shared.scheduler.problems();
+        return Some(Answer::json(
+            status("ok"),
+            &json!({
+                "schedules": all.iter().map(summary_json).collect::<Vec<_>>(),
+                "problems": problems.iter().map(|(file, reason)| json!({ "file": file, "reason": reason })).collect::<Vec<_>>(),
+                "runsOnlyWhileAppIsOpen": true,
+            }),
+        ));
+    }
+    if call.method != "POST" {
+        return None;
+    }
+    let verb = if path == root {
+        "add"
+    } else if path == value("SCHEDULE_PATHS", "runs") {
+        "runs"
+    } else {
+        let found = path_match(value("SCHEDULE_PATHS", "action"), path)?;
+        ACTIONS.iter().copied().find(|a| *a == found[0])?
+    };
+    let b = match body(call) {
+        Ok(b) => b,
+        Err(a) => return Some(a),
+    };
+    let place = match schedules::place_of(b.get("target").unwrap_or(&Value::Null)) {
+        Ok(p) => p,
+        Err(e) => return Some(failed(e)),
+    };
+    Some(match verb {
+        "add" => changed(shared, status("created"), schedules::add(&place, b.get("fields"))),
+        "runs" => match schedules::id_of(b.get("id")).and_then(|id| schedules::runs(&place, &id)) {
+            Ok(runs) => Answer::json(
+                status("ok"),
+                &json!({ "runs": runs.iter().map(|r| json!({
+                    "id": r.id, "started": r.started, "ended": r.ended, "outcome": r.outcome,
+                    "tokens": r.tokens, "session": r.session, "shift": r.shift,
+                })).collect::<Vec<_>>() }),
+            ),
+            Err(e) => failed(e),
+        },
+        "run" => match schedules::id_of(b.get("id")).and_then(|id| shared.scheduler.run_now(&place, &id)) {
+            Ok(()) => listed(shared, status("accepted")),
+            Err(e) => failed(e),
+        },
+        action => changed(shared, status("ok"), schedules::id_of(b.get("id")).and_then(|id| schedules::act(&place, action, &id, &b))),
+    })
+}
