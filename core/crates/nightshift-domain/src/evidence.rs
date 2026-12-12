@@ -17,16 +17,7 @@ pub fn line_value(line: &str, key: &str) -> String {
     String::new()
 }
 
-fn kind_name(v: &str) -> bool {
-    !v.is_empty()
-        && v.split('-').all(|p| {
-            !p.is_empty()
-                && p.bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        })
-}
-
-/// The catalog kinds the line names with `kind:`, in order.
+/// The catalog kinds the line names with `kind:`, each a catalog key, in order.
 #[must_use]
 pub fn kinds(line: &str) -> Vec<String> {
     let words: Vec<&str> = line.split_whitespace().collect();
@@ -39,7 +30,7 @@ pub fn kinds(line: &str) -> Vec<String> {
             } else {
                 w.strip_prefix("kind:").unwrap_or("")
             };
-            kind_name(v).then(|| v.to_owned())
+            crate::catalog::key_valid(v).then(|| v.to_owned())
         })
         .collect()
 }
@@ -128,4 +119,17 @@ pub fn is_image(bytes: &[u8]) -> bool {
         || bytes.starts_with(&[0xff, 0xd8, 0xff])
         || bytes.starts_with(b"GIF8")
         || (bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kinds;
+
+    #[test]
+    fn a_kind_is_named_by_its_catalog_key_at_any_depth() {
+        assert_eq!(
+            kinds("- Evidence: kind: ui kind:product/ui/screenshots kind: Bad kind: ../ui"),
+            ["ui", "product/ui/screenshots"]
+        );
+    }
 }

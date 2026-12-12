@@ -1,14 +1,16 @@
 //! `ns catalog-index`: what a catalog holds, one line per entry, from the shipped entries, the
-//! project and user folders and the folders the rules name. `--template` prints the template in
+//! project and user folders and the folders the rules name, each read as a tree whose entries are
+//! keyed by their path. `--groups` lists the tree's folders, `--template` prints the template in
 //! force, `--check-draft FILE` checks what code reads in one draft, `--path KEY` prints the file
-//! in force for one key. Reads and decides nothing else. Exit 0 listed, 1 usage or a draft that
+//! in force for one key, and `--resolve KEY` prints the key and file in force for it or for the
+//! nearest entry above it. Reads and decides nothing else. Exit 0 listed, 1 usage or a draft that
 //! fails its check, 2 no catalog, no such key, or a template that is not a file.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::catalog::{problems, shift_line};
-use nightshift_infra::catalog;
+use nightshift_domain::catalog::{problems, shift_line, Catalog};
+use nightshift_infra::catalog::{self, Reach};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 
@@ -22,13 +24,15 @@ fn fail(message: &str, code: u8) -> u8 {
 
 enum Mode {
     List,
+    Groups,
     Template,
     Check(String),
     Path(String),
+    Resolve(String),
 }
 
-/// `ns catalog-index [--plugin-root DIR] [--catalog NAME] [--project DIR] [--template |
-/// --check-draft FILE | --path KEY]`.
+/// `ns catalog-index [--plugin-root DIR] [--catalog NAME] [--project DIR] [--groups | --template |
+/// --check-draft FILE | --path KEY | --resolve KEY]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut root, mut name, mut project, mut mode): (Option<PathBuf>, String, String, Mode) =
         (None, "shifts".to_owned(), String::new(), Mode::List);
@@ -36,8 +40,12 @@ pub fn run(args: &[String]) -> u8 {
     while i < args.len() {
         let a = args[i].as_str();
         match a {
-            "--template" => {
-                mode = Mode::Template;
+            "--template" | "--groups" => {
+                mode = if a == "--template" {
+                    Mode::Template
+                } else {
+                    Mode::Groups
+                };
                 i += 1;
                 continue;
             }
@@ -45,7 +53,8 @@ pub fn run(args: &[String]) -> u8 {
                 print!("{USAGE}");
                 return 1;
             }
-            "--plugin-root" | "--catalog" | "--project" | "--check-draft" | "--path" => {}
+            "--plugin-root" | "--catalog" | "--project" | "--check-draft" | "--path"
+            | "--resolve" => {}
             other => return fail(&format!("unknown argument: {other}"), 1),
         }
         let Some(v) = args.get(i + 1) else {
@@ -56,7 +65,8 @@ pub fn run(args: &[String]) -> u8 {
             "--catalog" => v.clone_into(&mut name),
             "--project" => v.clone_into(&mut project),
             "--check-draft" => mode = Mode::Check(v.clone()),
-            _ => mode = Mode::Path(v.clone()),
+            "--path" => mode = Mode::Path(v.clone()),
+            _ => mode = Mode::Resolve(v.clone()),
         }
         i += 2;
     }
@@ -85,23 +95,58 @@ pub fn run(args: &[String]) -> u8 {
             }
         }
         Mode::Check(file) => check(&file, &row.rule),
-        Mode::Path(key) => {
-            if !root.join(&row.shipped).is_dir() {
-                return fail(
-                    &format!("no catalog at {}", root.join(&row.shipped).display()),
-                    2,
-                );
-            }
-            match catalog::file(PREFIX, &root, site.as_ref(), &name, &key) {
-                Some(f) => {
-                    println!("{}", f.display());
-                    0
-                }
-                None => fail(&format!("{name} holds no entry {key}"), 2),
-            }
-        }
-        Mode::List => list(&root, site.as_ref(), &name, &row.shipped),
+        Mode::Path(key) => find(&root, site.as_ref(), &row, &key, Reach::Named),
+        Mode::Resolve(key) => find(&root, site.as_ref(), &row, &key, Reach::Nearest),
+        Mode::Groups => groups(&root, site.as_ref(), &row),
+        Mode::List => list(&root, site.as_ref(), &row),
     }
+}
+
+/// The shipped folder of a catalog, or the refusal when the plugin root holds none.
+fn shipped(root: &Path, row: &Catalog) -> Result<(), u8> {
+    let dir = root.join(&row.shipped);
+    if dir.is_dir() {
+        Ok(())
+    } else {
+        Err(fail(&format!("no catalog at {}", dir.display()), 2))
+    }
+}
+
+/// Print the file in force for `key`; reaching for the nearest entry, its key first.
+fn find(root: &Path, site: Option<&Site>, row: &Catalog, key: &str, reach: Reach) -> u8 {
+    if let Err(code) = shipped(root, row) {
+        return code;
+    }
+    let name = &row.name;
+    match catalog::lookup(PREFIX, root, site, name, key, reach) {
+        Ok(e) if reach == Reach::Nearest => {
+            println!("{}\t{}", e.key, e.file.display());
+            0
+        }
+        Ok(e) => {
+            println!("{}", e.file.display());
+            0
+        }
+        Err(shared) if shared.is_empty() => fail(&format!("{name} holds no entry {key}"), 2),
+        Err(shared) => fail(
+            &format!(
+                "{name} holds several entries named {key}: {} - name one by its whole key",
+                shared.join(", ")
+            ),
+            2,
+        ),
+    }
+}
+
+/// Print every folder of the tree: key, title, description and the source that names it.
+fn groups(root: &Path, site: Option<&Site>, row: &Catalog) -> u8 {
+    if let Err(code) = shipped(root, row) {
+        return code;
+    }
+    for g in catalog::tree(PREFIX, root, site, &row.name).groups {
+        println!("{}\t{}\t{}\t{}", g.key, g.title, g.description, g.source);
+    }
+    0
 }
 
 /// Check one draft: notes on stdout, problems on stderr.
@@ -129,13 +174,11 @@ fn check(file: &str, rule: &str) -> u8 {
     u8::from(failed)
 }
 
-fn list(root: &Path, site: Option<&Site>, name: &str, shipped: &str) -> u8 {
-    if !root.join(shipped).is_dir() {
-        return fail(
-            &format!("no catalog at {}", root.join(shipped).display()),
-            2,
-        );
+fn list(root: &Path, site: Option<&Site>, row: &Catalog) -> u8 {
+    if let Err(code) = shipped(root, row) {
+        return code;
     }
+    let name = row.name.as_str();
     let entries = catalog::index(PREFIX, root, site, name);
     if entries.is_empty() {
         return fail("the catalog holds no entries", 2);

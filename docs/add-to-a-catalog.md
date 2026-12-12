@@ -1,7 +1,8 @@
 # Add to a catalog
 
-Nightshift's catalogs are folders of short Markdown files. Adding an entry means writing one
-file. It needs no code, and no other file changes: every listing finds a new file on its own.
+Nightshift's catalogs are trees of short Markdown files: folders group the entries, and an entry's
+key is its path, such as `languages/php/laravel`. Adding an entry means writing one file. It needs
+no code, and no other file changes: every listing finds a new file on its own.
 
 | Catalog | One entry is | Shipped folder | Template | A good one to copy |
 | --- | --- | --- | --- | --- |
@@ -12,8 +13,11 @@ file. It needs no code, and no other file changes: every listing finds a new fil
 
 ## Three steps
 
-1. **Copy the template** into the catalog's shipped folder. Name the file for your entry in
-   lowercase words joined by hyphens and ending in .md, such as nightly-docs.md.
+1. **Copy the template** into the catalog's shipped folder, inside the group it belongs to where
+   the catalog has one. Name the file for your entry in lowercase words joined by hyphens and
+   ending in .md, such as nightly-docs.md. An entry with several concerns is a folder instead:
+   `general.md` for the entry itself and one file per concern beside it. A new group is a folder
+   with a `README.md` whose title names it.
 2. **Write it your way.** The template is a starting point; its headings are not required.
    Nightshift checks only what it reads: a shift's ending and its pasteable item, a gate stack's
    `Match:` line, and an evidence entry's optional `evidence-check` block. To check yours from the
@@ -27,7 +31,7 @@ file. It needs no code, and no other file changes: every listing finds a new fil
 To use an entry without contributing it, keep it on your machine: ask Customize for a new entry,
 and it copies the template into this project's `.nightshift/catalogs/<catalog>/`, or into your user
 folder for every project.
-Your entry wins over a shipped one of the same name. [Owner knobs](knobs.md#catalogs) lists every
+Your entry wins over a shipped one at the same path. [Owner knobs](knobs.md#catalogs) lists every
 place an entry can live, and how to use your own template.
 
 ## What makes a good entry

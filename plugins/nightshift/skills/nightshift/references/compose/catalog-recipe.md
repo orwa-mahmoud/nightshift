@@ -5,7 +5,8 @@ catalog can grow without the product growing.
 
 **Adding one is one new file in `shifts/`, copied from `templates/shift-entry.md`, and no edits to
 existing ones.** [Add to a catalog](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/add-to-a-catalog.md)
-walks through the steps for every catalog. Nothing shared changes, so two contributors can add a
+walks through the steps for every catalog. Folders inside `shifts/` group entries, and an entry's
+slug is its path below `shifts/`. Nothing shared changes, so two contributors can add a
 shift the same week and never meet in a diff, and Hunt offers a new file the moment it lands.
 
 Nightshift checks only what it reads from an entry: the title declares the ending, and a text

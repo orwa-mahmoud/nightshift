@@ -2,7 +2,9 @@
 #
 # name      the catalog's name: --catalog <name>, catalogs.<name> in rules.json, and the owner
 #           folder catalogs/<name> in the project and in the user folder
-# shipped   the shipped entries, relative to the plugin root
+# shipped   the shipped entries, relative to the plugin root; a tree, like every folder of the
+#           catalog: an entry is <name>.md or <name>/general.md, its key is its path below the
+#           folder, and a folder's README.md names its group
 # template  the shipped template, relative to the plugin root; a starting point for a new entry;
 #           its headings are not required
 # order     alpha, or match (gates: stack, then plugin, then fallback)

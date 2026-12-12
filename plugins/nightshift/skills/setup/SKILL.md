@@ -147,6 +147,8 @@ Detect the stack in the persisted work target from
 `ns catalog-index --catalog gates` and
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/compose/gates-catalog.md`
 (monorepo-aware). Read only the stacks whose Detect matches, in the order the index prints them.
+A key is a path: under a stack that matches, take the deepest stack that matches too, and the
+stack above it otherwise.
 An owner's stack of the same key replaces the shipped one; say where each proposal came from.
 A plugin or marketplace manifest may sit at the work-target
 root or one directory down at `plugins/<name>/.claude-plugin/` /

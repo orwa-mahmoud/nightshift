@@ -468,8 +468,8 @@ hosts, with the command's first word and whether that program is on `PATH`.
 ## Catalogs
 
 Every catalog — shifts, evidence entries, quality-gate stacks, edge-case packs — takes the owner's own
-entries the same way. An entry is one Markdown file, named for its key, in one of these places,
-highest precedence first:
+entries the same way. A catalog is a tree of Markdown entries in each of these places, highest
+precedence first:
 
 1. this project: `.nightshift/catalogs/<catalog>/`
 2. the folders `catalogs.<catalog>.paths` names, in the order given
@@ -477,8 +477,19 @@ highest precedence first:
    (`~/.config` when unset), `%APPDATA%\nightshift\catalogs\<catalog>\` on Windows
 4. the shipped catalog
 
-An entry of the same key replaces a lower one, and `ns catalog-index --catalog <catalog>` names the
-source that won and the ones it replaced. Customize starts an entry from the template in force
+Every place holds the same tree. Folders group entries, to any depth, and a folder's `README.md`
+names its group. An entry is `<name>.md`, or a folder `<name>/` holding `general.md` with one more
+file per concern beside it. An entry's key is its path below the catalog folder, such as
+`languages/php/laravel`, and a name is lowercase words joined by hyphens. An entry at the top
+level is keyed by its name alone.
+
+An entry replaces a lower one at the same key, and `ns catalog-index --catalog <catalog>` names the
+source that won and the ones it replaced; `--groups` lists the folders. A key can be written by
+its last segments when one entry alone ends with them, so `php/laravel` names
+`languages/php/laravel`, and `ns catalog-index --catalog <catalog> --resolve <key>` answers with
+the nearest entry above when the catalog holds none at that key. `ns migrate-state` offers to move
+each top-level entry of yours, in the project and in your user folder, into the folder its name or
+title matches, and names each one it leaves in place. Customize starts an entry from the template in force
 (`ns catalog-index --catalog <catalog> --template`), in the project or in your user folder for every
 project, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
 from it. The

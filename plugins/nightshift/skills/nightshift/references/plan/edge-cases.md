@@ -27,7 +27,8 @@ A pack is markdown, not code. One new file, and the index lists it.
 skills/nightshift/references/plan/edge-cases/<key>.md
 ```
 
-Copy `skills/nightshift/references/templates/edge-case-pack.md`. The file name is the key. The H1 is
+Copy `skills/nightshift/references/templates/edge-case-pack.md`. The key is the file's path below
+the folder; folders group packs, and a folder's `README.md` names its group. The H1 is
 `# <Pack> — <which items it fits>`. The body is When it applies, Cases, and Example lines, in that
 order. Cases are named cases. Example lines has at least one WHEN/THEN line.
 

@@ -98,8 +98,8 @@ Three settings apply to every item:
 
 Your review practice belongs in the catalog. An entry is one Markdown file: where it applies, the
 evidence lines, how to capture them, how to check them, and what never goes in. Keep it in this
-project's `.nightshift/catalogs/evidence/`, or in your user folder to use it in every project. An
-entry with the same key as a shipped one replaces it, and the plan room suggests your entries
+project's `.nightshift/catalogs/evidence/`, or in your user folder to use it in every project. Its
+key is its path below that folder. An entry with the same key as a shipped one replaces it, and the plan room suggests your entries
 first. Add `kind: <key>` to an item's `Evidence:` line and that entry's file check applies to the
 item as well.
 

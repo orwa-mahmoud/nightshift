@@ -108,7 +108,9 @@ Write through the existing helpers, and nothing else:
   (`ns catalog-index --catalog <catalog> --template`) to `<key>.md` in `ns path catalog-<catalog>`,
   or in the user folder for every project (`$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>`, else
   `~/.config/nightshift/catalogs/<catalog>`, on POSIX; `%APPDATA%\nightshift\catalogs\<catalog>`
-  on Windows). The key is lowercase words joined by hyphens, and an existing file is never
+  on Windows). The key is the file's path below that folder, each name lowercase words joined by
+  hyphens: put the entry in the folder of its group (`ns catalog-index --catalog <catalog> --groups`
+  lists them) to replace or join the shipped ones there. An existing file is never
   overwritten. Show the file, fill it with the owner, and check it with `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
   template is a file the owner keeps anywhere in the workspace; set its path in
   `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,

@@ -92,7 +92,7 @@ findings — including after auto-add authorization. Under existing-tools, skip 
 required capabilities are unavailable and do not pause to provision.
 
 In repository mode detect the stack from `ns catalog-index --catalog gates` (monorepo-aware) and
-read only the stacks that matched. An owner's stack of the same key replaces the shipped one;
+read only the stacks that matched, the deepest matching one under each. An owner's stack of the same key replaces the shipped one;
 say where the proposal came from. Include a plugin or
 marketplace manifest at the work-target root or under `plugins/<name>/`, and inspect
 repository-owned tooling and evidence. In artifact mode inspect the persistent folder's files and

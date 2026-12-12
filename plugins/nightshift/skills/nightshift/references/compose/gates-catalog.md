@@ -10,6 +10,14 @@ matches. The index prints them in match order: `Match: stack` (the default), the
 (only when no stack matched), then `Match: fallback` (last). An owner's stack of the same key
 replaces the shipped one, and the index names the source that won and the sources it replaced.
 
+The catalog is a tree and a key is a path: `languages/php` is a stack, and `languages/php/laravel`
+is a narrower one under it. Walk it from the top. When a stack's Detect matches, read the stacks
+under it and take the deepest one that matches too: a Laravel project takes `php/laravel`, and
+takes `php` when no Laravel stack matches or exists.
+`ns catalog-index --catalog gates --resolve php/laravel` prints the key and file in force for a
+stack you name, falling back to the nearest stack above it. A key may be written by its last
+segments when only one stack ends with them.
+
 Two tiers, cheapest first:
 
 - **item gate** — runs ONCE per item, right before its commit or artifact receipt; must be green to tick. Fast.
@@ -51,7 +59,9 @@ commands this shift cannot run.
 skills/nightshift/references/compose/gates/<key>.md
 ```
 
-Copy `skills/nightshift/references/templates/gates-stack.md`. The file name is the key. The H1 is
+Copy `skills/nightshift/references/templates/gates-stack.md`. The key is the file's path below the
+folder: `<name>.md` at any depth, or a folder `<name>/` holding `general.md` with its narrower
+stacks beside it. A folder's `README.md` names its group. The H1 is
 `# <Stack> — <the signal that detects it>`. The body is Detect, Item gate, Site inspection, and
 Notes, in that order. Detect carries one `Match:` line: `stack`, `plugin`, or `fallback`.
 

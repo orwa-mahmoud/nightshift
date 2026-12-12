@@ -5,7 +5,9 @@ ns migrate-state — move a workspace's state files into the current layout.
 Previews by default: every move, every settings block renamed, every link written again so it
 still resolves, every old path written as plain text in the punch list, the parking lot and the
 snag log, every conflict, and everything left in place because no Nightshift file has its
-name. Nothing changes until it runs with --apply, which performs exactly what the preview lists.
+name. A top-level entry in the owner's catalog folders, in the project and in the user folder,
+moves into the catalog folder its name or title matches; one that matches no folder is named and
+stays. Nothing changes until it runs with --apply, which performs exactly what the preview lists.
 When that apply moves or rewrites a record, it tells the model to bring the old records up to date.
 It refuses while the shift is armed, while a watchman is alive and while a lock is held, and it
 never deletes or overwrites: a destination that already holds different content refuses the whole

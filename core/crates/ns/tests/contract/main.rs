@@ -11,6 +11,7 @@ mod archive_receipts;
 mod archive_root;
 mod catalog;
 mod catalog_index;
+mod catalog_tree;
 mod clock_out_gate;
 mod continuity_handoff;
 mod control;

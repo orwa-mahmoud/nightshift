@@ -610,6 +610,53 @@ impl Plan<'_> {
         Ok(())
     }
 
+    /// A path as the plan writes it: relative to the state directory with `/` between its parts
+    /// when it lies inside, else whole.
+    fn written(&self, path: &Path) -> (String, bool) {
+        match path.strip_prefix(&self.ns) {
+            Ok(rel) => (
+                rel.components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/"),
+                true,
+            ),
+            Err(_) => (path.display().to_string(), false),
+        }
+    }
+
+    /// The owner's top-level catalog entries, in the project and in the user folder, bound for the
+    /// folder each one's name or title matches, and a note for each that matches none. `plugin`
+    /// holds the shipped catalogs whose folders they are matched against. An entry inside a folder
+    /// this plan moves waits for the run after it.
+    fn catalogs(&self, plugin: &Path, moves: &mut Vec<(String, String)>, out: &mut Vec<Record>) {
+        for name in crate::catalog::names() {
+            let placements =
+                crate::catalog::placements("migrate-state", plugin, Some(self.site), &name);
+            for placement in placements {
+                match placement {
+                    crate::catalog::Placement::Move { from, to, .. } => {
+                        let ((a, a_inside), (b, b_inside)) =
+                            (self.written(&from), self.written(&to));
+                        if a_inside && carried_first(moves, &a) != a {
+                            continue;
+                        }
+                        if a_inside && b_inside {
+                            moves.push((a.clone(), b.clone()));
+                        }
+                        out.push(Record::Sort(a, b));
+                    }
+                    crate::catalog::Placement::Stays { file, why } => {
+                        out.push(Record::Note(format!(
+                            "{} stays at the top of the {name} catalog: {why}",
+                            self.written(&file).0
+                        )));
+                    }
+                }
+            }
+        }
+    }
+
     /// A plan record left in staging by a run that took its plan with it joins that run.
     fn plan_records(&self, out: &mut Vec<Record>) {
         let table = self.site.table();
@@ -953,7 +1000,10 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
     let mut out = vec![Record::State(version.clone())];
     p.refusals(&mut out);
     let carry = p.carry();
-    let moves = p.moves(&carry, &mut out);
+    let mut moves = p.moves(&carry, &mut out);
+    if let Some(plugin) = crate::plugin::root() {
+        p.catalogs(&plugin, &mut moves, &mut out);
+    }
     p.settings(&mut out);
     p.links(&moves, false, &mut out)
         .map_err(|e| e.to_string())?;
@@ -994,7 +1044,7 @@ pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
     let ns = site.state().root().to_path_buf();
     let fail = |what: String| io::Error::other(what);
     for r in plan {
-        if let Record::Move(a, b) = r {
+        if let Record::Move(a, b) | Record::Sort(a, b) = r {
             let to = ns.join(b);
             if entry(&to) {
                 return Err(fail(format!("{b} is already there")));

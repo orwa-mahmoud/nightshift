@@ -13,6 +13,8 @@ pub enum Record {
     Refuse(String),
     /// A rename onto an empty path.
     Move(String, String),
+    /// A top-level catalog entry of the owner's that moves into the folder of its group.
+    Sort(String, String),
     /// Already done: the same content (`same`) or an empty directory (`empty`) stays put.
     Leave(String, String, String),
     /// A destination that holds something else, with why when there is more to say.
@@ -52,6 +54,7 @@ impl Record {
             Self::State(v) => f(&["state", v]),
             Self::Refuse(r) => f(&["refuse", r]),
             Self::Move(a, b) => f(&["move", a, b]),
+            Self::Sort(a, b) => f(&["sort", a, b]),
             Self::Leave(a, b, c) => f(&["leave", a, b, c]),
             Self::Conflict(a, b, c) if c.is_empty() => f(&["conflict", a, b]),
             Self::Conflict(a, b, c) => f(&["conflict", a, b, c]),
@@ -91,6 +94,10 @@ pub fn render(plan: &[Record], apply: bool) -> String {
             }
             Record::Move(a, b) => {
                 put!(out, "  move      {a} -> {b}\n");
+                n += 1;
+            }
+            Record::Sort(a, b) => {
+                put!(out, "  sort      {a} -> {b}\n");
                 n += 1;
             }
             Record::Leave(a, b, how) if how == "same" => {
@@ -163,10 +170,11 @@ fn plural(n: usize, one: &str) -> String {
 #[must_use]
 pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     let (mut moves, mut other, mut marker) = (Vec::new(), String::new(), String::new());
-    let (mut settings, mut links, mut paths, mut n) = (0, 0, 0, 0);
+    let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
     for r in plan {
         match r {
             Record::Move(a, b) => moves.push(format!("{a} -> {b}")),
+            Record::Sort(..) => sorted += 1,
             Record::Rename(a, b, c) => put!(other, "; {a} {b} -> {c}"),
             Record::Drop(..) | Record::Retire(..) => settings += 1,
             Record::Link(..) | Record::Relink(..) => links += 1,
@@ -198,6 +206,14 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     }
     if paths > 0 {
         put!(out, "; {} written again", plural(paths, "plain-text path"));
+    }
+    if sorted > 0 {
+        let entries = if sorted == 1 {
+            "1 catalog entry".to_owned()
+        } else {
+            format!("{sorted} catalog entries")
+        };
+        put!(out, "; {entries} moved into the catalog's folders");
     }
     put!(
         out,

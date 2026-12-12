@@ -1,6 +1,19 @@
-//! Catalogs: folders of Markdown entries (shift recipes, evidence kinds, gate stacks, edge-case
+//! Catalogs: trees of Markdown entries (shift recipes, evidence kinds, gate stacks, edge-case
 //! packs) that the plugin ships and the owner extends. The registry says where each one lives and
 //! the one check its entries must pass; entries are read with HTML comments taken out.
+//!
+//! A catalog folder holds entries and folders of entries, to any depth. An entry is `<name>.md`,
+//! or a folder `<name>/` holding its general file with one more file per concern beside it. A
+//! folder's `README.md` names its group. An entry's key is its path below the catalog folder,
+//! segments joined by `/`, whatever the platform.
+
+use std::cmp::Ordering;
+
+/// The file name, without `.md`, of the entry a folder itself is.
+pub const GENERAL: &str = "general";
+
+/// The file name, without `.md`, of the file that names a folder's group.
+pub const GROUP: &str = "README";
 
 /// One registry row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,16 +61,170 @@ pub fn registry(text: &str) -> Vec<Catalog> {
         .collect()
 }
 
-/// Whether a key can name an entry: lowercase letters, digits and single inner hyphens.
+/// Whether one segment of a key is well formed: lowercase letters, digits and single inner
+/// hyphens, and not a name the tree keeps for itself.
 #[must_use]
-pub fn key_valid(key: &str) -> bool {
-    !key.is_empty()
-        && key
+pub fn segment_valid(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && !key.starts_with('-')
-        && !key.ends_with('-')
-        && !key.contains("--")
+        && !segment.starts_with('-')
+        && !segment.ends_with('-')
+        && !segment.contains("--")
+        && segment != GENERAL
+        && !is_group_name(segment)
+}
+
+/// Whether a file name, without `.md`, is the one that names a folder's group, in any case.
+#[must_use]
+pub fn is_group_name(stem: &str) -> bool {
+    stem.eq_ignore_ascii_case(GROUP)
+}
+
+/// Whether a key can name an entry: well-formed segments joined by `/`.
+#[must_use]
+pub fn key_valid(key: &str) -> bool {
+    key.split('/').all(segment_valid)
+}
+
+/// Keys in tree order: segment by segment, so a folder's entries follow it and stay together.
+#[must_use]
+pub fn key_order(a: &str, b: &str) -> Ordering {
+    a.split('/').cmp(b.split('/'))
+}
+
+/// The last segment of a key.
+#[must_use]
+pub fn leaf(key: &str) -> &str {
+    key.rsplit('/').next().unwrap_or(key)
+}
+
+/// The key of the folder above `key`; `None` at the top level.
+#[must_use]
+pub fn parent(key: &str) -> Option<&str> {
+    key.rsplit_once('/').map(|(above, _)| above)
+}
+
+/// What a catalog holds for a key someone names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Located {
+    /// The key in force.
+    Key(String),
+    /// Several keys end with the name, so none is chosen.
+    Among(Vec<String>),
+    Missing,
+}
+
+/// The key `wanted` names among `keys`: itself, else the one key whose last segments it spells,
+/// so `php/laravel` names `languages/php/laravel` and a top-level entry answers to its own name
+/// before a deeper one does.
+#[must_use]
+pub fn locate(keys: &[&str], wanted: &str) -> Located {
+    if keys.contains(&wanted) {
+        return Located::Key(wanted.to_owned());
+    }
+    let tail = format!("/{wanted}");
+    let mut ending: Vec<String> = keys
+        .iter()
+        .filter(|k| k.ends_with(&tail))
+        .map(|k| (*k).to_owned())
+        .collect();
+    ending.sort_by(|a, b| key_order(a, b));
+    ending.dedup();
+    match ending.len() {
+        0 => Located::Missing,
+        1 => Located::Key(ending.remove(0)),
+        _ => Located::Among(ending),
+    }
+}
+
+/// The key `wanted` names, else the nearest one above it: `php/laravel` falls back to `php`
+/// where the catalog holds no `laravel` under it. A name several keys share stops the walk.
+#[must_use]
+pub fn nearest(keys: &[&str], wanted: &str) -> Located {
+    let mut at = wanted;
+    loop {
+        match locate(keys, at) {
+            Located::Missing => match parent(at) {
+                Some(above) => at = above,
+                None => return Located::Missing,
+            },
+            found => return found,
+        }
+    }
+}
+
+/// A title as a key segment would spell it: lowercase letters and digits, everything else one
+/// hyphen.
+#[must_use]
+pub fn slug(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_owned()
+}
+
+/// A folder of a catalog tree: its key and the title its group carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    pub key: String,
+    pub title: String,
+}
+
+/// Where a top-level entry belongs in a tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// The key it takes.
+    At(String),
+    /// Several places match, so none is chosen.
+    Among(Vec<String>),
+    Nowhere,
+}
+
+fn one(mut found: Vec<String>) -> Place {
+    found.sort_by(|a, b| key_order(a, b));
+    found.dedup();
+    match found.len() {
+        0 => Place::Nowhere,
+        1 => Place::At(found.remove(0)),
+        _ => Place::Among(found),
+    }
+}
+
+/// Where the top-level entry `key`, titled `title`, belongs among a tree's nested entry keys and
+/// folders. An entry or folder of the same name takes it at that path, where it replaces the one
+/// already there. Otherwise the folder its title names takes it as one more entry inside.
+#[must_use]
+pub fn place(key: &str, title: &str, nested: &[String], folders: &[Folder]) -> Place {
+    let named = one(nested
+        .iter()
+        .map(String::as_str)
+        .chain(folders.iter().map(|f| f.key.as_str()))
+        .filter(|k| k.contains('/') && leaf(k) == key)
+        .map(str::to_owned)
+        .collect());
+    if named != Place::Nowhere {
+        return named;
+    }
+    let wanted = slug(title);
+    if wanted.is_empty() {
+        return Place::Nowhere;
+    }
+    match one(folders
+        .iter()
+        .filter(|f| leaf(&f.key) == wanted || slug(&f.title) == wanted)
+        .map(|f| f.key.clone())
+        .collect())
+    {
+        Place::At(folder) => Place::At(format!("{folder}/{key}")),
+        other => other,
+    }
 }
 
 /// Lines with HTML comments taken out, a comment that spans lines included. A line that ends
@@ -408,4 +575,104 @@ pub fn shift_line(slug: &str, text: &str) -> String {
         flat(&title),
         flat(&summary)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_a_path_of_well_formed_segments() {
+        for key in ["php", "languages/php/laravel", "product/ui-2"] {
+            assert!(key_valid(key), "{key}");
+        }
+        for key in [
+            "",
+            "Php",
+            "languages//php",
+            "/php",
+            "php/",
+            "languages/general",
+            "languages/readme",
+            "a--b",
+            "../php",
+            "languages\\php",
+        ] {
+            assert!(!key_valid(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_folders_entries_sort_after_it_and_together() {
+        let mut keys = vec!["php-tools", "php/laravel", "php", "go"];
+        keys.sort_by(|a, b| key_order(a, b));
+        assert_eq!(keys, ["go", "php", "php/laravel", "php-tools"]);
+    }
+
+    #[test]
+    fn a_name_finds_its_key_by_its_last_segments() {
+        let keys = ["ui", "product/ui", "languages/php", "a/rails", "b/rails"];
+        assert_eq!(locate(&keys, "ui"), Located::Key("ui".into()));
+        assert_eq!(locate(&keys, "php"), Located::Key("languages/php".into()));
+        assert_eq!(
+            locate(&keys, "rails"),
+            Located::Among(vec!["a/rails".into(), "b/rails".into()])
+        );
+        assert_eq!(locate(&keys, "hp"), Located::Missing);
+    }
+
+    #[test]
+    fn a_missing_key_falls_back_to_the_nearest_one_above() {
+        let with = ["languages/php", "languages/php/laravel"];
+        assert_eq!(
+            nearest(&with, "php/laravel"),
+            Located::Key("languages/php/laravel".into())
+        );
+        let without = ["languages/php"];
+        assert_eq!(
+            nearest(&without, "php/laravel"),
+            Located::Key("languages/php".into())
+        );
+        assert_eq!(nearest(&without, "ruby/rails"), Located::Missing);
+    }
+
+    #[test]
+    fn a_top_level_entry_is_placed_by_its_name_then_by_its_title() {
+        let nested = vec!["languages/php".to_owned(), "product/ui/motion".to_owned()];
+        let folders = vec![
+            Folder {
+                key: "languages".into(),
+                title: "Languages".into(),
+            },
+            Folder {
+                key: "languages/php".into(),
+                title: "PHP".into(),
+            },
+            Folder {
+                key: "product/ui".into(),
+                title: "User interface".into(),
+            },
+            Folder {
+                key: "legacy/php".into(),
+                title: "Old PHP".into(),
+            },
+        ];
+        assert_eq!(
+            place("motion", "Motion", &nested, &folders),
+            Place::At("product/ui/motion".into())
+        );
+        assert_eq!(
+            place("screens", "User interface", &nested, &folders),
+            Place::At("product/ui/screens".into())
+        );
+        assert_eq!(
+            place("php", "PHP", &nested, &folders),
+            Place::Among(vec!["languages/php".into(), "legacy/php".into()])
+        );
+        assert_eq!(
+            place("oddball", "Oddball", &nested, &folders),
+            Place::Nowhere
+        );
+        assert_eq!(place("untitled", "", &nested, &folders), Place::Nowhere);
+    }
 }
