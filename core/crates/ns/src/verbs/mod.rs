@@ -4,6 +4,7 @@
 mod archive_receipts;
 mod check_items;
 mod decide;
+mod doctor;
 mod evidence_compare;
 mod hosts;
 mod link_workspace;
@@ -37,6 +38,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("check-items", check_items::run),
     ("custom-done", worker_done::run_custom),
     ("decide", decide::run),
+    ("doctor", doctor::run),
     ("evidence-compare", evidence_compare::run),
     ("hosts", hosts::run),
     ("link-workspace", link_workspace::run),

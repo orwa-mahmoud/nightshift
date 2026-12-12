@@ -147,10 +147,16 @@ pub fn check_permissions(site: &Site, host: &str, target: &Path, v: &mut Verdict
     true
 }
 
+/// Whether `host` has phone settings an owner ping depends on.
+#[must_use]
+pub fn reads_owner_ping(host: &str) -> bool {
+    host == "claude"
+}
+
 /// What keeps an owner ping from reaching the phone, read where the host opened the project.
 #[must_use]
 pub fn owner_ping_gaps(host: &str, project: &Path) -> Vec<String> {
-    if host != "claude" {
+    if !reads_owner_ping(host) {
         return Vec::new();
     }
     let user = claude_user_settings();

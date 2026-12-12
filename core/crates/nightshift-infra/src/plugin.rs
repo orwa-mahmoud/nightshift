@@ -18,6 +18,15 @@ pub fn root() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// How a message names the `ns` command of the copy at `root`: its launcher when that copy has one,
+/// else `ns`.
+#[must_use]
+pub fn ns_command(root: Option<&Path>) -> String {
+    root.map(|r| r.join("runtime/ns"))
+        .filter(|b| b.is_file())
+        .map_or_else(|| "ns".to_owned(), |b| b.display().to_string())
+}
+
 /// The plugin's version from the first host manifest that states one (`host` first when named),
 /// or `unknown`.
 #[must_use]

@@ -220,12 +220,9 @@ pub fn current(host: &str) -> Option<PathBuf> {
 /// The command that starts `host`'s watchman on `project`, through `root`'s `ns` when given.
 #[must_use]
 pub fn watchman_start_command(host: &str, project: &Path, root: Option<&Path>) -> String {
-    let bin = root
-        .map(|r| r.join("runtime/ns"))
-        .filter(|b| b.is_file())
-        .map_or_else(|| "ns".to_owned(), |b| b.display().to_string());
     format!(
-        "{bin} start-watchman --host {host} --project {}",
+        "{} start-watchman --host {host} --project {}",
+        crate::plugin::ns_command(root),
         project.display()
     )
 }

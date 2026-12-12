@@ -46,14 +46,6 @@ fn exists_or_link(p: &std::path::Path) -> bool {
     fs::symlink_metadata(p).is_ok()
 }
 
-fn layout_note(version: &str) -> &'static str {
-    if matches!(version, "0" | "1") {
-        "keeps every state file at the top of .nightshift/"
-    } else {
-        "keeps the shift's own files beside the shared ones, not in a run folder"
-    }
-}
-
 impl Main<'_> {
     fn state(&self, v: &mut Verdicts) {
         let kind = state_dir::kind(self.site.workspace());
@@ -67,7 +59,7 @@ impl Main<'_> {
                 v.ok(&format!("state-version {ver} (legacy)"));
                 v.warn(&format!(
                     "state-version {ver} {} - Doctor offers the move to version {LAYOUT_VERSION}, previewed by ns migrate-state and made only with --apply",
-                    layout_note(&ver)
+                    nightshift_domain::state_kind::layout_note(&ver)
                 ));
             }
             other => {
@@ -1035,14 +1027,14 @@ impl Main<'_> {
         {
             v.warn(&format!("questions {note}"));
         }
-        if !self.rules_ok || !ask_owner_enabled(&self.site) {
+        if !self.rules_ok || !nightshift_infra::ask_owner::enabled(&self.site) {
             return;
         }
         match nightshift_infra::hosts::field(host, "OWNER_PING").filter(|p| !p.is_empty()) {
             Some(ping) => {
                 v.ok(&format!(
                     "ask-owner on: wait {} minutes for a reply; ping with {ping}",
-                    ask_owner_wait(&self.site)
+                    nightshift_infra::ask_owner::wait(&self.site)
                 ));
                 let gaps = nightshift_infra::host_checks::owner_ping_gaps(host, &self.host_root);
                 if !gaps.is_empty() {
@@ -1105,56 +1097,6 @@ impl Main<'_> {
             v.ok("gate-baseline no gate commands in the punch list");
         }
     }
-}
-
-/// Whether the owner asks for decisions by phone: the session override, else the rules.
-fn ask_owner_enabled(site: &Site) -> bool {
-    match std::env::var("NIGHTSHIFT_ASK_OWNER").as_deref() {
-        Ok("1") => return true,
-        Ok("0") => return false,
-        _ => {}
-    }
-    site.path("rules").is_some_and(|r| r.is_file())
-        && nightshift_infra::rules_loader::load(
-            site,
-            nightshift_infra::rules_loader::Strictness::Lenient,
-            &nightshift_infra::decisions::ParkNotice,
-        )
-        .ok()
-        .and_then(|r| r.get_in("askOwner", "enabled"))
-        .as_deref()
-            == Some("true")
-}
-
-/// Whole minutes the shift waits for a reply, at least one.
-fn ask_owner_wait(site: &Site) -> u64 {
-    let minutes = |t: &str| {
-        (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| t.parse::<u64>().ok())
-            .flatten()
-            .filter(|m| *m > 0)
-    };
-    if let Some(m) = std::env::var("NIGHTSHIFT_ASK_OWNER_WAIT")
-        .ok()
-        .as_deref()
-        .and_then(minutes)
-    {
-        return m;
-    }
-    site.path("rules")
-        .filter(|r| r.is_file())
-        .and_then(|_| {
-            nightshift_infra::rules_loader::load(
-                site,
-                nightshift_infra::rules_loader::Strictness::Lenient,
-                &nightshift_infra::decisions::ParkNotice,
-            )
-            .ok()
-        })
-        .and_then(|r| r.get_in("askOwner", "waitMinutes"))
-        .as_deref()
-        .and_then(minutes)
-        .unwrap_or(10)
 }
 
 /// Run the phase. Returns the exit status.

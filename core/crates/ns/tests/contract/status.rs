@@ -32,7 +32,7 @@ static START: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
         .as_secs()
 });
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     *START
 }
 
@@ -45,7 +45,7 @@ fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
 }
 
 /// A run with every record status reads.
-fn full(f: &Fixture) {
+pub fn full(f: &Fixture) {
     f.file("state-version", "3\n");
     f.file("rules.json", TEMPLATE);
     f.file("runs/night/punch-list.md", LIST);
@@ -95,7 +95,7 @@ fn full(f: &Fixture) {
     f.file("run/plan-room", "conv-7\n");
 }
 
-fn helpers(f: &Fixture) {
+pub fn helpers(f: &Fixture) {
     full(f);
     for (name, extra) in [("night-helper-aa11", ""), ("night-helper-zz99", "")] {
         f.file(

@@ -1,0 +1,1290 @@
+//! Doctor: a read-only diagnosis of one site. It reports what Nightshift sees as facts, warnings
+//! and the actions an owner could take, and never repairs anything.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::inbox;
+use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::migrate::{offer, Record};
+use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::punch::{count_boxes, open_boxes_anywhere, open_drafts};
+use nightshift_domain::resolve::GROUP_KEYS;
+use nightshift_domain::rules::{Kind, Row};
+use nightshift_domain::state_kind::{layout_note, StateKind};
+use nightshift_domain::watch_reason;
+
+use crate::process::{pid_alive, recorded, Alive};
+use crate::records::first_line;
+use crate::rules_loader::{ingest, Rules};
+use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::site::Site;
+use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
+use crate::work_mode::WorkMode;
+use crate::{
+    ask_owner, catalog, host_checks, hosts, installs, lease, migrate, plugin, policy_view,
+    provision, receipts, rules_check, shift_records, status, work_target, worker,
+};
+
+/// How sure an action is.
+#[derive(Clone, Copy)]
+enum Act {
+    Safe,
+    Confirm,
+    Blocked,
+}
+
+/// Where the report was asked from: the folder named, the workspace it resolves to, and whether
+/// its link resolved.
+pub struct Origin {
+    pub host: PathBuf,
+    pub workspace: PathBuf,
+    pub link: &'static str,
+}
+
+#[derive(Default)]
+struct Report {
+    facts: Vec<String>,
+    warns: Vec<String>,
+    actions: Vec<String>,
+}
+
+impl Report {
+    fn fact(&mut self, text: impl Into<String>) {
+        self.facts.push(text.into());
+    }
+    fn warn(&mut self, text: impl Into<String>) {
+        self.warns.push(text.into());
+    }
+    fn act(&mut self, how: Act, text: impl Into<String>) {
+        let tag = match how {
+            Act::Safe => "safe",
+            Act::Confirm => "confirm",
+            Act::Blocked => "blocked",
+        };
+        self.actions.push(format!("[{tag}] {}", text.into()));
+    }
+}
+
+fn block(out: &mut String, title: &str, lines: &[String]) {
+    put!(out, "\n{title}\n");
+    if lines.is_empty() {
+        out.push_str("none\n");
+    }
+    for l in lines {
+        put!(out, "{l}\n");
+    }
+}
+
+/// The command a message names for `verb`.
+fn command(verb: &str) -> String {
+    format!("{} {verb}", plugin::ns_command(plugin::root().as_deref()))
+}
+
+/// The report of a host folder whose workspace has no `.nightshift/`.
+#[must_use]
+pub fn missing(origin: &Origin) -> String {
+    let (facts, warns, actions) = link_lines(origin);
+    let mut r = Report {
+        facts,
+        warns,
+        actions,
+    };
+    r.warn(format!("no .nightshift/ at {}", origin.workspace.display()));
+    r.act(
+        Act::Confirm,
+        "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)",
+    );
+    let mut out = format!(
+        "Nightshift Doctor\nHost:        {}\nWorkspace:   {}\nLink:        {}\nNightshift:  missing\n",
+        origin.host.display(),
+        origin.workspace.display(),
+        origin.link
+    );
+    block(&mut out, "Facts", &r.facts);
+    out.push_str("\nresolved policy\nnone\n");
+    block(&mut out, "Warnings", &r.warns);
+    block(
+        &mut out,
+        "Actions (Doctor does not perform these)",
+        &r.actions,
+    );
+    out
+}
+
+/// What the link check says before any report: its fact, or its warning and action.
+#[must_use]
+pub fn link_lines(origin: &Origin) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut r = Report::default();
+    match origin.link {
+        "valid" => r.fact(format!(
+            "task root {} links to workspace {}",
+            origin.host.display(),
+            origin.workspace.display()
+        )),
+        "invalid" => {
+            r.warn("invalid .nightshift-link — Nightshift will not guess a workspace");
+            r.act(
+                Act::Confirm,
+                format!("replace .nightshift-link with an absolute path to a directory that already contains .nightshift/, using {}", command("link-workspace")),
+            );
+        }
+        _ => r.fact(format!(
+            "task root is the workspace: {}",
+            origin.host.display()
+        )),
+    }
+    (r.facts, r.warns, r.actions)
+}
+
+/// Everything Doctor reads once and then reports on.
+struct Seen {
+    armed: bool,
+    open: usize,
+    ticked: usize,
+    stop: bool,
+    ended: bool,
+    host_rec: String,
+    sid: String,
+    transcript: String,
+    lease_state: &'static str,
+    generation: String,
+    kind: StateKind,
+    version: String,
+    target: String,
+}
+
+/// The full report of `site`.
+#[must_use]
+pub fn report(site: &Site, origin: &Origin) -> String {
+    let (facts, warns, actions) = link_lines(origin);
+    let mut r = Report {
+        facts,
+        warns,
+        actions,
+    };
+    let ns = site.state().root().to_path_buf();
+    tracked(&mut r, &ns);
+    let state_kind = kind(site.workspace());
+    let mut seen = Seen {
+        armed: site.path("armed").is_some_and(|p| p.is_file()),
+        open: 0,
+        ticked: 0,
+        stop: site.path("stop").is_some_and(|p| p.is_file()),
+        ended: false,
+        host_rec: "none".to_owned(),
+        sid: String::new(),
+        transcript: String::new(),
+        lease_state: "absent",
+        generation: String::new(),
+        kind: state_kind,
+        version: version_text(site).unwrap_or_default(),
+        target: String::new(),
+    };
+    let unusable_receipts = work(&mut r, site, origin, &mut seen);
+    let policy_lines = policy(&mut r, site);
+    provisioning(&mut r, site);
+    let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
+    inbox_lines(&mut r, site);
+    let marks = markers(&mut r, site, &mut seen);
+    state(&mut r, site, &seen, &marks);
+    deadline(&mut r, site);
+    shift_state(&mut r, site, origin, &seen, staged);
+    rules(&mut r, site, origin);
+    session(&mut r, site, &mut seen);
+    lease_lines(&mut r, site, origin, &mut seen);
+    watchman(&mut r, site, &seen);
+    liveness(&mut r, site);
+    if !seen.transcript.is_empty() && !Path::new(&seen.transcript).is_file() {
+        r.warn("recorded transcript/rollout path is not a readable file");
+    }
+    let support = site.path("support").unwrap_or_default();
+    r.act(
+        Act::Confirm,
+        format!(
+            "export a local support bundle with {} — written under {}/, never uploaded",
+            command("export-support"),
+            support.display()
+        ),
+    );
+    r.act(
+        Act::Blocked,
+        "Doctor never repairs, arms, stops, revives, or deletes",
+    );
+    let mut out = String::new();
+    put!(
+        out,
+        "Nightshift Doctor\nHost:        {}\nWorkspace:   {}\nLink:        {}\nWork target: {}\nRecorded:    {}\n",
+        origin.host.display(),
+        origin.workspace.display(),
+        origin.link,
+        seen.target,
+        seen.host_rec
+    );
+    let generation = if seen.generation.is_empty() {
+        String::new()
+    } else {
+        format!(" (generation {})", seen.generation)
+    };
+    put!(out, "Lease:       {}{generation}\n", seen.lease_state);
+    let ver = if seen.version.is_empty() {
+        "-"
+    } else {
+        &seen.version
+    };
+    put!(out, "State:       {ver} ({})\n", kind_name(seen.kind));
+    put!(
+        out,
+        "Armed:       {}  Open: {}  Ticked: {}  STOP: {}  Ended: {}\n",
+        u8::from(seen.armed),
+        seen.open,
+        seen.ticked,
+        u8::from(seen.stop),
+        u8::from(seen.ended)
+    );
+    block(&mut out, "Facts", &r.facts);
+    block(&mut out, "resolved policy", &policy_lines);
+    block(&mut out, "Warnings", &r.warns);
+    block(
+        &mut out,
+        "Actions (Doctor does not perform these)",
+        &r.actions,
+    );
+    out
+}
+
+fn kind_name(k: StateKind) -> &'static str {
+    match k {
+        StateKind::Absent => "absent",
+        StateKind::Legacy => "legacy",
+        StateKind::Current => "current",
+        StateKind::Future => "future",
+        StateKind::Malformed => "malformed",
+    }
+}
+
+/// Files Git tracks under `.nightshift/` that its ignore rules keep private.
+fn tracked(r: &mut Report, ns: &Path) {
+    if fs::symlink_metadata(ns.join(".git")).is_ok() {
+        return;
+    }
+    let inside = std::process::Command::new("git")
+        .arg("-C")
+        .arg(ns)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !inside {
+        return;
+    }
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(ns)
+        .args(["ls-files", "-ci", "--exclude-standard", "--", "."])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    for file in out.lines().filter(|l| !l.is_empty()) {
+        r.warn(format!("Git tracks .nightshift/{file}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached"));
+    }
+}
+
+/// The work mode, artifact receipts, plugin copies and work target. Returns whether the artifact
+/// receipts path is unusable.
+fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
+    let mut unusable = false;
+    if let Some(mode) = work_target::work_mode(site) {
+        r.fact(format!("work mode {}", mode.as_str()));
+        let unset = site
+            .path("work-mode")
+            .and_then(|p| fs::metadata(p).ok())
+            .is_none_or(|m| m.len() == 0);
+        if unset && crate::work_mode::propose(site.workspace()).ok() == Some(WorkMode::Artifact) {
+            r.warn("work mode is unset; Setup would propose artifact");
+            r.act(
+                Act::Confirm,
+                "persist the proposed artifact mode with Setup; Doctor does not write work-mode",
+            );
+        }
+        if mode == WorkMode::Artifact {
+            let dir = receipts::dir(site);
+            let usable = is_plain_folder(&dir);
+            r.fact(format!("artifact receipts {}", status::receipt_count(site)));
+            if let Some(latest) = usable.then(|| status::latest_receipt_path(&dir)).flatten() {
+                let name = latest.rsplit('/').next().unwrap_or_default().to_owned();
+                r.fact(format!("latest artifact receipt {name}"));
+            }
+            if fs::symlink_metadata(&dir).is_ok() && !usable {
+                unusable = true;
+                r.warn("artifact receipts path is not a usable directory");
+                r.act(Act::Confirm, "replace the unusable receipts path with a real directory so receipts can land; Doctor does not rewrite it");
+            }
+        }
+    } else {
+        r.warn("work mode is malformed; treating the site as unusable until Setup rewrites it");
+    }
+    for host in ["claude", "codex", "cursor"] {
+        let copies = shift_records::hook_copies(site, host, 86400);
+        if copies.len() > 1 {
+            let named: Vec<String> = copies
+                .iter()
+                .map(|(root, v)| format!("{root} ({v})"))
+                .collect();
+            r.warn(format!(
+                "{} Nightshift copies answered one {host} session: {} - disable the extra copy in this host's plugin settings and leave copies installed by another host enabled",
+                copies.len(),
+                named.join(" and ")
+            ));
+        }
+    }
+    match work_target::work_target(site) {
+        Ok(t) => {
+            seen.target = t.display().to_string();
+            r.fact(format!("work target {}", seen.target));
+        }
+        Err(e) => {
+            seen.target = site.workspace().display().to_string();
+            if matches!(e, work_target::TargetError::Scratch) {
+                r.warn("work target is a disposable scratch workspace");
+            } else {
+                r.warn("work target could not be resolved; treating workspace as the code root");
+            }
+        }
+    }
+    cursor_hooks(r, origin, site, &seen.target);
+    unusable
+}
+
+/// A project hooks file that runs Nightshift's own Cursor scripts on top of the installed plugin.
+fn cursor_hooks(r: &mut Report, origin: &Origin, site: &Site, target: &str) {
+    if installs::current("cursor").is_none() {
+        return;
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let pattern = regex::Regex::new(
+        r"hooks/(run\.sh cursor |cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh)",
+    )
+    .expect("the hooks pattern compiles");
+    for root in [origin.host.as_path(), site.workspace(), Path::new(target)] {
+        if root.as_os_str().is_empty() {
+            continue;
+        }
+        let file = root.join(".cursor/hooks.json");
+        if !file.is_file() {
+            continue;
+        }
+        let key = fs::canonicalize(root.join(".cursor")).map_or_else(
+            |_| file.display().to_string(),
+            |d| d.join("hooks.json").display().to_string(),
+        );
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key.clone());
+        if fs::read_to_string(&file).is_ok_and(|t| pattern.is_match(&t)) {
+            r.warn(format!("project hooks file {key} points at Nightshift's hook scripts while the Cursor plugin is installed; remove {key}"));
+            r.act(Act::Confirm, format!("remove {key}; the installed Cursor plugin already runs these hooks, and Doctor does not delete the file"));
+        }
+    }
+}
+
+/// The resolved policy lines, after the snapshot's own check.
+fn policy(r: &mut Report, site: &Site) -> Vec<String> {
+    if let ShiftPolicy::Malformed(why) = policy_view::shift_policy(site) {
+        r.warn(format!("shift-policy.json is malformed ({why}); the shift resolves to built-in defaults and rules only"));
+        r.act(Act::Confirm, "repair the named field in shift-policy.json, or delete the file so the next Start writes safe defaults");
+    }
+    policy_view::settings(site)
+        .0
+        .iter()
+        .map(policy_view::table_line)
+        .collect()
+}
+
+/// An install that stopped mid-flight, as the recovery helper diagnoses it.
+fn provisioning(r: &mut Report, site: &Site) {
+    let Some(tx) = site.path("provision-transaction") else {
+        return;
+    };
+    if fs::symlink_metadata(&tx).is_err() {
+        return;
+    }
+    let inspect = format!(
+        "inspect {} and {}/, restore by hand or run provision.sh rollback after fixing the target, then Start again",
+        site.name("provision-transaction"),
+        site.name("provision-baseline")
+    );
+    match provision::diagnose(site).and_then(|l| {
+        l.split_once('\t')
+            .map(|(k, t)| (k.to_owned(), t.to_owned()))
+    }) {
+        Some((kind, text)) if kind == "provable" => r.fact(text),
+        Some((_, text)) => {
+            r.warn(format!("{text}; Start will refuse to arm"));
+            r.act(Act::Confirm, inspect);
+        }
+        None => {
+            r.warn("provision-transaction.json cannot be read; Start will refuse to arm");
+            r.act(Act::Confirm, inspect);
+        }
+    }
+}
+
+fn plain(path: Option<PathBuf>) -> String {
+    path.and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
+
+/// The punch list, the plan room, the preflight gaps, receipts and staged work.
+fn punch(
+    r: &mut Report,
+    site: &Site,
+    link: &str,
+    seen: &mut Seen,
+    unusable: bool,
+) -> (usize, usize, usize) {
+    let path = site.path("punch-list");
+    if path.as_ref().is_some_and(|p| p.is_file()) {
+        let text = plain(path);
+        seen.open = count_boxes(&text, ' ');
+        seen.ticked = count_boxes(&text, 'x');
+        let stopped = count_boxes(&text, '-');
+        if stopped > 0 {
+            r.fact(format!(
+                "punch list open={} ticked={} stopped={stopped}",
+                seen.open, seen.ticked
+            ));
+        } else {
+            r.fact(format!(
+                "punch list open={} ticked={}",
+                seen.open, seen.ticked
+            ));
+        }
+    } else {
+        r.warn("punch-list.md is missing");
+    }
+    if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
+        let bound = first_line(&room).unwrap_or_default().replace('\r', "");
+        if bound.is_empty() {
+            r.fact("plan room open, waiting for its conversation");
+        } else {
+            r.fact(format!("plan room open, bound to conversation {bound}"));
+        }
+    }
+    if link != "invalid" {
+        let needs = crate::preflight_needs::read(site, false);
+        let lines: Vec<&str> = needs.lines().collect();
+        if let (Some(first), Some(last)) = (lines.first(), lines.last()) {
+            r.fact(*first);
+            r.fact(*last);
+        }
+    }
+    if shift_records::receipts_enabled(site) {
+        r.fact("completion record per-item receipt");
+        if !unusable {
+            let missing = status::missing_model_text(site);
+            if missing > 0 {
+                r.fact(format!("receipts missing model text {missing}"));
+                r.warn(format!("{missing} ticked items have no receipt text; each item completes through its receipt file"));
+                r.act(Act::Confirm, format!("write the missing receipts under {}/; Doctor does not rewrite the punch list", site.name("receipts")));
+            }
+        }
+    } else {
+        r.fact("completion record none; the owner disabled receipts");
+    }
+    let orders = open_boxes_anywhere(&plain(site.path("work-orders")));
+    if orders > 0 {
+        r.fact(format!("pending Hunt work orders={orders}"));
+    }
+    let drafts = open_drafts(&plain(site.path("drafting-table")));
+    if drafts > 0 {
+        r.fact(format!("staged drafting-table items={drafts}"));
+    }
+    let plans = status::plan_count(site);
+    if plans > 0 {
+        r.fact(format!("plans waiting={plans}"));
+    }
+    (orders, drafts, plans)
+}
+
+/// Inbox entries Archive would never file, and snags still live.
+fn inbox_lines(r: &mut Report, site: &Site) {
+    let mut strays = 0;
+    for key in ["parking-lot", "snag-log"] {
+        let text = site
+            .path(key)
+            .filter(|p| is_plain_file(p))
+            .and_then(|p| fs::read_to_string(p).ok());
+        let Some(text) = text else { continue };
+        for (line, stray) in inbox::read(&text).strays() {
+            r.warn(format!(
+                "{} line {line} is not a `- ` bullet, so Archive never files it: {stray}",
+                site.name(key)
+            ));
+            strays += 1;
+        }
+    }
+    if strays > 0 {
+        r.act(Act::Confirm, "rewrite each inbox entry Doctor names as one `- ` bullet, keeping its text; Doctor does not edit the inbox");
+    }
+    if let Some(text) = site
+        .path("snag-log")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+    {
+        for (line, first) in inbox::read(&text).open(REVIEW_DISPOSITIONS) {
+            r.fact(format!(
+                "{} line {line} has no disposition, so Archive keeps it live: {}",
+                site.name("snag-log"),
+                first.replace('\r', "")
+            ));
+        }
+    }
+}
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+/// The runtime markers as read, reported after the state version.
+struct Markers {
+    session_end: bool,
+    pulse: bool,
+    stall: String,
+}
+
+/// The runtime markers, each as a fact or a warning about an unusable path.
+fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
+    let marker = |key: &str| -> (bool, bool) {
+        let p = site.path(key).unwrap_or_default();
+        (p.is_file() && !is_link(&p), is_link(&p))
+    };
+    let (ended, ended_link) = marker("ended");
+    seen.ended = ended;
+    if ended_link {
+        r.warn("ended path is not a usable file");
+    }
+    let (session_end, se_link) = marker("session-end");
+    if se_link {
+        r.warn("session-end path is not a usable file");
+    }
+    let (pulse, pulse_link) = marker("pulse");
+    if pulse_link {
+        r.warn("shift-pulse path is not a usable file");
+    }
+    let stall_path = site.path("stall").unwrap_or_default();
+    let mut stall = String::new();
+    if is_link(&stall_path) {
+        r.warn("stall path is not a usable file");
+    } else if stall_path.is_file() {
+        stall = fs::read_to_string(&stall_path)
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+    }
+    r.fact(if seen.armed {
+        "shift is armed"
+    } else {
+        "shift is not armed"
+    });
+    Markers {
+        session_end,
+        pulse,
+        stall,
+    }
+}
+
+/// The state version, the move into the current layout, then the markers.
+fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
+    match seen.kind {
+        StateKind::Current | StateKind::Legacy => {
+            if seen.kind == StateKind::Current {
+                r.fact(format!("state version {} (current)", seen.version));
+            } else if seen.version.is_empty() || seen.version == "0" {
+                r.fact("state version 0 (legacy — no state-version marker; every state file sits at the top of .nightshift/)");
+            } else {
+                r.fact(format!(
+                    "state version {} ({})",
+                    seen.version,
+                    layout_note(&seen.version)
+                ));
+            }
+            if let Ok(plan) = migrate::plan(site) {
+                migrate_offer(r, &plan);
+            }
+        }
+        StateKind::Future => {
+            let ver = if seen.version.is_empty() {
+                "unknown"
+            } else {
+                &seen.version
+            };
+            r.warn(format!(
+                "state version {ver} is newer than this plugin supports ({LAYOUT_VERSION})"
+            ));
+            r.act(
+                Act::Blocked,
+                "upgrade Nightshift; never rewrite or downgrade a newer state-version",
+            );
+        }
+        StateKind::Malformed => {
+            r.warn("state-version is malformed");
+            r.act(
+                Act::Confirm,
+                format!(
+                    "inspect {} and replace it with a single integer while unarmed — never guess",
+                    site.path("state-version").unwrap_or_default().display()
+                ),
+            );
+        }
+        StateKind::Absent => {}
+    }
+    if seen.ended {
+        r.fact("gate has clocked the shift out (.ended)");
+    }
+    if seen.stop {
+        r.fact("STOP is present");
+    }
+    if m.session_end {
+        r.fact("clean session-end marker is present");
+    }
+    if m.pulse {
+        r.fact("shift-pulse marker is present");
+    }
+    if !m.stall.is_empty() {
+        r.fact(format!("stall count {}", m.stall));
+    }
+}
+
+/// The move a plan would make, as one offer, or why it waits.
+fn migrate_offer(r: &mut Report, plan: &[Record]) {
+    let Some(text) = offer(plan, &command("migrate-state"), LAYOUT_VERSION) else {
+        return;
+    };
+    if let Some(Record::Refuse(why)) = plan.iter().find(|p| matches!(p, Record::Refuse(_))) {
+        r.warn(format!(
+            "the move into layout {LAYOUT_VERSION} waits: {why}"
+        ));
+        r.act(Act::Blocked, text);
+        return;
+    }
+    let conflicts: Vec<String> = plan
+        .iter()
+        .filter_map(|p| match p {
+            Record::Conflict(a, _, why) if !why.is_empty() => Some(format!("{a} {why}")),
+            Record::Conflict(a, b, _) => Some(format!("{a} and {b} differ")),
+            _ => None,
+        })
+        .collect();
+    if conflicts.is_empty() {
+        r.act(Act::Confirm, text);
+    } else {
+        r.warn(format!(
+            "the move into layout {LAYOUT_VERSION} is blocked: {}",
+            conflicts.join("; ")
+        ));
+        r.act(
+            Act::Confirm,
+            format!(
+                "keep one copy of each conflicting file by hand, then preview the move with {}",
+                command("migrate-state")
+            ),
+        );
+    }
+}
+
+/// The deadline file against the policy's deadline.
+fn deadline(r: &mut Report, site: &Site) {
+    let path = site.path("deadline").unwrap_or_default();
+    let mut raw = String::new();
+    if is_link(&path) {
+        r.warn("deadline path is not a usable file");
+    } else if !path.is_file() {
+        r.fact("deadline=none");
+    } else {
+        raw = fs::read_to_string(&path)
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
+            let at: i64 = raw.parse().unwrap_or(i64::MAX);
+            let now = crate::clock::epoch_now();
+            if now >= at {
+                r.fact(format!("deadline={raw} remaining=0s (elapsed)"));
+            } else {
+                r.fact(format!("deadline={raw} remaining={}s", at - now));
+            }
+        } else {
+            r.warn("deadline is not a UNIX epoch — watchmen compare integer seconds");
+            raw.clear();
+        }
+    }
+    let policy = match policy_view::shift_policy(site) {
+        ShiftPolicy::Ok(s) => s
+            .document
+            .get("deadlineEpoch")
+            .and_then(serde_json::Value::as_u64)
+            .map(|v| v.to_string()),
+        _ => None,
+    };
+    if let Some(p) = policy.filter(|p| !raw.is_empty() && *p != raw) {
+        r.warn(format!("deadline file {raw} does not match shift-policy deadlineEpoch {p}; the gate honours the earlier value"));
+        r.act(Act::Confirm, "synchronize the deadline projection with the policy before the next arm; Doctor rewrites neither");
+    }
+}
+
+/// What the armed, stopped, ended and staged state means for the next step.
+fn shift_state(
+    r: &mut Report,
+    site: &Site,
+    origin: &Origin,
+    seen: &Seen,
+    staged: (usize, usize, usize),
+) {
+    let (orders, drafts, plans) = staged;
+    if seen.armed && seen.open == 0 && !seen.ended {
+        r.warn("armed with no open boxes and no .ended — clock-out may still be due");
+        r.act(
+            Act::Confirm,
+            "ask Nightshift for status, or start so the watchman can spawn the clock-out",
+        );
+    }
+    if seen.stop && seen.armed {
+        r.warn("stop-work order is pending until the next stop attempt");
+        r.act(Act::Confirm, format!("run {} --project {} to disarm immediately; a bare STOP file waits for the next Stop event; do not delete STOP by hand", command("stop-shift"), origin.host.display()));
+    }
+    if seen.stop && !seen.armed {
+        r.warn("STOP leftover while no shift is armed — start will clear it");
+        r.act(
+            Act::Confirm,
+            "run start when you want a new shift, which clears stale STOP",
+        );
+    }
+    if site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0 {
+        r.fact("punch list has no open items — leftover Shift contract and Gates still bind the next Hunt or Start cut");
+        if !seen.armed {
+            r.warn("empty punch list will inherit the current contract");
+            r.act(Act::Confirm, "review punch-list.md contract and Gates before composing a new campaign; Archive files ticked items but never resets them");
+        }
+    }
+    let idle = !seen.armed && seen.open == 0;
+    if orders > 0 && idle {
+        r.act(
+            Act::Confirm,
+            "start to promote a parked Hunt order, or hunt to compose a new one",
+        );
+    }
+    if drafts > 0 && idle {
+        r.act(
+            Act::Confirm,
+            "promote agreed drafting-table items into punch-list.md, or start to be offered them",
+        );
+    }
+    if plans > 0 && idle {
+        r.act(Act::Confirm, "start to choose one of the waiting plans");
+    }
+    if seen.open > 0 && (orders > 0 || drafts > 0) {
+        r.fact(format!("staged work is informational while {} punch-list items are open — start works the current list, and drafts and Hunt orders stay staged for a later shift", seen.open));
+    }
+}
+
+/// A group setting as the rules facts print it: its JSON text, a string array, or `null`.
+fn group_value(rows: &[Row], c: &str, rest: &str) -> Option<String> {
+    let row = rows
+        .iter()
+        .find(|r| r.p1 == c && r.p2 == rest && r.p3.is_empty())?;
+    Some(match row.kind {
+        Kind::String | Kind::Number | Kind::Bool | Kind::Json => row.value.clone(),
+        Kind::Null | Kind::Object => "null".to_owned(),
+        Kind::Array => {
+            let items: Vec<&Row> = rows
+                .iter()
+                .filter(|r| r.p1 == c && r.p2 == rest && !r.p3.is_empty())
+                .collect();
+            if items.iter().all(|r| r.kind == Kind::String) {
+                let values: Vec<&str> = items.iter().map(|r| r.value.as_str()).collect();
+                format!("[{}]", values.join(","))
+            } else {
+                "null".to_owned()
+            }
+        }
+    })
+}
+
+/// The rules file: whether it reads, the watchman's settings, the ask tools, the evidence and
+/// catalog settings, and settings an earlier version kept elsewhere.
+fn rules(r: &mut Report, site: &Site, origin: &Origin) {
+    let file = site.path("rules").unwrap_or_default();
+    if !file.is_file() {
+        r.warn("rules.json is missing — watchman will refuse to arm");
+        r.act(
+            Act::Confirm,
+            "re-run setup and accept the shipped rules template",
+        );
+        return;
+    }
+    let rows = match ingest(&file) {
+        Ok(rows) => rows,
+        Err(why) => {
+            if why.is_empty() {
+                r.warn("rules.json is unreadable or not a JSON object");
+            } else {
+                r.warn(format!(
+                    "rules.json is unreadable or not a JSON object ({why})"
+                ));
+            }
+            r.act(
+                Act::Confirm,
+                format!(
+                    "fix {} or re-run setup — never half-apply a broken file",
+                    file.display()
+                ),
+            );
+            return;
+        }
+    };
+    r.fact("rules.json is a JSON object");
+    let wm = rules_check::rule(site, "watchMinutes", None);
+    if !wm.is_empty() && wm.bytes().all(|b| b.is_ascii_digit()) {
+        r.fact(format!("watchMinutes {wm}"));
+    } else {
+        r.warn("watchMinutes missing or not a whole number");
+        r.act(
+            Act::Confirm,
+            "restore watchMinutes from the shipped template (10, or 0 to disarm)",
+        );
+    }
+    ask_owner_lines(r, site, origin);
+    watch_settings(r, site);
+    for tool in ["AskUserQuestion", "request_user_input", "AskQuestion"] {
+        match rules_check::tool_state(&file, tool) {
+            "allow" => r.fact(format!(
+                "toolDeny.{tool} explicitly allows the question tool"
+            )),
+            "deny" => r.fact(format!(
+                "toolDeny.{tool} explicitly denies the question tool"
+            )),
+            state => {
+                r.warn(format!(
+                    "toolDeny.{tool} is {state} — question behavior has no explicit policy"
+                ));
+                r.act(Act::Confirm, format!("re-run setup and review the shipped {tool} entry (non-empty denies; empty allows)"));
+            }
+        }
+    }
+    evidence_settings(r, &rows, &file);
+    legacy_catalogs(r, site, &rows, &file);
+}
+
+/// The revival settings the watchman refuses to arm without.
+fn watch_settings(r: &mut Report, site: &Site) {
+    let env = |n: &str| std::env::var(n).ok();
+    let ws = site.workspace().display().to_string();
+    let run = site.selected_run().unwrap_or_default();
+    let expand = |t: String| {
+        nightshift_domain::layout::expand_injected(
+            site.table(),
+            &ws,
+            nightshift_domain::layout::layout_version(site.state()),
+            &run,
+            &t,
+        )
+    };
+    for (key, var, injected) in [
+        ("watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY", false),
+        ("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT", true),
+        ("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT", true),
+    ] {
+        let value = rules_check::rule(site, key, env(var).as_deref());
+        let value = if injected { expand(value) } else { value };
+        if value.is_empty() {
+            r.warn(format!("{key} is empty — watchman will refuse to arm"));
+            r.act(
+                Act::Confirm,
+                format!("restore {key} from the shipped template"),
+            );
+        }
+    }
+}
+
+fn ask_owner_lines(r: &mut Report, site: &Site, origin: &Origin) {
+    if !ask_owner::enabled(site) {
+        r.fact("askOwner off");
+        return;
+    }
+    r.fact(format!("askOwner on (wait {} min)", ask_owner::wait(site)));
+    let mut names: Vec<String> = hosts::names().into_iter().map(str::to_owned).collect();
+    let session = site.path("session").unwrap_or_default();
+    if session.is_file() && !is_link(&session) {
+        let host = shift_records::session_host(site);
+        names.retain(|h| *h == host);
+    }
+    for h in names.iter().filter(|h| host_checks::reads_owner_ping(h)) {
+        let title = hosts::field(h, "TITLE").unwrap_or_default();
+        let gaps = host_checks::owner_ping_gaps(h, &origin.host);
+        if gaps.is_empty() {
+            r.fact(format!("askOwner phone ({title}): Remote Control at startup and push notifications are set"));
+        }
+        for gap in gaps {
+            r.fact(format!("askOwner phone ({title}): {gap}"));
+        }
+    }
+}
+
+/// What an evidence or catalog setting must be: `(accepted, what it must be, what to set)`.
+fn evidence_rule(name: &str, val: &str) -> Option<(bool, &'static str, &'static str)> {
+    Some(match name {
+        "receipts.evidence.fileMap"
+        | "receipts.evidence.architecture"
+        | "receipts.evidence.review" => (
+            matches!(val, "\"off\"" | "\"on\""),
+            "must be off or on",
+            "\"off\" or \"on\"",
+        ),
+        "receipts.evidence.default" => (
+            val.starts_with('"'),
+            "must be text",
+            "the evidence every item should carry, or \"\",",
+        ),
+        "receipts.evidence.check" => (
+            matches!(val, "\"off\"" | "\"report\"" | "\"block\""),
+            "must be off, report, or block",
+            "\"off\", \"report\", or \"block\"",
+        ),
+        "receipts.evidence.unavailable" => (
+            matches!(val, "\"\"" | "\"hold\"" | "\"park\"" | "\"note\""),
+            "must be hold, park, note, or empty",
+            "\"hold\", \"park\", \"note\", or \"\"",
+        ),
+        n if n.starts_with("catalogs.") && n.rsplit('.').next() == Some("template") => (
+            val.starts_with('"'),
+            "must be text",
+            "a template path, or \"\",",
+        ),
+        n if n.starts_with("catalogs.") && n.rsplit('.').next() == Some("paths") => (
+            val.starts_with('['),
+            "must be a list of folders",
+            "a list of folders, or [],",
+        ),
+        _ => return None,
+    })
+}
+
+fn evidence_settings(r: &mut Report, rows: &[Row], file: &Path) {
+    for name in GROUP_KEYS {
+        let (c, rest) = name.split_once('.').unwrap_or((name, ""));
+        let Some(val) = group_value(rows, c, rest) else {
+            continue;
+        };
+        let Some((ok, must, fix)) = evidence_rule(name, &val) else {
+            continue;
+        };
+        if !ok {
+            r.warn(format!("rules.json {name} is {val}; it {must}"));
+            r.act(
+                Act::Confirm,
+                format!("set {name} to {fix} in {}", file.display()),
+            );
+        }
+    }
+}
+
+fn legacy_catalogs(r: &mut Report, site: &Site, rows: &[Row], file: &Path) {
+    let rules = Rules {
+        rows: rows.to_vec(),
+    };
+    for name in catalog::names() {
+        let Some(c) = catalog::row(&name) else {
+            continue;
+        };
+        for (field, legacy) in [("paths", &c.legacy_paths), ("template", &c.legacy_template)] {
+            if legacy.is_empty() {
+                continue;
+            }
+            let (block, key) = legacy.split_once('.').unwrap_or((legacy, ""));
+            let val = rules.get_in(block, key).unwrap_or_default();
+            if matches!(val.as_str(), "" | "null" | "[]" | "\"\"") {
+                continue;
+            }
+            r.warn(format!(
+                "rules.json {legacy} is read as catalogs.{name}.{field}"
+            ));
+            r.act(
+                Act::Confirm,
+                format!(
+                    "move {legacy} to catalogs.{name}.{field} in {}",
+                    file.display()
+                ),
+            );
+        }
+        if c.legacy_project.is_empty() {
+            continue;
+        }
+        let Some(dir) = site.path(&c.legacy_project).filter(|d| d.is_dir()) else {
+            continue;
+        };
+        let has_md = fs::read_dir(&dir).is_ok_and(|e| {
+            e.filter_map(Result::ok).any(|e| {
+                e.path().extension().is_some_and(|x| x == "md")
+                    && !e.file_name().to_string_lossy().starts_with('.')
+            })
+        });
+        if has_md {
+            r.warn(format!(
+                "{} is read as the {name} catalog's project folder",
+                dir.display()
+            ));
+            r.act(
+                Act::Confirm,
+                format!(
+                    "move its entries to {}",
+                    site.path(&format!("catalog-{name}"))
+                        .unwrap_or_default()
+                        .display()
+                ),
+            );
+        }
+    }
+}
+
+/// The recorded session: its host, identity and process.
+fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
+    let file = site.path("session").unwrap_or_default();
+    if is_link(&file) {
+        r.warn("shift-session path is not a usable file");
+        return;
+    }
+    if !file.is_file() {
+        r.fact("no .shift-session yet");
+        if seen.armed && seen.open > 0 {
+            r.warn("armed shift has no session record — a 500 can land before first work");
+        }
+        return;
+    }
+    let text = fs::read_to_string(&file).unwrap_or_default();
+    let line = |n: usize| text.lines().nth(n).unwrap_or_default().to_owned();
+    seen.sid = line(0);
+    seen.transcript = line(1);
+    let spid: String = line(2).chars().filter(|c| !c.is_whitespace()).collect();
+    seen.host_rec = shift_records::session_host(site);
+    r.fact(format!("recorded host {}", seen.host_rec));
+    if seen.sid.is_empty() {
+        r.warn("session id line is empty");
+        r.act(
+            Act::Confirm,
+            "let the next tool call record identity, or accept a fresh-session fallback",
+        );
+    } else {
+        r.fact("session id is present (not printed)");
+        if seen.host_rec == "codex" {
+            let kind = nightshift_domain::session_words::codex_identity_kind(&seen.sid);
+            r.fact(format!("Codex identity kind {kind}"));
+            if kind != "resumable" {
+                r.warn(format!("recorded Codex identity is {kind} — watchman must not claim it resumed that thread"));
+                r.act(
+                    Act::Blocked,
+                    "capture a resumable Codex session id before relying on overnight revival",
+                );
+            }
+        }
+    }
+    if !spid.is_empty() && spid.bytes().all(|b| b.is_ascii_digit()) {
+        if pid_alive(&spid) == Alive::Yes {
+            r.fact(format!("recorded pid {spid} is alive"));
+        } else {
+            r.fact(format!("recorded pid {spid} is dead"));
+        }
+    }
+}
+
+/// The process lease: who holds it, and what a failed clock-out or a recovery means for it.
+fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) {
+    let file = site.path("lease").unwrap_or_default();
+    let stop = format!(
+        "{} --project {}",
+        command("stop-shift"),
+        origin.host.display()
+    );
+    if fs::symlink_metadata(&file).is_err() {
+        if seen.armed && !seen.sid.is_empty() {
+            r.warn("armed shift has no process lease — the bound session's next tool call must bootstrap it");
+        }
+        return;
+    }
+    let Some(l) = lease::load(site) else {
+        seen.lease_state = "malformed";
+        r.warn("process lease is malformed — ownership cannot be proven");
+        r.act(
+            Act::Blocked,
+            format!("run {stop}, then Start again; never guess or edit .shift-lease"),
+        );
+        return;
+    };
+    seen.lease_state = "valid";
+    seen.generation = l.generation.to_string();
+    r.fact(format!(
+        "process lease host {} generation {}",
+        l.host, l.generation
+    ));
+    if l.nonce.is_empty() {
+        r.fact("process lease belongs to the interactive shift process");
+    } else {
+        r.fact("process lease belongs to a watchman recovery (capability not printed)");
+    }
+    if seen.host_rec != "none" && l.host != seen.host_rec {
+        r.warn(format!(
+            "process lease host {} disagrees with recorded session host {}",
+            l.host, seen.host_rec
+        ));
+        r.act(
+            Act::Blocked,
+            format!("run {stop}, then Start again; do not rewrite the lease by hand"),
+        );
+    }
+    let state = if l.pid.is_empty() {
+        Alive::Invalid
+    } else {
+        recorded(&l.pid, &l.start)
+    };
+    let alive = state == Alive::Yes;
+    if !l.pid.is_empty() {
+        if alive {
+            r.fact(format!("lease holder pid {} is alive", l.pid));
+        } else {
+            r.fact(format!("lease holder pid {} is not confirmed alive", l.pid));
+        }
+    }
+    let wait = format!("wait until the recovery worker exits, or run {stop}; reopening the recorded conversation stays blocked while that worker holds the lease");
+    if reason_code(site) == "clock-out-failed" {
+        r.warn("terminal clock-out failed without releasing the shift");
+        if l.nonce.is_empty() {
+            r.fact("process lease restored to the interactive shift; the recorded conversation can operate");
+            r.act(
+                Act::Confirm,
+                format!("reopen the recorded conversation to continue or run {stop}; Start re-arms after Stop"),
+            );
+        } else if alive {
+            r.fact("recovery worker is alive; the recorded conversation cannot reclaim yet");
+            r.act(Act::Confirm, wait);
+        } else {
+            r.fact(format!("recovery worker is not confirmed alive after a failed clock-out; run {stop}, then Start"));
+        }
+    } else if !l.nonce.is_empty() && alive {
+        r.fact("recovery worker is alive; the recorded conversation cannot reclaim yet");
+        r.act(Act::Confirm, wait);
+    } else if !l.nonce.is_empty() && !seen.sid.is_empty() && state == Alive::No {
+        r.fact(format!("lease held by a dead recovery attempt (generation {}, pid {}); the recorded conversation reclaims it on its next tool call", l.generation, l.pid));
+    }
+}
+
+fn reason_code(site: &Site) -> String {
+    site.path("watch-reason")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map(|t| {
+            t.lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The watchman: alive, stale, from a removed install, or missing while it is needed.
+fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
+    let file = site.path("watchman").unwrap_or_default();
+    let (mut alive, mut unusable, mut removed) = (false, false, false);
+    let mut pid = String::new();
+    if is_link(&file) {
+        r.warn("watchman pidfile path is not a usable file");
+        unusable = true;
+    } else if file.is_file() {
+        pid = fs::read_to_string(&file)
+            .unwrap_or_default()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+    }
+    if !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) {
+        if pid_alive(&pid) == Alive::Yes {
+            if let Some(sentence) = status::removed_install(site, &file, &pid) {
+                r.warn(sentence);
+                removed = true;
+            } else {
+                r.fact(format!("watchman pid {pid} is alive"));
+                alive = true;
+            }
+        } else {
+            r.fact(format!("watchman pid {pid} is stale"));
+            if !seen.armed {
+                r.act(
+                    Act::Safe,
+                    "remove leftover .watchman — the recorded process is gone and no shift is armed",
+                );
+            }
+        }
+    } else if !unusable {
+        r.fact("no live watchman pid file");
+    }
+    let code = reason_code(site);
+    if !code.is_empty() {
+        r.fact(format!(
+            "watchman reason {code} ({})",
+            watch_reason::label(&code)
+        ));
+    }
+    if let Some(stuck) = status::stuck_sentence(site) {
+        r.warn(stuck);
+    }
+    let minutes = rules_check::rule(
+        site,
+        "watchMinutes",
+        std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
+    );
+    if seen.armed && seen.open > 0 && !alive && !unusable && !removed && minutes != "0" {
+        r.warn("shift is armed with open boxes and no watchman — a crash or usage limit will not be revived");
+        r.act(Act::Confirm, format!("arm it again with ns start-watchman --host <this host>: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", site.name("watchman-log")));
+    }
+}
+
+/// Evidence, liveness, activity, the checkpoint, stalls and the tooling cache.
+fn liveness(r: &mut Report, site: &Site) {
+    r.fact(format!("evidence {}", status::evidence_counts(site)));
+    r.fact(format!("liveness {}", status::liveness(site)));
+    if let Some(idle) = status::idle_sentence(site) {
+        r.fact(idle);
+    }
+    match shift_records::pulse_epoch(site) {
+        Some(at) => r.fact(format!("last activity epoch {at}")),
+        None => r.fact("last activity none"),
+    }
+    r.fact(format!(
+        "last checkpoint {}",
+        worker::checkpoint_token(site)
+    ));
+    r.fact(format!("stall attempts {}", status::stall_attempts(site)));
+    let caps = site.path("capabilities").unwrap_or_default();
+    if is_plain_file(&caps) {
+        let n = fs::read_to_string(&caps)
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|v| v.get("items").cloned())
+            .map_or(0, |items| match items {
+                serde_json::Value::Array(a) => a.len(),
+                serde_json::Value::Object(o) => o.len(),
+                serde_json::Value::String(s) => s.chars().count(),
+                _ => 0,
+            });
+        r.fact(format!("tooling cache items={n}"));
+    }
+}

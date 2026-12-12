@@ -113,7 +113,8 @@ pub fn runs_only(site: &Site) -> String {
 }
 
 /// `findings=N open=N baseline=N checkpoint=N` from the findings ledger.
-fn evidence_counts(site: &Site) -> String {
+#[must_use]
+pub fn evidence_counts(site: &Site) -> String {
     let (mut f, mut o, mut b, mut c) = (0, 0, 0, 0);
     if let Some(text) = plain_text(evidence_compare::ledger_path(site)) {
         for line in text.lines().filter(|l| !l.is_empty()) {
@@ -136,7 +137,8 @@ fn evidence_counts(site: &Site) -> String {
 }
 
 /// `worker alive but idle for N min — evidence` while an idle worker is on record.
-fn idle_sentence(site: &Site) -> Option<String> {
+#[must_use]
+pub fn idle_sentence(site: &Site) -> Option<String> {
     let text = plain_text(site.path("idle-watch"))?;
     let field = |key: &str| {
         text.lines()
@@ -189,7 +191,8 @@ fn watchman_script(file: &Path, pid: &str) -> String {
 }
 
 /// The warning for a live watchman whose script was removed with its install.
-fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
+#[must_use]
+pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
     let script = watchman_script(file, pid);
     if script.is_empty() || fs::symlink_metadata(&script).is_ok() {
         return None;
@@ -273,7 +276,8 @@ fn watch_reason_fact(site: &Site, watching: bool) -> String {
 }
 
 /// The recovery-stuck warning, when the watchman recorded one.
-fn stuck_sentence(site: &Site) -> Option<String> {
+#[must_use]
+pub fn stuck_sentence(site: &Site) -> Option<String> {
     let file = site.path("watch-reason");
     let code: String = line_of(file.clone(), 0)
         .chars()
@@ -308,7 +312,8 @@ fn receipt_files(dir: &Path) -> Vec<std::path::PathBuf> {
 }
 
 /// The receipt written last, by modification time, then by name with `x.md` before `x-…`.
-fn latest_receipt(dir: &Path) -> Option<String> {
+#[must_use]
+pub fn latest_receipt_path(dir: &Path) -> Option<String> {
     receipt_files(dir)
         .into_iter()
         .filter_map(|p| {
@@ -325,7 +330,8 @@ fn latest_receipt(dir: &Path) -> Option<String> {
 }
 
 /// The ticked items whose receipt has no text the model wrote.
-fn missing_model_text(site: &Site) -> usize {
+#[must_use]
+pub fn missing_model_text(site: &Site) -> usize {
     let Some(text) = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -350,6 +356,64 @@ fn missing_model_text(site: &Site) -> usize {
         .count()
 }
 
+/// How many artifact receipts the receipts folder holds; 0 when it is not a usable folder.
+#[must_use]
+pub fn receipt_count(site: &Site) -> usize {
+    receipts_folder(site).map_or(0, |d| receipt_files(&d).len())
+}
+
+/// The plans waiting in staging.
+#[must_use]
+pub fn plan_count(site: &Site) -> usize {
+    site.path("plans")
+        .filter(|d| is_plain_folder(d))
+        .and_then(|d| fs::read_dir(d).ok())
+        .map_or(0, |e| {
+            e.filter_map(Result::ok)
+                .filter(|e| {
+                    e.path().extension().is_some_and(|x| x == "md") && is_plain_file(&e.path())
+                })
+                .count()
+        })
+}
+
+/// The minutes between watchman checks, `NIGHTSHIFT_WATCH` first, as the rules state them.
+fn watch_minutes_raw(site: &Site) -> String {
+    rules_check::rule(
+        site,
+        "watchMinutes",
+        std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
+    )
+}
+
+/// `fresh`, `stale` or `absent`: the pulse within two watch intervals, older, or none.
+#[must_use]
+pub fn liveness(site: &Site) -> &'static str {
+    let raw = watch_minutes_raw(site);
+    let watch: i64 = if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
+        raw.parse().unwrap_or(0)
+    } else {
+        0
+    };
+    match shift_records::pulse_epoch(site) {
+        Some(at) if epoch_now() - at < watch * 120 => "fresh",
+        Some(_) => "stale",
+        None => "absent",
+    }
+}
+
+/// The stall attempts the gate has counted; 0 without a usable record.
+#[must_use]
+pub fn stall_attempts(site: &Site) -> String {
+    let stall = line_of(site.path("stall").filter(|p| is_plain_file(p)), 1);
+    let stall: String = stall.chars().filter(|c| !c.is_whitespace()).collect();
+    if !stall.is_empty() && stall.bytes().all(|b| b.is_ascii_digit()) {
+        stall
+    } else {
+        "0".to_owned()
+    }
+}
+
 /// The full report of the site's run.
 #[must_use]
 pub fn report(site: &Site) -> String {
@@ -367,16 +431,7 @@ pub fn report(site: &Site) -> String {
         (0, 0, 0)
     };
     let armed = site.path("armed").is_some_and(|p| p.is_file());
-    let watch_raw = rules_check::rule(
-        site,
-        "watchMinutes",
-        std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
-    );
-    let watch: i64 = if !watch_raw.is_empty() && watch_raw.bytes().all(|b| b.is_ascii_digit()) {
-        watch_raw.parse().unwrap_or(0)
-    } else {
-        0
-    };
+    let watch_raw = watch_minutes_raw(site);
     let mut out = String::new();
     put!(
         out,
@@ -406,12 +461,7 @@ pub fn report(site: &Site) -> String {
         }
     }
     let pulse = shift_records::pulse_epoch(site);
-    let liveness = match pulse {
-        Some(at) if epoch_now() - at < watch * 120 => "fresh",
-        Some(_) => "stale",
-        None => "absent",
-    };
-    put!(out, "liveness:    {liveness}\n");
+    put!(out, "liveness:    {}\n", liveness(site));
     if let Some(idle) = idle_sentence(site) {
         put!(out, "{idle}\n");
     }
@@ -422,14 +472,7 @@ pub fn report(site: &Site) -> String {
     );
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
-    let stall = line_of(site.path("stall").filter(|p| is_plain_file(p)), 1);
-    let stall: String = stall.chars().filter(|c| !c.is_whitespace()).collect();
-    let stall = if !stall.is_empty() && stall.bytes().all(|b| b.is_ascii_digit()) {
-        stall
-    } else {
-        "0".to_owned()
-    };
-    put!(out, "stall attempts: {stall}\n\nfacts\n");
+    put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
     facts(&mut out, site, &all, armed, open, &punch_text, &watch_raw);
     out
 }
@@ -507,17 +550,7 @@ fn parked(out: &mut String, site: &Site) {
 fn staged(out: &mut String, site: &Site, open: usize) {
     let drafts = plain_or_read(site.path("drafting-table"));
     let orders = plain_or_read(site.path("work-orders"));
-    let plans = site
-        .path("plans")
-        .filter(|d| is_plain_folder(d))
-        .and_then(|d| fs::read_dir(d).ok())
-        .map_or(0, |e| {
-            e.filter_map(Result::ok)
-                .filter(|e| {
-                    e.path().extension().is_some_and(|x| x == "md") && is_plain_file(&e.path())
-                })
-                .count()
-        });
+    let plans = plan_count(site);
     let counts = format!(
         "drafts={} orders={} plans={plans}",
         open_drafts(&drafts),
@@ -598,14 +631,14 @@ fn work(out: &mut String, site: &Site) {
 
 fn receipt_facts(out: &mut String, site: &Site) {
     let folder = receipts_folder(site);
-    let count = folder.as_deref().map_or(0, |d| receipt_files(d).len());
+    let count = receipt_count(site);
     fact(out, "artifact receipts", &count.to_string());
     fact(
         out,
         "latest artifact receipt",
         &folder
             .as_deref()
-            .and_then(latest_receipt)
+            .and_then(latest_receipt_path)
             .unwrap_or_default(),
     );
     let mut unusable = false;
