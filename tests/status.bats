@@ -234,6 +234,14 @@ MAP
   [ "$(cksum <"$p/.nightshift/opportunity-map.md")" = "$before" ]
 }
 
+@test "a deadline and a stop reason written without a final newline are still read" {
+  p="$(new_project status-no-newline)"
+  printf '%s' "$(($(date +%s) + 7500))" >"$p/.nightshift/deadline"
+  fact_of "$p" 'deadline' | grep -qE '^2h0[0-9]m remaining$'
+  printf 'owner asked for the night to end\r' >"$p/.nightshift/STOP"
+  [ "$(fact_of "$p" 'stop')" = 'present (owner asked for the night to end)' ]
+}
+
 @test "the deadline is reported as time remaining, passed, or a finite list" {
   [ "$(fresh_fact 'deadline')" = 'none (finite list)' ]
   p="$(new_project status-deadline)"

@@ -3988,8 +3988,9 @@ ns_status_stop_reason() {
   local ns_marker
   ns_layout_set ns_marker "$1" stop
   [ -f "$ns_marker" ] && [ ! -L "$ns_marker" ] || return 0
-  IFS= read -r ns_line <"$ns_marker" 2>/dev/null || return 0
-  printf '%s' "$ns_line"
+  ns_line=""
+  IFS= read -r ns_line <"$ns_marker" 2>/dev/null || [ -n "$ns_line" ] || return 0
+  printf '%s' "${ns_line%$'\r'}"
 }
 
 # ns_status_transitions <shift-log> <max> — the journal lines that record a shift changing hands:
@@ -4028,7 +4029,9 @@ ns_status_deadline_remaining() {
   local ns_file
   ns_layout_set ns_file "$1" deadline
   [ -f "$ns_file" ] && [ ! -L "$ns_file" ] || return 0
-  IFS= read -r ns_epoch <"$ns_file" 2>/dev/null || return 0
+  ns_epoch=""
+  IFS= read -r ns_epoch <"$ns_file" 2>/dev/null || [ -n "$ns_epoch" ] || return 0
+  ns_epoch="${ns_epoch%$'\r'}"
   case "$ns_epoch" in '' | *[!0-9]*) return 0 ;; esac
   ns_now="$(date +%s 2>/dev/null)" || return 0
   if [ "$ns_epoch" -le "$ns_now" ]; then
