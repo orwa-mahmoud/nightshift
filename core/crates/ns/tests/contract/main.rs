@@ -10,6 +10,7 @@ mod archive_index;
 mod archive_receipts;
 mod archive_root;
 mod catalog;
+mod catalog_index;
 mod catalog_new;
 mod check_items;
 mod continuity_handoff;

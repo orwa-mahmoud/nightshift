@@ -2,6 +2,7 @@
 //! go to the streams the shell runtime used, byte for byte.
 
 mod archive_receipts;
+mod catalog_index;
 mod catalog_new;
 mod check_items;
 mod continuity_handoff;
@@ -44,6 +45,7 @@ pub type Verb = fn(&[String]) -> u8;
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
+    ("catalog-index", catalog_index::run),
     ("catalog-new", catalog_new::run),
     ("check-items", check_items::run),
     ("continuity-handoff", continuity_handoff::run),

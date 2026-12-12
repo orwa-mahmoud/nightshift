@@ -366,3 +366,46 @@ pub fn evidence_block(text: &str) -> Option<(String, String, String)> {
         )
     })
 }
+
+/// A shift recipe as the index lists it: `slug<TAB>ending<TAB>title<TAB>summary`. The H1 is
+/// `title — ending — summary`; with no summary there, the first line of prose stands in.
+#[must_use]
+pub fn shift_line(slug: &str, text: &str) -> String {
+    let mut reader = Text::new();
+    let (mut seen, mut title, mut ending, mut summary) =
+        (false, String::new(), String::new(), String::new());
+    for raw in text.lines() {
+        let Some(line) = reader.line(raw) else {
+            continue;
+        };
+        if !seen {
+            if let Some(head) = line.strip_prefix("# ") {
+                seen = true;
+                let parts: Vec<&str> = head.split(" — ").collect();
+                (*parts.first().unwrap_or(&"")).clone_into(&mut title);
+                (*parts.get(1).unwrap_or(&"")).clone_into(&mut ending);
+                summary = parts
+                    .iter()
+                    .skip(2)
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" - ");
+            }
+            continue;
+        }
+        let prose = line
+            .chars()
+            .next()
+            .is_some_and(|c| c != '#' && !c.is_whitespace());
+        if summary.is_empty() && prose {
+            summary = line;
+        }
+    }
+    let flat = |s: &str| s.replace('\t', " ");
+    format!(
+        "{slug}\t{}\t{}\t{}",
+        flat(&ending),
+        flat(&title),
+        flat(&summary)
+    )
+}
