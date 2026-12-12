@@ -314,6 +314,89 @@ impl Layout<'_> {
     }
 }
 
+/// A text an owner wrote for a session prompt, with `$NIGHTSHIFT_WORKSPACE` and `$NS` filled in and
+/// every `.nightshift/` path written for an older layout moved to where this layout keeps it. A
+/// path already absolute is left as written; a per-run path is named inside `run`, and left as
+/// written with no run. Lines are joined, as the prompt is one line.
+#[must_use]
+pub fn expand_injected(
+    table: &LayoutTable,
+    ws: &str,
+    version: u32,
+    run: &str,
+    text: &str,
+) -> String {
+    if ws.is_empty() {
+        return text.to_owned();
+    }
+    let text = text
+        .replace("$NIGHTSHIFT_WORKSPACE", ws)
+        .replace("$NS", &format!("{ws}/.nightshift"));
+    let mut rows: Vec<(String, u32, String)> = Vec::new();
+    for row in table.rows().iter().filter(|r| r.kind.resolves()) {
+        let path = if let Some(tail) = row.path.strip_prefix("runs/*/") {
+            if run.is_empty() {
+                continue;
+            }
+            format!("runs/{run}/{tail}")
+        } else {
+            row.path.clone()
+        };
+        if path.contains('*') {
+            continue;
+        }
+        rows.push((row.key.clone(), row.since, path));
+    }
+    let mut best: HashMap<&str, (&str, u32)> = HashMap::new();
+    for (key, since, path) in &rows {
+        if *since <= version && best.get(key.as_str()).is_none_or(|(_, v)| since >= v) {
+            best.insert(key, (path, *since));
+        }
+    }
+    let mut moves: Vec<(&str, &str)> = rows
+        .iter()
+        .filter_map(|(key, _, path)| {
+            let (to, _) = best.get(key.as_str())?;
+            (path != to).then_some((path.as_str(), *to))
+        })
+        .collect();
+    // The longest name first, so a file is never read as the folder it sits in.
+    moves.sort_by_key(|m| std::cmp::Reverse(m.0.len()));
+    let word = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let mut out = String::new();
+    for line in text.split('\n') {
+        let mut s = line;
+        while let Some(at) = s
+            .find(".nightshift/")
+            .into_iter()
+            .chain(s.find(".nightshift\\"))
+            .min()
+        {
+            let (prefix, rest) = s.split_at(at);
+            let chunk = &rest[..".nightshift/".len()];
+            let sep = &chunk[chunk.len() - 1..];
+            if prefix.ends_with('/') || prefix.ends_with('\\') {
+                out.push_str(prefix);
+                out.push_str(chunk);
+            } else {
+                out.push_str(prefix);
+                out.push_str(ws);
+                out.push_str("/.nightshift");
+                out.push_str(sep);
+            }
+            s = &rest[chunk.len()..];
+            if let Some((from, to)) = moves.iter().find(|(from, _)| {
+                s.starts_with(from) && !s[from.len()..].chars().next().is_some_and(word)
+            }) {
+                out.push_str(to);
+                s = &s[from.len()..];
+            }
+        }
+        out.push_str(s);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
