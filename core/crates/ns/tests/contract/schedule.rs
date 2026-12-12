@@ -59,7 +59,15 @@ fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} \(UTC[+-][0-9:]+\)")
         .expect("compiles")
         .replace_all(&t, "<time>");
-    t.into_owned()
+    // What the preflight finds installed on the machine it runs on: each host's CLI, and macOS's
+    // plist linter, which checks the syntax where it exists and the structure elsewhere.
+    let t = Regex::new(r"(?m)^(?:OK   binary .*|WARN \S+ is not on PATH — .*)$")
+        .expect("compiles")
+        .replace_all(&t, "<the host CLI as installed>");
+    Regex::new(r"(?m)^OK   launchd plist (?:syntax|structure)$")
+        .expect("compiles")
+        .replace_all(&t, "OK   launchd plist <checked>")
+        .into_owned()
 }
 
 fn args(project: &Path, rest: &[&str]) -> Vec<String> {
