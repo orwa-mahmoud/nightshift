@@ -48,6 +48,7 @@ pub mod session_words;
 pub mod shift_estimate;
 pub mod state_kind;
 pub mod status;
+pub mod support_bundle;
 pub mod timeline;
 pub mod usage;
 pub mod usage_read;

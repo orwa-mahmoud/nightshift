@@ -52,6 +52,13 @@ pub fn file_stamp() -> String {
     Local::now().format("%Y-%m-%dT%H%M%S").to_string()
 }
 
+/// The UTC time as a compact stamp, `20261212T093755Z`: what names a set-aside reading or a
+/// support bundle.
+#[must_use]
+pub fn utc_stamp() -> String {
+    chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
+}
+
 /// The local time with its numeric offset, `2026-12-12 09:37:55 +0400`: when a worker ended.
 #[must_use]
 pub fn offset_stamp() -> String {

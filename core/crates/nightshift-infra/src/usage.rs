@@ -816,7 +816,7 @@ pub fn window(site: &Site, start: i64, end: i64) -> Option<String> {
 /// Where an ended shift's readings go: `usage-<id>`, or with the clock when that is taken.
 fn handover_dest(site: &Site, id: &str) -> Option<PathBuf> {
     let id = if id.is_empty() || id.contains('/') || id.starts_with('.') {
-        chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
+        crate::clock::utc_stamp()
     } else {
         id.to_owned()
     };
