@@ -224,6 +224,17 @@ links_resolve() {
   [ "$(fingerprint "$ws")" = "$before" ]
 }
 
+@test "a rules file that does not read is a conflict, never a setting to retire" {
+  p="$(new_project migrate-torn-rules)"
+  printf '{ "watchMinutes": 10, }\n' >"$p/.nightshift/rules.json"
+  run bash "$MIGRATE" --project "$p"
+  printf '%s\n' "$output" | grep -qF 'is not readable JSON'
+  if printf '%s\n' "$output" | grep -qF 'retire'; then
+    printf '%s\n' "$output"
+    return 1
+  fi
+}
+
 @test "a second run finds nothing to do and changes nothing" {
   ws="$(v1_site)"
   run bash "$MIGRATE" --project "$ws" --apply

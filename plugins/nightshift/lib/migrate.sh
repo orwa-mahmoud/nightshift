@@ -298,9 +298,12 @@ _ns_migrate_judge() {
   fi
 }
 
-# _ns_migrate_json <mode> <file> [key] [value] — the bundled JSON reader in one of its modes.
+# _ns_migrate_json <mode> <file> [key] [value] — the bundled JSON reader in one of its modes. A
+# document it cannot read prints nothing and fails: the reader's own error line is not a value.
 _ns_migrate_json() {
-  LC_ALL=C awk -v mode="$1" -v key="${3-}" -v value="${4-}" -f "$NS_MIGRATE_JSON_AWK" <"$2" 2>/dev/null
+  local out
+  out="$(LC_ALL=C awk -v mode="$1" -v key="${3-}" -v value="${4-}" -f "$NS_MIGRATE_JSON_AWK" <"$2" 2>/dev/null)" || return 1
+  [ -z "$out" ] || printf '%s\n' "$out"
 }
 
 # _ns_migrate_schema <ns> — a `schema` record when the rules file's $schema is a URL an earlier
