@@ -2,9 +2,8 @@
 //! a new and an existing file, read from stdin, refused when empty or for an unknown run; and an
 //! item's unavailable setting applied as hold, park and note, with the refusals and usage errors.
 
-use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use regex::Regex;
 
@@ -125,23 +124,12 @@ fn send_message_answers_as_the_shell_does() {
 fn send_message_reads_stdin_as_the_shell_does() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let send = |mut c: Command, f: &Fixture| {
-        let mut child = c
-            .args(["--project", &f.project.display().to_string()])
-            .env_remove("NIGHTSHIFT_RUN")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("runs");
-        child
-            .stdin
-            .take()
-            .expect("stdin")
-            .write_all(b"line one\n  line two\n\n\n")
-            .expect("written");
-        let out = child.wait_with_output().expect("waits");
+        c.args(["--project", &f.project.display().to_string()])
+            .env_remove("NIGHTSHIFT_RUN");
+        let (out, _, code) = crate::support::execute(c, Some(b"line one\n  line two\n\n\n"));
         (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).replace(&*f.project.to_string_lossy(), "<p>"),
+            Some(code),
+            out.replace(&*f.project.to_string_lossy(), "<p>"),
         )
     };
     let (a, b) = (

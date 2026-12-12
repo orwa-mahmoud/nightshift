@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    "cd \"$1\" && shift && find \"$@\" -type f \\( -path '*receipts/*-????.md' -o -path '*inbox/decisions/*.md' -o -name parking-lot.md \\) 2>/dev/null | LC_ALL=C sort",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift",
+    "runs",
+    "archive",
+    "inbox"
+  ],
+  "stdout": {
+    "text": "archive/2026-10-02/runs/count-lines/inbox/parking-lot.md\narchive/2026-10-02/runs/count-lines/receipts/01-count-the-lines-in-each-note-c0un.md\nruns/sort-index/inbox/decisions/keep-a-copy-of-the-old-index-j8wl.md\nruns/sort-index/inbox/parking-lot.md\nruns/sort-index/receipts/01-sort-the-index-by-title-s0rt.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

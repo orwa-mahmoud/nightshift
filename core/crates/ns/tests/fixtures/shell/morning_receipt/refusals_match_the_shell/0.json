@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt.sh",
+    "--project",
+    "<root0.c>",
+    "--view",
+    "odd"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "morning-receipt: view must be owner, reviewer, release, or artifact\n"
+  },
+  "code": 1,
+  "changes": []
+}

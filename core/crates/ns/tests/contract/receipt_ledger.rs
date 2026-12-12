@@ -12,15 +12,17 @@ use crate::support::Fixture;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let status = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .args(args)
-        .current_dir(&site.project)
-        .env("NIGHTSHIFT_RUN", "night")
-        .status()
-        .expect("bash runs");
+    let status = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .args(args)
+            .current_dir(&site.project)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     assert!(status.success(), "{call} {args:?}");
 }
 
@@ -206,14 +208,16 @@ fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
         site.file("runs/night/receipts/04-taken-dd44.md", "# someone else\n");
     }
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let status = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; ns_receipts_rename \"$1\"", lib.display()))
-        .arg("bash")
-        .arg(&sites[0].project)
-        .env("NIGHTSHIFT_RUN", "night")
-        .status()
-        .expect("bash runs");
+    let status = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; ns_receipts_rename \"$1\"", lib.display()))
+            .arg("bash")
+            .arg(&sites[0].project)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     let site = nightshift_infra::site::Site::open(&sites[1].project, Some("night".to_owned()))
         .expect("the site opens");
     assert_eq!(ledger::rename_receipts(&site).is_ok(), status.success());

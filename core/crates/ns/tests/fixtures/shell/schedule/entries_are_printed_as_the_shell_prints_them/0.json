@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "--at",
+    "04:05",
+    "--target",
+    "launchd",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Scheduled start for <root0.c> at 04:05\n\nWrite this to <root0.c>/home/Library/LaunchAgents/com.nightshift.ns-contract-<pid>-872-schedule-launchd-shell-279385084.plist:\n\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>com.nightshift.ns-contract-<pid>-872-schedule-launchd-shell-279385084</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>/bin/sh</string>\n    <string>-c</string>\n    <string>cd '<root0.c>' &amp;&amp; claude -p '/nightshift:start' &gt;&gt; '<root0.c>/.nightshift/scheduled.log' 2&gt;&amp;1</string>\n  </array>\n  <key>StartCalendarInterval</key>\n  <dict>\n    <key>Hour</key><integer>4</integer>\n    <key>Minute</key><integer>5</integer>\n  </dict>\n  <key>RunAtLoad</key><false/>\n</dict>\n</plist>\n\nThen install it:\n\n  launchctl load -w '<root0.c>/home/Library/LaunchAgents/com.nightshift.ns-contract-<pid>-872-schedule-launchd-shell-279385084.plist'\n\nA Mac that is asleep at 04:05 runs nothing — launchd defers the job to the next wake.\nTo have the machine wake for it: sudo pmset repeat wakeorpoweron MTWRFSU 04:05:00\n\nCheck what is registered: '<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh' --project '<root0.c>' --list\nOutput of each run lands in <root0.c>/.nightshift/scheduled.log\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

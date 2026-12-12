@@ -1,0 +1,43 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipts_write_archive_index \"$1\" 2026-12-12 \"$2\"",
+    "bash",
+    "<root0>/1-shell",
+    "02-open-item-zz99.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "1-shell/01-count-the-lines-in-each-note-c0un.md",
+      "bytes": {
+        "text": "# 1. Count the lines in each note.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [Morning page](./morning-2026-10-02-c33df003e9703303.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 100 |\n| cache write | 10 |\n| cache read | 200 |\n| output | 40 |\n| reasoning | 5 |\n\n<!-- tokens 100 10 200 40 5 -->\nclaude claude-sonnet · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 15m 0s |\n| wall | 15m 0s |\n| span | 2026-10-02 08:00 (UTC+04:00) → 2026-10-02 08:15 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | c33df003 | claude · claude-sonnet · unavailable | 2026-10-02 08:00 (UTC+04:00) | 2026-10-02 08:15 (UTC+04:00) | 15m 0s | — | 100 | 40 | 10 | 200 | 5 | ticked |\n| **Total** | 1 session | claude · claude-sonnet · unavailable |  |  | **15m 0s** | **—** | **100** | **40** | **10** | **200** | **5** |  |\n\n<!-- session-data\nc33df003e9703303 1790913600 1790914500 900 100 40 ticked cw=10 cr=200 rea=5 paused=0 host=claude/claude-sonnet run=count-lines checkpoint=c33df003e9703303:2\n-->\n<!-- /usage -->\n\nEach note's line count is written next to its title. A three-line note is counted as three.\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "1-shell/README.md",
+      "bytes": {
+        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-10-02-c33df003e9703303.md](./morning-2026-10-02-c33df003e9703303.md)\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Count the lines in each note. | ticked | helper · claude · Sonnet | **input 100 · cache_write 10 · cache_read 200 · output 40 · reasoning 5** | **15m 0s working** | [./01-count-the-lines-in-each-note-c0un.md](./01-count-the-lines-in-each-note-c0un.md) |\n| **Totals** |  |  | **input 100 · cache_write 10 · cache_read 200 · output 40 · reasoning 5** | **15m 0s working** |  |\n\nTook 15m 0s. One after another it would have taken 15m 0s.\nIn includes cached context re-read on every turn.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "1-shell/timeline.svg",
+      "bytes": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1020.00\" height=\"170.00\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">2026-12-12</text>\n<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n<line x1=\"350.00\" y1=\"88.00\" x2=\"350.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"350.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">08:00</text>\n<line x1=\"550.00\" y1=\"88.00\" x2=\"550.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"550.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">08:05</text>\n<line x1=\"750.00\" y1=\"88.00\" x2=\"750.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"750.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">08:10</text>\n<line x1=\"950.00\" y1=\"88.00\" x2=\"950.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"950.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">08:15</text>\n<text x=\"318.00\" y=\"106.00\" text-anchor=\"end\" fill=\"#222\">1. Count the lines in each note.</text>\n<rect x=\"350.00\" y=\"96.00\" width=\"600.00\" height=\"12.00\" fill=\"#C47B5A\"><title>1. Count the lines in each note. · Sonnet · 08:00–08:15 · 310 in · 40 out</title></rect>\n<rect x=\"350.00\" y=\"96.00\" width=\"600.00\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<rect x=\"650.00\" y=\"14.00\" width=\"350.00\" height=\"38.00\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n<rect x=\"662.00\" y=\"24.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#C47B5A\"/><text x=\"680.00\" y=\"34.00\" font-weight=\"600\">Sonnet</text><text x=\"990.00\" y=\"34.00\" text-anchor=\"end\" fill=\"#444\">0h 15m · 310 in · 40 out</text>\n</svg>\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--colour",
+    "red"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "workers: unknown argument: --colour\n"
+  },
+  "code": 1,
+  "changes": []
+}

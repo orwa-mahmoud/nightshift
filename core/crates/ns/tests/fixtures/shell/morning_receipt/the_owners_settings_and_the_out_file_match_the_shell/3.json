@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt.sh",
+    "--project",
+    "<root0.c>",
+    "--view",
+    "owner"
+  ],
+  "stdout": {
+    "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: accepted\n\n## How it ended\n\n- Shift: 9f2c40ab77e51d63\n- Host: claude\n- Work target: <root0.c>\n- Started: 2026-12-11 18:40:00 (UTC+04:00)\n- Ended: 2026-12-11 19:10:00 (UTC+04:00)\n- Ending: unknown\n- Items: 1 ticked, 1 open, 1 stopped at their hard budget\n- List changed: added 3. Three.\n- Commits: 3\n- Policy: profile fast, verification final, tooling existing-tools\n- Allowance: containers (category, one-shift)\n- Allowance: daemons (category, rules)\n- Verified: eslint .\n- Disabled by owner: none\n- Unavailable: axe\n\n## Time and tokens\n\n- Span: 2026-12-11 18:40:00 (UTC+04:00) → 2026-12-11 19:10:00 (UTC+04:00)\n- Working: 30m 0s\n- Paused: none\n- Wall: 30m 0s\n\n| Tokens | Amount |\n| --- | ---: |\n| input | unavailable |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | unavailable |\n| reasoning | unavailable |\n\nunknown · 0 segments. Overlap between the dimensions is unknown for this host.\n\n## Items\n\n- [1. One.](./01-one-aa11.md) — ticked\n  - evidence: missing a.png, missing b.png\n- 2. Two. — open\n- 3. Three. — stopped\n\n## Review first\n\n- [1. One.](./01-one-aa11.md) — 2 evidence problems, 1 file, 1 line (+1/-0), 1 commit\n- `76a6cfa` after every mark — 1 file, 2 lines (+2/-0), 1 commit\n- 2. Two. — 1 file, 1 line (+1/-0), 1 commit\n- Whole range: `git log --stat 88543f3^..76a6cfa`\n\n## Interruptions\n\n- 2026-12-12 00:05 to 2026-12-13 00:06 · revived the session (3 times)\n- 2026-12-12 00:20:11 (UTC+04:00) · usage limit until 01:00\n\n## Decisions for you\n\n- 3. Three. stopped at its hard budget without being done\n  - Default: it stays open work; reopen it with a new budget, narrow it, or drop it\n- Keep the export · waiting\n  - Default: CSV\n  - Rollback: drop it\n\n## Found but not fixed\n\n- flake — ignored, harmless\n- open one — open\n\n## Baseline\n\n- b1: eslint `eslint .` — env env-01234567 raw raw-b1-01234 (src/)\n\n## What changed\n\n| ID | Class | Digest | Sources | Locator |\n| --- | --- | --- | --- | --- |\n| — | — | — | — | empty |\n\nSummary: new 0, cleared 0, unchanged 0, regressed 0, unavailable 0, rejected-duplicate 0, parked 0, human-only 0\n\n- c1: removed the import — src/a.js:3 — dc1-01234567\n\n## Unsupported / unmeasured\n\n- u1: unsupported — page /\n\n## Next step\n\n- 2. Two.\n- Building: Faster start — next: ship the cache\n- Handover: 2026-12-12 00:25 · handover: left at item 2\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

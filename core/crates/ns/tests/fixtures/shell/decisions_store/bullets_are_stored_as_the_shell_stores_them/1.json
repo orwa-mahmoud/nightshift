@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_lock \"$1\"; _ns_decision_store \"$1\" \"$2\"; rc=$?; ns_unlock \"$1\"; exit $rc",
+    "bash",
+    "<root0.c>/.nightshift",
+    "- Which database? · default Postgres · why it matters"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "tsc",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/tsc/sample.txt",
+    "--top",
+    "0",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"errors\":4,\"warnings\":1},\"digest\":\"78365dd543469d756fa531a3e27c9cad46735cdf576ba85d9ad80d436e92ac5f\",\"files\":3,\"format\":\"tsc\",\"headline\":\"tsc: 4 errors, 1 warning in 3 files\",\"input\":\"sample.txt\",\"items\":[],\"shown\":0,\"source\":\"224470e56228eb5a9e1e7a365493095d0a1f3230e56607c4ea2fdf807d0ec08d\",\"total\":5,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

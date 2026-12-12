@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_ids '<root0>/case-1.md'"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

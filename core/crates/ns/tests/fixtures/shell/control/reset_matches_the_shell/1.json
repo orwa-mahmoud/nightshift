@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/reset-shift.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "reset-shift: refuse while provision-transaction.json is open; run provision recover or rollback first\n"
+  },
+  "code": 1,
+  "changes": []
+}

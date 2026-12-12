@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_write_block \"$1\" usage \"$2\"",
+    "bash",
+    "<root0>/0-shell/README.md",
+    "<root0>/body.txt"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

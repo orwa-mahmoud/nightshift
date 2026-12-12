@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "lcov",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/lcov/broken.info",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "unavailable lcov: the input holds no lcov SF records\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

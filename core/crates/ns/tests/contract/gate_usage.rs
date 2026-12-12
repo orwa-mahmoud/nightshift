@@ -19,22 +19,24 @@ fn plugin() -> PathBuf {
 }
 
 fn shell(f: &Fixture, call: &str, args: &[&str]) {
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
-            ". '{}'; . '{}'; {call}",
-            plugin().join("lib/lib.sh").display(),
-            plugin().join("hooks/shared/gate-core.sh").display()
-        ))
-        .arg("bash")
-        .arg(f.project.join(".nightshift"))
-        .arg(&f.project)
-        .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
-        .args(args)
-        .env("NIGHTSHIFT_RUN", "night")
-        .env("PROJECT_DIR", &f.project)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; . '{}'; {call}",
+                plugin().join("lib/lib.sh").display(),
+                plugin().join("hooks/shared/gate-core.sh").display()
+            ))
+            .arg("bash")
+            .arg(f.project.join(".nightshift"))
+            .arg(&f.project)
+            .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
+            .args(args)
+            .env("NIGHTSHIFT_RUN", "night")
+            .env("PROJECT_DIR", &f.project);
+        crate::recorded::shell(&mut command, None)
+    };
     assert!(
         out.status.success(),
         "{call}: {}",

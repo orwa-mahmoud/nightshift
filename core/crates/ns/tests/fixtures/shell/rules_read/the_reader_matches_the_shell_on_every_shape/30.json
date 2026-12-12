@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "mode=rules",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/rules-read.awk",
+    "<root0>/rules.json"
+  ],
+  "stdout": {
+    "text": "elevation\t\t\to\t\nelevation\tsudo\t\to\t\nelevation\tsudo\tallow\ts\t\"^apt \"\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

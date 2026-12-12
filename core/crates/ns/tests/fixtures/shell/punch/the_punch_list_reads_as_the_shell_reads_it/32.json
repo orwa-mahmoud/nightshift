@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_contract_digest '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/retry-a-failed-export.md'"
+  ],
+  "stdout": {
+    "text": "95bca9fa3f4688e88f13df2734def6005e2bad04f066ca3978d3a65c7268c35b\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

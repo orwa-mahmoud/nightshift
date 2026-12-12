@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; NIGHTSHIFT_RUN= ns_session_launch_effort \"$1\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "xhigh"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

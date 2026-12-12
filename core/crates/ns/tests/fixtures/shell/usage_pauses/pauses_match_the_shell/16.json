@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_pauses_by_reason \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "1400",
+    "2700"
+  ],
+  "stdout": {
+    "text": "stop\t500\npaused\t100\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

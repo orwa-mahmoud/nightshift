@@ -1,0 +1,56 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision.sh",
+    "--project",
+    "<root0.c>",
+    "recover"
+  ],
+  "stdout": {
+    "text": "{\"ok\":true,\"rolledBack\":true,\"recovered\":true}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "tool.json",
+      "bytes": {
+        "text": "before\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-baseline/87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-baseline/9160d4be34c8695bd172a76c7c7966587ea5a4d991ad22c87b2b91af54aa9ebb",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-surface",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": "new.txt",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/provision-baseline",
+      "removed": true
+    }
+  ]
+}

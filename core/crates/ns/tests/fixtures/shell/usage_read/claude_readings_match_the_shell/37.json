@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_read_claude \"$@\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/usage/claude-subagent.jsonl",
+    "0",
+    "req_sub"
+  ],
+  "stdout": {
+    "text": "input=0,cache_write=0,cache_read=0,output=0,reasoning=0\t247\t\t0\treq_sub"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

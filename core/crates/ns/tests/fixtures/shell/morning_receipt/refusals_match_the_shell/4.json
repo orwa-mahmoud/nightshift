@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "morning-receipt: no .nightshift/ at <root0.c> — run setup first\n"
+  },
+  "code": 2,
+  "changes": []
+}

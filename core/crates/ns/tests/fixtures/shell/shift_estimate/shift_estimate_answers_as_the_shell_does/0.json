@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-estimate.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "estimate none: no ticked item has a receipt yet\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

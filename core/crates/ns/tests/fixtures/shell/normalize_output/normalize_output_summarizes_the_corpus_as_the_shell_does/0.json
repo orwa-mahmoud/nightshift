@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "coverage-summary",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/coverage-summary/broken.json"
+  ],
+  "stdout": {
+    "text": "unavailable coverage-summary: the report has no total.lines block\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

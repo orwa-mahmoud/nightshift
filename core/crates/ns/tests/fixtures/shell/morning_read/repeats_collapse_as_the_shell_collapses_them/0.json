@@ -1,0 +1,17 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "sep= · ",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/morning-receipt-collapse.awk"
+  ],
+  "stdout": {
+    "text": "2026-12-12 01:00 to 01:09 · revived (3 times)\n2026-12-12 02:00 to 2026-12-13 00:10 · stalled (2 times)\nno stamp here\nno stamp here\n2026-12-13 00:20 · usage limit\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

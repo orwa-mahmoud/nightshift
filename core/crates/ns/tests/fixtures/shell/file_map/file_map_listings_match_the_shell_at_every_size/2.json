@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "git"
+  ],
+  "stdout": {
+    "text": "3 files changed, +9 -3\n\n```text\n./\n  M top0.txt  +0 -0\na/b/c/\n  A deep1.rs  +3 -1\na/b2/\n  D f2.md  +6 -2\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

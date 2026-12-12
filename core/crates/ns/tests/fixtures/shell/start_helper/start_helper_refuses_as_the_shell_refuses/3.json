@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-helper.sh",
+    "--project",
+    "<root0.c>",
+    "--item",
+    "aa11",
+    "--worker",
+    "echoer",
+    "--model",
+    "x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-helper: a custom worker runs the command in rules.json; --model, --effort and extra arguments are not added\n"
+  },
+  "code": 2,
+  "changes": []
+}

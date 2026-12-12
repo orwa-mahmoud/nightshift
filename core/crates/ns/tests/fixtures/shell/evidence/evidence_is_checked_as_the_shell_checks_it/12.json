@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; ns_evidence_problems \"$2\" \"$3\" \"$4\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "5. Gone."
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

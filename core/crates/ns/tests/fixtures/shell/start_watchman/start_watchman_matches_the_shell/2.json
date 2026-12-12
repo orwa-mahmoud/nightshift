@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-watchman.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--bogus"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-watchman: unknown argument: --bogus\n"
+  },
+  "code": 1,
+  "changes": []
+}

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/retain-history.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "retain-history: Nightshift state-version is newer than this plugin supports (supported: 3). Upgrade Nightshift; never rewrite or downgrade the marker.\n"
+  },
+  "code": 2,
+  "changes": []
+}

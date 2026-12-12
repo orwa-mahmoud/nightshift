@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_body '<root0>/edge-1.md'"
+  ],
+  "stdout": {
+    "text": "# no trailing newline"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

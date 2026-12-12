@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_decision_parse \"$1\"",
+    "bash",
+    "- Which DB? · default Postgres · why"
+  ],
+  "stdout": {
+    "text": "T\tWhich DB?\nS\topen\nB\t\nR\tdefault Postgres · why\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

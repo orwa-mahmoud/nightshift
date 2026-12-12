@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "bind"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nok session-host claude\nok session-identity not-applicable\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

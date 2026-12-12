@@ -1,0 +1,23 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=parked",
+    "-v",
+    "fs=\u001f",
+    "-v",
+    "dot=·",
+    "-v",
+    "dispositions=fixed|ignored|answered|rejected-because|accepted-tradeoff",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": "E\u001fDrop the header · waiting wrapped on\u001fkeep it\u001fput it back\nE\u001fA paragraph decision that wraps.\u001f\u001f\nE\u001ftrailing bullet\u001f\u001f\nE\u001fafter a blank\u001f\u001f\nE\u001fKeep the export It matters. a sub point\u001fCSV\u001fdrop it\nE\u001fLast one with a bullet\u001f\u001f\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

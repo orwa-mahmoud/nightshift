@@ -66,19 +66,12 @@ fn pages(dir: &Path) -> Vec<(String, String)> {
 
 #[test]
 fn archive_indexes_match_the_shell() {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-archive-index-{}", std::process::id()));
     let mut found = Vec::new();
-    for ws in [
-        "Developer/oss/nightshift",
-        "Developer/sample",
-        "Developer/oss/adapttable",
-    ] {
+    for ws in crate::support::sample_workspaces() {
         let mut here = Vec::new();
-        folders(&home.join(ws).join(".nightshift/archive"), &mut here);
+        folders(&ws.join(".nightshift/archive"), &mut here);
         here.sort();
         // A spread of each workspace's filed folders: the oldest, the newest and two between.
         let step = (here.len() / 4).max(1);
@@ -93,17 +86,19 @@ fn archive_indexes_match_the_shell() {
         copy(dir, &theirs);
         copy(dir, &ours);
         let open = "02-open-item-zz99.md";
-        let out = Command::new("bash")
-            .arg("-c")
-            .arg(format!(
-                ". '{}'; ns_receipts_write_archive_index \"$1\" 2026-12-12 \"$2\"",
-                lib.display()
-            ))
-            .arg("bash")
-            .arg(&theirs)
-            .arg(open)
-            .output()
-            .expect("bash runs");
+        let out = {
+            let mut command = Command::new("bash");
+            command
+                .arg("-c")
+                .arg(format!(
+                    ". '{}'; ns_receipts_write_archive_index \"$1\" 2026-12-12 \"$2\"",
+                    lib.display()
+                ))
+                .arg("bash")
+                .arg(&theirs)
+                .arg(open);
+            crate::recorded::shell(&mut command, None)
+        };
         assert!(out.status.success(), "shell index of {}", dir.display());
         write_archive_index(&ours, "2026-12-12", &[open.to_owned()]).expect("the index is written");
         for ((pa, a), (pb, b)) in pages(&ours).iter().zip(&pages(&theirs)) {

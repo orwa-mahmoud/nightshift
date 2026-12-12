@@ -1,0 +1,19 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "page=run",
+    "-v",
+    "mode=decision",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/decisions-table.awk"
+  ],
+  "stdout": {
+    "text": "| [Ship the tidy pass tonight](decisions/ship-the-tidy-pass-tonight-a9ns.md) | approved | [1. Drop empty log lines.](../receipts/01-drop-empty-log-lines-t1dy.md) | Jules Okonkwo | 2026-12-01 |\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

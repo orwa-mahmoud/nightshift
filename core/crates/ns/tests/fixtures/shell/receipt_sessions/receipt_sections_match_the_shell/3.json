@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_legacy_sessions \"$1\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/receipts/morning-2026-10-02-c33df003e9703303.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

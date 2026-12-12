@@ -1,0 +1,24 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_set '<root0>/copy.md' 'status' 'approved'"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "copy.md",
+      "bytes": {
+        "text": "---\nkind: decision\nid: n4rv\nrun: export-notes\nitem: n2co\nstatus: approved\nby:\ncreated: 2026-11-18 07:30 (UTC+04:00)\nanswered:\n---\n# [notice] 2026-11-18 07:30:04 — the shift session died and the watchman revived it in a CLI worker. To see it, run this in a terminal: agent. To stop it, ask Nightshift to stop.\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

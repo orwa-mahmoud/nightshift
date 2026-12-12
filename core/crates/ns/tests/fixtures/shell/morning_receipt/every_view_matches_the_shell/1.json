@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt.sh",
+    "--project",
+    "<root0.c>",
+    "--view",
+    "reviewer"
+  ],
+  "stdout": {
+    "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: accepted\n\n## Review first\n\n- [1. One.](./01-one-aa11.md) — 2 evidence problems, 1 file, 1 line (+1/-0), 1 commit\n- `76a6cfa` after every mark — 1 file, 2 lines (+2/-0), 1 commit\n- 2. Two. — 1 file, 1 line (+1/-0), 1 commit\n- Whole range: `git log --stat 88543f3^..76a6cfa`\n\n## Baseline\n\n- b1: eslint `eslint .` — env env-01234567 raw raw-b1-01234 (src/)\n\n## What changed\n\n| ID | Class | Digest | Sources | Locator |\n| --- | --- | --- | --- | --- |\n| c1 | cleared | dc1-01234567 | eslint | — |\n| r1 | regressed | dr2 | eslint | src/b.js:1 |\n\nSummary: new 0, cleared 1, unchanged 0, regressed 1, unavailable 0, rejected-duplicate 0, parked 0, human-only 0\n\n- c1: removed the import — src/a.js:3 — dc1-01234567\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

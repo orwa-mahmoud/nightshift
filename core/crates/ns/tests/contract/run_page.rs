@@ -1,7 +1,7 @@
 //! Every real run's overview page, and the parking-entries cache it reads, written by each side on
 //! its own copy of the workspace's state, come out the same.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use nightshift_infra::run_page::write_page;
@@ -34,21 +34,12 @@ fn read(path: &Path) -> Option<String> {
 
 #[test]
 fn run_pages_match_the_shell() {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-run-page-{}", std::process::id()));
     let (mut compared, mut written) = (0, 0);
-    for (n, ws) in [
-        "Developer/oss/nightshift",
-        "Developer/sample",
-        "Developer/oss/adapttable",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let state = home.join(ws).join(".nightshift");
+    for (n, ws) in crate::support::sample_workspaces().iter().enumerate() {
+        let label = ws.display();
+        let state = ws.join(".nightshift");
         let Ok(runs) = std::fs::read_dir(state.join("runs")) else {
             continue;
         };
@@ -65,19 +56,25 @@ fn run_pages_match_the_shell() {
             .collect();
         runs.sort();
         for run in runs {
-            let status = Command::new("bash")
-                .arg("-c")
-                .arg(format!(". '{}'; ns_run_page_write \"$1\"", lib.display()))
-                .arg("bash")
-                .arg(theirs.join(".nightshift"))
-                .env("NIGHTSHIFT_RUN", &run)
-                .status()
-                .expect("bash runs");
+            let status = {
+                let mut command = Command::new("bash");
+                command
+                    .arg("-c")
+                    .arg(format!(". '{}'; ns_run_page_write \"$1\"", lib.display()))
+                    .arg("bash")
+                    .arg(theirs.join(".nightshift"))
+                    .env("NIGHTSHIFT_RUN", &run);
+                crate::recorded::shell(&mut command, None)
+            };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");
-            assert_eq!(write_page(&site).is_ok(), status.success(), "{ws} {run}");
+            assert_eq!(write_page(&site).is_ok(), status.success(), "{label} {run}");
             for rel in ["README.md", "run/.parking-entries"] {
                 let path = |root: &Path| root.join(".nightshift/runs").join(&run).join(rel);
-                assert_eq!(read(&path(&ours)), read(&path(&theirs)), "{ws} {run} {rel}");
+                assert_eq!(
+                    read(&path(&ours)),
+                    read(&path(&theirs)),
+                    "{label} {run} {rel}"
+                );
             }
             compared += 1;
             written += usize::from(

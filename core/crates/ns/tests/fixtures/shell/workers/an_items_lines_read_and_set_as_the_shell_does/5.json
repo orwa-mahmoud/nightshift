@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "night",
+    "--item",
+    "aa11",
+    "--worker",
+    "none"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "workers: worker is a host, with an optional model and effort\nworkers: for example: cursor model grok effort xhigh\n"
+  },
+  "code": 2,
+  "changes": []
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/path.sh",
+    "--help"
+  ],
+  "stdout": {
+    "text": "path.sh — where a state file lives in this workspace's layout.\n\n  path.sh [--project DIR] <key>...    one absolute path per key, in the order named\n  path.sh [--project DIR] --list      every key with its path, tab separated\n\nThe layout table beside the library is the one answer. A skill command names a key instead of\nspelling a path under .nightshift/, so the same command lands in the right place whichever\nlayout the workspace keeps. Nothing is created or changed.\n\nExit: 0 printed · 1 usage or a key this layout does not have\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
+    "--project",
+    "<root0.c>",
+    "--name",
+    "a",
+    "--from-run",
+    "night"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-new: pass --name or --from-run, not both\n"
+  },
+  "code": 1,
+  "changes": []
+}

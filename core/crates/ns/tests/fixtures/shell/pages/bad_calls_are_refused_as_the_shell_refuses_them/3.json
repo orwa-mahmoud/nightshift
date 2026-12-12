@@ -1,0 +1,109 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/pages.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/b/receipts"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/b/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/decisions.md",
+      "bytes": {
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Which database?](runs/a/inbox/decisions/which-db-qq11.md) | a | open |  |  | 2026-12-10 |\n| [A carried choice](inbox/decisions/carried-zz99.md) | live | approved |  | owner | 2026-12-04 |\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/README.md",
+      "bytes": {
+        "text": "# Alpha\n\n- State: not armed\n- Items: 1 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. First thing. | ticked | [receipts/01-first-thing-aa11.md](receipts/01-first-thing-aa11.md) |\n| 2. Second thing. | open |  |\n\n## Open decisions\n\n- Which database? · Postgres or SQLite.\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Parking lot](inbox/parking-lot.md)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/inbox/parking-lot.md",
+      "bytes": {
+        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Which database?](decisions/which-db-qq11.md) | open |  |  | 2026-12-10 |\n\n---\n\nA note someone left.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/receipts/01-first-thing-aa11.md",
+      "bytes": {
+        "text": "# 1. First thing\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nDone it.\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/receipts/README.md",
+      "bytes": {
+        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | main worker · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | [./02-second-thing-bb22.md](./02-second-thing-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s. One after another it would have taken 10m 0s.\nIn includes cached context re-read on every turn.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/receipts/timeline.svg",
+      "bytes": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1020.00\" height=\"170.00\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">Alpha · 2026-12-10</text>\n<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n<line x1=\"350.00\" y1=\"88.00\" x2=\"350.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"350.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:40</text>\n<line x1=\"410.00\" y1=\"88.00\" x2=\"410.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"410.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:41</text>\n<line x1=\"470.00\" y1=\"88.00\" x2=\"470.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"470.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:42</text>\n<line x1=\"530.00\" y1=\"88.00\" x2=\"530.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"530.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:43</text>\n<line x1=\"590.00\" y1=\"88.00\" x2=\"590.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"590.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:44</text>\n<line x1=\"650.00\" y1=\"88.00\" x2=\"650.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"650.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:45</text>\n<line x1=\"710.00\" y1=\"88.00\" x2=\"710.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"710.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:46</text>\n<line x1=\"770.00\" y1=\"88.00\" x2=\"770.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"770.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:47</text>\n<line x1=\"830.00\" y1=\"88.00\" x2=\"830.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"830.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:48</text>\n<line x1=\"890.00\" y1=\"88.00\" x2=\"890.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"890.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:49</text>\n<line x1=\"950.00\" y1=\"88.00\" x2=\"950.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"950.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">18:50</text>\n<text x=\"318.00\" y=\"106.00\" text-anchor=\"end\" fill=\"#222\">1. First thing.</text>\n<rect x=\"350.00\" y=\"96.00\" width=\"600.00\" height=\"12.00\" fill=\"#D97757\"><title>1. First thing. · Opus 5.5 · 18:40–18:50 · 120 in · 30 out</title></rect>\n<rect x=\"350.00\" y=\"96.00\" width=\"600.00\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<rect x=\"650.00\" y=\"14.00\" width=\"350.00\" height=\"38.00\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n<rect x=\"662.00\" y=\"24.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#D97757\"/><text x=\"680.00\" y=\"34.00\" font-weight=\"600\">Opus 5.5</text><text x=\"990.00\" y=\"34.00\" text-anchor=\"end\" fill=\"#444\">0h 10m · 120 in · 30 out</text>\n</svg>\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/run/.parking-entries",
+      "bytes": {
+        "text": "# Decisions\n\n---\n\n- Which database? · Postgres or SQLite.\n\n- A carried choice · answered by owner: 2026-12-04 11:00:00 +0400\n\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/b/README.md",
+      "bytes": {
+        "text": "# Beta\n\n- State: not armed\n- Items: 0 done, 1 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. Only. | open |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/b/receipts/README.md",
+      "bytes": {
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Only. | open | — | **—** | **—** | [./01-only-cc33.md](./01-only-cc33.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/b/run/.parking-entries",
+      "bytes": {
+        "text": "# Decisions\n\n---\n\n- A carried choice · answered by owner: 2026-12-04 11:00:00 +0400\n\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

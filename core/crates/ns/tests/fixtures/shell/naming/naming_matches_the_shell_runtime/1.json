@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; while IFS= read -r -d '' x; do ns_receipt_nn \"$x\"; printf '\\0'; done"
+  ],
+  "stdout": {
+    "text": "\u0000\u00001\n\u00001\n\u00001\n\u00001\n\u00001\n\u000012\n\u00002\n\u00002\n\u00002\n\u00002\n\u00003\n\u00007\n\u0000\u0000P03\n\u0000\u0000\u0000"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

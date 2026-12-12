@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_decision_parse \"$1\"",
+    "bash",
+    "- Ship it? · Default: yes · answered by Ana: go ahead"
+  ],
+  "stdout": {
+    "text": "T\tShip it?\nS\tapproved\nB\tAna\nR\tDefault: yes · answered by Ana: go ahead\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,34 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "dd44",
+    "--from",
+    "other",
+    "--to",
+    "later"
+  ],
+  "stdout": {
+    "text": "moved dd44 .nightshift/staging/plans/later.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/staging/plans/other.md",
+      "bytes": {
+        "text": "# Punch List — Other\n\n## Items\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

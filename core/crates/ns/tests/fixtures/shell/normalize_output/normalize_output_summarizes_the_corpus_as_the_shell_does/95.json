@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "lcov",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/lcov/edge.info",
+    "--top",
+    "0",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"linesCovered\":0,\"linesTotal\":0},\"digest\":\"3f3775b7bcc9cab15533d3c6e4503a607ea4dcf168aadbcdba55b6a6dae244ef\",\"files\":1,\"format\":\"lcov\",\"headline\":\"lcov: unmeasured lines covered, 0/0 in 1 file\",\"input\":\"edge.info\",\"items\":[],\"shown\":0,\"source\":\"d25d066102321334a85e6abe39169a8b87ca8fb479d6324d0947ac08be490671\",\"total\":1,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-exit.sh",
+    "--project",
+    "<root0.c>",
+    "-h"
+  ],
+  "stdout": {
+    "text": "plan-exit.sh — the owner leaves the plan room from a terminal.\n\n  plan-exit.sh --project DIR\n\nThe terminal exit on every host, and the only one on a host whose prompt hook did not see the\nowner's command. Hardhat refuses this command to every agent tool call while the room is open, so\nrunning it is the owner's own act.\n\nExit: 0 closed, or no room was open · 1 usage/resolve/could not remove the marker\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

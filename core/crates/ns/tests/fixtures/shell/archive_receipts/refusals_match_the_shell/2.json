@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/archive-receipts.sh",
+    "--project",
+    "<root0.c>",
+    "--bogus"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "archive-receipts: unknown argument: --bogus\n"
+  },
+  "code": 1,
+  "changes": []
+}

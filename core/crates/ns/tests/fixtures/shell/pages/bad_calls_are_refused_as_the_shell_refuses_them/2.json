@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/pages.sh",
+    "--help"
+  ],
+  "stdout": {
+    "text": "pages.sh — rebuild the pages built from the records.\n\n  pages.sh [--project DIR]\n\nA second run writes the same bytes.\n\nExit: 0 written or nothing to write, 1 usage, 2 refused\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

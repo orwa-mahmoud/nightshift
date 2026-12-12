@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "mode=rules",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/rules-read.awk",
+    "<root0>/rules.json"
+  ],
+  "stdout": {
+    "text": "workers\t\t\to\t\nworkers\tcoordinator\t\to\t\nworkers\tcoordinator.host\t\ts\t\"claude\"\nworkers\tcoordinator.model\t\ts\t\"opus\"\nworkers\tcoordinator.waitMinutes\t\tn\t20\nworkers\tcoordinator.fallback\t\tj\t[{\"host\":\"a\",\"model\":\"c\"}]\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/archive-receipts.sh",
+    "--project",
+    "<root0.c>",
+    "--date",
+    "2026-12-12"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "archive-receipts: Nightshift state-version is malformed. Inspect it only while unarmed; never guess a version.\n"
+  },
+  "code": 2,
+  "changes": []
+}

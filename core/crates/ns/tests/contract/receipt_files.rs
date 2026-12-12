@@ -9,13 +9,15 @@ use nightshift_infra::receipt_files;
 
 fn shell(call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .args(args)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .args(args);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -66,12 +68,9 @@ fn times(dir: &Path) -> Vec<(String, String, Option<std::time::SystemTime>)> {
 }
 
 fn folders() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let mut out = Vec::new();
-    for ws in ["Developer/oss/nightshift", "Developer/sample"] {
-        let Ok(runs) = std::fs::read_dir(home.join(ws).join(".nightshift/runs")) else {
+    for ws in crate::support::sample_workspaces() {
+        let Ok(runs) = std::fs::read_dir(ws.join(".nightshift/runs")) else {
             continue;
         };
         let mut runs: Vec<PathBuf> = runs

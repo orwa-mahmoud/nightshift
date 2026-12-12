@@ -1,0 +1,43 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_add_session \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift/receipts/03-old-cc33.md",
+    "3. Old item",
+    "s-3",
+    "1797002000",
+    "1797002300",
+    "300",
+    "10",
+    "2",
+    "ticked",
+    "cw=0 cr=0 rea=0 paused=0 host=claude/opus checkpoint=g:3"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/.item-sessions/03-old-cc33.md.tsv",
+      "bytes": {
+        "text": "- 1793527200 1793527920 720 - - ticked cw=- cr=- rea=- paused=0 host=claude/opus\ns-3 1797002000 1797002300 300 10 2 ticked cw=0 cr=0 rea=0 paused=0 host=claude/opus checkpoint=g:3 run=night\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/receipts/03-old-cc33.md",
+      "bytes": {
+        "text": "# 3. Old item\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 10 (partial) |\n| cache write | 0 (partial) |\n| cache read | 0 (partial) |\n| output | 2 (partial) |\n| reasoning | 0 (partial) |\n\n<!-- tokens 10 0 0 2 0 -->\nclaude opus · 2 sessions. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 17m 0s |\n| wall | 17m 0s |\n| span | 2026-11-01 14:00 (UTC+04:00) → 2026-12-11 19:18 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | claude · opus · unavailable | 2026-11-01 14:00 (UTC+04:00) | 2026-11-01 14:12 (UTC+04:00) | 12m 0s | — | unavailable | unavailable | unavailable | unavailable | unavailable | ticked |\n| 2 | s-3 | claude · opus · unavailable | 2026-12-11 19:13 (UTC+04:00) | 2026-12-11 19:18 (UTC+04:00) | 5m 0s | — | 10 | 2 | 0 | 0 | 0 | ticked |\n| **Total** | 2 sessions | claude · opus · unavailable |  |  | **17m 0s** | **—** | **10 (partial)** | **2 (partial)** | **0 (partial)** | **0 (partial)** | **0 (partial)** |  |\n\n<!-- session-data\n- 1793527200 1793527920 720 - - ticked cw=- cr=- rea=- paused=0 host=claude/opus\ns-3 1797002000 1797002300 300 10 2 ticked cw=0 cr=0 rea=0 paused=0 host=claude/opus checkpoint=g:3 run=night\n-->\n<!-- /usage -->\n\nDid the thing.\n\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.2k |\n\n<!-- tokens 1200 0 50 300 - -->\nclaude opus · 1 segment. Overlap.\n\n| Time | |\n| --- | --- |\n| working | 12m 0s |\n| span | 2026-11-01T10:00Z → 2026-11-01T10:12Z |\n"
+      },
+      "keptTime": true
+    }
+  ]
+}

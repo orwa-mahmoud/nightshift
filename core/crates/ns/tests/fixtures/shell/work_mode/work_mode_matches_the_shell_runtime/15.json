@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-mode.sh",
+    "--project",
+    "<root0.c>/no-such-folder"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "work-mode: cannot read <root0.c>/no-such-folder\n"
+  },
+  "code": 1,
+  "changes": []
+}

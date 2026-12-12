@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/staging/plans/rename-the-index.md'"
+  ],
+  "stdout": {
+    "text": "open\t1. Rename the index to titles.md.\tt5it\nopen\t2. Point the reader at the new name.\tp6tr\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

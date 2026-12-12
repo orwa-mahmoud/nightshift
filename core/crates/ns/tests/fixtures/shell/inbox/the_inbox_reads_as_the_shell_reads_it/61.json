@@ -1,0 +1,33 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=file",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/inbox/snag-log.md"
+  ],
+  "stdout": {
+    "text": "# Snag log\n\n---\n\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "",
+      "bytes": {
+        "text": "- The index sorted titles with the case folded · a title pair that differed only by case · fixed in the sort · 2026-12-02\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

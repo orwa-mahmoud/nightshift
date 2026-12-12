@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_transcript_spent \"$@\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/usage/codex-turn-model.jsonl",
+    "rollout",
+    "1791939600",
+    "1791939902"
+  ],
+  "stdout": {
+    "text": "input=500,cache_read=1500,output=90,reasoning=30"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

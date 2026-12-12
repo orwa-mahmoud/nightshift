@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/sample.xml",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "junit: 14 tests, 3 failures, 1 error, 1 skipped in 2 suites\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | src/lib/parse.test.js | - | error | throws on a circular reference (TypeError) |\n\nshowing 1 of 4 items\nresult: sha256:7d5ecee040277919f5b185b3c4cf44ae686ff6cfd67298cb13b620580b939b96\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/sample.xml sha256:4d8831637686d008ba226691d0696926cf848032d58a689c0a3742b6728f75e7\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

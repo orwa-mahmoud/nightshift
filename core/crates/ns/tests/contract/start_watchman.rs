@@ -59,7 +59,14 @@ fn start_watchman_matches_the_shell() {
         .expect("a process to hold the pid file");
     let pid = sleeper.id().to_string();
     let start = nightshift_infra::process::start_time(&pid);
-    compare_writes(
+    // The holder is a process this test starts; its pid is this run's own.
+    let held = |t: &str| {
+        regex::Regex::new(r"\(pid [0-9]+\)")
+            .expect("compiles")
+            .replace_all(t, "(pid <holder>)")
+            .into_owned()
+    };
+    crate::support::compare_writes_as(
         "start-watchman",
         "sw-held",
         |f| {
@@ -70,6 +77,7 @@ fn start_watchman_matches_the_shell() {
             );
         },
         args(&["--host", "claude"]),
+        &held,
     );
     sleeper.kill().expect("the sleeper stops");
     sleeper.wait().expect("the sleeper is reaped");

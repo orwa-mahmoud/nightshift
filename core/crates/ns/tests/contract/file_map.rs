@@ -30,16 +30,18 @@ fn git(dir: &Path, args: &[&str]) {
 
 fn shell(f: &Fixture, call: &str, args: &[&str]) {
     let lib = repo().join("plugins/nightshift/lib/lib.sh");
-    let status = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .arg(f.project.join(".nightshift"))
-        .arg(&f.project)
-        .args(args)
-        .env("NIGHTSHIFT_RUN", "night")
-        .status()
-        .expect("bash runs");
+    let status = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .arg(f.project.join(".nightshift"))
+            .arg(&f.project)
+            .args(args)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     assert!(status.success(), "{call}");
 }
 
@@ -68,20 +70,22 @@ fn site(f: &Fixture, mode: &str) {
         std::fs::write(code.join("site/index.html"), "<p>").expect("an output");
         std::fs::write(code.join("site/app.js"), "x").expect("an output");
     }
-    let status = Command::new("bash")
-        .arg(repo().join("plugins/nightshift/runtime/work-target.sh"))
-        .args(["--project"])
-        .arg(&f.project)
-        .arg("--path")
-        .arg(&code)
-        .args(if mode == "artifact" {
-            &["--mode", "artifact"][..]
-        } else {
-            &[][..]
-        })
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("work-target runs");
+    let status = {
+        let mut command = Command::new("bash");
+        command
+            .arg(repo().join("plugins/nightshift/runtime/work-target.sh"))
+            .args(["--project"])
+            .arg(&f.project)
+            .arg("--path")
+            .arg(&code)
+            .args(if mode == "artifact" {
+                &["--mode", "artifact"][..]
+            } else {
+                &[][..]
+            })
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     assert!(
         status.status.success(),
         "{}",
@@ -195,17 +199,19 @@ fn file_map_listings_match_the_shell_at_every_size() {
             });
             std::fs::write(&file, text).expect("the rows");
             let lib = repo().join("plugins/nightshift/lib/lib.sh");
-            let out = Command::new("bash")
-                .arg("-c")
-                .arg(format!(
-                    ". '{}'; ns_filemap_render \"$1\" \"$2\"",
-                    lib.display()
-                ))
-                .arg("bash")
-                .arg(&file)
-                .arg(word)
-                .output()
-                .expect("bash runs");
+            let out = {
+                let mut command = Command::new("bash");
+                command
+                    .arg("-c")
+                    .arg(format!(
+                        ". '{}'; ns_filemap_render \"$1\" \"$2\"",
+                        lib.display()
+                    ))
+                    .arg("bash")
+                    .arg(&file)
+                    .arg(word);
+                crate::recorded::shell(&mut command, None)
+            };
             assert_eq!(
                 render(&rows, kind),
                 String::from_utf8_lossy(&out.stdout),

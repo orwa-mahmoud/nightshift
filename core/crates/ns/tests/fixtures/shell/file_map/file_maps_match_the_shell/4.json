@@ -1,0 +1,49 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-target.sh",
+    "--project",
+    "<root0.c>",
+    "--path",
+    "<root0.c>/code",
+    "--mode",
+    "artifact"
+  ],
+  "stdout": {
+    "text": "work-target <root0.c>/code mode artifact\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/work-mode",
+      "bytes": {
+        "text": "artifact\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/work-target",
+      "bytes": {
+        "text": "<root0.c>/code\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "code/.nightshift-link",
+      "bytes": {
+        "text": "<root0.c>\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

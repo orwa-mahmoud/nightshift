@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/punch-list.sh",
+    "--help"
+  ],
+  "stdout": {
+    "text": "punch-list.sh — the gates block and one item, printed exactly as the owner wrote them.\n\n  punch-list.sh --project <ws> next        the gates block, then the first still-open item\n  punch-list.sh --project <ws> item <item> the gates block, then that item, named by its\n                                           number, its id, or its whole label\n\nThe `## Gates` block may legitimately change mid-shift, so an item needs it fresh — and reading\nthe whole punch list to see one block is thousands of tokens per item on a long list. This prints\nthe two things an item actually needs and nothing else.\n\nIt is a reader and only a reader. Nothing here rewrites, reorders, renumbers or summarises an\nitem: what comes out is the file's own text, byte for byte, so a model working from it is\nworking from the contract rather than from someone's précis of it.\n\nAn item is one top-level checkbox line plus the indented lines that follow it, up to the next\ntop-level line — the same bounded rule the gate and Status already use for counting boxes, not a\nMarkdown parser. Fenced code and nested lists inside an item are indented, so they come through\nwhole.\n\nExit: 0 printed, or `none` when nothing is open · 1 usage · 2 refused\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

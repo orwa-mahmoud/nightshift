@@ -23,24 +23,17 @@ impl Side {
             );
             c
         };
-        let out = command
+        command
             .args(args)
             .env("XDG_CONFIG_HOME", &self.config)
             .env("HOME", home)
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("CODEX_HOME")
             .env("TMPDIR", "/nonexistent-tmp")
-            .current_dir(cwd)
-            .output()
-            .expect("the command runs");
-        let text = |b: &[u8]| {
-            String::from_utf8_lossy(b).replace(&*self.config.to_string_lossy(), "<config>")
-        };
-        (
-            text(&out.stdout),
-            text(&out.stderr),
-            out.status.code().unwrap_or(-1),
-        )
+            .current_dir(cwd);
+        let (out, err, code) = crate::support::execute(command, None);
+        let text = |t: &str| t.replace(&*self.config.to_string_lossy(), "<config>");
+        (text(&out), text(&err), code)
     }
 
     fn list_file(&self) -> String {

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-compare.sh",
+    "--project",
+    "<root0.c>",
+    "--baseline",
+    "b1",
+    "--md"
+  ],
+  "stdout": {
+    "text": "# Comparison\n\nBaseline: b1 — eslint — `eslint .`\nMode: clear-all\nSource: available\nResult: fail\n\n| ID | Class | Digest | Sources | Locator |\n| --- | --- | --- | --- | --- |\n| c1 | cleared | dc1 | eslint | src/app.js:1 |\n| d1 | rejected-duplicate | dd1 | eslint, tsc | null |\n| g1 | cleared | dg1 | eslint . | — |\n| h1 | human-only | dh1 | eslint | src/app.js:1 |\n| n1 | new | dn1 | eslint | src/app.js:1 |\n| p1 | parked | dp1 | eslint | null |\n| r1 | regressed | dr2 | eslint | src/app.js:1 |\n| t1 | rejected-duplicate | dt1 | eslint, stylelint | null |\n| u1 | unchanged | du1 | eslint, stylelint | src/app.js:1 |\n| x1 | unavailable | dx1 | eslint | src/app.js:1 |\n\nSummary: new 1, cleared 2, unchanged 1, regressed 1, unavailable 1, rejected-duplicate 2, parked 1, human-only 1\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

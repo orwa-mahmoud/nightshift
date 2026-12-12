@@ -1,0 +1,34 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-exit.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "plan room closed: nothing is fenced any more\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:41:39 (UTC+04:00) · plan room closed by the owner: ran plan-exit in a terminal (conversation conv-9)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/plan-room",
+      "removed": true
+    }
+  ]
+}

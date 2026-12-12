@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; while IFS= read -r -d '' x; do ns_receipt_slug \"$x\"; printf '\\0'; done"
+  ],
+  "stdout": {
+    "text": "\u0000x-4-done\n\u00001-count-the-lines-in-each-note\n\u00001-drop-empty-log-lines\n\u00001-fix-it\n\u00001-sort-the-index-by-title\n\u00001-write-the-folder-export\n\u000012-ship-now\n\u00002-two\n\u00002-keep-the-column-heading\n\u00002-leave-the-running-shift-a-note\n\u00002-leave-the-unsorted-copy\n\u00003-x\n\u00007\n\u0000fix-the-big-thing\n\u0000p03-trim\n\u0000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\u0000n-c-d-only\n\u0000"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

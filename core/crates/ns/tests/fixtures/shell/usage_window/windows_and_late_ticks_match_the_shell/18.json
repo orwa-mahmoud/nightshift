@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_mark \"$1\" '1. First item.' tick \"$2\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "1796033100"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "bytes": {
+        "text": "1796032740\tarm\t\tarm\t\n1796033100\t1. First item.\tinput=4040,cache_write=0,cache_read=0,output=406,reasoning=0\ttick\tclaude/opus:input=40,output=6;codex/-:input=4000,cache_write=0,cache_read=0,output=400,reasoning=0\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

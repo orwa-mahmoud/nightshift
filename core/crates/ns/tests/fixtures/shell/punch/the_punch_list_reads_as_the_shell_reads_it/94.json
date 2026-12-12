@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<root0>/case-2.md"
+  ],
+  "stdout": {
+    "text": "##   Items  \n- [X] **4. Bold** and more <!--id:zz9-->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-run.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--plan",
+    "Night Work",
+    "--settings",
+    "bob"
+  ],
+  "stdout": {
+    "text": "refuse settings bob cannot be selected for this run\nexplain settings/bob.json is not there\nrepair fix the file, then run this again\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

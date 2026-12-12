@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../tests/fixtures/receipts/adapttable/punch-list.md'"
+  ],
+  "stdout": {
+    "text": "open\t36. First of the replay.\t\nopen\t37. Second of the replay.\t\nopen\t38. Third of the replay.\t\nopen\t39. Fourth of the replay.\t\nopen\t40. Fifth of the replay.\t\nopen\t41. Sixth of the replay.\t\nopen\t42. Seventh of the replay.\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

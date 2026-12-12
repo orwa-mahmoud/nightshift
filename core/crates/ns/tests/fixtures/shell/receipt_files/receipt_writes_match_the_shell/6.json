@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_write_block \"$1\" usage \"$2\"",
+    "bash",
+    "<root0>/0-shell/README.md",
+    "<root0>/body.txt"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "0-shell/README.md",
+      "bytes": {
+        "text": "# Receipts — 2026-12-01\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Drop empty log lines. | ticked | main worker · Haiku | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** | [./01-drop-empty-log-lines-t1dy.md](./01-drop-empty-log-lines-t1dy.md) |\n| 2. Leave the running shift a note. | open | — | **—** | **—** | [./02-leave-the-running-shift-a-note-r0un.md](./02-leave-the-running-shift-a-note-r0un.md) |\n| **Totals** |  |  | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** |  |\n\nTook 30m 0s. One after another it would have taken 30m 0s.\nIn includes cached context re-read on every turn.\n\n<!-- nightshift:usage -->\n| Tokens | 12 |\n| Time | 3m |\n<!-- /nightshift:usage -->\n"
+      },
+      "keptTime": true
+    }
+  ]
+}

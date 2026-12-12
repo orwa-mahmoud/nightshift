@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/migrate-state.sh",
+    "--project",
+    "<root0.c>",
+    "--apply"
+  ],
+  "stdout": {
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 0; version 3 is the current layout\n  refuse    the shift is armed (.shift-armed) - clock out, or run Reset, first\n  refuse    a watchman is running (pid <pid>, .watchman) - stop it with Stop or Reset first\n  refuse    a lock is held (.lock.d) - let the operation finish, or run Reset if nothing is running\n  move      punch-list.md -> runs/night/punch-list.md\n  move      receipts -> runs/night/receipts\n  move      parking-lot.md -> runs/night/inbox/parking-lot.md\n  move      snag-log.md -> runs/night/inbox/snag-log.md\n  move      work-orders.md -> staging/work-orders.md\n  move      shift-log.md -> runs/night/run/shift-log.md\n  move      shift-policy.json -> runs/night/run/shift-policy.json\n  move      usage-abc -> runs/night/run/usage-abc\n  move      .shift-armed -> runs/night/run/.shift-armed\n  move      .watchman -> runs/night/run/.watchman\n  move      .lock.d -> run/.lock.d\n  rename    rules.json: report -> receipts\n  drop      runs/night/run/shift-policy.json: report (the same value is already under receipts)\n  retire    runs/night/run/shift-policy.json: receipts.legacyItemReceipts (no version reads it)\n  link      runs/night/inbox/parking-lot.md: punch-list.md -> ../punch-list.md\n  path      runs/night/punch-list.md: parking-lot.md -> inbox/parking-lot.md\n  path      runs/night/punch-list.md: snag-log.md -> inbox/snag-log.md\n  path      runs/night/inbox/snag-log.md: shift-log.md -> ../run/shift-log.md\n  ignore    .gitignore: add /run/\n  schema    rules.json: $schema -> https://raw.githubusercontent.com/orwa-mahmoud/nightshift/main/plugins/nightshift/config/nightshift-rules.schema.json\n  unknown   notes.txt (no Nightshift file has this name; left in place)\n  stray     receipt-item.md (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)\n  marker    state-version 0 -> 3\nRefused - nothing was changed.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

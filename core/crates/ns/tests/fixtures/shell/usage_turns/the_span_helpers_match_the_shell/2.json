@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_span_fields \"$2\" \"$3\" \"$4\" \"$5\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "claude/opus:input=5;cursor/grok:input=1",
+    "claude/opus:input=9,output=2;codex/gpt:input=4;cursor/grok:input=6",
+    "cursor",
+    ""
+  ],
+  "stdout": {
+    "text": "input=8,output=2"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

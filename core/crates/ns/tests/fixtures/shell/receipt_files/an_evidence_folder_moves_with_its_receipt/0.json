@@ -1,0 +1,79 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_evidence_move \"$1\" \"$2\" \"$3\" && ns_receipts_relink \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0>/shell",
+    "01-old-aa11.md",
+    "01-new-aa11.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": "shell/01-new-aa11"
+    },
+    {
+      "root": 0,
+      "path": "shell/01-new-aa11.md",
+      "bytes": {
+        "text": "# 1. New\n\n![shot](./01-new-aa11/shot.png) and [raw](01-new-aa11/x)\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "shell/01-new-aa11/.hidden",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "shell/01-new-aa11/shot.png",
+      "bytes": {
+        "text": "png"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "shell/02-other-bb22.md",
+      "bytes": {
+        "text": "see (./01-new-aa11/shot.png)\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "shell/morning-2026-12-12.md",
+      "bytes": {
+        "text": "- [1](./01-new-aa11.md) · [ev](./01-new-aa11/)\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "shell/01-old-aa11/.hidden",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": "shell/01-old-aa11/shot.png",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": "shell/01-old-aa11",
+      "removed": true
+    }
+  ]
+}

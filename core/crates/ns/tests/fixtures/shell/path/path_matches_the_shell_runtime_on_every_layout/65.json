@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/path.sh",
+    "punch-list",
+    "armed",
+    "receipts"
+  ],
+  "stdout": {
+    "text": "<root0.c>/.nightshift/runs/night-helper-ab12/punch-list.md\n<root0.c>/.nightshift/runs/night-helper-ab12/run/.shift-armed\n<root0.c>/.nightshift/runs/night-helper-ab12/receipts\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

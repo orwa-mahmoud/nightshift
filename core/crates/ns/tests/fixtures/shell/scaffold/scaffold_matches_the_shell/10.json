@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/scaffold.sh",
+    "--project",
+    "<root0.c>",
+    "receipts"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "scaffold: receipts is not a file scaffold writes on request (work-orders, product, plan-record, shared)\n"
+  },
+  "code": 1,
+  "changes": []
+}

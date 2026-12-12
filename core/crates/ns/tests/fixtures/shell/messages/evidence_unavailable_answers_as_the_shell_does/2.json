@@ -1,0 +1,41 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-unavailable.sh",
+    "--project",
+    "<root0.c>",
+    "--item",
+    "3. Note me.",
+    "--reason",
+    ""
+  ],
+  "stdout": {
+    "text": "note\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/receipts"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/punch-list.md",
+      "bytes": {
+        "text": "## Items\n\n- [ ] **1. Hold me.** <!-- id: aa11 -->\n  - Evidence: screenshot.png unavailable: hold\n- [ ] **2. Park me.** <!-- id: bb22 -->\n  - Evidence: a.png unavailable: park\n- [x] **3. Note me.** <!-- id: cc33 -->\n  - Evidence: b.png\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/03-note-me-cc33.md",
+      "bytes": {
+        "text": "# 3. Note me.\n\n<!-- nightshift:evidence-unavailable -->\nunavailable — not produced\n<!-- /nightshift:evidence-unavailable -->\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

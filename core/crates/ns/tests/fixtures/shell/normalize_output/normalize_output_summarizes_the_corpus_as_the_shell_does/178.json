@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "tsc",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/tsc/watch.txt",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "unavailable tsc: the input holds more than one TypeScript report\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

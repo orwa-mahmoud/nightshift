@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-run.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--plan",
+    "Night Work",
+    "--branch",
+    "a..b"
+  ],
+  "stdout": {
+    "text": "refuse branch a..b is not a branch name\nrepair pass a branch name Git accepts\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

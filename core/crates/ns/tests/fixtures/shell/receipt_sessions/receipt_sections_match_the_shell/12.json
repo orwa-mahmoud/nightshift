@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/architecture.md"
+  ],
+  "stdout": {
+    "text": "```mermaid\nflowchart LR\n  notes[Notes folder] --> export[Export]\n  export --> files[One file per note]\n```\nThe export reads the notes folder and writes one file per note. The column heading stays Title.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

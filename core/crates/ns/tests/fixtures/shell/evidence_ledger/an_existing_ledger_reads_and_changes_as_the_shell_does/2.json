@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "export-tsv"
+  ],
+  "stdout": {
+    "text": "id\tdomain\tsourceClass\tsource\tscope\tseverity\tconfidence\timpact\tstatus\tladder\tlocator\thost\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

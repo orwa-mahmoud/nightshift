@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/punch-list.sh",
+    "item",
+    "2"
+  ],
+  "stdout": {
+    "text": "## Gates\r\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **2. Next one** — why <!-- id: bb22 -->\n  - Verify: it works\n\n  ```\n  code\n  ```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,14 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-exit.sh"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-exit: --project is required\n"
+  },
+  "code": 1,
+  "changes": []
+}

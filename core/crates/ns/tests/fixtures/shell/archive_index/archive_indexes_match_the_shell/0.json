@@ -1,0 +1,59 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipts_write_archive_index \"$1\" 2026-12-12 \"$2\"",
+    "bash",
+    "<root0>/0-shell",
+    "02-open-item-zz99.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "0-shell/01-write-the-folder-export-w1ex.md",
+      "bytes": {
+        "text": "# 1. Write the folder export.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [next item →](./02-keep-the-column-heading-n2co.md) · [Morning page](./morning-2026-11-18-a11ce001e9701101.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.0k |\n| cache write | 200 |\n| cache read | 3.0k |\n| output | 400 |\n| reasoning | 50 |\n\n<!-- tokens 1000 200 3000 400 50 -->\nclaude claude-sonnet · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 1h 0m |\n| wall | 1h 0m |\n| span | 2026-11-18 06:00 (UTC+04:00) → 2026-11-18 07:00 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | a11ce001 | claude · claude-sonnet · unavailable | 2026-11-18 06:00 (UTC+04:00) | 2026-11-18 07:00 (UTC+04:00) | 1h 0m | — | 1.0k | 400 | 200 | 3.0k | 50 | ticked |\n| **Total** | 1 session | claude · claude-sonnet · unavailable |  |  | **1h 0m** | **—** | **1.0k** | **400** | **200** | **3.0k** | **50** |  |\n\n<!-- session-data\na11ce001e9701101 1794967200 1794970800 3600 1000 400 ticked cw=200 cr=3000 rea=50 paused=0 host=claude/claude-sonnet run=export-notes checkpoint=a11ce001e9701101:2\n-->\n<!-- /usage -->\n\nEach note is written to its own file. A note titled Hello becomes hello.md. The coordinator did this item before the helper joined.\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "0-shell/02-keep-the-column-heading-n2co.md",
+      "bytes": {
+        "text": "# 2. Keep the column heading.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./01-write-the-folder-export-w1ex.md) · [next item →](./previous-report.md) · [Morning page](./morning-2026-11-18-a11ce001e9701101.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 800 |\n| cache write | 100 |\n| cache read | 2.0k |\n| output | 300 |\n| reasoning | 40 |\n\n<!-- tokens 800 100 2000 300 40 -->\ncursor composer-2.5 · 1 session. The input figure overlaps the cache figures. A hook payload reports no reasoning or subagent tokens; a worker result reports the reasoning tokens it was given.\n\n| Time | |\n| --- | --- |\n| working | 45m 0s |\n| paused | 20m 0s (usage limit) |\n| wall | 1h 5m |\n| span | 2026-11-18 07:10 (UTC+04:00) → 2026-11-18 08:15 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | a11ce001 | cursor · composer-2.5 · unavailable | 2026-11-18 07:10 (UTC+04:00) | 2026-11-18 08:15 (UTC+04:00) | 45m 0s | 20m 0s | 800 | 300 | 100 | 2.0k | 40 | ticked |\n| **Total** | 1 session | cursor · composer-2.5 · unavailable |  |  | **45m 0s** | **20m 0s** | **800** | **300** | **100** | **2.0k** | **40** |  |\n\n<!-- session-data\na11ce001e9701101 1794971400 1794975300 2700 800 300 ticked cw=100 cr=2000 rea=40 paused=1200 why=usage%20limit host=cursor/composer-2.5 run=export-notes-helper-n2co checkpoint=a11ce001e9701101:3\n-->\n<!-- /usage -->\n\nThe heading stays Title. A helper on Cursor wrote the change. The session hit a usage limit while this item was open; the watchman revived it and the item then finished.\n\n## Evidence\n\nThe file the export wrote: [sample-columns.txt](./02-keep-the-column-heading-n2co/sample-columns.txt)\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "0-shell/README.md",
+      "bytes": {
+        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-11-18-a11ce001e9701101.md](./morning-2026-11-18-a11ce001e9701101.md)\n\nShift file map: [shift-map.md](./shift-map.md)\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Write the folder export. | ticked | helper · claude · Sonnet | **input 1.0k · cache_write 200 · cache_read 3.0k · output 400 · reasoning 50** | **1h 0m working** | [./01-write-the-folder-export-w1ex.md](./01-write-the-folder-export-w1ex.md) |\n| 2. Keep the column heading. | ticked | helper · cursor · composer-2.5 | **input 800 · cache_write 100 · cache_read 2.0k · output 300 · reasoning 40** | **45m 0s working · 20m 0s paused** | [./02-keep-the-column-heading-n2co.md](./02-keep-the-column-heading-n2co.md) · [evidence](./02-keep-the-column-heading-n2co/) |\n| Previous report | ticked | — | **—** | **—** | [./previous-report.md](./previous-report.md) |\n| **Totals** |  |  | **input 1.8k · cache_write 300 · cache_read 5.0k · output 700 · reasoning 90** | **1h 45m working · 20m 0s paused** |  |\n\nTook 2h 5m. One after another it would have taken 2h 5m.\nIn includes cached context re-read on every turn.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "0-shell/previous-report.md",
+      "bytes": {
+        "text": "# Previous report\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./02-keep-the-column-heading-n2co.md) · [Morning page](./morning-2026-11-18-a11ce001e9701101.md)\n<!-- /nightshift:nav -->\n\nAn earlier layout kept one page for this project. This shift replaced it with one receipt per item.\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": "0-shell/timeline.svg",
+      "bytes": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1020.00\" height=\"194.00\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">2026-12-12</text>\n<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n<line x1=\"350.00\" y1=\"88.00\" x2=\"350.00\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"350.00\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">06:00</text>\n<line x1=\"416.66\" y1=\"88.00\" x2=\"416.66\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"416.66\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">06:15</text>\n<line x1=\"483.33\" y1=\"88.00\" x2=\"483.33\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"483.33\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">06:30</text>\n<line x1=\"550.00\" y1=\"88.00\" x2=\"550.00\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"550.00\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">06:45</text>\n<line x1=\"616.66\" y1=\"88.00\" x2=\"616.66\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"616.66\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">07:00</text>\n<line x1=\"683.33\" y1=\"88.00\" x2=\"683.33\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"683.33\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">07:15</text>\n<line x1=\"750.00\" y1=\"88.00\" x2=\"750.00\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"750.00\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">07:30</text>\n<line x1=\"816.66\" y1=\"88.00\" x2=\"816.66\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"816.66\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">07:45</text>\n<line x1=\"883.33\" y1=\"88.00\" x2=\"883.33\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"883.33\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">08:00</text>\n<line x1=\"950.00\" y1=\"88.00\" x2=\"950.00\" y2=\"144.00\" stroke=\"#e5e5e5\"/><text x=\"950.00\" y=\"162.00\" text-anchor=\"middle\" fill=\"#777\">08:15</text>\n<text x=\"318.00\" y=\"106.00\" text-anchor=\"end\" fill=\"#222\">1. Write the folder export.</text>\n<rect x=\"350.00\" y=\"96.00\" width=\"266.66\" height=\"12.00\" fill=\"#C47B5A\"><title>1. Write the folder export. · Sonnet · 06:00–07:00 · 4.2k in · 400 out</title></rect>\n<rect x=\"350.00\" y=\"96.00\" width=\"266.66\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<text x=\"318.00\" y=\"130.00\" text-anchor=\"end\" fill=\"#222\">2. Keep the column heading.</text>\n<rect x=\"661.11\" y=\"120.00\" width=\"288.89\" height=\"12.00\" fill=\"#7C3AED\"><title>2. Keep the column heading. · composer-2.5 · 07:10–08:15 · 2.9k in · 300 out</title></rect>\n<rect x=\"661.11\" y=\"120.00\" width=\"288.89\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<rect x=\"650.00\" y=\"14.00\" width=\"350.00\" height=\"60.00\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n<rect x=\"662.00\" y=\"24.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#C47B5A\"/><text x=\"680.00\" y=\"34.00\" font-weight=\"600\">Sonnet</text><text x=\"990.00\" y=\"34.00\" text-anchor=\"end\" fill=\"#444\">1h 00m · 4.2k in · 400 out</text>\n<rect x=\"662.00\" y=\"46.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#7C3AED\"/><text x=\"680.00\" y=\"56.00\" font-weight=\"600\">composer-2.5</text><text x=\"990.00\" y=\"56.00\" text-anchor=\"end\" fill=\"#444\">0h 45m · 2.9k in · 300 out</text>\n</svg>\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

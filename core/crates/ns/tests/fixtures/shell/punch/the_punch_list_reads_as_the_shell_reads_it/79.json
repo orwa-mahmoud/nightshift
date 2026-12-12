@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=i000 i001 i002 i003 i004 i005 i006",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/receipts/adapttable/punch-list.md"
+  ],
+  "stdout": {
+    "text": "# Punch list\n\n## Items\n\n- [ ] **36. First of the replay.** <!-- id: i000 -->\n- [ ] **37. Second of the replay.** <!-- id: i001 -->\n- [ ] **38. Third of the replay.** <!-- id: i002 -->\n- [ ] **39. Fourth of the replay.** <!-- id: i003 -->\n- [ ] **40. Fifth of the replay.** <!-- id: i004 -->\n- [ ] **41. Sixth of the replay.** <!-- id: i005 -->\n- [ ] **42. Seventh of the replay.** <!-- id: i006 -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

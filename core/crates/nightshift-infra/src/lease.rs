@@ -76,10 +76,19 @@ pub enum Refused {
 /// The lease on disk; `Absent` when there is none, `Invalid` when it does not read.
 fn current(site: &Site) -> Result<Lease, Refused> {
     let file = site.path("lease").ok_or(Refused::Invalid)?;
-    if fs::symlink_metadata(&file).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+    let gone =
+        || fs::symlink_metadata(&file).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    if gone() {
         return Err(Refused::Absent);
     }
-    load(site).ok_or(Refused::Invalid)
+    // A worker that ends its shift removes the lease; one gone while it was read is gone.
+    load(site).ok_or_else(|| {
+        if gone() {
+            Refused::Absent
+        } else {
+            Refused::Invalid
+        }
+    })
 }
 
 fn lock(site: &Site) -> Result<crate::lock::PidLock, Refused> {

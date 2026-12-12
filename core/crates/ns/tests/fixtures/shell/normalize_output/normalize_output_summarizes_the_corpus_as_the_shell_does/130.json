@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "sarif",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/notjson.json",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "unavailable sarif: the input is not readable JSON\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

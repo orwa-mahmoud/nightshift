@@ -1,0 +1,17 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=interruptions",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": "- no start line · stalled\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

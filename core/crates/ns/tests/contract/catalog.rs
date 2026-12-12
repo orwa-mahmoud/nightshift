@@ -53,16 +53,18 @@ fn site(f: &Fixture, user: &Path) {
 
 fn shell(f: &Fixture, user: &Path, call: &str, args: &[&str]) -> (String, String) {
     let lib = plugin().join("lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .arg(plugin())
-        .arg(&f.project)
-        .args(args)
-        .env("XDG_CONFIG_HOME", user)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .arg(plugin())
+            .arg(&f.project)
+            .args(args)
+            .env("XDG_CONFIG_HOME", user);
+        crate::recorded::shell(&mut command, None)
+    };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),

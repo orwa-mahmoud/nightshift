@@ -1,0 +1,28 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_replace_links \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0>/1-shell/01-sort-the-index-by-title-s0rt.md",
+    "](./",
+    "](./x/"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "1-shell/01-sort-the-index-by-title-s0rt.md",
+      "bytes": {
+        "text": "# 1. Sort the index by title.\n\n<!-- nightshift:nav -->\n[Index](./x/README.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 120 |\n| cache write | 10 |\n| cache read | 240 |\n| output | 60 |\n| reasoning | 8 |\n\n<!-- tokens 120 10 240 60 8 -->\nclaude claude-haiku · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 15m 0s |\n| wall | 15m 0s |\n| span | 2026-12-02 10:00 (UTC+04:00) → 2026-12-02 10:15 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | d44ef004 | claude · claude-haiku · unavailable | 2026-12-02 10:00 (UTC+04:00) | 2026-12-02 10:15 (UTC+04:00) | 15m 0s | — | 120 | 60 | 10 | 240 | 8 | ticked |\n| **Total** | 1 session | claude · claude-haiku · unavailable |  |  | **15m 0s** | **—** | **120** | **60** | **10** | **240** | **8** |  |\n\n<!-- session-data\nd44ef004e9704404 1796191200 1796192100 900 120 60 ticked cw=10 cr=240 rea=8 paused=0 host=claude/claude-haiku run=sort-index checkpoint=d44ef004e9704404:2\n-->\n<!-- /usage -->\n\nThe index lists titles in alphabetical order. The unsorted copy is still there, and that item is open.\n\n<!-- nightshift:usage -->\n| Tokens | 12 |\n| Time | 3m |\n<!-- /nightshift:usage -->\n\n<!-- item: 9. Renamed item -->\n"
+      },
+      "keptTime": true
+    }
+  ]
+}

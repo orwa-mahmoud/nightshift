@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_read_codex \"$1\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/usage/codex-revived.jsonl"
+  ],
+  "stdout": {
+    "text": "input=30,cache_write=0,cache_read=10,output=6,reasoning=1\t0\t\t0"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

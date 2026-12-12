@@ -1,0 +1,28 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; . '<repo.c>/plugins/nightshift/hooks/shared/gate-core.sh'; ns_gate_usage_switch \"$1\" \"$2\" '2. Two.'",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/active",
+      "bytes": {
+        "text": "2. Two.\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

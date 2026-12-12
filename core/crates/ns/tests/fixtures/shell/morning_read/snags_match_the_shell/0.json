@@ -1,0 +1,23 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=snags",
+    "-v",
+    "fs=\u001f",
+    "-v",
+    "dot=·",
+    "-v",
+    "day=",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": "open one\u001fopen\nold one\u001fignored\nwrapped\u001faccepted-tradeoff because\nundated\u001frejected-because x\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

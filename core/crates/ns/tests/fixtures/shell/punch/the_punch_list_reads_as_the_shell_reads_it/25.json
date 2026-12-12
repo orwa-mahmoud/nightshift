@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/label-the-folders.md'"
+  ],
+  "stdout": {
+    "text": "open\t1. Name each file from its title.\tf1nm\nopen\t2. Skip a note with no title.\ts2kp\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

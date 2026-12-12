@@ -13,13 +13,15 @@ use nightshift_infra::hosts;
 
 fn shell(call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .args(args)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .args(args);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -50,11 +52,8 @@ fn native(data: &str) -> String {
 }
 
 fn ledgers() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let found = Command::new("find")
-        .arg(home.join("Developer"))
+        .args(crate::support::sample_states())
         .args(["-path", "*.nightshift*", "-name", "*.md.tsv"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())

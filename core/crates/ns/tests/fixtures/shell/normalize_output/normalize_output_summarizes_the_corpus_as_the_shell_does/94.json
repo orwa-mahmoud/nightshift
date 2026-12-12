@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "lcov",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/lcov/edge.info",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "lcov: unmeasured lines covered, 0/0 in 1 file\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| info | src/generated/schema.js | - | lines | 0/0 lines covered (unmeasured) |\n\nshowing 1 of 1 items\nresult: sha256:3f3775b7bcc9cab15533d3c6e4503a607ea4dcf168aadbcdba55b6a6dae244ef\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/lcov/edge.info sha256:d25d066102321334a85e6abe39169a8b87ca8fb479d6324d0947ac08be490671\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

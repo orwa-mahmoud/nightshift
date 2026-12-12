@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/broken.xml"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "usage: normalize-output.sh --format <fmt> --input <file> [--top N] [--json]\n"
+  },
+  "code": 1,
+  "changes": []
+}

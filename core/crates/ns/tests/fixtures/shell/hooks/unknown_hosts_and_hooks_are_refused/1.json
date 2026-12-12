@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "claude",
+    "nohook"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "nightshift: hooks/run.sh has no hook named \"nohook\" for claude\n"
+  },
+  "code": 2,
+  "changes": []
+}

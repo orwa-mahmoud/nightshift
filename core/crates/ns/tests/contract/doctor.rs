@@ -25,6 +25,10 @@ fn normal(t: &str) -> String {
     let t = Regex::new(r"remaining=[0-9]+s")
         .expect("compiles")
         .replace_all(&t, "remaining=<n>s");
+    // A deadline the fixture sets a few minutes from now.
+    let t = Regex::new(r"deadline=1[0-9]{9}\b")
+        .expect("compiles")
+        .replace_all(&t, "deadline=<epoch>");
     let t = Regex::new(r"(idle for|last tool call) -?[0-9]+ ?m")
         .expect("compiles")
         .replace_all(&t, "$1 <n>m");

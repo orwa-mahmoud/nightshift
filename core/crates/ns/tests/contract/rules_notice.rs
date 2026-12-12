@@ -60,18 +60,20 @@ fn tree(site: &Fixture) -> Vec<(String, String)> {
 fn shell_hours(site: &Fixture) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let ns = site.project.join(".nightshift");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
-            ". '{}'; ns_rules_get_in \"$1/rules.json\" shift hours",
-            lib.display()
-        ))
-        .arg("bash")
-        .arg(&ns)
-        .env("NIGHTSHIFT_RUN", "night")
-        .current_dir(&site.project)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; ns_rules_get_in \"$1/rules.json\" shift hours",
+                lib.display()
+            ))
+            .arg("bash")
+            .arg(&ns)
+            .env("NIGHTSHIFT_RUN", "night")
+            .current_dir(&site.project);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 

@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "coverage-summary",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/coverage-summary/sample.json",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "coverage: lines 78.81%, statements 79.55%, functions 57.29%, branches 43.33% across 3 files\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | src/lib/parse.js | - | lines | 96/200 lines covered (48.00%) |\n\nshowing 1 of 3 items\nresult: sha256:1a80b6850d2d5e1723439bdd4a4d57f8f2e46977e301fe154ad0588cd7dba21b\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/coverage-summary/sample.json sha256:9f05b070485804887b92b0a2805ddb8682ded3bc39c66c0fa6c1b522b81d56c4\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

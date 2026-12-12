@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/archive-receipts.sh",
+    "--project",
+    "<root0.c>",
+    "--retire"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "archive-receipts: --retire needs a value\n"
+  },
+  "code": 1,
+  "changes": []
+}

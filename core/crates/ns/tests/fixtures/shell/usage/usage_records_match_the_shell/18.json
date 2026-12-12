@@ -1,0 +1,33 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_record \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "codex",
+    "",
+    "rollout",
+    "a.jsonl",
+    "",
+    "input=40,output=9",
+    ""
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "bytes": {
+        "text": "a.jsonl\tcodex\tgpt-5\trollout\t\tinput=100,output=10\tinput=150,output=30,reasoning=5\t\na.jsonl#1797086536\tcodex\tgpt-5\trollout\t\tinput=20,output=2\tinput=40,output=9\t\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

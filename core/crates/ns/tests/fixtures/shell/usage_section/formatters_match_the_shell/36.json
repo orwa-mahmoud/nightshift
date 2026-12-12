@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_encode \"$1\"",
+    "bash",
+    "a b\tc%d"
+  ],
+  "stdout": {
+    "text": "a%20b%09c%25d"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

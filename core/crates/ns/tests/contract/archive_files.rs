@@ -72,17 +72,19 @@ ns_archive_file_review_source \"$p\" parking-lot \"$g\" parked; echo $?; \
 ns_archive_check_review_pointers \"$p\"; echo $?; \
 ns_carry_open_decisions \"$p/.nightshift\" 2>/dev/null; echo $?; \
 ns_carry_open_snags \"$p/.nightshift\"; echo $?";
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
-            ". '{}'; {script}",
-            plugin().join("lib/lib.sh").display()
-        ))
-        .arg("bash")
-        .arg(&f.project)
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; {script}",
+                plugin().join("lib/lib.sh").display()
+            ))
+            .arg("bash")
+            .arg(&f.project)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(|l| l.trim().parse().expect("a status"))

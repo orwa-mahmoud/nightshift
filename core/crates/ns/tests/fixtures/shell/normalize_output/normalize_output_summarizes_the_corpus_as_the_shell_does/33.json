@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "eslint-json",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/eslint-json/sample.json",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"errors\":4,\"warnings\":2},\"digest\":\"69f8a068f9c2bb08904425ab3dae65b7970669686adef1d3ddd4d0b2118d0a12\",\"files\":3,\"format\":\"eslint-json\",\"headline\":\"eslint: 4 errors, 2 warnings in 3 files\",\"input\":\"sample.json\",\"items\":[{\"code\":\"no-unused-vars\",\"file\":\"src/app.js\",\"line\":12,\"message\":\"'config' is assigned a value but never used.\",\"severity\":\"error\"},{\"code\":\"eqeqeq\",\"file\":\"src/app.js\",\"line\":48,\"message\":\"Expected '===' and instead saw '=='.\",\"severity\":\"error\"},{\"code\":\"-\",\"file\":\"src/lib/parse.js\",\"line\":1,\"message\":\"Parsing error: Unexpected token }\",\"severity\":\"error\"},{\"code\":\"no-mixed-operators\",\"file\":\"src/ui/table.js\",\"line\":7,\"message\":\"Unexpected mix of '||' and '&&'.\",\"severity\":\"error\"},{\"code\":\"no-console\",\"file\":\"src/app.js\",\"line\":3,\"message\":\"Unexpected console statement.\",\"severity\":\"warning\"},{\"code\":\"complexity\",\"file\":\"src/lib/parse.js\",\"line\":90,\"message\":\"Function 'walk' has a complexity of 24. Maximum allowed is 10, and this message is deliberately l...\",\"severity\":\"warning\"}],\"shown\":6,\"source\":\"df83753470845c781d3125a998f442cb2ded0fd878f5b87d287f8f73f4d17d76\",\"total\":6,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

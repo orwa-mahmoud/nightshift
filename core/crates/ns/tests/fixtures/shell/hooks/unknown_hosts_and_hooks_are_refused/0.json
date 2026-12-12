@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "nohost",
+    "session-end"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "nightshift: hooks/run.sh has no host named \"nohost\" (expected a file in hosts/)\n"
+  },
+  "code": 2,
+  "changes": []
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_read_cursor \"$1\"",
+    "bash",
+    "{\"output_tokens\":5,\"model\":\"auto\"}"
+  ],
+  "stdout": {
+    "text": "output=5\t0\tauto\t0"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

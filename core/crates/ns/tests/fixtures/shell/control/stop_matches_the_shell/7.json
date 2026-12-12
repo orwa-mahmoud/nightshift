@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/stop-shift.sh",
+    "--project"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "stop-shift: --project needs a value\n"
+  },
+  "code": 1,
+  "changes": []
+}

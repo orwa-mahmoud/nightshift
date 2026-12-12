@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"gaps\":[{\"category\":\"daemons\",\"title\":\"2. Containers. <!-- id: aa11 -->\"},{\"category\":\"daemons\",\"title\":\"4. Plain word item.\"},{\"category\":\"daemons\",\"title\":\"Start the db with systemctl start postgresql\"},{\"category\":\"daemons\",\"title\":\"gh auth login then ship\"}],\"items\":[{\"needs\":[{\"allowed\":true,\"category\":\"containers\",\"resolved\":\"allow\"},{\"allowed\":true,\"category\":\"global-packages\",\"resolved\":\"allow\"},{\"allowed\":false,\"category\":\"daemons\",\"resolved\":\"deny\"}],\"source\":\"punch-list\",\"title\":\"2. Containers. <!-- id: aa11 -->\"},{\"needs\":[{\"allowed\":false,\"category\":\"daemons\",\"resolved\":\"deny\"}],\"source\":\"punch-list\",\"title\":\"4. Plain word item.\"},{\"needs\":[{\"allowed\":false,\"category\":\"daemons\",\"resolved\":\"deny\"}],\"source\":\"work-orders\",\"title\":\"Start the db with systemctl start postgresql\"},{\"needs\":[{\"allowed\":false,\"category\":\"daemons\",\"resolved\":\"deny\"},{\"allowed\":true,\"category\":\"external-services\",\"resolved\":\"allow\"}],\"source\":\"work-orders\",\"title\":\"gh auth login then ship\"}],\"patternErrors\":[\"daemons\"],\"schemaVersion\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

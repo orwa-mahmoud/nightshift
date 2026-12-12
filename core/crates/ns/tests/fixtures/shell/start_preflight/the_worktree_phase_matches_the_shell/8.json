@@ -1,0 +1,29 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "worktree"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nrefuse worktree no shift policy to name the worktree after\nrepair run the snapshot phase first, then the worktree phase\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/last-rules.json",
+      "bytes": {
+        "text": "{\"shift\": {\"isolation\": \"worktree\"}}\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

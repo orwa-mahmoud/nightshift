@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision.sh",
+    "--project",
+    "<root0.c>",
+    "baseline"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "provision: baseline needs --surface PATH\n"
+  },
+  "code": 1,
+  "changes": []
+}

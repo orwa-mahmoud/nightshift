@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "--bogus"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "shift-policy: unknown argument: --bogus\nshift-policy.sh — read and write the three policy files, and print the one resolved view.\n\n  shift-policy.sh --project DIR get\n  shift-policy.sh --project DIR set --from-json FILE|-\n  shift-policy.sh --project DIR defaults-get\n  shift-policy.sh --project DIR defaults-set [--verificationProfile fast|balanced|strict|custom]\n                                            [--hours N|null] [--execution review-first|run-direct]\n                                            [--toolingPolicy existing-tools|review-missing|auto-add]\n\ndefaults-get and defaults-set read and write the shift block of rules.json, which is where a\nremembered choice lives. A workspace that still carries the older shift-defaults.json is read\nfrom it until `migrate` moves it, so upgrading loses nothing.\n\n  shift-policy.sh --project DIR resolve [--json|--table]\n  shift-policy.sh --project DIR migrate [--dry-run]\n  shift-policy.sh --project DIR archive\n\nmigrate moves the remembered composition choices out of shift-defaults.json into the shift block\nof rules.json, the one file the owner edits. It refuses an armed workspace, validates the whole\ndestination before replacing anything, keeps a lossless backup of what it read, and does nothing\nthe second time. Two explicit values that disagree are the owner's to settle: it names both and\nchanges neither. --dry-run prints the same report and writes nothing.\n\nWrites only .nightshift/run/shift-policy.json, .nightshift/shift-defaults.json, and the dated\narchive directory the clock-out gate files the snapshot into. Both writes are refused while the\nshift is armed: composition writes before arming, and hardhat guards the files after.\nExit: 0 ok · 1 usage · 2 contract failure, naming the field · 3 nothing to read or archive\n      · 4 refused while armed · 5 resolve could not load rules.json\n"
+  },
+  "code": 1,
+  "changes": []
+}

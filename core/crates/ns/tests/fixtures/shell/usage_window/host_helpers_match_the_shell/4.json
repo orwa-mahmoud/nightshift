@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_usage_merge_hosts \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "codex/gpt:input=5;claude/opus:input=1",
+    "cursor/grok:input=3;claude/opus:output=9"
+  ],
+  "stdout": {
+    "text": "claude/opus:input=1,output=9;codex/gpt:input=5;cursor/grok:input=3"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

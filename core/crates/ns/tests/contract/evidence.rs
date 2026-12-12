@@ -62,20 +62,22 @@ fn site(f: &Fixture) {
 }
 
 fn shell(f: &Fixture, call: &str, args: &[&str]) -> (String, i32) {
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
-            ". '{}'; {call}",
-            plugin().join("lib/lib.sh").display()
-        ))
-        .arg("bash")
-        .arg(f.project.join(".nightshift"))
-        .arg(&f.project)
-        .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
-        .args(args)
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; {call}",
+                plugin().join("lib/lib.sh").display()
+            ))
+            .arg("bash")
+            .arg(f.project.join(".nightshift"))
+            .arg(&f.project)
+            .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
+            .args(args)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         out.status.code().unwrap_or(-1),

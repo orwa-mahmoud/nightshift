@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
+    "--project",
+    "<root0.c>",
+    "--from-run",
+    "night"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-new: --from-run needs a workspace that keeps named runs\n"
+  },
+  "code": 2,
+  "changes": []
+}

@@ -42,7 +42,8 @@ fn injected_paths_expand_as_the_shell_expands_them() {
             if let Some(r) = run {
                 cmd.env("NIGHTSHIFT_RUN", r);
             }
-            let theirs = String::from_utf8(cmd.output().expect("bash runs").stdout).expect("utf-8");
+            let theirs =
+                String::from_utf8(crate::recorded::shell(&mut cmd, None).stdout).expect("utf-8");
             let ours = expand_injected(
                 site.table(),
                 &ws,

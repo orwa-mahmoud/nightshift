@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/retain-history.sh",
+    "--project"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "retain-history: --project needs a value\n"
+  },
+  "code": 1,
+  "changes": []
+}

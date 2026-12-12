@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_budget_text \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "1. One."
+  ],
+  "stdout": {
+    "text": "soft 30m, hard 1h"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

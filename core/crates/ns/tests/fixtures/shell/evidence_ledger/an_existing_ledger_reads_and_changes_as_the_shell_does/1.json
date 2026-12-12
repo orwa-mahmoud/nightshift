@@ -1,0 +1,34 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "render"
+  ],
+  "stdout": {
+    "text": "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Helpers validate records; they do not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n| — | — | — | — | — | empty |\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/findings.md",
+      "bytes": {
+        "text": "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Helpers validate records; they do not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n| — | — | — | — | — | empty |\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

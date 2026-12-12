@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/doctor.sh",
+    "--project",
+    "<root0.c>",
+    "--help"
+  ],
+  "stdout": {
+    "text": "doctor.sh — read-only site diagnosis. Prints what Nightshift sees; never repairs.\n\n  doctor.sh [--project DIR] [--run NAME]\n\nIn a workspace that keeps runs, Doctor checks the run named with --run, by NIGHTSHIFT_RUN, or the\nonly one; with several runs and none named, it prints one report per run.\nExit: 0 report printed · 1 usage\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

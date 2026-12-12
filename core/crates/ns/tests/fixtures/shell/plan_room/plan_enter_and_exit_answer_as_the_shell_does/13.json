@@ -1,0 +1,14 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-enter.sh"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-enter: --project is required\n"
+  },
+  "code": 1,
+  "changes": []
+}

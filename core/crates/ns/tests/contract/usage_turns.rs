@@ -10,15 +10,17 @@ use nightshift_infra::usage;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .arg(site.project.join(".nightshift"))
-        .args(args)
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .arg(site.project.join(".nightshift"))
+            .args(args)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -132,21 +134,23 @@ fn the_span_helpers_match_the_shell() {
         ("cursor", "payload", "cursor:c1"),
         ("codex", "transcript", "x"),
     ] {
-        let out = Command::new("awk")
-            .args([
-                "-F",
-                "\t",
-                "-v",
-                &format!("host={host}"),
-                "-v",
-                &format!("source_kind={kind}"),
-                "-f",
-            ])
-            .arg(&awk)
-            .arg(&file)
-            .env("NS_USAGE_BOUND_ID", id)
-            .output()
-            .expect("awk runs");
+        let out = {
+            let mut command = Command::new("awk");
+            command
+                .args([
+                    "-F",
+                    "\t",
+                    "-v",
+                    &format!("host={host}"),
+                    "-v",
+                    &format!("source_kind={kind}"),
+                    "-f",
+                ])
+                .arg(&awk)
+                .arg(&file)
+                .env("NS_USAGE_BOUND_ID", id);
+            crate::recorded::shell(&mut command, None)
+        };
         assert_eq!(
             bound_source(table, host, kind, id),
             String::from_utf8_lossy(&out.stdout),

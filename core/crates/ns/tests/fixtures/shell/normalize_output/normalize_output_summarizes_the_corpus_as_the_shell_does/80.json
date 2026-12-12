@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/torn-comment.xml"
+  ],
+  "stdout": {
+    "text": "unavailable junit: the report ends inside an unterminated comment\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

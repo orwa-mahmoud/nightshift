@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/link-workspace.sh",
+    "--host-root",
+    "<root0.c>/task",
+    "--workspace",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Nightshift task root: <root0.c>/task\nNightshift workspace: <root0.c>\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "task/.nightshift-link",
+      "bytes": {
+        "text": "<root0.c>\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

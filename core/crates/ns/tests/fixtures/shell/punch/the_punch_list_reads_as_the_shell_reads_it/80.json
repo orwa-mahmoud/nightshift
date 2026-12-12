@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<root0>/case-0.md'"
+  ],
+  "stdout": {
+    "text": "open\t1. A.\t\nticked\t2 — B\tbb22\nstopped\tP03\t\nopen\tD\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,26 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "zz99",
+    "--from",
+    "later",
+    "--to",
+    "other"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-item: no item zz99 in .nightshift/staging/plans/later.md\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    }
+  ]
+}

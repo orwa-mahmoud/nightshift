@@ -10,41 +10,31 @@ use nightshift_infra::usage;
 
 fn shell(call: &str, args: &[&str]) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .args(args)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .args(args);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn transcripts() -> Vec<(PathBuf, &'static str)> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let samples = crate::support::sample_transcripts();
     let mut out = Vec::new();
     for (root, needle, kind, limit) in [
         (
-            home.join(".claude/projects"),
+            samples.clone(),
             "Usage limit reached",
             "transcript-incremental",
             4,
         ),
-        (
-            home.join(".claude/projects"),
-            "\"timestamp\"",
-            "transcript",
-            8,
-        ),
-        (
-            home.join(".codex/sessions"),
-            "usage_limit_exceeded",
-            "rollout",
-            4,
-        ),
-        (home.join(".codex/sessions"), "token_count", "rollout", 4),
+        (samples.clone(), "\"timestamp\"", "transcript", 8),
+        (samples.clone(), "usage_limit_exceeded", "rollout", 4),
+        (samples.clone(), "token_count", "rollout", 4),
     ] {
         let found = Command::new("grep")
             .args(["-rl", "--include=*.jsonl", needle])

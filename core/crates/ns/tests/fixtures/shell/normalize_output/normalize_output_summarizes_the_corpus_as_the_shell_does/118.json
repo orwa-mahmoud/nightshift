@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "npm-audit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/npm-audit/sample.json",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "npm-audit: 3 vulnerable packages: 1 critical, 1 high, 1 moderate, 0 low, 0 info\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| critical | minimist | - | <1.2.6 | Prototype Pollution in minimist; fix: available |\n\nshowing 1 of 3 items\nresult: sha256:5670fd4dca80d92b74e98eca2f10a9a3d86eaef388b3e9369e4a9c58d274b10e\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/npm-audit/sample.json sha256:7c2318b3ce2c7246e25db0cf37bc871f08297661dc4316f0f782c27a08172447\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

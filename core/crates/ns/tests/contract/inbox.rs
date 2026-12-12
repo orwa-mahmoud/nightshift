@@ -12,35 +12,30 @@ fn awk(op: &str, file: &Path, filed: &Path) -> String {
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../plugins/nightshift/lib/inbox-entries.awk");
     crate::support::clean(filed);
-    let out = Command::new("awk")
-        .args([
-            "-v",
-            &format!("op={op}"),
-            "-v",
-            &format!("dispositions={DISPOSITIONS}"),
-            "-v",
-        ])
-        .arg(format!("marker={MARKER}"))
-        .arg("-v")
-        .arg(format!("filed={}", filed.display()))
-        .arg("-f")
-        .arg(program)
-        .arg(file)
-        .output()
-        .expect("awk runs");
+    let out = {
+        let mut command = Command::new("awk");
+        command
+            .args([
+                "-v",
+                &format!("op={op}"),
+                "-v",
+                &format!("dispositions={DISPOSITIONS}"),
+                "-v",
+            ])
+            .arg(format!("marker={MARKER}"))
+            .arg("-v")
+            .arg(format!("filed={}", filed.display()))
+            .arg("-f")
+            .arg(program)
+            .arg(file);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let mut files = Vec::new();
-    for root in [
-        home.join("Developer/oss/nightshift/.nightshift"),
-        home.join("Developer/sample/.nightshift"),
-        home.join("Developer/oss/adapttable/.nightshift"),
-    ] {
+    for root in crate::support::sample_states() {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {

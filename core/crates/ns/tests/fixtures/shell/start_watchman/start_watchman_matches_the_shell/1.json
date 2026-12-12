@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-watchman.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "nobody"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-watchman: --host must name a host in hosts/: antigravity claude codex cursor \n"
+  },
+  "code": 1,
+  "changes": []
+}

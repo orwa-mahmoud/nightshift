@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=i000 i001",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/morning-receipt/punch-list.md"
+  ],
+  "stdout": {
+    "text": "# Punch list\n\n## Items\n\n- [x] **2. Make the packed Node-only build reproducible.** <!-- id: i000 -->\n- [ ] **3. Still open** <!-- id: i001 -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; ns_evidence_hold \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md"
+  ],
+  "stdout": {
+    "text": "DO NOT STOP — 1. Shots. is ticked and its evidence is not present: type b.json. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh",
+    "handoff-package",
+    "--input",
+    "x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "continuity-handoff: handoff-package is unused; summarize from shift-log.md in the skill\n"
+  },
+  "code": 2,
+  "changes": []
+}

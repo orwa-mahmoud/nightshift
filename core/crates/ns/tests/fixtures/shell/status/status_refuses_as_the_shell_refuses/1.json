@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
+    "--project",
+    "<root0.c>",
+    "--help"
+  ],
+  "stdout": {
+    "text": "status.sh — shift status for the native Status skill.\n\n  status.sh --project DIR [--run NAME]\n\nIn a workspace that keeps runs, every run gets one line (state, open item, deadline), then the facts\nof the run named with --run, by NIGHTSHIFT_RUN, or the only one. With several runs and none named,\nthe run lines are the report.\nPrints a compact glanceable summary: punch-list progress, evidence counts, resolved policy,\npreflight gaps, and liveness vs checkpoint vs stall as separate lines. The decision bullet\ncache is refreshed when a decision file is newer; the owner's pages are not written.\n\nExit: 0 report printed · 1 usage\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

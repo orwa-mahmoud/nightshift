@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; _ns_catalog_index test \"$1\" \"$3\" \"$2\" 2>/dev/null",
+    "bash",
+    "<repo.c>/plugins/nightshift",
+    "<root0.c>",
+    "gates"
+  ],
+  "stdout": {
+    "text": "go\tGo\tgo.mod\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/go.md\nhelm\tHelm or kustomize\tChart.yaml or a kustomize directory\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/helm.md\njavascript\tJavaScript\tpackage.json with a lint or test script, no tsconfig.json\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/javascript.md\npython\tPython\tpyproject.toml or requirements.txt\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/python.md\nruby\tRuby\tGemfile or *.gemspec\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/ruby.md\nrust\tRust\t\tproject\tplugin\t<root0.c>/.nightshift/catalogs/gates/rust.md\nswiftpm\tSwift Package Manager\tPackage.swift\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/swiftpm.md\ntypescript\tTypeScript\tpackage.json and tsconfig.json\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/typescript.md\nplugin\tClaude or Codex plugin\ta plugin manifest\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/plugin.md\nmakefile\tMakefile\ta Makefile when nothing else matched\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/makefile.md\nnothing\tNothing detected\tno stack, plugin, or Makefile\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/nothing.md\nzig\tZig\t\tstacks\t\t<root0.c>/stacks/zig.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

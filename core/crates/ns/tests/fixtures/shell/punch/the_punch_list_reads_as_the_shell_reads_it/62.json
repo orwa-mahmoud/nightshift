@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_contract_digest '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/staging/plans/rename-the-index.md'"
+  ],
+  "stdout": {
+    "text": "23a3d7a565fe66cffcc0310549baccc53b18c26ecf5c9d84d24dbf34c768d4fe\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

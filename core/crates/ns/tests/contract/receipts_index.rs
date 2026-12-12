@@ -2,7 +2,7 @@
 //! copy of the workspace's state: the page, the timeline, the database diagrams and each receipt's
 //! navigation line come out the same.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use nightshift_infra::receipts_index::write_index;
@@ -59,20 +59,11 @@ fn receipts(dir: &Path) -> Vec<(String, String)> {
 
 #[test]
 fn receipt_indexes_match_the_shell() {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-receipts-index-{}", std::process::id()));
-    for (n, ws) in [
-        "Developer/oss/nightshift",
-        "Developer/sample",
-        "Developer/oss/adapttable",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let state = home.join(ws).join(".nightshift");
+    for (n, ws) in crate::support::sample_workspaces().iter().enumerate() {
+        let label = ws.display();
+        let state = ws.join(".nightshift");
         let Ok(runs) = std::fs::read_dir(state.join("runs")) else {
             continue;
         };
@@ -89,36 +80,42 @@ fn receipt_indexes_match_the_shell() {
             .collect();
         runs.sort();
         for run in runs {
-            let status = Command::new("bash")
-                .arg("-c")
-                .arg(format!(
-                    ". '{}'; ns_receipts_write_index \"$1\"",
-                    lib.display()
-                ))
-                .arg("bash")
-                .arg(&theirs)
-                .env("NIGHTSHIFT_RUN", &run)
-                .status()
-                .expect("bash runs");
+            let status = {
+                let mut command = Command::new("bash");
+                command
+                    .arg("-c")
+                    .arg(format!(
+                        ". '{}'; ns_receipts_write_index \"$1\"",
+                        lib.display()
+                    ))
+                    .arg("bash")
+                    .arg(&theirs)
+                    .env("NIGHTSHIFT_RUN", &run);
+                crate::recorded::shell(&mut command, None)
+            };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");
             let native = write_index(&site, false);
-            assert_eq!(native.is_ok(), status.success(), "{ws} {run}: {native:?}");
+            assert_eq!(
+                native.is_ok(),
+                status.success(),
+                "{label} {run}: {native:?}"
+            );
             let dir = |root: &Path| root.join(".nightshift/runs").join(&run).join("receipts");
             let (a, b) = (receipts(&dir(&ours)), receipts(&dir(&theirs)));
             assert!(
                 b.iter().any(|(p, _)| p == "README.md"),
-                "the shell wrote {ws} {run}'s index"
+                "the shell wrote {label} {run}'s index"
             );
             for ((pa, ta), (pb, tb)) in a.iter().zip(&b) {
-                assert_eq!(pa, pb, "{ws} {run}");
-                assert_eq!(ta, tb, "{ws} {run}: {pa}");
+                assert_eq!(pa, pb, "{label} {run}");
+                assert_eq!(ta, tb, "{label} {run}: {pa}");
             }
-            assert_eq!(a.len(), b.len(), "{ws} {run}");
+            assert_eq!(a.len(), b.len(), "{label} {run}");
             let page = |root: &Path| {
                 std::fs::read_to_string(root.join(".nightshift/runs").join(&run).join("README.md"))
                     .ok()
             };
-            assert_eq!(page(&ours), page(&theirs), "{ws} {run} run page");
+            assert_eq!(page(&ours), page(&theirs), "{label} {run} run page");
         }
     }
     crate::support::clean(&temp);
@@ -141,25 +138,29 @@ fn database_diagrams_match_the_shell() {
     let awk_rows = |item: &str, text: &str| {
         let file = temp.join(format!("{item}.md"));
         std::fs::write(&file, text).expect("the facts");
-        let out = Command::new("awk")
-            .env("LC_ALL", "C")
-            .args(["-v", &format!("item={item}"), "-f"])
-            .arg(lib.join("state-receipts-database-rows.awk"))
-            .arg(&file)
-            .output()
-            .expect("awk runs");
+        let out = {
+            let mut command = Command::new("awk");
+            command
+                .env("LC_ALL", "C")
+                .args(["-v", &format!("item={item}"), "-f"])
+                .arg(lib.join("state-receipts-database-rows.awk"))
+                .arg(&file);
+            crate::recorded::shell(&mut command, None)
+        };
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     let awk_svg = |rows: &str, net: &str| {
         let file = temp.join("rows.tsv");
         std::fs::write(&file, rows).expect("the rows");
-        let out = Command::new("awk")
-            .env("LC_ALL", "C")
-            .args(["-v", &format!("net={net}"), "-f"])
-            .arg(lib.join("state-receipts-database.awk"))
-            .arg(&file)
-            .output()
-            .expect("awk runs");
+        let out = {
+            let mut command = Command::new("awk");
+            command
+                .env("LC_ALL", "C")
+                .args(["-v", &format!("net={net}"), "-f"])
+                .arg(lib.join("state-receipts-database.awk"))
+                .arg(&file);
+            crate::recorded::shell(&mut command, None)
+        };
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     let mut all = Vec::new();

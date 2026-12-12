@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_usage_section \"$1\"",
+    "bash",
+    "s-5 1797000000 1797000600 600 - - ticked cw=- cr=- rea=- paused=- host=cursor/grok turn=input=90,output=9 with=P04;%20P05"
+  ],
+  "stdout": {
+    "text": "<!-- usage -->\n**Tokens:** not attributable to this item\n\n<!-- tokens - - - - - -->\ncursor grok · 1 session. The input figure overlaps the cache figures. A hook payload reports no reasoning or subagent tokens; a worker result reports the reasoning tokens it was given.\n\n| Time | |\n| --- | --- |\n| working | 10m 0s |\n| wall | 10m 0s |\n| span | 2026-12-11 18:40 (UTC+04:00) → 2026-12-11 18:50 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | s-5 | cursor · grok · unavailable | 2026-12-11 18:40 (UTC+04:00) | 2026-12-11 18:50 (UTC+04:00) | 10m 0s | unavailable | ticked |\n| **Total** | 1 session | cursor · grok · unavailable |  |  | **10m 0s** | **unavailable** |  |\n\n**Shared turn**\n\nCursor reports usage once per agent turn. A turn that covers several items is one reading: it is shown on each of their receipts, not split between them, and counted once in the receipts index.\n\n- input 90 · output 9 across this item and P04, P05, not split by item.\n\n<!-- session-data\ns-5 1797000000 1797000600 600 - - ticked cw=- cr=- rea=- paused=- host=cursor/grok turn=input=90,output=9 with=P04;%20P05\n-->\n<!-- /usage -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

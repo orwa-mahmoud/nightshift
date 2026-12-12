@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-run.sh",
+    "--project",
+    "<root0.c>",
+    "--plan"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-run: --plan needs a value\n"
+  },
+  "code": 2,
+  "changes": []
+}

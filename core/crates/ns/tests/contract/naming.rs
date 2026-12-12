@@ -1,7 +1,7 @@
 //! Slugs, written numbers, titles and receipt base names match the shell runtime for every item
 //! label in the real punch lists and plans, and for edge cases.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use nightshift_domain::naming::{number, receipt_basename, slug, title};
@@ -18,24 +18,9 @@ fn shell_all(function: &str, inputs: &[String]) -> Vec<String> {
         input.extend_from_slice(item.as_bytes());
         input.push(0);
     }
-    let mut child = Command::new("bash")
-        .arg("-c")
-        .arg(script)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("bash runs");
-    {
-        use std::io::Write as _;
-        child
-            .stdin
-            .take()
-            .expect("stdin")
-            .write_all(&input)
-            .expect("the labels are written");
-    }
-    let out = child.wait_with_output().expect("bash finishes");
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut command = Command::new("bash");
+    command.arg("-c").arg(script);
+    let text = crate::recorded::shell(&mut command, Some(&input)).stdout_text();
     let mut parts: Vec<String> = text
         .split('\0')
         .map(|s| s.trim_end_matches('\n').to_owned())
@@ -49,9 +34,6 @@ type Namer = fn(&str) -> String;
 
 #[test]
 fn naming_matches_the_shell_runtime() {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let mut labels: Vec<String> = vec![
         "1. Fix it.".into(),
         "P03 Trim".into(),
@@ -65,10 +47,7 @@ fn naming_matches_the_shell_runtime() {
         "Fix: the (big) thing".into(),
         "2) Two".into(),
     ];
-    for root in [
-        home.join("Developer/oss/nightshift/.nightshift"),
-        home.join("Developer/sample/.nightshift"),
-    ] {
+    for root in crate::support::sample_states() {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {

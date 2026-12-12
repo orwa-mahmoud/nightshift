@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_cursor_turn \"$1\" \"$2\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "t1"
+  ],
+  "stdout": {
+    "text": "1. One; with @ and /\t2\n2. Two\t4\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/cursor-turn",
+      "bytes": {
+        "text": "t1\t0\t4\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

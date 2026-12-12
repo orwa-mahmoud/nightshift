@@ -57,12 +57,11 @@ fn the_shell_fixture_really_rebuilds_pages() {
     site(&f);
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../plugins/nightshift/runtime/pages.sh");
-    let status = std::process::Command::new("bash")
-        .arg(script)
-        .arg("--project")
-        .arg(&f.project)
-        .status()
-        .expect("bash runs");
+    let status = {
+        let mut command = std::process::Command::new("bash");
+        command.arg(script).arg("--project").arg(&f.project);
+        crate::recorded::shell(&mut command, None)
+    };
     assert!(status.success());
     let read = |rel: &str| {
         std::fs::read_to_string(f.project.join(".nightshift").join(rel)).unwrap_or_default()

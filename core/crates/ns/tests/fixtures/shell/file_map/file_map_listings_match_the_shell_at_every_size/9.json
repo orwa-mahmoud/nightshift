@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "artifact"
+  ],
+  "stdout": {
+    "text": "90 outputs declared, folders collapsed\n\n```text\na/b/  23 outputs\na/b0/  3 outputs\na/b1/  3 outputs\na/b2/  4 outputs\na/b3/  3 outputs\na/b4/  3 outputs\na/b5/  3 outputs\na/b6/  3 outputs\ntop0.txt\ntop12.txt\ntop16.txt\ntop20.txt\ntop24.txt\ntop28.txt\ntop32.txt\ntop36.txt\ntop4.txt\ntop40.txt\ntop44.txt\ntop48.txt\ntop52.txt\ntop56.txt\ntop60.txt\ntop64.txt\ntop68.txt\ntop72.txt\ntop76.txt\ntop8.txt\ntop80.txt\ntop84.txt\ntop88.txt\nz/0/  8 outputs\nz/1/  7 outputs\nz/2/  7 outputs\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

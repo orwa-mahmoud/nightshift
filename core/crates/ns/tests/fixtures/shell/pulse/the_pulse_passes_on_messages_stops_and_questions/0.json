@@ -1,0 +1,61 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "claude",
+    "pulse"
+  ],
+  "stdout": {
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/runs/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/hook-copies",
+      "bytes": {
+        "text": "1797086508\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.55.0\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.receipt-due",
+      "bytes": {
+        "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/runs/night/receipts/02-open-two-bb22.md: where it stands, what is left."
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.shift-pulse",
+      "bytes": {
+        "text": "1797086508 s1\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/active",
+      "bytes": {
+        "text": "2. Open two.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/previous-ticked",
+      "bytes": {
+        "text": "1. Done one.\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

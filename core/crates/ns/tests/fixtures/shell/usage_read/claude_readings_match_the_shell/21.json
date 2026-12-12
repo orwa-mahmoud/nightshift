@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_read_claude \"$@\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/usage/claude-multiline.jsonl",
+    "0",
+    "req_b"
+  ],
+  "stdout": {
+    "text": "input=17,cache_write=100,cache_read=3000,output=16,reasoning=6\t1288\tclaude-opus-5\t2\treq_b"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

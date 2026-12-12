@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/punch-list.sh",
+    "item",
+    "1. Done."
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "punch-list: no punch list at <root0.c>/.nightshift/punch-list.md\n"
+  },
+  "code": 2,
+  "changes": []
+}

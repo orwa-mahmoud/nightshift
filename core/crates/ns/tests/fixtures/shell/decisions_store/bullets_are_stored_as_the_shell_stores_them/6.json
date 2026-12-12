@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_lock \"$1\"; _ns_decision_store \"$1\" \"$2\"; rc=$?; ns_unlock \"$1\"; exit $rc",
+    "bash",
+    "<root0.c>/.nightshift",
+    "-  · no title"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/no-title-ono2.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nitem: Item 2 — Second item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

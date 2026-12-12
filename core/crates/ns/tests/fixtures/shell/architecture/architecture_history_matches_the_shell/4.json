@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_architecture_notice \"$2\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "after the commit and before the tick, update .nightshift/runs/night/receipts/architecture.md only if this item changed the structure, then write `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>` in the receipt"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

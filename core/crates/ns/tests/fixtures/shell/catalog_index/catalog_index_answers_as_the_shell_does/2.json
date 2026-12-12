@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/catalog-index.sh",
+    "--plugin-root",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift",
+    "--project",
+    "<root0.c>",
+    "--catalog",
+    "gates"
+  ],
+  "stdout": {
+    "text": "go\tGo\tgo.mod\tplugin\t\nhelm\tHelm or kustomize\tChart.yaml or a kustomize directory\tplugin\t\njavascript\tJavaScript\tpackage.json with a lint or test script, no tsconfig.json\tplugin\t\npython\tPython\tpyproject.toml or requirements.txt\tplugin\t\nruby\tRuby\tGemfile or *.gemspec\tplugin\t\nrust\tRust\tCargo.toml\tplugin\t\nswiftpm\tSwift Package Manager\tPackage.swift\tplugin\t\ntypescript\tTypeScript\tpackage.json and tsconfig.json\tplugin\t\nplugin\tClaude or Codex plugin\ta plugin manifest\tplugin\t\nmakefile\tMakefile\ta Makefile when nothing else matched\tplugin\t\nnothing\tNothing detected\tno stack, plugin, or Makefile\tplugin\t\n"
+  },
+  "stderr": {
+    "text": "catalog-index: <root0.c>/.nightshift/catalogs/gates/my-stack.md: invalid match\n"
+  },
+  "code": 0,
+  "changes": []
+}

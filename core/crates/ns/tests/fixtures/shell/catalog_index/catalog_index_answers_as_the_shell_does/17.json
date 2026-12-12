@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/catalog-index.sh",
+    "--plugin-root",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift",
+    "--project",
+    "<root0.c>",
+    "--catalog",
+    "shifts",
+    "--check-draft",
+    "<root0.c>/.nightshift/none.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "catalog-index: <root0.c>/.nightshift/none.md: H1 must name the ending: finite or open-ended\ncatalog-index: <root0.c>/.nightshift/none.md: no pasteable item: a text block with a box\n"
+  },
+  "code": 1,
+  "changes": []
+}

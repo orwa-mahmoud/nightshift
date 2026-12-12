@@ -12,16 +12,18 @@ fn shell(host: &str, model: &str, effort: &str, extra: &[&str]) -> String {
         r#". '{}'; if ns_worker_launch_choice "$@"; then printf 'ok|%s|%s|' "$NS_WORKER_CHOICE_MODEL" "$NS_WORKER_CHOICE_EFFORT"; for f in "${{NS_WORKER_FLAGS[@]}}"; do printf '%s ' "$f"; done; else printf 'err|%s' "$NS_WORKER_ERR"; fi"#,
         lib.display()
     );
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(script)
-        .arg("bash")
-        .arg(host)
-        .arg(model)
-        .arg(effort)
-        .args(extra)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(script)
+            .arg("bash")
+            .arg(host)
+            .arg(model)
+            .arg(effort)
+            .args(extra);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 

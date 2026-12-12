@@ -1,0 +1,36 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_architecture_tick \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "2. Two."
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/02-two-bb22.md",
+      "bytes": {
+        "text": "# 02-two-bb22\n\nDiagram: unchanged — docs\n\n<!-- nightshift:architecture -->\n**Architecture after this item:** [architecture.md](./01-one-aa11/architecture.md)\n<!-- /nightshift:architecture -->\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/last-rules.json",
+      "bytes": {
+        "text": "{\"receipts\": {\"evidence\": {\"architecture\": \"on\"}}}\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

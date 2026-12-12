@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/retain-history.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Nightshift retention preview\nWorkspace:      <root0.c>\nruntimeLogDays: 30\narchiveDays:    30\nArmed:          no\n\nEligible\n  run/scheduled.log  age=2537d  rule=runtime-log:30\n  archive/2024-01-01  age=2537d  rule=archive:30\n  archive/2024-01-01-shift-2  age=2537d  rule=archive:30\n  archive/fast-start  age=2537d  rule=archive:30\n\nDry run. Re-run with --apply after explicit confirmation to delete only the listed paths.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

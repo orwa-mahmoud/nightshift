@@ -1,0 +1,38 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; ns_evidence_unavailable \"$2\" \"$4\" \"$5\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "9. Note.",
+    "no screen"
+  ],
+  "stdout": {
+    "text": "note\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/punch-list.md",
+      "bytes": {
+        "text": "# Punch List — night\n\n## Items\n\n- [x] **1. Shots.** <!-- id: aa11 -->\n  - Evidence: `a.png` `b.json` kind: ui check: block\n- [x] **2. Report.** <!-- id: bb22 -->\n  - Evidence: `r.txt` check:report\n- [x] **3. Off.** <!-- id: cc33 -->\n  - Evidence: `x.txt` check: off\n- [ ] **4. Kind.** <!-- id: dd44 -->\n  - Evidence: kind: nosuch kind: docs check: block\n- [x] **5. Gone.** <!-- id: ee55 -->\n  - Evidence: `g.txt` check: block\n- [x] **6. Db.** <!-- id: ff66 -->\n  - Evidence: check: report\n- [-] **7. Hold.** <!-- id: gg77 -->\n  - Evidence: `h.txt` check: block\n- [ ] **8. Park.** <!-- id: hh88 -->\n  - Evidence: `p.txt` unavailable: park\n- [x] **9. Note.** <!-- id: ii99 -->\n  - Evidence: check: report\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/09-note-ii99.md",
+      "bytes": {
+        "text": "# 9. Note.\n\n<!-- nightshift:evidence-unavailable -->\nunavailable — no screen\n<!-- /nightshift:evidence-unavailable -->\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

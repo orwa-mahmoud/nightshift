@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; date +%Y-%m-%d",
+    "bash"
+  ],
+  "stdout": {
+    "text": "2026-12-12\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

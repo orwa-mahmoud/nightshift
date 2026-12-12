@@ -1,0 +1,65 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/scaffold.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "kept runs/night/punch-list.md\nwrote runs/night/inbox/parking-lot.md\nkept runs/night/inbox/snag-log.md\nwrote staging/drafting-table.md\nwrote runs/night/run/shift-log.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/staging"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/projects.md",
+      "bytes": {
+        "text": "<root0.c>\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "bytes": {
+        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n---\n\n(empty)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/shift-log.md",
+      "bytes": {
+        "text": "# Shift Log\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/staging/drafting-table.md",
+      "bytes": {
+        "text": "# Drafting Table\n\n> A staging file, not the enforced list. The clock-out gate reads only `punch-list.md` — nothing\n> here is gated. Draft and agree items here first, then promote them into `punch-list.md` under\n> `## Items` to start the shift.\n> This is for known later work the owner stages, including follow-ups with dependencies; the\n> agent writes here only when the owner asks. A bug a shift finds is fixed on that shift and\n> recorded in `snag-log.md`, never staged here. It is not for unresolved owner decisions\n> (a decision file) or timed catalog work composed through Hunt (`work-orders.md`).\n\n**Item shape** — one top-level checkbox per item; all detail as indented plain `-` sub-bullets\n(never a nested checkbox — only the top line is a box, so the gate counts one open item per task).\nEvery item carries its own **Verify** line, plus a **Commit** line in repository mode or an\nartifact receipt in artifact mode. An **Evidence** line is optional: what shows the work to a\nreviewer at a glance. A file it names is a backtick name in the item's evidence folder. check off leaves the tick alone, report names a missing file, and block keeps the stop open. An item without an Evidence line is complete as it is.\n\n```text\n- [ ] **1. <title>.**\n  - <what to build, plainly>\n  - Verify: <the commands that must pass before ticking>\n  - Evidence: <what shows the work> `file.png` kind: <key>\n  - Commit: `<type: message>`\n```\n\nIn artifact mode record the receipt in the run's `receipts/` folder instead of a conventional git subject.\n\n**Order = dependency order.** Top → bottom; nothing is built twice.\n\n---\n\n(empty — draft items here, then promote the agreed ones into the punch list)\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

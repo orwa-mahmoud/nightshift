@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/migrate-state.sh",
+    "--project"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "migrate-state: --project needs a value\n"
+  },
+  "code": 4,
+  "changes": []
+}

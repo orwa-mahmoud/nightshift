@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "preflight: 0 open items, 0 with gaps\ngaps: none\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

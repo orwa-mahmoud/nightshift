@@ -1,0 +1,24 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=lift",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/inbox/snag-log.md"
+  ],
+  "stdout": {
+    "text": "# Snag log\n\n---\n\n- A note with no trailing newline was counted short · a one-line sample · fixed in the count · 2026-10-02\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

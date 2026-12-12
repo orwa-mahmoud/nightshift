@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_expand_injected_paths \"$1\" \"$2\"",
+    "bash",
+    "<root0.c>",
+    "Read .nightshift/punch-list.md and .nightshift/shift-log.md, then $NS/STOP."
+  ],
+  "stdout": {
+    "text": "Read <root0.c>/.nightshift/punch-list.md and <root0.c>/.nightshift/run/shift-log.md, then <root0.c>/.nightshift/STOP."
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

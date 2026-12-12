@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "bogus",
+    "two",
+    "three"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "projects: unknown argument: two\n"
+  },
+  "code": 1,
+  "changes": []
+}

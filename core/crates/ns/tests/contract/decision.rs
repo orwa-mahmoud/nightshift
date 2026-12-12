@@ -1,7 +1,7 @@
 //! A parking-lot bullet reads into the same title, status, answerer, prose and markers as the
 //! shell's decision parser, for every real parking-lot entry and for crafted ones.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use nightshift_domain::decision::parse;
@@ -9,13 +9,15 @@ use nightshift_domain::inbox::{read, Piece};
 
 fn shell(bullet: &str) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; _ns_decision_parse \"$1\"", lib.display()))
-        .arg("bash")
-        .arg(bullet)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; _ns_decision_parse \"$1\"", lib.display()))
+            .arg("bash")
+            .arg(bullet);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -35,9 +37,6 @@ fn native(bullet: &str) -> String {
 
 #[test]
 fn bullets_parse_as_the_shell_parses_them() {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let mut bullets: Vec<String> = vec![
         "- Which DB? · default Postgres · why".into(),
         "- Ship it? · Default: yes · answered by Ana: go ahead".into(),
@@ -48,10 +47,7 @@ fn bullets_parse_as_the_shell_parses_them() {
         "-  spaced   title  ·  rest  ".into(),
         "- T · ANSWERED BY Bo".into(),
     ];
-    for root in [
-        home.join("Developer/oss/nightshift/.nightshift"),
-        home.join("Developer/sample/.nightshift"),
-    ] {
+    for root in crate::support::sample_states() {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -83,15 +79,8 @@ fn bullets_parse_as_the_shell_parses_them() {
 fn decision_files_render_as_the_shell_renders_them() {
     use nightshift_domain::decision::bullet;
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let mut files = Vec::new();
-    for root in [
-        home.join("Developer/oss/nightshift/.nightshift"),
-        home.join("Developer/sample/.nightshift"),
-        home.join("Developer/oss/adapttable/.nightshift"),
-    ] {
+    for root in crate::support::sample_states() {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -109,23 +98,22 @@ fn decision_files_render_as_the_shell_renders_them() {
             }
         }
     }
-    assert!(
-        !files.is_empty() || home.as_os_str().is_empty(),
-        "decision files to compare"
-    );
+    assert!(!files.is_empty(), "decision files to compare");
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
-        let out = Command::new("bash")
-            .arg("-c")
-            .arg(format!(". '{}'; _ns_parking_bullet \"$1\"", lib.display()))
-            .arg("bash")
-            .arg(&file)
-            .env(
-                "NS_REVIEW_DISPOSITIONS",
-                "fixed|ignored|answered|rejected-because|accepted-tradeoff",
-            )
-            .output()
-            .expect("bash runs");
+        let out = {
+            let mut command = Command::new("bash");
+            command
+                .arg("-c")
+                .arg(format!(". '{}'; _ns_parking_bullet \"$1\"", lib.display()))
+                .arg("bash")
+                .arg(&file)
+                .env(
+                    "NS_REVIEW_DISPOSITIONS",
+                    "fixed|ignored|answered|rejected-because|accepted-tradeoff",
+                );
+            crate::recorded::shell(&mut command, None)
+        };
         assert_eq!(
             bullet(&text),
             String::from_utf8_lossy(&out.stdout),

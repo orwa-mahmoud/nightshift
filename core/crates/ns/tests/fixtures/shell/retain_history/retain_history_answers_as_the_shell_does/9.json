@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/retain-history.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "retain-history: invalid .nightshift-link — Nightshift will not guess a workspace\n"
+  },
+  "code": 2,
+  "changes": []
+}

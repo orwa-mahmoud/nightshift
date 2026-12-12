@@ -1,0 +1,14 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/link-workspace.sh"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "link-workspace: --workspace is required\n"
+  },
+  "code": 2,
+  "changes": []
+}

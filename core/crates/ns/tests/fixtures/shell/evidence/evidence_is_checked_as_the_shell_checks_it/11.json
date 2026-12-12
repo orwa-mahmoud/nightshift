@@ -1,0 +1,29 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; ns_evidence_record \"$1\" \"$2\" \"$4\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "4. Kind."
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/04-kind-dd44.md",
+      "bytes": {
+        "text": "# 4. Kind\n\n<!-- nightshift:evidence-check -->\nmissing kind nosuch\n<!-- /nightshift:evidence-check -->\n"
+      },
+      "keptTime": true
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "page=run",
+    "-v",
+    "mode=notice",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/decisions-table.awk"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

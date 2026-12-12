@@ -9,14 +9,16 @@ use nightshift_infra::site::Site;
 fn shell(site: &Fixture) -> (String, i32) {
     let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; ns_archive_root \"$1\"", lib.display()))
-        .arg("bash")
-        .arg(&site.project)
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; ns_archive_root \"$1\"", lib.display()))
+            .arg("bash")
+            .arg(&site.project)
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         out.status.code().unwrap_or(-1),

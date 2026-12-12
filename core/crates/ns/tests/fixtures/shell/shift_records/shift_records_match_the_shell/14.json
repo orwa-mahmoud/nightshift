@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_session_line \"$1\" 2",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "/t/s.jsonl\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

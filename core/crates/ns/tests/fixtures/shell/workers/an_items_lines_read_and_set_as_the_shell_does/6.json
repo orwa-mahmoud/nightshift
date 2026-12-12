@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "night",
+    "--item",
+    "aa11",
+    "--fallback",
+    "claude effort high"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "workers: fallback is one or more hosts, separated by ';'\nworkers: for example: cursor model a; claude\n"
+  },
+  "code": 2,
+  "changes": []
+}

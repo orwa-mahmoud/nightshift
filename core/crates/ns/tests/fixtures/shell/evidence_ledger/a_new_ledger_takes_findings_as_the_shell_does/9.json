@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "frobnicate"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "usage: evidence.sh --project DIR {init|validate|append|disposition|render|export-tsv|migrate} ...\n"
+  },
+  "code": 1,
+  "changes": []
+}

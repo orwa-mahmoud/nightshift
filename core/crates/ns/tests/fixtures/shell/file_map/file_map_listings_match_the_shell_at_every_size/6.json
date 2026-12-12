@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "git"
+  ],
+  "stdout": {
+    "text": "41 files changed, +1830 -610, folders collapsed\n\n```text\na/b/c/  10 files  +570 -190\nD a/b0/f14.md  +42 -14\nD a/b1/f22.md  +66 -22\nD a/b2/f2.md  +6 -2\nD a/b2/f30.md  +90 -30\nD a/b3/f10.md  +30 -10\nD a/b3/f38.md  +114 -38\nD a/b4/f18.md  +54 -18\nD a/b5/f26.md  +78 -26\nD a/b6/f34.md  +102 -34\nD a/b6/f6.md  +18 -6\nM top0.txt  +0 -0\nM top12.txt  +36 -12\nM top16.txt  +48 -16\nM top20.txt  +60 -20\nM top24.txt  +72 -24\nM top28.txt  +84 -28\nM top32.txt  +96 -32\nM top36.txt  +108 -36\nM top4.txt  +12 -4\nM top40.txt  +120 -40\nM top8.txt  +24 -8\nR z/0/g15.bin  binary  (from old/15)\nR z/0/g27.bin  binary  (from old/27)\nR z/0/g3.bin  binary  (from old/3)\nR z/0/g39.bin  binary  (from old/39)\nR z/1/g19.bin  binary  (from old/19)\nR z/1/g31.bin  binary  (from old/31)\nR z/1/g7.bin  binary  (from old/7)\nR z/2/g11.bin  binary  (from old/11)\nR z/2/g23.bin  binary  (from old/23)\nR z/2/g35.bin  binary  (from old/35)\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

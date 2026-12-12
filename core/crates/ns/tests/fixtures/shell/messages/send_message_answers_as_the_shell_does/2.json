@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/send-message.sh",
+    "--project",
+    "<root0.c>",
+    "--text",
+    "x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "send-message: several runs and none named; name one with --run: day night\n"
+  },
+  "code": 1,
+  "changes": []
+}

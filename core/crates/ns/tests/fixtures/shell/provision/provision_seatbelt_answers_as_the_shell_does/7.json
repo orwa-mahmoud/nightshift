@@ -1,0 +1,24 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision.sh",
+    "--project",
+    "<root0.c>",
+    "baseline",
+    "--surface",
+    "out/hosts"
+  ],
+  "stdout": {
+    "text": "{\"ok\":false,\"refused\":true,\"reason\":\"surface-escape:out/hosts\"}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    }
+  ]
+}

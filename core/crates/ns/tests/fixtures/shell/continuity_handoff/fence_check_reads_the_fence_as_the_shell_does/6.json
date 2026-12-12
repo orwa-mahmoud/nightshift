@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh",
+    "fence-check",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "{\n  \"action\": \"refuse\",\n  \"duplicateWorkerRejected\": false,\n  \"kind\": \"handoff-fence\",\n  \"priorOwnerFenced\": false,\n  \"priorWorkerActive\": false,\n  \"schemaVersion\": 1,\n  \"takeoverAllowed\": false,\n  \"twoActiveWorkersAllowed\": false\n}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 2,
+  "changes": []
+}

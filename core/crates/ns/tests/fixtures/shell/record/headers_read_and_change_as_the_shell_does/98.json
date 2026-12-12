@@ -1,0 +1,24 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_set '<root0>/copy.md' 'answered' '2026-12-12 10:00 (UTC+04:00)'"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "copy.md",
+      "bytes": {
+        "text": "---\nkind: decision\nid: j8wl\nrun: sort-index\nitem: o1pn\nstatus: approved\nby: Mina Chen\ncreated: 2026-12-02 10:05 (UTC+04:00)\nanswered: 2026-12-12 10:00 (UTC+04:00)\n---\n# Keep a copy of the old index\n\nKeep the unsorted index beside the sorted one until someone asks to drop it.\n\n**Default:** keep the copy.\n**Rollback:** delete the unsorted copy.\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

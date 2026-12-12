@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "BB-2",
+    "--from",
+    "later",
+    "--to",
+    "other"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-item: the id is letters and digits\n"
+  },
+  "code": 1,
+  "changes": []
+}

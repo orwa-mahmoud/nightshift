@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/punch-list.sh",
+    "item",
+    "9"
+  ],
+  "stdout": {
+    "text": "## Gates\r\n\nItem gate: `make test`\n- `npm run lint`\n\n"
+  },
+  "stderr": {
+    "text": "punch-list: no item 9 in <root0.c>/.nightshift/runs/night/punch-list.md\n"
+  },
+  "code": 2,
+  "changes": []
+}

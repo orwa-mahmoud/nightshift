@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_expand_injected_paths \"$1\" \"$2\"",
+    "bash",
+    "<root0.c>",
+    "Resume in $NIGHTSHIFT_WORKSPACE: .nightshift/receipts/ and .nightshift/punch-list.mdx stay."
+  ],
+  "stdout": {
+    "text": "Resume in <root0.c>: <root0.c>/.nightshift/receipts/ and <root0.c>/.nightshift/punch-list.mdx stay."
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

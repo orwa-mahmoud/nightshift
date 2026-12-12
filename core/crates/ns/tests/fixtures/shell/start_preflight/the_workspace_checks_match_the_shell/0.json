@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "worktree"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nrefuse workspace <root0.c> has no Nightshift site - .nightshift/ holds no punch list, rules, staged work or work target\nrepair if the shift lives in another folder, link it from here with ns link-workspace --host-root \"<root0.c>\" --workspace <that folder>, then run Start again\nrepair otherwise run Nightshift setup in this project before starting a shift\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

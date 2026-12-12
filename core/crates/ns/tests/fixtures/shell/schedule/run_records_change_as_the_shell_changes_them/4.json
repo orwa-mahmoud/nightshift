@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "remove",
+    "--run",
+    "r123",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "removed run r123\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/schedules/runs/abcd/r123.md",
+      "removed": true
+    }
+  ]
+}

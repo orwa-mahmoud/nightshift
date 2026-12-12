@@ -28,16 +28,18 @@ fn touch(site: &Fixture, rel: &str, seconds_ago: u64) {
 fn shell(site: &Fixture) -> String {
     let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
-            ". '{}'; ns_active_item '{}'",
-            lib.display(),
-            site.project.display()
-        ))
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; ns_active_item '{}'",
+                lib.display(),
+                site.project.display()
+            ))
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 

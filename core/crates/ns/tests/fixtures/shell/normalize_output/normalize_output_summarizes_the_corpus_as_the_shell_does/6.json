@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "coverage-summary",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/coverage-summary/edge.json",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "coverage: lines unmeasured, statements unmeasured, functions unmeasured, branches unmeasured across 0 files\n\nshowing 0 of 0 items\nresult: sha256:49cebe4dcc723478a5eadb58fae85950e976a8ca3512c6af03be7da998b82a96\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/coverage-summary/edge.json sha256:555ce99370650cf7339f5943617d416b5ae1218e4ce4b5521b0f5b3bc5c915e8\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

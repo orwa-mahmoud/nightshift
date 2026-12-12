@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "sarif",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/sample.sarif",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "sarif: 1 error, 2 warnings, 1 note in 3 files\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | src/server/routes.js | 88 | javascript.express.security.audit.xss | Detected directly writing user input into the response. |\n\nshowing 1 of 4 items\nresult: sha256:7458b5552557d8c548d14f3706d1e1dafd4e1b9fb1082f3a67ee18241fbff9e6\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/sample.sarif sha256:dd9b9e844e9c7c5e0ceba9edfcda2c6ab8b021adb0adacd5809ad0b9a85be274\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

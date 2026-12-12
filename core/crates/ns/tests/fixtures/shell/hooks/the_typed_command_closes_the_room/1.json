@@ -1,0 +1,42 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "claude",
+    "prompt-expansion"
+  ],
+  "stdout": {
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptExpansion\",\"additionalContext\":\"nightshift: the owner left the plan room. Nothing is fenced any more; to build the plan, promote it into the punch list and Start.\"}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/.unnamed"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/.unnamed/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/.unnamed/run/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:41:27 (UTC+04:00) · plan room closed by the owner: typed the plan-exit command\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/plan-room",
+      "removed": true
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; . '<repo.c>/plugins/nightshift/hooks/shared/gate-core.sh'; ns_gate_usage_switch \"$1\" \"$2\" '3. Three.'",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/02-two-bb22.md",
+      "bytes": {
+        "text": "# 2. Two.\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 0 |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | 0 |\n| reasoning | unavailable |\n\n<!-- tokens 0 - - 0 - -->\nclaude +codex/gpt-5 · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 3s |\n| wall | 3s |\n| span | 2026-12-12 18:41 (UTC+04:00) → 2026-12-12 18:41 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | claude · unavailable · unavailable + codex · gpt-5 · unavailable | 2026-12-12 18:41 (UTC+04:00) | 2026-12-12 18:41 (UTC+04:00) | 3s | — | 0 | 0 | unavailable | unavailable | unavailable | switched away |\n| **Total** | 1 session | claude · unavailable · unavailable + codex · gpt-5 · unavailable |  |  | **3s** | **—** | **0** | **0** | **unavailable** | **unavailable** | **unavailable** |  |\n\n<!-- session-data\n- 1797086483 1797086486 3 0 0 switched-away cw=- cr=- rea=- paused=0 host=claude/+codex/gpt-5 checkpoint=93bf6d9f9ca7dff0:4 run=night\n-->\n<!-- /usage -->\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/item-sessions/02-two-bb22.md.tsv",
+      "bytes": {
+        "text": "- 1797086483 1797086486 3 0 0 switched-away cw=- cr=- rea=- paused=0 host=claude/+codex/gpt-5 checkpoint=93bf6d9f9ca7dff0:4 run=night\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/active",
+      "bytes": {
+        "text": "3. Three.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "bytes": {
+        "text": "1797086479\tarm\t\t\t\t93bf6d9f9ca7dff0\n1797086481\t\t\tresume\t\n1797086483\t1. One.\tinput=200,output=30\ttick\tcodex/gpt-5:input=200,output=30\n1797086486\t2. Two.\tinput=200,output=30\tswitch\tcodex/gpt-5:input=200,output=30\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

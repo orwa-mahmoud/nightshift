@@ -25,6 +25,20 @@ pub fn clean(path: &Path) {
     }
 }
 
+/// Give every git the tests run one global config of their own: a test identity and no system
+/// config, so no repository a test makes carries the machine's or the person's name. A
+/// repository's own identity, where a test sets one, still wins.
+pub fn git_identity() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let config = std::env::temp_dir().join(format!("ns-contract-gitconfig-{}", std::process::id()));
+        fs::write(&config, "[user]\n\tname = Nightshift Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n")
+            .expect("the test git config is written");
+        std::env::set_var("GIT_CONFIG_GLOBAL", &config);
+        std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+    });
+}
+
 /// A throwaway project whose state lives under `.nightshift/`.
 pub struct Fixture {
     pub project: PathBuf,
@@ -32,6 +46,7 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new(name: &str) -> Self {
+        git_identity();
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let project =
             std::env::temp_dir().join(format!("ns-contract-{}-{n}-{name}", std::process::id()));
@@ -73,12 +88,61 @@ fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String,
     if let Some(run) = named {
         command.env("NIGHTSHIFT_RUN", run);
     }
-    let out = command.output().expect("the command runs");
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    isolate(&mut command, fixture);
+    execute(command, None)
+}
+
+/// Give a command the fixture's own home and config folder, unless the test named one, so neither
+/// runtime reads the person's own settings, catalogs or conversations.
+fn isolate(command: &mut Command, fixture: &Fixture) {
+    let named = |key: &str| {
+        command
+            .get_envs()
+            .any(|(k, _)| k == std::ffi::OsStr::new(key))
+    };
+    let (home, config) = (named("HOME"), named("XDG_CONFIG_HOME"));
+    let own = fixture.project.join(".home");
+    if !home {
+        fs::create_dir_all(&own).expect("the fixture's home is made");
+        command.env("HOME", &own);
+    }
+    if !config {
+        command.env("XDG_CONFIG_HOME", own.join(".config"));
+    }
+}
+
+/// Run a command and give its output and status. The core runs live; anything else is the shell
+/// runtime, answered from its recorded fixture (see `recorded`).
+pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
+    git_identity();
+    let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
+        use std::io::Write as _;
+        command
+            .stdin(if stdin.is_some() {
+                std::process::Stdio::piped()
+            } else {
+                std::process::Stdio::null()
+            })
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = command.spawn().expect("the command runs");
+        if let Some(input) = stdin {
+            child
+                .stdin
+                .take()
+                .expect("stdin is piped")
+                .write_all(input)
+                .expect("the input is written");
+        }
+        let out = child.wait_with_output().expect("the command ends");
+        crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
+    } else {
+        crate::recorded::shell(&mut command, stdin)
+    };
     (
-        text(&out.stdout),
-        text(&out.stderr),
-        out.status.code().unwrap_or(-1),
+        ran.stdout_text(),
+        ran.stderr_text(),
+        ran.code().unwrap_or(-1),
     )
 }
 
@@ -241,7 +305,6 @@ fn hook_command(
     fixture: &Fixture,
     call: &HookCall<'_>,
 ) -> (String, String, i32) {
-    use std::io::Write as _;
     command
         .current_dir(&fixture.project)
         .env_remove("NIGHTSHIFT_RUN")
@@ -252,28 +315,12 @@ fn hook_command(
         .env_remove("CODEX_PROJECT_DIR")
         .env_remove("CURSOR_PROJECT_DIR")
         .env_remove("CLAUDE_PLUGIN_ROOT")
-        .envs((call.env)(&fixture.project))
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let mut child = command.spawn().expect("the hook runs");
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(
-            call.payload
-                .replace("<project>", &fixture.project.to_string_lossy())
-                .as_bytes(),
-        )
-        .expect("the payload is written");
-    let out = child.wait_with_output().expect("the hook ends");
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-    (
-        text(&out.stdout),
-        text(&out.stderr),
-        out.status.code().unwrap_or(-1),
-    )
+        .envs((call.env)(&fixture.project));
+    isolate(&mut command, fixture);
+    let payload = call
+        .payload
+        .replace("<project>", &fixture.project.to_string_lossy());
+    execute(command, Some(payload.as_bytes()))
 }
 
 /// Build twin fixtures, run `call` through `hooks/run.sh` in one and through `ns hook` in the
@@ -439,4 +486,25 @@ pub fn compare_watchman(
             call.host
         );
     }
+}
+
+/// The sample workspaces the corpus tests read: the repository's own, kept beside the app.
+pub fn sample_workspaces() -> Vec<PathBuf> {
+    ["harbor", "keel"]
+        .iter()
+        .map(|w| repo().join("app/fixtures").join(w))
+        .collect()
+}
+
+/// The state folders of the sample workspaces.
+pub fn sample_states() -> Vec<PathBuf> {
+    sample_workspaces()
+        .into_iter()
+        .map(|w| w.join(".nightshift"))
+        .collect()
+}
+
+/// The sample transcripts and rollouts the usage tests read.
+pub fn sample_transcripts() -> PathBuf {
+    repo().join("tests/fixtures/usage")
 }

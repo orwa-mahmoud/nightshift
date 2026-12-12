@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_usage_section \"$1\"",
+    "bash",
+    "d44ef004e9704404 1796191200 1796192100 900 120 60 ticked cw=10 cr=240 rea=8 paused=0 host=claude/claude-haiku run=sort-index checkpoint=d44ef004e9704404:2"
+  ],
+  "stdout": {
+    "text": "<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 120 |\n| cache write | 10 |\n| cache read | 240 |\n| output | 60 |\n| reasoning | 8 |\n\n<!-- tokens 120 10 240 60 8 -->\nclaude claude-haiku · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 15m 0s |\n| wall | 15m 0s |\n| span | 2026-12-02 10:00 (UTC+04:00) → 2026-12-02 10:15 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | d44ef004 | claude · claude-haiku · unavailable | 2026-12-02 10:00 (UTC+04:00) | 2026-12-02 10:15 (UTC+04:00) | 15m 0s | — | 120 | 60 | 10 | 240 | 8 | ticked |\n| **Total** | 1 session | claude · claude-haiku · unavailable |  |  | **15m 0s** | **—** | **120** | **60** | **10** | **240** | **8** |  |\n\n<!-- session-data\nd44ef004e9704404 1796191200 1796192100 900 120 60 ticked cw=10 cr=240 rea=8 paused=0 host=claude/claude-haiku run=sort-index checkpoint=d44ef004e9704404:2\n-->\n<!-- /usage -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

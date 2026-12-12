@@ -1,0 +1,23 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=parked",
+    "-v",
+    "fs=\u001f",
+    "-v",
+    "dot=·",
+    "-v",
+    "dispositions=fixed|ignored|answered|rejected-because|accepted-tradeoff",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,28 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_pause \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "stop",
+    "1500"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/pauses.tsv",
+      "bytes": {
+        "text": "1300\t\n1300\tdouble\n1000\trevival\n1500\tstop\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

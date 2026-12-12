@@ -70,19 +70,15 @@ fn tree(root: &Path) -> Vec<(String, String)> {
 }
 
 fn call(command: &mut Command, project: &Path) -> (String, String, i32) {
-    let out = command
+    command
         .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"))
         .env_remove("NIGHTSHIFT_RUN")
-        .current_dir(project)
-        .output()
-        .expect("the command runs");
+        .current_dir(project);
+    let run = std::mem::replace(command, Command::new("true"));
+    let (out, err, code) = crate::support::execute(run, None);
     let p = project.display().to_string();
-    let scrub = |b: &[u8]| normal(&String::from_utf8_lossy(b)).replace(&p, "<project>");
-    (
-        scrub(&out.stdout),
-        scrub(&out.stderr),
-        out.status.code().unwrap_or(-1),
-    )
+    let scrub = |t: &str| normal(t).replace(&p, "<project>");
+    (scrub(&out), scrub(&err), code)
 }
 
 #[test]

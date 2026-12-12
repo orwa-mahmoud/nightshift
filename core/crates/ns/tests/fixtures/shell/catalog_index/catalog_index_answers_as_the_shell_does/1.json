@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/catalog-index.sh",
+    "--plugin-root",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift",
+    "--project",
+    "<root0.c>",
+    "--catalog",
+    "evidence"
+  ],
+  "stdout": {
+    "text": "accessibility\tAccessibility\titems that change how people operate or understand an interface\tplugin\t\napi-or-contract\tAPI or contract\titems that change a request, a response, or a schema\tplugin\t\ncli-or-tooling\tCLI or tooling\titems that change a command a person runs\tplugin\t\nconfiguration-or-infrastructure\tConfiguration or infrastructure\titems that change resolved config, a plan, or how a change is undone\tplugin\t\ndata-or-migration\tData or migration\titems that move, rewrite, or recount stored records\tplugin\t\ndependency-compatibility\tDependency compatibility\titems that upgrade, replace, or remove a dependency\tplugin\t\ndocs\tDocs\titems that change a page a reader opens\tplugin\t\nlocalization\tLocalization\titems that change text or formats for a locale\tplugin\t\nperformance\tPerformance\titems that change how fast or how heavily something runs\tplugin\t\nrefactor\tRefactor\titems that move code and leave the behaviour the same\tplugin\t\nsecurity\tSecurity\titems that change a scan result or how a finding is handled\tplugin\t\ntests\tTests\titems that add a test, or whose behaviour is shown by one\tplugin\t\nui\tUI\titems that change a screen, a layout, a control, or a flow a person looks at\tplugin\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

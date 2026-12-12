@@ -14,29 +14,24 @@ fn shell(call: &str, file: &Path, args: &[&str]) -> Vec<u8> {
         quoted.push_str(&arg.replace('\'', "'\\''"));
         quoted.push('\'');
     }
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
+    let out = {
+        let mut command = Command::new("bash");
+        command.arg("-c").arg(format!(
             ". '{}'; {call} '{}'{quoted}",
             lib.display(),
             file.display()
-        ))
-        .output()
-        .expect("bash runs");
+        ));
+        crate::recorded::shell(&mut command, None)
+    };
     out.stdout
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let mut files = Vec::new();
-    for root in [
-        home.join("Developer/oss/nightshift/.nightshift"),
-        home.join("Developer/sample/.nightshift"),
-        home.join("Developer/oss/adapttable/.nightshift"),
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/fixtures"),
-    ] {
+    for root in [Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/fixtures")]
+        .into_iter()
+        .chain(crate::support::sample_states())
+    {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {

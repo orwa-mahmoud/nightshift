@@ -15,15 +15,18 @@ const LIST: &str =
 fn shell_store(site: &Fixture, bullet: &str) -> i32 {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let ns = site.project.join(".nightshift");
-    Command::new("bash")
+    {
+        let mut command = Command::new("bash");
+        command
         .arg("-c")
         .arg(format!(". '{}'; ns_lock \"$1\"; _ns_decision_store \"$1\" \"$2\"; rc=$?; ns_unlock \"$1\"; exit $rc", lib.display()))
         .arg("bash")
         .arg(&ns)
         .arg(bullet)
         .env("NIGHTSHIFT_RUN", "night")
-        .status()
-        .expect("bash runs")
+        ;
+        crate::recorded::shell(&mut command, None)
+    }
         .code()
         .unwrap_or(-1)
 }

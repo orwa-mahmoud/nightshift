@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "snapshot"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nwarn snapshot none recorded - the punch list has no open item to hold a shift to\nexplain snapshot The snapshot records the contract and the items this shift arms with. Without one the gate has nothing to compare against, so it cannot tell an item that was deleted from one that was finished.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

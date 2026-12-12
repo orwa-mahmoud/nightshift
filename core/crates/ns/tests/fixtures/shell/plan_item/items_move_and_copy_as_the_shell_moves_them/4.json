@@ -1,0 +1,26 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "dd44",
+    "--from",
+    "other",
+    "--to",
+    "later"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-item: .nightshift/staging/plans/later.md already has item dd44\nplan-item: copy it with --copy so the new item gets its own id\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    }
+  ]
+}

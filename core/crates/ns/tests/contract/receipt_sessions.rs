@@ -27,32 +27,26 @@ fn awk(program: &str, vars: &[(&str, &str)], file: &Path) -> String {
 }
 
 fn shell(call: &str, args: &[&str]) -> String {
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib().join("lib.sh").display()))
-        .arg("bash")
-        .args(args)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib().join("lib.sh").display()))
+            .arg("bash")
+            .args(args);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn receipts(limit: usize) -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let found = Command::new("find")
-        .args([
-            "Developer/oss/nightshift/.nightshift",
-            "Developer/sample/.nightshift",
-            "Developer/oss/adapttable/.nightshift",
-        ])
+        .args(crate::support::sample_states())
         .args(["-path", "*receipts/*", "-name", "*.md", "-type", "f"])
-        .current_dir(&home)
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    let mut out: Vec<PathBuf> = found.lines().map(|l| home.join(l)).collect();
+    let mut out: Vec<PathBuf> = found.lines().map(PathBuf::from).collect();
     out.sort();
     // Every older receipt with stacked blocks, then an even spread of the rest.
     let (legacy, rest): (Vec<PathBuf>, Vec<PathBuf>) = out.into_iter().partition(|p| {

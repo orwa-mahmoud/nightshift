@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "npm-audit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/npm-audit/edge.json"
+  ],
+  "stdout": {
+    "text": "npm-audit: 0 vulnerable packages: 0 critical, 0 high, 0 moderate, 0 low, 0 info\n\nshowing 0 of 0 items\nresult: sha256:4c9fb594e1c3693660e118d137ca07024a3223ce79401faccb0b2fc6a4f47808\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/npm-audit/edge.json sha256:3e171c09ccc671e26b9b213a44c96168f91db8677e3b2ae93886042f0fc638ca\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

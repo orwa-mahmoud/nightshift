@@ -1,0 +1,24 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_set '<root0>/copy.md' 'by' ''"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "copy.md",
+      "bytes": {
+        "text": "---\nkind: decision\nid: a9ns\nrun: tidy-logs\nitem: t1dy\nstatus: approved\nby:\ncreated: 2026-12-01 22:05 (UTC+04:00)\nanswered: 2026-12-01 22:20 (UTC+04:00)\n---\n# Ship the tidy pass tonight\n\nDrop blank lines in this pass, and leave the rest of the log format alone.\n\n**Default:** ship the tidy pass.\n**Rollback:** put the blank lines back.\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

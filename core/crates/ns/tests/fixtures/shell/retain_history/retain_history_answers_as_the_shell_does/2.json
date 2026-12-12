@@ -1,0 +1,53 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/retain-history.sh",
+    "--project",
+    "<root0.c>",
+    "--apply"
+  ],
+  "stdout": {
+    "text": "Nightshift retention preview\nWorkspace:      <root0.c>\nruntimeLogDays: 30\narchiveDays:    30\nArmed:          no\n\nEligible\n  run/scheduled.log  age=2537d  rule=runtime-log:30\n  archive/2024-01-01  age=2537d  rule=archive:30\n  archive/2024-01-01-shift-2  age=2537d  rule=archive:30\n  archive/fast-start  age=2537d  rule=archive:30\n\nDeleted the eligible allowlisted paths.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/archive/2024-01-01-shift-2/punch-list.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/archive/2024-01-01/punch-list.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/archive/fast-start/.shift-id",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/scheduled.log",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/archive/2024-01-01",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/archive/2024-01-01-shift-2",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/archive/fast-start",
+      "removed": true
+    }
+  ]
+}

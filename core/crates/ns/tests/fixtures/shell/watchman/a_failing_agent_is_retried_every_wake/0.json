@@ -1,0 +1,63 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/claude/watchman.sh",
+    "--project",
+    "<root0.c>",
+    "--interval",
+    "20",
+    "--agent",
+    "bash <root0.c>/fail.sh",
+    "--max-wakes",
+    "2"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 7,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/.shift-lease",
+      "bytes": {
+        "text": "s1\nclaude\n8\n\n\n\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.watch-reason",
+      "bytes": {
+        "text": "exhausted-retry\n\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.watchman-tick",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/agent-calls",
+      "bytes": {
+        "text": "called\ncalled\ncalled\ncalled\ncalled\ncalled\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 1 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: revival child returned without moving the shift — not counting it as a resume\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 2 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: revival child returned without moving the shift — not counting it as a resume\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 3 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: revival child returned without moving the shift — not counting it as a resume\n2026-12-12 18:42 · watchman: all 3 attempts failed — knocking again in 20m\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 1 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: revival child returned without moving the shift — not counting it as a resume\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 2 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: revival child returned without moving the shift — not counting it as a resume\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 3 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: revival child returned without moving the shift — not counting it as a resume\n2026-12-12 18:42 · watchman: all 3 attempts failed — knocking again in 20m\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

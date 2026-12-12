@@ -9,13 +9,15 @@ use nightshift_infra::usage;
 
 fn shell(call: &str, args: &[&str]) -> (String, bool) {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; {call}", lib.display()))
-        .arg("bash")
-        .args(args)
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; {call}", lib.display()))
+            .arg("bash")
+            .args(args);
+        crate::recorded::shell(&mut command, None)
+    };
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         out.status.success(),
@@ -42,17 +44,15 @@ fn files(root: &Path, keep: impl Fn(&Path) -> bool, limit: usize) -> Vec<PathBuf
     out
 }
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-}
-
 #[test]
 fn claude_readings_match_the_shell() {
     let transcripts = files(
-        &home().join(".claude/projects"),
-        |p| p.extension().is_some_and(|e| e == "jsonl"),
+        &crate::support::sample_transcripts(),
+        |p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("claude"))
+                && p.extension().is_some_and(|e| e == "jsonl")
+        },
         40,
     );
     for t in &transcripts {
@@ -93,8 +93,12 @@ fn claude_readings_match_the_shell() {
 #[test]
 fn codex_readings_match_the_shell() {
     for rollout in files(
-        &home().join(".codex/sessions"),
-        |p| p.to_string_lossy().ends_with(".jsonl"),
+        &crate::support::sample_transcripts(),
+        |p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("codex"))
+                && p.to_string_lossy().ends_with(".jsonl")
+        },
         20,
     ) {
         let path = rollout.to_string_lossy();

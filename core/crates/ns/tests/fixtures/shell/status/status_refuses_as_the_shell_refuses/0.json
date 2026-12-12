@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
+    "--project",
+    "<root0.c>",
+    "--bogus"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "status: unknown argument: --bogus\n"
+  },
+  "code": 1,
+  "changes": []
+}

@@ -13,12 +13,14 @@ fn awk(text: &str) -> String {
     std::fs::create_dir_all(&dir).expect("the folder is created");
     let file = dir.join("rules.json");
     std::fs::write(&file, text).expect("the document is written");
-    let out = Command::new("awk")
-        .args(["-v", "mode=rules", "-f"])
-        .arg(&script)
-        .arg(&file)
-        .output()
-        .expect("awk runs");
+    let out = {
+        let mut command = Command::new("awk");
+        command
+            .args(["-v", "mode=rules", "-f"])
+            .arg(&script)
+            .arg(&file);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 

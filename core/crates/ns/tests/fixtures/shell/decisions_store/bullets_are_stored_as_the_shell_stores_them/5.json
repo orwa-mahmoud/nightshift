@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_lock \"$1\"; _ns_decision_store \"$1\" \"$2\"; rc=$?; ns_unlock \"$1\"; exit $rc",
+    "bash",
+    "<root0.c>/.nightshift",
+    "- [notice] 2026-12-12 revived the shift after a crash"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/notice-2026-12-12-revived-the-shift-after-a-crash-bkes.md",
+      "bytes": {
+        "text": "---\nkind: notice\nrun: night\nduring: Item 2 — Second item.\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 revived the shift after a crash\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

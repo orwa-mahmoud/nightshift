@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; _ns_catalog_index test \"$1\" \"$3\" \"$2\" 2>/dev/null",
+    "bash",
+    "<repo.c>/plugins/nightshift",
+    "<root0.c>",
+    "evidence"
+  ],
+  "stdout": {
+    "text": "accessibility\tAccessibility\titems that change how people operate or understand an interface\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/accessibility.md\napi-or-contract\tAPI or contract\titems that change a request, a response, or a schema\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/api-or-contract.md\ncli-or-tooling\tCLI or tooling\titems that change a command a person runs\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/cli-or-tooling.md\nconfiguration-or-infrastructure\tConfiguration or infrastructure\titems that change resolved config, a plan, or how a change is undone\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/configuration-or-infrastructure.md\ndata-or-migration\tData or migration\titems that move, rewrite, or recount stored records\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/data-or-migration.md\ndependency-compatibility\tDependency compatibility\titems that upgrade, replace, or remove a dependency\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/dependency-compatibility.md\ndocs\tDocs\titems that change a page a reader opens\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/docs.md\nlocalization\tLocalization\titems that change text or formats for a locale\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/localization.md\nlogs\tLogs\tfrom the extra folder\textra\t\t<root0.c>/extra/logs.md\nperformance\tPerformance\titems that change how fast or how heavily something runs\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/performance.md\nrefactor\tRefactor\titems that move code and leave the behaviour the same\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/refactor.md\nscreenshots\tScreenshots\tmine\tproject\t\t<root0.c>/.nightshift/catalogs/evidence/screenshots.md\nsecurity\tSecurity\titems that change a scan result or how a finding is handled\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/security.md\ntests\tTests\titems that add a test, or whose behaviour is shown by one\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/tests.md\nui\tUI\titems that change a screen, a layout, a control, or a flow a person looks at\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/evidence/kinds/ui.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

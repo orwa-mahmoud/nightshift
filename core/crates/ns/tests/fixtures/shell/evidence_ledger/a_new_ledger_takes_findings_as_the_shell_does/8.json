@@ -1,0 +1,46 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "migrate"
+  ],
+  "stdout": {
+    "text": "evidence: schema-version 1\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence/raw"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/findings.jsonl",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/schema-version",
+      "bytes": {
+        "text": "1\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"gaps\":[],\"items\":[{\"needs\":[{\"allowed\":true,\"category\":\"daemons\",\"resolved\":\"allow\"}],\"source\":\"work-orders\",\"title\":\"Start the db with systemctl start postgresql\"},{\"needs\":[{\"allowed\":true,\"category\":\"external-services\",\"resolved\":\"allow\"}],\"source\":\"work-orders\",\"title\":\"gh auth login then ship\"}],\"patternErrors\":[],\"schemaVersion\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

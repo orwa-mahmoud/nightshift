@@ -1,0 +1,24 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_set '<root0>/copy.md' 'answered' '2026-12-12 10:00 (UTC+04:00)'"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "copy.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: export-notes\nitem: n2co\nstatus: open\ncreated: 2026-11-18 07:05 (UTC+04:00)\nanswered: 2026-12-12 10:00 (UTC+04:00)\n---\n# Keep the column name\n\nThe notes already use \"Title\" as the column heading. Renaming it would break the one reader.\n\n**Default:** keep the heading.\n**Rollback:** rename the column and update the reader.\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

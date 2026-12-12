@@ -1,0 +1,84 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/claude/watchman.sh",
+    "--project",
+    "<root0.c>",
+    "--interval",
+    "20",
+    "--agent",
+    "bash <root0.c>/tick.sh",
+    "--max-wakes",
+    "5"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/.ended",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.watch-reason",
+      "bytes": {
+        "text": "completed\n\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.watchman-tick",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/agent-calls",
+      "bytes": {
+        "text": "called\ncalled\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/parking-lot.md",
+      "bytes": {
+        "text": "- [notice] 2026-12-12 18:42 — the shift session died and the watchman revived it. One thread: claude --resume s1 · cursor://anthropic.claude-code/open?session=s1 · vscode://anthropic.claude-code/open?session=s1\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/punch-list.md",
+      "bytes": {
+        "text": "## Items\n- [x] **1.**\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 1 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: resumed session returned — the night is one thread: claude --resume s1 · vscode://anthropic.claude-code/open?session=s1\n2026-12-12 18:42 · watchman: every box ticked but the shift never clocked out — spawning the clock-out (attempt 1/1)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.shift-armed",
+      "removed": true
+    }
+  ]
+}

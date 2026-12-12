@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"gaps\":[{\"category\":\"containers\",\"title\":\"2. Containers. <!-- id: aa11 -->\"},{\"category\":\"global-packages\",\"title\":\"2. Containers. <!-- id: aa11 -->\"},{\"category\":\"daemons\",\"title\":\"Start the db with systemctl start postgresql\"}],\"items\":[{\"needs\":[{\"allowed\":false,\"category\":\"containers\",\"resolved\":\"deny\"},{\"allowed\":false,\"category\":\"global-packages\",\"resolved\":\"deny\"}],\"source\":\"punch-list\",\"title\":\"2. Containers. <!-- id: aa11 -->\"},{\"needs\":[],\"source\":\"punch-list\",\"title\":\"4. Plain word item.\"},{\"needs\":[{\"allowed\":false,\"category\":\"daemons\",\"resolved\":\"deny\"}],\"source\":\"work-orders\",\"title\":\"Start the db with systemctl start postgresql\"},{\"needs\":[{\"allowed\":true,\"category\":\"external-services\",\"resolved\":\"allow\"}],\"source\":\"work-orders\",\"title\":\"gh auth login then ship\"}],\"patternErrors\":[],\"schemaVersion\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

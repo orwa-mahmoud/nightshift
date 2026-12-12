@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "--at",
+    "04:05",
+    "--target",
+    "windows",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "schedule: --target must be launchd, cron, or systemd\n"
+  },
+  "code": 1,
+  "changes": []
+}

@@ -80,14 +80,16 @@ fn decision_pages_match_the_shell() {
             "---\nstatus: approved\nby: owner\ncreated: 2026-12-01 09:00:00 +0400\n---\n\n# An old choice\n");
     }
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(". '{}'; ns_decisions_build \"$1\"", lib.display()))
-        .arg("bash")
-        .arg(shell_site.project.join(".nightshift"))
-        .env("NIGHTSHIFT_RUN", "night")
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(". '{}'; ns_decisions_build \"$1\"", lib.display()))
+            .arg("bash")
+            .arg(shell_site.project.join(".nightshift"))
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command, None)
+    };
     std::env::set_var("NIGHTSHIFT_RUN", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");

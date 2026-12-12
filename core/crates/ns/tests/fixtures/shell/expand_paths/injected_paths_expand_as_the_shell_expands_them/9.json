@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_expand_injected_paths \"$1\" \"$2\"",
+    "bash",
+    "<root0.c>",
+    "nothing to move"
+  ],
+  "stdout": {
+    "text": "nothing to move"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

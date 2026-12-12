@@ -1,0 +1,24 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=lift",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/inbox/parking-lot.md"
+  ],
+  "stdout": {
+    "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [[notice] 2026-11-18 07:30:04 — the shift session died and the watchman revived it in a CLI worker. To see it, run this in a terminal: agent. To stop it, ask Nightshift to stop.](decisions/notice-revived-the-shift-n4rv.md) | open | [2. Keep the column heading.](../receipts/02-keep-the-column-heading-n2co.md) | | 2026-11-18 |\n\n---\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "coverage-summary",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/coverage-summary/unmeasured.json",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"branchesCovered\":0,\"branchesTotal\":0,\"functionsCovered\":4,\"functionsTotal\":4,\"linesCovered\":0,\"linesTotal\":0,\"statementsCovered\":9,\"statementsTotal\":12},\"digest\":\"c0a8b9e75f3501e4350637af1e5f637e2aa53f4710e638abb5f314972ac7e9f2\",\"files\":2,\"format\":\"coverage-summary\",\"headline\":\"coverage: lines unmeasured, statements 75.00%, functions 100.00%, branches unmeasured across 2 files\",\"input\":\"unmeasured.json\",\"items\":[{\"code\":\"lines\",\"file\":\"src/lib/read.ts\",\"line\":null,\"message\":\"9/20 lines covered (45.00%)\",\"severity\":\"error\"},{\"code\":\"lines\",\"file\":\"src/generated/schema.ts\",\"line\":null,\"message\":\"0/0 lines covered (unmeasured)\",\"severity\":\"info\"}],\"shown\":2,\"source\":\"ac28e0d791b0b7d6392c9e71c22523bc1d5a2c4ce0b2d5c747b1e5cb2152c161\",\"total\":2,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

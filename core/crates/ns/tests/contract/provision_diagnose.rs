@@ -42,14 +42,16 @@ fn diagnoses_match_the_shell() {
             &format!("runs/night/run/provision-baseline/{DIGEST_HI}"),
             "hi\n",
         );
-        let out = Command::new("bash")
-            .arg(&script)
-            .args(["--project"])
-            .arg(&f.project)
-            .arg("--diagnose")
-            .env("NIGHTSHIFT_RUN", "night")
-            .output()
-            .expect("bash runs");
+        let out = {
+            let mut command = Command::new("bash");
+            command
+                .arg(&script)
+                .args(["--project"])
+                .arg(&f.project)
+                .arg("--diagnose")
+                .env("NIGHTSHIFT_RUN", "night");
+            crate::recorded::shell(&mut command, None)
+        };
         let theirs = String::from_utf8_lossy(&out.stdout).into_owned();
         let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
         let ours = diagnose(&site).map(|l| l + "\n").unwrap_or_default();

@@ -1,0 +1,61 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/stop-shift.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "stopped <root0.c>/.nightshift\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/usage"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.watch-reason",
+      "bytes": {
+        "text": "owner-stop\n\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/STOP",
+      "bytes": {
+        "text": "stopped by owner · 2026-12-12 18:41:16 (UTC+04:00)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:41:16 (UTC+04:00) · stopped by owner\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/usage/pause-open",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/usage/pauses.tsv",
+      "bytes": {
+        "text": "1797086476\towner stop-work\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

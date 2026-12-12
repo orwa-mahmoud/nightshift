@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision-recover.sh",
+    "--project",
+    "<root0.c>",
+    "--budget-seconds",
+    "x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "provision-recover.sh — finish or undo a provisioning transaction, natively.\n\n  provision-recover.sh --project DIR [--budget-seconds N]\n  provision-recover.sh --project DIR --rollback [--budget-seconds N]\n  provision-recover.sh --project DIR --diagnose\n\nReads .nightshift/run/provision-transaction.json and settles it. A failed transaction, or one\nthat stopped at authorize, capture-baseline, apply, smoke, or rollback, returns every\nrecorded path to its captured baseline and the restore is then proven: each file that\nexisted matches its baseline digest, and each path the install created is gone. Only a\nproven restore clears the blob store and the transaction. A transaction that reached record\nor commit-tooling finishes those two stages here — the inventory row and the tooling commit.\n--rollback undoes a transaction whatever stage it reached. --diagnose writes nothing and\nprints one tab-separated diagnosis line for Doctor.\n\nOutput is one line of compact JSON with sorted keys, so every host prints the same bytes.\nExit: 0 ok · 1 usage or runtime failure · 2 malformed transaction, naming the field\n      · 3 the restore is unproven — baseline, blob store, and transaction are left in place\n"
+  },
+  "code": 1,
+  "changes": []
+}

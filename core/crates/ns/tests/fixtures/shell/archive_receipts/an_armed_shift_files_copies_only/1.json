@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/archive-receipts.sh",
+    "--project",
+    "<root0.c>",
+    "--date",
+    "2026-12-12",
+    "--retire",
+    "01-one-aa11.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "archive-receipts: refuse to retire anything while the shift is armed\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    }
+  ]
+}

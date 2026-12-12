@@ -13,46 +13,45 @@ fn lib() -> PathBuf {
 }
 
 fn shell(call: &str, file: &Path) -> String {
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!(
+    let out = {
+        let mut command = Command::new("bash");
+        command.arg("-c").arg(format!(
             ". '{}/lib.sh'; {call} '{}'",
             lib().display(),
             file.display()
-        ))
-        .output()
-        .expect("bash runs");
+        ));
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn shell_assign(file: &Path, ids: &str) -> String {
     let lib = lib();
-    let out = Command::new("awk")
-        .args(["-v", &format!("ids={ids}"), "-f"])
-        .arg(lib.join("state-item.awk"))
-        .arg("-f")
-        .arg(lib.join("state-punch-assign-ids-2.awk"))
-        .arg(file)
-        .output()
-        .expect("awk runs");
+    let out = {
+        let mut command = Command::new("awk");
+        command
+            .args(["-v", &format!("ids={ids}"), "-f"])
+            .arg(lib.join("state-item.awk"))
+            .arg("-f")
+            .arg(lib.join("state-punch-assign-ids-2.awk"))
+            .arg(file);
+        crate::recorded::shell(&mut command, None)
+    };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn corpus() -> Vec<PathBuf> {
     let mut files = Vec::new();
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     // The repository's own fixtures, and on a maintainer's computer their real workspaces too.
     for root in [
         repo.join("app/fixtures"),
         repo.join("examples"),
         repo.join("tests"),
-        home.join("Developer/oss/nightshift/.nightshift"),
-        home.join("Developer/sample/.nightshift"),
-        home.join("Developer/oss/adapttable/.nightshift"),
-    ] {
+    ]
+    .into_iter()
+    .chain(crate::support::sample_states())
+    {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {

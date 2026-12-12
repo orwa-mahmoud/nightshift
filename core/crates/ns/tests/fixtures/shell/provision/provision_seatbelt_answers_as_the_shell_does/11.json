@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision.sh",
+    "--project",
+    "<root0.c>",
+    "diff"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "provision: no provision-surface; run baseline first\n"
+  },
+  "code": 1,
+  "changes": []
+}

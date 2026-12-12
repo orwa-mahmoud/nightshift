@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_span_hosts \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "claude/opus:input=8,cache_write=9,cache_read=50,output=8;codex/gpt-5:input=70,output=27,reasoning=5",
+    "claude/opus:input=8,cache_write=9,cache_read=50,output=8;codex/gpt-5:input=70,output=27,reasoning=5;cursor/grok:input=70,output=4"
+  ],
+  "stdout": {
+    "text": "cursor/grok"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

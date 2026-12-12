@@ -1,0 +1,45 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "snapshot"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nok snapshot start-defaults recorded for shift 56a042bc264d75d3\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/punch-list.md",
+      "bytes": {
+        "text": "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: lqu6 -->\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.list-seen",
+      "bytes": {
+        "text": "contract\tf658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\nitem\taa11\t1. One.\t- [ ] **1. One.**\nitem\tlqu6\t2. Two.\t- [ ] **2. Two.**\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/shift-policy.json",
+      "bytes": {
+        "text": "{\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"date\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"f658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\",\n  \"createdAt\": \"2026-12-12T14:42:09Z\",\n  \"deadlineEpoch\": 1797003600,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"1192cd82d2f389796733d4d6ce37f60319f317d8c6dc0e3195a364732c54ec7d\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"none\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"56a042bc264d75d3\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"auto-add\",\n  \"verificationLevel\": \"none\",\n  \"workers\": {\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"helper\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  }\n}\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

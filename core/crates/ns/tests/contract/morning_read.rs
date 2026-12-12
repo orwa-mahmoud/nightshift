@@ -2,9 +2,8 @@
 //! the shift log, the parking lot, the snag log, the work target's history, repeated lines, the
 //! opportunity map and the punch list's gates.
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use nightshift_domain::morning_read::{
     building, collapse_repeats, gate_commands, log_lines, parked, review, snags, LogLines, Owner,
@@ -24,18 +23,8 @@ fn awk(program: &str, vars: &[(&str, &str)], input: &str, files: &[&Path]) -> St
     }
     cmd.arg("-f").arg(programs().join(program));
     cmd.args(files);
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("awk runs");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(input.as_bytes())
-        .expect("the input is written");
-    String::from_utf8(child.wait_with_output().expect("awk ends").stdout).expect("utf-8")
+    String::from_utf8(crate::recorded::shell(&mut cmd, Some(input.as_bytes())).stdout)
+        .expect("utf-8")
 }
 
 fn scrubbed(text: &str) -> String {
@@ -241,15 +230,17 @@ Unclosed `npm run\n## Items\n- `not a gate here`\n";
     );
     let tmpd = std::env::temp_dir().join(format!("ns-gates-dir-{}", std::process::id()));
     std::fs::create_dir_all(&tmpd).expect("the folder");
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(script)
-        .arg("bash")
-        .arg(&file)
-        .arg(&tmpd)
-        .arg(programs().join("runtime/morning-receipt.sh"))
-        .output()
-        .expect("bash runs");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(script)
+            .arg("bash")
+            .arg(&file)
+            .arg(&tmpd)
+            .arg(programs().join("runtime/morning-receipt.sh"));
+        crate::recorded::shell(&mut command, None)
+    };
     std::fs::remove_file(&file).expect("the list goes");
     std::fs::remove_dir_all(&tmpd).expect("the folder goes");
     let theirs = String::from_utf8_lossy(&out.stdout).into_owned();
