@@ -62,15 +62,9 @@ pub fn version(root: &Path, host: Option<&str>) -> String {
         let Ok(text) = std::fs::read_to_string(root.join(dir).join("plugin.json")) else {
             continue;
         };
-        let found = text.lines().find_map(|line| {
-            let rest = line
-                .trim_start()
-                .strip_prefix("\"version\"")?
-                .trim_start()
-                .strip_prefix(':')?;
-            let value = rest.trim_start().strip_prefix('"')?;
-            Some(value[..value.find('"')?].to_owned())
-        });
+        let found = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|m| m.get("version").and_then(serde_json::Value::as_str).map(str::to_owned));
         if let Some(v) = found.filter(|v| !v.is_empty()) {
             return v;
         }

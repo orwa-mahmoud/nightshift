@@ -31,6 +31,8 @@ export interface RunningServer {
   readonly key: string;
   /** Everything the server wrote to its error stream so far. */
   log(): string;
+  /** Everything the server printed so far. */
+  printed(): string;
   close(): Promise<void>;
 }
 
@@ -53,6 +55,7 @@ export const startServer = (env: Readonly<Record<string, string>>, args: readonl
     });
     let out = "";
     let err = "";
+    let started = false;
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`ns ui printed no link within ${String(START_TIMEOUT_MS)} ms:\n${out}\n${err}`));
@@ -68,13 +71,15 @@ export const startServer = (env: Readonly<Record<string, string>>, args: readonl
     });
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       out += chunk;
+      if (started) return;
       const url = RUNNING_LINE.exec(out)?.[1];
       const openUrl = OPEN_LINE.exec(out)?.[1];
       if (url === undefined || openUrl === undefined) return;
       clearTimeout(timer);
+      started = true;
       child.removeAllListeners("exit");
       const key = new URL(openUrl).searchParams.get(AUTH.queryParam) ?? "";
-      resolve({ url, openUrl, key, port: Number(new URL(url).port), log: () => err, close: () => stopped(child) });
+      resolve({ url, openUrl, key, port: Number(new URL(url).port), log: () => err, printed: () => out, close: () => stopped(child) });
     });
   });
 

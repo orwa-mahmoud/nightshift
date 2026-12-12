@@ -50,7 +50,12 @@ pub fn locate() -> Option<Installed> {
     installed
         .filter(|(_, root)| root.join("runtime/ns").is_file())
         .map(|(source, root)| {
-            let version = nightshift_infra::plugin::version(&root, None);
+            let host = match source {
+                Source::Environment => None,
+                Source::Claude => Some("claude"),
+                Source::Codex => Some("codex"),
+            };
+            let version = nightshift_infra::plugin::version(&root, host);
             Installed {
                 source,
                 version: (version != "unknown").then_some(version),

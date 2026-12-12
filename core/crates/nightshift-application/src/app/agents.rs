@@ -236,7 +236,7 @@ pub fn save_key(host: &str, key: &str) -> Result<Value, AgentError> {
     }
     if nightshift_infra::keychain::available().is_err() {
         return Err(AgentError::Invalid(
-            "this computer has no keychain the app can use, so it cannot keep an API key".into(),
+            "the computer the app runs on has no keychain it can use, so it cannot keep an API key".into(),
         ));
     }
     let key = key.trim();

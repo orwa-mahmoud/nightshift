@@ -1,13 +1,13 @@
-//! Who may talk to the server. Every request must name this computer as its host, so no other
+//! Who may talk to the server. Every request must name the loopback address as its host, so no other
 //! name reaches the server through a DNS trick, and must not come from another site, except a tab
 //! opening the app's page. `/api/` also needs the app's private key, from the cookie the first
 //! visit sets or from the header; a chat session's MCP endpoint checks its own token instead.
 
 use nightshift_application::app::contract::{error, value};
 
-/// The names this computer answers to.
 /// The loopback address the server listens on; nothing off the computer reaches it.
 pub const LOOPBACK: &str = "127.0.0.1";
+/// The host names a request may give: the loopback address and its name.
 const LOCAL_NAMES: [&str; 2] = [LOOPBACK, "localhost"];
 const API_PREFIX: &str = "/api/";
 

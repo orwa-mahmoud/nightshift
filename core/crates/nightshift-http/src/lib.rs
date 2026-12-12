@@ -1,4 +1,4 @@
-//! The app's local HTTP server: `ns ui`. It listens on this computer only, refuses requests from
+//! The app's HTTP server: `ns ui`. It listens on the loopback address only, refuses requests from
 //! other sites, needs the app's private key on every `/api/` call, serves the UI's files, and turns
 //! each request into an application operation. The server runs while the app is open; nothing
 //! about it runs in the background otherwise.
@@ -41,12 +41,23 @@ fn new_key() -> Result<String, String> {
     nightshift_infra::ids::secret(KEY_BYTES).map(|b| nightshift_domain::base64::encode_url(&b))
 }
 
-fn usage() -> u8 {
-    eprintln!("Usage: ns ui [--port <number>] [--no-open]\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser");
-    2
+/// The exit status of a command line `ns ui` cannot use.
+const USAGE_EXIT: u8 = 2;
+
+fn help() -> String {
+    format!(
+        "Usage: ns ui [--port <number>] [--no-open]\n\nStarts the Nightshift app and opens it in your browser.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key from the link the command prints.\n\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --help           show this help\n",
+        contract::text("CATALOG_MCP_PATH"),
+        contract::value("AUTH", "headerName")
+    )
 }
 
-/// Listen on the first free port from `first`, on this computer's loopback address.
+fn usage() -> u8 {
+    eprint!("{}", help());
+    USAGE_EXIT
+}
+
+/// Listen on the first free port from `first`, on the loopback address.
 fn listen(first: u16) -> Result<Server, String> {
     let mut last = String::new();
     for port in (0..PORT_TRIES).filter_map(|n| first.checked_add(n)) {
@@ -80,7 +91,10 @@ pub fn run(args: &[String]) -> u8 {
                 open = false;
                 i += 1;
             }
-            "-h" | "--help" => return usage(),
+            "-h" | "--help" => {
+                print!("{}", help());
+                return 0;
+            }
             other => {
                 eprintln!("ns ui: unknown argument: {other}");
                 return usage();
@@ -141,6 +155,14 @@ pub fn run(args: &[String]) -> u8 {
         shared.key
     );
     println!("Nightshift is running at {url}\nOpen it with this link (it signs this browser in):\n{open_url}");
+    println!(
+        "An agent on the same computer reaches the catalog at {url}{} with the header {} and the key from that link.",
+        contract::text("CATALOG_MCP_PATH"),
+        contract::value("AUTH", "headerName")
+    );
+    if nightshift_application::app::plugin::locate().is_none() {
+        println!("The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: {}", contract::text("PLUGIN_INSTALL_URL"));
+    }
     if open {
         ui::open_in_browser(&open_url);
     }
