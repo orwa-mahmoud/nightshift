@@ -355,7 +355,9 @@ pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
         let helper = !mine;
         if !booked && !s.host.is_empty() {
             for part in s.host.split('+') {
-                let (h, m) = part.split_once('/').unwrap_or((part, ""));
+                // The host, then the model: the segment after the first slash, up to the next.
+                let mut seg = part.split('/');
+                let (h, m) = (seg.next().unwrap_or(""), seg.next().unwrap_or(""));
                 let h = if h == "-" || h == "unknown" { "" } else { h };
                 if !m.is_empty() && m != "-" && m != "unknown" {
                     let m = pretty(m);
@@ -570,4 +572,15 @@ pub fn totals_row(usage: &str, time: &str) -> String {
         or_dash(usage),
         or_dash(time)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::span_facts;
+
+    #[test]
+    fn a_model_is_the_segment_after_the_first_slash() {
+        let row = "s 10 20 10 0 0 ticked host=claude/claude-opus-5-5;cursor/grok-4.7\n";
+        assert_eq!(span_facts(row, "night")[2], "Opus 5.5;cursor");
+    }
 }

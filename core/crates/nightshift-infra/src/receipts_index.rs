@@ -463,3 +463,78 @@ fn run_page(site: &Site) {
         eprintln!("ns: the run page was not written: {e}");
     }
 }
+
+/// The item receipts filed in `dir`, by their first heading, in item order.
+fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
+    let skip = |n: &str| {
+        n == "README.md"
+            || n == "shift-map.md"
+            || n == "architecture.md"
+            || n.starts_with("morning-")
+            || n.starts_with("x-")
+            || n.ends_with(".original.md")
+    };
+    let mut keyed: Vec<(String, String, PathBuf)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            is_plain_file(p)
+                && p.extension().is_some_and(|x| x == "md")
+                && p.file_name().is_some_and(|n| !skip(&n.to_string_lossy()))
+        })
+        .filter_map(|p| {
+            let text = fs::read_to_string(&p).ok()?;
+            let label = text
+                .lines()
+                .find_map(|l| l.strip_prefix("# "))?
+                .trim_end_matches('\r')
+                .to_owned();
+            (!label.is_empty()).then(|| {
+                let key = format!("{}\t{label}\t{}", index::order_key(&label), p.display());
+                (key, label, p)
+            })
+        })
+        .collect();
+    keyed.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    keyed.into_iter().map(|(_, l, p)| (l, p)).collect()
+}
+
+/// Write the index of a filed receipts folder from the receipts it holds; `open` names the
+/// receipts whose item is still open. A folder with no item receipt gets no index.
+///
+/// # Errors
+/// A receipt's navigation line could not be written.
+pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Result<()> {
+    let index_file = dir.join("README.md");
+    if !is_plain_folder(dir) || is_link(&index_file) {
+        return Ok(());
+    }
+    let owner = owner_run(dir);
+    let mut g = Gathered::new();
+    for (label, receipt) in filed_receipts(dir) {
+        let name = receipt
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let state = if open.contains(&name) {
+            "open"
+        } else {
+            "ticked"
+        };
+        g.add(dir, &receipt, &label, state, &owner, &usage_cells(&receipt));
+    }
+    if g.rows.is_empty() {
+        remove_stale(&dir.join("timeline.svg"));
+        return Ok(());
+    }
+    if let Err(e) = write::replace(&index_file, &g.page(date, dir, "")) {
+        eprintln!(
+            "ns: the archive index {} was not written: {e}",
+            index_file.display()
+        );
+        return Ok(());
+    }
+    stamp_nav(dir, &g.nav)
+}
