@@ -153,6 +153,15 @@ fn a_turn_at_its_usage_limit_is_let_go() {
     let env = claude;
     let limited = |f: &Fixture| {
         armed(f);
+        // The conversation as binding records it: its transcript named, so the record reads the
+        // same whether or not a host process runs above the tests.
+        f.file(
+            "runs/night/run/.shift-session",
+            &format!(
+                "s1\n{}\n\n\nclaude\n",
+                f.project.join(".nightshift/t.jsonl").display()
+            ),
+        );
         f.file(
             "t.jsonl",
             "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"user\",\"isMeta\":true,\"message\":{\"content\":\"Usage limit reached; a short grace allowance remains\"}}\n",

@@ -11,10 +11,14 @@ use crate::support::{compare_writes_env, Fixture};
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
+/// The bundle's time, and the system it was made on, which is the recording machine's.
 fn stamp(t: &str) -> String {
-    Regex::new(r"[0-9]{8}T[0-9]{6}Z")
+    let t = Regex::new(r"[0-9]{8}T[0-9]{6}Z")
         .expect("compiles")
-        .replace_all(t, "<stamp>")
+        .replace_all(t, "<stamp>");
+    Regex::new(r"(?m)^uname: .*$")
+        .expect("compiles")
+        .replace_all(&t, "uname: <system>")
         .into_owned()
 }
 

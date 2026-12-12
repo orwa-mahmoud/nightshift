@@ -136,16 +136,20 @@ pub fn sleeper() -> std::process::Child {
     cmd.spawn().expect("a long-lived process starts")
 }
 
-/// A session record's last two lines name the host process the hooks descend from, its pid and
-/// start time, when one runs above the tests (a run inside a Claude Code session) and nothing
-/// when none does: a fact of the machine, not of the hook. Both read as `<ancestor>`.
+/// The time zone the fixtures were recorded in, as a POSIX `TZ` string that needs no zone files.
+pub const RECORDED_ZONE: &str = "<+04>-04";
+
+/// A session or lease record names the host process the hooks descend from, its pid on one line
+/// and its start time on the next, when one runs above the tests (a run inside a Claude Code
+/// session), and leaves both lines empty when none does: a fact of the machine, not of the hook.
+/// Both read as absent.
 fn host_ancestor(text: &str) -> String {
     let start = regex::Regex::new(r"(?m)^[A-Z][a-z]{2} [A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [0-9]{4}$")
         .expect("compiles");
     let text = start.replace_all(text, "<start>");
-    regex::Regex::new(r"(?s)\A(s1\n[a-z]+\n[^\n]*\n[^\n]*\n)(?:<n>|[0-9]+)?\n(?:<start>)?\n\z")
+    regex::Regex::new(r"(?m)^(?:<n>|[0-9]+)\n<start>$")
         .expect("compiles")
-        .replace(&text, "${1}<ancestor>\n<ancestor>\n")
+        .replace_all(&text, "\n")
         .into_owned()
 }
 
@@ -257,6 +261,8 @@ pub fn git_identity() {
             .expect("the test git config is written");
         std::env::set_var("GIT_CONFIG_GLOBAL", &config);
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+        // What a test computes in its own process reads local time as the fixtures do.
+        std::env::set_var("TZ", RECORDED_ZONE);
     });
 }
 
@@ -338,6 +344,14 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
     git_identity();
     let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
         use std::io::Write as _;
+        // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
+        // on any machine, unless a test names its own.
+        if !command
+            .get_envs()
+            .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
+        {
+            command.env("TZ", RECORDED_ZONE);
+        }
         command
             .stdin(if stdin.is_some() {
                 std::process::Stdio::piped()
@@ -348,12 +362,14 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
             .stderr(std::process::Stdio::piped());
         let mut child = command.spawn().expect("the command runs");
         if let Some(input) = stdin {
-            child
-                .stdin
-                .take()
-                .expect("stdin is piped")
-                .write_all(input)
-                .expect("the input is written");
+            let written = child.stdin.take().expect("stdin is piped").write_all(input);
+            // A command that refuses before reading its input closes the pipe; that is its answer.
+            if let Err(e) = written {
+                assert!(
+                    e.kind() == std::io::ErrorKind::BrokenPipe,
+                    "the input is written: {e}"
+                );
+            }
         }
         let out = child.wait_with_output().expect("the command ends");
         crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))

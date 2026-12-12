@@ -52,6 +52,8 @@ fn corpus() -> Vec<PathBuf> {
             }
         }
     }
+    // The samples in order, then the edge cases: an order no folder's name can change.
+    files.sort();
     let dir = std::env::temp_dir().join(format!("ns-record-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the folder is created");
     for (i, text) in [
@@ -68,7 +70,6 @@ fn corpus() -> Vec<PathBuf> {
         std::fs::write(&file, text).expect("the edge case is written");
         files.push(file);
     }
-    files.sort();
     files
 }
 

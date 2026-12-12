@@ -285,6 +285,48 @@ struct Gathered {
 }
 
 impl Gathered {
+    /// Give each item's receipt the time its workers spent in each state, from the run's claims
+    /// laid over that item's sessions. A receipt the block cannot be written to keeps its text.
+    fn write_state_totals(&self, claims: &[nightshift_domain::time_states::Claim]) {
+        use nightshift_domain::time_states::{accumulated, worker_lanes, State};
+        for (receipt, row) in self.nav.iter().zip(&self.rows) {
+            let sessions: Vec<(String, i64, i64)> = self
+                .intervals
+                .iter()
+                .filter(|i| i.label == row.label)
+                .filter_map(|i| {
+                    let (from, to) = (i.start.parse::<i64>().ok()?, i.end.parse::<i64>().ok()?);
+                    Some((i.host.clone(), from, to.max(from)))
+                })
+                .collect();
+            if sessions.is_empty() || !receipt.is_file() {
+                continue;
+            }
+            let totals = accumulated(&worker_lanes(claims, &sessions));
+            let body = State::ALL.iter().fold(
+                String::from("| Where the time went | |\n| --- | --- |\n"),
+                |mut out, state| {
+                    if let Some(secs) = totals.get(state).filter(|s| **s > 0) {
+                        use std::fmt::Write as _;
+                        nightshift_domain::put!(
+                            out,
+                            "| {} | {} |\n",
+                            state.label(),
+                            nightshift_domain::session_words::duration(&secs.to_string())
+                        );
+                    }
+                    out
+                },
+            );
+            if let Err(e) = crate::receipt_files::write_block(receipt, "time-states", &body) {
+                eprintln!(
+                    "ns: the time states were not written to {}: {e}",
+                    receipt.display()
+                );
+            }
+        }
+    }
+
     fn new() -> Self {
         Self {
             rows: Vec::new(),
@@ -457,6 +499,10 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     let g = gather(site, &dir, &punch, &owner, remaining, true)?;
+    let time = Time::of(site);
+    if let Some(claims) = &time.claims {
+        g.write_state_totals(claims);
+    }
     if remaining && g.rows.is_empty() {
         remove_stale(&index_file);
         remove_stale(&dir.join("timeline.svg"));
@@ -467,7 +513,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         &date,
         &dir,
         &nightshift_domain::punch::shift_name(&punch),
-        &Time::of(site),
+        &time,
     );
     write::replace(&index_file, &page)?;
     let stamped = stamp_nav(&dir, &g.nav);
