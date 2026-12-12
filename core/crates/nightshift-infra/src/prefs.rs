@@ -8,12 +8,28 @@ use nightshift_domain::resolve::frozen_field;
 
 use crate::decisions::ParkNotice;
 use crate::records;
-use crate::rules_loader::{json_text, load, Strictness};
+use crate::rules_loader::{json_text, load, load_read_only, Strictness};
 use crate::site::Site;
 
 /// The preference `block.key` as text; empty when nothing states it.
 #[must_use]
 pub fn pref(site: &Site, block: &str, key: &str) -> String {
+    pref_as(site, block, key, load)
+}
+
+/// [`pref`] without the rules read keeping a copy: for a preview that must change nothing.
+#[must_use]
+pub fn pref_read_only(site: &Site, block: &str, key: &str) -> String {
+    pref_as(site, block, key, load_read_only)
+}
+
+type Loader = fn(
+    &Site,
+    Strictness,
+    &dyn crate::rules_loader::Notice,
+) -> Result<crate::rules_loader::Rules, String>;
+
+fn pref_as(site: &Site, block: &str, key: &str, load: Loader) -> String {
     let text = site
         .path("shift-policy")
         .and_then(|p| fs::read_to_string(p).ok());

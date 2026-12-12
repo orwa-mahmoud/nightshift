@@ -25,6 +25,7 @@ pub mod history;
 pub mod inbox;
 pub mod json;
 pub mod layout;
+pub mod migrate;
 pub mod morning_read;
 pub mod naming;
 pub mod pauses;

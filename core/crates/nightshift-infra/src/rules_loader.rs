@@ -301,11 +301,33 @@ fn keep_or_fail(
     Err(reason)
 }
 
-/// Read the effective rules of `site`.
+/// Read the effective rules of `site`, keeping a copy of the layers that read for a later
+/// fallback.
 ///
 /// # Errors
 /// The reason the rules cannot be read, when no fallback applies.
 pub fn load(site: &Site, strictness: Strictness, notice: &dyn Notice) -> Result<Rules, String> {
+    load_as(site, strictness, notice, true)
+}
+
+/// Read the effective rules of `site` and write nothing: for a preview that must change nothing.
+///
+/// # Errors
+/// As [`load`].
+pub fn load_read_only(
+    site: &Site,
+    strictness: Strictness,
+    notice: &dyn Notice,
+) -> Result<Rules, String> {
+    load_as(site, strictness, notice, false)
+}
+
+fn load_as(
+    site: &Site,
+    strictness: Strictness,
+    notice: &dyn Notice,
+    keep: bool,
+) -> Result<Rules, String> {
     let Some(shared) = site.path("rules") else {
         return Err("missing".to_owned());
     };
@@ -345,6 +367,8 @@ pub fn load(site: &Site, strictness: Strictness, notice: &dyn Notice) -> Result<
         }
         return Ok(Rules { rows });
     }
-    remember(site, &shared, member.as_deref(), run.as_deref());
+    if keep {
+        remember(site, &shared, member.as_deref(), run.as_deref());
+    }
     Ok(Rules { rows })
 }
