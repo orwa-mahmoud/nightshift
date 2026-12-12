@@ -1,6 +1,7 @@
 //! One module per verb. Each takes its arguments and returns its exit status; output and messages
 //! go to the streams the shell runtime used, byte for byte.
 
+mod check_items;
 mod path;
 mod punch_list;
 mod shift_policy;
@@ -12,6 +13,7 @@ pub type Verb = fn(&[String]) -> u8;
 
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
+    ("check-items", check_items::run),
     ("path", path::run),
     ("punch-list", punch_list::run),
     ("shift-policy", shift_policy::run),
