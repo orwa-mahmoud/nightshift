@@ -197,7 +197,9 @@ fn local(e: &str) -> Option<String> {
         .flatten()
 }
 
-fn overlap(host: &str) -> String {
+/// The host's note on how its token dimensions overlap.
+#[must_use]
+pub fn overlap(host: &str) -> String {
     hosts::field(host, "USAGE_OVERLAP")
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| OVERLAP_UNKNOWN.to_owned())

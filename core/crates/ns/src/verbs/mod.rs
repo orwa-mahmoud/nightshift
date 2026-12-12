@@ -7,6 +7,7 @@ mod decide;
 mod evidence_compare;
 mod hosts;
 mod link_workspace;
+mod morning_receipt;
 mod pages;
 mod path;
 mod plan_new;
@@ -29,6 +30,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("evidence-compare", evidence_compare::run),
     ("hosts", hosts::run),
     ("link-workspace", link_workspace::run),
+    ("morning-receipt", morning_receipt::run),
     ("pages", pages::run),
     ("path", path::run),
     ("plan-new", plan_new::run),

@@ -30,6 +30,7 @@ pub mod hosts;
 pub mod ids;
 pub mod lease;
 pub mod lock;
+pub mod morning;
 pub mod paths;
 pub mod plans;
 pub mod plugin;

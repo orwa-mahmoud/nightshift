@@ -25,6 +25,7 @@ mod hosts;
 mod inbox;
 mod link_workspace;
 mod morning_read;
+mod morning_receipt;
 mod naming;
 mod pages;
 mod path;
