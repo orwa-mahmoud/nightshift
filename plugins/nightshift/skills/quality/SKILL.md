@@ -71,7 +71,7 @@ For the third question, read `$NS/run/work-mode` and the remembered project defa
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-get`,
 run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" preflight-needs` against the areas this
 compose would select, fold every gap into the same question, and write the resolved policy with
-`shift-policy.sh … set --from-json -` before compose,
+`ns shift-policy set --from-json -` before compose,
 cut, or arm. Review-first writes only that policy; run-direct arms as soon as it lands.
 Artifact mode refuses repository-tool policies
 (`auto-add` and `review-missing`) and explains why; only existing-tools is valid there.

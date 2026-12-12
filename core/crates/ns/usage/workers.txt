@@ -1,10 +1,10 @@
-workers.sh — who does the work, on a project and on one item.
+ns workers — who does the work, on a project and on one item.
 
-  workers.sh [--project DIR]
-  workers.sh [--project DIR] --role coordinator|helper|reviewer
+  ns workers [--project DIR]
+  ns workers [--project DIR] --role coordinator|helper|reviewer
              [--host HOST] [--model NAME] [--effort LEVEL]
-  workers.sh [--project DIR] (--plan NAME | --run NAME) --item ID
-  workers.sh [--project DIR] (--plan NAME | --run NAME) --item ID
+  ns workers [--project DIR] (--plan NAME | --run NAME) --item ID
+  ns workers [--project DIR] (--plan NAME | --run NAME) --item ID
              [--worker SPEC] [--review SPEC] [--fallback SPEC]
 
 With no role and no item, prints the three project defaults, one line each:

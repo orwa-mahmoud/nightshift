@@ -1,6 +1,6 @@
-doctor.sh — read-only site diagnosis. Prints what Nightshift sees; never repairs.
+ns doctor — read-only site diagnosis. Prints what Nightshift sees; never repairs.
 
-  doctor.sh [--project DIR] [--run NAME]
+  ns doctor [--project DIR] [--run NAME]
 
 In a workspace that keeps runs, Doctor checks the run named with --run, by NIGHTSHIFT_RUN, or the
 only one; with several runs and none named, it prints one report per run.

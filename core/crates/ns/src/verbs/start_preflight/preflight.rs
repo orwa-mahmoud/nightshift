@@ -270,7 +270,7 @@ impl Main<'_> {
         if exists_or_link(&lease_file) && !lease_valid {
             v.refuse("lease malformed - ownership cannot be proven, so this is unowned state");
             v.repair("issue STOP, then run ns stop-shift in a terminal and start again; never edit or delete .shift-lease by hand");
-            v.repair("if the lease is still unowned after that, reset it yourself with: bash -c '. \"$NIGHTSHIFT_PLUGIN_ROOT/lib/lib.sh\"; ns_lease_reset_stale \"$NIGHTSHIFT_WORKSPACE/.nightshift\"' - a false result is a refusal, not permission to delete the lease directly");
+            v.repair("if the lease is still unowned after that, run Reset (\"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns\" reset-shift), which clears a lease no live process holds - a refusal there is not permission to delete the lease directly");
         }
         let paused = fence::site_paused(site);
         if shift_records::session_present(site) {

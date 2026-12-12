@@ -1,7 +1,7 @@
-shift-estimate.sh — size a shift from the owner's own history: the Time and Tokens totals of every
+ns shift-estimate — size a shift from the owner's own history: the Time and Tokens totals of every
 ticked item's receipt, live and archived.
 
-  shift-estimate.sh --project DIR [--items N]
+  ns shift-estimate --project DIR [--items N]
 
 Prints per-item figures — the median and the range of working time and of tokens (input plus
 output), and how many items each comes from — or says there are too few to estimate from. A

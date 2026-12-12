@@ -1,6 +1,6 @@
-scaffold.sh — copy the state templates into the workspace, never over an existing file.
+ns scaffold — copy the state templates into the workspace, never over an existing file.
 
-  scaffold.sh --project <ws> [--list] [<file>...]
+  ns scaffold --project <ws> [--list] [<file>...]
 
 With no file named it writes what every shift uses: the punch list, the parking lot, the snag
 log, the drafting table, and the shift log's header, and records the workspace once on the

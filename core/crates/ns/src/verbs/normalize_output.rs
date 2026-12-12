@@ -8,7 +8,7 @@ use nightshift_domain::normalize::{digest_preimage, parse, render, safe, Format,
 use nightshift_domain::punch::digest_bytes;
 
 const USAGE: &str = include_str!("../../usage/normalize-output.txt");
-const SHORT: &str = "usage: normalize-output.sh --format <fmt> --input <file> [--top N] [--json]";
+const SHORT: &str = "usage: ns normalize-output --format <fmt> --input <file> [--top N] [--json]";
 
 fn fail(message: &str) -> u8 {
     eprintln!("normalize-output: {message}");

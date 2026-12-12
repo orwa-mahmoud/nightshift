@@ -1,6 +1,6 @@
-send-message.sh — send a running shift a question or an answer.
+ns send-message — send a running shift a question or an answer.
 
-  send-message.sh --project DIR [--run NAME] [--text TEXT]
+  ns send-message --project DIR [--run NAME] [--text TEXT]
 
 Appends the message, with the local time, under `## Owner · <time>` in the run's
 inbox/messages.md. The run's worker is shown it at its next tool call and appends its reply under

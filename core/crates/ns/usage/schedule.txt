@@ -1,11 +1,11 @@
-schedule.sh — print the config your OS needs to start a shift at a fixed time.
+ns schedule — print the config your OS needs to start a shift at a fixed time.
 
 nightshift does not wait for a clock, and never will: a process that sleeps for hours dies to a
 closed lid, a logout, or a reboot, which is exactly the problem launchd and cron already solve.
 This generates their config, filled in for one project, and prints the single command that
 installs it. It registers nothing itself.
 
-  schedule.sh [--project DIR] [--at HH:MM] [--agent CMD] [--target KIND]
+  ns schedule [--project DIR] [--at HH:MM] [--agent CMD] [--target KIND]
               [--list] [--remove] [--preflight]
 
   --at HH:MM   24-hour local time. Required unless --list, --remove, or --preflight.
@@ -22,26 +22,26 @@ Record verbs write and read Markdown schedule records, and the record of each ru
 They start nothing and register nothing. --at, --list, --remove and --preflight
 are unchanged.
 
-  schedule.sh add --name NAME --cadence CADENCE (--prompt TEXT | --plan NAME)
+  ns schedule add --name NAME --cadence CADENCE (--prompt TEXT | --plan NAME)
               [--scope project|person] [--every N] [--time HH:MM]
               [--weekdays LIST] [--monthday D] [--date YYYY-MM-DD]
               [--timezone ZONE] [--skill NAME] [--context TEXT]
               [--host H] [--model M] [--effort E]
               [--overlap skip|queue] [--missed run|skip]
               [--limit MINUTES] [--until YYYY-MM-DD] [--projects LIST] [--id ID]
-  schedule.sh add --schedule ID [--scope project|person]
+  ns schedule add --schedule ID [--scope project|person]
               [--outcome done|stopped|skipped|missed|failed]
               [--started UTC] [--ended UTC] [--minutes N] [--tokens N]
               [--session REF] [--shift REF] [--note TEXT] [--id ID]
-  schedule.sh list [--scope project|person|all] [--schedule ID]
-  schedule.sh show ID [--scope project|person]
-  schedule.sh show --run ID [--schedule ID] [--scope project|person]
-  schedule.sh change ID [the same fields as add]
-  schedule.sh change --run ID [--schedule ID] [the same run fields as add]
-  schedule.sh pause ID [--until YYYY-MM-DD] [--scope project|person]
-  schedule.sh resume ID [--scope project|person]
-  schedule.sh remove ID [--scope project|person]
-  schedule.sh remove --run ID [--schedule ID] [--scope project|person]
+  ns schedule list [--scope project|person|all] [--schedule ID]
+  ns schedule show ID [--scope project|person]
+  ns schedule show --run ID [--schedule ID] [--scope project|person]
+  ns schedule change ID [the same fields as add]
+  ns schedule change --run ID [--schedule ID] [the same run fields as add]
+  ns schedule pause ID [--until YYYY-MM-DD] [--scope project|person]
+  ns schedule resume ID [--scope project|person]
+  ns schedule remove ID [--scope project|person]
+  ns schedule remove --run ID [--schedule ID] [--scope project|person]
 
 It runs offline and spends no model tokens — a session that has exhausted its credit can still
 register the run that starts when the credit returns.

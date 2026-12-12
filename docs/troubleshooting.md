@@ -172,11 +172,10 @@ against the [rules schema](knobs.md#editor-schema) without changing behaviour.
 hidden default; that question call is denied with a configuration repair. A non-empty value denies
 with that message and an empty value explicitly allows the tool.
 
-Exact tool-name matching needs no `jq` and no `python3`: the bundled reader parses `rules.json`
-directly, and an unreadable or unsupported file fails closed rather than arming with a guess. What
-`jq` still buys on POSIX is the hook payload — a shell command is extracted with `jq` or, without
-it, a `sed` fallback, while an MCP payload that cannot be decoded is treated as if it addressed
-the process lease and denied. Native Windows uses PowerShell's built-in `ConvertFrom-Json`.
+Tool-name matching needs no `jq` and no `python3`: the core parses `rules.json` and the hook
+payload itself, and an unreadable or unsupported file fails closed rather than arming with a
+guess. An MCP payload that cannot be decoded is treated as if it addressed the process lease and
+denied.
 
 **Repair.** Re-run setup and accept missing keys it offers. Do not paste a half-file over an
 owner-edited `rules.json`. During an active shift the session working the night is denied
@@ -223,9 +222,8 @@ stop attempt.
 night's leftovers. Killing `.watchman`'s pid is start's job when that pid is still live.
 
 If Doctor calls the lease malformed, Start fails closed instead. Issue STOP and confirm no worker
-or watchman is alive. On POSIX, load `lib/lib.sh` and call `ns_lease_reset_stale` as printed by
-Start; on native Windows, import `lib\Nightshift.psm1` and call
-`Reset-NSStaleLease .nightshift`. Never print, hand-edit, or selectively delete the lease.
+or watchman is alive, then run Reset (`ns reset-shift`), which clears a lease no live process
+holds. Never print, hand-edit, or selectively delete the lease.
 
 ## 6. Missing session identity
 

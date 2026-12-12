@@ -10,6 +10,7 @@ Tick the ones that apply to the files you changed; leave the rest.
 
 - [ ] Ran the focused checks for this area from the
       [contribution map](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/contribution-map.md).
+- [ ] The core changed: `cargo fmt`, `cargo clippy -D warnings` and `cargo test` pass in `core/`.
 - [ ] Shell changed: `shellcheck -x` passes, and it stays portable to macOS bash 3.2 with no
       GNU-only flags.
 - [ ] The stop gate changed: the description shows one blocked stop and one permitted stop.

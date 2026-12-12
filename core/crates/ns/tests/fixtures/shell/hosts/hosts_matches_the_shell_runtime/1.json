@@ -1,0 +1,15 @@
+{
+  "args": [
+    "/bin/bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/hosts.sh",
+    "claude"
+  ],
+  "stdout": {
+    "text": "host claude\ncli claude\ninstalled yes\nversion warning: old\nsigned-in yes\nmodel default\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

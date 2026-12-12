@@ -5,7 +5,7 @@
     "--help"
   ],
   "stdout": {
-    "text": "work-mode.sh — the work mode Setup offers for a project folder. Writes nothing.\n\n  work-mode.sh --project DIR\n\nPrints `repository` when DIR is a Git repository or holds one in an immediate non-hidden child,\notherwise `artifact`. A disposable scratch path gets no mode.\n\nExit: 0 printed · 1 usage, or DIR cannot be read · 2 DIR is a disposable scratch path\n"
+    "text": "ns work-mode — the work mode Setup offers for a project folder. Writes nothing.\n\n  ns work-mode --project DIR\n\nPrints `repository` when DIR is a Git repository or holds one in an immediate non-hidden child,\notherwise `artifact`. A disposable scratch path gets no mode.\n\nExit: 0 printed · 1 usage, or DIR cannot be read · 2 DIR is a disposable scratch path\n"
   },
   "stderr": {
     "text": ""

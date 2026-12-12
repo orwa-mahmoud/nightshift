@@ -26,6 +26,7 @@ mod evidence_ledger;
 mod expand_paths;
 mod export_support;
 mod file_map;
+mod gate_inert;
 mod gate_usage;
 mod hardhat;
 mod hardhat_control;

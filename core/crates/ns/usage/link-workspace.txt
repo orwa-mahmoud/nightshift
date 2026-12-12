@@ -1,1 +1,0 @@
-Explicitly connect this task root to an existing authoritative Nightshift workspace.

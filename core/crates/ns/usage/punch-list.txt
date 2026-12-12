@@ -1,7 +1,7 @@
-punch-list.sh — the gates block and one item, printed exactly as the owner wrote them.
+ns punch-list — the gates block and one item, printed exactly as the owner wrote them.
 
-  punch-list.sh --project <ws> next        the gates block, then the first still-open item
-  punch-list.sh --project <ws> item <item> the gates block, then that item, named by its
+  ns punch-list --project <ws> next        the gates block, then the first still-open item
+  ns punch-list --project <ws> item <item> the gates block, then that item, named by its
                                            number, its id, or its whole label
 
 The `## Gates` block may legitimately change mid-shift, so an item needs it fresh — and reading

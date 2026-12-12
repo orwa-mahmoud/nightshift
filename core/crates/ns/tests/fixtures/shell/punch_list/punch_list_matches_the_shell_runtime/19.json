@@ -7,7 +7,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "punch-list: usage: punch-list.sh [--project DIR] next|item <number|id|label>\n"
+    "text": "punch-list: usage: ns punch-list [--project DIR] next|item <number|id|label>\n"
   },
   "code": 1,
   "changes": []

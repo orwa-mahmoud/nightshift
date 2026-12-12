@@ -106,7 +106,7 @@ Invoking Doctor alone must leave the tree byte-identical. Never perform a repair
 Doctor was invoked.
 
 When cross-host continuity is relevant, summarize stand-down and revival from `$NS/run/shift-log.md`
-(no secrets), and run `continuity-handoff.sh fence-check` only when a duplicate worker or unfenced
+(no secrets), and run `ns continuity-handoff fence-check` only when a duplicate worker or unfenced
 prior owner is suspected.
 
 ## 3. After the report

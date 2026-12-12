@@ -1,8 +1,8 @@
-provision-recover.sh — finish or undo a provisioning transaction, natively.
+ns provision-recover — finish or undo a provisioning transaction, natively.
 
-  provision-recover.sh --project DIR [--budget-seconds N]
-  provision-recover.sh --project DIR --rollback [--budget-seconds N]
-  provision-recover.sh --project DIR --diagnose
+  ns provision-recover --project DIR [--budget-seconds N]
+  ns provision-recover --project DIR --rollback [--budget-seconds N]
+  ns provision-recover --project DIR --diagnose
 
 Reads .nightshift/run/provision-transaction.json and settles it. A failed transaction, or one
 that stopped at authorize, capture-baseline, apply, smoke, or rollback, returns every

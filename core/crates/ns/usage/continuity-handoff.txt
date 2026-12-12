@@ -1,7 +1,7 @@
-continuity-handoff.sh — cross-host handoff and campaign sequencing helpers.
+ns continuity-handoff — cross-host handoff and campaign sequencing helpers.
 
-  continuity-handoff.sh fence-check --project DIR
-  continuity-handoff.sh handoff-package|campaign-sequence|transition-history --input PATH
+  ns continuity-handoff fence-check --project DIR
+  ns continuity-handoff handoff-package|campaign-sequence|transition-history --input PATH
 
 fence-check reads the on-disk lease / session / pid. --input JSON flags cannot grant
 takeover. Missing or unreadable fence refuses (non-zero).

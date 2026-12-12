@@ -1,0 +1,16 @@
+{
+  "args": [
+    "awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/receipt-legacy.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts/README.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

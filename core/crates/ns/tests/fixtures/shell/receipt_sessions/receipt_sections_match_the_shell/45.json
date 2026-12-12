@@ -1,0 +1,16 @@
+{
+  "args": [
+    "awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-session-data.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md"
+  ],
+  "stdout": {
+    "text": "b22df002e9702202 1796148000 1796149800 1800 500 200 ticked cw=50 cr=1000 rea=20 paused=0 host=claude/claude-haiku run=tidy-logs checkpoint=b22df002e9702202:2\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,9 +1,9 @@
-retain-history.sh — preview or apply Nightshift history retention.
+ns retain-history — preview or apply Nightshift history retention.
 
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 Default is a dry run: print eligible paths, ages, and the governing rule.
 --apply deletes only that allowlist, and only while the workspace is unarmed.
 
-  retain-history.sh [--project DIR] [--apply]
+  ns retain-history [--project DIR] [--apply]
 
 Exit: 0 previewed or applied · 1 usage · 2 armed / refused · 3 apply failed

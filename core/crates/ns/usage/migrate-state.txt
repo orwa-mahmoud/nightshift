@@ -1,6 +1,6 @@
-migrate-state.sh — move a workspace's state files into the current layout.
+ns migrate-state — move a workspace's state files into the current layout.
 
-  migrate-state.sh [--project DIR] [--apply]
+  ns migrate-state [--project DIR] [--apply]
 
 Previews by default: every move, every settings block renamed, every link written again so it
 still resolves, every old path written as plain text in the punch list, the parking lot and the

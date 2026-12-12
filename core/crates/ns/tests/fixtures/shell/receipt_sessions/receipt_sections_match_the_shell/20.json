@@ -1,13 +1,12 @@
 {
   "args": [
-    "bash",
-    "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
-    "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts/README.md"
+    "awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-session-data.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md"
   ],
   "stdout": {
-    "text": "![Timeline](./timeline.svg)\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| 1. Drop empty log lines. | ticked | main worker · Haiku | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** | [./01-drop-empty-log-lines-t1dy.md](./01-drop-empty-log-lines-t1dy.md) |\n| 2. Leave the running shift a note. | open | — | **—** | **—** | [./02-leave-the-running-shift-a-note-r0un.md](./02-leave-the-running-shift-a-note-r0un.md) |\n| **Totals** |  |  | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** |  |\nTook 30m 0s. One after another it would have taken 30m 0s.\nIn includes cached context re-read on every turn.\n"
+    "text": "a11ce001e9701101 1794971400 1794975300 2700 800 300 ticked cw=100 cr=2000 rea=40 paused=1200 why=usage%20limit host=cursor/composer-2.5 run=export-notes-helper-n2co checkpoint=a11ce001e9701101:3\n"
   },
   "stderr": {
     "text": ""

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "/bin/bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/hosts.sh",
+    "nobody"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "hosts: unknown argument: nobody\n"
+  },
+  "code": 1,
+  "changes": []
+}

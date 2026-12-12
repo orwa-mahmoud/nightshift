@@ -1,6 +1,6 @@
-park-needs.sh — park the items whose elevation the owner has not granted.
+ns park-needs — park the items whose elevation the owner has not granted.
 
-  park-needs.sh --project DIR
+  ns park-needs --project DIR
 
 Start asks nothing. It arms, parks every item the permission preflight found a gap for, and
 works the rest. This helper is that parking step, so it is mechanical rather than remembered:

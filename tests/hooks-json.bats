@@ -1,13 +1,14 @@
 load helpers
 
 # run_command_files <plugin-root> <root-variable> <command> — a `run.sh <host> <hook>` manifest
-# command names a real entry, a real host descriptor and a real hook program.
+# command reaches a hook the core runs: driven from an unarmed folder, it exits cleanly.
 run_command_files() {
-  local prog host hook
+  local prog host hook dir
   read -r prog host hook <<<"${3//\"/}"
   prog="${prog/\$\{$2\}/$1}"
-  [ -f "$prog" ] && [ -f "$1/hosts/$host.sh" ] && [ -f "$1/hooks/$hook.sh" ] || {
-    echo "hooks.json names a missing file: $3"
+  dir="$(mktemp -d "$BATS_TEST_TMPDIR/hook.XXXXXX")"
+  (cd "$dir" && printf '{}' | "$prog" "$host" "$hook") >/dev/null || {
+    echo "hooks.json names a hook the core does not run: $3"
     return 1
   }
 }
@@ -41,6 +42,7 @@ run_command_files() {
   dir="$BATS_TEST_TMPDIR/plugin root with spaces"
   mkdir -p "$dir"
   cp -R "$BATS_TEST_DIRNAME/../plugins/nightshift/." "$dir/"
+  mkdir -p "$dir/bin" && cp "$(core_bin)" "$dir/bin/ns"
   p="$(new_project)"
   cmd="$(jq -r '.hooks.Stop[0].hooks[0].command' "$BATS_TEST_DIRNAME/../plugins/nightshift/hooks/claude/hooks.json")"
   CLAUDE_PLUGIN_ROOT="$dir" CLAUDE_PROJECT_DIR="$p" run sh -c "printf '{}' | $cmd"
@@ -108,18 +110,17 @@ run_command_files() {
     | all(test("^powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand [A-Za-z0-9+/]+={0,2}$"))' "$f" >/dev/null
   while IFS="$(printf '\t')" read -r event cmd; do
     case "$event" in
-      PreToolUse) script_name=hardhat.ps1 ;;
-      PostToolUse) script_name=pulse.ps1 ;;
-      SessionEnd) script_name=session-end.ps1 ;;
-      Stop) script_name=clock-out-gate.ps1 ;;
-      UserPromptSubmit) script_name=prompt-submit.ps1 ;;
+      PreToolUse) hook=hardhat ;;
+      PostToolUse) hook=pulse ;;
+      SessionEnd) hook=session-end ;;
+      Stop) hook=clock-out-gate ;;
+      UserPromptSubmit) hook=prompt-submit ;;
       *) echo "unexpected Codex Windows hook event: $event"; return 1 ;;
     esac
     # PowerShell encodes the payload as UTF-16LE, not the UTF-8 that jq decodes.
     script="$(printf '%s' "${cmd##* }" | openssl base64 -d -A | iconv -f UTF-16LE -t UTF-8)"
-    expected="\$ErrorActionPreference = 'Stop'; \$ProgressPreference = 'SilentlyContinue'; \$input | & (Join-Path -Path \$env:PLUGIN_ROOT -ChildPath 'hooks/windows/$script_name') -HostName codex; exit \$LASTEXITCODE"
+    expected="\$ErrorActionPreference = 'Stop'; \$ProgressPreference = 'SilentlyContinue'; \$input | & (Join-Path -Path \$env:PLUGIN_ROOT -ChildPath 'runtime/windows/ns.ps1') hook codex $hook; exit \$LASTEXITCODE"
     [ "$script" = "$expected" ] || { echo "unexpected Codex Windows payload for $event: $script"; return 1; }
-    [ -f "$root/hooks/windows/$script_name" ] || { echo "Codex Windows hook names a missing file: $script_name"; return 1; }
   done < <(jq -r '.hooks | to_entries[] | [.key, .value[0].hooks[0].commandWindows] | @tsv' "$f")
   while IFS= read -r cmd; do
     run_command_files "$root" PLUGIN_ROOT "$cmd"

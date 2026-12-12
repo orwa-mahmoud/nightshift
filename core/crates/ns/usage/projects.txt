@@ -1,10 +1,10 @@
-projects.sh — the person's Nightshift projects, one absolute path per line.
+ns projects — the person's Nightshift projects, one absolute path per line.
 
-  projects.sh [--project DIR] [list]
-  projects.sh [--project DIR] add [DIR]
-  projects.sh [--project DIR] remove DIR
-  projects.sh found
-  projects.sh import
+  ns projects [--project DIR] [list]
+  ns projects [--project DIR] add [DIR]
+  ns projects [--project DIR] remove DIR
+  ns projects found
+  ns projects import
 
 The list lives in the per-user folder: $XDG_CONFIG_HOME/nightshift/projects.md, or
 ~/.config/nightshift/projects.md when that is unset. On Windows it is

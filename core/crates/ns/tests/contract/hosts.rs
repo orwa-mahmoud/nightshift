@@ -12,19 +12,12 @@ fn fake(dir: &Path, name: &str, body: &str) {
 }
 
 fn run(mut command: Command, path: &str, project: &Path) -> (String, String, i32) {
-    let out = command
+    command
         .env("PATH", path)
         .env_remove("NIGHTSHIFT_RUN")
         .env("CLAUDE_PROJECT_DIR", project)
-        .current_dir(project)
-        .output()
-        .expect("the command runs");
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-    (
-        text(&out.stdout),
-        text(&out.stderr),
-        out.status.code().unwrap_or(-1),
-    )
+        .current_dir(project);
+    crate::support::execute(command, None)
 }
 
 #[test]

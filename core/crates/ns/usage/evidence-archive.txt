@@ -1,6 +1,6 @@
-evidence-archive.sh — file tonight's findings ledger into the shift's archive folder.
+ns evidence-archive — file tonight's findings ledger into the shift's archive folder.
 
-  evidence-archive.sh --project DIR [--shift-id ID]
+  ns evidence-archive --project DIR [--shift-id ID]
 
 Appends the live findings ledger to the shift's folder, at the path the ledger has live
 (`run/evidence/findings.jsonl`), when the ledger exists and is non-empty, and leaves the live file

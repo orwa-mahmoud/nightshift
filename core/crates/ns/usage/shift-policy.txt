@@ -1,9 +1,9 @@
-shift-policy.sh — read and write the three policy files, and print the one resolved view.
+ns shift-policy — read and write the three policy files, and print the one resolved view.
 
-  shift-policy.sh --project DIR get
-  shift-policy.sh --project DIR set --from-json FILE|-
-  shift-policy.sh --project DIR defaults-get
-  shift-policy.sh --project DIR defaults-set [--verificationProfile fast|balanced|strict|custom]
+  ns shift-policy --project DIR get
+  ns shift-policy --project DIR set --from-json FILE|-
+  ns shift-policy --project DIR defaults-get
+  ns shift-policy --project DIR defaults-set [--verificationProfile fast|balanced|strict|custom]
                                             [--hours N|null] [--execution review-first|run-direct]
                                             [--toolingPolicy existing-tools|review-missing|auto-add]
 
@@ -11,9 +11,9 @@ defaults-get and defaults-set read and write the shift block of rules.json, whic
 remembered choice lives. A workspace that still carries the older shift-defaults.json is read
 from it until `migrate` moves it, so upgrading loses nothing.
 
-  shift-policy.sh --project DIR resolve [--json|--table]
-  shift-policy.sh --project DIR migrate [--dry-run]
-  shift-policy.sh --project DIR archive
+  ns shift-policy --project DIR resolve [--json|--table]
+  ns shift-policy --project DIR migrate [--dry-run]
+  ns shift-policy --project DIR archive
 
 migrate moves the remembered composition choices out of shift-defaults.json into the shift block
 of rules.json, the one file the owner edits. It refuses an armed workspace, validates the whole

@@ -1,6 +1,6 @@
-reset-shift.sh — abandon current runtime mechanics. Preserves punch list, rules, and history.
+ns reset-shift — abandon current runtime mechanics. Preserves punch list, rules, and history.
 
-  reset-shift.sh --project DIR
+  ns reset-shift --project DIR
 
 Performs Stop, then removes the deadline and leftover STOP/reason markers.
 --project is required. Does not use the current working directory.

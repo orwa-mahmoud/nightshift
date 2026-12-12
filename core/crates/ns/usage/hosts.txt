@@ -1,6 +1,6 @@
-hosts.sh — which host CLIs are installed, and the models they offer.
+ns hosts — which host CLIs are installed, and the models they offer.
 
-  hosts.sh [<host>]
+  ns hosts [<host>]
 
 One block per supported host, or only the named host's block. installed is yes or
 "not installed". signed-in is yes, no, or unknown where the CLI cannot say. A model

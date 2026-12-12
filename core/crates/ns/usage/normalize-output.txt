@@ -1,6 +1,6 @@
-normalize-output.sh — one tool's raw output as one compact, comparable summary.
+ns normalize-output — one tool's raw output as one compact, comparable summary.
 
-  normalize-output.sh --format <fmt> --input <file> [--top N] [--json]
+  ns normalize-output --format <fmt> --input <file> [--top N] [--json]
 
 Formats: eslint-json, tsc, coverage-summary, sarif, npm-audit, junit, lcov.
 pytest-junit is an alias of junit: pytest writes JUnit XML, so the two parse
@@ -8,7 +8,7 @@ identically and both report as junit.
 
 Reads the named file and nothing else. Writes nothing, installs nothing, asks
 nothing. The summary is deterministic: the same file always yields the same
-bytes, so two nights diff against each other and `evidence.sh append` can
+bytes, so two nights diff against each other and `ns evidence append` can
 carry the result as a finding of domain tool-output.
 
 Two digests travel with a summary. `digest` covers the result — the format, the

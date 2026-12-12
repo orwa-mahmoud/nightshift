@@ -1,10 +1,10 @@
-provision.sh — thin auto-add seatbelt. No recipe engine.
+ns provision — thin auto-add seatbelt. No recipe engine.
 
-  provision.sh --project DIR baseline --surface PATH [PATH ...]
-  provision.sh --project DIR baseline --surface PATH [--surface PATH ...]
-  provision.sh --project DIR diff
-  provision.sh --project DIR rollback
-  provision.sh --project DIR recover
+  ns provision --project DIR baseline --surface PATH [PATH ...]
+  ns provision --project DIR baseline --surface PATH [--surface PATH ...]
+  ns provision --project DIR diff
+  ns provision --project DIR rollback
+  ns provision --project DIR recover
 
 The skill tells the model to inspect the package manager, choose a compatible tool,
 install, smoke, and record. This helper only captures a write-surface baseline,

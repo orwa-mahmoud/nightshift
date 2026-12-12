@@ -1,6 +1,6 @@
-pages.sh — rebuild the pages built from the records.
+ns pages — rebuild the pages built from the records.
 
-  pages.sh [--project DIR]
+  ns pages [--project DIR]
 
 A second run writes the same bytes.
 

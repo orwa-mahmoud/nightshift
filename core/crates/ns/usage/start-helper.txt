@@ -1,8 +1,8 @@
-start-helper.sh — hand one item of a running shift to a helper worker.
+ns start-helper — hand one item of a running shift to a helper worker.
 
-  start-helper.sh --project DIR --item ID --host claude|codex|cursor [--run PARENT] [--review]
+  ns start-helper --project DIR --item ID --host claude|codex|cursor [--run PARENT] [--review]
                    [--model NAME] [--effort LEVEL] [-- CLI-arg...]
-  start-helper.sh --project DIR --item ID --worker NAME [--run PARENT] [--review]
+  ns start-helper --project DIR --item ID --worker NAME [--run PARENT] [--review]
 
 The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
 out. The helper is a run of its own, named <parent>-helper-<id>, living in

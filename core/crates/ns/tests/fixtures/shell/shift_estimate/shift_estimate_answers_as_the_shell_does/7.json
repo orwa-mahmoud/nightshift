@@ -7,7 +7,7 @@
     "--help"
   ],
   "stdout": {
-    "text": "shift-estimate.sh — size a shift from the owner's own history: the Time and Tokens totals of every\nticked item's receipt, live and archived.\n\n  shift-estimate.sh --project DIR [--items N]\n\nPrints per-item figures — the median and the range of working time and of tokens (input plus\noutput), and how many items each comes from — or says there are too few to estimate from. A\nreceipt with no reading for a figure is counted as missing, never as zero. With --items N it adds\nthe total for N items, a suggested deadline and a suggested item budget in the punch list's\n`Budget:` syntax. Every figure is an estimate from past receipts, never a limit. Read-only.\n\nExit: 0 printed · 1 usage/resolve\n"
+    "text": "ns shift-estimate — size a shift from the owner's own history: the Time and Tokens totals of every\nticked item's receipt, live and archived.\n\n  ns shift-estimate --project DIR [--items N]\n\nPrints per-item figures — the median and the range of working time and of tokens (input plus\noutput), and how many items each comes from — or says there are too few to estimate from. A\nreceipt with no reading for a figure is counted as missing, never as zero. With --items N it adds\nthe total for N items, a suggested deadline and a suggested item budget in the punch list's\n`Budget:` syntax. Every figure is an estimate from past receipts, never a limit. Read-only.\n\nExit: 0 printed · 1 usage/resolve\n"
   },
   "stderr": {
     "text": ""

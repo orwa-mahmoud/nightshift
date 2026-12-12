@@ -2,7 +2,7 @@
 //! each warning and refusal followed by what it means and the repairs the explanations table
 //! carries for its topic.
 
-/// What each verdict topic means and what to do about it, shared with the PowerShell runtime.
+/// What each verdict topic means and what to do about it, from the table the plugin ships.
 const EXPLAIN: &str = include_str!("../../../../plugins/nightshift/lib/preflight-explain.txt");
 
 /// The `kind` lines (`explain` or `repair`) the table carries for `topic`, in file order.

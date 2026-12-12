@@ -1,5 +1,5 @@
 //! One module per verb. Each takes its arguments and returns its exit status; output and messages
-//! go to the streams the shell runtime used, byte for byte.
+//! go to stdout and stderr exactly as the recorded contract fixtures hold them.
 
 mod archive_receipts;
 mod catalog_index;

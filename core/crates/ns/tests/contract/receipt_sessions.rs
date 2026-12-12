@@ -17,13 +17,8 @@ fn awk(program: &str, vars: &[(&str, &str)], file: &Path) -> String {
     for (k, v) in vars {
         command.arg("-v").arg(format!("{k}={v}"));
     }
-    let out = command
-        .arg("-f")
-        .arg(lib().join(program))
-        .arg(file)
-        .output()
-        .expect("awk runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    command.arg("-f").arg(lib().join(program)).arg(file);
+    crate::recorded::shell(&mut command, None).stdout_text()
 }
 
 fn shell(call: &str, args: &[&str]) -> String {

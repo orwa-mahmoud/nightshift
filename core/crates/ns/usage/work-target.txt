@@ -1,6 +1,6 @@
-work-target.sh — records the folder a project's shifts work in, and its work mode.
+ns work-target — records the folder a project's shifts work in, and its work mode.
 
-  work-target.sh --project DIR --path TARGET [--mode repository|artifact]
+  ns work-target --project DIR --path TARGET [--mode repository|artifact]
 
 Writes TARGET's absolute canonical path to the project's work-target record and the mode
 (default repository) to its work-mode record, then prints `work-target <path> mode <mode>`. In

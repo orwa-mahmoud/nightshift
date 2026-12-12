@@ -1,7 +1,7 @@
-path.sh — where a state file lives in this workspace's layout.
+ns path — where a state file lives in this workspace's layout.
 
-  path.sh [--project DIR] <key>...    one absolute path per key, in the order named
-  path.sh [--project DIR] --list      every key with its path, tab separated
+  ns path [--project DIR] <key>...    one absolute path per key, in the order named
+  ns path [--project DIR] --list      every key with its path, tab separated
 
 The layout table beside the library is the one answer. A skill command names a key instead of
 spelling a path under .nightshift/, so the same command lands in the right place whichever

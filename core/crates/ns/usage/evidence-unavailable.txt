@@ -1,6 +1,6 @@
-evidence-unavailable.sh — apply the item's unavailable setting.
+ns evidence-unavailable — apply the item's unavailable setting.
 
-  evidence-unavailable.sh --project DIR --item LABEL --reason TEXT
+  ns evidence-unavailable --project DIR --item LABEL --reason TEXT
 
 hold closes the item as stopped, with the reason on its receipt and the snag log.
 park writes one parking-lot entry and leaves the item. note ticks it and records the reason.

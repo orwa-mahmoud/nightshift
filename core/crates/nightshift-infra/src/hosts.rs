@@ -1,4 +1,4 @@
-//! The hosts Nightshift runs under, from the descriptors the plugin ships in `hosts/<host>.sh`,
+//! The hosts Nightshift runs under, from the descriptors the plugin ships in `hosts/<host>.conf`,
 //! compiled in. A descriptor's data fields are read as text, never run.
 
 use std::fmt::Write as _;
@@ -11,19 +11,19 @@ use std::time::{Duration, Instant};
 const DESCRIPTORS: &[(&str, &str)] = &[
     (
         "antigravity",
-        include_str!("../../../../plugins/nightshift/hosts/antigravity.sh"),
+        include_str!("../../../../plugins/nightshift/hosts/antigravity.conf"),
     ),
     (
         "claude",
-        include_str!("../../../../plugins/nightshift/hosts/claude.sh"),
+        include_str!("../../../../plugins/nightshift/hosts/claude.conf"),
     ),
     (
         "codex",
-        include_str!("../../../../plugins/nightshift/hosts/codex.sh"),
+        include_str!("../../../../plugins/nightshift/hosts/codex.conf"),
     ),
     (
         "cursor",
-        include_str!("../../../../plugins/nightshift/hosts/cursor.sh"),
+        include_str!("../../../../plugins/nightshift/hosts/cursor.conf"),
     ),
 ];
 

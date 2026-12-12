@@ -1,5 +1,5 @@
-//! A lock that is a folder holding its owner's process id, shared with the shell runtime: either
-//! runtime honours a lock the other holds, and breaks one whose holder is provably gone.
+//! A lock that is a folder holding its owner's process id, the same shape an installed earlier
+//! release uses: each honours a lock the other holds, and breaks one whose holder is provably gone.
 
 use std::fs;
 use std::io::Write as _;

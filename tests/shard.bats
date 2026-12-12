@@ -56,19 +56,6 @@ paths_of() {
   done
 }
 
-@test "one shard lists the coverage inventory in path order" {
-  local platform listed
-  grep -q 'tests/run-shard.sh 1 1 --list' "$REPO_ROOT/tests/coverage.sh"
-  for platform in linux macos; do
-    listed="$(
-      cd "$REPO_ROOT" && NIGHTSHIFT_SHARD_PLATFORM="$platform" \
-        "$REPO_ROOT/tests/run-shard.sh" 1 1 --list
-    )"
-    diff -u <(cd "$REPO_ROOT" && find tests -name '*.bats' | LC_ALL=C sort) <(printf '%s\n' "$listed") \
-      || { echo "$platform inventory broke"; return 1; }
-  done
-}
-
 @test "the same file list is packed the same way twice" {
   local platform first second
   for platform in linux macos; do

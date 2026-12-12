@@ -39,6 +39,10 @@ while IFS= read -r path || [ -n "$path" ]; do
       suite=true
       validate=true
       ;;
+    core/*)
+      suite=true
+      lint=true
+      ;;
     .github/workflows/ci.yaml)
       suite=true
       lint=true

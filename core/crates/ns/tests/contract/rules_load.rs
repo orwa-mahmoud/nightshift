@@ -21,8 +21,8 @@ fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
     if let Some(run) = run {
         command.env("NIGHTSHIFT_RUN", run);
     }
-    let out = command.current_dir(project).output().expect("bash runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    command.current_dir(project);
+    crate::recorded::shell(&mut command, None).stdout_text()
 }
 
 fn native_get(project: &Path, run: Option<&str>, block: &str, key: &str) -> String {

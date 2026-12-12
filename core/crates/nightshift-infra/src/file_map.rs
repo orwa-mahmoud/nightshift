@@ -240,8 +240,8 @@ Declared but not found in the work target: ",
     )
 }
 
-/// A block that cannot be written leaves the receipt as it was; the shell does not stop the tick
-/// for it either, but the cause is reported.
+/// A block that cannot be written leaves the receipt as it was and does not stop the tick; the
+/// cause is reported.
 fn report(result: std::io::Result<()>, receipt: &Path) {
     if let Err(e) = result {
         eprintln!(

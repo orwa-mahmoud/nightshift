@@ -76,8 +76,8 @@ const cleanEnv = (): NodeJS.ProcessEnv => {
   return env;
 };
 
-const ns = (script: string, project: string, args: readonly string[]) =>
-  run(join(plugin, "runtime", script), ["--project", project, ...args], { cwd: project, env: cleanEnv() });
+const ns = (verb: string, project: string, args: readonly string[]) =>
+  run(join(plugin, "runtime", "ns"), [verb, "--project", project, ...args], { cwd: project, env: cleanEnv() });
 
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
@@ -160,12 +160,12 @@ describe("plans and decisions", () => {
     const role = { role: "helper", host: "cursor", model: "grok-4.7", effort: "xhigh" };
     const posted = await call("POST", `/api/projects/${projectId}/workers`, role);
     expect(posted.status).toBe(200);
-    await ns("workers.sh", direct, ["--role", "helper", "--host", "cursor", "--model", "grok-4.7", "--effort", "xhigh"]);
+    await ns("workers", direct, ["--role", "helper", "--host", "cursor", "--model", "grok-4.7", "--effort", "xhigh"]);
     expect(await readFile(join(project, ".nightshift/rules.json"), "utf8")).toBe(await readFile(join(direct, ".nightshift/rules.json"), "utf8"));
 
     const created = await call("POST", `/api/projects/${projectId}/plans`, { name: "Gamma" });
     expect(created.status).toBe(200);
-    await ns("plan-new.sh", direct, ["--name", "Gamma"]);
+    await ns("plan-new", direct, ["--name", "Gamma"]);
     expect(await readFile(join(project, ".nightshift/staging/plans/gamma.md"), "utf8")).toBe(
       await readFile(join(direct, ".nightshift/staging/plans/gamma.md"), "utf8"),
     );
@@ -176,7 +176,7 @@ describe("plans and decisions", () => {
       fallback: [{ host: "claude" }, { host: "cursor", model: "gpt-5.6-sol", effort: "xhigh" }],
     });
     expect(assigned.status).toBe(200);
-    await ns("workers.sh", direct, [
+    await ns("workers", direct, [
       "--plan",
       "Alpha",
       "--item",
@@ -194,7 +194,7 @@ describe("plans and decisions", () => {
 
     const moved = await call("POST", `/api/projects/${projectId}/plan-items`, { id: "bb22", from: "Alpha", to: "Beta" });
     expect(moved.status).toBe(200);
-    await ns("plan-item.sh", direct, ["bb22", "--from", "Alpha", "--to", "Beta"]);
+    await ns("plan-item", direct, ["bb22", "--from", "Alpha", "--to", "Beta"]);
     expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toBe(
       await readFile(join(direct, ".nightshift/staging/plans/alpha.md"), "utf8"),
     );
@@ -204,24 +204,24 @@ describe("plans and decisions", () => {
 
     const recorded = await call("POST", `/api/projects/${projectId}/plan-records`, { plan: "Gamma", action: "approved", by: "Mina Chen", note: "ship it" });
     expect(recorded.status).toBe(200);
-    await ns("plan-record.sh", direct, ["--plan", "Gamma", "--action", "approved", "--by", "Mina Chen", "--note", "ship it"]);
+    await ns("plan-record", direct, ["--plan", "Gamma", "--action", "approved", "--by", "Mina Chen", "--note", "ship it"]);
     expect(normalize(await readFile(join(project, ".nightshift/staging/records/gamma.md"), "utf8"))).toBe(
       normalize(await readFile(join(direct, ".nightshift/staging/records/gamma.md"), "utf8")),
     );
 
     const answered = await call("POST", `/api/projects/${projectId}/decisions/k7qm`, { answer: "approve", by: "Mina Chen", note: "keep it" });
     expect(answered.status).toBe(200);
-    await ns("decide.sh", direct, ["k7qm", "approve", "--by", "Mina Chen", "--note", "keep it"]);
+    await ns("decide", direct, ["k7qm", "approve", "--by", "Mina Chen", "--note", "keep it"]);
     const decisionPath = ".nightshift/inbox/decisions/keep-the-name-k7qm.md";
     expect(normalize(await readFile(join(project, decisionPath), "utf8"))).toBe(normalize(await readFile(join(direct, decisionPath), "utf8")));
 
     const shift = await call("POST", `/api/projects/${projectId}/punch-lists/live/items/cc33/assignment`, { worker: { host: "cursor" }, review: "none" });
     expect(shift.status).toBe(200);
-    await ns("workers.sh", direct, ["--run", "live", "--item", "cc33", "--worker", "cursor", "--review", "none"]);
+    await ns("workers", direct, ["--run", "live", "--item", "cc33", "--worker", "cursor", "--review", "none"]);
     expect(await readFile(join(project, ".nightshift/runs/live/punch-list.md"), "utf8")).toBe(
       await readFile(join(direct, ".nightshift/runs/live/punch-list.md"), "utf8"),
     );
-    const { stdout } = await run(join(plugin, "runtime/punch-list.sh"), ["--project", project, "item", "cc33"], {
+    const { stdout } = await run(join(plugin, "runtime/ns"), ["punch-list", "--project", project, "item", "cc33"], {
       cwd: project,
       env: { ...cleanEnv(), NIGHTSHIFT_RUN: "live" },
     });

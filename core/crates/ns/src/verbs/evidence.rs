@@ -23,7 +23,7 @@ fn die(code: u8, message: impl Into<String>) -> Die {
 }
 
 fn usage() -> Die {
-    Die(1, format!("usage: evidence.sh --project DIR {VERBS} ..."))
+    Die(1, format!("usage: ns evidence --project DIR {VERBS} ..."))
 }
 
 enum Cmd {

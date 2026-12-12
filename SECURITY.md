@@ -15,10 +15,10 @@ notification command.
 
 ## What the runtime needs
 
-The plugin is shell scripts, PowerShell scripts, and Markdown. It ships no binary and installs no
-package. macOS and Linux use Bash 3.2 or later with the standard POSIX tools; native Windows uses
-PowerShell 5.1 or later. Git is needed for a shift that works a repository. On POSIX, `jq` or
-`python3` reads JSON when present, and neither is required to enforce the owner's rules.
+The plugin is one native program, the Nightshift core, with its skills and Markdown. It installs
+no package. A POSIX `sh` launcher starts the core on macOS and Linux, and a PowerShell 5.1 or later
+launcher on native Windows. Git is needed for a shift that works a repository. Nothing else is
+required to enforce the owner's rules: no `jq`, Python or Node.js.
 
 ## Tightening an unattended shift
 

@@ -414,7 +414,7 @@ fn provisioning(r: &mut Report, site: &Site) {
         return;
     }
     let inspect = format!(
-        "inspect {} and {}/, restore by hand or run provision.sh rollback after fixing the target, then Start again",
+        "inspect {} and {}/, restore by hand or run ns provision rollback after fixing the target, then Start again",
         site.name("provision-transaction"),
         site.name("provision-baseline")
     );

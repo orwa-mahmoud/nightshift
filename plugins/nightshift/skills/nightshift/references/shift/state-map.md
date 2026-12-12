@@ -58,7 +58,7 @@ the only run when there is one. A workspace at state-version `2` keeps the shift
 shared ones, and one at `1`, or with no marker, keeps every file at the top of `.nightshift/`; the
 runtime reads and guards each where it is. `ns migrate-state` previews the move into the current
 layout and makes it with `--apply` (`-Apply` on native Windows); Doctor and Setup describe it.
-`lib/state-layout.tsv` is the one table both runtimes read, with every path each file has had, and
+`lib/state-layout.tsv` is the one table the core reads, with every path each file has had, and
 `ns path <key>` prints where a file sits in this workspace.
 
 ## Every file, and who writes it
@@ -103,7 +103,7 @@ read it as empty.
 |---|---|---|---|---|---|
 | `rules.json` | Setup, from the template; then the owner | Setup copies the template only when the file is missing; Start names a new template key and never adds it | Between shifts | Never | `nightshift-rules.schema.json` |
 | `catalogs/<catalog>/` | The owner | No | When the owner adds or edits an entry of a catalog (`shifts`, `evidence`, `gates`, `edge-cases`) for this project | Purge removes it with `.nightshift/`. Reset and Archive leave it. The user folder outside the project is never purged | `docs/knobs.md#catalogs`; `catalogs.<catalog>.paths` names further folders. `evidence/kinds/`, `gates/stacks/` and `edge-cases/packs/`, which an earlier version used, are still read |
-| `runs/<run>/run/shift-policy.json` | The runtime: composition (`shift-policy.sh`), or the snapshot Start takes | No | Before arming; frozen while armed | The clock-out gate files it into the shift's folder at `run/shift-policy.json`, or Archive when no gate did; Reset drops it | `schemas/v1/shift-policy.json` |
+| `runs/<run>/run/shift-policy.json` | The runtime: composition (`ns shift-policy`), or the snapshot Start takes | No | Before arming; frozen while armed | The clock-out gate files it into the shift's folder at `run/shift-policy.json`, or Archive when no gate did; Reset drops it | `schemas/v1/shift-policy.json` |
 | `shift-defaults.json` | Older workspaces only | — | Never written now | `shift-policy migrate` moves its choices into the `shift` block of `rules.json` and keeps `run/shift-defaults.json.bak` | `schemas/v1/shift-defaults.json` |
 | `state-version` | The scaffold, into a `.nightshift/` it creates; `migrate-state`, last | No | On a state migration | Never | Current version `3` |
 | `run/work-target`, `run/work-mode` | Setup | Setup writes them again | When the owner re-points the workspace | Never | — |

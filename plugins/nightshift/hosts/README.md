@@ -1,19 +1,17 @@
 # Hosts
 
-Every hook runs as `hooks/run.sh <host> <hook>`, and every watchman as `runtime/<host>/watchman.sh`
-over `runtime/shared/watchman-loop.sh`. The hook programs, the watchman loop and the library are
-the same for every host; `hosts/<host>.sh` holds everything about a host that differs, and Windows
-reads the same file. Adding a host is one descriptor here, its watchman adapter, its hook manifest,
-and its plugin manifest.
-
-`hosts/<host>.ps1` holds the same optional behaviours for the Windows runtime, where the host has
-them. The hooks dot-source it; the module runs one behaviour of any host through
-`Invoke-NSHostBehaviour`, in a scope of its own. Both sides read every descriptor once, when the
-library loads, so a watchman whose install was removed under it still knows its hosts.
+Every hook runs as `hooks/run.sh <host> <hook>` (on native Windows, `runtime/windows/ns.ps1 hook
+<host> <hook>`), and every watchman as `ns watchman --host <host>`; both run in the Nightshift core.
+The hook programs and the watchman loop are the same for every host. `hosts/<host>.conf` holds the
+data that differs by host, and the core's host adapters
+(`core/crates/nightshift-infra/src/host_adapter.rs`, and the watchman's in
+`core/crates/ns/src/watchman/`) hold the behaviour that differs. The core compiles every descriptor
+in, so a watchman whose install was removed under it still knows its hosts. Adding a host is one
+descriptor here, its host and watchman adapters, its hook manifest, and its plugin manifest.
 
 ## Data
 
-The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<FIELD>=` line.
+The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD>=` line.
 
 | Field | Meaning |
 | --- | --- |
@@ -31,7 +29,7 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_DETECT_WINS` | `1` when this host wins a tie the installing copy does not settle. |
 | `NS_HOST_INPUT_ENV` | Variables that carry the payload when stdin is empty and no argument was passed. |
 | `NS_HOST_TRANSCRIPT_ENV` | Variables that carry the transcript path when the payload has none. |
-| `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_TOOL_INPUT` | jq paths for the payload fields whose place differs by host. `a // b` tries `a`, then `b`. Without jq the plain keys are read with sed. |
+| `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_TOOL_INPUT` | Paths to the payload fields whose place differs by host. `a // b` tries `a`, then `b`. |
 | `NS_HOST_SHELL_TOOLS` | Tools that run shell commands: their command text meets every command guard. |
 | `NS_HOST_WRITE_TOOLS` | Tools whose payload names the files they write. |
 | `NS_HOST_QUESTION_TOOLS` | The host's question tools. Each reads its own required `toolDeny` entry. |
@@ -54,35 +52,29 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
 | `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |
 
-## Optional functions
+## Host adapters
 
-A host defines only the behaviours it has. The caller runs each one when the descriptor defines
-it, and otherwise does nothing.
+A host implements only the behaviours it has; every other one keeps the adapter's default, which
+does nothing.
 
-| Function (`.sh` / `.ps1`) | Called by | Meaning |
+| Behaviour | Called by | Meaning |
 | --- | --- | --- |
-| `host_stands_down <ns> <transcript>` / `Test-NSHostStandsDown` | hardhat, gate, pulse | This copy runs inside another host's conversation, whose own copy owns the surface. |
-| `host_session_host <transcript>` / `Get-NSHostSessionHost` | hardhat, gate | The host name recorded when a conversation claims the shift. |
-| `host_stop_at_limit <transcript>` / `Test-NSHostStopAtLimit` | gate | The host ends the turn at a usage limit whatever the gate answers, so the stop is released. |
-| `host_stop_released <stop-status>` | gate | The stop is the owner's interrupt: release without reinjecting or clocking out. |
-| `host_stale_origin <ns> <sid>`, `host_stale_origin_message <ns> <project>`, `host_prompt_allowed_at_stale_origin <prompt>` | hardhat, gate, prompt-submit | The conversation the shift has moved away from, and the pointer to where it went. |
-| `host_session_end_owner <ns> <sid> <session-file>` / `Test-NSHostSessionEndOwner` | session-end | Whose session end counts, in place of the recorded conversation and the lease. |
-| `host_after_pulse <ns> <raw-payload>` / `Invoke-NSHostAfterPulse` | pulse | Anything the host records after each pulse. |
-| `host_usage_read <ns> <sid> <source>` / `Read-NSHostUsage` | pulse | Take the session's token reading from the transcript or payload and record it. |
-| `host_worker_usage <ns> <log>` / `Add-NSHostWorkerUsage` | worker end | Read a finished CLI worker's stream and record its model and tokens. |
-| `host_current_install <home>` / `Find-NSHostInstall` | watchman upgrade check, Doctor | The install of Nightshift the host itself records. |
-| `host_check_permissions` / `Get-NSHostPermissionsVerdicts` | Start | What a headless worker or revival of this host will be allowed to do. |
-| `host_check_identity <sid>` / `Get-NSHostIdentityVerdicts` | Start | Whether the recorded conversation can be resumed as it is. |
-| `host_doctor_identity <sid>` / `Get-NSHostDoctorIdentity` | Doctor | The same, as Doctor's facts and actions. |
-| `host_owner_ping_gaps <project>` / `Get-NSHostOwnerPingGaps` | Start's preflight, Doctor | What the host's own settings do not show for `askOwner`, one sentence per line. Reads only. |
-| `host_schedule_check <project> <home> <agent>` / `Get-NSHostScheduleCheck` | schedule preflight | What a headless scheduled run of this host needs, checked. |
+| `stands_down` | hardhat, gate, pulse | This copy runs inside another host's conversation, whose own copy owns the surface. |
+| `session_host` | hardhat, gate | The host name recorded when a conversation claims the shift. |
+| `limit_turn_ended` | gate | The host ends the turn at a usage limit whatever the gate answers, so the stop is released. |
+| `stop_released` | gate | The stop is the owner's interrupt: release without reinjecting or clocking out. |
+| `stale_origin`, `stale_origin_message`, `prompt_allowed_at_stale_origin` | hardhat, gate, prompt-submit | The conversation the shift has moved away from, and the pointer to where it went. |
+| `session_end_owner` | session-end | Whose session end counts, in place of the recorded conversation and the lease. |
+| `after_pulse` | pulse | Anything the host records after each pulse. |
+| `read_usage` | pulse | Take the session's token reading from the transcript or payload and record it. |
+| `worker_usage` | worker end | Read a finished CLI worker's stream and record its model and tokens. |
+| `schedule_check` | schedule preflight | What a headless scheduled run of this host needs, checked. |
 
-On Windows, the Start and Doctor checks return their lines (`ok …`, `warn …`, `refuse …`,
-`repair …`; `fact …`, `warn …`, `act <level> …`) and the script writes them.
+What Start and Doctor check per host, what a headless worker or a revival will be allowed to do and
+whether the owner's phone channel can carry a reply back, is in
+`core/crates/nightshift-infra/src/host_checks.rs`.
 
 ## Watchman adapter
 
-`runtime/<host>/watchman.sh` defines what the watchman loop needs from the host and sources
-`runtime/shared/watchman-loop.sh`, whose header lists the contract: how the host shows life, how a
-revival and a clock-out are spawned, and what the owner is told. The path stays per host because a
-running watchman of an earlier version re-runs the adapter at that path after an update.
+`core/crates/ns/src/watchman/<host>.rs` defines what the watchman loop needs from the host: how the
+host shows life, how a revival and a clock-out are spawned, and what the owner is told.

@@ -1,11 +1,11 @@
-catalog-index.sh — what a catalog holds, one line per entry.
+ns catalog-index — what a catalog holds, one line per entry.
 
-  catalog-index.sh [--plugin-root DIR] [--catalog NAME] [--project DIR]
+  ns catalog-index [--plugin-root DIR] [--catalog NAME] [--project DIR]
                    [--template | --check-draft FILE | --path KEY]
 
 NAME is a row of lib/catalogs.tsv: shifts (the default), evidence, gates, or edge-cases. Every
-catalog reads the shipped entries, the project folder, the user folder, and the folders the rules
-file names, with the precedence lib/catalog-sources.sh describes.
+catalog reads the shipped entries, the user folder, the folders the rules file names, then the
+project folder; an entry in a later source replaces the same key from an earlier one.
 
 shifts prints slug, ending, title and summary. The others print key, title, description, source,
 and the sources a same key replaced; gates prints them in match order. --template prints the

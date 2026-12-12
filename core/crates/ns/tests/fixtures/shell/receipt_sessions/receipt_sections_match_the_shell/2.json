@@ -4,10 +4,10 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/receipts/morning-2026-10-02-c33df003e9703303.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/morning-2026-11-18-a11ce001e9701101.md"
   ],
   "stdout": {
-    "text": "## How it ended\n- Shift: c33df003e9703303\n- Host: claude\n- Ending: done\n- Items: 1 ticked, 0 open\n- Working: 15m\n"
+    "text": "Receipts:\n- [index](./README.md)\n## How it ended\n- Shift: a11ce001e9701101\n- Host: claude\n- Work target: harbor\n- Started: 2026-11-18 06:00 (UTC+04:00)\n- Ended: 2026-11-18 08:20 (UTC+04:00)\n- Ending: done\n- Items: 2 ticked, 0 open\n- Commits: 2\n- Verified: the item checks named on the punch list\n- Disabled by owner: the gates block was empty\n## Time and tokens\n- Working: 1h 45m\n- Paused: 20m\n  - usage limit: 20m\n## Items\n- [1. Write the folder export.](./01-write-the-folder-export-w1ex.md) — ticked\n- [2. Keep the column heading.](./02-keep-the-column-heading-n2co.md) — ticked · paused 20m (usage limit)\n## Interruptions\n- The session stopped on a usage limit, and the watchman revived it.\n## Decisions for you\n- Keep the column name. Default: keep the heading. The decision is still open and was carried forward.\n"
   },
   "stderr": {
     "text": ""

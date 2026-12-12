@@ -89,7 +89,7 @@ sentence.
 - **Automatically add standard development tools** — the default in repository mode, including
   when `$NS/shift-defaults.json` is missing. Authorization for eligible local development tooling;
   do not pause again to re-ask. The model inspects the package manager, chooses a
-  compatible tool, installs, smokes, and records, behind the thin `provision.sh` / `provision.ps1`
+  compatible tool, installs, smokes, and records, behind the thin `ns provision`
   seatbelt: baseline → write-surface diff → rollback. A symlink or reparse escape is refused,
   rollback must actually run, inventory and Git stay consistent on a failed tooling commit, and
   unknown flags do not mutate. Auto-add runs only under the elevation categories tonight's policy
@@ -109,14 +109,14 @@ deadline, verification level, tooling policy, and every allowance tagged `rules`
 written before arming and archived with the receipt at clock-out.
 
 When the prompt is incomplete or Guided, composition asks exactly one question, prefilled from
-`shift-policy.sh … defaults-get`: *"Same as last time: `<profile>`, `<hours>h`, `<toolingPolicy>`,
+`ns shift-policy defaults-get`: *"Same as last time: `<profile>`, `<hours>h`, `<toolingPolicy>`,
 `<no elevation | allowances …>`? Yes, or change."* A change answer may name a new profile, hour
 count, or tooling policy, and elevation in words — *"allow docker tonight"* becomes a one-shift
 allowance in the shift policy; *"always allow docker here"* becomes a permanent `rules.json`
 allowance, written while the shift is unarmed. The same question folds in the permission
 preflight's gaps (`ns preflight-needs` against every selected item and Hunt order): *"Items
 4 and 7 need `containers`: allow tonight, allow always, or leave them parked?"* Composition writes
-the resolved policy with `shift-policy.sh … set --from-json -` before any compose, cut, or arm;
+the resolved policy with `ns shift-policy set --from-json -` before any compose, cut, or arm;
 review-first writes nothing else, and run-direct arms immediately once it lands. Start never asks:
 it consumes a queued policy, or arms with safe defaults when none was queued. A complete Automatic
 prompt skips the question and writes those same safe defaults, plus whatever the sentence granted.

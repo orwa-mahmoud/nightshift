@@ -237,8 +237,7 @@ do not leave an empty order heading behind), put only the item under `## Items` 
   keeps any already there;
 
 - write `$NS/run/deadline` as a UNIX epoch from the recorded hours — `date +%s` plus hours*3600 on
-  POSIX, or `Get-NSUnixTime` plus hours*3600 after
-  `Import-Module "$NIGHTSHIFT_PLUGIN_ROOT\lib\Nightshift.psm1" -Force` on native Windows;
+  POSIX, or `[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()` plus hours*3600 on native Windows;
 - **arm the gate** with `touch "$("$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" path armed)"` on POSIX, or
   `New-Item -ItemType File -Force (& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" path armed)` in native Windows PowerShell;
 - log the start and run the binding probe (`: nightshift-binding-probe` on POSIX,

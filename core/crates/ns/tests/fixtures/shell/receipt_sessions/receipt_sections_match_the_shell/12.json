@@ -4,10 +4,10 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/architecture.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write-the-folder-export-w1ex.md"
   ],
   "stdout": {
-    "text": "```mermaid\nflowchart LR\n  notes[Notes folder] --> export[Export]\n  export --> files[One file per note]\n```\nThe export reads the notes folder and writes one file per note. The column heading stays Title.\n"
+    "text": "Each note is written to its own file. A note titled Hello becomes hello.md. The coordinator did this item before the helper joined.\n"
   },
   "stderr": {
     "text": ""

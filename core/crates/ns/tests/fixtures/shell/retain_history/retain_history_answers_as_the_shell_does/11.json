@@ -7,7 +7,7 @@
     "--help"
   ],
   "stdout": {
-    "text": "retain-history.sh — preview or apply Nightshift history retention.\n\nArchive-only. Hooks, start, status, Doctor, and recovery must never invoke this.\nDefault is a dry run: print eligible paths, ages, and the governing rule.\n--apply deletes only that allowlist, and only while the workspace is unarmed.\n\n  retain-history.sh [--project DIR] [--apply]\n\nExit: 0 previewed or applied · 1 usage · 2 armed / refused · 3 apply failed\n"
+    "text": "ns retain-history — preview or apply Nightshift history retention.\n\nArchive-only. Hooks, start, status, Doctor, and recovery must never invoke this.\nDefault is a dry run: print eligible paths, ages, and the governing rule.\n--apply deletes only that allowlist, and only while the workspace is unarmed.\n\n  ns retain-history [--project DIR] [--apply]\n\nExit: 0 previewed or applied · 1 usage · 2 armed / refused · 3 apply failed\n"
   },
   "stderr": {
     "text": ""

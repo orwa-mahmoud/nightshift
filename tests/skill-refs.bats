@@ -281,22 +281,16 @@ documented_pages() {
   done
 }
 
-@test "every ns verb a skill names resolves to a helper that ships" {
-  runtime="$PLUGIN/runtime"
+@test "every ns verb a skill names resolves to a verb the core runs" {
+  verbs="$("$PLUGIN/runtime/ns" help --project "$BATS_TEST_TMPDIR")"
   for f in "$SKILLS"/*/SKILL.md; do
     # `ns <verb>` in a command line or in prose, but not the two built-ins.
     for verb in $(grep -oE '(runtime/ns"|`ns) [a-z][a-z0-9-]+' "$f" | awk '{print $2}' | sort -u); do
       case "$verb" in
         bind | help) continue ;;
       esac
-      found=no
-      for candidate in "$runtime/$verb.sh" "$runtime"/*/"$verb.sh" "$runtime/windows/$verb.ps1"; do
-        [ -f "$candidate" ] && found=yes && break
-      done
-      if [ "$found" = no ]; then
-        echo "$f names 'ns $verb', which resolves to no helper"
-        return 1
-      fi
+      printf '%s\n' "$verbs" | grep -qxF "  $verb" \
+        || { echo "$f names 'ns $verb', which the core does not run"; return 1; }
     done
   done
 }
@@ -366,12 +360,12 @@ documented_pages() {
   grep -qF 'reimplement liveness' "$status"
 }
 
-@test "every fact Status renders is one the helper prints" {
-  helper="$PLUGIN/runtime/status.sh"
+@test "every fact Status renders is one the core prints" {
+  report="$(tr '\n' ' ' <"$ROOT/core/crates/nightshift-infra/src/status.rs")"
   for label in 'open item' 'parked' 'staged' 'snag' 'opportunities' 'deadline' 'stop' \
     'session' 'lease' 'watch reason' 'watchman' 'work mode' 'work target' 'artifact receipts' 'transition'; do
-    grep -qF "fact \"$label\"" "$helper" || grep -qF "fact \"$label " "$helper" \
-      || { echo "the helper prints no '$label' fact"; return 1; }
+    printf '%s' "$report" | grep -qE "fact\\([[:space:]]*out,[[:space:]]*\"$label\"" \
+      || { echo "the status report prints no '$label' fact"; return 1; }
   done
 }
 
@@ -531,10 +525,14 @@ documented_pages() {
   grep -qF '## Every file, and who writes it' "$map"
   # Each state file the scaffold writes has a row under the path the current layout gives it, a
   # file of one run under its run folder, written `runs/<run>/`.
+  ws="$BATS_TEST_TMPDIR/ws"
+  mkdir -p "$ws" && git -C "$ws" init -q
+  ws="$(cd "$ws" && pwd -P)"
+  "$PLUGIN/runtime/ns" scaffold --project "$ws" >/dev/null
   for key in punch-list parking-lot snag-log drafting-table work-orders opportunity-map product-research shift-log; do
-    rel="$(bash -c '. "$1"; ns_layout_rel_at r "$NS_LAYOUT_VERSION" "$2"; printf %s "$r"' _ \
-      "$SKILLS/../lib/layout.sh" "$key")"
-    rel="${rel/runs\/\*\//runs/<run>/}"
+    rel="$("$PLUGIN/runtime/ns" path "$key" --project "$ws")"
+    rel="${rel#"$ws/.nightshift/"}"
+    rel="$(printf '%s' "$rel" | sed 's#^runs/[^/]*/#runs/<run>/#')"
     grep -qF "| \`$rel\` |" "$map" || { echo "state-map.md has no row for $rel"; return 1; }
   done
   for f in rules.json 'runs/<run>/run/shift-policy.json' state-version 'runs/<run>/run/deadline' \

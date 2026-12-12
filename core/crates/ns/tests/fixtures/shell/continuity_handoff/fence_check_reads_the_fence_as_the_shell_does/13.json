@@ -9,7 +9,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "continuity-handoff.sh — cross-host handoff and campaign sequencing helpers.\n\n  continuity-handoff.sh fence-check --project DIR\n  continuity-handoff.sh handoff-package|campaign-sequence|transition-history --input PATH\n\nfence-check reads the on-disk lease / session / pid. --input JSON flags cannot grant\ntakeover. Missing or unreadable fence refuses (non-zero).\n\nExit: 0 ok · 1 refuse/usage · 2 unavailable/missing runtime\n"
+    "text": "ns continuity-handoff — cross-host handoff and campaign sequencing helpers.\n\n  ns continuity-handoff fence-check --project DIR\n  ns continuity-handoff handoff-package|campaign-sequence|transition-history --input PATH\n\nfence-check reads the on-disk lease / session / pid. --input JSON flags cannot grant\ntakeover. Missing or unreadable fence refuses (non-zero).\n\nExit: 0 ok · 1 refuse/usage · 2 unavailable/missing runtime\n"
   },
   "code": 1,
   "changes": []

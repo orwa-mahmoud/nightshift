@@ -1,0 +1,16 @@
+{
+  "args": [
+    "awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-session-data.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/receipts/01-count-the-lines-in-each-note-c0un.md"
+  ],
+  "stdout": {
+    "text": "c33df003e9703303 1790913600 1790914500 900 100 40 ticked cw=10 cr=200 rea=5 paused=0 host=claude/claude-sonnet run=count-lines checkpoint=c33df003e9703303:2\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

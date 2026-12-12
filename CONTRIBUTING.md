@@ -26,17 +26,21 @@ files and checks.
   substantial behavior change before implementing it. Typos and small fixes can go straight to a PR.
 - **Keep one concern per PR.** Include the implementation, tests, and documentation needed for
   that change together.
-- **Shell must stay portable.** Hooks run under bash, and must work on macOS's
-  bash 3.2 — no bashisms newer than 3.2, no GNU-only flags (`xargs -d`, `sed -i`
-  without a suffix, etc.). Where a GNU tool has no portable equivalent, try it
-  and fall back to the BSD form, as the deadline parser does.
+- **The core builds everywhere.** Every verb, hook and the watchman run in the Rust core under
+  `core/`. It builds and passes its tests on Linux, macOS and native Windows, formats with
+  `cargo fmt` and lints clean under `cargo clippy -D warnings` with the lints the workspace sets;
+  fix a finding rather than allowing it.
+- **Shell must stay portable.** The launcher (`plugins/nightshift/runtime/ns`), the hook entry
+  (`plugins/nightshift/hooks/run.sh`) and the test scripts run under POSIX sh or bash, and must work
+  on macOS's bash 3.2: no bashisms newer than 3.2, no GNU-only flags (`xargs -d`, `sed -i`
+  without a suffix, etc.).
 - **Assertions must fail on bash 3.2.** In a Bats test, end every `[[ ]]`,
   `(( ))` and `!` statement with `|| false` (or a `|| { ...; return 1; }`
   group): bash 3.2 ignores those failures anywhere but a test's last line, and
   no bash fails a test on `!`. `tests/bats-assertions.bats` rejects the bare forms.
-- **PowerShell must stay portable.** Native Windows hooks and helpers run under
-  Windows PowerShell 5.1 and PowerShell 7. Avoid syntax and APIs that exist on
-  only one of those runtimes.
+- **PowerShell must stay portable.** The native Windows launcher
+  (`plugins/nightshift/runtime/windows/ns.ps1`) and the hook dispatchers run under Windows
+  PowerShell 5.1 and PowerShell 7. Avoid syntax and APIs that exist on only one of those runtimes.
 - **Test both gate outcomes.** For a stop-gate change, demonstrate a blocked stop and a permitted
   stop. Include the focused test results or sanitized reproduction output in the PR.
 
@@ -76,23 +80,28 @@ Nightshift copy for the test and run `/nightshift:setup`.
 ## Checks
 
 Run the tests covering the behavior you changed and report the command and result in your PR.
-For example, a clock-out gate change starts with `bats tests/clock-out-gate.bats`. Run the matching
-Windows checks when shared behavior changes. For prose changes, check links, paths, and commands.
+For example, a clock-out gate change starts with
+`cargo test --manifest-path core/Cargo.toml --locked --test contract clock_out_gate`. For prose
+changes, check links, paths, and commands.
 
-The commands below cover broader verification when the change needs it. Coverage is a separate run.
+The contract fixtures in `core/crates/ns/tests/fixtures/shell/` record what each verb and hook
+prints, exits with and writes. A deliberate change to that behavior updates the fixtures it
+touches in the same commit.
+
+The commands below cover broader verification when the change needs it.
 
 | Command | What it checks |
 | --- | --- |
-| `tests/run-parallel.sh` | The full suite in parallel, 6 shards by default; takes about as long as the slowest shard. |
+| `cargo test --workspace --locked` in `core/` | The core's unit tests and the contract suite. |
+| `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` in `core/` | Format and lint for the core, as CI runs them. |
+| `tests/run-parallel.sh` | The Bats suite (documentation, skills, manifests, CI tooling) in parallel, 6 shards by default. It drives the built core, so build it first with `cargo build --manifest-path core/Cargo.toml`. |
 | `tests/run-shard.sh 1 3` | One CI shard. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
-| `bats -r tests/` | The full suite, serially: same coverage, slower. |
+| `bats -r tests/` | The Bats suite, serially. |
 | `tests/lint-shell.sh` | Shell lint, the same set CI checks. |
-| `tests/coverage.sh` | Line coverage through kcov, in Docker on non-Linux hosts. |
 | `claude plugin validate . --strict` | The manifests and the marketplace. |
 | `evals/run.sh` | The catalog contract schema, the case book, and the size budgets. |
 
-The plugin includes Python helpers. The armed lifecycle must work without Python or jq.
-`tests/armed-no-python-jq.bats` exercises an armed shift and checks the hook sources.
+The armed lifecycle runs in the core and needs neither Python nor jq.
 
 For each affected surface, record the revision, environment, command and observed outcome in
 the PR. If a check needs another platform or account, name the outstanding check and link its
@@ -105,10 +114,10 @@ completion receipts and owner STOP. A recovery claim needs an interrupted worker
 the same conversation and a check that owner STOP ends recovery. Include the host version and
 installation method so another contributor can repeat the run.
 
-CI selects jobs from the paths changed. Documentation uses the docs contract checks; runtime
-changes run the Bats suite on Ubuntu and macOS, native Windows checks, and the relevant lint and
-plugin validation. macOS uses Bash 3.2; Windows runs PowerShell 5.1 and 7. Remote SSH and
-devcontainer jobs exercise their respective fixtures. [CI workflow](.github/workflows/ci.yaml)
+CI selects jobs from the paths changed. Documentation uses the docs contract checks; core and
+plugin changes run the core's tests on Ubuntu, macOS and native Windows (under PowerShell 5.1 and
+7), the Bats suite on Ubuntu and macOS (system Bash 3.2), and the relevant lint and plugin
+validation. Remote SSH and devcontainer jobs build the core and exercise their respective fixtures. [CI workflow](.github/workflows/ci.yaml)
 
 ### Privacy lint
 

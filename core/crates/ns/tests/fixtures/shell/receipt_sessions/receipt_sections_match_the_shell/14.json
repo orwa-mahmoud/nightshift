@@ -2,12 +2,12 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_legacy_sessions \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/previous-report.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write-the-folder-export-w1ex.md"
   ],
   "stdout": {
-    "text": "An earlier layout kept one page for this project. This shift replaced it with one receipt per item.\n"
+    "text": ""
   },
   "stderr": {
     "text": ""

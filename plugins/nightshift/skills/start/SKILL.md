@@ -74,8 +74,7 @@ only; no detector is required.
 `## Items`. For each item with a gap, run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" park-needs` to record the missing category as a decision,
 then append one `$NS/run/shift-log.md` line listing
-every gapped item. Work everything else. If either helper exits because no JSON parser is
-installed, park the gaps in the skill and continue; neither is on the armed path.
+every gapped item. Work everything else.
 
 If `$NS/punch-list.md` has at least one open `- [ ]` under `## Items`, that is the work — start it.
 Do not promote, cut, or add anything: parked orders and drafts stay exactly where the owner left
@@ -139,8 +138,8 @@ imported draft (`Status: proposed` and a canonical `Source:` GitHub URL) is cut 
 skill — move the item under `## Items` and remove it from the drafting table. A flagged import stays refused unless the owner
 overrides after seeing the flags. From a work order, remove the whole `## Work order` section
 (heading, hours, and item), not just the checkbox, then write `$NS/run/deadline` as a UNIX epoch from
-the recorded hours (`now + hours*3600`; compute now with `date +%s` on POSIX, or `Get-NSUnixTime`
-after importing the module on native Windows); an order marked finite with no hours writes no
+the recorded hours (`now + hours*3600`; compute now with `date +%s` on POSIX, or
+`[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()` on native Windows); an order marked finite with no hours writes no
 deadline. A product-evolution item gets its notebook first: `ns scaffold product` creates
 `$NS/product/opportunity-map.md` and `$NS/product/product-research.md` and keeps any already there.
 
@@ -332,7 +331,7 @@ stop-work order on every host, and the only stop a headless run can receive.
 Read `$NS/punch-list.md` in full, then begin item 1 and follow the nightshift skill, which owns the loop, the gates, the receipts and cited
 research: one item at a time, tick only after the item is complete, park don't
 ask, leave pushing to the owner unless the punch list says otherwise. From here the clock-out gate
-owns the session — it will not let you stop while any box is open. When the gate logs
-`JSON parser unavailable`, write the morning page by hand from
+owns the session — it will not let you stop while any box is open. When `$NS/run/shift-log.md`
+records `morning receipt render failed`, write the morning page by hand from
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/receipts/morning.md`, which names the file
 to write and the fields to fill. Every shift leaves a receipt.

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "/bin/bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/hosts.sh",
+    "cursor"
+  ],
+  "stdout": {
+    "text": "host cursor\ncli agent\ninstalled yes\nversion 2026.12.10\nsigned-in yes\nmodel auto\nmodel gpt-5 default\nmodel sonnet\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

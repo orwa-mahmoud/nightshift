@@ -1,0 +1,15 @@
+{
+  "args": [
+    "/bin/bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/hosts.sh",
+    "--help"
+  ],
+  "stdout": {
+    "text": "ns hosts — which host CLIs are installed, and the models they offer.\n\n  ns hosts [<host>]\n\nOne block per supported host, or only the named host's block. installed is yes or\n\"not installed\". signed-in is yes, no, or unknown where the CLI cannot say. A model\nline is an id the CLI lists; a CLI with no list, or an empty list, is one line:\nmodel default.\nThe probes are a version, a sign-in status, and a model list. No prompt is passed.\n\nExit: 0 printed · 1 usage\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

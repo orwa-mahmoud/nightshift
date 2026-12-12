@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> u8 {
         }
     }
     let Some(want) = want else {
-        eprintln!("punch-list: usage: punch-list.sh [--project DIR] next|item <number|id|label>");
+        eprintln!("punch-list: usage: ns punch-list [--project DIR] next|item <number|id|label>");
         return 1;
     };
     let Ok(host) = fs::canonicalize(&project) else {

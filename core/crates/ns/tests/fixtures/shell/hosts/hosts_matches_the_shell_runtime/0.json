@@ -1,0 +1,14 @@
+{
+  "args": [
+    "/bin/bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/hosts.sh"
+  ],
+  "stdout": {
+    "text": "host antigravity\ncli agy\ninstalled not installed\nversion\nsigned-in\nmodel\n\nhost claude\ncli claude\ninstalled yes\nversion warning: old\nsigned-in yes\nmodel default\n\nhost codex\ncli codex\ninstalled yes\nversion 0.9.1\nsigned-in no\nmodel default\n\nhost cursor\ncli agent\ninstalled yes\nversion 2026.12.10\nsigned-in yes\nmodel auto\nmodel gpt-5 default\nmodel sonnet\n\ncustom gone\ncommand nope\ninstalled not installed\ncustom my-cli\ncommand mycli\ninstalled yes\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -5,7 +5,7 @@ use std::path::Path;
 use nightshift_infra::evidence_compare::run as compare;
 use nightshift_infra::site::Site;
 
-const USAGE: &str = "usage: evidence-compare.sh --project DIR --baseline ID [--json|--md]";
+const USAGE: &str = "usage: ns evidence-compare --project DIR --baseline ID [--json|--md]";
 
 fn usage() -> u8 {
     eprintln!("{USAGE}");

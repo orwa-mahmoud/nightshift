@@ -1,4 +1,4 @@
-archive-receipts.sh — file a shift into its archive folder, laid out the way it was live.
+ns archive-receipts — file a shift into its archive folder, laid out the way it was live.
 
 The folder holds the shift's records at the paths they have under .nightshift/: the punch list,
 receipts/ with its index and the morning page, the parking lot and the snag log where the
@@ -25,7 +25,7 @@ live one is kept. Skips hidden files and does not follow symlinks. Missing or em
 success and creates no receipts folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
-  archive-receipts.sh [--project DIR] [--date YYYY-MM-DD] [--retire NAME]... [--carry-forward]
+  ns archive-receipts [--project DIR] [--date YYYY-MM-DD] [--retire NAME]... [--carry-forward]
 
   --retire NAME   a record established as closed, by file name. Repeatable. On an ended shift the
                   receipts of ticked items and the shift's own records leave without a name; an

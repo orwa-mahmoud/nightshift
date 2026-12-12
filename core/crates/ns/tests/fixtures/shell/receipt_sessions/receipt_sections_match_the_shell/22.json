@@ -4,10 +4,10 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/receipts/01-count-the-lines-in-each-note-c0un.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md"
   ],
   "stdout": {
-    "text": "Each note's line count is written next to its title. A three-line note is counted as three.\n"
+    "text": "The heading stays Title. A helper on Cursor wrote the change. The session hit a usage limit while this item was open; the watchman revived it and the item then finished.\n## Evidence\nThe file the export wrote: [sample-columns.txt](./02-keep-the-column-heading-n2co/sample-columns.txt)\n"
   },
   "stderr": {
     "text": ""

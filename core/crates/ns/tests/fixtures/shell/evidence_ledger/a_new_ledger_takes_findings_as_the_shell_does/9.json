@@ -10,7 +10,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "usage: evidence.sh --project DIR {init|validate|append|disposition|render|export-tsv|migrate} ...\n"
+    "text": "usage: ns evidence --project DIR {init|validate|append|disposition|render|export-tsv|migrate} ...\n"
   },
   "code": 1,
   "changes": []

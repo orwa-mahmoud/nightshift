@@ -2,12 +2,12 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_legacy_sessions \"$1\"",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/shift-map.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co/architecture.md"
   ],
   "stdout": {
-    "text": ""
+    "text": "The export reads the notes folder and writes one file per note.\n"
   },
   "stderr": {
     "text": ""

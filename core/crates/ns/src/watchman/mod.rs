@@ -547,6 +547,11 @@ fn start(args: &[String]) -> Result<u8, u8> {
         return Ok(0);
     }
     let (project, site) = open_site(&a.project, a.run)?;
+    // The watch runs from its workspace, so it holds no other folder open for as long as it lives.
+    if let Err(e) = std::env::set_current_dir(&project) {
+        eprintln!("watchman: cannot cd to {}: {e}", project.display());
+        return Err(1);
+    }
     let k = knobs(&site, &project, a.interval, a.agent)?;
     if k.interval_min == 0 {
         return Ok(0);

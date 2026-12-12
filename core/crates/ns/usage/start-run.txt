@@ -1,6 +1,6 @@
-start-run.sh — start a named plan as a run of its own.
+ns start-run — start a named plan as a run of its own.
 
-  start-run.sh --project DIR --plan NAME --host claude|codex|cursor [--background] [--settings NAME]
+  ns start-run --project DIR --plan NAME --host claude|codex|cursor [--background] [--settings NAME]
                [--branch NAME] [--model NAME] [--effort LEVEL] [-- CLI-arg...]
 
 --branch names the branch the run works on: the checkout's current one, an existing work branch,

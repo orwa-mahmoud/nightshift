@@ -1,6 +1,6 @@
-plan-exit.sh — the owner leaves the plan room from a terminal.
+ns plan-exit — the owner leaves the plan room from a terminal.
 
-  plan-exit.sh --project DIR
+  ns plan-exit --project DIR
 
 The terminal exit on every host, and the only one on a host whose prompt hook did not see the
 owner's command. Hardhat refuses this command to every agent tool call while the room is open, so

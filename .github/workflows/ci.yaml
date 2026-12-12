@@ -31,7 +31,10 @@ permissions:
 # file but the one it names. The plugin tree is therefore filtered in its own step under the
 # `every` quantifier, where a file must match `plugins/**` and each exclusion.
 #
-# What a change can break decides what runs. Code, tests, templates the runtime copies, and the
+# The core's checks run inside these required jobs: format and lint with shellcheck, the test
+# suite on shard 1 of the Linux and macOS jobs and in windows-native.
+#
+# What a change can break decides what runs. Code, tests, templates the core copies, and the
 # workflow run the full matrix. Plugin prose alone (skills, references, catalog entries) runs the
 # skills contract on shard 1: catalog discovery on both runtimes, references, frontmatter, evals
 # and fixtures. Docs alone run the docs contract: links, paths, named commands and issue forms.
@@ -125,6 +128,14 @@ jobs:
           set -eu
           chmod +x tests/lint-shell.sh
           tests/lint-shell.sh
+      - name: Format and lint the core
+        if: needs.changes.outputs.lint == 'true'
+        working-directory: core
+        run: |
+          set -eu
+          rustup component add rustfmt clippy
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
 
   bats:
     needs: changes
@@ -147,6 +158,9 @@ jobs:
         run: echo 'No suite paths for this shard.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.suite == 'true' || ((needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1)
+      - name: Build the core
+        if: needs.changes.outputs.suite == 'true' || ((needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1)
+        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Install bats and shellcheck
         if: needs.changes.outputs.suite == 'true'
         run: sudo apt-get update && sudo apt-get install -y bats shellcheck
@@ -165,6 +179,10 @@ jobs:
           NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
           export NIGHTSHIFT_SHARD_JOBS
           tests/run-shard.sh "$SHARD" 3
+      - name: Test the core
+        if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
+        working-directory: core
+        run: cargo test --workspace --locked
       - name: Install bats
         if: needs.changes.outputs.suite != 'true' && (needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1
         run: sudo apt-get update && sudo apt-get install -y bats
@@ -208,6 +226,9 @@ jobs:
         run: echo 'No suite paths; macOS shard not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.suite == 'true'
+      - name: Build the core
+        if: needs.changes.outputs.suite == 'true'
+        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Install bats
         if: needs.changes.outputs.suite == 'true'
         run: brew install bats-core
@@ -227,6 +248,10 @@ jobs:
           NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
           export NIGHTSHIFT_SHARD_JOBS
           tests/run-shard.sh "$SHARD" 2
+      - name: Test the core
+        if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
+        working-directory: core
+        run: cargo test --workspace --locked
 
   windows-native:
     needs: changes
@@ -254,22 +279,13 @@ jobs:
         run: echo 'No suite paths; Windows native suite not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.suite == 'true'
-      - name: Pick Windows shard ${{ matrix.shard }}/2
-        if: needs.changes.outputs.suite == 'true'
-        shell: bash
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          temp="$(cygpath -u "$RUNNER_TEMP")"
-          pwsh -NoProfile -NonInteractive -File tests/windows/run.ps1 -ListUnits | tr -d '\r' >"$temp/windows-units"
-          NIGHTSHIFT_SHARD_PLATFORM=windows NIGHTSHIFT_SHARD_FILES="$temp/windows-units" \
-            tests/run-shard.sh "$SHARD" 2 --list >"$temp/windows-shard"
-          cat "$temp/windows-shard"
-      - name: Run native Windows shard ${{ matrix.shard }}/2
-        if: needs.changes.outputs.suite == 'true'
-        env:
-          NIGHTSHIFT_WINDOWS_UNITS: ${{ runner.temp }}/windows-shard
-        run: ./tests/windows/run.ps1
+      - name: Test the core under ${{ matrix.shell }}
+        if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
+        working-directory: core
+        run: cargo test --workspace --locked
+      - name: Skip shard
+        if: needs.changes.outputs.suite == 'true' && matrix.shard != 1
+        run: echo 'The core suite runs once per shell, on shard 1.'
 
   remote-ssh:
     needs: changes
@@ -291,6 +307,8 @@ jobs:
           chmod 600 "$HOME/.ssh/authorized_keys"
           sudo service ssh restart
           ssh-keyscan -H 127.0.0.1 >>"$HOME/.ssh/known_hosts" 2>/dev/null
+      - name: Build the core
+        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Cross SSH, disconnect, and verify the remote watchman
         run: |
           set -eu
@@ -318,6 +336,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
+      - name: Build the core
+        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Start the checked-in devcontainer
         run: |
           npm install -g @devcontainers/cli@0.88.0

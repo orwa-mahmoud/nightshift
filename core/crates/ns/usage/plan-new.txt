@@ -1,7 +1,7 @@
-plan-new.sh — start a named plan: a punch list that waits its turn.
+ns plan-new — start a named plan: a punch list that waits its turn.
 
-  plan-new.sh --project DIR --name NAME
-  plan-new.sh --project DIR --from-run RUN
+  ns plan-new --project DIR --name NAME
+  ns plan-new --project DIR --from-run RUN
 
 Writes `<plans>/<key>.md`, where <key> is the name lowercased with every other character a
 hyphen. With `--name`, the file holds the shipped punch-list contract and its empty gates block,

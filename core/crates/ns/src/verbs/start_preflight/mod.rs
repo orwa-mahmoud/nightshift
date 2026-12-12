@@ -18,8 +18,29 @@ const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
 pub struct Opts {
     pub project: PathBuf,
     pub host: String,
-    pub phase: String,
+    pub phase: Phase,
     pub dry_run: bool,
+}
+
+/// The step of Start a call runs.
+#[derive(Clone, Copy)]
+pub enum Phase {
+    Preflight,
+    Snapshot,
+    Worktree,
+    Bind,
+}
+
+impl Phase {
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "preflight" => Some(Self::Preflight),
+            "snapshot" => Some(Self::Snapshot),
+            "worktree" => Some(Self::Worktree),
+            "bind" => Some(Self::Bind),
+            _ => None,
+        }
+    }
 }
 
 fn usage_error(message: &str) -> u8 {
@@ -31,7 +52,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     let mut o = Opts {
         project: super::default_project(),
         host: String::new(),
-        phase: "preflight".to_owned(),
+        phase: Phase::Preflight,
         dry_run: false,
     };
     let mut i = 0;
@@ -45,7 +66,10 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 match a {
                     "--project" => o.project = PathBuf::from(v),
                     "--host" => v.clone_into(&mut o.host),
-                    _ => v.clone_into(&mut o.phase),
+                    _ => {
+                        o.phase = Phase::parse(v)
+                            .ok_or_else(|| usage_error(&format!("unknown phase: {v}")))?;
+                    }
                 }
                 i += 2;
             }
@@ -59,9 +83,6 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             }
             _ => return Err(usage_error(&format!("unknown argument: {a}"))),
         }
-    }
-    if !["preflight", "snapshot", "worktree", "bind"].contains(&o.phase.as_str()) {
-        return Err(usage_error(&format!("unknown phase: {}", o.phase)));
     }
     if o.host.is_empty() {
         o.host = hosts::env_host();
@@ -196,15 +217,11 @@ pub fn run(args: &[String]) -> u8 {
         Ok(s) => s,
         Err(code) => return code,
     };
-    let code = match o.phase.as_str() {
-        "worktree" => worktree::run(&site, &o, &mut v),
-        "snapshot" => snapshot::run(&site, &o, &mut v),
-        "bind" => bind::run(&site, &o, &mut v),
-        "preflight" => preflight::run(site, host_root, &o, &mut v),
-        other => {
-            eprintln!("start-preflight: the {other} phase runs in the shell runtime");
-            2
-        }
+    let code = match o.phase {
+        Phase::Worktree => worktree::run(&site, &o, &mut v),
+        Phase::Snapshot => snapshot::run(&site, &o, &mut v),
+        Phase::Bind => bind::run(&site, &o, &mut v),
+        Phase::Preflight => preflight::run(site, host_root, &o, &mut v),
     };
     if v.refused && code == 0 {
         1

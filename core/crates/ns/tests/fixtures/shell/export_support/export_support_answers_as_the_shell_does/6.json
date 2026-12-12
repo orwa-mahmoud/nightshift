@@ -5,7 +5,7 @@
     "--help"
   ],
   "stdout": {
-    "text": "export-support.sh — write one local support bundle of allowlisted fields.\n\nExplicit owner action after Doctor. Never upload, transmit, attach, or open\nthe file. Doctor itself stays read-only and must not invoke this.\nKnown sensitive fields are omitted. This is not a complete sanitization.\n\n  export-support.sh [--project DIR]\n\nExit: 0 wrote the bundle · 1 usage · 2 refused\n"
+    "text": "ns export-support — write one local support bundle of allowlisted fields.\n\nExplicit owner action after Doctor. Never upload, transmit, attach, or open\nthe file. Doctor itself stays read-only and must not invoke this.\nKnown sensitive fields are omitted. This is not a complete sanitization.\n\n  ns export-support [--project DIR]\n\nExit: 0 wrote the bundle · 1 usage · 2 refused\n"
   },
   "stderr": {
     "text": ""

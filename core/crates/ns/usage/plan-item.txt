@@ -1,6 +1,6 @@
-plan-item.sh — move or copy one item from one plan into another.
+ns plan-item — move or copy one item from one plan into another.
 
-  plan-item.sh --project DIR <id> --from PLAN --to PLAN [--copy]
+  ns plan-item --project DIR <id> --from PLAN --to PLAN [--copy]
 
 The id is the <!-- id: ... --> comment on the item's line. The block is that line and the
 lines under it, up to the next top-level box or heading. It is inserted at the end of the

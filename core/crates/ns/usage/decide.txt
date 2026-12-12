@@ -1,6 +1,6 @@
-decide.sh — answer one parked decision.
+ns decide — answer one parked decision.
 
-  decide.sh [--project DIR] <id> approve|reject|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN]
+  ns decide [--project DIR] <id> approve|reject|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN]
 
 Sets that decision's status, by and answered, and appends the note under a new
 ## Answer. The name is --by, or the Git user name of the work target. An id that

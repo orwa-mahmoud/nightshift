@@ -1,6 +1,6 @@
-work-mode.sh — the work mode Setup offers for a project folder. Writes nothing.
+ns work-mode — the work mode Setup offers for a project folder. Writes nothing.
 
-  work-mode.sh --project DIR
+  ns work-mode --project DIR
 
 Prints `repository` when DIR is a Git repository or holds one in an immediate non-hidden child,
 otherwise `artifact`. A disposable scratch path gets no mode.

@@ -47,8 +47,7 @@ cp -R nightshift/plugins/nightshift ~/.gemini/config/plugins/nightshift
 `agy plugin validate ~/.gemini/config/plugins/nightshift` checks the copy. The plugin's hooks run the
 hardhat, the pulse, the clock-out gate and the plan-room exit, and the watchman resumes a shift with
 `agy --conversation <id> -p`. A headless revival answers no permission prompt, so allow the commands
-a shift needs in Antigravity's own settings. Its hooks run through the bundled Bash runtime; native
-Windows has no Antigravity support.
+a shift needs in Antigravity's own settings. Native Windows has no Antigravity support.
 
 ## The skills-only edition for ChatGPT
 
@@ -74,14 +73,13 @@ This adds one small skill that installs the full plugin into Claude Code, Codex,
 ## Requirements
 
 - **A supported host:** Claude Code, Codex, Cursor, or Antigravity.
-- **macOS or Linux:** Bash 3.2 or later and the standard POSIX tools. `jq` or `python3` reads JSON
-  when present. With neither, the owner's rules are still enforced and the agent writes the
-  morning receipt instead of the runtime rendering it.
-- **Native Windows:** PowerShell 5.1 or later. No Git Bash, WSL, Node.js, Python, or `jq`.
+- **macOS or Linux:** a POSIX `sh` for the launcher. No `jq`, Python or Node.js.
+- **Native Windows:** PowerShell 5.1 or later for the launcher. No Git Bash, WSL, Node.js, Python,
+  or `jq`.
 - **Git:** for a shift that works a repository. A plain folder needs none.
 - **No network access** for Nightshift itself. The coding agent uses the network as it always does.
 
-The plugin ships no binary and installs no package.
+The plugin runs one native program, the Nightshift core, and installs no package.
 
 ## Versions
 
@@ -92,8 +90,8 @@ Release Please cuts releases from conventional commit subjects and writes the
 
 ## Platforms
 
-macOS and Linux use the bundled Bash runtime. Native Windows uses bundled PowerShell, with no Git
-Bash or WSL needed. Under WSL, keep the host, the plugin, the repository, and the watchman in one
+Every platform runs the same core: a POSIX `sh` launcher starts it on macOS and Linux, and a
+PowerShell launcher on native Windows, with no Git Bash or WSL needed. Under WSL, keep the host, the plugin, the repository, and the watchman in one
 Linux distribution. [Native Windows](windows.md#native-windows) and
 [Remote environments](remote-environments.md#remote-ssh-and-devcontainers) cover the details.
 

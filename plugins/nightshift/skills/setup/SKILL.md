@@ -24,18 +24,6 @@ verbs, and `ns bind` prints the six resolved facts (`TASK_ROOT`, `NIGHTSHIFT_WOR
 directory persists between calls. Each `$NS/...` path below is where the current layout keeps that file;
 `ns path <key>` prints where this workspace keeps it, and `ns path --list` names every key.
 
-Once the workspace and work target are resolved, the bundled mechanical scaffold is
-`ns setup --work-target "$WORK_TARGET" --mode "$WORK_MODE"`, which exists on native Windows only;
-on every other host this skill writes the same templates itself, as below.
-It copies only absent files, writes the current layout version for a new site, persists the work target and
-work mode (`-Mode repository` or `-Mode artifact`), and keeps `$NS/` private. It refuses a notes
-folder under default repository mode: `use -Mode artifact for a notes folder that is not a Git repository`.
-On an existing site at an older state-version its `migration` field describes the move into the
-current layout, exactly as the preview below would. Read its output back rather than restating it.
-The skill still owns every owner choice below; the
-script asks nothing and never invents gates, permissions, profiles, migration approval, a receipts
-choice, or a tooling policy.
-
 If the user explicitly identifies a different existing workspace containing `.nightshift/`, show
 both absolute paths and ask for confirmation. On yes, run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" link-workspace --host-root "$TASK_ROOT" --workspace "$PROPOSED_WORKSPACE"`.
@@ -85,8 +73,7 @@ pretending it is a repository.
 ## 1. Scaffold `$NS/` (never clobber an existing shift)
 
 **State version.** For an existing site, use the runtime's `ns migrate-state` preview to identify
-the workspace layout and the current version. On native Windows, read the equivalent `migration`
-field from `ns setup`. If the runtime reports a newer or malformed marker, show its diagnostic and
+the workspace layout and the current version. If the runtime reports a newer or malformed marker, show its diagnostic and
 stop. Never rewrite or downgrade the marker by hand.
 
 When the preview reports an older supported layout, offer migration on the defaults screen. Show
@@ -274,10 +261,8 @@ attention.
 `$NS/rules.json` is the owner's one config file, defaults inline. It lives in nightshift's own
 folder on purpose: everything nightshift is in one place, kept out of repo history by the same
 `.nightshift/` gitignore, versioned by the receipts repo when one exists — and deleting `$NS/`
-removes all of nightshift, rules included. Validate the file with
-`jq -e 'type == "object"'` and report a broken one plainly — never half-apply it. On native
-Windows, validate with `Get-Content -Raw -LiteralPath "$NS\rules.json" | ConvertFrom-Json`;
-PowerShell's JSON parser is built in, so native setup has no `jq` or Python prerequisite.
+removes all of nightshift, rules included. `ns doctor` names a rules file that is not a JSON
+object; report a broken one plainly — never half-apply it.
 
 The template's `$schema` field points at
 `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules.schema.json` so editors
@@ -311,9 +296,7 @@ presets never capture hidden policy.
 
 **Template evolution — offer, never impose.** On a re-run with the file already present, compare
 the shipped template's top-level keys and its nested `toolDeny` keys to the owner's file (read the
-JSON in the skill; do not ask the owner to install `jq` or Python; on native Windows,
-`(Get-Content -Raw -LiteralPath "$NS\rules.json" | ConvertFrom-Json).PSObject.Properties.Name`
-and the same for `.toolDeny`). List each missing key with its default on the defaults screen —
+JSON in the skill; do not ask the owner to install `jq` or Python). List each missing key with its default on the defaults screen —
 "this version added `request_user_input`; add it?" — and never
 touch a value the owner already has. A missing native question key is a configuration error, not
 permission to invent a fallback.
