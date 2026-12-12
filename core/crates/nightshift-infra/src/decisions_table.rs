@@ -95,6 +95,16 @@ pub fn paths(root: &Path, under: &[&str]) -> Vec<String> {
     out
 }
 
+/// One decision row's fields.
+#[derive(Clone, Copy)]
+struct Decision<'a> {
+    title: &'a str,
+    status: &'a str,
+    item: &'a str,
+    by: &'a str,
+    day: &'a str,
+}
+
 struct Builder {
     page: Page,
     table: Table,
@@ -136,17 +146,14 @@ impl Builder {
         String::new()
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn add(
-        &mut self,
-        title: &str,
-        status: &str,
-        item: &str,
-        by: &str,
-        day: &str,
-        path: &str,
-        root: &str,
-    ) {
+    fn add(&mut self, d: &Decision<'_>, path: &str, root: &str) {
+        let Decision {
+            title,
+            status,
+            item,
+            by,
+            day,
+        } = *d;
         if title.is_empty() || self.table == Table::Notices {
             return;
         }
@@ -215,12 +222,16 @@ impl Builder {
             );
             return;
         }
+        let (title, status, item, by) = (get("title"), get("status"), get("item"), get("by"));
+        let day = or(get("answered"), get("created"));
         self.add(
-            &get("title"),
-            &get("status"),
-            &get("item"),
-            &get("by"),
-            &or(get("answered"), get("created")),
+            &Decision {
+                title: &title,
+                status: &status,
+                item: &item,
+                by: &by,
+                day: &day,
+            },
             path,
             root,
         );
@@ -244,7 +255,17 @@ impl Builder {
         if has("rejected-because") {
             status = "rejected";
         }
-        self.add(title, status, "", "", day, path, root);
+        self.add(
+            &Decision {
+                title,
+                status,
+                item: "",
+                by: "",
+                day,
+            },
+            path,
+            root,
+        );
     }
 
     fn lot(&mut self, base: &Path, path: &str, root: &str) {

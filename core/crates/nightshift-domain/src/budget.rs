@@ -69,8 +69,8 @@ fn tokens(text: &str) -> Option<u64> {
         return None;
     }
     let value: f64 = number.parse().ok()?;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let count = (value * scale) as u64; // whole tokens, as awk's int() takes them
+    // Whole tokens, as awk's int() takes them from the floating product.
+    let count: u64 = format!("{:.0}", (value * scale).trunc()).parse().ok()?;
     (count > 0).then_some(count)
 }
 
