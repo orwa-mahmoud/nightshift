@@ -164,6 +164,86 @@ enum Form {
     Only,
 }
 
+/// How a git add or commit stages, and the paths it names, from its words after the verb.
+/// `None` for a form the guard cannot follow (an amend, an interactive add, an unknown option).
+fn read_form<'c>(cmd: &'c str, verb: &str) -> Option<(Form, Vec<&'c str>)> {
+    let words: Vec<&str> = cmd
+        .split_whitespace()
+        .skip_while(|w| *w != verb)
+        .skip(1)
+        .collect();
+    let (mut form, mut paths, mut rest, mut skip) = (Form::Index, Vec::new(), false, false);
+    for w in words {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if rest {
+            if w != "MSG" {
+                paths.push(w);
+            }
+            continue;
+        }
+        match w {
+            "--" => rest = true,
+            "--all" | "-A" => {
+                form = if verb == "add" {
+                    Form::All
+                } else {
+                    Form::Tracked
+                }
+            }
+            "--update" | "-u" => form = Form::Tracked,
+            "--include" | "-i" if verb == "commit" => form = Form::Include,
+            "--only" | "-o" if verb == "commit" => form = Form::Only,
+            "-m" | "--message" | "--file" | "--author" | "--date" | "--cleanup" => skip = true,
+            // An add takes these as no form of its own.
+            "--include"
+            | "-i"
+            | "--only"
+            | "-o"
+            | "MSG"
+            | "--allow-empty"
+            | "--allow-empty-message"
+            | "--no-verify"
+            | "--no-edit"
+            | "--quiet"
+            | "--signoff"
+            | "-q"
+            | "-s"
+            | "-n"
+            | "--no-gpg-sign"
+            | "--porcelain"
+            | "--verbose"
+            | "-v"
+            | "--force"
+            | "-f"
+            | "--ignore-missing"
+            | "--refresh" => {}
+            w if ["--message=", "--file=", "--author=", "--date="]
+                .iter()
+                .any(|o| w.starts_with(o)) => {}
+            "--amend" | "--patch" | "-p" | "--interactive" | "--edit" | "-e" | "--fixup"
+            | "--squash" | "--reuse-message" | "--reedit-message" => return None,
+            w if w.starts_with("--chmod=") => return None,
+            w if w.starts_with('-') => {
+                let letters = &w[1..];
+                let alpha = !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic());
+                form = match (verb, alpha) {
+                    ("commit", true) if letters.contains('a') => Form::Tracked,
+                    ("commit", true) if letters.contains('i') => Form::Include,
+                    ("commit", true) if letters.contains('o') => Form::Only,
+                    ("add", true) if letters.contains('A') => Form::All,
+                    ("add", true) if letters.contains('u') => Form::Tracked,
+                    _ => return None,
+                };
+            }
+            w => paths.push(w),
+        }
+    }
+    Some((form, paths))
+}
+
 /// A throwaway index the prospective add or commit is staged into, removed when dropped.
 struct Prospect {
     dir: PathBuf,
@@ -220,84 +300,12 @@ impl Prospect {
         }
         let before = p.git(&["ls-files", "--stage", "-z"]).unwrap_or_default();
         fs::write(p.dir.join("before"), before).ok()?;
-        let words: Vec<&str> = cmd
-            .split_whitespace()
-            .skip_while(|w| *w != verb)
-            .skip(1)
-            .collect();
-        let (mut form, mut paths, mut rest, mut skip) = (Form::Index, Vec::new(), false, false);
-        for w in words {
-            if skip {
-                skip = false;
-                continue;
-            }
-            if rest {
-                if w != "MSG" {
-                    paths.push(w);
-                }
-                continue;
-            }
-            match w {
-                "--" => rest = true,
-                "--all" | "-A" => {
-                    form = if verb == "add" {
-                        Form::All
-                    } else {
-                        Form::Tracked
-                    }
-                }
-                "--update" | "-u" => form = Form::Tracked,
-                "--include" | "-i" if verb == "commit" => form = Form::Include,
-                "--only" | "-o" if verb == "commit" => form = Form::Only,
-                "-m" | "--message" | "--file" | "--author" | "--date" | "--cleanup" => skip = true,
-                // An add takes these as no form of its own.
-                "--include"
-                | "-i"
-                | "--only"
-                | "-o"
-                | "MSG"
-                | "--allow-empty"
-                | "--allow-empty-message"
-                | "--no-verify"
-                | "--no-edit"
-                | "--quiet"
-                | "--signoff"
-                | "-q"
-                | "-s"
-                | "-n"
-                | "--no-gpg-sign"
-                | "--porcelain"
-                | "--verbose"
-                | "-v"
-                | "--force"
-                | "-f"
-                | "--ignore-missing"
-                | "--refresh" => {}
-                w if ["--message=", "--file=", "--author=", "--date="]
-                    .iter()
-                    .any(|o| w.starts_with(o)) => {}
-                "--amend" | "--patch" | "-p" | "--interactive" | "--edit" | "-e" | "--fixup"
-                | "--squash" | "--reuse-message" | "--reedit-message" => return None,
-                w if w.starts_with("--chmod=") => return None,
-                w if w.starts_with('-') => {
-                    let letters = &w[1..];
-                    let alpha =
-                        !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic());
-                    form = match (verb, alpha) {
-                        ("commit", true) if letters.contains('a') => Form::Tracked,
-                        ("commit", true) if letters.contains('i') => Form::Include,
-                        ("commit", true) if letters.contains('o') => Form::Only,
-                        ("add", true) if letters.contains('A') => Form::All,
-                        ("add", true) if letters.contains('u') => Form::Tracked,
-                        _ => return None,
-                    };
-                }
-                w => paths.push(w),
-            }
-        }
-        if verb == "commit" && !paths.is_empty() && form == Form::Index {
-            form = Form::Only;
-        }
+        let (form, paths) = read_form(cmd, verb)?;
+        let form = if verb == "commit" && !paths.is_empty() && form == Form::Index {
+            Form::Only
+        } else {
+            form
+        };
         let add = |extra: &[&str]| {
             let mut args = vec!["add"];
             args.extend_from_slice(extra);

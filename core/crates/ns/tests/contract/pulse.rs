@@ -20,10 +20,14 @@ fn normal(t: &str) -> String {
     let t = Regex::new(r"(?s)<svg .*</svg>")
         .expect("compiles")
         .replace_all(&t, "<svg/>");
-    // A session measured up to now: two runs seconds apart record their own elapsed seconds.
+    // A session measured up to now: two runs seconds apart record their own elapsed seconds, and
+    // may fall either side of a minute.
     let t = Regex::new(r"(?m)^- <epoch> <epoch> [0-9]+ ")
         .expect("compiles")
         .replace_all(&t, "- <epoch> <epoch> <seconds> ");
+    let t = Regex::new(r"[0-9]+h [0-9]+m")
+        .expect("compiles")
+        .replace_all(&t, "<duration>");
     Regex::new(r"ns-pulse\.[A-Za-z0-9.]+")
         .expect("compiles")
         .replace_all(&t, "ns-pulse")
