@@ -17,6 +17,7 @@ mod path;
 mod projects;
 mod punch;
 mod punch_list;
+mod receipt_cells;
 mod receipt_files;
 mod receipt_ledger;
 mod receipt_sessions;

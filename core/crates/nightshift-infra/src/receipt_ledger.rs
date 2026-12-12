@@ -407,3 +407,33 @@ fn move_receipt(dir: &Path, from: &Path, want: &Path) -> io::Result<()> {
     let linked = crate::receipt_files::relink(dir, &name(from), &name(want));
     forgot.and(moved).and(linked)
 }
+
+/// An index row's usage cells for a receipt. A receipt with no token marker of its own is read
+/// from its `x-` sidecar when one exists.
+#[must_use]
+pub fn usage_cells(receipt: &Path) -> nightshift_domain::receipt_cells::Cells {
+    let own = fs::read(receipt)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned());
+    let marked = own
+        .as_deref()
+        .is_some_and(|t| t.contains("exact:") || t.contains("<!-- tokens "));
+    let sidecar = receipt.with_file_name(format!(
+        "x-{}",
+        receipt
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    ));
+    let text = if !marked && sidecar.is_file() {
+        fs::read(&sidecar)
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+    } else {
+        own
+    };
+    let exact = session_data(receipt)
+        .ok()
+        .and_then(|d| nightshift_domain::receipt_cells::exact_time(&d));
+    nightshift_domain::receipt_cells::usage_cells(text.as_deref(), exact)
+}
