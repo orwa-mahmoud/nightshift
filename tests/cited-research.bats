@@ -138,6 +138,15 @@ EOF
   printf '%s' "$output$stderr" | grep -qi 'missing output'
 }
 
+@test "check-report stops at a missing report and says so once" {
+  p="$(new_project cited-no-report)"
+  valid_bundle "$p"
+  run bash "$CHECK" --project "$p" --report "$p/none.md" --manifest "$p/sources.tsv" \
+    --output "$p/report.md"
+  [ "$status" -eq 2 ]
+  [ "$output" = "check-report: missing output: $p/none.md" ]
+}
+
 @test "check-report rejects empty outputs" {
   p="$(new_project cited-empty)"
   valid_bundle "$p"

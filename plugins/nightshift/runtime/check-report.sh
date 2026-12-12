@@ -75,8 +75,9 @@ require_file() {
 [ -n "$REPORT" ] || { printf 'check-report: --report is required\n' >&2; exit 1; }
 [ -n "$MANIFEST" ] || { printf 'check-report: --manifest is required\n' >&2; exit 1; }
 
-REPORT_ABS="$(require_file "$REPORT")"
-MANIFEST_ABS="$(require_file "$MANIFEST")"
+# require_file fails inside the substitution, which ends only the subshell: stop here on its status.
+REPORT_ABS="$(require_file "$REPORT")" || exit 2
+MANIFEST_ABS="$(require_file "$MANIFEST")" || exit 2
 
 if [ -z "$OUTPUTS" ]; then
   OUTPUTS="$REPORT"
