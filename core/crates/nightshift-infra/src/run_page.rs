@@ -107,7 +107,7 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
     let Some(cache) = site.path("parking-entries").filter(|c| !is_link(c)) else {
         return Some(lot);
     };
-    let fresh = !newer(&lot, &cache)
+    let fresh = newer(&cache, &lot)
         && is_plain_file(&cache)
         && dir_fresh(parked.as_deref(), &cache)
         && dir_fresh(project.as_deref(), &cache);

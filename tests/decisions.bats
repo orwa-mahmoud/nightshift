@@ -273,6 +273,29 @@ file_id() {
   [ "$output" = "$lot" ]
 }
 
+@test "a parking lot rewritten within the cache's second is read again" {
+  proj="$(new_project decisions-same-second)"
+  ns="$proj/.nightshift"
+  printf '3\n' >"$ns/state-version"
+  mkdir -p "$ns/runs/night/inbox" "$ns/runs/night/run"
+  sep="$(printf ' \302\267 ')"
+  lib ns_decision_park "$ns" "- Keep the export${sep}waiting for owner"
+  lot="$(lib ns_layout_path "$ns" parking-lot)"
+  printf '# Parking Lot\n\n---\n\n- A choice%sanswered with A\n' "$sep" >"$lot"
+  # The decision files are older than anything below, so only the lot decides freshness.
+  find "$ns/runs/night/inbox/decisions" -exec touch -t 202601010000 {} +
+  cache="$(lib ns_layout_path "$ns" parking-entries)"
+  run bash -c 'set -u; . "$1"; ns_parking_entries got "$2"' _ "$LIB" "$ns"
+  [ "$status" -eq 0 ]
+  grep -qF 'A choice' "$cache"
+  printf '# Parking Lot\n\n---\n\n' >"$lot"
+  touch -r "$cache" "$lot"
+  run bash -c 'set -u; . "$1"; ns_parking_entries got "$2"' _ "$LIB" "$ns"
+  [ "$status" -eq 0 ]
+  grep -qF 'Keep the export' "$cache"
+  ! grep -qF 'A choice' "$cache" || false
+}
+
 @test "status, the morning page, the plan room and the phone questions list the same open decision" {
   proj="$(new_project decision-readers)"
   ns="$proj/.nightshift"

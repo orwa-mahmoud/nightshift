@@ -535,7 +535,8 @@ _ns_parking_dir_fresh() {
 # is a regular file newer than the parking lot and both decision folders.
 _ns_parking_fresh() {
   local cache="$3"
-  [ ! "$4" -nt "$cache" ] || return 1
+  # Strictly newer, as the folders are: a lot rewritten within the cache's second is stale.
+  [ "$cache" -nt "$4" ] || return 1
   [ -f "$cache" ] && [ ! -L "$cache" ] || return 1
   _ns_parking_dir_fresh "$1" "$cache" || return 1
   _ns_parking_dir_fresh "$2" "$cache" || return 1
