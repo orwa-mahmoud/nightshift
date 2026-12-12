@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{Layout, LayoutTable, TableError};
+use nightshift_domain::layout::{
+    layout_version, runs, selected_run, Layout, LayoutTable, TableError,
+};
 
 use crate::state_dir::StateDir;
 
@@ -59,6 +61,47 @@ impl Site {
         self.layout()
             .relative(key, "")
             .map(|rel| self.state.root().join(rel))
+    }
+
+    /// Whether this layout keeps each shift in its own run folder.
+    #[must_use]
+    pub fn keeps_runs(&self) -> bool {
+        self.table
+            .path_at(layout_version(&self.state), "punch-list")
+            .is_some_and(|p| p.starts_with("runs/*/"))
+    }
+
+    /// The run per-run keys resolve in, when one is named or is the only one.
+    #[must_use]
+    pub fn selected_run(&self) -> Option<String> {
+        selected_run(&self.state, self.named_run.as_deref())
+    }
+
+    /// The same workspace, resolving per-run keys in `run`.
+    #[must_use]
+    pub fn for_run(&self, run: &str) -> Self {
+        Self {
+            workspace: self.workspace.clone(),
+            state: self.state.clone(),
+            table: self.table.clone(),
+            named_run: Some(run.to_owned()),
+        }
+    }
+
+    /// Whether a shift is armed and has not ended: in the run named or the only run, or, with
+    /// several runs and none named, in any of them.
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        if self.keeps_runs() && self.selected_run().is_none() {
+            return runs(&self.state)
+                .iter()
+                .any(|run| self.for_run(run).is_live());
+        }
+        let armed = self.path("armed").is_some_and(|a| a.is_file());
+        let ended = self
+            .path("ended")
+            .is_some_and(|e| crate::state_dir::is_plain_file(&e));
+        armed && !ended
     }
 
     /// The path of `key` as a message names it, `.nightshift/<path>`.

@@ -5,6 +5,7 @@ pub mod clock;
 pub mod git;
 pub mod paths;
 pub mod records;
+pub mod rules_loader;
 pub mod setup;
 pub mod shift_log;
 pub mod site;
