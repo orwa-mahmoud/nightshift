@@ -9,6 +9,7 @@ macro_rules! put {
 }
 
 pub mod budget;
+pub mod catalog;
 pub mod check_items;
 pub mod database;
 pub mod decision;
