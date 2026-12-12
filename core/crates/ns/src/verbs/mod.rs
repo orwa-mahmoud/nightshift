@@ -5,6 +5,7 @@ mod archive_receipts;
 mod catalog_index;
 mod catalog_new;
 mod check_items;
+mod check_report;
 mod continuity_handoff;
 mod decide;
 mod doctor;
@@ -48,6 +49,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("catalog-index", catalog_index::run),
     ("catalog-new", catalog_new::run),
     ("check-items", check_items::run),
+    ("check-report", check_report::run),
     ("continuity-handoff", continuity_handoff::run),
     ("custom-done", worker_done::run_custom),
     ("decide", decide::run),

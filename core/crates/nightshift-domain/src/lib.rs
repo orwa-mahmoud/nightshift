@@ -14,6 +14,7 @@ pub mod base64;
 pub mod budget;
 pub mod catalog;
 pub mod check_items;
+pub mod check_report;
 pub mod database;
 pub mod decision;
 pub mod defaults;
