@@ -573,6 +573,33 @@ pub fn items_any(text: &str) -> Vec<(bool, String)> {
         .collect()
 }
 
+/// How many lines of the items section are boxes in a state: `' '` open, `'x'` ticked (either
+/// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does.
+#[must_use]
+pub fn count_boxes(text: &str, state: char) -> usize {
+    items_section(text)
+        .filter(|line| {
+            let rest = line.trim_start();
+            let Some(rest) = rest.strip_prefix('-') else {
+                return false;
+            };
+            let rest = rest.trim_start();
+            let mut c = rest.chars();
+            if c.next() != Some('[') {
+                return false;
+            }
+            let mark = c.next();
+            let close = c.next() == Some(']');
+            close
+                && match state {
+                    ' ' => mark.is_some_and(char::is_whitespace),
+                    'x' => matches!(mark, Some('x' | 'X')),
+                    other => mark == Some(other),
+                }
+        })
+        .count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

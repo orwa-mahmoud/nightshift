@@ -13,6 +13,7 @@ pub mod architecture;
 pub mod archive;
 pub mod catalog;
 pub mod clock;
+pub mod control;
 pub mod decision_pages;
 pub mod decisions;
 pub mod decisions_table;

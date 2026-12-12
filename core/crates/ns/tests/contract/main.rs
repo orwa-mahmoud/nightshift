@@ -8,6 +8,7 @@ mod architecture;
 mod archive_root;
 mod catalog;
 mod check_items;
+mod control;
 mod decide;
 mod decision;
 mod decision_pages;

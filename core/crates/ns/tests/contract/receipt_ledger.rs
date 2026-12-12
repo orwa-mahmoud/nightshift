@@ -65,7 +65,8 @@ fn steps(site: &Fixture, receipts: &str, native: bool) {
     ];
     for (receipt, label, row) in rows {
         if native {
-            ledger::add_session(&p(receipt), label, row).expect("the session is added");
+            ledger::add_session(&p(receipt), label, row, Some("night"))
+                .expect("the session is added");
         } else {
             let f: Vec<&str> = row.splitn(8, ' ').collect();
             let path = p(receipt).display().to_string();

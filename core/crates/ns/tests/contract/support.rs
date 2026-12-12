@@ -122,6 +122,18 @@ pub fn compare_writes(
     build: impl Fn(&Fixture),
     args: impl Fn(&Path) -> Vec<String>,
 ) {
+    compare_writes_as(verb, name, build, args, &|text: &str| text.to_owned());
+}
+
+/// `compare_writes` with every output and file passed through `normal` first, for what the two
+/// runs read from the clock seconds apart.
+pub fn compare_writes_as(
+    verb: &str,
+    name: &str,
+    build: impl Fn(&Fixture),
+    args: impl Fn(&Path) -> Vec<String>,
+    normal: &dyn Fn(&str) -> String,
+) {
     let shell_fixture = Fixture::new(&format!("{name}-shell"));
     let native_fixture = Fixture::new(&format!("{name}-native"));
     build(&shell_fixture);
@@ -134,8 +146,8 @@ pub fn compare_writes(
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
         (
-            out.replace(&*p, "<project>"),
-            err.replace(&*p, "<project>"),
+            normal(&out.replace(&*p, "<project>")),
+            normal(&err.replace(&*p, "<project>")),
             code,
         )
     };
@@ -145,9 +157,15 @@ pub fn compare_writes(
         actual, expected,
         "ns {verb} answers as the shell does ({name})"
     );
+    let files = |f: &Fixture| -> Vec<(String, String)> {
+        tree(&f.project, &f.project)
+            .into_iter()
+            .map(|(p, t)| (p, normal(&t)))
+            .collect()
+    };
     assert_eq!(
-        tree(&native_fixture.project, &native_fixture.project),
-        tree(&shell_fixture.project, &shell_fixture.project),
+        files(&native_fixture),
+        files(&shell_fixture),
         "ns {verb} leaves the same files as the shell does ({name})"
     );
 }

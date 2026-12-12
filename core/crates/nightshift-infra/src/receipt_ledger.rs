@@ -290,12 +290,13 @@ fn commit(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
 }
 
 /// Add one session to an item's receipt and redraw its section. `row` is the seven positional
-/// fields and any named ones; a session already recorded, by its row or its checkpoint, only
-/// finishes a pending write.
+/// fields and any named ones; `run`, the run that worked the session, is added when the row does
+/// not name one. A session already recorded, by its row or its checkpoint, only finishes a
+/// pending write.
 ///
 /// # Errors
 /// The ledger or the receipt could not be written.
-pub fn add_session(receipt: &Path, label: &str, row: &str) -> io::Result<()> {
+pub fn add_session(receipt: &Path, label: &str, row: &str, run: Option<&str>) -> io::Result<()> {
     if is_link(receipt) {
         return Ok(());
     }
@@ -304,10 +305,10 @@ pub fn add_session(receipt: &Path, label: &str, row: &str) -> io::Result<()> {
         data = trimmed(&rs::legacy_sessions(&fs::read_to_string(receipt)?));
     }
     let mut row = row.to_owned();
-    if let Ok(run) = std::env::var("NIGHTSHIFT_RUN") {
-        if !run.is_empty() && extra(&row, "run").is_empty() {
+    if let Some(run) = run.filter(|r| !r.is_empty()) {
+        if extra(&row, "run").is_empty() {
             row.push_str(" run=");
-            row.push_str(&run);
+            row.push_str(run);
         }
     }
     let key = extra(&row, "checkpoint");

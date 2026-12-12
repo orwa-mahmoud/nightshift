@@ -336,7 +336,7 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
         "{sid_cell} {} {} {work} {input} {output} {ended} {extras}",
         sp.start, sp.end
     );
-    match receipt_ledger::add_session(&receipt, label, &row) {
+    match receipt_ledger::add_session(&receipt, label, &row, site.selected_run().as_deref()) {
         Ok(()) => {
             let remembered = records::remember(site, "parking-lot", &park_keys)
                 .and_then(|()| records::remember(site, "snag-log", &snag_keys));
