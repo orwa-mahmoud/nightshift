@@ -6,6 +6,7 @@ pub mod git;
 pub mod hosts;
 pub mod lock;
 pub mod paths;
+pub mod plugin;
 pub mod projects;
 pub mod records;
 pub mod rules_loader;

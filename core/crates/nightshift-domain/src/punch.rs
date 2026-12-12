@@ -356,6 +356,18 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
     (!out.is_empty()).then(|| out.join("\n"))
 }
 
+/// The SHA-256 of bytes, as 64 lowercase hex characters.
+#[must_use]
+pub fn digest_bytes(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
 /// The SHA-256 of lines, each ended by a newline, as 64 lowercase hex characters.
 #[must_use]
 pub fn digest(lines: &[String]) -> String {

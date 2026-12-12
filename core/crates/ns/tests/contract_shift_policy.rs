@@ -74,7 +74,11 @@ fn resolve_matches_the_shell_runtime() {
         ("rules", Some(RULES), None),
         ("both", Some(RULES), Some(SNAPSHOT)),
         ("snapshot", None, Some(SNAPSHOT)),
-        ("broken-rules", Some("{\"watchMinutes\": 15,}"), Some(SNAPSHOT)),
+        (
+            "broken-rules",
+            Some("{\"watchMinutes\": 15,}"),
+            Some(SNAPSHOT),
+        ),
     ];
     for (name, rules, snapshot) in cases {
         let site = Fixture::new(&format!("resolve-{name}"));
@@ -87,6 +91,11 @@ fn resolve_matches_the_shell_runtime() {
             site.file("runs/night/run/shift-policy.json", snapshot);
         }
         compare("shift-policy", &site, Some("night"), &["resolve"]);
-        compare("shift-policy", &site, Some("night"), &["resolve", "--table"]);
+        compare(
+            "shift-policy",
+            &site,
+            Some("night"),
+            &["resolve", "--table"],
+        );
     }
 }

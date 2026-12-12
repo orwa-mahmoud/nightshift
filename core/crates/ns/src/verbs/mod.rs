@@ -7,6 +7,7 @@ mod path;
 mod projects;
 mod punch_list;
 mod shift_policy;
+mod template_status;
 mod work_mode;
 mod work_target;
 
@@ -21,6 +22,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("projects", projects::run),
     ("punch-list", punch_list::run),
     ("shift-policy", shift_policy::run),
+    ("template-status", template_status::run),
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
 ];
