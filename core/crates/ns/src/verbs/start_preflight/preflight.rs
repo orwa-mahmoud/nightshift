@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::fence::{self, Fence};
@@ -790,6 +791,87 @@ impl Main<'_> {
     }
 }
 
+impl Main<'_> {
+    /// Move the live snapshot beside itself under a dated name; a link stays where it is.
+    fn aside_policy(&self) -> Option<PathBuf> {
+        let policy = self.site.path("shift-policy")?;
+        if !state_dir::is_plain_file(&policy) {
+            return None;
+        }
+        let stamp = nightshift_infra::clock::file_stamp();
+        let dir = policy.parent()?;
+        let mut dest = dir.join(format!("shift-policy.{stamp}.json"));
+        let mut n = 2;
+        while exists_or_link(&dest) {
+            dest = dir.join(format!("shift-policy.{stamp}-{n}.json"));
+            n += 1;
+            if n > 1000 {
+                return None;
+            }
+        }
+        fs::rename(&policy, &dest).ok()?;
+        Some(dest)
+    }
+
+    /// Set a snapshot aside and arm from the rules. `what` is the warning before the clause that
+    /// says where it went, `logged` the shift log's wording of it.
+    fn shelve(&self, v: &mut Verdicts, what: &str, logged: &str, next: &str, repair: &str) {
+        if self.o.dry_run {
+            v.warn(&format!("{what} - would set aside and arm from rules.json"));
+            v.ok("policy none - arming from rules.json");
+        } else if let Some(aside) = self.aside_policy() {
+            let tail = format!(" - set aside as {}; {next}", aside.display());
+            v.warn(&format!("{what}{tail}"));
+            self.log(&format!("{logged}{tail}"));
+            v.ok("policy none - arming from rules.json");
+        } else {
+            v.refuse(what);
+            v.repair(repair);
+        }
+    }
+
+    /// Tonight's snapshot: a malformed one, or one whose shift the archive has already filed, is
+    /// set aside, and the shift arms from the rules.
+    fn policy(&self, v: &mut Verdicts) {
+        let policy = self.site.path("shift-policy").unwrap_or_default();
+        match nightshift_infra::policy_view::shift_policy(&self.site) {
+            ShiftPolicy::Malformed(reason) => self.shelve(
+                v,
+                &format!("policy shift-policy.json is malformed: {reason}"),
+                &format!("policy: shift-policy.json is malformed ({reason})"),
+                "arming from rules.json",
+                &format!(
+                    "repair the named field in {}, or delete the file so the next Start writes safe defaults",
+                    policy.display()
+                ),
+            ),
+            ShiftPolicy::Ok(snapshot) if policy.is_file() => {
+                match archive::archived_policy(&self.site, &snapshot.shift_id) {
+                    Some(filed) => {
+                        let id = &snapshot.shift_id;
+                        let what = format!(
+                            "replay shift-policy.json is shift {id}, which has already run and is filed as {}",
+                            filed.display()
+                        );
+                        self.shelve(
+                            v,
+                            &what,
+                            &what.replacen("replay ", "replay: ", 1),
+                            "the next snapshot draws a fresh id",
+                            &format!(
+                                "remove {} so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality",
+                                policy.display()
+                            ),
+                        );
+                    }
+                    None => v.ok("policy resolved"),
+                }
+            }
+            _ => v.ok("policy none - arming from rules.json"),
+        }
+    }
+}
+
 /// Run the phase. Returns the exit status.
 pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let mut m = Main {
@@ -819,6 +901,7 @@ pub fn run(site: Site, o: &Opts, v: &mut Verdicts) -> u8 {
     }
     m.rules(v);
     m.provisioning(v);
+    m.policy(v);
     eprintln!("start-preflight: the rest of the preflight phase runs in the shell runtime");
     2
 }

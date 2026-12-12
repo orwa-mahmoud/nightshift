@@ -46,6 +46,12 @@ pub fn today() -> String {
     Local::now().format("%Y-%m-%d").to_string()
 }
 
+/// The local time as a file name takes it, `2026-12-12T093755`.
+#[must_use]
+pub fn file_stamp() -> String {
+    Local::now().format("%Y-%m-%dT%H%M%S").to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
