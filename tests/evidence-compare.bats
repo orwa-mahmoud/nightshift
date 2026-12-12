@@ -339,6 +339,9 @@ class_of() {
   run compare "$p" b1 --json
   [ "$status" -eq 3 ]
   printf '%s\n' "$output" | jq -e '.pass == false' >/dev/null
+  run compare "$p" b1 --md
+  [ "$status" -eq 3 ]
+  printf '%s\n' "$output" | grep -qx 'Selected debt outstanding: k2'
   # And a regression fails it whatever the debt says.
   policy_mode "$p" no-regression-plus-selected-debt k1
   append "$p" "$(finding_json k2 open dk3)"

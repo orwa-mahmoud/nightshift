@@ -778,7 +778,7 @@ _ec_render_md() {
     i=0
     counts=""
     while [ "$i" -lt "$NOUT" ]; do
-      counts="${counts}${counts:+,}${OUTSTANDING_IDT[$i]:-${OUTSTANDING_IDJ[$i]}}}"
+      counts="${counts}${counts:+,}${OUTSTANDING_IDT[$i]:-${OUTSTANDING_IDJ[$i]}}"
       i=$((i + 1))
     done
     md="${md}${counts}${EC_NL}"
