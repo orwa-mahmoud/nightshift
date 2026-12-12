@@ -3,16 +3,14 @@ echo --% >/dev/null;: ' | Out-Null
 <#'
 case "${OS:-}:$(uname -s 2>/dev/null)" in
   Windows_NT:* | *:MINGW* | *:MSYS* | *:CYGWIN*)
-    script="$CLAUDE_PLUGIN_ROOT/hooks/windows/pulse.ps1"
+    script="$CLAUDE_PLUGIN_ROOT/runtime/windows/ns.ps1"
     command -v cygpath >/dev/null 2>&1 && script="$(cygpath -w "$script")"
-    exec powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$script" -HostName claude
+    exec powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$script" hook claude pulse
     ;;
 esac
 exec "$CLAUDE_PLUGIN_ROOT/hooks/run.sh" claude pulse
 exit #>
 $nsRoot = $env:CLAUDE_PLUGIN_ROOT
 if ([string]::IsNullOrEmpty($nsRoot)) { $nsRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot) }
-Import-Module (Join-Path $nsRoot 'lib/Nightshift.psm1') -Force -DisableNameChecking
-if (-not (Test-NSCopyServesHost $nsRoot 'claude')) { exit 0 }
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$env:CLAUDE_PLUGIN_ROOT\hooks\windows\pulse.ps1" -HostName claude
+& (Join-Path $nsRoot 'runtime/windows/ns.ps1') hook claude pulse
 exit $LASTEXITCODE
