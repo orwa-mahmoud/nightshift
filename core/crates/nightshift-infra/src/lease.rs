@@ -403,3 +403,50 @@ pub fn release(site: &Site) -> Result<(), Refused> {
         _ => Ok(()),
     }
 }
+
+/// Rewrite the lease under its lock with what `next` makes of the current one; `next` answering
+/// `None` leaves it as it is and refuses.
+///
+/// # Errors
+/// The lease does not read, `next` refused, the write failed, or the lock is busy.
+pub fn rewrite(site: &Site, next: impl FnOnce(&Lease) -> Option<Lease>) -> Result<(), Refused> {
+    let _held = lock(site)?;
+    let current = load(site).ok_or(Refused::Invalid)?;
+    let lease = next(&current).ok_or(Refused::Invalid)?;
+    if lease == current {
+        return Ok(());
+    }
+    write(site, &lease)
+}
+
+/// Turn a dead revival's lease back to the recorded conversation at the next generation. A holder
+/// that is not provably dead keeps it; a lease with no conversation to name is removed.
+///
+/// # Errors
+/// The lease does not read, its holder is not provably dead, a write failed, or the lock is busy.
+pub fn restore_interactive(site: &Site) -> Result<(), Refused> {
+    let _held = lock(site)?;
+    let current = load(site).ok_or(Refused::Invalid)?;
+    if current.nonce.is_empty() {
+        return Ok(());
+    }
+    if !current.pid.is_empty()
+        && crate::process::recorded(&current.pid, &current.start) != crate::process::Alive::No
+    {
+        return Err(Refused::Invalid);
+    }
+    if current.session.is_empty() {
+        let file = site.path("lease").ok_or(Refused::Invalid)?;
+        return fs::remove_file(file).map_err(|_| Refused::Invalid);
+    }
+    write(
+        site,
+        &Lease {
+            generation: current.generation + 1,
+            nonce: String::new(),
+            pid: String::new(),
+            start: String::new(),
+            ..current
+        },
+    )
+}

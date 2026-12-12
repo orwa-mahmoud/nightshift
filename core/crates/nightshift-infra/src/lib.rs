@@ -63,6 +63,7 @@ pub mod receipts_index;
 pub mod records;
 pub mod recovery;
 pub mod retention;
+pub mod revival;
 pub mod rules_check;
 pub mod rules_loader;
 pub mod run_page;
