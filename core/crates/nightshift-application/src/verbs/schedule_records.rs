@@ -255,8 +255,10 @@ fn entries(dir: &Path) -> Vec<PathBuf> {
     all
 }
 
-fn person_dir() -> PathBuf {
-    nightshift_infra::catalog::user_root().join("schedules")
+fn person_dir() -> Result<PathBuf, String> {
+    nightshift_infra::paths::user_folder()
+        .map(|f| f.join("schedules"))
+        .ok_or_else(|| "no per-user folder for person schedules: set HOME".to_owned())
 }
 
 /// The schedule file in `dir` that carries `id`.
@@ -952,7 +954,7 @@ impl Ctx {
                     format!("no .nightshift at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)", ws.display())
                 })
             }
-            "person" => Ok(person_dir()),
+            "person" => person_dir(),
             _ => Err("--scope must be project or person".into()),
         }
     }
@@ -980,7 +982,7 @@ impl Ctx {
             }
         }
         if matches!(scope, "" | "person") {
-            if let Some(file) = find_in(&person_dir(), id) {
+            if let Some(file) = find_in(&person_dir()?, id) {
                 if hit.is_some() {
                     return Err(format!(
                         "{id} is both a project schedule and a person schedule; pass --scope"
@@ -1170,7 +1172,7 @@ impl Ctx {
             }
         }
         if matches!(scope.as_str(), "all" | "person") {
-            lines.extend(list_dir("person", &person_dir()));
+            lines.extend(list_dir("person", &person_dir()?));
         }
         Ok(if lines.is_empty() {
             "none\n".into()
@@ -1227,7 +1229,7 @@ impl Ctx {
                 }
             }
             if matches!(scope, "" | "person") {
-                Self::scan_runs("person", &person_dir(), id, of, &mut hit)?;
+                Self::scan_runs("person", &person_dir()?, id, of, &mut hit)?;
             }
         }
         hit.ok_or_else(|| format!("no run {id}"))

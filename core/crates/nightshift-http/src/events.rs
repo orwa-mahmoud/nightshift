@@ -12,8 +12,8 @@ use std::time::{Duration, SystemTime};
 use serde_json::{json, Value};
 use tiny_http::Request;
 
-use crate::contract::value;
 use crate::Shared;
+use nightshift_application::app::contract::value;
 
 /// How often the records are looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(150);
@@ -58,7 +58,10 @@ pub fn stream(shared: &Shared, request: Request) {
         return;
     };
     let mut out = request.into_writer();
-    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n";
+    let head = format!(
+        "HTTP/1.1 {} OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n",
+        nightshift_application::app::contract::status("ok")
+    );
     if out
         .write_all(head.as_bytes())
         .and_then(|()| out.flush())

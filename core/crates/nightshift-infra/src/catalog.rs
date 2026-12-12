@@ -32,16 +32,6 @@ fn home() -> String {
     crate::paths::home().map_or_default(|h| h.display().to_string())
 }
 
-/// The per-user Nightshift folder.
-#[must_use]
-pub fn user_root() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| format!("{}/.config", home()));
-    PathBuf::from(base).join("nightshift")
-}
-
 /// A configured path: a tilde, an absolute path, or one relative to the workspace.
 #[must_use]
 pub fn resolve(workspace: Option<&Path>, path: &str) -> String {
@@ -132,20 +122,22 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
         check: false,
         report: false,
     }];
-    if !c.legacy_user.is_empty() {
+    if let Some(user) = crate::paths::user_folder() {
+        if !c.legacy_user.is_empty() {
+            out.push(Source {
+                dir: user.join(&c.legacy_user),
+                label: "user".into(),
+                check: true,
+                report: false,
+            });
+        }
         out.push(Source {
-            dir: user_root().join(&c.legacy_user),
+            dir: user.join("catalogs").join(name),
             label: "user".into(),
             check: true,
             report: false,
         });
     }
-    out.push(Source {
-        dir: user_root().join("catalogs").join(name),
-        label: "user".into(),
-        check: true,
-        report: false,
-    });
     if let Some((key, raw)) = setting(site, name, "paths") {
         match strings(&raw) {
             Some(list) => {

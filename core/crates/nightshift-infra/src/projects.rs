@@ -13,16 +13,8 @@ use crate::workspace::workspace_root;
 /// `%APPDATA%\nightshift\projects.md` on Windows.
 #[must_use]
 pub fn list_file() -> Option<PathBuf> {
-    if cfg!(windows) {
-        let base = std::env::var_os("APPDATA").filter(|v| !v.is_empty())?;
-        return Some(PathBuf::from(base).join("nightshift").join("projects.md"));
-    }
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| crate::paths::home().map(|h| h.join(".config")))?;
-    let base = strip(&base.to_string_lossy());
-    Some(PathBuf::from(base).join("nightshift").join("projects.md"))
+    let folder = crate::paths::user_folder()?;
+    Some(PathBuf::from(strip(&folder.to_string_lossy())).join("projects.md"))
 }
 
 /// The path without trailing separators, keeping `/` and a drive root `C:\`.
@@ -146,11 +138,11 @@ fn read_lines(file: &Path) -> Vec<String> {
     })
 }
 
-/// What `list` prints: one path a line, a folder that is gone followed by a tab and `missing`.
+/// Every folder on the list, once each, in its order.
 ///
 /// # Errors
 /// No per-user folder for the list.
-pub fn list() -> Result<Vec<String>, String> {
+pub fn paths() -> Result<Vec<String>, String> {
     let file = list_file().ok_or("no per-user folder for the project list")?;
     if !crate::state_dir::is_plain_file(&file) {
         return Ok(Vec::new());
@@ -166,13 +158,26 @@ pub fn list() -> Result<Vec<String>, String> {
             continue;
         }
         seen.push(k);
-        out.push(if Path::new(&path).is_dir() {
-            path
-        } else {
-            format!("{path}\tmissing")
-        });
+        out.push(path);
     }
     Ok(out)
+}
+
+/// What `list` prints: one path a line, a folder that is gone followed by a tab and `missing`.
+///
+/// # Errors
+/// No per-user folder for the list.
+pub fn list() -> Result<Vec<String>, String> {
+    Ok(paths()?
+        .into_iter()
+        .map(|path| {
+            if Path::new(&path).is_dir() {
+                path
+            } else {
+                format!("{path}\tmissing")
+            }
+        })
+        .collect())
 }
 
 /// Whether a change adds or removes a folder.

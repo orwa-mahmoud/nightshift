@@ -58,7 +58,7 @@ fn summary(path: &str) -> Summary {
 /// The list cannot be read.
 pub fn list() -> Result<(String, Vec<Summary>), String> {
     let file = projects::list_file().map_or_default(|f| f.display().to_string());
-    let paths = projects::list()?;
+    let paths = projects::paths()?;
     Ok((file, paths.iter().map(|p| summary(p)).collect()))
 }
 

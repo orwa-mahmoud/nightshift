@@ -259,6 +259,7 @@ version = "0.0.0"
 dependencies = [
  "nightshift-domain",
  "nightshift-infra",
+ "regex",
  "serde_json",
 ]
 
@@ -278,7 +279,6 @@ dependencies = [
  "nightshift-application",
  "nightshift-domain",
  "nightshift-infra",
- "regex",
  "serde_json",
  "sha2",
  "tiny_http",

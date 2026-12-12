@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::contract::{error, status};
 use crate::{Answer, Shared};
+use nightshift_application::app::contract::{error, status};
 
 const INDEX: &str = "index.html";
 
@@ -67,7 +67,7 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
     }
     let file = file_under(root, path).unwrap_or_else(|| root.join(INDEX));
     match std::fs::read(&file) {
-        Ok(bytes) => Answer::bytes(200, content_type(&file), bytes),
+        Ok(bytes) => Answer::bytes(status("ok"), content_type(&file), bytes),
         Err(e) => {
             eprintln!("ns ui: {} could not be read: {e}", file.display());
             not_found()

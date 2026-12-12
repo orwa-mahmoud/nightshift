@@ -9,9 +9,11 @@ export const API_PATHS = {
 
 /** The HTTP statuses the server answers with, by name. */
 export const HTTP_STATUS = {
+  ok: 200,
   created: 201,
   accepted: 202,
   noContent: 204,
+  seeOther: 303,
   badRequest: 400,
   unauthorized: 401,
   forbidden: 403,

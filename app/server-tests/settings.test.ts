@@ -2,22 +2,21 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../../contracts/api.js";
-import type { SettingsResponse } from "../../contracts/settings.js";
-import { SETTINGS_PATHS } from "../../contracts/settings.js";
-import { loadConfig } from "../infrastructure/config.js";
-import { type RunningApp, startApp } from "./start.js";
+import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import type { SettingsResponse } from "../contracts/settings.js";
+import { SETTINGS_PATHS } from "../contracts/settings.js";
+import { type RunningServer, startServer } from "./support/server.js";
 
 describe("settings over HTTP", () => {
   let root: string;
-  let app: RunningApp;
+  let app: RunningServer;
   const call = (path: string, init: RequestInit = {}) =>
     fetch(`${app.url}${path}`, { ...init, headers: { [AUTH.headerName]: app.key, ...Object.fromEntries(new Headers(init.headers)) } });
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-settings-"));
     const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
-    app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env });
+    app = await startServer(env);
   });
 
   afterEach(async () => {

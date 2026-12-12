@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 nightshift-domain = { path = "../nightshift-domain" }
 nightshift-infra = { path = "../nightshift-infra" }
+regex = "1.13.2"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 
 [lints]

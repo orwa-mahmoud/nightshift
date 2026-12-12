@@ -4,7 +4,6 @@
 //! about it runs in the background otherwise.
 
 mod answer;
-pub mod contract;
 mod events;
 pub mod guard;
 mod routes;
@@ -12,6 +11,7 @@ mod ui;
 
 use std::sync::Arc;
 
+use nightshift_application::app::contract;
 use tiny_http::{Header, Request, Server};
 
 pub use answer::Answer;
@@ -46,7 +46,7 @@ fn usage() -> u8 {
 fn listen(first: u16) -> Result<Server, String> {
     let mut last = String::new();
     for port in (0..PORT_TRIES).filter_map(|n| first.checked_add(n)) {
-        match Server::http(("127.0.0.1", port)) {
+        match Server::http((guard::LOOPBACK, port)) {
             Ok(server) => return Ok(server),
             Err(e) => last = e.to_string(),
         }
@@ -154,18 +154,66 @@ fn handle(shared: &Shared, mut request: Request) {
         if method == "GET" && path_of(&url) == contract::value("API_PATHS", "events") {
             return events::stream(shared, request);
         }
-        let mut body = Vec::new();
-        if let Err(e) = std::io::Read::read_to_end(request.as_reader(), &mut body) {
-            eprintln!("ns ui: {method} {url}: the request body could not be read: {e}");
-            return answer::send(
-                request,
-                Answer::error(400, contract::error("invalidRequest"), None),
-            );
-        }
-        let answer = routes::route(shared, &method, &url, &body);
-        return answer::send(request, answer);
+        let content_type = header(&request, "content-type")
+            .and_then(|t| t.split(';').next())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let image = nightshift_application::app::settings::is_image_type(&content_type);
+        let body = match read_body(&mut request, image) {
+            Ok(b) => b,
+            Err(answer) => {
+                eprintln!("ns ui: {method} {url}: the request body was refused");
+                return answer::send(request, answer);
+            }
+        };
+        let call = routes::Call {
+            method: &method,
+            url: &url,
+            content_type: &content_type,
+            body: &body,
+        };
+        return answer::send(request, routes::route(shared, &call));
     }
     answer::send(request, ui::page(shared, &method, path_of(&url)));
+}
+
+/// The largest JSON body the server reads.
+const JSON_BODY_LIMIT: u64 = 1024 * 1024;
+
+/// The request's body, up to the limit for its kind: an image up to the contract's background
+/// limit, anything else up to `JSON_BODY_LIMIT`.
+fn read_body(request: &mut Request, image: bool) -> Result<Vec<u8>, Answer> {
+    let limit = if image {
+        contract::number("BACKGROUND_MAX_BYTES")
+    } else {
+        JSON_BODY_LIMIT
+    };
+    let mut body = Vec::new();
+    std::io::Read::read_to_end(
+        &mut std::io::Read::take(request.as_reader(), limit + 1),
+        &mut body,
+    )
+    .map_err(|e| {
+        Answer::error(
+            contract::status("badRequest"),
+            contract::error("invalidRequest"),
+            Some(&format!("the request body could not be read: {e}")),
+        )
+    })?;
+    if u64::try_from(body.len()).unwrap_or(u64::MAX) > limit {
+        let code = if image {
+            "imageTooLarge"
+        } else {
+            "invalidRequest"
+        };
+        return Err(Answer::error(
+            contract::status("payloadTooLarge"),
+            contract::error(code),
+            Some(&format!("the body is larger than {limit} bytes")),
+        ));
+    }
+    Ok(body)
 }
 
 /// The path of a request URL, without its query.

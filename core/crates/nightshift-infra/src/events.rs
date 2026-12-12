@@ -74,11 +74,7 @@ pub fn note<'a>(kind: Kind, worker: &'a str, item: &'a str, reason: &'a str) -> 
 /// person's own config folder, so two machines syncing one folder never write the same stream.
 #[must_use]
 pub fn machine() -> String {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| crate::paths::home().map(|h| h.join(".config")));
-    let Some(file) = base.map(|b| b.join("nightshift").join("machine-id")) else {
+    let Some(file) = crate::paths::user_folder().map(|f| f.join("machine-id")) else {
         return "machine".to_owned();
     };
     if let Ok(id) = fs::read_to_string(&file) {

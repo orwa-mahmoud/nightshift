@@ -1,27 +1,16 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../../contracts/api.js";
-import type { AddProjectResponse, FolderListing, FoundProjectsResponse, ProjectsResponse } from "../../contracts/projects.js";
-import { PROJECT_PATHS } from "../../contracts/projects.js";
-import { resolveFolder } from "../domain/folders.js";
-import { loadConfig } from "../infrastructure/config.js";
-import { type RunningApp, startApp } from "./start.js";
-
-const pluginRoot = fileURLToPath(new URL("../../../plugins/nightshift", import.meta.url));
+import type { AddProjectResponse, FolderListing, FoundProjectsResponse, ProjectsResponse } from "../contracts/projects.js";
+import { PROJECT_PATHS } from "../contracts/projects.js";
+import { call as callServer, pluginRoot, type RunningServer, startServer } from "./support/server.js";
 
 describe("adding projects from the app", () => {
   let root: string;
-  let app: RunningApp;
+  let app: RunningServer;
   const listFile = () => join(root, "config", "nightshift", "projects.md");
-  const call = (path: string, body?: unknown) =>
-    fetch(`${app.url}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { [AUTH.headerName]: app.key, "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+  const call = (path: string, body?: unknown) => callServer(app, path, body);
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-projects-"));
@@ -29,7 +18,7 @@ describe("adding projects from the app", () => {
     await mkdir(join(root, "work", "fresh"), { recursive: true });
     await mkdir(join(root, "work", ".hidden"), { recursive: true });
     const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot };
-    app = await startApp(loadConfig({ port: 0, openBrowser: false }, env, "linux"), { logger: false, env });
+    app = await startServer(env);
   });
 
   afterEach(async () => {
@@ -37,10 +26,11 @@ describe("adding projects from the app", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("reads a typed folder from the home folder, and refuses a relative one", () => {
-    expect(resolveFolder("~/work", "/home/ana")).toBe("/home/ana/work");
-    expect(resolveFolder(" /srv/api/ ", "/home/ana")).toBe("/srv/api/");
-    expect(() => resolveFolder("work/api", "/home/ana")).toThrow(/whole path/);
+  it("reads a typed folder from the home folder, and refuses a relative one", async () => {
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("~/work/")}`)).json()) as FolderListing;
+    expect(listing.path).toBe(join(root, "work"));
+    const relative = await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("work/api")}`);
+    expect(relative.status).toBe(400);
   });
 
   it("lists folders, marking the ones that hold Nightshift and leaving hidden ones out", async () => {

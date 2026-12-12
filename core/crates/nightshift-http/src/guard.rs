@@ -3,10 +3,12 @@
 //! opening the app's page. `/api/` also needs the app's private key, from the cookie the first
 //! visit sets or from the header; a chat session's MCP endpoint checks its own token instead.
 
-use crate::contract::{error, value};
+use nightshift_application::app::contract::{error, value};
 
 /// The names this computer answers to.
-const LOCAL_NAMES: [&str; 2] = ["127.0.0.1", "localhost"];
+/// The loopback address the server listens on; nothing off the computer reaches it.
+pub const LOOPBACK: &str = "127.0.0.1";
+const LOCAL_NAMES: [&str; 2] = [LOOPBACK, "localhost"];
 const API_PREFIX: &str = "/api/";
 
 /// The headers the guard reads, lower-cased names.
@@ -52,30 +54,8 @@ pub fn keys_match(given: Option<&str>, expected: &str) -> bool {
 pub fn cookie_value(header: Option<&str>, name: &str) -> Option<String> {
     header?.split(';').find_map(|part| {
         let (key, rest) = part.trim().split_once('=')?;
-        (key == name).then(|| percent_decode(rest))
+        (key == name).then(|| nightshift_domain::url_text::percent_decoded(rest))?
     })
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if let Some(b) = text
-                .get(i + 1..i + 3)
-                .filter(|h| h.bytes().all(|c| c.is_ascii_hexdigit()))
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
-            {
-                out.push(b);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// A browser opening the app's page in its own tab, from a link in another app or a typed
@@ -98,13 +78,19 @@ pub fn check(r: &Request<'_>, port: u16, key: &str) -> Option<Refusal> {
     };
     let hosts = allowed_hosts(port);
     if !r.host.is_some_and(|h| hosts.iter().any(|a| a == h)) {
-        return refused(crate::contract::status("forbidden"), "forbiddenHost");
+        return refused(
+            nightshift_application::app::contract::status("forbidden"),
+            "forbiddenHost",
+        );
     }
     let foreign_origin = r
         .origin
         .is_some_and(|o| !hosts.iter().any(|h| o == format!("http://{h}")));
     if foreign_origin || (r.fetch_site == Some("cross-site") && !opens_page(r)) {
-        return refused(crate::contract::status("forbidden"), "forbiddenOrigin");
+        return refused(
+            nightshift_application::app::contract::status("forbidden"),
+            "forbiddenOrigin",
+        );
     }
     if !r.url.starts_with(API_PREFIX) || r.url.starts_with(value("CHAT_PATHS", "mcpPrefix")) {
         return None;
@@ -114,7 +100,10 @@ pub fn check(r: &Request<'_>, port: u16, key: &str) -> Option<Refusal> {
     if keys_match(given, key) {
         None
     } else {
-        refused(crate::contract::status("unauthorized"), "unauthorized")
+        refused(
+            nightshift_application::app::contract::status("unauthorized"),
+            "unauthorized",
+        )
     }
 }
 

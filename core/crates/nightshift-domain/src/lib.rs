@@ -58,6 +58,7 @@ pub mod status;
 pub mod support_bundle;
 pub mod time_states;
 pub mod timeline;
+pub mod url_text;
 pub mod usage;
 pub mod usage_read;
 pub mod usage_scan;

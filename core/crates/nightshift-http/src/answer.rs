@@ -1,5 +1,6 @@
 //! What the server sends back: a status, headers and a body, built from an operation's result.
 
+use nightshift_application::app::contract;
 use serde_json::{json, Value};
 use tiny_http::{Request, Response};
 
@@ -39,7 +40,7 @@ impl Answer {
     #[must_use]
     pub fn no_content() -> Self {
         Self {
-            status: crate::contract::status("noContent"),
+            status: contract::status("noContent"),
             headers: Vec::new(),
             body: Vec::new(),
         }
@@ -49,7 +50,7 @@ impl Answer {
     #[must_use]
     pub fn redirect(location: &str) -> Self {
         Self {
-            status: 303,
+            status: contract::status("seeOther"),
             headers: vec![("location".into(), location.to_owned())],
             body: Vec::new(),
         }

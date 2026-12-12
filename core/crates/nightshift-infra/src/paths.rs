@@ -16,6 +16,22 @@ pub fn home() -> Option<std::path::PathBuf> {
         .map(std::path::PathBuf::from)
 }
 
+/// The person's own Nightshift folder, for the project list, person-wide schedules and catalogs, the
+/// machine id and the app's folder: `%APPDATA%\nightshift` on Windows, otherwise
+/// `$XDG_CONFIG_HOME/nightshift`, else `~/.config/nightshift`; `None` when none of those is set.
+#[must_use]
+pub fn user_folder() -> Option<std::path::PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let base = if cfg!(windows) {
+        std::path::PathBuf::from(set("APPDATA")?)
+    } else {
+        set("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| home().map(|h| h.join(".config")))?
+    };
+    Some(base.join("nightshift"))
+}
+
 /// Whether `path` is a disposable scratch path.
 #[must_use]
 pub fn is_scratch(path: &Path) -> bool {

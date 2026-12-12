@@ -1,0 +1,430 @@
+//! The person's own settings for the app and their own background image. They live in the app's
+//! folder inside the person's Nightshift folder, never in a project. Every choice a setting may
+//! take is the app contract's.
+
+use std::path::PathBuf;
+
+use serde_json::{json, Map, Value};
+
+use super::contract::{list, number, number_in, pattern, value, values};
+
+/// The app's own folder inside the person's Nightshift folder.
+const APP_FOLDER: &str = "app";
+const SETTINGS_FILE: &str = "settings.json";
+const BACKGROUND_BASENAME: &str = "background";
+/// A language code as its folder is named: letters, digits and hyphens, such as `en` or `zh-TW`.
+const LANGUAGE_CODE: &str = r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$";
+
+/// A settings field that cannot take the value it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invalid {
+    /// The field's name, `dock.side` for a nested one.
+    pub field: String,
+}
+
+fn invalid(field: impl Into<String>) -> Invalid {
+    Invalid {
+        field: field.into(),
+    }
+}
+
+/// The settings the app starts with.
+#[must_use]
+pub fn defaults() -> Value {
+    json!({
+        "theme": value("THEME_MODES", "system"),
+        "language": null,
+        "dock": { "side": value("DOCK_SIDES", "bottom"), "visibility": value("DOCK_VISIBILITY", "shown") },
+        "background": value("BACKGROUND_CHOICES", "shipped"),
+        "assistantPlace": {
+            "inline": value("DEFAULT_ASSISTANT_PLACE", "inline"),
+            "inlineOffset": number_in("DEFAULT_ASSISTANT_PLACE", "inlineOffset"),
+            "block": value("DEFAULT_ASSISTANT_PLACE", "block"),
+            "blockOffset": number_in("DEFAULT_ASSISTANT_PLACE", "blockOffset"),
+        },
+        "colors": { "primary": value("DEFAULT_COLORS", "primary"), "secondary": value("DEFAULT_COLORS", "secondary") },
+        "textScale": number_in("TEXT_SCALE", "default"),
+        "corners": value("CORNERS", "standard"),
+        "density": value("DENSITIES", "comfortable"),
+        "contrast": value("CONTRASTS", "standard"),
+        "motion": value("MOTIONS", "system"),
+    })
+}
+
+fn one_of(table: &str, v: &Value) -> bool {
+    v.as_str().is_some_and(|s| values(table).contains(&s))
+}
+
+/// A whole number from `min` to `max`, however the JSON spelled it: `105` and `105.0` alike.
+fn whole(v: &Value, min: u64, max: u64) -> Option<u64> {
+    let n = v.as_u64().or_else(|| {
+        v.as_f64()
+            .filter(|f| f.fract() == 0.0 && *f >= 0.0)
+            .and_then(|f| f.to_string().parse().ok())
+    })?;
+    (min..=max).contains(&n).then_some(n)
+}
+
+fn accent(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| {
+        list("NAMED_COLORS").iter().any(|c| c == s) || pattern("HEX_COLOR").is_match(s)
+    })
+}
+
+/// The fields of a nested object, each checked by `ok`; anything else is refused by its name.
+fn nested(name: &str, v: &Value, ok: impl Fn(&str, &Value) -> bool) -> Result<Value, Invalid> {
+    let fields = v.as_object().ok_or_else(|| invalid(name))?;
+    for (key, field) in fields {
+        if !ok(key, field) {
+            return Err(invalid(format!("{name}.{key}")));
+        }
+    }
+    Ok(v.clone())
+}
+
+fn place(v: &Value) -> Option<Value> {
+    let p = v.as_object()?;
+    let max = number("ASSISTANT_OFFSET_MAX");
+    let inline_offset = whole(p.get("inlineOffset")?, 0, max)?;
+    let block_offset = whole(p.get("blockOffset")?, 0, max)?;
+    (p.len() == 4 && one_of("INLINE_EDGES", p.get("inline")?) && one_of("BLOCK_EDGES", p.get("block")?)).then(|| {
+        json!({ "inline": p["inline"], "inlineOffset": inline_offset, "block": p["block"], "blockOffset": block_offset })
+    })
+}
+
+/// One field of a change, checked; the value as it is kept.
+fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
+    let fail = || invalid(key);
+    match key {
+        "theme" => one_of("THEME_MODES", v).then(|| v.clone()).ok_or_else(fail),
+        "background" => one_of("BACKGROUND_CHOICES", v)
+            .then(|| v.clone())
+            .ok_or_else(fail),
+        "corners" => one_of("CORNERS", v).then(|| v.clone()).ok_or_else(fail),
+        "density" => one_of("DENSITIES", v).then(|| v.clone()).ok_or_else(fail),
+        "contrast" => one_of("CONTRASTS", v).then(|| v.clone()).ok_or_else(fail),
+        "motion" => one_of("MOTIONS", v).then(|| v.clone()).ok_or_else(fail),
+        "language" => {
+            let code = regex::Regex::new(LANGUAGE_CODE).expect("compiles");
+            (v.is_null() || v.as_str().is_some_and(|s| code.is_match(s)))
+                .then(|| v.clone())
+                .ok_or_else(fail)
+        }
+        "dock" => nested("dock", v, |k, f| match k {
+            "side" => one_of("DOCK_SIDES", f),
+            "visibility" => one_of("DOCK_VISIBILITY", f),
+            _ => false,
+        }),
+        "colors" => nested("colors", v, |k, f| {
+            matches!(k, "primary" | "secondary") && accent(f)
+        }),
+        "assistantPlace" => place(v).ok_or_else(fail),
+        "textScale" => {
+            let n = whole(
+                v,
+                number_in("TEXT_SCALE", "min"),
+                number_in("TEXT_SCALE", "max"),
+            )
+            .ok_or_else(fail)?;
+            (n % number_in("TEXT_SCALE", "step") == 0)
+                .then(|| json!(n))
+                .ok_or_else(fail)
+        }
+        _ => Err(fail()),
+    }
+}
+
+/// A change, checked field by field; anything unknown or out of range is refused by its name.
+///
+/// # Errors
+/// The first field that cannot take its value.
+pub fn parse_patch(body: &Value) -> Result<Map<String, Value>, Invalid> {
+    let fields = body.as_object().ok_or_else(|| invalid("body"))?;
+    fields
+        .iter()
+        .map(|(k, v)| field(k, v).map(|checked| (k.clone(), checked)))
+        .collect()
+}
+
+/// `current` with `patch` applied; `dock` and `colors` change only the parts the patch names.
+#[must_use]
+pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
+    let mut next = current.clone();
+    for (key, v) in patch {
+        match (key.as_str(), next.get_mut(key.as_str())) {
+            ("dock" | "colors", Some(Value::Object(kept))) => {
+                for (k, part) in v.as_object().into_iter().flatten() {
+                    kept.insert(k.clone(), part.clone());
+                }
+            }
+            (_, Some(slot)) => *slot = v.clone(),
+            (_, None) => {}
+        }
+    }
+    next
+}
+
+/// Stored settings with every valid field kept; a field no longer valid falls back to its default
+/// and is named among the dropped ones.
+#[must_use]
+pub fn from_stored(stored: Option<&Value>) -> (Value, Vec<String>) {
+    let Some(stored) = stored else {
+        return (defaults(), Vec::new());
+    };
+    let Some(fields) = stored.as_object() else {
+        return (defaults(), vec!["body".into()]);
+    };
+    let (mut settings, mut dropped) = (defaults(), Vec::new());
+    for (key, v) in fields {
+        let mut one = Map::new();
+        one.insert(key.clone(), v.clone());
+        match parse_patch(&Value::Object(one)) {
+            Ok(patch) => settings = apply(&settings, &patch),
+            Err(e) => dropped.push(e.field),
+        }
+    }
+    (settings, dropped)
+}
+
+/// The app's folder.
+///
+/// # Errors
+/// The person has no Nightshift folder.
+pub fn folder() -> Result<PathBuf, String> {
+    nightshift_infra::paths::user_folder()
+        .map(|f| f.join(APP_FOLDER))
+        .ok_or_else(|| "no per-user folder for the app's settings: set HOME".to_owned())
+}
+
+/// What the screens read: the settings and whether the person has their own background.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Current {
+    pub settings: Value,
+    pub has_own_background: bool,
+}
+
+/// An image the person set as their background.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    pub bytes: Vec<u8>,
+    pub content_type: String,
+}
+
+fn extension(content_type: &str) -> Option<&'static str> {
+    match content_type {
+        "image/webp" => Some("webp"),
+        "image/png" => Some("png"),
+        "image/jpeg" => Some("jpg"),
+        _ => None,
+    }
+}
+
+fn background_path(folder: &std::path::Path, content_type: &str) -> Option<PathBuf> {
+    extension(content_type).map(|e| folder.join(format!("{BACKGROUND_BASENAME}.{e}")))
+}
+
+/// Whether the app takes `content_type` as a background.
+#[must_use]
+pub fn is_image_type(content_type: &str) -> bool {
+    list("BACKGROUND_IMAGE_TYPES")
+        .iter()
+        .any(|t| t == content_type)
+        && extension(content_type).is_some()
+}
+
+/// The person's own background, if they set one.
+///
+/// # Errors
+/// The image is there but cannot be read.
+pub fn background() -> Result<Option<Image>, String> {
+    let dir = folder()?;
+    for t in list("BACKGROUND_IMAGE_TYPES") {
+        let Some(path) = background_path(&dir, t) else {
+            continue;
+        };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                return Ok(Some(Image {
+                    bytes,
+                    content_type: t.clone(),
+                }))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "reading the background at {} failed: {e}",
+                    path.display()
+                ))
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The settings as stored, each invalid field reported to the log and replaced by its default.
+///
+/// # Errors
+/// The settings file is there but cannot be read or is not JSON.
+pub fn read() -> Result<Current, String> {
+    let path = folder()?.join(SETTINGS_FILE);
+    let stored = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(
+            serde_json::from_str::<Value>(&text)
+                .map_err(|e| format!("the settings at {} are not JSON: {e}", path.display()))?,
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return Err(format!(
+                "reading settings from {} failed: {e}",
+                path.display()
+            ))
+        }
+    };
+    let (settings, dropped) = from_stored(stored.as_ref());
+    if !dropped.is_empty() {
+        eprintln!(
+            "ns ui: stored settings had fields that are no longer valid; their defaults apply: {}",
+            dropped.join(", ")
+        );
+    }
+    Ok(Current {
+        settings,
+        has_own_background: background()?.is_some(),
+    })
+}
+
+fn write(settings: &Value) -> Result<(), String> {
+    let dir = folder()?;
+    let path = dir.join(SETTINGS_FILE);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("creating {} failed: {e}", dir.display()))?;
+    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    nightshift_infra::write::replace(&path, &format!("{text}\n"))
+        .map_err(|e| format!("writing settings to {} failed: {e}", path.display()))
+}
+
+/// Apply a checked change and keep it.
+///
+/// # Errors
+/// The settings cannot be read or written.
+pub fn update(patch: &Map<String, Value>) -> Result<Current, String> {
+    let current = read()?;
+    let settings = apply(&current.settings, patch);
+    write(&settings)?;
+    Ok(Current {
+        settings,
+        has_own_background: current.has_own_background,
+    })
+}
+
+fn choose_background(choice: &str) -> Map<String, Value> {
+    let mut patch = Map::new();
+    patch.insert(
+        "background".into(),
+        json!(value("BACKGROUND_CHOICES", choice)),
+    );
+    patch
+}
+
+/// Keep `image` as the person's background, in place of any earlier one, and choose it.
+///
+/// # Errors
+/// The type is not an image the app takes, or the image or settings cannot be written.
+pub fn set_background(image: &Image) -> Result<Current, String> {
+    let dir = folder()?;
+    let path = background_path(&dir, &image.content_type)
+        .ok_or_else(|| format!("{} is not an image type the app takes", image.content_type))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("creating {} failed: {e}", dir.display()))?;
+    nightshift_infra::write::replace_bytes(&path, &image.bytes)
+        .map_err(|e| format!("writing the background to {} failed: {e}", path.display()))?;
+    remove_backgrounds_except(&dir, Some(&image.content_type))?;
+    update(&choose_background("own"))
+}
+
+fn remove_backgrounds_except(dir: &std::path::Path, keep: Option<&str>) -> Result<(), String> {
+    for t in list("BACKGROUND_IMAGE_TYPES")
+        .iter()
+        .filter(|t| Some(t.as_str()) != keep)
+    {
+        let Some(path) = background_path(dir, t) else {
+            continue;
+        };
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("removing {} failed: {e}", path.display())),
+        }
+    }
+    Ok(())
+}
+
+/// Remove the person's own background; a screen that showed it goes back to the shipped one.
+///
+/// # Errors
+/// The image cannot be removed, or the settings cannot be read or written.
+pub fn remove_background() -> Result<Current, String> {
+    remove_backgrounds_except(&folder()?, None)?;
+    let current = read()?;
+    if current.settings["background"] == json!(value("BACKGROUND_CHOICES", "own")) {
+        return update(&choose_background("shipped"));
+    }
+    Ok(current)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{apply, defaults, from_stored, parse_patch};
+
+    #[test]
+    fn a_change_is_checked_against_the_contract() {
+        assert!(parse_patch(&json!({ "theme": "dark", "dock": { "side": "right" } })).is_ok());
+        assert_eq!(
+            parse_patch(&json!({ "theme": "purple" }))
+                .unwrap_err()
+                .field,
+            "theme"
+        );
+        assert_eq!(
+            parse_patch(&json!({ "dock": { "side": "middle" } }))
+                .unwrap_err()
+                .field,
+            "dock.side"
+        );
+        assert_eq!(
+            parse_patch(&json!({ "textScale": 103 })).unwrap_err().field,
+            "textScale"
+        );
+        assert!(parse_patch(&json!({ "textScale": 105.0 })).is_ok());
+        assert!(parse_patch(&json!({ "colors": { "primary": "#12ab34" } })).is_ok());
+        assert!(parse_patch(&json!({ "colors": { "primary": "#12AB34" } })).is_err());
+        assert!(parse_patch(&json!({ "language": "zh-TW" })).is_ok());
+        assert!(parse_patch(&json!({ "language": "../x" })).is_err());
+        assert!(parse_patch(&json!({ "assistantPlace": { "inline": "start", "inlineOffset": 4001, "block": "top", "blockOffset": 0 } })).is_err());
+        assert_eq!(
+            parse_patch(&json!({ "wallpaper": 1 })).unwrap_err().field,
+            "wallpaper"
+        );
+    }
+
+    #[test]
+    fn a_nested_change_keeps_the_parts_it_does_not_name() {
+        let next = apply(
+            &defaults(),
+            &parse_patch(&json!({ "dock": { "side": "right" } })).unwrap(),
+        );
+        assert_eq!(
+            next["dock"],
+            json!({ "side": "right", "visibility": "shown" })
+        );
+    }
+
+    #[test]
+    fn a_stored_field_no_longer_valid_falls_back_alone() {
+        let (settings, dropped) =
+            from_stored(Some(&json!({ "theme": "dark", "corners": "jagged" })));
+        assert_eq!(settings["theme"], "dark");
+        assert_eq!(settings["corners"], "standard");
+        assert_eq!(dropped, ["corners"]);
+    }
+}
