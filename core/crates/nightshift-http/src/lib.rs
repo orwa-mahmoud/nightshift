@@ -163,9 +163,6 @@ pub fn run(args: &[String]) -> u8 {
     for line in ui::start_lines(shared.ui_root.as_deref()) {
         println!("{line}");
     }
-    if nightshift_application::app::plugin::locate().is_none() {
-        println!("The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: {}", contract::text("PLUGIN_INSTALL_URL"));
-    }
     if open {
         ui::open_in_browser(&open_url);
     }

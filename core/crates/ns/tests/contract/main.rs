@@ -19,6 +19,7 @@ mod decision;
 mod decision_pages;
 mod decisions_store;
 mod decisions_table;
+mod dispatch_state;
 mod doctor;
 mod evidence;
 mod evidence_compare;

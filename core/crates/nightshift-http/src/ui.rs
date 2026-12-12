@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Answer, Shared};
 use nightshift_application::app::contract::{error, status};
+use nightshift_application::app::plugin;
 
 const INDEX: &str = "index.html";
 
@@ -114,7 +115,8 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
 }
 
 /// What the start prints about where the app runs from: the core, each folder an environment
-/// override names, and the screens, missing or built for another contract.
+/// override names, the screens, missing or built for another contract, and whether an agent has
+/// the plugin its unattended shifts need.
 #[must_use]
 pub fn start_lines(ui_root: Option<&Path>) -> Vec<String> {
     let mut lines = Vec::new();
@@ -139,6 +141,12 @@ pub fn start_lines(ui_root: Option<&Path>) -> Vec<String> {
     match ui_root.filter(|r| r.join(INDEX).is_file()) {
         Some(root) => lines.extend(mismatch(root)),
         None => lines.push(MISSING_SCREENS.to_owned()),
+    }
+    let install = nightshift_application::app::contract::text("PLUGIN_INSTALL_URL");
+    if plugin::locate().is_none() {
+        lines.push(format!("The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: {install}"));
+    } else if plugin::integrations().is_empty() {
+        lines.push(format!("No agent has the Nightshift plugin installed. The app reads records, plans and chats without it; a shift that works unattended and recovers from a crash or a usage limit needs the plugin in the agent that works it: {install}"));
     }
     lines
 }

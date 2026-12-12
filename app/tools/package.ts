@@ -136,7 +136,8 @@ const main = (): void => {
     plugin(root, manifest, given);
     executable(core.file, join(root, "bin", core.asset.startsWith("windows-") ? "ns.exe" : "ns"));
     cpSync(screens, join(root, "ui", "dist"), { recursive: true });
-    execFileSync("tar", ["-czf", `${stage}.tar.gz`, "-C", stage, "nightshift"]);
+    // No extended attributes: an archive written on macOS otherwise carries headers other tars warn about.
+    execFileSync("tar", ["--no-xattrs", "-czf", `${stage}.tar.gz`, "-C", stage, "nightshift"], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
     rmSync(stage, { recursive: true });
   }
 

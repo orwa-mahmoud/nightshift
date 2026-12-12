@@ -64,3 +64,13 @@ pub fn locate() -> Option<Installed> {
         })
         .next()
 }
+
+/// The hosts that have a Nightshift copy of their own installed, whose hooks run in their
+/// sessions; the copy the app itself runs is not one of them.
+#[must_use]
+pub fn integrations() -> Vec<&'static str> {
+    nightshift_infra::hosts::names()
+        .into_iter()
+        .filter(|host| nightshift_infra::installs::current(host).is_some())
+        .collect()
+}

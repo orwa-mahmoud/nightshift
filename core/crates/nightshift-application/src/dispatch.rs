@@ -35,6 +35,10 @@ const WRITING: [&str; 18] = [
     "work-target",
 ];
 
+/// The writing verbs that still run on state this core cannot write: the stop-work order, which
+/// every release honours where it is, and the migration, which answers for such state itself.
+const WRITES_ANY_STATE: [&str; 2] = ["stop-shift", "migrate-state"];
+
 /// The verbs any copy answers, whichever host it was installed for.
 const READ_ONLY: [&str; 8] = [
     "files",
@@ -194,10 +198,39 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("ns: no verb {verb} on {host} — run ns help for this host's verbs");
         return 1;
     };
+    let args = with_defaults(verb, rest, &ws, &host);
     if WRITING.contains(&verb.as_str()) {
         println!("workspace {}", ws.display());
+        if let Some(code) = refuse_unwritable_state(verb, &args, &ws) {
+            return code;
+        }
     }
-    target(&with_defaults(verb, rest, &ws, &host))
+    target(&args)
+}
+
+/// The refusal of a writing verb whose project keeps state a newer release wrote, or a marker
+/// that cannot be read: nothing is written, and the state stays readable.
+fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8> {
+    use nightshift_domain::state_kind::{refuse_message, StateKind};
+    if WRITES_ANY_STATE.contains(&verb) {
+        return None;
+    }
+    let named = args
+        .iter()
+        .take_while(|a| *a != "--")
+        .position(|a| a == "--project")
+        .and_then(|i| args.get(i + 1));
+    let project = named.map_or(ws, |p| Path::new(p));
+    let kind = nightshift_infra::state_dir::kind(project);
+    if !matches!(kind, StateKind::Future | StateKind::Malformed) {
+        return None;
+    }
+    println!("refuse state-version {}", refuse_message(kind));
+    println!(
+        "explain state-version ns {verb} changes the records of {}, and this core writes only the state version it knows; reading them still works.",
+        project.display()
+    );
+    Some(2)
 }
 
 /// The run this conversation is on, as `NIGHTSHIFT_RUN`, when it can be told and none is named.

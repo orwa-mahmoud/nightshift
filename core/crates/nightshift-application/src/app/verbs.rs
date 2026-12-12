@@ -88,6 +88,23 @@ pub fn run(project: &Path, args: &[String], env: &[(String, String)]) -> Result<
     })
 }
 
+/// What a refused verb said: its error output, else the `refuse`, `explain` and `repair` verdicts it
+/// printed.
+fn refusal_words(ran: &Ran) -> String {
+    if !ran.stderr.trim().is_empty() {
+        return ran.stderr.clone();
+    }
+    ran.stdout
+        .lines()
+        .filter(|l| {
+            ["refuse ", "explain ", "repair "]
+                .iter()
+                .any(|p| l.starts_with(p))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Run `ns <args>` and accept it only when `accept` takes its exit code; a refusal goes to the log
 /// with the verb's own words.
 ///
@@ -104,7 +121,7 @@ pub fn run_accepted(
         return Ok(ran.stdout);
     }
     let verb = args.first().map_or("", String::as_str);
-    let stderr: String = ran.stderr.chars().take(LOGGED_STDERR).collect();
+    let stderr: String = refusal_words(&ran).chars().take(LOGGED_STDERR).collect();
     eprintln!(
         "ns ui: ns {verb} refused in {} (exit {}): {stderr}",
         project.display(),
