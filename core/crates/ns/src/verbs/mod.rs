@@ -6,6 +6,7 @@ mod check_items;
 mod decide;
 mod doctor;
 mod evidence_compare;
+mod evidence_unavailable;
 mod hosts;
 mod link_workspace;
 mod migrate_state;
@@ -18,6 +19,7 @@ mod preflight_needs;
 mod projects;
 mod punch_list;
 mod scaffold;
+mod send_message;
 mod shift_policy;
 mod start_helper;
 mod start_preflight;
@@ -41,6 +43,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("decide", decide::run),
     ("doctor", doctor::run),
     ("evidence-compare", evidence_compare::run),
+    ("evidence-unavailable", evidence_unavailable::run),
     ("hosts", hosts::run),
     ("link-workspace", link_workspace::run),
     ("migrate-state", migrate_state::run),
@@ -57,6 +60,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("purge-workspace", stop_shift::run_purge),
     ("reset-shift", stop_shift::run_reset),
     ("scaffold", scaffold::run),
+    ("send-message", send_message::run),
     ("shift-policy", shift_policy::run),
     ("start-helper", start_helper::run),
     ("start-preflight", start_preflight::run),

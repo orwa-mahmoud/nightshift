@@ -26,6 +26,7 @@ mod gate_usage;
 mod hosts;
 mod inbox;
 mod link_workspace;
+mod messages;
 mod migrate_state;
 mod morning_read;
 mod morning_receipt;

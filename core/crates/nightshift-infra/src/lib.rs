@@ -37,6 +37,7 @@ pub mod installs;
 pub mod lease;
 pub mod list_history;
 pub mod lock;
+pub mod messages;
 pub mod migrate;
 pub mod morning;
 pub mod paths;
