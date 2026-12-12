@@ -1,0 +1,546 @@
+//! The receipts index timeline: one row per item, each session a piece in its model's colour.
+//! Pieces that follow each other share a line and run on to the next start; pieces that overlap
+//! take the next line. A coordinator's closing tick after a helper worked the item is not drawn,
+//! but its time and tokens count toward its model's legend total. Positions are integer
+//! hundredths of a pixel; the shift's span fills a plot 600 pixels wide.
+
+use std::fmt::Write as _;
+
+use crate::receipts_index::Interval;
+
+fn dur(s: i64) -> String {
+    match s {
+        ..60 => format!("{s}s"),
+        60..3600 => format!("{}m {}s", s / 60, s % 60),
+        _ => format!("{}h {}m", s / 3600, (s % 3600) / 60),
+    }
+}
+
+fn legtime(s: i64) -> String {
+    format!("{}h {:02}m", s / 3600, (s % 3600) / 60)
+}
+
+fn px(h: i64) -> String {
+    let h = h.max(0);
+    format!("{}.{:02}", h / 100, h % 100)
+}
+
+fn xml(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn pretty(m: &str) -> String {
+    let Some(rest) = m.strip_prefix("claude-") else {
+        return m.to_owned();
+    };
+    let rest = match rest.rsplit_once('-') {
+        Some((head, tail)) if tail.len() == 8 && tail.bytes().all(|b| b.is_ascii_digit()) => head,
+        _ => rest,
+    };
+    let p: Vec<&str> = rest.split('-').collect();
+    let mut out: String = p[0].chars().take(1).flat_map(char::to_uppercase).collect();
+    out.push_str(
+        p[0].get(p[0].chars().next().map_or(0, char::len_utf8)..)
+            .unwrap_or(""),
+    );
+    if p.len() > 1 {
+        out.push(' ');
+        out.push_str(p[1]);
+        for x in &p[2..] {
+            out.push('.');
+            out.push_str(x);
+        }
+    }
+    out
+}
+
+fn model_name(host: &str, helper: bool) -> String {
+    if host.is_empty() {
+        return String::new();
+    }
+    for part in host.split('+') {
+        let mut hm = part.split('/');
+        let _ = hm.next();
+        let m = hm.next().unwrap_or("");
+        if !m.is_empty() && m != "-" && m != "unknown" {
+            return pretty(m);
+        }
+    }
+    let h = host
+        .split('+')
+        .next()
+        .unwrap_or("")
+        .split('/')
+        .next()
+        .unwrap_or("");
+    if h == "-" || h == "unknown" || !helper {
+        String::new()
+    } else {
+        h.to_owned()
+    }
+}
+
+/// The model colours: family keys and colours, and the fallback.
+pub struct Colours {
+    keys: Vec<(String, String)>,
+    fallback: String,
+}
+
+impl Colours {
+    /// Read `model-colours.tsv`.
+    #[must_use]
+    pub fn read(text: &str) -> Self {
+        let mut c = Self {
+            keys: Vec::new(),
+            fallback: "#6B7280".to_owned(),
+        };
+        for line in text.split_terminator('\n') {
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let a: Vec<&str> = line.split('\t').collect();
+            if a.len() < 2 || a[0].is_empty() {
+                continue;
+            }
+            if a[0] == "default" {
+                a[1].clone_into(&mut c.fallback);
+            } else {
+                c.keys.push((a[0].to_lowercase(), a[1].to_owned()));
+            }
+        }
+        c
+    }
+
+    fn of(&self, name: &str) -> &str {
+        let low = name.to_lowercase();
+        let mut best = (self.fallback.as_str(), 0);
+        for (k, v) in &self.keys {
+            if low.contains(k.as_str()) && k.len() > best.1 {
+                best = (v, k.len());
+            }
+        }
+        best.0
+    }
+}
+
+fn scale(n: i64) -> String {
+    crate::session_words::scale(&n.max(0).to_string())
+}
+
+fn hhmm(epoch: i64, tzoff: i64) -> String {
+    let sod = (epoch + tzoff).rem_euclid(86_400);
+    format!("{:02}:{:02}", sod / 3600, (sod % 3600) / 60)
+}
+
+fn step_of(span: i64) -> i64 {
+    const STEPS: [i64; 11] = [
+        60, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400,
+    ];
+    STEPS
+        .iter()
+        .copied()
+        .find(|s| span <= s * 10)
+        .unwrap_or(86_400)
+}
+
+fn count(v: &str) -> Option<i64> {
+    (!v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())).then(|| v.parse().unwrap_or(0))
+}
+
+struct Piece {
+    s: i64,
+    e: i64,
+    d: i64,
+    name: String,
+    tin: Option<i64>,
+    tout: Option<i64>,
+}
+
+#[derive(Default)]
+struct Model {
+    work: i64,
+    tin: i64,
+    tout: i64,
+    tin_ok: bool,
+    tout_ok: bool,
+    listed: bool,
+}
+
+struct Item {
+    label: String,
+    s: i64,
+    e: i64,
+    pieces: Vec<usize>,
+    lanes: Vec<Vec<usize>>,
+}
+
+/// The chart and its summary. `None` when no session has a span; the chart is `None` when every
+/// session is a closing tick.
+#[must_use]
+pub fn timeline(
+    rows: &[Interval],
+    colours: &Colours,
+    tzoff: i64,
+    shift: &str,
+    date: &str,
+) -> Option<(Option<String>, String)> {
+    let valid: Vec<&Interval> = rows
+        .iter()
+        .filter(|r| count(&r.start).is_some() && count(&r.end).is_some())
+        .collect();
+    if valid.is_empty() {
+        return None;
+    }
+    let has_other: Vec<&str> = valid
+        .iter()
+        .filter(|r| r.role == "other")
+        .map(|r| r.label.as_str())
+        .collect();
+    let mut items: Vec<Item> = Vec::new();
+    let mut models: Vec<(String, Model)> = Vec::new();
+    let mut pieces: Vec<Piece> = Vec::new();
+    for r in &valid {
+        let (s, e) = (count(&r.start).unwrap_or(0), count(&r.end).unwrap_or(0));
+        let ix = if let Some(ix) = items.iter().position(|it| it.label == r.label) {
+            items[ix].s = items[ix].s.min(s);
+            items[ix].e = items[ix].e.max(e);
+            ix
+        } else {
+            items.push(Item {
+                label: r.label.clone(),
+                s,
+                e,
+                pieces: Vec::new(),
+                lanes: Vec::new(),
+            });
+            items.len() - 1
+        };
+        let book =
+            has_other.contains(&r.label.as_str()) && r.role == "owner" && r.ended == "ticked";
+        let mut name = model_name(&r.host, r.role == "other");
+        if name.is_empty() {
+            "unknown".clone_into(&mut name);
+        }
+        let ins: Vec<i64> = [&r.input, &r.cache_write, &r.cache_read]
+            .iter()
+            .filter_map(|v| count(v))
+            .collect();
+        let tin = (!ins.is_empty()).then(|| ins.iter().sum());
+        let tout = count(&r.output);
+        let at = models
+            .iter()
+            .position(|(n, _)| *n == name)
+            .unwrap_or_else(|| {
+                models.push((name.clone(), Model::default()));
+                models.len() - 1
+            });
+        let m = &mut models[at].1;
+        if !book || tin.unwrap_or(0) + tout.unwrap_or(0) > 0 {
+            m.listed = true;
+        }
+        m.work += count(&r.work).unwrap_or(0);
+        if let Some(t) = tin {
+            m.tin += t;
+            m.tin_ok = true;
+        }
+        if let Some(t) = tout {
+            m.tout += t;
+            m.tout_ok = true;
+        }
+        if book {
+            continue;
+        }
+        items[ix].pieces.push(pieces.len());
+        pieces.push(Piece {
+            s,
+            e,
+            d: if e <= s { s + 60 } else { e },
+            name,
+            tin,
+            tout,
+        });
+    }
+    let summary = summary(&mut items);
+    if pieces.is_empty() {
+        return Some((None, summary));
+    }
+    let mut listed: Vec<(&String, &Model)> = models
+        .iter()
+        .filter(|(_, m)| m.listed)
+        .map(|(n, m)| (n, m))
+        .collect();
+    // Longest token total first, then the name.
+    listed.sort_by(|a, b| b.1.tin.cmp(&a.1.tin).then_with(|| a.0.cmp(b.0)));
+    lay_out(&mut items, &mut pieces);
+    let chart = Chart {
+        items: &items,
+        pieces: &pieces,
+        legend: &listed,
+        colours,
+        tzoff,
+        shift,
+        date,
+    };
+    Some((Some(chart.draw()), summary))
+}
+
+fn summary(items: &mut [Item]) -> String {
+    for it in items.iter_mut() {
+        if it.e <= it.s {
+            it.e = it.s + 60;
+        }
+    }
+    let total: i64 = items.iter().map(|it| it.e - it.s).sum();
+    let mut spans: Vec<(i64, i64)> = items.iter().map(|it| (it.s, it.e)).collect();
+    spans.sort_by_key(|(s, _)| *s);
+    let (mut cs, mut ce, mut took) = (spans[0].0, spans[0].1, 0);
+    for &(s, e) in &spans[1..] {
+        if s <= ce {
+            ce = ce.max(e);
+        } else {
+            took += ce - cs;
+            cs = s;
+            ce = e;
+        }
+    }
+    took += ce - cs;
+    let peak = items
+        .iter()
+        .map(|a| items.iter().filter(|b| b.s <= a.s && b.e > a.s).count())
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let mut out = format!(
+        "Took {}. One after another it would have taken {}.",
+        dur(took),
+        dur(total)
+    );
+    if peak > 1 {
+        put!(out, " At most {peak} at once.");
+    }
+    out.push_str("\nIn includes cached context re-read on every turn.");
+    out
+}
+
+fn lay_out(items: &mut [Item], pieces: &mut [Piece]) {
+    for it in items.iter_mut() {
+        let mut order = it.pieces.clone();
+        order.sort_by(|&a, &b| {
+            let (pa, pb) = (&pieces[a], &pieces[b]);
+            pa.s.cmp(&pb.s)
+                .then(pa.d.cmp(&pb.d))
+                .then_with(|| pa.name.cmp(&pb.name))
+                .then(a.cmp(&b))
+        });
+        let mut ends: Vec<i64> = Vec::new();
+        for i in order {
+            if let Some(l) = ends.iter().position(|end| pieces[i].s >= *end) {
+                it.lanes[l].push(i);
+                ends[l] = pieces[i].d;
+            } else {
+                it.lanes.push(vec![i]);
+                ends.push(pieces[i].d);
+            }
+        }
+        for lane in &it.lanes {
+            for w in lane.windows(2) {
+                if pieces[w[0]].d < pieces[w[1]].s {
+                    pieces[w[0]].d = pieces[w[1]].s;
+                }
+            }
+        }
+    }
+}
+
+/// Everything the drawing needs.
+struct Chart<'a> {
+    items: &'a [Item],
+    pieces: &'a [Piece],
+    legend: &'a [(&'a String, &'a Model)],
+    colours: &'a Colours,
+    tzoff: i64,
+    shift: &'a str,
+    date: &'a str,
+}
+
+/// Where everything sits, in hundredths of a pixel.
+struct Geometry {
+    tmin: i64,
+    tmax: i64,
+    span: i64,
+    label_right: i64,
+    plot_left: i64,
+    item_y: Vec<i64>,
+    grid_top: i64,
+    grid_bottom: i64,
+    axis_y: i64,
+    svg_w: i64,
+    svg_h: i64,
+    legend_x: i64,
+    legend_h: i64,
+}
+
+const PLOT_W: i64 = 60_000;
+const LANE_H: i64 = 1200;
+const LEGEND_W: i64 = 35_000;
+const LEGEND_Y: i64 = 1400;
+
+fn n(v: usize) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+impl Chart<'_> {
+    fn geometry(&self) -> Geometry {
+        let tmin = self.pieces.iter().map(|p| p.s).min().unwrap_or(0);
+        let tmax = self.pieces.iter().map(|p| p.d).max().unwrap_or(0);
+        let label_w = self
+            .items
+            .iter()
+            .filter(|it| !it.lanes.is_empty())
+            .map(|it| n(it.label.chars().count()) * 700)
+            .fold(29_800, i64::max);
+        let label_right = 2000 + label_w;
+        let plot_left = label_right + 3200;
+        let legend_h = 1600 + n(self.legend.len()) * 2200;
+        let first_bar = (LEGEND_Y + legend_h).max(9600);
+        let mut y = first_bar;
+        let mut item_y = vec![0; self.items.len()];
+        for (ix, it) in self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| !it.lanes.is_empty())
+        {
+            item_y[ix] = y;
+            y += n(it.lanes.len()) * LANE_H + 1200;
+        }
+        let axis_y = y + 1800;
+        let svg_w = (plot_left + PLOT_W + 5200).max(102_000);
+        Geometry {
+            tmin,
+            tmax,
+            span: (tmax - tmin).max(1),
+            label_right,
+            plot_left,
+            item_y,
+            grid_top: first_bar - 800,
+            grid_bottom: y,
+            axis_y,
+            svg_w,
+            svg_h: axis_y + 3200,
+            legend_x: svg_w - 2000 - LEGEND_W,
+            legend_h,
+        }
+    }
+
+    fn draw(&self) -> String {
+        let g = self.geometry();
+        let mut out = self.frame(&g);
+        out.push_str(&self.bars(&g));
+        out.push_str(&self.key(&g));
+        out.push_str("</svg>\n");
+        out
+    }
+
+    fn frame(&self, g: &Geometry) -> String {
+        let title = match (self.shift.is_empty(), self.date.is_empty()) {
+            (false, false) => format!("{} · {}", self.shift, self.date),
+            (false, true) => self.shift.to_owned(),
+            _ => self.date.to_owned(),
+        };
+        let mut out = String::new();
+        put!(out, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n", px(g.svg_w), px(g.svg_h));
+        out.push_str("<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n");
+        put!(
+            out,
+            "<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">{}</text>\n",
+            xml(&title)
+        );
+        out.push_str("<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n");
+        let step = step_of(g.span);
+        let mut tick = (g.tmin + self.tzoff + step - 1).div_euclid(step) * step;
+        let last = (g.tmax + self.tzoff).div_euclid(step) * step;
+        while tick <= last {
+            let epoch = tick - self.tzoff;
+            if epoch >= g.tmin && epoch <= g.tmax {
+                let gx = px(xat(g, epoch));
+                put!(out, "<line x1=\"{gx}\" y1=\"{}\" x2=\"{gx}\" y2=\"{}\" stroke=\"#e5e5e5\"/><text x=\"{gx}\" y=\"{}\" text-anchor=\"middle\" fill=\"#777\">{}</text>\n", px(g.grid_top), px(g.grid_bottom), px(g.axis_y), hhmm(epoch, self.tzoff));
+            }
+            tick += step;
+        }
+        out
+    }
+
+    fn bars(&self, g: &Geometry) -> String {
+        let mut out = String::new();
+        for (ix, it) in self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| !it.lanes.is_empty())
+        {
+            let nl = n(it.lanes.len());
+            let row = g.item_y[ix];
+            put!(
+                out,
+                "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#222\">{}</text>\n",
+                px(g.label_right),
+                px(row + nl * 600 + 400),
+                xml(&it.label)
+            );
+            let (mut minx, mut maxx) = (i64::MAX, i64::MIN);
+            for (l, lane) in it.lanes.iter().enumerate() {
+                for &i in lane {
+                    let p = &self.pieces[i];
+                    let x = xat(g, p.s);
+                    let w = (xat(g, p.d) - x).max(0);
+                    minx = minx.min(x);
+                    maxx = maxx.max(x + w);
+                    let mut tip = format!(
+                        "{} · {} · {}–{}",
+                        it.label,
+                        p.name,
+                        hhmm(p.s, self.tzoff),
+                        hhmm(p.e.max(p.s), self.tzoff)
+                    );
+                    if let Some(t) = p.tin {
+                        put!(tip, " · {} in", scale(t));
+                    }
+                    if let Some(t) = p.tout {
+                        put!(tip, " · {} out", scale(t));
+                    }
+                    put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), xml(&tip));
+                }
+            }
+            put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n", px(minx), px(row), px(maxx - minx), px(nl * LANE_H));
+        }
+        out
+    }
+
+    fn key(&self, g: &Geometry) -> String {
+        let mut out = String::new();
+        put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n", px(g.legend_x), px(LEGEND_Y), px(LEGEND_W), px(g.legend_h));
+        for (i, (name, m)) in self.legend.iter().enumerate() {
+            let sy = LEGEND_Y + 1000 + n(i) * 2200;
+            let mut totals = legtime(m.work);
+            if m.tin_ok {
+                put!(totals, " · {} in", scale(m.tin));
+            }
+            if m.tout_ok {
+                put!(totals, " · {} out", scale(m.tout));
+            }
+            put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\"/><text x=\"{}\" y=\"{}\" font-weight=\"600\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
+                px(g.legend_x + 1200), px(sy), self.colours.of(name), px(g.legend_x + 3000), px(sy + 1000), xml(name), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), xml(&totals));
+        }
+        out
+    }
+}
+
+/// Where a moment sits on the plot.
+fn xat(g: &Geometry, t: i64) -> i64 {
+    g.plot_left + (t - g.tmin) * PLOT_W / g.span
+}

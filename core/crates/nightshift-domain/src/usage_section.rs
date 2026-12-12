@@ -11,13 +11,6 @@ use std::fmt::Write as _;
 use crate::usage::{add, field};
 use crate::usage_turns::enc;
 
-/// Append formatted text to a `String`, which accepts every write.
-macro_rules! put {
-    ($out:expr, $($arg:tt)*) => {
-        $out.write_fmt(format_args!($($arg)*)).expect("a String accepts every write")
-    };
-}
-
 /// What the section needs from outside: local time for an epoch, and a host's overlap sentence.
 pub struct Context<'a> {
     pub local_time: &'a dyn Fn(&str) -> Option<String>,

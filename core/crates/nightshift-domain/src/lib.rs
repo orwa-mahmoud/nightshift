@@ -1,8 +1,16 @@
 //! Nightshift's records and rules as pure logic. Nothing here touches the file system, a process
 //! or the clock: callers pass what they read through the small views each module declares.
 
+/// Append formatted text to a `String`, which accepts every write.
+macro_rules! put {
+    ($out:expr, $($arg:tt)*) => {
+        $out.write_fmt(format_args!($($arg)*)).expect("a String accepts every write")
+    };
+}
+
 pub mod budget;
 pub mod check_items;
+pub mod database;
 pub mod decision;
 pub mod defaults;
 pub mod inbox;
@@ -15,10 +23,12 @@ pub mod punch;
 pub mod receipt_cells;
 pub mod receipt_sessions;
 pub mod receipt_text;
+pub mod receipts_index;
 pub mod record;
 pub mod resolve;
 pub mod rules;
 pub mod session_words;
+pub mod timeline;
 pub mod usage;
 pub mod usage_read;
 pub mod usage_scan;

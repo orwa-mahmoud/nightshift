@@ -21,6 +21,7 @@ pub mod projects;
 pub mod receipt_files;
 pub mod receipt_ledger;
 pub mod receipts;
+pub mod receipts_index;
 pub mod records;
 pub mod rules_loader;
 pub mod setup;

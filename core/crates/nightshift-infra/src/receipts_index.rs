@@ -1,0 +1,455 @@
+//! The receipts index of a live receipts folder, and of a filed one: the head, the timeline,
+//! the rows and totals, the database diagrams, and each receipt's navigation line.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use chrono::{Local, NaiveDateTime, TimeZone};
+
+use nightshift_domain::database;
+use nightshift_domain::receipt_cells::{time_cell, Cells};
+use nightshift_domain::receipts_index::{self as index, Interval, Row};
+use nightshift_domain::timeline::{timeline, Colours};
+
+use crate::receipt_files::{cell, rewrite_keeping_time};
+use crate::receipt_ledger::{refresh, session_data, usage_cells};
+use crate::site::Site;
+use crate::state_dir::{is_plain_file, is_plain_folder};
+use crate::write;
+
+/// The model colours the timeline uses.
+const COLOURS: &str = include_str!("../../../../plugins/nightshift/lib/model-colours.tsv");
+/// The file an item that changes a database fills in its receipt's folder.
+pub const DATABASE_FACTS: &str = "database.md";
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn local_day(epoch: i64) -> Option<String> {
+    Local
+        .timestamp_opt(epoch, 0)
+        .single()
+        .map(|m| m.format("%Y-%m-%d").to_string())
+}
+
+/// The shift's day: the punch list's `Date:`, else the policy's creation in local time, else the
+/// local day it armed, else today.
+#[must_use]
+pub fn shift_date(site: &Site) -> String {
+    if let Some(text) = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+    {
+        if let Some(day) = text.lines().find_map(|l| l.strip_prefix("Date:")) {
+            let day = day.trim_start_matches([' ', '\t']);
+            let day = day.split(['\r', '\n']).next().unwrap_or("");
+            if !day.is_empty() {
+                return day.to_owned();
+            }
+        }
+    }
+    let created = site
+        .path("shift-policy")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| {
+            let at = t.find("\"createdAt\"")?;
+            let rest = t[at + 11..]
+                .trim_start_matches([' ', '\t'])
+                .strip_prefix(':')?
+                .trim_start_matches([' ', '\t'])
+                .strip_prefix('"')?;
+            Some(rest[..rest.find('"')?].to_owned())
+        });
+    if let Some(day) = created
+        .and_then(|s| NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M:%SZ").ok())
+        .and_then(|t| local_day(t.and_utc().timestamp()))
+    {
+        return day;
+    }
+    let armed = crate::usage::dir(site)
+        .and_then(|d| fs::read_to_string(d.join("marks.tsv")).ok())
+        .and_then(|m| {
+            m.lines().find_map(|l| {
+                let mut c = l.split('\t');
+                let at = c.next()?;
+                (c.next() == Some("arm")
+                    && !at.is_empty()
+                    && at.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| at.parse().ok())?
+            })
+        });
+    armed
+        .and_then(local_day)
+        .unwrap_or_else(|| Local::now().format("%Y-%m-%d").to_string())
+}
+
+/// The shift summaries filed in a receipts folder, in byte order.
+#[must_use]
+pub fn morning_names(dir: &Path) -> Vec<String> {
+    if !is_plain_folder(dir) {
+        return Vec::new();
+    }
+    let mut out: Vec<String> = fs::read_dir(dir)
+        .map(|e| {
+            e.filter_map(Result::ok)
+                .filter(|e| is_plain_file(&e.path()))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| {
+                    n.starts_with("morning-")
+                        && Path::new(n).extension().is_some_and(|e| e == "md")
+                        && !n.ends_with(".original.md")
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
+}
+
+/// The run whose receipts a folder holds, or empty for a workspace that keeps one shift.
+#[must_use]
+pub fn owner_run(dir: &Path) -> String {
+    let parent = dir.parent();
+    let shaped = dir.file_name().is_some_and(|n| n == "receipts")
+        && parent
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .is_some_and(|n| n == "runs");
+    if shaped {
+        parent
+            .and_then(Path::file_name)
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    }
+}
+
+fn first_line(path: &Path) -> String {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let line = text.split('\n').next().unwrap_or("");
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    line.strip_prefix("# ").unwrap_or(line).to_owned()
+}
+
+/// Draw each item's `database.svg` from its `database.md`, and the shift's from every item's.
+fn database_draw(dir: &Path, nav: &[PathBuf]) {
+    let mut all: Vec<database::Fact> = Vec::new();
+    let mut any = false;
+    for receipt in nav.iter().filter(|p| is_plain_file(p)) {
+        let base = receipt.with_extension("");
+        let facts = base.join(DATABASE_FACTS);
+        if !is_plain_file(&facts) {
+            continue;
+        }
+        any = true;
+        let title = first_line(receipt);
+        let digits: String = title.chars().take_while(char::is_ascii_digit).collect();
+        let item = if digits.is_empty() {
+            receipt.display().to_string()
+        } else {
+            digits
+        };
+        let rows = database::rows(&item, &fs::read_to_string(&facts).unwrap_or_default());
+        all.extend(rows.iter().cloned());
+        put_svg(&base.join("database.svg"), database::diagram(&rows, false));
+    }
+    if any {
+        put_svg(&dir.join("database.svg"), database::diagram(&all, true));
+    }
+}
+
+/// Remove a page or chart that no longer applies. One already gone is fine; any other failure
+/// is reported, since the stale file stays behind.
+fn remove_stale(path: &Path) {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            eprintln!("ns: could not remove {}: {e}", path.display());
+        }
+        _ => {}
+    }
+}
+
+fn put_svg(path: &Path, svg: Option<String>) {
+    let written = match svg {
+        Some(text) => write::replace(path, &text),
+        None => Err(io::Error::other("nothing to draw")),
+    };
+    if written.is_err() {
+        // A diagram with nothing left to draw, or one that cannot be written, is not left stale.
+        remove_stale(path);
+    }
+}
+
+fn database_lines(dir: &Path, nav: &[PathBuf]) -> String {
+    database_draw(dir, nav);
+    let svg = is_plain_file(&dir.join("database.svg"));
+    let mut listed = String::new();
+    for receipt in nav.iter().filter(|p| is_plain_file(p)) {
+        let text = fs::read_to_string(receipt).unwrap_or_default();
+        if !text
+            .lines()
+            .any(|l| l.strip_suffix('\r').unwrap_or(l) == "## Database changes")
+        {
+            continue;
+        }
+        let name = receipt
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mark = if receipt.with_extension("").join(DATABASE_FACTS).is_file() {
+            String::new()
+        } else {
+            format!(" — no `{DATABASE_FACTS}`, so no diagram")
+        };
+        for part in ["- [", &first_line(receipt), "](./", &name, ")", &mark, "\n"] {
+            listed.push_str(part);
+        }
+    }
+    if !svg && listed.is_empty() {
+        return String::new();
+    }
+    let mut out = "\n## Database changes\n\n".to_owned();
+    if svg {
+        out.push_str("![Database changes](./database.svg)\n\n");
+    }
+    out + &listed
+}
+
+fn tz_offset(epoch: i64) -> i64 {
+    Local
+        .timestamp_opt(epoch, 0)
+        .single()
+        .map_or(0, |m| i64::from(m.offset().local_minus_utc()))
+}
+
+/// The timeline image link and the summary; the chart is written to `svg`, or removed.
+fn timeline_text(rows: &[Interval], svg: &Path, name: &str, date: &str) -> (String, String) {
+    let first = rows
+        .iter()
+        .filter_map(|r| r.start.parse::<i64>().ok())
+        .min();
+    let tz = first.map_or(0, tz_offset);
+    match timeline(rows, &Colours::read(COLOURS), tz, name, date) {
+        None => {
+            remove_stale(svg);
+            (String::new(), String::new())
+        }
+        Some((None, summary)) => {
+            remove_stale(svg);
+            (String::new(), summary)
+        }
+        Some((Some(body), summary)) => match write::replace(svg, &body) {
+            Ok(()) => ("![Timeline](./timeline.svg)\n\n".to_owned(), summary),
+            Err(_) => (String::new(), summary),
+        },
+    }
+}
+
+/// What one receipt contributes to an index.
+struct Gathered {
+    rows: Vec<Row>,
+    intervals: Vec<Interval>,
+    nav: Vec<PathBuf>,
+    tokens: [i128; 5],
+    work: i128,
+    pause: i128,
+    measured: String,
+    any_usage: bool,
+    usage_off: bool,
+    time_off: bool,
+    turns: String,
+}
+
+impl Gathered {
+    fn new() -> Self {
+        Self {
+            rows: Vec::new(),
+            intervals: Vec::new(),
+            nav: Vec::new(),
+            tokens: [0; 5],
+            work: 0,
+            pause: 0,
+            measured: "00000".to_owned(),
+            any_usage: false,
+            usage_off: false,
+            time_off: false,
+            turns: String::new(),
+        }
+    }
+
+    fn add(
+        &mut self,
+        dir: &Path,
+        receipt: &Path,
+        label: &str,
+        state: &str,
+        owner: &str,
+        cells: &Cells,
+    ) {
+        for (sum, v) in self.tokens.iter_mut().zip(cells.tokens) {
+            *sum += v;
+        }
+        self.work += cells.work;
+        self.pause += cells.pause;
+        self.measured = index::flags_or(&self.measured, &cells.measured);
+        match cells.usage.as_str() {
+            "off" => self.usage_off = true,
+            "—" => {}
+            _ => self.any_usage = true,
+        }
+        let text = fs::read_to_string(receipt).unwrap_or_default();
+        for reading in nightshift_domain::receipt_cells::shared_readings(&text) {
+            self.turns.push_str(&reading.join(" "));
+            self.turns.push('\n');
+        }
+        self.turns.push('\n');
+        if cells.time == "off" {
+            self.time_off = true;
+        }
+        let data = session_data(receipt).unwrap_or_default();
+        let facts = index::span_facts(&data, owner);
+        self.intervals.extend(index::intervals(label, owner, &data));
+        let name = receipt
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.rows.push(Row {
+            label: label.to_owned(),
+            state: state.to_owned(),
+            worker: index::workers_cell(&facts),
+            usage: cells.usage.clone(),
+            work: cells.work.to_string(),
+            pause: cells.pause.to_string(),
+            link: cell(dir, &name),
+            time: cells.time.clone(),
+        });
+        self.nav.push(receipt.to_path_buf());
+    }
+
+    fn page(&self, date: &str, dir: &Path, shift_name: &str) -> String {
+        let mut out = index::head(
+            date,
+            &morning_names(dir),
+            is_plain_file(&dir.join("shift-map.md")),
+        );
+        let (chart, summary) =
+            timeline_text(&self.intervals, &dir.join("timeline.svg"), shift_name, date);
+        out.push_str(&chart);
+        out.push_str("| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
+        out.push_str(&index::rows(
+            &self.rows,
+            &index::coordination(&self.intervals),
+        ));
+        let usage = index::total_cell(
+            &index::usage_total(self.tokens, &self.measured, self.any_usage, &self.turns),
+            self.usage_off,
+        );
+        let time = index::total_cell(&time_cell(self.work, self.pause), self.time_off);
+        out.push_str(&index::totals_row(&usage, &time));
+        if !summary.is_empty() {
+            for part in ["\n", summary.as_str(), "\n"] {
+                out.push_str(part);
+            }
+        }
+        out.push_str(&database_lines(dir, &self.nav));
+        out
+    }
+}
+
+/// One navigation line under each existing receipt's heading, in index order.
+///
+/// # Errors
+/// A receipt could not be rewritten.
+pub fn stamp_nav(dir: &Path, nav: &[PathBuf]) -> io::Result<()> {
+    if !is_plain_file(&dir.join("README.md")) {
+        return Ok(());
+    }
+    let morning = morning_names(dir).pop().unwrap_or_default();
+    let have: Vec<&PathBuf> = nav.iter().filter(|p| is_plain_file(p)).collect();
+    let name = |p: &PathBuf| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    for (i, receipt) in have.iter().enumerate() {
+        let prev = if i == 0 {
+            String::new()
+        } else {
+            name(have[i - 1])
+        };
+        let next = have.get(i + 1).map(|p| name(p)).unwrap_or_default();
+        let text = fs::read_to_string(receipt)?;
+        let updated = index::set_nav(&text, &index::nav_line(&prev, &next, &morning));
+        if updated != text {
+            rewrite_keeping_time(receipt, &updated)?;
+        }
+    }
+    Ok(())
+}
+
+/// Rewrite a live receipts folder's index from the punch list and the receipts. With
+/// `remaining`, only what the folder still needs is listed: every open item and every ticked item
+/// whose receipt is still there, and the index goes when nothing is left.
+///
+/// # Errors
+/// A receipt could not be refreshed or read, or its navigation line written.
+pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
+    let dir = crate::receipts::dir(site);
+    if remaining {
+        if !dir.is_dir() {
+            return Ok(());
+        }
+    } else if fs::create_dir_all(&dir).is_err() {
+        return Ok(());
+    }
+    let Some(index_file) = site.path("receipts-index") else {
+        return Ok(());
+    };
+    if is_link(&dir) || is_link(&index_file) {
+        return Ok(());
+    }
+    let armed = site
+        .path("armed")
+        .is_some_and(|a| a.exists() || is_link(&a));
+    if !armed {
+        crate::receipt_ledger::rename_receipts(site)?;
+    }
+    let date = shift_date(site);
+    let owner = owner_run(&dir);
+    let punch = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    let mut g = Gathered::new();
+    for item in nightshift_domain::punch::items(&punch) {
+        let id = (!item.id.is_empty()).then_some(item.id.as_str());
+        let receipt = dir.join(format!(
+            "{}.md",
+            crate::receipts::base(site, &item.label, id)
+        ));
+        if remaining && item.state.as_str() == "ticked" && !receipt.is_file() {
+            continue;
+        }
+        refresh(&receipt)?;
+        let cells = usage_cells(&receipt);
+        g.add(
+            &dir,
+            &receipt,
+            &item.label,
+            item.state.as_str(),
+            &owner,
+            &cells,
+        );
+    }
+    if remaining && g.rows.is_empty() {
+        remove_stale(&index_file);
+        remove_stale(&dir.join("timeline.svg"));
+        return Ok(());
+    }
+    let page = g.page(&date, &dir, &nightshift_domain::punch::shift_name(&punch));
+    write::replace(&index_file, &page)?;
+    stamp_nav(&dir, &g.nav)
+}

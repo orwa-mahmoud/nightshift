@@ -465,6 +465,37 @@ pub fn id_from_bytes(bytes: [u8; 4]) -> String {
     id
 }
 
+static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"^#\s+Punch\s+List\s*(—|–|-|:)\s*(.*\S)\s*$").expect("compiles")
+});
+
+/// The shift's name from the list's title, `# Punch List — <name>`: the first line that is not
+/// blank, a quote or a comment.
+#[must_use]
+pub fn shift_name(text: &str) -> String {
+    let mut in_comment = false;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if in_comment {
+            in_comment = !line.contains("-->");
+            continue;
+        }
+        let lead = line.trim_start();
+        if lead.is_empty() || lead.starts_with('>') {
+            continue;
+        }
+        if lead.starts_with("<!--") {
+            in_comment = !line.contains("-->");
+            continue;
+        }
+        return TITLE
+            .captures(line)
+            .map(|c| c[2].to_owned())
+            .unwrap_or_default();
+    }
+    String::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
