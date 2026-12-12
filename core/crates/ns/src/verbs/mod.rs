@@ -28,6 +28,7 @@ mod remote_control;
 mod retain_history;
 mod scaffold;
 mod send_message;
+mod shift_estimate;
 mod shift_policy;
 mod start_helper;
 mod start_preflight;
@@ -77,6 +78,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("retain-history", retain_history::run),
     ("scaffold", scaffold::run),
     ("send-message", send_message::run),
+    ("shift-estimate", shift_estimate::run),
     ("shift-policy", shift_policy::run),
     ("start-helper", start_helper::run),
     ("start-preflight", start_preflight::run),

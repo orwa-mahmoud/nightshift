@@ -44,6 +44,7 @@ pub mod remote_control;
 pub mod resolve;
 pub mod rules;
 pub mod session_words;
+pub mod shift_estimate;
 pub mod state_kind;
 pub mod status;
 pub mod timeline;
