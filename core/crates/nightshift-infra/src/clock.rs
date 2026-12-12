@@ -52,6 +52,12 @@ pub fn file_stamp() -> String {
     Local::now().format("%Y-%m-%dT%H%M%S").to_string()
 }
 
+/// The local time with its numeric offset, `2026-12-12 09:37:55 +0400`: when a worker ended.
+#[must_use]
+pub fn offset_stamp() -> String {
+    Local::now().format("%Y-%m-%d %H:%M:%S %z").to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

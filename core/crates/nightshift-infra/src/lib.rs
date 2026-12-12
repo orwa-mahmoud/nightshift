@@ -64,6 +64,7 @@ pub mod usage;
 pub mod verdicts;
 pub mod work_mode;
 pub mod work_target;
+pub mod worker;
 pub mod workspace;
 pub mod worktree_release;
 pub mod write;
