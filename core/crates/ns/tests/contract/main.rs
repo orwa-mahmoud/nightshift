@@ -18,6 +18,7 @@ mod decision_pages;
 mod decisions_store;
 mod decisions_table;
 mod evidence;
+mod evidence_compare;
 mod file_map;
 mod gate_usage;
 mod hosts;

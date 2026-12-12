@@ -1,6 +1,8 @@
 //! JSON as Nightshift writes it: canonical (sorted keys, compact, ASCII with `\uXXXX` escapes) for
 //! what programs compare, and pretty (sorted keys, two-space indent, UTF-8) for files people read.
 
+use std::fmt::Write as _;
+
 use serde_json::Value;
 
 use crate::rules::canonical as canonical_string;
@@ -63,6 +65,72 @@ fn sorted(value: &Value) -> Value {
             )
         }
         other => other.clone(),
+    }
+}
+
+/// The value as compact JSON in its own key order, strings in UTF-8 with control characters and
+/// DEL escaped: the text a ledger value is compared and spliced by.
+#[must_use]
+pub fn compact(value: &Value) -> String {
+    let mut out = String::new();
+    write_compact(value, &mut out);
+    out
+}
+
+/// One JSON string literal.
+#[must_use]
+pub fn string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    push_string(s, &mut out);
+    out
+}
+
+fn push_string(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 || c == '\u{7f}' => {
+                put!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn write_compact(value: &Value, out: &mut String) {
+    match value {
+        Value::String(s) => push_string(s, out),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_compact(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (i, (key, v)) in map.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_string(key, out);
+                out.push(':');
+                write_compact(v, out);
+            }
+            out.push('}');
+        }
+        other => out.push_str(&other.to_string()),
     }
 }
 

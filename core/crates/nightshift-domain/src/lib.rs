@@ -16,6 +16,7 @@ pub mod database;
 pub mod decision;
 pub mod defaults;
 pub mod evidence;
+pub mod evidence_compare;
 pub mod file_map;
 pub mod gate;
 pub mod history;

@@ -20,6 +20,7 @@ pub mod decision_pages;
 pub mod decisions;
 pub mod decisions_table;
 pub mod evidence;
+pub mod evidence_compare;
 pub mod file_map;
 pub mod gate_usage;
 pub mod git;
