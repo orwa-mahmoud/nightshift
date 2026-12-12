@@ -14,6 +14,7 @@ mod plan_new;
 mod projects;
 mod punch_list;
 mod shift_policy;
+mod start_preflight;
 mod stop_shift;
 mod template_status;
 mod work_mode;
@@ -39,6 +40,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("purge-workspace", stop_shift::run_purge),
     ("reset-shift", stop_shift::run_reset),
     ("shift-policy", shift_policy::run),
+    ("start-preflight", start_preflight::run),
     ("stop-shift", stop_shift::run_stop),
     ("template-status", template_status::run),
     ("work-mode", work_mode::run),

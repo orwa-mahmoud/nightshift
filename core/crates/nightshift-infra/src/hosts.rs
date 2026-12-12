@@ -270,3 +270,69 @@ pub fn report(host: &str) -> String {
     }
     out
 }
+
+fn env_set(host: &str) -> bool {
+    field(host, "DETECT_ENV")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
+}
+
+/// Whether the environment names `host`, and no host that masks it.
+#[must_use]
+pub fn env_names(host: &str) -> bool {
+    let masked = field(host, "DETECT_MASKED_BY").unwrap_or_default();
+    !masked.split_whitespace().any(env_set) && env_set(host)
+}
+
+/// The host whose plugin directory holds the copy at `root`, or `any`.
+#[must_use]
+pub fn installing_host(root: &std::path::Path) -> String {
+    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .map(|h| std::fs::canonicalize(&h).unwrap_or(h));
+    if let Some(home) = home {
+        for name in names() {
+            let Some(base) = field(name, "PLUGIN_DIR").filter(|b| !b.is_empty()) else {
+                continue;
+            };
+            if root.starts_with(home.join(base)) {
+                return name.to_owned();
+            }
+        }
+    }
+    "any".to_owned()
+}
+
+/// The host this process runs under: `NIGHTSHIFT_HOST` when set, else the one host the
+/// environment names, the copy's installing host breaking a tie, then a host that wins
+/// detection. Never from searching.
+#[must_use]
+pub fn env_host() -> String {
+    if let Some(h) = std::env::var("NIGHTSHIFT_HOST")
+        .ok()
+        .filter(|h| !h.is_empty())
+    {
+        return h;
+    }
+    let named: Vec<&str> = names().into_iter().filter(|h| env_names(h)).collect();
+    match named.as_slice() {
+        [] => return "unknown".to_owned(),
+        [one] => return (*one).to_owned(),
+        _ => {}
+    }
+    let owner = crate::plugin::root().map_or_else(|| "any".to_owned(), |r| installing_host(&r));
+    named
+        .iter()
+        .find(|h| **h == owner)
+        .or_else(|| {
+            named
+                .iter()
+                .find(|h| field(h, "DETECT_WINS").as_deref() == Some("1"))
+        })
+        .or(named.first())
+        .map(|h| (*h).to_owned())
+        .unwrap_or_default()
+}
