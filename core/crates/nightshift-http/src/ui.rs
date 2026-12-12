@@ -7,11 +7,14 @@ use nightshift_application::app::contract::{error, status};
 
 const INDEX: &str = "index.html";
 
+/// The environment variable that names the screens' folder over every other place.
+const UI_ROOT_ENV: &str = "NIGHTSHIFT_APP_UI_ROOT";
+
 /// Where the compiled UI is: `NIGHTSHIFT_APP_UI_ROOT`, else the first place the plugin's
 /// `runtime/ui-locations` names that holds the page.
 #[must_use]
 pub fn root() -> Option<PathBuf> {
-    if let Some(r) = std::env::var_os("NIGHTSHIFT_APP_UI_ROOT").filter(|v| !v.is_empty()) {
+    if let Some(r) = std::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(r));
     }
     let plugin = nightshift_infra::plugin::root()?;
@@ -85,16 +88,21 @@ fn file_under(root: &Path, path: &str) -> Option<PathBuf> {
 #[must_use]
 pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
     let not_found = || Answer::error(status("notFound"), error("notFound"), None);
+    if method != "GET" && method != "HEAD" {
+        return not_found();
+    }
     let Some(root) = shared
         .ui_root
         .as_deref()
         .filter(|r| r.join(INDEX).is_file())
     else {
-        return not_found();
+        let page = format!("<!DOCTYPE html><meta charset=\"utf-8\"><title>Nightshift</title><p>{MISSING_SCREENS}</p>\n");
+        return Answer::bytes(
+            status("notFound"),
+            content_type(Path::new(INDEX)),
+            page.into_bytes(),
+        );
     };
-    if method != "GET" && method != "HEAD" {
-        return not_found();
-    }
     let file = file_under(root, path).unwrap_or_else(|| root.join(INDEX));
     match std::fs::read(&file) {
         Ok(bytes) => Answer::bytes(status("ok"), content_type(&file), bytes),
@@ -104,6 +112,39 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
         }
     }
 }
+
+/// What the start prints about where the app runs from: the core, each folder an environment
+/// override names, and the screens, missing or built for another contract.
+#[must_use]
+pub fn start_lines(ui_root: Option<&Path>) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        lines.push(format!(
+            "Core {} at {}",
+            nightshift_application::CORE_VERSION,
+            exe.display()
+        ));
+    }
+    for (name, what) in [
+        ("NIGHTSHIFT_PLUGIN_ROOT", "plugin folder"),
+        (UI_ROOT_ENV, "screens"),
+    ] {
+        if let Some(v) = std::env::var_os(name).filter(|v| !v.is_empty()) {
+            lines.push(format!(
+                "Using the {what} {name} names: {}",
+                Path::new(&v).display()
+            ));
+        }
+    }
+    match ui_root.filter(|r| r.join(INDEX).is_file()) {
+        Some(root) => lines.extend(mismatch(root)),
+        None => lines.push(MISSING_SCREENS.to_owned()),
+    }
+    lines
+}
+
+/// What a person reads, at start and in the browser, when no screens are installed.
+const MISSING_SCREENS: &str = "The app's screens are not installed beside this core, so the browser shows only this notice. Reinstall the app, or build the screens in a checkout with: npm run build --prefix app";
 
 /// Open `url` in the person's browser; a browser that cannot be opened is only reported.
 pub fn open_in_browser(url: &str) {

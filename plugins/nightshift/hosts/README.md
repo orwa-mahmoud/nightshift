@@ -17,6 +17,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | --- | --- |
 | `NS_HOST` | The host's name, as the lease, the session record and the ownership fence know it. |
 | `NS_HOST_PLUGIN_DIR` | Where the host installs plugins, under the user's home. A copy installed there answers only this host. |
+| `NS_HOST_SESSION_LOADER` | The CLI flag that loads a plugin folder for one session, followed by the folder. A headless launch on a host with no Nightshift copy installed passes it with the launching copy's folder. Empty means the host has none, and such a launch is refused until the plugin is installed. |
 | `NS_HOST_MANIFEST_DIR` | The plugin's manifest folder for this host, which carries the version. |
 | `NS_HOST_TITLE` | The host's name as the owner reads it. |
 | `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |

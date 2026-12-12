@@ -179,12 +179,45 @@ pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
         }
         _ => return Err(Refused::NoCommand(String::new())),
     };
+    if !plan {
+        load_plugin(host, &mut argv)?;
+    }
     insert(&mut argv, &choice.flags);
     Ok(Launch {
         argv,
         session,
         choice,
     })
+}
+
+/// A host with its own Nightshift copy runs that copy's hooks, so the launch is left as it is. A
+/// host with none loads the launching copy for the session through its loader flag, so the hooks
+/// run without a second copy answering them.
+///
+/// # Errors
+/// The host has no copy installed and no session loader.
+fn load_plugin(host: &str, argv: &mut Vec<String>) -> Result<(), Refused> {
+    if crate::installs::current(host).is_some() {
+        return Ok(());
+    }
+    let loader = crate::hosts::field(host, "SESSION_LOADER").filter(|f| !f.is_empty());
+    with_loader(host, loader, crate::plugin::root().as_deref(), argv)
+}
+
+/// `argv` loading the plugin at `root` through `loader`, for a host with no copy installed.
+fn with_loader(
+    host: &str,
+    loader: Option<String>,
+    root: Option<&Path>,
+    argv: &mut Vec<String>,
+) -> Result<(), Refused> {
+    let (Some(flag), Some(root)) = (loader, root) else {
+        return Err(Refused::NoCommand(format!(
+            "{host} has no Nightshift plugin installed and cannot load one for a session: install the plugin in {host}, then start again"
+        )));
+    };
+    argv.splice(1..1, [flag, root.display().to_string()]);
+    Ok(())
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
@@ -737,4 +770,33 @@ pub fn child_last_line(site: &Site) -> String {
         .map(|l| l.trim_end_matches('\r'))
         .rfind(|l| !l.trim().is_empty())
         .map_or_default(|l| l.chars().take(200).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_without_a_copy_loads_the_launching_copy_or_is_refused() {
+        let mut argv = vec!["claude".to_owned(), "-p".to_owned(), "go".to_owned()];
+        with_loader(
+            "claude",
+            Some("--plugin-dir".to_owned()),
+            Some(Path::new("/p/nightshift")),
+            &mut argv,
+        )
+        .expect("the loader is used");
+        assert_eq!(
+            argv,
+            ["claude", "--plugin-dir", "/p/nightshift", "-p", "go"]
+        );
+
+        let mut argv = vec!["codex".to_owned(), "exec".to_owned()];
+        let refused = with_loader("codex", None, Some(Path::new("/p/nightshift")), &mut argv);
+        assert!(
+            matches!(refused, Err(Refused::NoCommand(ref why)) if why.contains("install the plugin in codex")),
+            "{refused:?}"
+        );
+        assert_eq!(argv, ["codex", "exec"]);
+    }
 }
