@@ -11,8 +11,9 @@ installs it. It registers nothing itself.
   --at HH:MM   24-hour local time. Required unless --list, --remove, or --preflight.
   --agent CMD  the headless runner the entry invokes (default: claude -p).
                Codex projects pass: --agent 'codex exec -s danger-full-access'
-  --target     launchd | cron | systemd. Default is launchd on macOS, cron elsewhere.
-               systemd is generate-only: Nightshift never runs systemctl.
+  --target     launchd | cron | systemd | task-scheduler. Default is launchd on macOS,
+               task-scheduler on Windows, cron elsewhere. systemd and task-scheduler are
+               generate-only: Nightshift never runs systemctl or registers a task.
   --list       what is already registered for this project, and nothing else
   --remove     print the command that unregisters it
   --preflight  check the site and both hosts; print a report; write nothing

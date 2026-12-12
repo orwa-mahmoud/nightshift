@@ -38,17 +38,19 @@ fn hand_off(hook: &Hook) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
+    let payload = held.display().to_string();
     let argv = [
-        "env".to_owned(),
-        "NS_PULSE_DETACHED=1".to_owned(),
-        format!("NS_PULSE_PAYLOAD={}", held.display()),
         exe.display().to_string(),
         "hook".to_owned(),
         hook.host.to_owned(),
         "pulse".to_owned(),
     ];
     let here = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
-    if process::detach(&here, Path::new("/dev/null"), &argv).is_ok() {
+    let env = [
+        ("NS_PULSE_DETACHED", "1"),
+        ("NS_PULSE_PAYLOAD", payload.as_str()),
+    ];
+    if process::detach(&here, None, &argv, &env).is_ok() {
         return true;
     }
     if let Err(e) = std::fs::remove_file(&held) {

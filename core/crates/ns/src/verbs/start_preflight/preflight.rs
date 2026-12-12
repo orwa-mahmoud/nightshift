@@ -1072,9 +1072,7 @@ impl Main<'_> {
             .filter(|c| !c.is_empty())
             .collect();
         for cmd in &commands {
-            let status = Command::new("sh")
-                .arg("-c")
-                .arg(cmd)
+            let status = nightshift_infra::process::owner_command(cmd, &[])
                 .current_dir(target)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())

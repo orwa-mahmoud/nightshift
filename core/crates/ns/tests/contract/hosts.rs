@@ -1,15 +1,10 @@
 //! `ns hosts` reports each host the way the shell runtime does: installed or not, the version
 //! token, the sign-in answer and the model list, from fake CLIs that print known text.
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 
-fn fake(dir: &Path, name: &str, body: &str) {
-    let path = dir.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("the fake is written");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("it runs");
-}
+use crate::support::{fake_program, system_path, Answer};
 
 fn run(mut command: Command, path: &str, project: &Path) -> (String, String, i32) {
     command
@@ -31,15 +26,67 @@ fn hosts_matches_the_shell_runtime() {
         "{\"workers\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --run\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
     )
     .expect("the rules are written");
-    fake(&bin, "mycli", "exit 0");
-    fake(&bin, "claude", "case \"$1\" in --version) echo 'warning: old' >&2; echo '2.1.3 (Claude Code)';; auth) echo '{\"loggedIn\": true}';; esac");
-    fake(
+    fake_program(&bin, "mycli", &[]);
+    fake_program(
+        &bin,
+        "claude",
+        &[
+            Answer {
+                arg: "--version",
+                out: &["2.1.3 (Claude Code)"],
+                err: &["warning: old"],
+            },
+            Answer {
+                arg: "auth",
+                out: &["{\"loggedIn\": true}"],
+                err: &[],
+            },
+        ],
+    );
+    fake_program(
         &bin,
         "codex",
-        "case \"$1\" in --version) echo 'codex-cli 0.9.1';; login) echo 'Not logged in' >&2;; esac",
+        &[
+            Answer {
+                arg: "--version",
+                out: &["codex-cli 0.9.1"],
+                err: &[],
+            },
+            Answer {
+                arg: "login",
+                out: &[],
+                err: &["Not logged in"],
+            },
+        ],
     );
-    fake(&bin, "agent", "case \"$1\" in --version) echo '2026.12.10';; status) echo 'Logged in as x';; --list-models) printf 'auto - Auto\\ngpt-5 - GPT 5 (default)\\nbad id - x\\nauto - again\\n\\tsonnet\\tSonnet\\n';; esac");
-    let path = format!("{}:/usr/bin:/bin", bin.display());
+    fake_program(
+        &bin,
+        "agent",
+        &[
+            Answer {
+                arg: "--version",
+                out: &["2026.12.10"],
+                err: &[],
+            },
+            Answer {
+                arg: "status",
+                out: &["Logged in as x"],
+                err: &[],
+            },
+            Answer {
+                arg: "--list-models",
+                out: &[
+                    "auto - Auto",
+                    "gpt-5 - GPT 5 (default)",
+                    "bad id - x",
+                    "auto - again",
+                    "\tsonnet\tSonnet",
+                ],
+                err: &[],
+            },
+        ],
+    );
+    let path = system_path(&bin);
     let project = root.join("project");
     let script =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/runtime/hosts.sh");

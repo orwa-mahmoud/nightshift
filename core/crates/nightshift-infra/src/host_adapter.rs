@@ -577,14 +577,11 @@ fn cursor_cli_observed(from: u32) -> Option<CursorCli> {
         if pid.parse::<u64>().ok()? <= 1 {
             return None;
         }
-        let args = crate::process::ps_text(&pid, &["-ww", "-o", "args="])?;
+        let args = crate::process::command_line(&pid).unwrap_or_default();
         if let Some(cli) = cursor_args(args.trim()) {
             return Some(cli);
         }
-        pid = crate::process::ps_text(&pid, &["-o", "ppid="])?
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        pid = crate::process::parent(&pid)?;
     }
     None
 }

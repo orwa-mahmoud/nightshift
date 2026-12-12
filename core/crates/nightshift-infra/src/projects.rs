@@ -20,11 +20,7 @@ pub fn list_file() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|v| !v.is_empty())
-                .map(|h| PathBuf::from(h).join(".config"))
-        })?;
+        .or_else(|| crate::paths::home().map(|h| h.join(".config")))?;
     let base = strip(&base.to_string_lossy());
     Some(PathBuf::from(base).join("nightshift").join("projects.md"))
 }
@@ -44,15 +40,6 @@ pub fn strip(path: &str) -> String {
         }
     }
     p
-}
-
-fn absolute(path: &str) -> bool {
-    let b = path.as_bytes();
-    path.starts_with('/')
-        || (b.len() >= 3
-            && b[0].is_ascii_alphabetic()
-            && b[1] == b':'
-            && matches!(b[2], b'/' | b'\\'))
 }
 
 fn canonical_dir(path: &Path) -> Option<PathBuf> {
@@ -111,7 +98,7 @@ fn canon(raw: &str) -> Option<String> {
     if raw.is_empty() || raw.contains(['\n', '\r', '\t']) {
         return None;
     }
-    let path = if absolute(raw) {
+    let path = if nightshift_domain::path_text::is_absolute(raw) {
         PathBuf::from(raw)
     } else {
         std::env::current_dir().ok()?.join(raw)
@@ -144,7 +131,7 @@ fn line_path(line: &str) -> Option<String> {
     if line.is_empty()
         || line.starts_with('#')
         || line.contains(['\n', '\r', '\t'])
-        || !absolute(line)
+        || !nightshift_domain::path_text::is_absolute(line)
     {
         return None;
     }
@@ -269,7 +256,9 @@ pub fn change(op: Change, raw: &str) -> Result<String, String> {
 }
 
 fn home() -> String {
-    std::env::var("HOME").unwrap_or_default()
+    crate::paths::home()
+        .map(|h| h.display().to_string())
+        .unwrap_or_default()
 }
 
 fn unjson(text: &str) -> String {

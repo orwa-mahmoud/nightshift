@@ -412,9 +412,7 @@ impl Phase<'_> {
         if prepare.is_empty() {
             return Ok(());
         }
-        let out = Command::new("sh")
-            .arg("-c")
-            .arg(format!("exec 2>&1; {prepare}"))
+        let out = nightshift_infra::process::owner_command_merged(&prepare)
             .current_dir(&plan.wt)
             .stdin(Stdio::null())
             .output();
@@ -626,7 +624,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if root.is_empty() {
         ".nightshift/worktrees".clone_into(&mut root);
     }
-    let root = if root.starts_with('/') {
+    let root = if nightshift_domain::path_text::is_absolute(&root) {
         PathBuf::from(root)
     } else {
         site.workspace().join(root)

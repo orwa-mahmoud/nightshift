@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch;
@@ -46,27 +45,19 @@ pub fn launch_observed(host: &str) -> (String, &'static str) {
     ("unknown".to_owned(), "unavailable")
 }
 
-fn ps(pid: &str, field: &str) -> Option<String> {
-    let out = Command::new("ps")
-        .args(["-o", &format!("{field}="), "-p", pid])
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
 fn bypass_in_ancestry() -> bool {
     let mut pid = std::process::id().to_string();
     for _ in 0..16 {
         if pid.is_empty() || pid == "0" || pid == "1" {
             break;
         }
-        let Some(args) = ps(&pid, "args") else { break };
+        let Some(args) = crate::process::command_line(&pid) else {
+            break;
+        };
         if args.contains("dangerously-skip-permissions") || args.contains("bypass-permissions") {
             return true;
         }
-        pid = ps(&pid, "ppid").unwrap_or_default();
+        pid = crate::process::parent(&pid).unwrap_or_default();
     }
     false
 }

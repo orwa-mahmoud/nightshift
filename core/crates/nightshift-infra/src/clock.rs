@@ -28,6 +28,20 @@ pub fn local_time(seconds: i64, precision: Precision) -> Option<String> {
         .map(|m| render(&m, precision))
 }
 
+/// The next local moment at `hour:minute`, today when it is still ahead, as
+/// `YYYY-MM-DDTHH:MM:SS`; `None` for a time that is not on the clock.
+#[must_use]
+pub fn next_local(hour: u32, minute: u32) -> Option<String> {
+    let now = Local::now();
+    let today = now.date_naive().and_hms_opt(hour, minute, 0)?;
+    let at = if today > now.naive_local() {
+        today
+    } else {
+        today + chrono::Duration::days(1)
+    };
+    Some(at.format("%Y-%m-%dT%H:%M:%S").to_string())
+}
+
 /// Now, in local time.
 #[must_use]
 pub fn local_now(precision: Precision) -> String {

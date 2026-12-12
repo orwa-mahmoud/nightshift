@@ -25,6 +25,105 @@ pub fn clean(path: &Path) {
     }
 }
 
+/// Text as the fixtures spell paths: on Windows, separators as `/` and no `\\?\` verbatim
+/// prefix, so a path the core prints there reads as the recorded one; unchanged elsewhere.
+#[must_use]
+pub fn spelled(text: &str) -> String {
+    if cfg!(windows) {
+        text.replace('\\', "/").replace("//?/", "")
+    } else {
+        text.to_owned()
+    }
+}
+
+/// One answer of a fake program: what it prints when its first argument is `arg`.
+pub struct Answer<'a> {
+    pub arg: &'a str,
+    pub out: &'a [&'a str],
+    pub err: &'a [&'a str],
+}
+
+/// Write a program `name` into `dir` that prints the answer for its first argument and exits 0:
+/// a shell script on Unix, a `.cmd` on Windows.
+pub fn fake_program(dir: &Path, name: &str, answers: &[Answer]) {
+    use std::fmt::Write as _;
+    if cfg!(windows) {
+        let mut body = String::from("@echo off\r\n");
+        for (i, a) in answers.iter().enumerate() {
+            write!(body, "if \"%~1\"==\"{}\" goto a{i}\r\n", a.arg)
+                .expect("a String takes any text");
+        }
+        body.push_str("exit /b 0\r\n");
+        for (i, a) in answers.iter().enumerate() {
+            write!(body, ":a{i}\r\n").expect("a String takes any text");
+            for line in a.err {
+                write!(body, "echo({line}1>&2\r\n").expect("a String takes any text");
+            }
+            for line in a.out {
+                write!(body, "echo({line}\r\n").expect("a String takes any text");
+            }
+            body.push_str("exit /b 0\r\n");
+        }
+        fs::write(dir.join(format!("{name}.cmd")), body).expect("the fake is written");
+        return;
+    }
+    let quote = |t: &str| format!("'{}'", t.replace('\'', "'\\''"));
+    let mut body = String::from("#!/bin/sh\ncase \"$1\" in\n");
+    for a in answers {
+        write!(body, "  {})", quote(a.arg)).expect("a String takes any text");
+        for line in a.err {
+            write!(body, " printf '%s\\n' {} >&2;", quote(line)).expect("a String takes any text");
+        }
+        for line in a.out {
+            write!(body, " printf '%s\\n' {};", quote(line)).expect("a String takes any text");
+        }
+        body.push_str(";\n");
+    }
+    body.push_str("esac\nexit 0\n");
+    let path = dir.join(name);
+    fs::write(&path, body).expect("the fake is written");
+    let status = Command::new("chmod")
+        .arg("+x")
+        .arg(&path)
+        .status()
+        .expect("chmod runs");
+    assert!(status.success(), "{} is made runnable", path.display());
+}
+
+/// A `PATH` with `dir` first, then the system's own program folders only.
+#[must_use]
+pub fn system_path(dir: &Path) -> String {
+    let mut dirs = vec![dir.to_path_buf()];
+    if cfg!(windows) {
+        let root =
+            PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()));
+        dirs.extend([
+            root.join("System32"),
+            root.clone(),
+            root.join("System32/WindowsPowerShell/v1.0"),
+        ]);
+    } else {
+        dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+    }
+    std::env::join_paths(dirs)
+        .expect("the folders join")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A symbolic link at `link` to `target`, a file or a folder.
+pub fn symlink(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    };
+    made.unwrap_or_else(|e| panic!("{} links to {}: {e}", link.display(), target.display()));
+}
+
 /// Give every git the tests run one global config of their own: a test identity and no system
 /// config, so no repository a test makes carries the machine's or the person's name. A
 /// repository's own identity, where a test sets one, still wins.
@@ -140,8 +239,8 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
         crate::recorded::shell(&mut command, stdin)
     };
     (
-        ran.stdout_text(),
-        ran.stderr_text(),
+        spelled(&ran.stdout_text()),
+        spelled(&ran.stderr_text()),
         ran.code().unwrap_or(-1),
     )
 }
@@ -184,7 +283,9 @@ fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
                 walk(&path, root, project, out);
             } else {
                 let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
-                out.push((rel, text.replace(&*project.to_string_lossy(), "<project>")));
+                let text =
+                    spelled(&text).replace(&spelled(&project.to_string_lossy()), "<project>");
+                out.push((spelled(&rel), text));
             }
         }
     }
@@ -408,9 +509,20 @@ fn watch_command(
     call: &WatchCall<'_>,
 ) -> (String, String, i32) {
     let p = fixture.project.to_string_lossy().into_owned();
+    // On Windows the core runs each agent's PowerShell twin; the recorded shell call keeps its own.
+    let native = command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns"));
+    let agent = |a: &str| {
+        let a = a.replace("<project>", &p);
+        match a.strip_prefix("bash ").and_then(|s| s.strip_suffix(".sh")) {
+            Some(script) if native && cfg!(windows) => {
+                format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {script}.ps1")
+            }
+            _ => a,
+        }
+    };
     command
         .args(["--project", &p, "--interval", "20"])
-        .args(call.args.iter().map(|a| a.replace("<project>", &p)))
+        .args(call.args.iter().map(|a| agent(a)))
         .env("NIGHTSHIFT_WATCH_SLEEP", "0")
         .env("NIGHTSHIFT_WATCH_RETRY", "0 0")
         .env("CLAUDE_CONFIG_DIR", fixture.project.join("claude-config"))

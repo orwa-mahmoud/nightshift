@@ -166,8 +166,8 @@ fn cursor_roots(base: &Path) -> Vec<PathBuf> {
 /// The copy `host` has installed now, under the user's home; `None` when there is none.
 #[must_use]
 pub fn current(host: &str) -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
-    let home = Path::new(&home);
+    let home = crate::paths::home()?;
+    let home = home.as_path();
     let env_dir = |name: &str| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())

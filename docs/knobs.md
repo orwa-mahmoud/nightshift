@@ -226,16 +226,12 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_ASK_OWNER` | (rules file: `askOwner.enabled`) exactly `1` turns asking by phone on for the session, `0` turns it off; anything else defers to the file. Shipped **false** |
 | `NIGHTSHIFT_ASK_OWNER_WAIT` | (rules file: `askOwner.waitMinutes`) whole minutes above `0` a shift waits for a phone reply before its default stands. Shipped **10** |
 
-**Local profiles.** `ns apply-profile` (native Windows: `ns.ps1 apply-profile`)
-can preview or copy every version-1 or version-2 JSON file in
-`plugins/nightshift/config/profiles/`; the shipped `balanced`, `fast`, and
-`strict` profiles are version 2 and also carry shift defaults and a Gates block. That is a
-one-time local write, not a policy subscription. Fill keeps every owner value and refuses a file
-missing either native question policy. Replace rebuilds the guards from the shipped template,
-keeps every owner block (shift defaults, receipts, catalogs, retention and the rest), and applies
-the profile. The preview is the full file that is written, and a file the runtime could not load
-is never written. Apply only while unarmed. Native Windows uses PowerShell's JSON parser; it does
-not require `jq`.
+**Local profiles.** Customize applies any JSON profile in
+`plugins/nightshift/config/profiles/`; the shipped `balanced`, `fast`, and `strict` profiles also
+carry shift defaults and a Gates block. That is a one-time local write, not a policy subscription.
+Fill sets only the keys you have not set; replace sets every key the profile names. Customize shows
+the resulting changes first, writes them only on your yes and never while a shift is armed, keeps a
+copy of the rules file, and confirms `ns shift-policy resolve` still reads it.
 
 **Idle window.** `idleWindowMinutes` (shipped **30**, `NIGHTSHIFT_IDLE_WINDOW` for one session) is how long a live worker must stay quiet before the watchman stops its process tree and revives the shift. Quiet means a stale pulse, an unchanged transcript or rollout, under a second of CPU across that tree, and no build, test, or browser child. Any of those signals resets the window. Missing or unreadable is 30. Two failed revivals of that worker write one parking-lot notice and stop retrying until the worker is busy again or the next Start.
 
@@ -296,7 +292,7 @@ This needs a host that reaches your phone and carries the reply back, which toda
 
 #### Setting up your phone on Claude Code
 
-Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before `ns remote-control --on` sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
+Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before it sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
 
 | `/config` toggle | Setting | Notes |
 |---|---|---|
@@ -482,9 +478,10 @@ highest precedence first:
 4. the shipped catalog
 
 An entry of the same key replaces a lower one, and `ns catalog-index --catalog <catalog>` names the
-source that won and the ones it replaced. `ns catalog-new --catalog <catalog> --key <key>` starts an
-entry from the template in force (`--user` for every project), and
-`ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads from it. The
+source that won and the ones it replaced. Customize starts an entry from the template in force
+(`ns catalog-index --catalog <catalog> --template`), in the project or in your user folder for every
+project, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
+from it. The
 template is a starting point; an entry may use any headings.
 
 | Key | Default | Values |
@@ -567,8 +564,8 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 | `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:history-cleanup` keeps and drops, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md); copy it and edit the copy. It shapes the condensed history and never authorizes a deletion |
 
 A template copied from a plugin file opens with a marker line naming the file, the plugin version
-and a digest of the plugin's copy (`ns template-status stamp <path>` prints it). `ns template-status`
-then reports each template a setting names as `current`, `behind` (the plugin's file has changed
+and a SHA-256 digest of the plugin's copy. Customize and Doctor compare it with the plugin's file
+now and report each template a setting names as `current`, `behind` (the plugin's file has changed
 since), `gone`, `unmarked` or `missing`. It never rewrites an owner file; Doctor lists the same lines
 as warnings.
 

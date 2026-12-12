@@ -94,7 +94,7 @@ pub fn armed_run(site: &Site) -> Option<String> {
 /// there and no link leads out of it.
 #[must_use]
 pub fn under(site: &Site, rel: &str) -> Option<PathBuf> {
-    if rel.is_empty() || rel.starts_with('/') || rel.contains("..") {
+    if rel.is_empty() || nightshift_domain::path_text::is_absolute(rel) || rel.contains("..") {
         return None;
     }
     let ns = site.state().root();

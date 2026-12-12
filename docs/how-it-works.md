@@ -267,9 +267,9 @@ recorded. Until the recovered child's first observed call binds its new identity
 distinguish that child from a helper conversation, so only the child carrying the recovery nonce is
 admitted. Once bound, unrelated conversations are free again.
 
-Native Windows uses the same lease and marker contract through bundled PowerShell. Hooks identify
-the host ancestor through `Win32_Process`, verify a recorded PID with its UTC start time, and
-protect lease capabilities with a private Windows ACL. Task Scheduler generation is the Windows
+Native Windows runs the same core with the same lease and marker contract. It identifies the host
+ancestor through `Win32_Process`, verifies a recorded PID with its creation time, and gives the
+lease and session records an access list of their own. Task Scheduler generation is the Windows
 counterpart to launchd, cron, and systemd generation. The complete parity and the conservative
 limits around process evidence, login state, and filesystems are documented in
 [Native Windows](windows.md#native-windows).
@@ -599,8 +599,8 @@ item's receipt with the shift and keeps an open item's receipt live.
 Repository mode follows the contract's commit policy: per-item commits, a coherent batch, or
 uncommitted work when requested.
 
-Cited reports in that folder follow `cited-research.md` and
-`ns check-report` (native Windows: `ns.ps1 check-report`). Hunt's SEO audit,
+Cited reports in that folder follow `cited-research.md`, whose rules the agent checks against
+the source manifest before it ticks. Hunt's SEO audit,
 documentation writing, and research-synthesis entries inherit that contract. Entries that need a
 repository are skipped in a plain folder; [Shift modes](shift-modes.md#tools-and-workspaces) lists
 them.

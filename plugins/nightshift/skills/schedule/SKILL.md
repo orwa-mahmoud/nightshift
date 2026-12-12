@@ -81,7 +81,7 @@ and show its output as it comes:
 # Linux user timers:  --target systemd
 ```
 
-`--preflight` / `-Preflight` checks the agent binary, permissions, resolved workspace, rules, queued work,
+On native Windows the same command prints a Task Scheduler task. `--preflight` checks the agent binary, permissions, resolved workspace, rules, queued work,
 generated paths, and scheduler syntax for Claude Code and Codex. It installs nothing, writes
 nothing under LaunchAgents, and does not enable, start, or register an entry. `--list` shows what
 is already registered for this project; `--remove` prints the command that unregisters it. The
@@ -94,7 +94,5 @@ list is two agents on one shift.
 
 Say where the run's output will land (`$NS/run/scheduled.log`), and
 mention once that the same generator runs from a terminal with no session —
-`ns schedule` is plain shell and spends no model tokens, which is
-what makes it reachable on a day this command is not. On native Windows the equivalent is
-; it likewise spends no model tokens and
-registers nothing. The README carries the full offline note.
+`ns schedule` spends no model tokens and registers nothing, which is
+what makes it reachable on a day this command is not. The README carries the full offline note.

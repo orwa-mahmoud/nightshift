@@ -22,7 +22,7 @@ pub fn claude_config_dir() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|v| !v.is_empty())
         .map_or_else(
-            || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"),
+            || crate::paths::home().unwrap_or_default().join(".claude"),
             PathBuf::from,
         )
 }
@@ -63,8 +63,8 @@ pub fn claude_repo_root(dir: &Path) -> Option<String> {
 pub fn claude_trusts_repo(dir: &Path) -> Option<bool> {
     let base = std::env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| std::env::var_os("HOME").unwrap_or_default());
-    let text = fs::read_to_string(PathBuf::from(base).join(".claude.json")).ok()?;
+        .map_or_else(|| crate::paths::home().unwrap_or_default(), PathBuf::from);
+    let text = fs::read_to_string(base.join(".claude.json")).ok()?;
     let doc: Value = serde_json::from_str(&text).ok()?;
     let repo = claude_repo_root(dir)?;
     Some(

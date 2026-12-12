@@ -265,8 +265,7 @@ fn whistle(site: &Site, summary: &str) {
     {
         return;
     }
-    let status = Command::new("sh")
-        .args(["-c", &notify, "nightshift", summary])
+    let status = crate::process::owner_command(&notify, &[summary])
         .env("NIGHTSHIFT_SUMMARY", summary)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

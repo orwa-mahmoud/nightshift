@@ -34,6 +34,7 @@ enum Os {
     Launchd,
     Cron,
     Systemd,
+    TaskScheduler,
 }
 
 struct Args {
@@ -126,12 +127,31 @@ struct Entry {
     log: String,
     run: String,
     sample: String,
+    /// The Task Scheduler task, the run it names and the agent it starts.
+    task: String,
+    run_name: String,
+    agent: String,
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
+    nightshift_infra::paths::home().unwrap_or_default()
+}
+
+/// The scheduler `--target` names, or the system's own when it names none.
+fn os_for(target: &str) -> Result<Os, u8> {
+    Ok(match target {
+        "" if cfg!(target_os = "macos") => Os::Launchd,
+        "" if cfg!(windows) => Os::TaskScheduler,
+        "" | "cron" => Os::Cron,
+        "launchd" => Os::Launchd,
+        "systemd" => Os::Systemd,
+        "task-scheduler" => Os::TaskScheduler,
+        _ => {
+            return Err(fail(
+                "--target must be launchd, cron, systemd, or task-scheduler",
+            ))
+        }
+    })
 }
 
 fn entry(a: &Args) -> Result<Entry, u8> {
@@ -174,9 +194,11 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         nightshift_domain::cksum::cksum(project.display().to_string().as_bytes())
     );
     let mut run_env = String::new();
+    let mut run_name = String::new();
     if site.keeps_runs() {
         if let Some(run) = site.selected_run() {
             run_env = format!("NIGHTSHIFT_RUN={} ", shell_quote(&run));
+            run_name = run;
         } else {
             let runs = nightshift_domain::layout::runs(site.state());
             if a.mode == Mode::Generate && !runs.is_empty() {
@@ -197,13 +219,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         shell_quote(&log),
     );
     let default_agent = hosts::field("claude", "SCHEDULE_AGENT").unwrap_or_default();
-    let os = match a.target.as_str() {
-        "" if cfg!(target_os = "macos") => Os::Launchd,
-        "" | "cron" => Os::Cron,
-        "launchd" => Os::Launchd,
-        "systemd" => Os::Systemd,
-        _ => return Err(fail("--target must be launchd, cron, or systemd")),
-    };
+    let os = os_for(&a.target)?;
     let label = format!("com.nightshift.{id}");
     let systemd_dir = std::env::var_os("XDG_CONFIG_HOME")
         .map_or_else(|| home().join(".config"), PathBuf::from)
@@ -219,6 +235,9 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         service: systemd_dir.join(format!("{unit}.service")),
         timer: systemd_dir.join(format!("{unit}.timer")),
         marker: format!("# nightshift:{id}"),
+        task: nightshift_domain::schedule::task_name(&project.display().to_string()),
+        run_name,
+        agent: a.agent.clone(),
         host,
         project,
         site,
@@ -246,7 +265,7 @@ impl Entry {
         let (program, args, needle): (&str, &[&str], &str) = match self.os {
             Os::Launchd => ("launchctl", &["list"], &self.label),
             Os::Cron => ("crontab", &["-l"], &self.marker),
-            Os::Systemd => return Vec::new(),
+            Os::Systemd | Os::TaskScheduler => return Vec::new(),
         };
         output(program, args)
             .unwrap_or_default()
@@ -261,7 +280,24 @@ impl Entry {
             Os::Launchd => self.plist.is_file() || !self.os_lines().is_empty(),
             Os::Systemd => self.service.is_file() || self.timer.is_file(),
             Os::Cron => !self.os_lines().is_empty(),
+            Os::TaskScheduler => super::schedule_tasks::state(&self.task).is_some(),
         }
+    }
+
+    /// This entry as a Windows scheduled task.
+    fn windows_task(&self) -> super::schedule_tasks::Task<'_> {
+        super::schedule_tasks::Task {
+            workspace: self.workspace_text(),
+            name: &self.task,
+            run: &self.run_name,
+            agent: &self.agent,
+            prompt: "/nightshift:start",
+            log: &self.log,
+        }
+    }
+
+    fn workspace_text(&self) -> &str {
+        self.project.to_str().unwrap_or_default()
     }
 
     fn show_registered(&self) -> String {
@@ -290,6 +326,15 @@ impl Entry {
             Os::Cron => {
                 for l in self.os_lines() {
                     line("crontab:  ", &l);
+                }
+            }
+            Os::TaskScheduler => {
+                line(
+                    "task: ",
+                    &format!("{}{}", super::schedule_tasks::TASK_PATH, self.task),
+                );
+                if let Some(state) = super::schedule_tasks::state(&self.task) {
+                    line("state: ", &state);
                 }
             }
         }
@@ -385,6 +430,7 @@ fn remove(e: &Entry) -> u8 {
             print!("  systemctl --user daemon-reload\n\n");
         }
         Os::Cron => print!("  crontab -l | grep -vF '{}' | crontab -\n\n", e.marker),
+        Os::TaskScheduler => print!("  {}\n\n", e.windows_task().unregister_command()),
     }
     0
 }
@@ -530,6 +576,31 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
     } else {
         out.push(format!("OK   punch list has {open} open item(s)"));
     }
+    let scheduled = scheduled_hosts();
+    failed |= if e.os == Os::TaskScheduler {
+        task_lines(e, &mut out)
+    } else {
+        posix_lines(e, &scheduled, &mut out)
+    };
+    host_lines(e, &scheduled, agent, &mut out);
+    if e.registered() {
+        out.push(String::new());
+        out.push("WARN an entry is already registered for this project — generate will refuse a second one".into());
+    }
+    out.push(String::new());
+    if e.os == Os::TaskScheduler {
+        out.push("Task uses the current interactive user token, starts a missed run when that user is next logged in, and never wakes a sleeping or powered-off machine.".into());
+    }
+    out.push("Preflight writes nothing and registers nothing.".into());
+    for line in out {
+        println!("{line}");
+    }
+    u8::from(failed)
+}
+
+/// The entry's own lines of the preflight on launchd, cron and systemd, and whether any failed.
+fn posix_lines(e: &Entry, scheduled: &[&str], out: &mut Vec<String>) -> bool {
+    let mut failed = false;
     out.push(format!("OK   generated label {}", e.label));
     out.push(format!("OK   run log {}", e.log));
     out.push(if e.os == Os::Launchd {
@@ -537,13 +608,12 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
     } else {
         format!("OK   cron marker {}", e.marker)
     });
-    let scheduled = scheduled_hosts();
     let (qproject, qstart, qlog) = (
         shell_quote(&e.project.display().to_string()),
         shell_quote("/nightshift:start"),
         shell_quote(&e.log),
     );
-    for h in &scheduled {
+    for h in scheduled {
         let host_agent = hosts::field(h, "SCHEDULE_AGENT").unwrap_or_default();
         let title = hosts::field(h, "TITLE").unwrap_or_default();
         if shell_parses(&format!(
@@ -555,7 +625,7 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
             failed = true;
         }
     }
-    failed |= plist_lines(e, &mut out);
+    failed |= plist_lines(e, out);
     let cron = format!("5 4 * * * {}  {}", e.sample, e.marker);
     let parts: Vec<&str> = cron.splitn(6, ' ').collect();
     let cron_ok = parts.len() == 6
@@ -570,17 +640,25 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
         out.push("FAIL cron line syntax".into());
         failed = true;
     }
-    host_lines(e, &scheduled, agent, &mut out);
-    if e.registered() {
-        out.push(String::new());
-        out.push("WARN an entry is already registered for this project — generate will refuse a second one".into());
-    }
-    out.push(String::new());
-    out.push("Preflight writes nothing and registers nothing.".into());
-    for line in out {
-        println!("{line}");
-    }
-    u8::from(failed)
+    failed
+}
+
+/// The task's own lines of the preflight on Windows, and whether any failed.
+fn task_lines(e: &Entry, out: &mut Vec<String>) -> bool {
+    out.push(format!(
+        "OK   task path {}{}",
+        super::schedule_tasks::TASK_PATH,
+        e.task
+    ));
+    out.push(format!("OK   run log {}", e.log));
+    let bin = e.agent.split_whitespace().next().unwrap_or_default();
+    let bin = bin.trim_matches(['\'', '"']);
+    out.push(if on_path(bin).is_some() {
+        format!("OK   selected agent executable {bin}")
+    } else {
+        format!("WARN selected agent {bin} is not on PATH - the scheduled run cannot start on this machine")
+    });
+    false
 }
 
 /// Each scheduled host's section of the preflight: its binary, and its own checks.
@@ -725,6 +803,23 @@ fn generate(e: &Entry, at: &str) -> u8 {
         Os::Cron => {
             print!("{}", cron_text(e, h, m));
             println!("A machine that is asleep or off at {at} runs nothing — cron does not defer missed jobs.");
+        }
+        Os::TaskScheduler => {
+            let (Ok(hour), Ok(minute)) = (hh.parse(), mm.parse()) else {
+                return fail(&format!("{at} is not a time on the clock"));
+            };
+            let Some(start) = nightshift_infra::clock::next_local(hour, minute) else {
+                return fail(&format!("{at} is not a time on the clock"));
+            };
+            let task = e.windows_task();
+            let xml = task.xml(&start, &super::schedule_tasks::user());
+            print!(
+                "Task: {}{}\n\nRun this PowerShell command to register it:\n\n  {}\n\nGenerated Task Scheduler XML:\n\n{xml}\n",
+                super::schedule_tasks::TASK_PATH,
+                e.task,
+                task.register_command(&xml)
+            );
+            println!("The task runs only in the current user session. StartWhenAvailable catches a missed time after login, but Nightshift does not wake or power on the machine.");
         }
     }
     let program = std::env::current_exe().unwrap_or_default();

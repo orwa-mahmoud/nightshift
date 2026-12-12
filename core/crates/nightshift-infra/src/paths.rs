@@ -6,6 +6,16 @@ use std::path::Path;
 /// there: it is gone when the sandbox ends.
 const SCRATCH_ROOT: &str = "/workspace/scratch";
 
+/// The person's home folder: `HOME`, else `USERPROFILE` (where Windows keeps it); `None` when
+/// neither is set.
+#[must_use]
+pub fn home() -> Option<std::path::PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
+        .map(std::path::PathBuf::from)
+}
+
 /// Whether `path` is a disposable scratch path.
 #[must_use]
 pub fn is_scratch(path: &Path) -> bool {

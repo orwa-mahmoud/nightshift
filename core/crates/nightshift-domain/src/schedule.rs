@@ -301,3 +301,48 @@ mod tests {
         assert_eq!(prompt_parts("# Plan only\n"), None);
     }
 }
+
+/// The Task Scheduler name of a workspace's scheduled start: `Nightshift-<folder>-<hash>`, the
+/// folder's name with every run of other characters as `-`, and the first six bytes of the
+/// SHA-256 of the workspace path in upper case, so the same folder always names the same task.
+#[must_use]
+pub fn task_name(workspace: &str) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let folder = workspace
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default();
+    let mut base = String::new();
+    for c in folder.chars() {
+        if c.is_ascii_alphanumeric() {
+            base.push(c);
+        } else if !base.ends_with('-') {
+            base.push('-');
+        }
+    }
+    let base = base.trim_matches('-');
+    let base = if base.is_empty() { "project" } else { base };
+    let digest = Sha256::digest(workspace.to_uppercase().as_bytes());
+    let hash = digest[..6].iter().fold(String::new(), |mut h, b| {
+        crate::put!(h, "{b:02x}");
+        h
+    });
+    format!("Nightshift-{base}-{hash}")
+}
+
+#[cfg(test)]
+mod task_tests {
+    use super::task_name;
+
+    #[test]
+    fn a_workspace_names_one_task() {
+        let a = task_name("C:\\Users\\me\\My Project!");
+        assert!(a.starts_with("Nightshift-My-Project-"), "{a}");
+        assert_eq!(a.len(), "Nightshift-My-Project-".len() + 12);
+        assert_eq!(a, task_name("C:\\Users\\me\\My Project!"));
+        assert_eq!(task_name("c:\\users\\me\\my project!")[22..], a[22..]);
+        assert!(task_name("/").starts_with("Nightshift-project-"));
+    }
+}

@@ -4,7 +4,6 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// A held lock, released when dropped.
@@ -30,13 +29,7 @@ fn claim(dir: &Path) -> bool {
 /// Whether a process with this id is running.
 #[must_use]
 pub fn alive(pid: u32) -> bool {
-    Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    crate::process::pid_alive(&pid.to_string()) == crate::process::Alive::Yes
 }
 
 impl PidLock {

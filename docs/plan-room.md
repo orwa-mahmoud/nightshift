@@ -114,7 +114,7 @@ Estimate: about 1h 40m and 3.1M tokens for 2 items
 ```
 
 Items come in dependency order, each with a `Verify:` made of behaviour someone could
-observe and a test could fail on. Before you start the plan, `ns check-items` names any item with
+observe and a test could fail on. Before you start the plan, the plan room names any item with
 a missing or empty `Verify:`, a missing `Commit:`, an `Evidence:` that names nothing, or a `Budget:`
 that does not parse. It refuses nothing: whether to start is your call.
 

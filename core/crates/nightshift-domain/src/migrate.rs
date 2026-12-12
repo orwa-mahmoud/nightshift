@@ -350,7 +350,7 @@ fn close_paren(chars: &[char], open: usize) -> Option<usize> {
 impl Links<'_> {
     fn repoint(&self, target: &str, changes: &mut Vec<Change>) -> String {
         let (path, frag) = split_frag(target);
-        if path.is_empty() || has_scheme(path) || path.starts_with('/') {
+        if path.is_empty() || has_scheme(path) || crate::path_text::is_absolute(path) {
             return target.to_owned();
         }
         let (path, slash) = path.strip_suffix('/').map_or((path, ""), |p| (p, "/"));
@@ -392,7 +392,10 @@ impl Links<'_> {
 
     fn plain_repoint(&self, token: &str, changes: &mut Vec<Change>) -> String {
         let (path, frag) = split_frag(token);
-        if matches!(path, "" | "." | "..") || has_scheme(path) || path.starts_with('/') {
+        if matches!(path, "" | "." | "..")
+            || has_scheme(path)
+            || crate::path_text::is_absolute(path)
+        {
             return token.to_owned();
         }
         if (self.exists)(&resolve(&self.dir, path)) {

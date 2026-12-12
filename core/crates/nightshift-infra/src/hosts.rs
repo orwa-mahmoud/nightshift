@@ -61,21 +61,45 @@ pub fn field(host: &str, name: &str) -> Option<String> {
     Some(String::new())
 }
 
-/// The full path of `bin` on `PATH`, as `command -v` finds it.
+/// The full path of `bin` on `PATH`, as `command -v` finds it; on Windows also as `bin` with each
+/// extension `PATHEXT` names (`claude.exe`, an npm `codex.cmd`).
 #[must_use]
 pub fn on_path(bin: &str) -> Option<PathBuf> {
     if bin.is_empty() {
         return None;
     }
-    if bin.contains('/') {
+    if bin.contains(['/', '\\']) {
         let path = PathBuf::from(bin);
         return is_executable(&path).then_some(path);
     }
+    let names: Vec<String> = std::iter::once(bin.to_owned())
+        .chain(
+            windows_extensions()
+                .into_iter()
+                .map(|ext| format!("{bin}{ext}")),
+        )
+        .collect();
     std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths)
-            .map(|dir| dir.join(bin))
-            .find(|p| is_executable(p))
+        std::env::split_paths(&paths).find_map(|dir| {
+            names
+                .iter()
+                .map(|name| dir.join(name))
+                .find(|p| is_executable(p))
+        })
     })
+}
+
+/// The extensions Windows runs a bare program name with, from `PATHEXT`; none elsewhere.
+fn windows_extensions() -> Vec<String> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    std::env::var("PATHEXT")
+        .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_owned())
+        .split(';')
+        .filter(|e| !e.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect()
 }
 
 #[cfg(unix)]
@@ -305,10 +329,7 @@ pub fn env_names(host: &str) -> bool {
 #[must_use]
 pub fn installing_host(root: &std::path::Path) -> String {
     let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .map(|h| std::fs::canonicalize(&h).unwrap_or(h));
+    let home = crate::paths::home().map(|h| std::fs::canonicalize(&h).unwrap_or(h));
     if let Some(home) = home {
         for name in names() {
             let Some(base) = field(name, "PLUGIN_DIR").filter(|b| !b.is_empty()) else {

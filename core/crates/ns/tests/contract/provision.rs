@@ -338,10 +338,19 @@ fn provision_seatbelt_answers_as_the_shell_does() {
         &["baseline", "--surface", ".nightshift/x"],
     );
     belt("pv-not-file", &tree, &["baseline", "--surface", "adir"]);
-    let linked = |f: &Fixture| {
+    // The system's hosts file and its folder: a file and a folder outside every project.
+    let etc = if cfg!(windows) {
+        std::path::PathBuf::from(
+            std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+        )
+        .join("System32/drivers/etc")
+    } else {
+        std::path::PathBuf::from("/etc")
+    };
+    let linked = move |f: &Fixture| {
         tree(f);
-        std::os::unix::fs::symlink("/etc/hosts", f.project.join("link.cfg")).expect("a link");
-        std::os::unix::fs::symlink("/etc", f.project.join("out")).expect("a link");
+        crate::support::symlink(&etc.join("hosts"), &f.project.join("link.cfg"));
+        crate::support::symlink(&etc, &f.project.join("out"));
     };
     belt(
         "pv-symlink",

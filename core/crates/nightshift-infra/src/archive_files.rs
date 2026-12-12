@@ -312,7 +312,7 @@ pub fn review_source(
         .map(|p| p.display().to_string())
         .unwrap_or_default();
     let prel = relative(&from, &dest.display().to_string());
-    if prel.is_empty() || prel.starts_with('/') {
+    if prel.is_empty() || nightshift_domain::path_text::is_absolute(&prel) {
         return Err(2);
     }
     let ptr = arc::pointer_line(label, &prel);
@@ -353,7 +353,7 @@ pub fn check_pointers(site: &Site) -> Result<(), Failure> {
             }) else {
                 continue;
             };
-            let dest = (!rel.starts_with('/'))
+            let dest = (!nightshift_domain::path_text::is_absolute(rel))
                 .then(|| {
                     arc::normalize_path(&format!(
                         "{}/{rel}",

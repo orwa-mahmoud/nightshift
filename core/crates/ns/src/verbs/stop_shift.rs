@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use nightshift_domain::punch;
 use nightshift_infra::control::{self, Resolved};
-use nightshift_infra::process::{pid_alive, recorded, Alive};
+use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::{gate_usage, lock, shift_log, shift_records, usage};
 
@@ -169,14 +169,7 @@ fn settle_accounting(site: &Site, at: i64) {
 fn exited(pid: &str) -> bool {
     match pid_alive(pid) {
         Alive::No | Alive::Invalid => true,
-        Alive::Yes => {
-            let stat = std::process::Command::new("ps")
-                .args(["-o", "stat=", "-p", pid])
-                .output()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-                .unwrap_or_default();
-            stat.is_empty() || stat.starts_with('Z')
-        }
+        Alive::Yes => process::finished(pid),
         Alive::Unknown => false,
     }
 }
@@ -201,23 +194,10 @@ fn wait_worker(pid: &str) -> bool {
     if settle() {
         return true;
     }
-    let group = std::process::Command::new("ps")
-        .args(["-o", "pgid=", "-p", pid])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .unwrap_or_default();
-    let target = if group == pid {
-        format!("-{pid}")
-    } else {
-        pid.to_owned()
-    };
-    let kill = |t: &str| {
-        std::process::Command::new("kill")
-            .args(["-KILL", "--", t])
-            .status()
-            .is_ok_and(|s| s.success())
-    };
-    if !(kill(&target) || (target.starts_with('-') && kill(pid))) {
+    let ended = pid
+        .parse()
+        .is_ok_and(|n| process::end_group(n, process::Signal::Kill));
+    if !ended {
         eprintln!("ns: worker {pid} could not be signalled");
     }
     settle()
@@ -329,7 +309,7 @@ pub fn run_reset(argv: &[String]) -> u8 {
 /// A canonical absolute path; the folder need not exist.
 fn canon(path: &str) -> Option<PathBuf> {
     let raw = path.strip_suffix('/').unwrap_or(path);
-    if !raw.starts_with('/') {
+    if !nightshift_domain::path_text::is_absolute(raw) {
         return None;
     }
     if raw.is_empty() {
@@ -349,15 +329,39 @@ fn broad(ws: &Path) -> bool {
     if w.is_empty() {
         return true;
     }
-    let home = std::env::var("HOME")
-        .ok()
-        .and_then(|h| fs::canonicalize(h).ok());
+    let home = nightshift_infra::paths::home().and_then(|h| fs::canonicalize(h).ok());
     [
         "/Users", "/home", "/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/private", "/System",
         "/tmp",
     ]
     .contains(&w)
         || home.is_some_and(|h| h == Path::new(w))
+        || windows_broad(ws)
+}
+
+/// A drive's root, or a folder Windows itself owns: its system, program, shared-data, temporary
+/// and users folders.
+fn windows_broad(ws: &Path) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    if ws.parent().is_none() {
+        return true;
+    }
+    let own = [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramData",
+        "TEMP",
+        "PUBLIC",
+    ]
+    .into_iter()
+    .filter_map(std::env::var_os)
+    .map(PathBuf::from)
+    .chain(nightshift_infra::paths::home().and_then(|h| h.parent().map(Path::to_path_buf)));
+    let same = |p: &Path| fs::canonicalize(p).is_ok_and(|c| c == ws) || p == ws;
+    own.into_iter().any(|p| same(&p))
 }
 
 fn read_link(host: &Path) -> Option<PathBuf> {
@@ -365,7 +369,7 @@ fn read_link(host: &Path) -> Option<PathBuf> {
     let text = fs::read_to_string(&link).ok()?;
     let lines: Vec<&str> = text.split_terminator('\n').collect();
     if lines.len() != 1
-        || !lines[0].starts_with('/')
+        || !nightshift_domain::path_text::is_absolute(lines[0])
         || fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink())
     {
         return None;

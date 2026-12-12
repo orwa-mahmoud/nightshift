@@ -64,9 +64,39 @@ fn owner_only(options: &mut fs::OpenOptions) {
     options.mode(0o600);
 }
 
-/// Other platforms open the file with their default access.
+/// Windows sets access after the file exists: see [`restrict`].
 #[cfg(not(unix))]
 fn owner_only(_options: &mut fs::OpenOptions) {}
+
+/// Make `path` readable by its owner alone, whatever mode a file already there had.
+#[cfg(unix)]
+fn restrict(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+}
+
+/// On Windows, give `path` an access list of its own, inheriting nothing: its user and Local
+/// System, full control, and no one else. A volume that cannot hold one fails the write.
+#[cfg(windows)]
+fn restrict(path: &Path) -> io::Result<()> {
+    let user = std::env::var("USERNAME").map_err(|_| io::Error::other("USERNAME is not set"))?;
+    let out = std::process::Command::new("icacls.exe")
+        .arg(path)
+        .args(["/inheritance:r", "/grant:r"])
+        .arg(format!("{user}:F"))
+        .arg("*S-1-5-18:F")
+        .stdin(std::process::Stdio::null())
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "{} cannot be made private: {}",
+            path.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
 
 fn create(tmp: &Path, private: bool) -> io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
@@ -82,6 +112,7 @@ fn place(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
     let tmp = sibling(path)?;
     let written = create(&tmp, private)
         .and_then(|mut f| f.write_all(bytes))
+        .and_then(|()| if private { restrict(&tmp) } else { Ok(()) })
         .and_then(|()| fs::rename(&tmp, path));
     if let Err(error) = written {
         if let Err(cleanup) = fs::remove_file(&tmp) {

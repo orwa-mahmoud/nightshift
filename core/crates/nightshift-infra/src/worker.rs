@@ -12,9 +12,6 @@ use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind}
 use crate::site::Site;
 use crate::{clock, ids, lease, process, recovery, rules_check};
 
-/// Runs the worker, then hands its status to `ns worker-done`.
-const WRAPPER: &str = "ns=\"$1\"; result=\"$2\"; workspace=\"$3\"; run=\"$4\"; shift 4; trap : TERM INT HUP; \"$@\"; rc=$?; \"$ns\" worker-done \"$result\" \"$rc\" \"$workspace\" \"$run\"; exit \"$rc\"";
-
 /// A host's command line for a worker, and the session it names when the host lets one be named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
@@ -414,29 +411,34 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         fs::write(&helper, text).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
     let run = site.selected_run().unwrap_or_default();
-    // A POSIX trampoline holds a no-op trap, so a stop signal that reaches the whole process group
-    // still leaves the worker's result to record; the worker itself gets the default handlers.
-    let mut wrapped: Vec<String> = vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        WRAPPER.to_owned(),
-        "ns-worker".to_owned(),
+    // The trampoline records the worker's end with `ns worker-done`, even after a stop that
+    // reached the whole process group.
+    let env: Vec<(String, String)> = vec![
+        (
+            spec.project_env.to_owned(),
+            site.workspace().display().to_string(),
+        ),
+        ("NIGHTSHIFT_RUN".to_owned(), run.clone()),
+        ("NIGHTSHIFT_REVIVAL".to_owned(), "1".to_owned()),
+        (
+            "NIGHTSHIFT_LEASE_GENERATION".to_owned(),
+            generation.to_string(),
+        ),
+        ("NIGHTSHIFT_LEASE_NONCE".to_owned(), nonce.clone()),
+        ("NIGHTSHIFT_WORKER_MARK".to_owned(), mark.clone()),
+        ("NIGHTSHIFT_WORKER_MODEL".to_owned(), choice.model.clone()),
+        ("NIGHTSHIFT_WORKER_EFFORT".to_owned(), choice.effort.clone()),
+    ];
+    let then = [
         spec.ns.display().to_string(),
+        "worker-done".to_owned(),
         result.display().to_string(),
+        process::EXIT_STATUS.to_owned(),
         site.workspace().display().to_string(),
         run.clone(),
-        "env".to_owned(),
-        format!("{}={}", spec.project_env, site.workspace().display()),
-        format!("NIGHTSHIFT_RUN={run}"),
-        "NIGHTSHIFT_REVIVAL=1".to_owned(),
-        format!("NIGHTSHIFT_LEASE_GENERATION={generation}"),
-        format!("NIGHTSHIFT_LEASE_NONCE={nonce}"),
-        format!("NIGHTSHIFT_WORKER_MARK={mark}"),
-        format!("NIGHTSHIFT_WORKER_MODEL={}", choice.model),
-        format!("NIGHTSHIFT_WORKER_EFFORT={}", choice.effort),
     ];
-    wrapped.extend(argv);
-    let pid = process::detach(spec.work, spec.output, &wrapped)
+    let wrapped = process::supervised(&argv, &env, &[], &then);
+    let pid = process::detach(spec.work, Some(spec.output), &wrapped, &[])
         .map_err(|e| Refused::NotStarted(e.to_string()))?
         .id();
     let start = process::start_time(&pid.to_string());
@@ -625,7 +627,7 @@ pub fn custom_launch(
         ),
     )?;
     let helper = site.selected_run().unwrap_or_default();
-    let done: Vec<String> = vec![
+    let mut done: Vec<String> = vec![
         ns_bin.display().to_string(),
         "custom-done".to_owned(),
         result.display().to_string(),
@@ -638,35 +640,24 @@ pub fn custom_launch(
         custom.input.clone(),
         custom.output.clone(),
     ];
-    // The trampoline holds the no-op trap, drops the coordinator's lease from the worker's
-    // environment, runs the worker and hands its status to `ns custom-done`.
-    let trampoline = "trap : TERM INT HUP; unset NIGHTSHIFT_REVIVAL NIGHTSHIFT_LEASE_GENERATION NIGHTSHIFT_LEASE_NONCE NIGHTSHIFT_WORKER_MARK; d1=$1 d2=$2 d3=$3 d4=$4 d5=$5 d6=$6 d7=$7 d8=$8 d9=$9 d10=${10} d11=${11}; shift 11; rc=127; if [ \"$#\" -gt 0 ]; then \"$@\"; rc=$?; fi; \"$d1\" \"$d2\" \"$d3\" \"$d4\" \"$d5\" \"$d6\" \"$d7\" \"$d8\" \"$d9\" \"$d10\" \"$d11\" \"$rc\"; exit \"$rc\"";
-    let mut full = vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        trampoline.to_owned(),
-        "ns-custom".to_owned(),
-    ];
-    full.extend(done);
-    full.extend(argv);
-    let pid = process::detach(work, &out, &full)?.id();
+    done.push(process::EXIT_STATUS.to_owned());
+    // The trampoline drops the coordinator's lease from the worker's environment, runs the
+    // worker and hands its status to `ns custom-done`.
+    let full = process::supervised(
+        &argv,
+        &[],
+        &[
+            "NIGHTSHIFT_REVIVAL",
+            "NIGHTSHIFT_LEASE_GENERATION",
+            "NIGHTSHIFT_LEASE_NONCE",
+            "NIGHTSHIFT_WORKER_MARK",
+        ],
+        &done,
+    );
+    let pid = process::detach(work, Some(&out), &full, &[])?.id();
     let mut f = fs::OpenOptions::new().append(true).open(&result)?;
     std::io::Write::write_all(&mut f, format!("pid={pid}\n").as_bytes())?;
     Ok(pid)
-}
-
-/// The signal name `kill -l` gives a number.
-fn signal_name(n: i32) -> String {
-    Command::new("sh")
-        .arg("-c")
-        .arg("kill -l \"$1\"")
-        .arg("sh")
-        .arg(n.to_string())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .unwrap_or_default()
 }
 
 /// Append how a worker ended to its result record: its status, the signal that ended it, when.
@@ -676,7 +667,7 @@ fn signal_name(n: i32) -> String {
 pub fn record_end(result: &Path, rc: i32) -> std::io::Result<()> {
     let mut text = format!("exit={rc}\n");
     if rc > 128 {
-        put!(text, "signal={}\n", signal_name(rc - 128));
+        put!(text, "signal={}\n", process::signal_name(rc - 128));
     }
     put!(text, "ended={}\n", clock::offset_stamp());
     let mut f = fs::OpenOptions::new().append(true).open(result)?;

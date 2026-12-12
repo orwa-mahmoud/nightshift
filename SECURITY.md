@@ -35,7 +35,8 @@ hooks enforce those rules in every permission mode:
   `global-packages`, `daemons`, `external-services`), each allowed or denied by the owner.
 
 Three shipped profiles set common combinations: `no-push`, `isolated-branch`, and
-`strict-secrets`. `ns apply-profile` previews a profile and writes it only with `--apply`.
+`strict-secrets`. Customize shows what a profile would change and writes it only on the owner's
+yes.
 [Owner knobs](docs/knobs.md) lists every setting. These guards are hardening, not a sandbox.
 
 ## Secrets

@@ -138,7 +138,7 @@ pub fn run_recover(args: &[String]) -> u8 {
 /// A surface path inside the work target: relative, no traversal, not the owner's state or a
 /// repository's own folder, and no link along it that leaves the target. `None` refuses it.
 fn contain(target: &Path, rel: &str) -> Option<String> {
-    if rel.is_empty() || rel.starts_with('/') || rel.contains("..") {
+    if rel.is_empty() || nightshift_domain::path_text::is_absolute(rel) || rel.contains("..") {
         return None;
     }
     let rel = rel.strip_prefix("./").unwrap_or(rel);
@@ -354,7 +354,7 @@ impl Seatbelt {
         };
         for (rel, existed, digest) in self.rows() {
             let first = rel.split('/').next().unwrap_or_default();
-            if rel.starts_with('/')
+            if nightshift_domain::path_text::is_absolute(&rel)
                 || rel.contains("..")
                 || first == ".nightshift"
                 || first == ".git"

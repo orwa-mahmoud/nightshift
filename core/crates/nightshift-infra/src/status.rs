@@ -174,12 +174,7 @@ fn watchman_script(file: &Path, pid: &str) -> String {
     if !script.is_empty() || pid.is_empty() {
         return script;
     }
-    let args = std::process::Command::new("ps")
-        .args(["-o", "args=", "-p", pid])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
+    let args = crate::process::command_line(pid).unwrap_or_default();
     args.lines()
         .find_map(|l| {
             let words: Vec<&str> = l.split_whitespace().collect();

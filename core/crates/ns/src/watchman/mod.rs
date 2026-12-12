@@ -1137,15 +1137,8 @@ fn switch_coordinator(
     };
     if nightshift_infra::ownership::session_replace_for(&w.site, &caller, &session).is_err() {
         // The started worker is stopped: no coordinator runs without its record.
-        match std::process::Command::new("kill")
-            .arg(pid.to_string())
-            .status()
-        {
-            Ok(s) if s.success() => {}
-            Ok(s) => eprintln!(
-                "nightshift: the coordinator worker {pid} was not stopped (kill exited {s})"
-            ),
-            Err(e) => eprintln!("nightshift: the coordinator worker {pid} was not stopped: {e}"),
+        if !process::signal(pid, process::Signal::Term) {
+            eprintln!("nightshift: the coordinator worker {pid} was not stopped");
         }
         failed(w);
         return None;
@@ -1158,16 +1151,19 @@ fn switch_coordinator(
 /// Start the new host's watchman once this one has exited, and release this watch.
 fn release_to(w: &Watch, host: &str) {
     let argv = vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; unset NIGHTSHIFT_WATCH_AGENT; exec \"$2\" start-watchman --project \"$3\" --host \"$4\"".to_owned(),
-        "ns-coordinator-watch".to_owned(),
-        std::process::id().to_string(),
         w.program.display().to_string(),
+        "start-watchman".to_owned(),
+        "--project".to_owned(),
         w.project.display().to_string(),
+        "--host".to_owned(),
         host.to_owned(),
     ];
-    if let Err(e) = nightshift_infra::process::detach(&w.project, Path::new("/dev/null"), &argv) {
+    if let Err(e) = nightshift_infra::process::detach_after(
+        std::process::id(),
+        &w.project,
+        &argv,
+        &["NIGHTSHIFT_WATCH_AGENT"],
+    ) {
         w.log(&format!(
             "watchman: the {host} watchman was not started: {e}"
         ));
@@ -1379,8 +1375,7 @@ fn failed_revival(
                 "nightshift: the shift session is down and revival failed — it needs you: {resume}"
             )
         };
-        let status = std::process::Command::new("sh")
-            .args(["-c", &w.notify, "nightshift", &summary])
+        let status = process::owner_command(&w.notify, &[&summary])
             .env("NIGHTSHIFT_SUMMARY", &summary)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

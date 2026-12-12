@@ -114,8 +114,8 @@ pub fn run(args: &[String]) -> u8 {
 
 fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     let stamp = clock::utc_stamp();
-    let home = std::env::var_os("HOME")
-        .map(|h| canonical(Path::new(&h)))
+    let home = nightshift_infra::paths::home()
+        .map(|h| canonical(&h))
         .unwrap_or_default();
     let ws = site.workspace().display().to_string();
     let target = work_target::work_target(site)
@@ -130,11 +130,7 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
         StateKind::Future => "future",
         StateKind::Malformed => "malformed",
     };
-    let uname = std::process::Command::new("uname")
-        .arg("-s")
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .unwrap_or_default();
+    let uname = nightshift_infra::process::system_name();
     let mut out = format!(
         "Nightshift support bundle\nGenerated: {stamp}\n\n== plugin ==\nname: {name}\nversion: {version}\n\n== host ==\nuname: {uname}\nlink: {link}\n\n== state ==\nkind: {state}\n"
     );

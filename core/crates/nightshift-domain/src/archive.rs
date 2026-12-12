@@ -59,7 +59,7 @@ impl Relocation<'_> {
         let (path, frag) = target
             .find('#')
             .map_or((target, ""), |h| (&target[..h], &target[h..]));
-        if path.is_empty() || path.starts_with('/') || self.moved.contains(path) {
+        if path.is_empty() || crate::path_text::is_absolute(path) || self.moved.contains(path) {
             return target.to_owned();
         }
         let scheme = path.find(':').is_some_and(|c| {
@@ -343,14 +343,17 @@ pub fn evidence_folders(text: &str) -> Vec<String> {
         } else {
             path.split(char::is_whitespace).next().unwrap_or("")
         };
-        if path.is_empty() || path.starts_with('/') || has_scheme(path) {
+        if path.is_empty() || crate::path_text::is_absolute(path) || has_scheme(path) {
             return;
         }
         let mut path = path;
         while let Some(rest) = path.strip_prefix("./") {
             path = rest;
         }
-        if path.is_empty() || path.split('/').any(|s| s == "..") || path.starts_with('/') {
+        if path.is_empty()
+            || path.split('/').any(|s| s == "..")
+            || crate::path_text::is_absolute(path)
+        {
             return;
         }
         let folder = path.split('/').next().unwrap_or("");

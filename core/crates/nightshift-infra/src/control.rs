@@ -5,7 +5,6 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::clock::{local_now, Precision};
 use crate::process::{recorded, Alive};
@@ -24,12 +23,16 @@ fn drop_key(site: &Site, key: &str) {
     }
 }
 
-fn kill(signal: &str, target: &str) -> bool {
-    Command::new("kill")
-        .args([signal, "--", target])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+/// TERM to the recorded process `pid`; `false` when it is not a number or the signal failed.
+fn term(pid: &str) -> bool {
+    pid.parse()
+        .is_ok_and(|n| crate::process::signal(n, crate::process::Signal::Term))
+}
+
+/// TERM to `pid`'s process group, or to `pid` alone when it leads none.
+fn term_group(pid: &str) -> bool {
+    pid.parse()
+        .is_ok_and(|n| crate::process::end_group(n, crate::process::Signal::Term))
 }
 
 /// The watchman's pid file: pid, start time, script and version.
@@ -59,12 +62,7 @@ pub fn pidfile(path: &Path) -> Option<[String; 4]> {
 /// Whether the process `pid` runs a watchman: its command names one, or the recorded script.
 #[must_use]
 pub fn watchman_command_ok(pid: &str, script: &str) -> bool {
-    let out = Command::new("ps")
-        .args(["-ww", "-o", "command=", "-p", pid])
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
+    let out = crate::process::command_line(pid).unwrap_or_default();
     if out.is_empty() {
         return false;
     }
@@ -115,7 +113,7 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
     if start.is_empty() && !watchman_command_ok(&pid, &script) {
         return Err("unverified".into());
     }
-    if !kill("-TERM", &pid) && crate::process::pid_alive(&pid) == Alive::Yes {
+    if !term(&pid) && crate::process::pid_alive(&pid) == Alive::Yes {
         return Err("unverified".into());
     }
     clear();
@@ -168,8 +166,8 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
             && !crate::hosts::known(&host)
             && crate::process::pid_alive(&pid) == Alive::Yes
         {
-            if !kill("-TERM", &format!("-{pid}")) {
-                kill("-TERM", &pid);
+            if !term_group(&pid) {
+                eprintln!("ns: the helper's worker {pid} could not be signalled");
             }
             return Ok("stopped".into());
         }
@@ -180,8 +178,11 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
         Alive::Yes => {}
         _ => return Err("unverified".into()),
     }
-    if !kill("-TERM", &format!("-{}", lease.pid)) {
-        kill("-TERM", &lease.pid);
+    if !term_group(&lease.pid) {
+        eprintln!(
+            "ns: the helper's worker {} could not be signalled",
+            lease.pid
+        );
     }
     Ok("stopped".into())
 }

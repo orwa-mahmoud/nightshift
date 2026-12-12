@@ -209,7 +209,8 @@ fn normal_path(p: &Path) -> String {
             other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
         }
     }
-    let joined = parts.join("/");
+    // On Windows the drive and the root are two components, which this join spells `C:///`.
+    let joined = crate::support::spelled(&parts.join("/")).replace(":///", ":/");
     joined
         .strip_prefix("//")
         .map_or(joined.clone(), |rest| format!("/{rest}"))
@@ -219,8 +220,8 @@ fn portable(text: &str, tokens: &Tokens) -> String {
     let text = tokens
         .replace
         .iter()
-        .fold(text.to_owned(), |t, (path, token)| {
-            t.replace(path.as_str(), token)
+        .fold(crate::support::spelled(text), |t, (path, token)| {
+            t.replace(&crate::support::spelled(path), token)
         });
     // The test process names itself as a live pid in some records; elsewhere its digits stay.
     let pid = std::process::id().to_string();
@@ -315,11 +316,9 @@ fn under(root: &Path, rel: &str) -> PathBuf {
 }
 
 fn args_of(cmd: &Command, tokens: &Tokens) -> Vec<String> {
-    let mut out = vec![portable(&cmd.get_program().to_string_lossy(), tokens)];
-    out.extend(
-        cmd.get_args()
-            .map(|a| portable(&a.to_string_lossy(), tokens)),
-    );
+    let arg = |a: &std::ffi::OsStr| portable(&a.to_string_lossy(), tokens);
+    let mut out = vec![arg(cmd.get_program())];
+    out.extend(cmd.get_args().map(arg));
     out
 }
 

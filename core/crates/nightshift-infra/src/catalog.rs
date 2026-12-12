@@ -29,7 +29,9 @@ pub fn names() -> Vec<String> {
 }
 
 fn home() -> String {
-    std::env::var("HOME").unwrap_or_default()
+    crate::paths::home()
+        .map(|h| h.display().to_string())
+        .unwrap_or_default()
 }
 
 /// The per-user Nightshift folder.
@@ -49,7 +51,7 @@ pub fn resolve(workspace: Option<&Path>, path: &str) -> String {
         "" => String::new(),
         "~" => home(),
         p if p.starts_with("~/") => format!("{}/{}", home(), &p[2..]),
-        p if p.starts_with('/') => p.to_owned(),
+        p if nightshift_domain::path_text::is_absolute(p) => p.to_owned(),
         p => workspace.map_or_else(
             || p.to_owned(),
             |w| format!("{}/{p}", w.display().to_string().trim_end_matches('/')),

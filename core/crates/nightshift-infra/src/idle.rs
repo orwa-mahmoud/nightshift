@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
-use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -154,57 +153,17 @@ pub fn after_revival(site: &Site, revived: bool) -> bool {
     false
 }
 
-/// `ps` CPU time (`[d-]hh:mm:ss.ff`) in centiseconds; `None` when it does not read.
-fn centiseconds(raw: &str) -> Option<i64> {
-    let t = raw.trim();
-    let t = t.split_once('-').map_or(t, |(_, r)| r);
-    if t.is_empty()
-        || !t
-            .chars()
-            .all(|c| c.is_ascii_digit() || c == ':' || c == '.')
-    {
-        return None;
-    }
-    let parts: Vec<&str> = t.split(':').collect();
-    let (h, m, rest) = match parts.as_slice() {
-        [h, m, r] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, *r),
-        [m, r] => (0, m.parse::<i64>().ok()?, *r),
-        [r] => (0, 0, *r),
-        _ => return None,
-    };
-    let (s, frac) = rest.split_once('.').unwrap_or((rest, ""));
-    let s: i64 = s.parse().ok()?;
-    let frac: i64 = format!("{frac}00")[..2].parse().unwrap_or(0);
-    Some(h * 360_000 + m * 6000 + s * 100 + frac)
-}
-
 /// Every process by pid: its parent, CPU and program name.
 type Table = BTreeMap<u32, (u32, Option<i64>, String)>;
 
 /// Every process: its parent, CPU and program name.
 fn snapshot() -> Option<Table> {
-    let out = Command::new("ps")
-        .args([
-            "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "comm=",
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    let mut map = BTreeMap::new();
-    for line in text.lines() {
-        let mut f = line.split_whitespace();
-        let (Some(pid), Some(parent), Some(time)) = (f.next(), f.next(), f.next()) else {
-            continue;
-        };
-        let comm: Vec<&str> = f.collect();
-        let name = comm.join(" ").rsplit('/').next().unwrap_or("").to_owned();
-        if let (Ok(pid), Ok(parent)) = (pid.parse(), parent.parse()) {
-            map.insert(pid, (parent, centiseconds(time), name));
-        }
-    }
-    (!map.is_empty()).then_some(map)
+    let rows = crate::process::table()?;
+    Some(
+        rows.into_iter()
+            .map(|r| (r.pid, (r.parent, r.cpu, r.name)))
+            .collect(),
+    )
 }
 
 /// The tree under each root, roots first.
@@ -485,9 +444,7 @@ fn protected(pid: u32) -> bool {
         if p <= 1 {
             return false;
         }
-        match crate::process::ps_text(&p.to_string(), &["-o", "ppid="])
-            .and_then(|t| t.trim().parse().ok())
-        {
+        match crate::process::parent(&p.to_string()).and_then(|t| t.parse().ok()) {
             Some(pp) => p = pp,
             None => return false,
         }
@@ -495,14 +452,10 @@ fn protected(pid: u32) -> bool {
     false
 }
 
-fn signal(sig: &str, pid: u32) {
-    // A process already gone is the outcome wanted; any other failure shows in the check after.
-    let _ = Command::new("kill")
-        .args([sig, &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+/// Signal `pid`. Whether it was delivered is not the question: a process already gone is the
+/// outcome wanted, and any other failure shows in the liveness check after.
+fn signal(how: crate::process::Signal, pid: u32) {
+    let _delivered = crate::process::signal(pid, how);
 }
 
 /// Stop every process in the trees under `pids`, deepest first: TERM, a grace, then KILL. `false`
@@ -518,13 +471,13 @@ fn stop_tree(pids: &[u32]) -> bool {
         .and_then(|g| g.parse().ok())
         .unwrap_or(5);
     for p in targets.iter().rev() {
-        signal("-TERM", *p);
+        signal(crate::process::Signal::Term, *p);
     }
     std::thread::sleep(std::time::Duration::from_secs(grace));
     let alive = |p: &u32| crate::process::pid_alive(&p.to_string()) == crate::process::Alive::Yes;
     if targets.iter().any(alive) {
         for p in targets.iter().rev() {
-            signal("-KILL", *p);
+            signal(crate::process::Signal::Kill, *p);
         }
     }
     for _ in 0..10 {
@@ -548,19 +501,4 @@ pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
         crate::process::cwd(p).as_deref() == Some(project)
             && p.parse::<u32>().is_ok_and(|n| !members.contains(&n))
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ps_times_read_in_centiseconds() {
-        assert_eq!(
-            centiseconds("1-02:03:04.56"),
-            Some(2 * 360_000 + 3 * 6000 + 4 * 100 + 56)
-        );
-        assert_eq!(centiseconds("0:01.5"), Some(150));
-        assert_eq!(centiseconds("bad"), None);
-    }
 }

@@ -43,7 +43,7 @@ fn hex64(s: &str) -> bool {
 
 /// A baseline key this engine is willing to touch: relative, no traversal, never the owner's.
 fn rel_ok(rel: &str) -> bool {
-    if rel.is_empty() || rel.starts_with('/') {
+    if rel.is_empty() || nightshift_domain::path_text::is_absolute(rel) {
         return false;
     }
     let framed = format!("/{rel}/");
@@ -172,7 +172,7 @@ pub fn read(text: &str, workspace_target: &Path) -> Result<Transaction, Malforme
         Value::Null => workspace_target.to_path_buf(),
         t => PathBuf::from(
             plain(t)
-                .filter(|t| t.starts_with('/'))
+                .filter(|t| nightshift_domain::path_text::is_absolute(t))
                 .ok_or("workTarget")?,
         ),
     };

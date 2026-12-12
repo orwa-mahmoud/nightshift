@@ -79,17 +79,8 @@ impl Claude {
     /// Any `claude` process working in the project: `Some(true)`, `Some(false)`, or `None` when
     /// the processes cannot be read.
     fn project_has_claude(w: &Watch) -> Option<bool> {
-        let out = Command::new("pgrep")
-            .args(["-f", "claude"])
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        for pid in String::from_utf8_lossy(&out.stdout).split_whitespace() {
-            let comm = process::ps_text(pid, &["-o", "comm="]).unwrap_or_default();
-            if comm.rsplit('/').next() != Some("claude") {
-                continue;
-            }
-            let Some(cwd) = process::cwd(pid) else {
+        for pid in process::named("claude")? {
+            let Some(cwd) = process::cwd(&pid) else {
                 continue;
             };
             let project = w.project.display().to_string();

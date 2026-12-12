@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "schedule: --target must be launchd, cron, or systemd\n"
+    "text": "schedule: --target must be launchd, cron, systemd, or task-scheduler\n"
   },
   "code": 1,
   "changes": []

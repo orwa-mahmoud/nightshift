@@ -95,7 +95,7 @@ fn parse(args: &[String]) -> Result<(String, Cmd), Die> {
 
 /// `PATH` made absolute from the working folder and normalised, as `os.path.abspath` does.
 fn abspath(p: &str) -> PathBuf {
-    let joined = if p.starts_with('/') {
+    let joined = if nightshift_domain::path_text::is_absolute(p) {
         p.to_owned()
     } else {
         let cwd = std::env::current_dir()
@@ -367,7 +367,7 @@ fn raw_path(l: &Ledger, id: &str) -> Option<(String, PathBuf)> {
         format!("{}/", l.rel)
     };
     let rel = format!("{base}raw/{id}.txt");
-    if rel.starts_with('/') || rel.contains('\\') || rel.contains("..") {
+    if nightshift_domain::path_text::is_absolute(&rel) || rel.contains('\\') || rel.contains("..") {
         return None;
     }
     fs::create_dir_all(&l.raw).ok()?;

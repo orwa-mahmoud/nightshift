@@ -11,7 +11,11 @@ use crate::site::Site;
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.
 #[must_use]
 pub fn state_path(ns: &Path, rel: &str) -> Option<PathBuf> {
-    if rel.is_empty() || rel == "." || rel.starts_with('/') || rel.starts_with('~') {
+    if rel.is_empty()
+        || rel == "."
+        || nightshift_domain::path_text::is_absolute(rel)
+        || rel.starts_with('~')
+    {
         return None;
     }
     let mut path = ns.to_path_buf();

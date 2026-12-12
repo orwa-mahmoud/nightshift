@@ -651,7 +651,7 @@ impl Plan<'_> {
             {
                 (format!("{rdir}/{to_rest}"), format!("{rdir}/{page_rest}"))
             } else {
-                let outside = root.starts_with('/')
+                let outside = nightshift_domain::path_text::is_absolute(&root)
                     || root.starts_with("../")
                     || root.contains("/../")
                     || root == "..";

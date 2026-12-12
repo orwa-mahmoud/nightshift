@@ -164,7 +164,7 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     if project.is_empty() {
         project = workspace.display().to_string();
     }
-    if !project.starts_with('/') {
+    if !nightshift_domain::path_text::is_absolute(&project) {
         return false;
     }
     let Ok(mut resolved) = std::fs::canonicalize(&project) else {

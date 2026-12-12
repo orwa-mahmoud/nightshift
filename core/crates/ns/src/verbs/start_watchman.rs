@@ -155,7 +155,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     }
     argv.extend(extra.iter().cloned());
     let dir = std::env::current_dir().unwrap_or_else(|_| ws.to_path_buf());
-    let mut child = match process::detach(&dir, &output, &argv) {
+    let mut child = match process::detach(&dir, Some(&output), &argv, &[]) {
         Ok(c) => c,
         Err(e) => {
             return did_not_arm(
@@ -184,8 +184,11 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    if let Err(e) = std::process::Command::new("kill").arg(&id).status() {
-        eprintln!("start-watchman: the watchman {id} was not stopped: {e}");
+    if !id
+        .parse()
+        .is_ok_and(|n| process::signal(n, process::Signal::Term))
+    {
+        eprintln!("start-watchman: the watchman {id} was not stopped");
     }
     did_not_arm(
         "the watchman did not arm within 15 seconds and was stopped",

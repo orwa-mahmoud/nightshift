@@ -1,7 +1,11 @@
-//! Processes the runtime recorded: is a pid alive, and is it still the process that was recorded,
-//! by its start time.
+//! The one place the core asks the system about processes and starts them: is a pid alive and
+//! still the process that was recorded, what runs under it, how to stop it, and how to start a
+//! program detached or run an owner's command. Every other module goes through these functions,
+//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, CIM
+//! (`Win32_Process`), `taskkill` and PowerShell on Windows.
 
-use std::process::{Command, Stdio};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
 
 /// What a liveness check found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,45 +18,61 @@ pub enum Alive {
     Unknown,
 }
 
+/// How to ask a process to end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    /// Ask it to stop and let it clean up.
+    Term,
+    /// End it now.
+    Kill,
+}
+
+/// One process in the system's table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub pid: u32,
+    pub parent: u32,
+    /// CPU time used so far, in hundredths of a second, when the system reports it.
+    pub cpu: Option<i64>,
+    /// The program's name, without its folder or a Windows `.exe`.
+    pub name: String,
+}
+
+fn numeric(pid: &str) -> bool {
+    !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A program name as the process table gives it, reduced to the program itself.
+fn program(raw: &str) -> String {
+    let base = raw.trim().rsplit(['/', '\\']).next().unwrap_or("");
+    match Path::new(base).extension() {
+        Some(ext) if ext.eq_ignore_ascii_case("exe") && base.len() > 4 => {
+            base[..base.len() - 4].to_owned()
+        }
+        _ => base.to_owned(),
+    }
+}
+
 /// Whether a process with this id is running.
 #[must_use]
 pub fn pid_alive(pid: &str) -> Alive {
-    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
+    if !numeric(pid) {
         return Alive::Invalid;
     }
-    let Ok(out) = Command::new("kill")
-        .args(["-0", pid])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .output()
-    else {
-        return Alive::Unknown;
-    };
-    if out.status.success() {
-        return Alive::Yes;
-    }
-    let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
-    if err.contains("no such process") {
-        Alive::No
-    } else {
-        Alive::Unknown
-    }
+    sys::alive(pid)
 }
 
-/// The start time `ps` reports for a process, trimmed, or empty.
+/// The start time the system reports for a process, trimmed, or empty.
 #[must_use]
 pub fn start_time(pid: &str) -> String {
-    Command::new("ps")
-        .args(["-o", "lstart=", "-p", pid])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .unwrap_or_default()
+    if !numeric(pid) {
+        return String::new();
+    }
+    sys::start_time(pid)
 }
 
-/// Whether `pid` is alive and, when a start time was recorded and `ps` can answer, still the
-/// process that started then.
+/// Whether `pid` is alive and, when a start time was recorded and the system can answer, still
+/// the process that started then.
 #[must_use]
 pub fn recorded(pid: &str, start: &str) -> Alive {
     let alive = pid_alive(pid);
@@ -67,128 +87,770 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     }
 }
 
-/// Start `argv` detached in `dir`: its own session where the system can give one, no terminal,
-/// output appended to `out`. The returned child is the program itself, once `nohup` and the
-/// session starter have exec'd into it.
-///
-/// # Errors
-/// The output file could not be opened, or the program not started.
-pub fn detach(
-    dir: &std::path::Path,
-    out: &std::path::Path,
-    argv: &[String],
-) -> std::io::Result<std::process::Child> {
-    use std::process::{Command, Stdio};
-    let log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(out)?;
-    let err = log.try_clone()?;
-    let mut cmd = Command::new("nohup");
-    if crate::hosts::on_path("perl").is_some() {
-        cmd.args([
-            "perl",
-            "-MPOSIX",
-            "-e",
-            "POSIX::setsid(); exec @ARGV or die \"exec: $!\\n\"",
-        ]);
-    } else if crate::hosts::on_path("setsid").is_some() {
-        cmd.arg("setsid");
-    } else {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt as _;
-            cmd.process_group(0);
-        }
-    }
-    cmd.args(argv)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err)
-        .spawn()
+/// The program a process runs, without its folder; `None` when the system cannot say.
+#[must_use]
+pub fn name(pid: &str) -> Option<String> {
+    numeric(pid).then(|| sys::name(pid)).flatten()
 }
 
-/// The nearest process named `wanted`, starting at `from` and climbing at most six parents, as
-/// `ps` sees it: the host process every hook of a conversation descends from. `None` without
-/// `ps`, past the first process, or when none of them is named that.
+/// A process's parent id; `None` when the system cannot say.
+#[must_use]
+pub fn parent(pid: &str) -> Option<String> {
+    numeric(pid).then(|| sys::parent(pid)).flatten()
+}
+
+/// A process's full command line; `None` when the system cannot say.
+#[must_use]
+pub fn command_line(pid: &str) -> Option<String> {
+    numeric(pid).then(|| sys::command_line(pid)).flatten()
+}
+
+/// A process's working folder; `None` when the system cannot say (Windows does not tell another
+/// process's working folder without native calls).
+#[must_use]
+pub fn cwd(pid: &str) -> Option<String> {
+    numeric(pid).then(|| sys::cwd(pid)).flatten()
+}
+
+/// The pids of processes whose program is exactly `name`; `None` when the table cannot be read.
+#[must_use]
+pub fn named(name: &str) -> Option<Vec<String>> {
+    sys::named(name)
+}
+
+/// Every process with its parent, CPU time and program; `None` when the table cannot be read.
+#[must_use]
+pub fn table() -> Option<Vec<Row>> {
+    sys::table().filter(|rows| !rows.is_empty())
+}
+
+/// Every process with its full command line; `None` when the table cannot be read.
+#[must_use]
+pub fn commands() -> Option<Vec<(u32, String)>> {
+    sys::commands()
+}
+
+/// The nearest process named `wanted`, starting at `from` and climbing at most six parents: the
+/// host process every hook of a conversation descends from. `None` past the first process, when
+/// the system cannot say, or when none of them is named that.
 #[must_use]
 pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
     const CLIMB: usize = 6;
     let mut pid = from.to_string();
     for _ in 0..CLIMB {
-        if pid.is_empty()
-            || !pid.bytes().all(|b| b.is_ascii_digit())
-            || pid.parse::<u64>().ok()? <= 1
-        {
+        if !numeric(&pid) || pid.parse::<u64>().ok()? <= 1 {
             return None;
         }
-        let comm = ps_field(&pid, "comm=")?;
-        if comm.rsplit('/').next() == Some(wanted) {
+        if name(&pid)? == wanted {
             return Some(pid);
         }
-        pid = ps_field(&pid, "ppid=")?
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        pid = parent(&pid)?;
     }
     None
 }
 
-fn ps_field(pid: &str, field: &str) -> Option<String> {
-    ps_text(pid, &["-o", field])
+/// Ask `pid` to end. `true` when the request was delivered.
+#[must_use]
+pub fn signal(pid: u32, how: Signal) -> bool {
+    pid > 1 && sys::signal(pid, how)
 }
 
-/// What `ps <args> -p <pid>` prints, trailing line breaks removed, when it succeeds.
+/// Ask `pid` to end with everything it started: its process group on Unix (the pid alone when it
+/// leads none), its process tree on Windows. `true` when the request was delivered.
 #[must_use]
-pub fn ps_text(pid: &str, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("ps")
-        .args(args)
-        .args(["-p", pid])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    out.status.success().then(|| {
-        String::from_utf8_lossy(&out.stdout)
-            .trim_end_matches('\n')
-            .to_owned()
-    })
+pub fn end_group(pid: u32, how: Signal) -> bool {
+    pid > 1 && sys::end_group(pid, how)
 }
 
-/// A process's working folder: `/proc` first, then `lsof`; `None` when neither can answer.
+/// Whether a running `pid` has in fact finished and waits only to be reaped.
 #[must_use]
-pub fn cwd(pid: &str) -> Option<String> {
-    if !pid.bytes().all(|b| b.is_ascii_digit()) || pid.is_empty() {
+pub fn finished(pid: &str) -> bool {
+    numeric(pid) && sys::finished(pid)
+}
+
+/// The name of signal `n`, as the system's `kill -l` gives it; empty where processes end without
+/// signals.
+#[must_use]
+pub fn signal_name(n: i32) -> String {
+    sys::signal_name(n)
+}
+
+/// The operating system's name, as `uname -s` prints it on Unix.
+#[must_use]
+pub fn system_name() -> String {
+    sys::system_name()
+}
+
+/// Start `argv` detached in `dir`: its own session or process group, no terminal, with `env`
+/// added, output appended to `out` or dropped without one.
+///
+/// # Errors
+/// The output file could not be opened, or the program not started.
+pub fn detach(
+    dir: &Path,
+    out: Option<&Path>,
+    argv: &[String],
+    env: &[(&str, &str)],
+) -> std::io::Result<Child> {
+    let (Some(first), rest) = (argv.first(), argv.get(1..).unwrap_or_default()) else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "detach: no program named",
+        ));
+    };
+    let (stdout, stderr) = match out {
+        Some(path) => {
+            let log = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)?;
+            let err = log.try_clone()?;
+            (Stdio::from(log), Stdio::from(err))
+        }
+        None => (Stdio::null(), Stdio::null()),
+    };
+    let mut cmd = sys::detached(first, rest);
+    cmd.envs(env.iter().copied())
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(stdout)
+        .stderr(stderr)
+        .spawn()
+}
+
+/// Start `argv` detached in `dir` once `pid` has exited, without the variables `unset`.
+///
+/// # Errors
+/// The waiting starter could not be started.
+pub fn detach_after(
+    pid: u32,
+    dir: &Path,
+    argv: &[String],
+    unset: &[&str],
+) -> std::io::Result<Child> {
+    let (starter, starter_args) = sys::after(pid, argv);
+    let mut cmd = sys::detached(&starter, &starter_args);
+    for name in unset {
+        cmd.env_remove(name);
+    }
+    cmd.current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+}
+
+/// The owner's command `text` (a gate, a prepare step, a notification), run by the platform's
+/// shell: `sh -c` on Unix with `args` as its positional parameters, PowerShell on Windows, where
+/// `args` reach the command only through the environment the caller sets.
+#[must_use]
+pub fn owner_command(text: &str, args: &[&str]) -> Command {
+    sys::owner_command(text, args, false)
+}
+
+/// The owner's command `text` with its error stream joined to its output.
+#[must_use]
+pub fn owner_command_merged(text: &str) -> Command {
+    sys::owner_command(text, &[], true)
+}
+
+/// Stands for the program's exit status in the `then` of [`supervised`].
+pub const EXIT_STATUS: &str = "{exit-status}";
+
+/// The command line of a trampoline that runs `run` with `env` added, then `then` with the exit
+/// status in place of [`EXIT_STATUS`], and exits with that status. The variables `unset` are
+/// dropped first. On Unix the trampoline holds a no-op trap, so a stop that reaches the whole
+/// process group still lets it record the program's end; the program itself keeps the default
+/// handlers.
+#[must_use]
+pub fn supervised(
+    run: &[String],
+    env: &[(String, String)],
+    unset: &[&str],
+    then: &[String],
+) -> Vec<String> {
+    sys::supervised(run, env, unset, then)
+}
+
+/// CPU time as `ps` prints it (`[dd-][hh:]mm:ss[.ff]`) in hundredths of a second.
+#[must_use]
+pub fn centiseconds(raw: &str) -> Option<i64> {
+    let t = raw.trim();
+    let (days, t) = match t.split_once('-') {
+        Some((d, r)) => (d.parse::<i64>().ok()?, r),
+        None => (0, t),
+    };
+    if t.is_empty()
+        || !t
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == ':' || c == '.')
+    {
         return None;
     }
-    if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
-        return Some(p.display().to_string());
-    }
-    let out = std::process::Command::new("lsof")
-        .args(["-a", "-p", pid, "-d", "cwd", "-Fn"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .find_map(|l| l.strip_prefix('n').map(str::to_owned))
+    let parts: Vec<&str> = t.split(':').collect();
+    let (h, m, rest) = match parts.as_slice() {
+        [h, m, r] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, *r),
+        [m, r] => (0, m.parse::<i64>().ok()?, *r),
+        [r] => (0, 0, *r),
+        _ => return None,
+    };
+    let (s, frac) = rest.split_once('.').unwrap_or((rest, ""));
+    let s: i64 = s.parse().ok()?;
+    let frac: i64 = format!("{frac}00")[..2].parse().unwrap_or(0);
+    Some(days * 8_640_000 + h * 360_000 + m * 6000 + s * 100 + frac)
 }
 
-/// The pids of processes named exactly `name`, as `pgrep -x` finds them; `None` without `pgrep`.
-#[must_use]
-pub fn named(name: &str) -> Option<Vec<String>> {
-    let out = std::process::Command::new("pgrep")
-        .args(["-x", name])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    Some(
+#[cfg(unix)]
+mod sys {
+    use super::{program, Alive, Row, Signal};
+    use std::process::{Command, Stdio};
+
+    fn quiet(mut cmd: Command) -> Option<std::process::Output> {
+        cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()
+    }
+
+    /// What `ps <args> -p <pid>` prints, trailing line breaks removed, when it succeeds.
+    fn ps(pid: &str, args: &[&str]) -> Option<String> {
+        let mut cmd = Command::new("ps");
+        cmd.args(args).args(["-p", pid]);
+        let out = quiet(cmd)?;
+        out.status.success().then(|| {
+            String::from_utf8_lossy(&out.stdout)
+                .trim_end_matches('\n')
+                .to_owned()
+        })
+    }
+
+    pub fn alive(pid: &str) -> Alive {
+        let Ok(out) = Command::new("kill")
+            .args(["-0", pid])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .output()
+        else {
+            return Alive::Unknown;
+        };
+        if out.status.success() {
+            return Alive::Yes;
+        }
+        let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
+        if err.contains("no such process") {
+            Alive::No
+        } else {
+            Alive::Unknown
+        }
+    }
+
+    pub fn start_time(pid: &str) -> String {
+        let mut cmd = Command::new("ps");
+        cmd.args(["-o", "lstart=", "-p", pid]);
+        quiet(cmd)
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    pub fn name(pid: &str) -> Option<String> {
+        ps(pid, &["-o", "comm="]).map(|c| program(&c))
+    }
+
+    pub fn parent(pid: &str) -> Option<String> {
+        ps(pid, &["-o", "ppid="]).map(|p| p.chars().filter(|c| !c.is_whitespace()).collect())
+    }
+
+    pub fn command_line(pid: &str) -> Option<String> {
+        ps(pid, &["-ww", "-o", "args="]).filter(|a| !a.is_empty())
+    }
+
+    pub fn cwd(pid: &str) -> Option<String> {
+        if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
+            return Some(p.display().to_string());
+        }
+        let mut cmd = Command::new("lsof");
+        cmd.args(["-a", "-p", pid, "-d", "cwd", "-Fn"]);
+        let out = quiet(cmd)?;
         String::from_utf8_lossy(&out.stdout)
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect(),
-    )
+            .lines()
+            .find_map(|l| l.strip_prefix('n').map(str::to_owned))
+    }
+
+    pub fn named(name: &str) -> Option<Vec<String>> {
+        let mut cmd = Command::new("pgrep");
+        cmd.args(["-x", name]);
+        let out = quiet(cmd)?;
+        Some(
+            String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
+    pub fn table() -> Option<Vec<Row>> {
+        let mut cmd = Command::new("ps");
+        cmd.args([
+            "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "comm=",
+        ]);
+        let out = quiet(cmd)?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        Some(
+            text.lines()
+                .filter_map(|line| {
+                    let mut f = line.split_whitespace();
+                    let (pid, parent, time) = (f.next()?, f.next()?, f.next()?);
+                    let comm: Vec<&str> = f.collect();
+                    Some(Row {
+                        pid: pid.parse().ok()?,
+                        parent: parent.parse().ok()?,
+                        cpu: super::centiseconds(time),
+                        name: program(&comm.join(" ")),
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    pub fn commands() -> Option<Vec<(u32, String)>> {
+        let mut cmd = Command::new("ps");
+        cmd.args(["-axww", "-o", "pid=", "-o", "command="]);
+        let out = quiet(cmd)?;
+        Some(
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|line| {
+                    let (pid, command) = line.trim_start().split_once(char::is_whitespace)?;
+                    Some((pid.parse().ok()?, command.trim_start().to_owned()))
+                })
+                .collect(),
+        )
+    }
+
+    fn sig(how: Signal) -> &'static str {
+        match how {
+            Signal::Term => "-TERM",
+            Signal::Kill => "-KILL",
+        }
+    }
+
+    fn kill(args: &[&str]) -> bool {
+        Command::new("kill")
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    pub fn signal(pid: u32, how: Signal) -> bool {
+        kill(&[sig(how), "--", &pid.to_string()])
+    }
+
+    pub fn end_group(pid: u32, how: Signal) -> bool {
+        let id = pid.to_string();
+        kill(&[sig(how), "--", &format!("-{id}")]) || kill(&[sig(how), "--", &id])
+    }
+
+    pub fn finished(pid: &str) -> bool {
+        ps(pid, &["-o", "stat="]).is_none_or(|s| s.trim().is_empty() || s.trim().starts_with('Z'))
+    }
+
+    pub fn signal_name(n: i32) -> String {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "kill -l \"$1\"", "sh", &n.to_string()]);
+        quiet(cmd)
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    pub fn system_name() -> String {
+        let mut cmd = Command::new("uname");
+        cmd.arg("-s");
+        quiet(cmd)
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    /// A command that runs `program` in a session of its own: through `nohup`, and `perl`'s or
+    /// `setsid`'s session start where one is installed, else in a process group of its own.
+    pub fn detached(program: &str, args: &[String]) -> Command {
+        let mut cmd = Command::new("nohup");
+        if crate::hosts::on_path("perl").is_some() {
+            cmd.args([
+                "perl",
+                "-MPOSIX",
+                "-e",
+                "POSIX::setsid(); exec @ARGV or die \"exec: $!\\n\"",
+            ]);
+        } else if crate::hosts::on_path("setsid").is_some() {
+            cmd.arg("setsid");
+        } else {
+            use std::os::unix::process::CommandExt as _;
+            cmd.process_group(0);
+        }
+        cmd.arg(program).args(args);
+        cmd
+    }
+
+    pub fn after(pid: u32, argv: &[String]) -> (String, Vec<String>) {
+        let mut words = vec![
+            "-c".to_owned(),
+            "pid=$1; shift; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.2; done; exec \"$@\""
+                .to_owned(),
+            "ns-after".to_owned(),
+            pid.to_string(),
+        ];
+        words.extend(argv.iter().cloned());
+        ("sh".to_owned(), words)
+    }
+
+    /// One shell word: single quotes, an inner quote closed, escaped and reopened.
+    fn word(s: &str) -> String {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+
+    pub fn supervised(
+        run: &[String],
+        env: &[(String, String)],
+        unset: &[&str],
+        then: &[String],
+    ) -> Vec<String> {
+        let mut script = String::from("trap : TERM INT HUP; ");
+        if !unset.is_empty() {
+            script.push_str("unset ");
+            script.push_str(&unset.join(" "));
+            script.push_str("; ");
+        }
+        script.push_str("rc=127; if [ \"$#\" -gt 0 ]; then \"$@\"; rc=$?; fi;");
+        for w in then {
+            script.push(' ');
+            if w == super::EXIT_STATUS {
+                script.push_str("\"$rc\"");
+            } else {
+                script.push_str(&word(w));
+            }
+        }
+        script.push_str("; exit \"$rc\"");
+        let mut argv = vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            script,
+            "ns-supervised".to_owned(),
+        ];
+        if !env.is_empty() {
+            argv.push("env".to_owned());
+            argv.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
+        }
+        argv.extend(run.iter().cloned());
+        argv
+    }
+
+    pub fn owner_command(text: &str, args: &[&str], merged: bool) -> Command {
+        let mut cmd = Command::new("sh");
+        let script = if merged {
+            format!("exec 2>&1; {text}")
+        } else {
+            text.to_owned()
+        };
+        cmd.arg("-c").arg(script).arg("nightshift").args(args);
+        cmd
+    }
+}
+
+#[cfg(windows)]
+mod sys {
+    use super::{program, Alive, Row, Signal};
+    use std::fmt::Write as _;
+    use std::os::windows::process::CommandExt as _;
+    use std::process::{Command, Stdio};
+
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    /// The fields one CIM row prints, tab separated: pid, parent, name, CPU in 100 ns units,
+    /// start time (UTC, round trip), command line.
+    const ROW: &str = "ForEach-Object { $c = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }; \"{0}`t{1}`t{2}`t{3}`t{4}`t{5}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), $c, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
+
+    fn powershell(script: &str) -> Command {
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+        cmd
+    }
+
+    struct Cim {
+        pid: u32,
+        parent: u32,
+        name: String,
+        cpu: Option<i64>,
+        start: String,
+        command: String,
+    }
+
+    /// The processes CIM lists under `filter` (empty for every process); `None` when the query
+    /// failed.
+    fn cim(filter: &str) -> Option<Vec<Cim>> {
+        let select = if filter.is_empty() {
+            String::new()
+        } else {
+            format!(" -Filter \"{filter}\"")
+        };
+        let script = format!(
+            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process{select} | {ROW}"
+        );
+        let out = powershell(&script)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        Some(
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|line| {
+                    let f: Vec<&str> = line.trim_end_matches('\r').splitn(6, '\t').collect();
+                    let [pid, parent, name, cpu, start, command] = f.as_slice() else {
+                        return None;
+                    };
+                    Some(Cim {
+                        pid: pid.parse().ok()?,
+                        parent: parent.parse().ok()?,
+                        name: program(name),
+                        cpu: cpu.parse::<i64>().ok().map(|t| t / 100_000),
+                        start: (*start).to_owned(),
+                        command: (*command).to_owned(),
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    /// What CIM says about one pid.
+    enum Lookup {
+        Found(Cim),
+        Gone,
+        Unreadable,
+    }
+
+    fn lookup(pid: &str) -> Lookup {
+        match cim(&format!("ProcessId={pid}")).map(|rows| rows.into_iter().next()) {
+            Some(Some(row)) => Lookup::Found(row),
+            Some(None) => Lookup::Gone,
+            None => Lookup::Unreadable,
+        }
+    }
+
+    fn one(pid: &str) -> Option<Cim> {
+        match lookup(pid) {
+            Lookup::Found(row) => Some(row),
+            Lookup::Gone | Lookup::Unreadable => None,
+        }
+    }
+
+    pub fn alive(pid: &str) -> Alive {
+        match lookup(pid) {
+            Lookup::Found(_) => Alive::Yes,
+            Lookup::Gone => Alive::No,
+            Lookup::Unreadable => Alive::Unknown,
+        }
+    }
+
+    pub fn start_time(pid: &str) -> String {
+        one(pid).map(|r| r.start).unwrap_or_default()
+    }
+
+    pub fn name(pid: &str) -> Option<String> {
+        one(pid).map(|r| r.name)
+    }
+
+    pub fn parent(pid: &str) -> Option<String> {
+        one(pid).map(|r| r.parent.to_string())
+    }
+
+    pub fn command_line(pid: &str) -> Option<String> {
+        one(pid).map(|r| r.command).filter(|c| !c.is_empty())
+    }
+
+    pub fn cwd(_pid: &str) -> Option<String> {
+        None
+    }
+
+    pub fn named(name: &str) -> Option<Vec<String>> {
+        if !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Some(Vec::new());
+        }
+        cim(&format!("Name='{name}.exe'"))
+            .map(|rows| rows.into_iter().map(|r| r.pid.to_string()).collect())
+    }
+
+    pub fn table() -> Option<Vec<Row>> {
+        cim("").map(|rows| {
+            rows.into_iter()
+                .map(|r| Row {
+                    pid: r.pid,
+                    parent: r.parent,
+                    cpu: r.cpu,
+                    name: r.name,
+                })
+                .collect()
+        })
+    }
+
+    pub fn commands() -> Option<Vec<(u32, String)>> {
+        cim("").map(|rows| rows.into_iter().map(|r| (r.pid, r.command)).collect())
+    }
+
+    fn taskkill(args: &[&str]) -> bool {
+        Command::new("taskkill.exe")
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    pub fn signal(pid: u32, how: Signal) -> bool {
+        let id = pid.to_string();
+        match how {
+            Signal::Term => taskkill(&["/PID", &id]) || taskkill(&["/F", "/PID", &id]),
+            Signal::Kill => taskkill(&["/F", "/PID", &id]),
+        }
+    }
+
+    pub fn end_group(pid: u32, how: Signal) -> bool {
+        let id = pid.to_string();
+        match how {
+            Signal::Term => taskkill(&["/T", "/PID", &id]) || taskkill(&["/T", "/F", "/PID", &id]),
+            Signal::Kill => taskkill(&["/T", "/F", "/PID", &id]),
+        }
+    }
+
+    pub fn finished(_pid: &str) -> bool {
+        false
+    }
+
+    pub fn signal_name(_n: i32) -> String {
+        String::new()
+    }
+
+    pub fn system_name() -> String {
+        "Windows_NT".to_owned()
+    }
+
+    /// `program` as Windows finds it on `PATH`, `.cmd` launchers included; as given otherwise.
+    pub fn detached(program: &str, args: &[String]) -> Command {
+        let found = crate::hosts::on_path(program);
+        let mut cmd = Command::new(
+            found
+                .as_deref()
+                .map_or(program.as_ref(), std::path::Path::as_os_str),
+        );
+        cmd.args(args)
+            .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+        cmd
+    }
+
+    /// One PowerShell literal: single quotes, an inner quote doubled.
+    fn literal(s: &str) -> String {
+        format!("'{}'", s.replace('\'', "''"))
+    }
+
+    pub fn after(pid: u32, argv: &[String]) -> (String, Vec<String>) {
+        let call: Vec<String> = argv.iter().map(|a| literal(a)).collect();
+        let script = format!(
+            "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; & {}; exit $LASTEXITCODE",
+            call.join(" ")
+        );
+        (
+            "powershell.exe".to_owned(),
+            vec![
+                "-NoProfile".to_owned(),
+                "-NonInteractive".to_owned(),
+                "-Command".to_owned(),
+                script,
+            ],
+        )
+    }
+
+    pub fn supervised(
+        run: &[String],
+        env: &[(String, String)],
+        unset: &[&str],
+        then: &[String],
+    ) -> Vec<String> {
+        let mut script = String::new();
+        for name in unset {
+            nightshift_domain::put!(
+                script,
+                "Remove-Item -LiteralPath {} -ErrorAction SilentlyContinue; ",
+                literal(&format!("Env:{name}"))
+            );
+        }
+        for (k, v) in env {
+            nightshift_domain::put!(
+                script,
+                "Set-Item -LiteralPath {} -Value {}; ",
+                literal(&format!("Env:{k}")),
+                literal(v)
+            );
+        }
+        script.push_str("$rc = 127; ");
+        if !run.is_empty() {
+            let call: Vec<String> = run.iter().map(|a| literal(a)).collect();
+            nightshift_domain::put!(script, "& {}; $rc = $LASTEXITCODE; ", call.join(" "));
+        }
+        let after: Vec<String> = then
+            .iter()
+            .map(|w| {
+                if w == super::EXIT_STATUS {
+                    "$rc".to_owned()
+                } else {
+                    literal(w)
+                }
+            })
+            .collect();
+        if !after.is_empty() {
+            nightshift_domain::put!(script, "& {}; ", after.join(" "));
+        }
+        script.push_str("exit $rc");
+        vec![
+            "powershell.exe".to_owned(),
+            "-NoProfile".to_owned(),
+            "-NonInteractive".to_owned(),
+            "-Command".to_owned(),
+            script,
+        ]
+    }
+
+    pub fn owner_command(text: &str, _args: &[&str], merged: bool) -> Command {
+        if merged {
+            powershell(&format!("& {{ {text} }} 2>&1"))
+        } else {
+            powershell(text)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{centiseconds, program};
+
+    #[test]
+    fn cpu_time_counts_days() {
+        assert_eq!(centiseconds("0:01.50"), Some(150));
+        assert_eq!(centiseconds("01:00:00"), Some(360_000));
+        assert_eq!(centiseconds("1-00:00:01"), Some(8_640_100));
+        assert_eq!(centiseconds("x"), None);
+    }
+
+    #[test]
+    fn a_program_name_drops_its_folder_and_exe() {
+        assert_eq!(program("/usr/local/bin/claude"), "claude");
+        assert_eq!(program("C:\\Tools\\Codex.EXE"), "Codex");
+        assert_eq!(program("node"), "node");
+    }
 }

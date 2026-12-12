@@ -24,9 +24,9 @@ file. It needs no code, and no other file changes: every listing finds a new fil
 
 ## Only for you
 
-To use an entry without contributing it, keep it on your machine:
-`ns catalog-new --catalog <catalog> --key <key>` copies the template into this project's
-`.nightshift/catalogs/<catalog>/`, and `--user` puts it in your user folder for every project.
+To use an entry without contributing it, keep it on your machine: ask Customize for a new entry,
+and it copies the template into this project's `.nightshift/catalogs/<catalog>/`, or into your user
+folder for every project.
 Your entry wins over a shipped one of the same name. [Owner knobs](knobs.md#catalogs) lists every
 place an entry can live, and how to use your own template.
 

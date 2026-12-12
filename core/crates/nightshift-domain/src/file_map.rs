@@ -79,7 +79,7 @@ pub fn outputs(receipt: &str) -> Vec<String> {
             }
             let t = after[..end].split([' ', '\t']).next().unwrap_or("");
             rest = &after[end + 1..];
-            if !(scheme(t) || t.starts_with('#') || t.starts_with('/')) {
+            if !(scheme(t) || t.starts_with('#') || crate::path_text::is_absolute(t)) {
                 found.push(t.to_owned());
             }
         }
@@ -93,7 +93,7 @@ pub fn outputs(receipt: &str) -> Vec<String> {
             }
             let t = &after[..end];
             rest = &after[end + 1..];
-            if t.contains([' ', '\t']) || scheme(t) || t.starts_with('/') {
+            if t.contains([' ', '\t']) || scheme(t) || crate::path_text::is_absolute(t) {
                 continue;
             }
             let ext = t.rsplit_once('.').is_some_and(|(_, e)| {

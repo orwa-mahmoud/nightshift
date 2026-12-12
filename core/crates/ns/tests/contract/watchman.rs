@@ -45,6 +45,20 @@ mv .nightshift/pl.tmp .nightshift/punch-list.md
 /// An agent that logs its call and fails: the API-down shape.
 const FAIL: &str = "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\nexit 1\n";
 
+/// The two agents as Windows runs them.
+const TICK_PS: &str = r#"[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), "called`n")
+$list = Join-Path (Get-Location) '.nightshift/punch-list.md'
+$text = [IO.File]::ReadAllText($list)
+$open = [regex]'(?m)^- \[ \]'
+if (-not $open.IsMatch($text)) {
+  [IO.File]::WriteAllText((Join-Path (Get-Location) '.nightshift/.ended'), '')
+  Remove-Item -Force -ErrorAction SilentlyContinue '.nightshift/.shift-armed', '.nightshift/.shift-lease'
+  exit 0
+}
+[IO.File]::WriteAllText($list, $open.Replace($text, '- [x]', 1))
+"#;
+const FAIL_PS: &str = "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\nexit 1\n";
+
 fn rules() -> String {
     let template = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -57,7 +71,12 @@ fn site(f: &Fixture, host: &str, punch: &str) {
     f.file("punch-list.md", punch);
     f.file(".shift-armed", "");
     f.file(".shift-session", &format!("s1\n\n\n\n{host}\n"));
-    for (name, body) in [("tick.sh", TICK), ("fail.sh", FAIL)] {
+    for (name, body) in [
+        ("tick.sh", TICK),
+        ("fail.sh", FAIL),
+        ("tick.ps1", TICK_PS),
+        ("fail.ps1", FAIL_PS),
+    ] {
         let path = f.project.join(name);
         std::fs::write(&path, body).expect("the agent is written");
     }
@@ -74,23 +93,21 @@ fn stub_path() -> &'static [(String, String)] {
     ENV.get_or_init(|| {
         let bin = std::env::temp_dir().join(format!("ns-contract-{}-bin", std::process::id()));
         std::fs::create_dir_all(&bin).expect("the stub folder is made");
-        let claude = bin.join("claude");
-        std::fs::write(
-            &claude,
-            "#!/bin/sh\n[ \"$1\" = agents ] && echo '[]'\nexit 0\n",
-        )
-        .expect("the stub is written");
-        std::process::Command::new("chmod")
-            .arg("+x")
-            .arg(&claude)
-            .status()
-            .expect("the stub is made runnable");
-        let path = format!(
-            "{}:{}",
-            bin.display(),
-            std::env::var("PATH").unwrap_or_default()
+        crate::support::fake_program(
+            &bin,
+            "claude",
+            &[crate::support::Answer {
+                arg: "agents",
+                out: &["[]"],
+                err: &[],
+            }],
         );
-        vec![("PATH".to_owned(), path)]
+        let mut dirs = vec![bin];
+        dirs.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        let path = std::env::join_paths(dirs).expect("the folders join");
+        vec![("PATH".to_owned(), path.to_string_lossy().into_owned())]
     })
 }
 

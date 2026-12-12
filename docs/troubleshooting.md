@@ -160,7 +160,7 @@ Doctor is the authority here because it uses the same reader the hooks use: it p
 `rules.json is a JSON object` and one line per resolved knob, or names the exact reason the file
 was rejected. Nightshift never asks you to install a JSON parser for this.
 
-Native Windows: `Get-Content -Raw .nightshift\rules.json | ConvertFrom-Json | Out-Null`
+Native Windows runs the same reader: `& "$env:CLAUDE_PLUGIN_ROOT\runtime\windows\ns.ps1" doctor`.
 
 Watchman refuses to arm when `watchMinutes` is missing or not a whole number, or when
 `watchRetrySeconds`, `revivalPrompt`, or `freshRevivalPrompt` are empty. The clock-out stall

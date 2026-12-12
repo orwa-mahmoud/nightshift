@@ -34,6 +34,7 @@ pub mod migrate;
 pub mod morning_read;
 pub mod naming;
 pub mod normalize;
+pub mod path_text;
 pub mod pauses;
 pub mod plan;
 pub mod policy;

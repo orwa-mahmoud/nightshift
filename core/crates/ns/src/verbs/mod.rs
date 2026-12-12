@@ -30,6 +30,7 @@ mod retain_history;
 mod scaffold;
 mod schedule;
 mod schedule_records;
+mod schedule_tasks;
 mod send_message;
 mod shift_estimate;
 mod shift_policy;
