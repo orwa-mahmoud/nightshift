@@ -6,6 +6,9 @@
 extern crate nightshift_domain;
 
 pub mod app;
+
+/// The verb that serves the app; the core's HTTP server answers it, not the dispatcher.
+pub const UI_VERB: &str = "ui";
 mod dispatch;
 mod hooks;
 pub mod ports;

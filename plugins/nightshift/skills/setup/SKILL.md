@@ -323,4 +323,4 @@ time such an item is cut.
 
 End the reply with this one line, and mention the app nowhere else:
 
-The same records open in a local app with `npx nightshift-agents`.
+The same records open in the app with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui`.

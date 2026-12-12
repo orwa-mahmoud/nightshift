@@ -21,13 +21,13 @@ export default defineConfig({
       provider: "v8",
       reporter: ["lcov", "text-summary"],
       reportsDirectory: "coverage",
-      include: ["contracts/**/*.ts", "server/**/*.ts", "ui/src/**/*.{ts,tsx}"],
-      exclude: ["**/*.test.{ts,tsx}", "**/*.d.ts", "server/test/**"],
+      include: ["contracts/**/*.ts", "ui/src/**/*.{ts,tsx}"],
+      exclude: ["**/*.test.{ts,tsx}", "**/*.d.ts"],
     },
     projects: [
       {
         extends: true,
-        test: { name: "server", include: ["server/**/*.test.ts", "server-tests/**/*.test.ts", "contracts/**/*.test.ts"], environment: "node" },
+        test: { name: "server", include: ["server-tests/**/*.test.ts", "contracts/**/*.test.ts"], environment: "node" },
       },
       {
         extends: true,

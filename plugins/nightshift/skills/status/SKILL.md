@@ -67,4 +67,4 @@ Status never prints it unasked — a table of packages is not a glance.
 
 End the report with this line, once:
 
-The same records open in a local app with `npx nightshift-agents`.
+The same records open in the app with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui`.

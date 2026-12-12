@@ -39,6 +39,36 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
+/// The file the UI's build writes beside its page: the UI's version and the digest of the
+/// contract it was built against.
+const MANIFEST: &str = "manifest.json";
+
+/// Whether the screens at `root` were built against this core's contract; a line that says what
+/// to do when they were not, or when their manifest cannot be read.
+#[must_use]
+pub fn mismatch(root: &Path) -> Option<String> {
+    let file = root.join(MANIFEST);
+    let manifest: serde_json::Value = match std::fs::read_to_string(&file) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(e) => return Some(format!("The app's screens at {} carry a manifest that is not JSON ({e}); rebuild them.", root.display())),
+        },
+        Err(e) => return Some(format!("The app's screens at {} carry no readable {MANIFEST} ({e}); rebuild them with npm run build in app/.", root.display())),
+    };
+    let built = manifest
+        .get("contract")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let ours = nightshift_application::app::contract::digest();
+    (built != ours).then(|| {
+        format!(
+            "The app's screens at {} (version {}) were built for another core: their contract is {built}, this core's is {ours}. Rebuild them with npm run build in app/, or install the matching release.",
+            root.display(),
+            manifest.get("version").and_then(serde_json::Value::as_str).unwrap_or("unknown")
+        )
+    })
+}
+
 /// A file inside the UI's root; nothing above it, however the path is spelled.
 fn file_under(root: &Path, path: &str) -> Option<PathBuf> {
     let rel = path.trim_start_matches('/');

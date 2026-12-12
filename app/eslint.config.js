@@ -6,11 +6,8 @@ import tseslint from "typescript-eslint";
 
 const layers = [
   { type: "contracts", pattern: "contracts" },
-  { type: "server-domain", pattern: "server/domain" },
-  { type: "server-application", pattern: "server/application" },
-  { type: "server-infrastructure", pattern: "server/infrastructure" },
-  { type: "server-entrypoints", pattern: "server/entrypoints" },
-  { type: "server-bootstrap", pattern: "server/bootstrap" },
+  { type: "server-tests", pattern: "server-tests" },
+  { type: "tools", pattern: "tools" },
   { type: "ui-app", pattern: "ui/src/app" },
   { type: "ui-feature", pattern: "ui/src/features/*", capture: ["feature"] },
   { type: "ui-shared", pattern: "ui/src/shared" },
@@ -18,7 +15,6 @@ const layers = [
 ];
 
 const projects = [
-  "tsconfig.server.json",
   "tsconfig.test.json",
   "tsconfig.ui.json",
   "tsconfig.ui-test.json",
@@ -40,7 +36,8 @@ export default defineConfig(
       parserOptions: { project: projects, tsconfigRootDir: import.meta.dirname },
     },
   },
-  { files: ["**/*.js"], ...tseslint.configs.disableTypeChecked },
+  { files: ["**/*.{js,mjs}"], ...tseslint.configs.disableTypeChecked },
+  { files: ["**/*.mjs"], languageOptions: { globals: globals.node } },
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
@@ -60,28 +57,8 @@ export default defineConfig(
           default: "disallow",
           policies: [
             allow("contracts", ["contracts"]),
-            allow("server-domain", ["server-domain", "contracts"]),
-            allow("server-application", ["server-application", "server-domain", "contracts"]),
-            allow("server-infrastructure", [
-              "server-infrastructure",
-              "server-application",
-              "server-domain",
-              "contracts",
-            ]),
-            allow("server-entrypoints", [
-              "server-entrypoints",
-              "server-application",
-              "server-domain",
-              "contracts",
-            ]),
-            allow("server-bootstrap", [
-              "server-bootstrap",
-              "server-entrypoints",
-              "server-infrastructure",
-              "server-application",
-              "server-domain",
-              "contracts",
-            ]),
+            allow("server-tests", ["server-tests", "tools", "contracts"]),
+            allow("tools", ["tools"]),
             allow("ui-app", ["ui-app", "ui-feature", "ui-shared", "ui-core", "contracts"]),
             {
               from: { element: { type: "ui-feature" } },

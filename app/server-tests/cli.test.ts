@@ -1,10 +1,12 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH } from "../contracts/api.js";
 import { CATALOG_MCP_PATH } from "../contracts/catalog.js";
 import { PLUGIN_INSTALL_URL } from "../contracts/plugin.js";
+import { contractDigest } from "../tools/contract-digest.js";
 import { call, type RunningServer, startServer } from "./support/server.js";
 
 describe("ns ui", () => {
@@ -53,5 +55,38 @@ describe("ns ui", () => {
     expect(running.printed()).not.toContain(PLUGIN_INSTALL_URL);
     const status = await (await call(running, API_PATHS.plugin)).json();
     expect(status).toEqual({ installed: true, source: "codex", root: await realpath(root), version: "0.54.1" });
+  });
+});
+
+describe("the screens' manifest", () => {
+  let home: string;
+  let app: RunningServer | undefined;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), "nightshift-manifest-"));
+  });
+
+  afterEach(async () => {
+    await app?.close();
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const serve = async (contract: string): Promise<string> => {
+    const ui = join(home, "ui");
+    await mkdir(ui, { recursive: true });
+    await writeFile(join(ui, "index.html"), "<!doctype html><title>Nightshift</title>");
+    await writeFile(join(ui, "manifest.json"), JSON.stringify({ version: "0.1.0", contract }));
+    const running = await startServer({ HOME: home, XDG_CONFIG_HOME: join(home, "config"), NIGHTSHIFT_APP_UI_ROOT: ui });
+    app = running;
+    await expect.poll(() => running.printed()).toContain(PLUGIN_INSTALL_URL);
+    return running.printed();
+  };
+
+  it("names no mismatch when the screens were built against the core's own contract", async () => {
+    expect(await serve(contractDigest(fileURLToPath(new URL("../contracts", import.meta.url))))).not.toContain("were built for another core");
+  });
+
+  it("says so when the screens were built against another contract", async () => {
+    expect(await serve("0".repeat(64))).toContain("were built for another core");
   });
 });

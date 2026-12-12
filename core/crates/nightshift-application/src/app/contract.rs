@@ -14,22 +14,64 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The contract files, compiled in.
-const FILES: [&str; 14] = [
-    include_str!("../../../../../app/contracts/api.ts"),
-    include_str!("../../../../../app/contracts/agents.ts"),
-    include_str!("../../../../../app/contracts/catalog.ts"),
-    include_str!("../../../../../app/contracts/history.ts"),
-    include_str!("../../../../../app/contracts/plugin.ts"),
-    include_str!("../../../../../app/contracts/punch-list.ts"),
-    include_str!("../../../../../app/contracts/timeline.ts"),
-    include_str!("../../../../../app/contracts/chat.ts"),
-    include_str!("../../../../../app/contracts/events.ts"),
-    include_str!("../../../../../app/contracts/projects.ts"),
-    include_str!("../../../../../app/contracts/runs.ts"),
-    include_str!("../../../../../app/contracts/plans.ts"),
-    include_str!("../../../../../app/contracts/settings.ts"),
-    include_str!("../../../../../app/contracts/schedules.ts"),
+/// The contract files, compiled in, by name in name order.
+const FILES: [(&str, &str); 14] = [
+    (
+        "agents.ts",
+        include_str!("../../../../../app/contracts/agents.ts"),
+    ),
+    (
+        "api.ts",
+        include_str!("../../../../../app/contracts/api.ts"),
+    ),
+    (
+        "catalog.ts",
+        include_str!("../../../../../app/contracts/catalog.ts"),
+    ),
+    (
+        "chat.ts",
+        include_str!("../../../../../app/contracts/chat.ts"),
+    ),
+    (
+        "events.ts",
+        include_str!("../../../../../app/contracts/events.ts"),
+    ),
+    (
+        "history.ts",
+        include_str!("../../../../../app/contracts/history.ts"),
+    ),
+    (
+        "plans.ts",
+        include_str!("../../../../../app/contracts/plans.ts"),
+    ),
+    (
+        "plugin.ts",
+        include_str!("../../../../../app/contracts/plugin.ts"),
+    ),
+    (
+        "projects.ts",
+        include_str!("../../../../../app/contracts/projects.ts"),
+    ),
+    (
+        "punch-list.ts",
+        include_str!("../../../../../app/contracts/punch-list.ts"),
+    ),
+    (
+        "runs.ts",
+        include_str!("../../../../../app/contracts/runs.ts"),
+    ),
+    (
+        "schedules.ts",
+        include_str!("../../../../../app/contracts/schedules.ts"),
+    ),
+    (
+        "settings.ts",
+        include_str!("../../../../../app/contracts/settings.ts"),
+    ),
+    (
+        "timeline.ts",
+        include_str!("../../../../../app/contracts/timeline.ts"),
+    ),
 ];
 
 /// How a path template's hole reads: `/api/chat/sessions/{}/messages`.
@@ -142,7 +184,7 @@ static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
         .expect("compiles");
     let mut out = Contract::default();
     let mut references = Vec::new();
-    for text in FILES.map(without_comments) {
+    for text in FILES.map(|(_, text)| without_comments(text)) {
         for t in table.captures_iter(&text) {
             let open = t.get(0).map_or(0, |m| m.end() - 1);
             let Some(close) = closing_brace(&text, open) else {
@@ -216,6 +258,19 @@ static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
     }
     out
 });
+
+/// The contract's digest: SHA-256 over each file's name, a line break and its text, in name order.
+/// The app's screens are built with the digest of the contract they were built against.
+#[must_use]
+pub fn digest() -> String {
+    let mut all = Vec::new();
+    for (name, text) in FILES {
+        all.extend_from_slice(name.as_bytes());
+        all.push(b'\n');
+        all.extend_from_slice(text.as_bytes());
+    }
+    nightshift_domain::punch::digest_bytes(&all)
+}
 
 /// The contract's `table.key`.
 ///
@@ -373,6 +428,27 @@ pub fn error(key: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{error, list, number, number_in, status, value, values};
+
+    #[test]
+    fn every_contract_file_is_compiled_in() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/contracts");
+        let mut on_disk: Vec<String> = std::fs::read_dir(dir)
+            .expect("the contract folder")
+            .map(|e| {
+                e.expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .filter(|n| {
+                super::super::records::has_extension(n, "ts")
+                    && !n.to_ascii_lowercase().ends_with(".test.ts")
+            })
+            .collect();
+        on_disk.sort();
+        let compiled: Vec<&str> = super::FILES.iter().map(|(n, _)| *n).collect();
+        assert_eq!(compiled, on_disk);
+    }
 
     #[test]
     fn the_server_reads_its_names_from_the_app_contract() {

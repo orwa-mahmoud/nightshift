@@ -86,6 +86,8 @@ struct Proc {
     control: Box<dyn Control>,
     exited: (Mutex<bool>, Condvar),
     stderr: Arc<Mutex<String>>,
+    /// The app asked it to stop, so the way it ends is no failure of the agent.
+    stopping: std::sync::atomic::AtomicBool,
 }
 
 impl Proc {
@@ -117,6 +119,7 @@ impl Proc {
                 control,
                 exited: (Mutex::new(false), Condvar::new()),
                 stderr: tail,
+                stopping: std::sync::atomic::AtomicBool::new(false),
             }),
             stdout,
         )
@@ -167,6 +170,8 @@ impl Proc {
         if self.has_exited() {
             return;
         }
+        self.stopping
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         lock(&self.input).take();
         if self.wait_exit(STOP_GRACE) {
             return;
@@ -200,7 +205,11 @@ impl Proc {
                     }
                 }
             }
-            let code = me.control.wait();
+            // An agent the app stopped ended as asked, whatever code that leaves.
+            let code = me
+                .control
+                .wait()
+                .filter(|_| !me.stopping.load(std::sync::atomic::Ordering::SeqCst));
             on_exit();
             *lock(&me.exited.0) = true;
             me.exited.1.notify_all();

@@ -38,7 +38,7 @@ const json = (reply: Reply): unknown => JSON.parse(reply.body);
 const outsideAddress = (): string | undefined =>
   Object.values(networkInterfaces())
     .flat()
-    .find((address) => address !== undefined && address.family === "IPv4" && !address.internal)?.address;
+    .find((address) => address?.family === "IPv4" && !address.internal)?.address;
 
 describe("who may talk to ns ui", () => {
   let root: string;

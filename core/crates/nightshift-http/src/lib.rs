@@ -160,6 +160,9 @@ pub fn run(args: &[String]) -> u8 {
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     );
+    if let Some(warning) = shared.ui_root.as_deref().and_then(ui::mismatch) {
+        println!("{warning}");
+    }
     if nightshift_application::app::plugin::locate().is_none() {
         println!("The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: {}", contract::text("PLUGIN_INSTALL_URL"));
     }
