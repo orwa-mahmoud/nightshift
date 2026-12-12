@@ -1,0 +1,12 @@
+status.sh — shift status for the native Status skill.
+
+  status.sh --project DIR [--run NAME]
+
+In a workspace that keeps runs, every run gets one line (state, open item, deadline), then the facts
+of the run named with --run, by NIGHTSHIFT_RUN, or the only one. With several runs and none named,
+the run lines are the report.
+Prints a compact glanceable summary: punch-list progress, evidence counts, resolved policy,
+preflight gaps, and liveness vs checkpoint vs stall as separate lines. The decision bullet
+cache is refreshed when a decision file is newer; the owner's pages are not written.
+
+Exit: 0 report printed · 1 usage

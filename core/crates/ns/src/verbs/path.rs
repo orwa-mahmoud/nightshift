@@ -12,17 +12,7 @@ use nightshift_domain::layout::{layout_version, Layout};
 use nightshift_infra::state_dir::StateDir;
 use nightshift_infra::workspace::workspace_root;
 
-const USAGE: &str = "path.sh — where a state file lives in this workspace's layout.
-
-  path.sh [--project DIR] <key>...    one absolute path per key, in the order named
-  path.sh [--project DIR] --list      every key with its path, tab separated
-
-The layout table beside the library is the one answer. A skill command names a key instead of
-spelling a path under .nightshift/, so the same command lands in the right place whichever
-layout the workspace keeps. Nothing is created or changed.
-
-Exit: 0 printed · 1 usage or a key this layout does not have
-";
+const USAGE: &str = include_str!("../../usage/path.txt");
 
 pub fn run(args: &[String]) -> u8 {
     let mut project: PathBuf = super::default_project();

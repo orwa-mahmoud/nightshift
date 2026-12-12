@@ -1,0 +1,26 @@
+template-status.sh — whether the owner's own templates still match the plugin files they began as.
+
+  template-status.sh stamp <plugin-file>      print the marker line for a copy of that file
+  template-status.sh [--project DIR] [check]  one line per owner template a setting names
+
+A copy of a plugin file opens with the marker `stamp` prints:
+
+  <!-- nightshift-template: <path under the plugin root> <plugin version> <sha256> -->
+
+The digest is of the plugin's file when it was copied, line endings normalised, so `check` can tell
+whether the plugin's file has changed since. The owner's copy is never compared with the plugin's,
+and nothing is ever rewritten: the copy differs on purpose, and what to take from a newer plugin
+file is the owner's call.
+
+check reads the files the resolved settings name — every `*templatePath` and each
+`catalogs.<catalog>.template` — and prints one line each:
+
+  current   <file> (from <path> <version>)
+  behind    <file> (from <path> <version>; the plugin's file has changed since; plugin <version>)
+  gone      <file> (from <path> <version>; the plugin no longer ships it)
+  unmarked  <file> (no marker: not copied from a plugin file, or copied before markers)
+  missing   <file> (named by <setting> but not there)
+
+Catalog entries are the owner's own content, shaped by a template, and are not read.
+
+Exit: 0 reported (any state) · 1 usage or an unresolvable workspace

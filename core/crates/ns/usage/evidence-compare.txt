@@ -1,0 +1,54 @@
+evidence-compare.sh — score one baseline against the ledger as it stands now.
+
+  evidence-compare.sh --project DIR --baseline ID [--json|--md]
+
+Reruns nothing and measures nothing. It reads the live findings ledger, takes the baseline
+record carrying that id, and classifies every finding of the baseline's source — the records
+whose sourceClass is the baseline's, plus the deduped records that keep it in sources[] — as
+one of eight classes, by id and digest against the state the baseline recorded in
+details.observed[]. The verdict is the completion mode's, and the mode comes from tonight's
+shift policy through the one resolver.
+
+Two things speak for a finding now: its own latest record, and the latest baseline record of
+the same source — a re-measurement, whose details.observed[] is what the source reports today.
+A record wins wherever one exists. Without one, an id is cleared only when a re-measurement no
+longer reports it; with no re-measurement at all it is unavailable, because nothing has looked
+since the baseline.
+
+The classes, and what decides each one:
+  human-only          status human-only
+  unavailable         status unavailable, unsupported or unmeasured; an id with no record that
+                      no re-measurement speaks for; or the source itself is unavailable, which
+                      overrides every class below
+  cleared             status fixed, or a re-measurement of the source no longer reports the id
+                      (never when the environment moved — that absence is unavailable)
+  rejected-duplicate  status rejected with disposition duplicate or rejected-duplicate
+  parked              disposition parked, or any other rejected record
+  new                 reported now, and the baseline did not see it
+  unchanged           still reported, with the digest the baseline recorded
+  regressed           still reported, with a digest the baseline did not record
+
+Above all of them, the source itself. It is unavailable when a record of it at or after the
+baseline reports status unavailable, or when the latest environment digest recorded for it is
+not the baseline's. Then every row is unavailable: a tool that failed, a source that went away
+and an environment that moved are never rendered as improvement. status unsupported and
+unmeasured stay with the one finding that carries them — they describe a surface, not the tool.
+Dedupe never erases an originating tool either: a row's sources[] is the union of the record's
+sources[] and its own sourceClass, in byte order.
+
+Modes: clear-all passes when the source itself is available and no row is new, unchanged,
+regressed or unavailable. The source is judged on its own, not through its rows, so a tool that
+failed or an environment that moved fails the mode even when the baseline had seen nothing to
+report. `sourceStatus` carries that answer in both renderings; no row is invented to hold it.
+no-regression-plus-selected-debt passes when no row is regressed and every selected debt id
+this baseline covers is cleared; an id it does not cover is scored by that source's own
+comparison.
+
+The comparison is read-only: no ledger write, no rerun, no file of its own.
+Exit: 0 rendered — the verdict is the pass field, not this code · 1 usage, or a ledger line
+      that is not JSON · 2 contract failure
+
+The logic is bash. jq (preferred) or python3 covers exactly one job: turning the ledger's JSON
+Lines into a flat fact stream, every value carried both as its own compact JSON and as display
+text. Ids and digests are compared as JSON texts, so nothing has to be unescaped, and the two
+halves emit the same bytes for the same ledger.

@@ -4,16 +4,7 @@ use std::path::Path;
 
 use nightshift_infra::work_mode::{propose, ProposeError};
 
-const USAGE: &str =
-    "work-mode.sh — the work mode Setup offers for a project folder. Writes nothing.
-
-  work-mode.sh --project DIR
-
-Prints `repository` when DIR is a Git repository or holds one in an immediate non-hidden child,
-otherwise `artifact`. A disposable scratch path gets no mode.
-
-Exit: 0 printed · 1 usage, or DIR cannot be read · 2 DIR is a disposable scratch path
-";
+const USAGE: &str = include_str!("../../usage/work-mode.txt");
 
 pub fn run(args: &[String]) -> u8 {
     let mut project = String::new();

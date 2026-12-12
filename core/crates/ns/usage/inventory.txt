@@ -1,0 +1,21 @@
+inventory.sh — what the work target declares, one table per package.
+
+  inventory.sh --project <work-target> [--json]
+
+Walks the work target — `git ls-files` when it is a repository, so .gitignore is
+honoured, otherwise `find` with the usual build and vendor directories pruned —
+and reports one package per manifest it finds: package.json, Cargo.toml, go.mod,
+pyproject.toml, setup.cfg or requirements.txt. Monorepos fall out of that walk,
+and a workspace declaration (npm/pnpm/yarn `workspaces`, `pnpm-workspace.yaml`,
+a Cargo `[workspace]`) is reported as its own field.
+
+Per package: the package manager and the lockfile behind it, the scripts declared
+for test, lint, typecheck, build and format, the config files present, and each
+named tool as `runnable` (a bin under node_modules/.bin or the tool on PATH),
+`declared` (the package names it, no bin found) or `absent`. Those three words are
+the whole verdict — the report never says a project is set up wrongly.
+
+Read-only. Writes nothing, caches nothing, installs nothing, asks nothing.
+Scripts come from package.json; other manifests report `-` for them.
+
+Exit: 0 inventory · 1 usage · 3 unavailable

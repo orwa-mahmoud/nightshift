@@ -1,0 +1,26 @@
+scaffold.sh — copy the state templates into the workspace, never over an existing file.
+
+  scaffold.sh --project <ws> [--list] [<file>...]
+
+With no file named it writes what every shift uses: the punch list, the parking lot, the snag
+log, the drafting table, and the shift log's header, and records the workspace once on the
+person's project list. The rest waits until something needs it:
+`work-orders` when Hunt stages an order, `product` (the opportunity map and the research notes)
+when a product-evolution item is cut, `plan-record` when the plan room opens, and `shared` (the
+site's .gitignore and .gitattributes) when a team shares its records through Git. Each file lands
+where the workspace's layout keeps it, and a `.nightshift/` this run creates gets the current
+state-version first.
+
+Copying a file does not require its text: the model reads none of the templates, and what that
+saves in context it also saves in fidelity — a copy cannot paraphrase.
+
+Never clobbers. A file already in `.nightshift/` is the owner's, whatever it now contains, so an
+existing name is reported `kept` and left exactly as it is. Running this twice is safe, and that
+is what makes it usable as a repair.
+
+The copy resolves `$NIGHTSHIFT_WORKSPACE` and `$NS` to the paths this workspace actually has,
+because the owner reads their copy and a person cannot paste a shell variable they do not have.
+The shipped template is never changed.
+
+Prints one line per file: `wrote <path>` or `kept <path>`, relative to `.nightshift/`.
+Exit: 0 done · 1 usage · 2 refused

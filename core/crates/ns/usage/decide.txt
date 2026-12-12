@@ -1,0 +1,14 @@
+decide.sh — answer one parked decision.
+
+  decide.sh [--project DIR] <id> approve|reject|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN]
+
+Sets that decision's status, by and answered, and appends the note under a new
+## Answer. The name is --by, or the Git user name of the work target. An id that
+matches no decision is refused with the ids still open. Answering again appends
+another answer and leaves the earlier one in the file. follow-up adds one open
+item to the plan named with --plan, creating that plan when it is missing; the
+item links to the decision and the answer links to the plan. The pages that list
+decisions are rebuilt after the file is written.
+
+Prints one verdict per line: `ok`, or `refuse` followed by its `repair`.
+Exit: 0 answered · 1 refused · 2 usage

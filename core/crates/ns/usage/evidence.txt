@@ -1,0 +1,13 @@
+evidence.sh — versioned findings ledger (JSON Lines).
+
+  evidence.sh --project DIR init|validate|append|disposition|render|export-tsv|migrate
+
+Validates records. Does not verify a Nightshift tick or interpret domain meaning.
+Exit: 0 ok · 1 usage · 2 contract failure
+
+The ledger logic is bash. jq (preferred) or python3 covers exactly two jobs: reading the
+JSON inputs (the v1 schema, the --record argument, every ledger line) and writing a record
+back as compact canonical JSON. Every decision — which defaults apply, which contract
+errors fire and in what order, which record a disposition touches, what a render prints —
+happens here. A record travels as its own canonical JSON text, one line each, so the
+ledger on disk and the ledger in hand are the same bytes.

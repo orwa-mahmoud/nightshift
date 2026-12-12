@@ -61,6 +61,14 @@ pub struct Snapshot {
     pub document: Map<String, Value>,
 }
 
+impl Snapshot {
+    /// The snapshot as canonical JSON, the form `shift-policy get` prints.
+    #[must_use]
+    pub fn canonical(&self) -> String {
+        crate::json::canonical(&Value::Object(self.document.clone()))
+    }
+}
+
 impl ShiftPolicy {
     /// Read a snapshot from its text, or `None` when there is no file.
     #[must_use]

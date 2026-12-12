@@ -14,8 +14,12 @@ use support::Fixture;
 fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let mut command = Command::new("bash");
-    command.arg("-c").arg(format!(". '{}'; {call}", lib.display()));
-    command.env_remove("NIGHTSHIFT_RUN").env("NS_RULES_NO_COPY", "1");
+    command
+        .arg("-c")
+        .arg(format!(". '{}'; {call}", lib.display()));
+    command
+        .env_remove("NIGHTSHIFT_RUN")
+        .env("NS_RULES_NO_COPY", "1");
     if let Some(run) = run {
         command.env("NIGHTSHIFT_RUN", run);
     }
@@ -50,7 +54,10 @@ fn layered_rules_read_as_the_shell_reads_them() {
     site.file("settings/alice.json", "{\"shift\": {\"hours\": 3}, \"workers\": {\"coordinator\": {\"model\": \"opus\", \"fallback\": []}}}\n");
     site.file("runs/night/punch-list.md", "# Punch List — night\n");
     site.file("runs/night/run/member-settings", "alice\n");
-    site.file("runs/night/rules.json", "{\"shift\": {\"copyIn\": [\"b\"]}}\n");
+    site.file(
+        "runs/night/rules.json",
+        "{\"shift\": {\"copyIn\": [\"b\"]}}\n",
+    );
     site.file("runs/day/punch-list.md", "# Punch List — day\n");
     site.file("runs/gone/punch-list.md", "# Punch List — gone\n");
     site.file("runs/gone/run/member-settings", "bob\n");
@@ -68,10 +75,26 @@ fn layered_rules_read_as_the_shell_reads_them() {
             ("workers", "coordinator.fallback"),
             ("shift", "absent"),
         ] {
-            let expected = shell(&site.project, run, &format!("ns_rules_get_in '{rules}' {block} {key}"));
-            assert_eq!(native_get(&site.project, run, block, key), expected, "{block}.{key} for run {run:?}");
+            let expected = shell(
+                &site.project,
+                run,
+                &format!("ns_rules_get_in '{rules}' {block} {key}"),
+            );
+            assert_eq!(
+                native_get(&site.project, run, block, key),
+                expected,
+                "{block}.{key} for run {run:?}"
+            );
         }
-        let expected = shell(&site.project, run, &format!("ns_rules_check '{}'", site.project.display()));
-        assert_eq!(native_check(&site.project, run), expected, "the strict read for run {run:?}");
+        let expected = shell(
+            &site.project,
+            run,
+            &format!("ns_rules_check '{}'", site.project.display()),
+        );
+        assert_eq!(
+            native_check(&site.project, run),
+            expected,
+            "the strict read for run {run:?}"
+        );
     }
 }

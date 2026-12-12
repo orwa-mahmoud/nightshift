@@ -1,0 +1,11 @@
+evidence-unavailable.sh — apply the item's unavailable setting.
+
+  evidence-unavailable.sh --project DIR --item LABEL --reason TEXT
+
+hold closes the item as stopped, with the reason on its receipt and the snag log.
+park writes one parking-lot entry and leaves the item. note ticks it and records the reason.
+The item's setting wins; when it sets none, hold is used while check is block, and note otherwise.
+
+--project is required. Does not use the current working directory.
+
+Exit: 0 applied · 1 usage or no such item

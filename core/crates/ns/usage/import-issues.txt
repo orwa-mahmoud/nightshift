@@ -1,0 +1,13 @@
+import-issues.sh — fetch or stage explicitly selected GitHub issues.
+
+Read-only gh. Never searches. Never mutates GitHub. Never installs gh.
+  import-issues.sh [--project DIR] --fetch SPEC...
+  import-issues.sh [--project DIR] --fetch --repo owner/repo N [N...]
+  import-issues.sh [--project DIR] --stage SPEC... [--allow-closed]
+  import-issues.sh [--project DIR] --list-proposed [--authorized-repo owner/repo]
+  import-issues.sh [--project DIR] --promote SPEC... [--authorized-repo owner/repo] [--allow-flagged]
+
+SPEC is an issue URL or owner/repo#N. Default is preview (--fetch).
+--stage appends selected issues to drafting-table.md atomically.
+--list-proposed and --promote are local markdown only; they never call gh.
+Exit: 0 previewed, staged, listed, or promoted · 1 usage · 2 refused

@@ -6,19 +6,7 @@ use nightshift_infra::setup::{record_work_target, RecordError};
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 
-const USAGE: &str =
-    "work-target.sh — records the folder a project's shifts work in, and its work mode.
-
-  work-target.sh --project DIR --path TARGET [--mode repository|artifact]
-
-Writes TARGET's absolute canonical path to the project's work-target record and the mode
-(default repository) to its work-mode record, then prints `work-target <path> mode <mode>`. In
-repository mode TARGET is the top of the Git repository that holds it; in artifact mode it is
-TARGET itself, which must be a folder.
-
-Exit: 0 recorded · 1 usage, or TARGET is not a repository (or, in artifact mode, not a folder),
-      or the records could not be written · 2 TARGET is a disposable scratch path
-";
+const USAGE: &str = include_str!("../../usage/work-target.txt");
 
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut target, mut mode) =

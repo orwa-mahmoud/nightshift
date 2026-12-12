@@ -1,0 +1,9 @@
+plan-exit.sh — the owner leaves the plan room from a terminal.
+
+  plan-exit.sh --project DIR
+
+The terminal exit on every host, and the only one on a host whose prompt hook did not see the
+owner's command. Hardhat refuses this command to every agent tool call while the room is open, so
+running it is the owner's own act.
+
+Exit: 0 closed, or no room was open · 1 usage/resolve/could not remove the marker

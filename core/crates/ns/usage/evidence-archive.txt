@@ -1,0 +1,14 @@
+evidence-archive.sh — file tonight's findings ledger into the shift's archive folder.
+
+  evidence-archive.sh --project DIR [--shift-id ID]
+
+Appends the live findings ledger to the shift's folder, at the path the ledger has live
+(`run/evidence/findings.jsonl`), when the ledger exists and is non-empty, and leaves the live file
+empty so the next shift starts lean. A ledger already filed for the shift keeps every record and
+gains the new ones. Best effort: a missing ledger or unreadable shiftId exits 0 with no output.
+
+The ledger's writers are held off while it is filed, and the records move through
+`findings.jsonl.archiving` beside it: an archive interrupted at any point and run again files
+every record exactly once.
+
+Exit: 0 ok or nothing to do · 1 usage · 2 contract failure

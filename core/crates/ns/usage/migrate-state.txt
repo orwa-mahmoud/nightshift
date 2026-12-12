@@ -1,0 +1,18 @@
+migrate-state.sh — move a workspace's state files into the current layout.
+
+  migrate-state.sh [--project DIR] [--apply]
+
+Previews by default: every move, every settings block renamed, every link written again so it
+still resolves, every old path written as plain text in the punch list, the parking lot and the
+snag log, every conflict, and everything left in place because no Nightshift file has its
+name. Nothing changes until it runs with --apply, which performs exactly what the preview lists.
+When that apply moves or rewrites a record, it tells the model to bring the old records up to date.
+It refuses while the shift is armed, while a watchman is alive and while a lock is held, and it
+never deletes or overwrites: a destination that already holds different content refuses the whole
+run by name. The state-version marker is written last, so a run that stops part way is finished by
+running it again, and a second run changes nothing.
+
+Explicit owner action only. Hooks, Start, Status, Archive and recovery never invoke this.
+
+Exit: 0 previewed, applied, or nothing to do · 1 refused (armed, watchman, lock) · 2 unsupported
+      state · 3 a move or write failed · 4 usage · 5 conflict

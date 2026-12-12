@@ -1,0 +1,15 @@
+apply-profile.sh — preview or copy a shipped local rules profile.
+
+One-time local copy. No network, no subscription, no overwrite in fill mode.
+  apply-profile.sh [--project DIR] --list
+  apply-profile.sh [--project DIR] --profile NAME --mode replace|fill [--apply]
+
+Default is preview. --apply writes only while unarmed.
+Profile schema v2 (name, version 2, risk, use, rules, shiftDefaults, gates) additionally
+previews/writes the shift block of .nightshift/rules.json, which is where the remembered
+choices live (merged over whatever is already there — only the profile's own fields change) and rewrites the punch list's `## Gates` block (the text
+between the `## Gates` heading and the next `## ` heading): an empty itemGate writes the
+template placeholder, a non-empty one renders the item gate and site inspection commands.
+`shiftDefaults: null` or `gates: null` leaves that file/block untouched. Version-1 profiles
+(rules only) keep working exactly as before.
+Exit: 0 previewed or applied · 1 usage · 2 refused

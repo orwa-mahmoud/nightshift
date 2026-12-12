@@ -1,6 +1,7 @@
 //! Nightshift's records and rules as pure logic. Nothing here touches the file system, a process
 //! or the clock: callers pass what they read through the small views each module declares.
 
+pub mod json;
 pub mod layout;
 pub mod policy;
 pub mod rules;

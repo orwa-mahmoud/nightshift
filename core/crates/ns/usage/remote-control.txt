@@ -1,0 +1,11 @@
+remote-control.sh — read, or turn on, Remote Control for every Claude Code session.
+
+  remote-control.sh [--on]
+
+The setting is remoteControlAtStartup in the owner's Claude Code user settings. With no flag it
+prints `ok remote-control on <file>` or `ok remote-control off <file>`. With --on it sets the key
+to true and keeps every other byte of the file: the value is flipped in place when the key is
+there, and added as the object's first member when it is not. A missing file is created. The
+result must read back as a JSON object with the key true, or the file is put back as it was.
+
+Exit: 0 on or set · 1 usage · 2 refused, with a repair line
