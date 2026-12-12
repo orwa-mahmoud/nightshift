@@ -4,6 +4,7 @@
 mod support;
 
 mod active;
+mod architecture;
 mod archive_root;
 mod check_items;
 mod decide;

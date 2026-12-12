@@ -9,6 +9,7 @@ macro_rules! put {
 }
 
 pub mod active;
+pub mod architecture;
 pub mod archive;
 pub mod clock;
 pub mod decision_pages;
