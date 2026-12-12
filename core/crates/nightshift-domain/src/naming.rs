@@ -95,3 +95,16 @@ pub fn receipt_basename(label: &str) -> String {
         _ => slug(label),
     }
 }
+
+/// Whether a file is a kept original, `*.original.md`: the copy a rewrite leaves of what the owner
+/// wrote, never itself a record.
+#[must_use]
+pub fn is_kept_original(path: &str) -> bool {
+    let path = std::path::Path::new(path);
+    path.extension().is_some_and(|e| e == "md")
+        && path.file_stem().is_some_and(|s| {
+            std::path::Path::new(s)
+                .extension()
+                .is_some_and(|e| e == "original")
+        })
+}

@@ -21,9 +21,7 @@ fn item_receipt(name: &str) -> bool {
         )
         && !name.starts_with("morning-")
         && !name.starts_with("x-")
-        && !Path::new(name)
-            .file_stem()
-            .is_some_and(|s| Path::new(s).extension().is_some_and(|e| e == "original"))
+        && !nightshift_domain::naming::is_kept_original(name)
 }
 
 /// Every item receipt filed under the archive, at any depth below a `receipts` folder, in byte

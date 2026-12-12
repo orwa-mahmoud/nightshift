@@ -531,7 +531,7 @@ impl Plan<'_> {
                 p = &p[..cut];
                 after.insert(p.to_owned());
             }
-            if is_file && is_md(rel) && !is_original(rel) {
+            if is_file && is_md(rel) && !nightshift_domain::naming::is_kept_original(rel) {
                 files.push(rel.to_owned());
             }
         });
@@ -869,13 +869,6 @@ fn edit_json(path: &Path, edit: &dyn Fn(&mut Value)) -> io::Result<()> {
 /// Whether a path names a Markdown file, by its extension as written.
 fn is_md(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|e| e == "md")
-}
-
-/// Whether a Markdown file is a kept original, `*.original.md`.
-fn is_original(path: &str) -> bool {
-    Path::new(path)
-        .file_stem()
-        .is_some_and(|s| Path::new(s).extension().is_some_and(|e| e == "original"))
 }
 
 /// The value at a dotted path.

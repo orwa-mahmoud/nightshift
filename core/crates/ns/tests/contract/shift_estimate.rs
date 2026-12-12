@@ -2,6 +2,7 @@
 //! archived receipts with time and tokens, a receipt with a figure missing, an item count, and
 //! the refusals.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::support::{compare_writes_named, Fixture};
@@ -13,7 +14,7 @@ fn same(t: &str) -> String {
 fn receipt(work: &str, tokens: Option<(u64, u64)>) -> String {
     let mut text = format!("# Item\n\n<!-- usage -->\n| working | {work} |\n");
     if let Some((i, o)) = tokens {
-        text.push_str(&format!("<!-- tokens {i} 0 0 {o} 0 -->\n"));
+        nightshift_domain::put!(text, "<!-- tokens {i} 0 0 {o} 0 -->\n");
     }
     text.push_str("<!-- /usage -->\n\nThe model wrote this.\n");
     text
@@ -23,7 +24,7 @@ fn site(f: &Fixture, n: usize) {
     f.file("state-version", "3\n");
     let mut list = String::from("## Items\n\n");
     for i in 1..=n {
-        list.push_str(&format!("- [x] **{i}. Item {i}.** <!-- id: a{i:03} -->\n"));
+        nightshift_domain::put!(list, "- [x] **{i}. Item {i}.** <!-- id: a{i:03} -->\n");
     }
     list.push_str("- [ ] **9. Open.**\n");
     f.file("runs/night/punch-list.md", &list);
