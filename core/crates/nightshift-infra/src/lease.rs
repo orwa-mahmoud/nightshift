@@ -389,3 +389,17 @@ pub fn adopt(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
         },
     )
 }
+
+/// Remove the lease, under its lock: the shift has ended and nothing owns it.
+///
+/// # Errors
+/// The lease could not be removed, or its lock is busy.
+pub fn release(site: &Site) -> Result<(), Refused> {
+    let _held = lock(site)?;
+    match site.path("lease") {
+        Some(file) if fs::symlink_metadata(&file).is_ok() => {
+            fs::remove_file(&file).map_err(|_| Refused::Invalid)
+        }
+        _ => Ok(()),
+    }
+}

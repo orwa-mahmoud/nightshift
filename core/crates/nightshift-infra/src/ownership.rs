@@ -71,7 +71,12 @@ fn session_text(c: &Caller, session: &str, transcript: &str) -> Option<String> {
             .all(|s| line_ok(s))
         && c.pid.bytes().all(|b| b.is_ascii_digit())
         && hosts::known(&c.host);
-    ok.then(|| format!("{session}\n{transcript}\n{}\n{}\n{}\n", c.pid, c.start, c.host))
+    ok.then(|| {
+        format!(
+            "{session}\n{transcript}\n{}\n{}\n{}\n",
+            c.pid, c.start, c.host
+        )
+    })
 }
 
 /// Record the first conversation of the shift. The complete file appears at once, and a second
@@ -197,7 +202,10 @@ fn lease_recover(site: &Site, c: &Caller, session: &str) -> bool {
         return false;
     }
     let readable = |p: &std::path::Path| fs::File::open(p).is_ok();
-    if let Some(file) = site.path("lease").filter(|p| fs::symlink_metadata(p).is_ok()) {
+    if let Some(file) = site
+        .path("lease")
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+    {
         if !file.is_symlink() {
             if !readable(&file) {
                 return false;
@@ -209,17 +217,26 @@ fn lease_recover(site: &Site, c: &Caller, session: &str) -> bool {
             }
         }
     }
-    if let Some(file) = site.path("session").filter(|p| fs::symlink_metadata(p).is_ok()) {
+    if let Some(file) = site
+        .path("session")
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+    {
         if file.is_symlink() || !readable(&file) {
             return false;
         }
-        let pid: String = session_line(site, 3).chars().filter(|c| !c.is_whitespace()).collect();
+        let pid: String = session_line(site, 3)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
         let start = session_line(site, 4).replace('\r', "");
         if !pid_clear(&pid, &start, &c.pid) {
             return false;
         }
     }
-    if let Some(file) = site.path("watchman").filter(|p| fs::symlink_metadata(p).is_ok()) {
+    if let Some(file) = site
+        .path("watchman")
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+    {
         if file.is_symlink() || !file.is_file() || !readable(&file) {
             return false;
         }
@@ -281,7 +298,10 @@ fn rebind(site: &Site, c: &Caller, mode: Mode) -> Result<String, Verdict> {
     {
         check(recover_or_refuse(site, c, mode, "BLOCKED: the shift process lease could not bind the recovered conversation. Issue STOP from another session, then run Start again.", &c.session))?;
     }
-    let session_pid: String = session_line(site, 3).chars().filter(|ch| !ch.is_whitespace()).collect();
+    let session_pid: String = session_line(site, 3)
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
     if record != c.session || (!c.pid.is_empty() && session_pid != c.pid) {
         let transcript = if c.transcript.is_empty() {
             session_line(site, 2)
@@ -335,28 +355,13 @@ pub fn authorize(site: &Site, c: &Caller, mode: Mode, record: Option<&str>) -> V
     if record.is_empty() {
         return Verdict::Owner;
     }
-    let check_session = if c.session.is_empty() { record.clone() } else { c.session.clone() };
-    let lease_file = site.path("lease");
-    let title = hosts::field(&c.host, "TITLE").unwrap_or_default();
-    if lease_file.as_ref().is_none_or(|f| fs::symlink_metadata(f).is_err()) {
-        if lease::claim_initial(site, &c.claimant(&record)).is_err() {
-            if let v @ (Verdict::Pass | Verdict::Refuse(_)) = recover_or_refuse(site, c, mode, "BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again.", &record) {
-                return v;
-            }
-        }
-    } else if let Some(adopt) = hosts::field(&c.host, "ADOPTS_LEASE_FROM").filter(|a| !a.is_empty()) {
-        if let Some(l) = lease::load(site) {
-            if l.host == adopt && l.session == record && l.nonce.is_empty() && c.nonce.is_empty() {
-                // Another host's hooks also ran in this conversation and leased under its own
-                // name while the record names this host: reclaim so this host's guard owns it.
-                if lease::adopt(site, &c.claimant(&record)).is_err() {
-                    let message = format!("BLOCKED: the shift process lease could not be reclaimed for {title}. Issue STOP from another session, then run Start again.");
-                    if let v @ (Verdict::Pass | Verdict::Refuse(_)) = recover_or_refuse(site, c, mode, &message, &record) {
-                        return v;
-                    }
-                }
-            }
-        }
+    let check_session = if c.session.is_empty() {
+        record.clone()
+    } else {
+        c.session.clone()
+    };
+    if let Some(v) = ensure_lease(site, c, mode, &record) {
+        return v;
     }
     let mut allowed = lease::allows(site, &c.claimant(&check_session));
     // A recovery attempt that died holds nothing: the conversation the record names takes the
@@ -390,28 +395,77 @@ pub fn authorize(site: &Site, c: &Caller, mode: Mode, record: Option<&str>) -> V
         }
         Allows::Yes => {}
     }
-    if !c.session.is_empty() && !c.pid.is_empty() && c.nonce.is_empty() {
-        const UNREADABLE: &str = "BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again.";
-        if lease::load(site).is_none() {
-            if let v @ (Verdict::Pass | Verdict::Refuse(_)) = recover_or_refuse(site, c, mode, UNREADABLE, &record) {
-                return v;
-            }
-            if lease::load(site).is_none() {
-                return refuse_or_pass(mode, UNREADABLE);
+    refresh_session(site, c, mode, &record).unwrap_or(Verdict::Owner)
+}
+
+/// Create the lease for the recorded conversation when there is none, or take over one another
+/// host's hooks wrote for it. `Some` answers the caller when that fails.
+fn ensure_lease(site: &Site, c: &Caller, mode: Mode, record: &str) -> Option<Verdict> {
+    let lease_file = site.path("lease");
+    let title = hosts::field(&c.host, "TITLE").unwrap_or_default();
+    if lease_file
+        .as_ref()
+        .is_none_or(|f| fs::symlink_metadata(f).is_err())
+    {
+        if lease::claim_initial(site, &c.claimant(record)).is_err() {
+            if let v @ (Verdict::Pass | Verdict::Refuse(_)) = recover_or_refuse(site, c, mode, "BLOCKED: the shift process lease could not be created. Issue STOP from another session, then run Start again.", record) {
+                return Some(v);
             }
         }
-        let held = lease::load(site).unwrap_or_default();
-        let session_pid: String = session_line(site, 3).chars().filter(|ch| !ch.is_whitespace()).collect();
-        if held.pid == c.pid && session_pid != c.pid {
-            let transcript = if c.transcript.is_empty() { session_line(site, 2) } else { c.transcript.clone() };
-            if session_replace(site, c, &c.session, &transcript).is_err() {
-                if let v @ (Verdict::Pass | Verdict::Refuse(_)) = recover_or_refuse(site, c, mode, "BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again.", &record) {
-                    return v;
+    } else if let Some(adopt) = hosts::field(&c.host, "ADOPTS_LEASE_FROM").filter(|a| !a.is_empty())
+    {
+        if let Some(l) = lease::load(site) {
+            if l.host == adopt && l.session == record && l.nonce.is_empty() && c.nonce.is_empty() {
+                // Another host's hooks also ran in this conversation and leased under its own
+                // name while the record names this host: reclaim so this host's guard owns it.
+                if lease::adopt(site, &c.claimant(record)).is_err() {
+                    let message = format!("BLOCKED: the shift process lease could not be reclaimed for {title}. Issue STOP from another session, then run Start again.");
+                    if let v @ (Verdict::Pass | Verdict::Refuse(_)) =
+                        recover_or_refuse(site, c, mode, &message, record)
+                    {
+                        return Some(v);
+                    }
                 }
             }
         }
     }
-    Verdict::Owner
+    None
+}
+
+/// Point the conversation record at the process that now holds the lease, after an interactive
+/// reclaim. `Some` answers the caller when that fails.
+fn refresh_session(site: &Site, c: &Caller, mode: Mode, record: &str) -> Option<Verdict> {
+    if !c.session.is_empty() && !c.pid.is_empty() && c.nonce.is_empty() {
+        const UNREADABLE: &str = "BLOCKED: the shift process lease became unreadable. Issue STOP from another session, then run Start again.";
+        if lease::load(site).is_none() {
+            if let v @ (Verdict::Pass | Verdict::Refuse(_)) =
+                recover_or_refuse(site, c, mode, UNREADABLE, record)
+            {
+                return Some(v);
+            }
+            if lease::load(site).is_none() {
+                return Some(refuse_or_pass(mode, UNREADABLE));
+            }
+        }
+        let held = lease::load(site).unwrap_or_default();
+        let session_pid: String = session_line(site, 3)
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .collect();
+        if held.pid == c.pid && session_pid != c.pid {
+            let transcript = if c.transcript.is_empty() {
+                session_line(site, 2)
+            } else {
+                c.transcript.clone()
+            };
+            if session_replace(site, c, &c.session, &transcript).is_err() {
+                if let v @ (Verdict::Pass | Verdict::Refuse(_)) = recover_or_refuse(site, c, mode, "BLOCKED: the reclaimed interactive process could not refresh .shift-session. Issue STOP from another session, then run Start again.", record) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// The gate's protocol: rebind, then authorize, with no Start probe between them.

@@ -41,6 +41,16 @@ pub fn plain_now() -> String {
     Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
+/// A local `YYYY-MM-DDTHH:MM:SS` time as a UNIX epoch, the form a hand-written deadline takes.
+#[must_use]
+pub fn parse_local(text: &str) -> Option<i64> {
+    chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S")
+        .ok()?
+        .and_local_timezone(Local)
+        .single()
+        .map(|d| d.timestamp())
+}
+
 /// Now, as a UNIX epoch.
 #[must_use]
 pub fn epoch_now() -> i64 {

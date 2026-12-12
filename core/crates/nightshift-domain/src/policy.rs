@@ -90,6 +90,15 @@ impl ShiftPolicy {
         }
     }
 
+    /// The deadline a valid snapshot records, as a UNIX epoch.
+    #[must_use]
+    pub fn deadline_epoch(&self) -> Option<i64> {
+        match self {
+            Self::Ok(snapshot) => snapshot.document.get("deadlineEpoch")?.as_i64(),
+            _ => None,
+        }
+    }
+
     /// The shift id of a valid snapshot.
     #[must_use]
     pub fn shift_id(&self) -> Option<&str> {

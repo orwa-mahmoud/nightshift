@@ -1,0 +1,164 @@
+//! The clock-out gate answers as the shell's does: release when nothing is armed or the stop is
+//! the owner's, hold with the contract while items are open, end the shift on a stop-work order,
+//! on done and at quitting time, end a stalled shift only on the owner's `stallMax`, let a turn
+//! that ended at its usage limit go, and leave another conversation's stop alone.
+
+use std::path::Path;
+
+use regex::Regex;
+
+use crate::support::{compare_hook, Fixture, HookCall};
+
+fn normal(t: &str) -> String {
+    let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9:]{5,8})?( \(UTC[+-][0-9:]+\))?")
+        .expect("compiles")
+        .replace_all(t, "<time>");
+    let t = Regex::new(r"\b1[0-9]{9}\b")
+        .expect("compiles")
+        .replace_all(&t, "<epoch>");
+    // A timeline drawn up to this second; its drawing is the receipts index contract's to check.
+    let t = Regex::new(r"(?s)<svg .*</svg>")
+        .expect("compiles")
+        .replace_all(&t, "<svg/>");
+    // A session measured up to now: two runs seconds apart record their own elapsed seconds.
+    Regex::new(r"(?m)^- <epoch> <epoch> [0-9]+ ")
+        .expect("compiles")
+        .replace_all(&t, "- <epoch> <epoch> <seconds> ")
+        .into_owned()
+}
+
+fn claude(project: &Path) -> Vec<(String, String)> {
+    vec![("CLAUDE_PROJECT_DIR".into(), project.display().to_string())]
+}
+
+fn codex(project: &Path) -> Vec<(String, String)> {
+    vec![("CODEX_PROJECT_DIR".into(), project.display().to_string())]
+}
+
+const RULES: &str = r#"{"clockOutMessage":"DO NOT STOP — keep working the punch list at ${punch}.","stallMax":0,"stallWarnEvery":3}"#;
+
+const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Open two.** <!-- id: bb22 -->\n";
+
+/// An armed run owned by conversation `s1`, its ticked item already marked.
+fn armed(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file("rules.json", RULES);
+    f.file("runs/night/punch-list.md", PUNCH);
+    f.file("runs/night/run/.shift-armed", "");
+    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file(
+        "runs/night/run/usage/marks.tsv",
+        "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
+    );
+}
+
+fn gate<'a>(
+    host: &'a str,
+    payload: &'a str,
+    env: &'a dyn Fn(&Path) -> Vec<(String, String)>,
+) -> HookCall<'a> {
+    HookCall {
+        host,
+        hook: "clock-out-gate",
+        payload,
+        env,
+    }
+}
+
+const S1: &str = r#"{"session_id":"s1","stop_hook_active":false}"#;
+
+#[test]
+fn the_gate_holds_open_work_and_releases_the_rest() {
+    let env = claude;
+    compare_hook(
+        "gate-unarmed",
+        |f| f.file("state-version", "3\n"),
+        &gate("claude", S1, &env),
+        &normal,
+    );
+    compare_hook("gate-hold", armed, &gate("claude", S1, &env), &normal);
+    let other = r#"{"session_id":"s2"}"#;
+    compare_hook(
+        "gate-other-session",
+        armed,
+        &gate("claude", other, &env),
+        &normal,
+    );
+    let bare = |f: &Fixture| {
+        armed(f);
+        f.file("rules.json", "{}\n");
+    };
+    compare_hook(
+        "gate-hold-no-message",
+        bare,
+        &gate("claude", S1, &env),
+        &normal,
+    );
+    let x = codex;
+    let codex_site = |f: &Fixture| {
+        armed(f);
+        f.file("runs/night/run/.shift-session", "s1\n\n\n\ncodex\n");
+    };
+    compare_hook(
+        "gate-hold-codex",
+        codex_site,
+        &gate("codex", S1, &x),
+        &normal,
+    );
+}
+
+#[test]
+fn the_gate_ends_the_shift() {
+    let env = claude;
+    let stopped = |f: &Fixture| {
+        armed(f);
+        f.file("runs/night/STOP", "owner\n");
+    };
+    compare_hook("gate-stop", stopped, &gate("claude", S1, &env), &normal);
+    let done = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "runs/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n",
+        );
+    };
+    compare_hook("gate-done", done, &gate("claude", S1, &env), &normal);
+    let late = |f: &Fixture| {
+        armed(f);
+        f.file("runs/night/run/deadline", "1700000000\n");
+    };
+    compare_hook("gate-deadline", late, &gate("claude", S1, &env), &normal);
+    let stalled = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "rules.json",
+            r#"{"clockOutMessage":"DO NOT STOP.","stallMax":2,"stallWarnEvery":3}"#,
+        );
+        f.file("runs/night/run/.stall", "x\n1\n");
+    };
+    compare_hook(
+        "gate-stall-new",
+        stalled,
+        &gate("claude", S1, &env),
+        &normal,
+    );
+}
+
+#[test]
+fn a_turn_at_its_usage_limit_is_let_go() {
+    let env = claude;
+    let limited = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "t.jsonl",
+            "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n{\"type\":\"user\",\"isMeta\":true,\"message\":{\"content\":\"Usage limit reached; a short grace allowance remains\"}}\n",
+        );
+    };
+    let p = r#"{"session_id":"s1","transcript_path":"<project>/.nightshift/t.jsonl"}"#;
+    compare_hook(
+        "gate-usage-limit",
+        limited,
+        &gate("claude", p, &env),
+        &normal,
+    );
+}

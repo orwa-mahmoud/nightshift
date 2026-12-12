@@ -2,6 +2,7 @@
 //! wire format comes from its descriptor and its own behaviour from its adapter; the hooks here
 //! decide and never name a host.
 
+mod clock_out_gate;
 mod prompt_expansion;
 mod prompt_submit;
 mod pulse;
@@ -64,6 +65,7 @@ type Body = fn(&Hook) -> u8;
 
 /// Every hook, by the name the manifests use.
 const HOOKS: &[(&str, Body, bool)] = &[
+    ("clock-out-gate", clock_out_gate::run, true),
     ("prompt-expansion", prompt_expansion::run, false),
     ("prompt-submit", prompt_submit::run, false),
     ("pulse", pulse::run, false),

@@ -1,0 +1,756 @@
+//! The clock-out gate: the stop hook for every host. The punch list is the only truth. On every
+//! stop attempt, in order: a stop-work order releases (open boxes stay open); done, with no
+//! ticked item still missing blocking evidence, releases; quitting time writes `STOP` and
+//! releases; otherwise the stop is held and the contract re-injected. A stalled shift is held by
+//! default and warned about; only the owner's `stallMax` ends it. Every ending runs the one
+//! terminal sequence.
+
+use std::fs;
+use std::path::Path;
+
+use nightshift_domain::punch;
+use nightshift_domain::state_kind::{refuse_message, StateKind};
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
+use nightshift_infra::run_page::REVIEW_DISPOSITIONS;
+use nightshift_infra::shift_end::{self, rule};
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::{
+    clock, evidence, gate_usage, hook_io, hosts, list_history, shift_log, status, usage, worker,
+};
+
+use super::Hook;
+
+/// Short reminders in a row before the whole contract is sent again, when nothing sets it.
+const REMINDER_LIMIT_DEFAULT: u64 = 10;
+/// How long the gate waits for the site lock before deciding unlocked.
+const LOCK_TRIES: u32 = 20;
+
+/// What the gate answers: hold the stop with a reason, or let it through.
+enum Answer {
+    Hold(String),
+    Release,
+}
+
+struct Gate<'a> {
+    hook: &'a Hook,
+    site: Site,
+    workspace: std::path::PathBuf,
+    open: usize,
+    ticked: usize,
+    /// The owner's knobs, read once at the start of every stop: `stallMax`, `stallWarnEvery`,
+    /// `longUnitWarnMinutes` and the expanded `clockOutMessage`.
+    stall_max: String,
+    stall_warn: String,
+    long_unit: String,
+    message: String,
+}
+
+impl Gate<'_> {
+    fn log(&self, line: &str) {
+        if let Err(e) = shift_log::append(&self.site, line) {
+            eprintln!("nightshift: the shift log was not written ({line}): {e}");
+        }
+    }
+
+    fn total(&self) -> usize {
+        self.open + self.ticked
+    }
+
+    fn path(&self, key: &str) -> Option<std::path::PathBuf> {
+        self.site.path(key)
+    }
+
+    fn rule(&self, key: &str, env: &str) -> String {
+        rule(&self.site, key, env)
+    }
+
+    fn expand(&self, text: &str) -> String {
+        nightshift_domain::layout::expand_injected(
+            self.site.table(),
+            &self.workspace.display().to_string(),
+            nightshift_domain::layout::layout_version(self.site.state()),
+            &self.site.selected_run().unwrap_or_default(),
+            text,
+        )
+    }
+
+    /// End the shift, then hold once more for what an ended shift still owes: dispositions for
+    /// open snags, then filing when the owner asked for it. Asking is recorded, so the next stop
+    /// releases either way.
+    fn end_and_stop(&self, summary: &str) -> Answer {
+        let _ = shift_end::end(&self.site, summary);
+        let hold = self.ending_hold();
+        if hold.is_empty() {
+            return Answer::Release;
+        }
+        self.log(
+            "holding once so this shift's snags and filing are settled before the session ends",
+        );
+        Answer::Hold(hold)
+    }
+
+    fn ending_hold(&self) -> String {
+        let mut out = String::new();
+        if let Some(message) = self.snags_due() {
+            out = message;
+        }
+        if self.filing_due() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&self.filing_message());
+        }
+        out
+    }
+
+    fn snags_due(&self) -> Option<String> {
+        let ended = self.path("ended").filter(|e| is_plain_file(e))?;
+        if fs::read_to_string(&ended)
+            .ok()?
+            .lines()
+            .any(|l| l == "snagsAsked=1")
+        {
+            return None;
+        }
+        let snag = self.path("snag-log").filter(|p| is_plain_file(p))?;
+        let text = fs::read_to_string(&snag).ok()?;
+        let lines: Vec<(usize, String)> = nightshift_domain::inbox::read(&text)
+            .open(REVIEW_DISPOSITIONS)
+            .into_iter()
+            .map(|(line, first)| (line, first.replace('\r', "")))
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        append(&ended, "snagsAsked=1\n").ok()?;
+        let count = lines.len();
+        let named: Vec<String> = lines
+            .iter()
+            .take(5)
+            .map(|(line, text)| {
+                let t = if text.chars().count() > 80 {
+                    format!("{}...", text.chars().take(77).collect::<String>())
+                } else {
+                    text.clone()
+                };
+                format!("line {line}: {t}")
+            })
+            .collect();
+        let count = if count == 1 {
+            "1 snag-log entry carries no disposition, so Archive keeps it".to_owned()
+        } else {
+            format!("{count} snag-log entries carry no disposition, so Archive keeps them")
+        };
+        Some(format!(
+            "BEFORE YOU STOP - {count} live for the owner ({}). Give each one that is settled its disposition after a \" · \" separator - fixed in <commit>, ignored, answered, rejected-because <why> or accepted-tradeoff <why> - and leave open only what the owner must decide. Stopping again releases the session either way.",
+            named.join("; ")
+        ))
+    }
+
+    fn filing_due(&self) -> bool {
+        let (Some(pending), Some(ended), Some(armed)) = (
+            self.path("pending-filing"),
+            self.path("ended"),
+            self.path("armed"),
+        ) else {
+            return false;
+        };
+        if !is_plain_file(&ended) || armed.is_file() || !is_plain_file(&pending) {
+            return false;
+        }
+        if fs::read_to_string(&pending)
+            .unwrap_or_default()
+            .lines()
+            .any(|l| l == "asked=1")
+        {
+            return false;
+        }
+        append(&pending, "asked=1\n").is_ok()
+    }
+
+    fn filing_message(&self) -> String {
+        let rel = self
+            .site
+            .layout()
+            .relative("pending-filing", "")
+            .unwrap_or_else(|| ".pending-filing".into());
+        format!("DO NOT STOP YET — this shift has ended and archive.automatic is on, so file it before the session terminates. Run Archive now: decide from the punch list and the records which belong to work that is finished with, file those, and delete .nightshift/{rel} when it is done. Stopping again releases the session whether or not filing succeeded, and an unfiled marker is picked up by the next explicit Archive.")
+    }
+
+    fn honor_stop(&self) -> Answer {
+        let reason = self
+            .path("stop")
+            .and_then(|s| fs::read_to_string(s).ok())
+            .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+            .unwrap_or_default();
+        let reason = if reason.is_empty() {
+            String::new()
+        } else {
+            format!(" ({reason})")
+        };
+        self.end_and_stop(&format!(
+            "shift ended{reason}: {}/{} done",
+            self.ticked,
+            self.total()
+        ))
+    }
+
+    /// The earlier of the deadline file and the shift policy's `deadlineEpoch`; a mismatch
+    /// between them is logged, naming both.
+    fn deadline_passed(&self) -> bool {
+        let file_target = self
+            .path("deadline")
+            .filter(|p| is_plain_file(p))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+            .filter(|t| !t.is_empty())
+            .and_then(|t| {
+                if t.bytes().all(|b| b.is_ascii_digit()) {
+                    t.parse::<i64>().ok()
+                } else {
+                    clock::parse_local(&t)
+                }
+            });
+        let policy_target = nightshift_infra::work_target::policy_deadline(&self.site);
+        // The gate reads the earlier of the two: a deadline on either one is the whistle.
+        let target = match (file_target, policy_target) {
+            (None, p) => p,
+            (Some(f), None) => Some(f),
+            (Some(f), Some(p)) if f == p => Some(f),
+            (Some(f), Some(p)) => {
+                self.log(&format!("deadline mismatch — deadline file {f} does not match shift-policy deadlineEpoch {p}; honoring the earlier value"));
+                Some(p.min(f))
+            }
+        };
+        target.is_some_and(|t| clock::epoch_now() >= t)
+    }
+
+    fn worker_release_due(&self) -> bool {
+        let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+        !nonce.is_empty()
+            && self
+                .path("worker-blocked")
+                .filter(|p| is_plain_file(p))
+                .and_then(|p| fs::read_to_string(p).ok())
+                .is_some_and(|t| t.lines().next() == Some(nonce.as_str()))
+    }
+
+    fn worker_blocked(fingerprint: &str) -> bool {
+        let mark = std::env::var("NIGHTSHIFT_WORKER_MARK").unwrap_or_default();
+        let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+        !mark.is_empty() && !nonce.is_empty() && fingerprint == mark
+    }
+
+    fn hold_worker_revival(&self) {
+        let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+        if let Some(f) = self.path("worker-blocked") {
+            if let Err(e) = replace_marker(&f, &format!("{nonce}\n")) {
+                eprintln!("nightshift: {} was not written: {e}", f.display());
+            }
+        }
+    }
+
+    fn blocked_worker_message(&self) -> String {
+        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this run until Start is run again.", self.site.name("parking-lot"))
+    }
+
+    fn long_unit_warn_due(&self, minutes: &str) -> bool {
+        let Ok(mins) = minutes.parse::<i64>() else {
+            return false;
+        };
+        if mins == 0 {
+            return false;
+        }
+        let Some(armed) = self.path("armed").filter(|a| is_plain_file(a)) else {
+            return false;
+        };
+        let Some(start) = fs::metadata(&armed)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|d| i64::try_from(d.as_secs()).ok())
+        else {
+            return false;
+        };
+        clock::epoch_now() - start >= mins * 60 && worker::checkpoint_token(&self.site) == "none"
+    }
+
+    fn open_item(&self) -> String {
+        let text = self
+            .path("punch-list")
+            .and_then(|p| fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        punch::items(&text)
+            .into_iter()
+            .find(|i| i.state == punch::ItemState::Open)
+            .map(|i| i.label)
+            .unwrap_or_default()
+    }
+
+    fn list_fingerprint(&self) -> String {
+        self.path("punch-list")
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map(|t| punch::digest(&punch::list_view(&t)))
+            .unwrap_or_default()
+    }
+
+    fn stall_state(&self, warn: &str) -> &'static str {
+        let n = self
+            .path("stall")
+            .filter(|p| is_plain_file(p))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|t| t.lines().nth(1).map(|l| l.trim().to_owned()))
+            .and_then(|n| n.parse::<u64>().ok());
+        match (n, warn.parse::<u64>().ok().filter(|w| *w > 0)) {
+            (Some(n), Some(w)) if n >= w => "warned",
+            _ => "quiet",
+        }
+    }
+
+    /// The reason this block carries: the whole contract, unless the owner chose `changed-only`
+    /// and the gate positively knows nothing moved since the last block.
+    fn reminder_text(&self, full: &str, fingerprint: &str) -> String {
+        let text = self.reminder_body(full, fingerprint);
+        let missing: Vec<String> = status::missing_model_text_labels(&self.site)
+            .iter()
+            .map(|l| {
+                let nn = nightshift_domain::naming::number(l);
+                if nn.is_empty() {
+                    l.clone()
+                } else {
+                    nn
+                }
+            })
+            .collect();
+        if missing.is_empty() {
+            text
+        } else {
+            format!("{text} Receipts missing model text: {}", missing.join(", "))
+        }
+    }
+
+    fn remember(&self, fingerprint: &str, count: u64) {
+        if !self.site.state().root().is_dir() {
+            return;
+        }
+        if let Some(file) = self.path("clock-out-reminder") {
+            if let Err(e) = replace_marker(&file, &format!("{fingerprint}\n{count}\n")) {
+                eprintln!("nightshift: {} was not written: {e}", file.display());
+            }
+        }
+    }
+
+    fn reminder_body(&self, full: &str, fingerprint: &str) -> String {
+        let mode = self.rule("clockOutReminderMode", "NIGHTSHIFT_CLOCKOUT_REMINDER_MODE");
+        if mode != "changed-only" {
+            self.remember(fingerprint, 0);
+            return full.to_owned();
+        }
+        if let Some(reset) = self.path("context-reset") {
+            if fs::symlink_metadata(&reset).is_ok() {
+                if let Err(e) = fs::remove_file(&reset) {
+                    eprintln!("nightshift: {} was not removed: {e}", reset.display());
+                }
+                self.remember(fingerprint, 0);
+                return full.to_owned();
+            }
+        }
+        let previous = self
+            .path("clock-out-reminder")
+            .filter(|f| is_plain_file(f))
+            .and_then(|f| fs::read_to_string(f).ok())
+            .filter(|t| !t.is_empty());
+        let Some(previous) = previous else {
+            self.remember(fingerprint, 0);
+            return full.to_owned();
+        };
+        let mut lines = previous.lines();
+        let last = lines.next().unwrap_or("");
+        let count = lines
+            .next()
+            .map(|c| {
+                c.chars()
+                    .filter(|ch| !ch.is_whitespace())
+                    .collect::<String>()
+            })
+            .and_then(|c| c.parse::<u64>().ok());
+        let (Some(count), false) = (count, last.is_empty() || last != fingerprint) else {
+            self.remember(fingerprint, 0);
+            return full.to_owned();
+        };
+        let limit = self
+            .rule(
+                "clockOutReminderLimit",
+                "NIGHTSHIFT_CLOCKOUT_REMINDER_LIMIT",
+            )
+            .parse::<u64>()
+            .ok()
+            .filter(|l| *l > 0)
+            .unwrap_or(REMINDER_LIMIT_DEFAULT);
+        let short = self.rule("clockOutReminder", "NIGHTSHIFT_CLOCKOUT_REMINDER");
+        if count >= limit || short.is_empty() {
+            self.remember(fingerprint, 0);
+            return full.to_owned();
+        }
+        self.remember(fingerprint, count + 1);
+        short
+            .replace("{item}", &self.open_item())
+            .replace("{open}", &self.open.to_string())
+            .replace("{ticked}", &self.ticked.to_string())
+            .replace("{total}", &self.total().to_string())
+    }
+
+    /// The stall guard: consecutive stop attempts with no progress (a tick, a commit, or an
+    /// artifact receipt). Held by default and warned about every `stallWarnEvery` stuck attempts;
+    /// ended only on the owner's `stallMax`. `Some` answers the stop; `None` carries on, with
+    /// `blocked` set for a headless worker that moved nothing since its launch.
+    fn stall_guard(&self, max: &str, warn: &str, blocked: &mut bool) -> Option<Answer> {
+        let (Ok(max), Some(warn)) = (
+            max.parse::<u64>(),
+            warn.parse::<u64>().ok().filter(|w| *w > 0),
+        ) else {
+            self.log(&format!("stall guard down — stallMax/stallWarnEvery unreadable ({} absent or incomplete); run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex or Cursor)", self.site.name("rules")));
+            return None;
+        };
+        let fingerprint = worker::progress_mark(&self.site);
+        let stall = self.path("stall")?;
+        let (prev, n) = if is_plain_file(&stall) {
+            let t = fs::read_to_string(&stall).unwrap_or_default();
+            let mut l = t.lines();
+            (
+                l.next().unwrap_or("").to_owned(),
+                l.next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0),
+            )
+        } else {
+            (String::new(), 0)
+        };
+        let mut attempts = if prev == fingerprint { n + 1 } else { 1 };
+        if max > 0 {
+            if attempts >= max {
+                self.log(&format!(
+                    "stalled — auto-ended, {attempts} attempts no progress, {}/{} done, items left open",
+                    self.ticked,
+                    self.total()
+                ));
+                if let Some(stop) = self.path("stop") {
+                    if let Err(e) = fs::write(&stop, "stalled\n") {
+                        eprintln!("nightshift: {} was not written: {e}", stop.display());
+                    }
+                }
+                return Some(self.end_and_stop(&format!(
+                    "stalled: {}/{} done, {attempts} attempts no progress",
+                    self.ticked,
+                    self.total()
+                )));
+            }
+        } else if attempts >= warn {
+            self.log(&format!("stall warning — session active, no durable checkpoint since the last {attempts} stop attempts, {}/{} done; keeping shift open", self.ticked, self.total()));
+            attempts = 0;
+            *blocked = Self::worker_blocked(&fingerprint);
+        }
+        if let Err(e) = replace_marker(&stall, &format!("{fingerprint}\n{attempts}\n")) {
+            eprintln!("nightshift: {} was not written: {e}", stall.display());
+        }
+        None
+    }
+}
+
+fn append(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    fs::OpenOptions::new()
+        .append(true)
+        .open(path)?
+        .write_all(text.as_bytes())
+}
+
+/// Write a marker the gate keeps, removing a link planted where it goes.
+fn replace_marker(path: &Path, text: &str) -> std::io::Result<()> {
+    if path.is_symlink() {
+        fs::remove_file(path)?;
+    }
+    fs::write(path, text)
+}
+
+fn answer(hook: &Hook, a: &Answer) {
+    match a {
+        Answer::Hold(reason) => Hook::say(&hook_io::block(hook.host, reason)),
+        Answer::Release => Hook::say(&hook_io::release(hook.host)),
+    }
+}
+
+pub fn run(hook: &Hook) -> u8 {
+    let a = decide(hook);
+    answer(hook, &a);
+    0
+}
+
+/// What the ownership protocol knows about this stop: the host, the conversation, its process
+/// where the host vouches for its ancestry, and a revival's nonce and generation.
+fn caller(hook: &Hook, site: &Site) -> Caller {
+    let vouches = hosts::field(hook.host, "VOUCHES_ANCESTRY").as_deref() == Some("1");
+    let (pid, start) = if vouches {
+        ownership::host_process(site, hook.host, super::revival())
+    } else {
+        (String::new(), String::new())
+    };
+    Caller {
+        host: hook.host.to_owned(),
+        session: hook.input.session_id.clone(),
+        transcript: hook.input.transcript.clone(),
+        pid,
+        start,
+        nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
+        generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
+        revival: super::revival(),
+    }
+}
+
+fn decide(hook: &Hook) -> Answer {
+    let host_dir = hook.host_dir();
+    let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
+        return Answer::Hold("DO NOT STOP — .nightshift-link is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing .nightshift/.".into());
+    };
+    let kind = nightshift_infra::state_dir::kind(&workspace);
+    if matches!(kind, StateKind::Malformed | StateKind::Future) {
+        return Answer::Hold(format!("DO NOT STOP — {}", refuse_message(kind)));
+    }
+    let Some(base) = hook.site(&workspace) else {
+        return Answer::Release;
+    };
+    let stands_down = hook.adapter.stands_down(&base, &hook.input.transcript);
+    if !stands_down {
+        super::note_copy(hook, &base);
+    }
+    let site = base;
+    let punch_file = site.path("punch-list");
+    let counts = punch_file.as_deref().map_or(Some((0, 0)), |p| {
+        if !p.is_file() {
+            return Some((0, 0));
+        }
+        Some((
+            nightshift_infra::punch_file::count(p, ' ')?,
+            nightshift_infra::punch_file::count(p, 'x')?,
+        ))
+    });
+    let unreadable = counts.is_none();
+    let (open, ticked) = counts.unwrap_or((0, 0));
+    let knob = |key: &str, env: &str| rule(&site, key, env);
+    let (stall_max, stall_warn, long_unit, raw_message) = (
+        knob("stallMax", "NIGHTSHIFT_STALL_MAX"),
+        knob("stallWarnEvery", "NIGHTSHIFT_STALL_WARN"),
+        knob("longUnitWarnMinutes", "NIGHTSHIFT_LONG_UNIT_WARN"),
+        knob("clockOutMessage", "NIGHTSHIFT_GATE_MESSAGE"),
+    );
+    let mut gate = Gate {
+        hook,
+        site,
+        workspace,
+        open,
+        ticked,
+        stall_max,
+        stall_warn,
+        long_unit,
+        message: String::new(),
+    };
+    gate.message = gate.expand(&raw_message);
+    let caller = caller(hook, &gate.site);
+    // An ended shift the owner asked to have filed is held once so the model can file it.
+    if gate.filing_due() {
+        gate.log("archive.automatic is on - holding once so this shift can be filed before the session ends");
+        return Answer::Hold(gate.filing_message());
+    }
+    // A shift exists because the owner started one, never because a list exists.
+    if !gate.path("armed").is_some_and(|a| a.is_file()) {
+        return Answer::Release;
+    }
+    // An owner's interrupt releases without reinjecting or clocking out.
+    if hook.adapter.stop_released(&hook.input.stop_status) {
+        return Answer::Release;
+    }
+    let lock_path = gate.path("lock");
+    let stop_present = || gate.path("stop").is_some_and(|s| s.is_file());
+    // STOP is an owner capability: any stop event carries an owner-issued order through.
+    if stop_present() {
+        let _held = lock_path
+            .as_ref()
+            .filter(|_| gate.site.state().root().is_dir())
+            .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
+        return gate.honor_stop();
+    }
+    // Another host's own copy owns a conversation this copy only overhears.
+    if stands_down {
+        return Answer::Release;
+    }
+    match ownership::unbound(&gate.site, &caller, Mode::Gate, false) {
+        Verdict::Pass => return Answer::Release,
+        Verdict::Refuse(m) => return Answer::Hold(m),
+        Verdict::Owner => {}
+    }
+    if !ownership::session_present(&gate.site) && !caller.session.is_empty() {
+        let session_host = hook.adapter.session_host(&hook.input.transcript);
+        // A second first-writer losing the claim is not an error: the record already stands.
+        let _ = ownership::session_claim(&gate.site, &caller, session_host);
+    }
+    // A conversation the shift has moved away from stops freely.
+    if hook.adapter.stale_origin(&gate.site, &caller.session) {
+        return Answer::Release;
+    }
+    match ownership::ownership(&gate.site, &caller, Mode::Gate) {
+        Verdict::Pass => return Answer::Release,
+        Verdict::Refuse(m) => return Answer::Hold(m),
+        Verdict::Owner => {}
+    }
+    // A helper run is let go at its first stop; its coordinator ticks the item.
+    if let Some(run) = gate.site.selected_run() {
+        if gate.site.layout().helper_field(&run, "parent").is_some() {
+            let _ = shift_end::end(&gate.site, "helper stopped");
+            return Answer::Release;
+        }
+    }
+    owned(
+        &gate,
+        lock_path.as_deref(),
+        unreadable,
+        punch_file.as_deref(),
+    )
+}
+
+/// The gate for the conversation that owns the shift, under the site lock: catch the usage marks
+/// up, then the release order, the limit and stall checks, and the reminder.
+fn owned(
+    gate: &Gate<'_>,
+    lock_path: Option<&Path>,
+    unreadable: bool,
+    punch_file: Option<&Path>,
+) -> Answer {
+    let hook = gate.hook;
+    let stop_present = || gate.path("stop").is_some_and(|s| s.is_file());
+    // One writer per site from here: an unlockable site is decided unlocked.
+    let _held = lock_path
+        .as_ref()
+        .filter(|_| gate.site.state().root().is_dir())
+        .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
+    if !unreadable {
+        let from_transcript =
+            hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
+        let transcript = Path::new(&hook.input.transcript);
+        let list: Vec<&Path> = if from_transcript && !hook.input.transcript.is_empty() {
+            vec![transcript]
+        } else {
+            Vec::new()
+        };
+        if let Err(e) = gate_usage::sync(&gate.site, &list) {
+            eprintln!("nightshift: the usage marks were not caught up: {e}");
+        }
+    }
+    // 1. Stop-work order.
+    if stop_present() {
+        return gate.honor_stop();
+    }
+    // 2. Done: no punch list, or every box ticked. An unreadable list is not zero open.
+    if !unreadable && (!punch_file.is_some_and(Path::is_file) || gate.open == 0) {
+        // Whether the list moved only decides the shift-log line the note writes itself.
+        let _ = list_history::note(&gate.site);
+        match evidence::park_unreadable(&gate.site) {
+            Ok(note) if !note.is_empty() => gate.log(&note),
+            Ok(_) => {}
+            Err(e) => gate.log(&e),
+        }
+        if let Some(hold) = evidence::hold(&gate.site) {
+            gate.log("evidence missing — the done clock-out stays blocked until the named files are present");
+            return Answer::Hold(hold);
+        }
+        return gate.end_and_stop(&format!("shift done: {}/{}", gate.ticked, gate.total()));
+    }
+    // 3. Quitting time.
+    if gate.deadline_passed() {
+        gate.log(&format!(
+            "quitting time — shift ended, {}/{} done, items left open",
+            gate.ticked,
+            gate.total()
+        ));
+        if let Some(stop) = gate.path("stop") {
+            if let Err(e) = fs::write(&stop, "deadline\n") {
+                eprintln!("nightshift: {} was not written: {e}", stop.display());
+            }
+        }
+        return gate.end_and_stop(&format!(
+            "quitting time: {}/{} done, items left open",
+            gate.ticked,
+            gate.total()
+        ));
+    }
+    let transcript = Path::new(&hook.input.transcript);
+    // A headless worker told to park what blocks it is let go at its next stop, unless its turn
+    // ended at a usage limit: then the hold is dropped so the watchman can retry after the reset.
+    if gate.worker_release_due() {
+        if hook.adapter.limit_turn_ended(transcript, false) {
+            if let Some(f) = gate.path("worker-blocked") {
+                if let Err(e) = fs::remove_file(&f) {
+                    eprintln!("nightshift: {} was not removed: {e}", f.display());
+                }
+            }
+        } else {
+            gate.log("blocked worker released — it moved nothing since its launch; no revival until Start is run again");
+            return Answer::Release;
+        }
+    }
+    // A usage limit ends the turn whatever the gate answers: release with the shift still armed,
+    // and the watchman resumes the conversation once the limit lets it.
+    if !hook.input.transcript.is_empty() && hook.adapter.limit_turn_ended(transcript, false) {
+        if let Err(e) = usage::pause(&gate.site, "usage limit", None) {
+            eprintln!("nightshift: the usage-limit pause was not recorded: {e}");
+        }
+        gate.log(&format!("usage limit — stop released with {} open; the shift stays armed and the watchman resumes it after the reset", gate.open));
+        return Answer::Release;
+    }
+    keep_working(gate)
+}
+
+/// Nothing released the stop: the stall and long-unit checks, then the hold that re-injects the
+/// contract, or the blocked worker's instruction.
+fn keep_working(gate: &Gate<'_>) -> Answer {
+    let stop_present = || gate.path("stop").is_some_and(|s| s.is_file());
+    let (stall_warn, long_unit) = (&gate.stall_warn, &gate.long_unit);
+    let mut blocked = false;
+    if let Some(a) = gate.stall_guard(&gate.stall_max, stall_warn, &mut blocked) {
+        return a;
+    }
+    if gate.long_unit_warn_due(long_unit) {
+        gate.log(&format!("long unit warning — live unit has run {long_unit}m without a durable checkpoint; keeping shift open"));
+    }
+    if blocked {
+        gate.hold_worker_revival();
+        gate.log("blocked worker — nothing moved since its launch; told to park what blocks it, released at its next stop");
+        return Answer::Hold(gate.blocked_worker_message());
+    }
+    // 4. Hold, and re-inject the contract. A list the owner changed changes the fingerprint, so
+    // the note's own answer is not needed here.
+    let _ = list_history::note(&gate.site);
+    let fingerprint = format!(
+        "open={} ticked={} item={} stopped={} deadline={} stall={} list={}",
+        gate.open,
+        gate.ticked,
+        gate.open_item(),
+        if stop_present() { "yes" } else { "no" },
+        if gate.deadline_passed() {
+            "passed"
+        } else {
+            "pending"
+        },
+        gate.stall_state(stall_warn),
+        gate.list_fingerprint()
+    );
+    let mut message = gate.message.clone();
+    if message.is_empty() {
+        message = gate.expand(&format!(
+            "DO NOT STOP — the punch list ({}) still has open items. Work them one at a time per its contract, run each item's gate, and tick only after completion; park owner decisions in {} and keep working. (nightshift: the full contract reinjection lives in {} clockOutMessage — unreadable here; run Setup again: /nightshift:setup on Claude Code, or ask Nightshift to set up on Codex.)",
+            gate.site.name("punch-list"),
+            gate.site.name("parking-lot"),
+            gate.site.name("rules")
+        ));
+    }
+    Answer::Hold(gate.reminder_text(&message, &fingerprint))
+}

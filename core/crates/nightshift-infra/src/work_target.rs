@@ -56,6 +56,14 @@ pub fn policy_shift_id(site: &Site) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The deadline the current shift's snapshot records, when the snapshot is valid.
+#[must_use]
+pub fn policy_deadline(site: &Site) -> Option<i64> {
+    let path = site.path("shift-policy")?;
+    let text = fs::read_to_string(&path).ok();
+    ShiftPolicy::read(text.as_deref()).deadline_epoch()
+}
+
 /// The worktree the shift on record works in: its record's path, when the record belongs to the
 /// current shift, the one that clocked out, or a shift Start is continuing, and the folder is
 /// still a checkout. A record left by an earlier shift is never followed.

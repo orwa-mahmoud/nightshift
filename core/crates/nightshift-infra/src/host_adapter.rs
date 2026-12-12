@@ -52,6 +52,19 @@ pub trait HostAdapter {
         None
     }
 
+    /// The host a conversation the gate is about to record belongs to, from where its
+    /// transcript lives.
+    fn session_host(&self, _transcript: &str) -> &'static str {
+        self.name()
+    }
+
+    /// Whether the host's own record says the turn ended at its usage limit and nothing
+    /// continued it, so blocking the stop would only spend the grace on re-prompts. `override_too`
+    /// also counts the host overriding a stop hook that kept blocking.
+    fn limit_turn_ended(&self, _record: &Path, _override_too: bool) -> bool {
+        false
+    }
+
     /// Take one usage reading from wherever this host keeps its figures: the transcript the
     /// payload names, or the payload itself (`source`). A host that reports nothing reads nothing.
     ///
@@ -67,6 +80,53 @@ pub trait HostAdapter {
     /// The record could not be written.
     fn after_pulse(&self, _site: &Site) -> io::Result<()> {
         Ok(())
+    }
+
+    /// Record a finished headless worker's usage from its output `log`, where only the log
+    /// carries it.
+    ///
+    /// # Errors
+    /// The reading could not be recorded.
+    fn worker_usage(&self, _site: &Site, _log: &Path) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Record the usage of the run's headless worker once it has ended: its host and log from the
+/// worker-result record, else the session record's host and the run's worker output. A failure is
+/// named on stderr; it never stops the clock-out.
+pub fn worker_usage_record(site: &Site) {
+    let result = site.path("worker-result").filter(|p| is_plain_file(p));
+    let field = |name: &str| {
+        result
+            .as_ref()
+            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|t| {
+                t.lines()
+                    .filter_map(|l| l.strip_prefix(&format!("{name}=")).map(str::to_owned))
+                    .next_back()
+            })
+            .unwrap_or_default()
+    };
+    let mut host = field("host");
+    if host.is_empty() {
+        host = session_line(site, 5);
+    }
+    let log = {
+        let named = field("output");
+        if named.is_empty() {
+            site.path("worker-output").unwrap_or_default()
+        } else {
+            PathBuf::from(named)
+        }
+    };
+    if host.is_empty() || !is_plain_file(&log) {
+        return;
+    }
+    if let Some(adapter) = for_host(&host) {
+        if let Err(e) = adapter.worker_usage(site, &log) {
+            eprintln!("nightshift: the worker's usage was not recorded: {e}");
+        }
     }
 }
 
@@ -121,6 +181,21 @@ impl HostAdapter for Claude {
         transcript.contains("/.cursor/") || crate::shift_records::session_host(site) == "cursor"
     }
 
+    /// Cursor IDE also runs this marketplace plugin: a transcript under `.cursor` is Cursor's.
+    fn session_host(&self, transcript: &str) -> &'static str {
+        if transcript.contains("/.cursor/") {
+            "cursor"
+        } else {
+            "claude"
+        }
+    }
+
+    /// Claude Code's limit note, its override of a blocking stop hook, or a usage-limit API error.
+    fn limit_turn_ended(&self, record: &Path, override_too: bool) -> bool {
+        crate::limits::claude_limit_turn(record, override_too)
+            || crate::limits::claude_api_usage_limited(record)
+    }
+
     /// The transcript's appended bytes, and each subagent transcript beside it as a segment of
     /// its own, so a child that replays history it did not spend cannot inflate the shift.
     fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
@@ -152,6 +227,11 @@ impl HostAdapter for Claude {
 impl HostAdapter for Codex {
     fn name(&self) -> &'static str {
         "codex"
+    }
+
+    /// The rollout's last completed turn failed with the usage-limit error.
+    fn limit_turn_ended(&self, record: &Path, _override_too: bool) -> bool {
+        crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
     }
 
     /// The rollout's running total.
@@ -254,6 +334,64 @@ impl HostAdapter for Cursor {
         cursor_turn(site, &identity, cell(0), cell(2))
     }
 
+    /// A finished CLI worker's stream-json log. A model named the way Cursor's picker names it
+    /// ("Grok 4.7 256K Extra High") is recorded as one word; with no result the model is kept and
+    /// the tokens stay unavailable.
+    fn worker_usage(&self, site: &Site, log: &Path) -> io::Result<()> {
+        let text = fs::read_to_string(log)?;
+        let Some((model, fields)) = cursor_stream_usage(&text) else {
+            return Ok(());
+        };
+        let model = model.lines().next().unwrap_or("").replace(' ', "-");
+        let model = if model
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._:+-".contains(&b))
+        {
+            model
+        } else {
+            String::new()
+        };
+        let id = {
+            let w = cursor_worker_id(site);
+            if w.is_empty() {
+                "worker".to_owned()
+            } else {
+                w
+            }
+        };
+        let identity = format!("cursor:{id}");
+        if fields.is_empty() {
+            if model.is_empty() {
+                return Ok(());
+            }
+            return usage::record(
+                site,
+                &nightshift_domain::usage::Reading {
+                    host: "cursor",
+                    model: &model,
+                    source: "stop-payload",
+                    id: &identity,
+                    offset: "0",
+                    fields: "unmeasured",
+                    carry: "",
+                },
+            );
+        }
+        usage::record(
+            site,
+            &nightshift_domain::usage::Reading {
+                host: "cursor",
+                model: &model,
+                source: "stop-payload",
+                id: &identity,
+                offset: "0",
+                fields: &fields,
+                carry: "",
+            },
+        )?;
+        cursor_turn(site, &identity, &fields, &model)
+    }
+
     /// The first Cursor hook freezes the CLI ancestor's `--model`, `--force` and `--trust`; a
     /// non-empty `recovery.cursorFlags` list replaces the two permission flags. A field that
     /// cannot be read is left out, and a later hook changes nothing.
@@ -294,6 +432,46 @@ impl HostAdapter for Cursor {
         }
         crate::write::replace(&record, &body)
     }
+}
+
+/// A Cursor worker's stream-json log: the model the first init event names, and the token fields
+/// of the last result that carries usage; `None` when it names neither.
+fn cursor_stream_usage(log: &str) -> Option<(String, String)> {
+    let mut model = String::new();
+    let mut last: Option<serde_json::Value> = None;
+    for line in log.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let kind = v.get("type").and_then(serde_json::Value::as_str);
+        let sub = v.get("subtype").and_then(serde_json::Value::as_str);
+        if model.is_empty() && (kind == Some("init") || sub == Some("init")) {
+            if let Some(m) = v.get("model").and_then(serde_json::Value::as_str) {
+                m.clone_into(&mut model);
+            }
+        }
+        if kind == Some("result") && v.get("usage").is_some() {
+            last = Some(v);
+        }
+    }
+    if model.is_empty() && last.is_none() {
+        return None;
+    }
+    let mut fields: Vec<String> = Vec::new();
+    if let Some(usage) = last.as_ref().and_then(|v| v.get("usage")) {
+        for (name, key) in [
+            ("input", "inputTokens"),
+            ("cache_write", "cacheWriteTokens"),
+            ("cache_read", "cacheReadTokens"),
+            ("output", "outputTokens"),
+            ("reasoning", "reasoningTokens"),
+        ] {
+            if let Some(n) = usage.get(key).and_then(serde_json::Value::as_u64) {
+                fields.push(format!("{name}={n}"));
+            }
+        }
+    }
+    Some((model, fields.join(",")))
 }
 
 /// A model id Cursor accepts as `--model`.

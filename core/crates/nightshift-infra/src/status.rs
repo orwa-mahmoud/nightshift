@@ -329,21 +329,21 @@ pub fn latest_receipt_path(dir: &Path) -> Option<String> {
         .map(|(_, p)| p)
 }
 
-/// The ticked items whose receipt has no text the model wrote.
+/// The labels of the ticked items whose receipt has no text the model wrote, in list order.
 #[must_use]
-pub fn missing_model_text(site: &Site) -> usize {
+pub fn missing_model_text_labels(site: &Site) -> Vec<String> {
     let Some(text) = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
     else {
-        return 0;
+        return Vec::new();
     };
     if !shift_records::receipts_enabled(site) {
-        return 0;
+        return Vec::new();
     }
     let dir = receipts::dir(site);
     nightshift_domain::punch::items(&text)
-        .iter()
+        .into_iter()
         .filter(|i| i.state == nightshift_domain::punch::ItemState::Ticked && !i.label.is_empty())
         .filter(|i| {
             let id = (!i.id.is_empty()).then_some(i.id.as_str());
@@ -353,7 +353,14 @@ pub fn missing_model_text(site: &Site) -> usize {
                 .lines()
                 .any(|l| !l.is_empty())
         })
-        .count()
+        .map(|i| i.label)
+        .collect()
+}
+
+/// How many ticked items have a receipt with no text the model wrote.
+#[must_use]
+pub fn missing_model_text(site: &Site) -> usize {
+    missing_model_text_labels(site).len()
 }
 
 /// How many artifact receipts the receipts folder holds; 0 when it is not a usable folder.
