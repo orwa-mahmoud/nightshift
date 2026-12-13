@@ -62,6 +62,7 @@ pub mod run_records;
 pub mod run_timeline;
 pub mod schedule;
 pub mod scheduled;
+pub mod screens;
 pub mod session_spend;
 pub mod session_words;
 pub mod shift_estimate;

@@ -13,6 +13,10 @@ pub const UI_VERB: &str = "ui";
 /// The verb that installs the core; the launchers answer it themselves, before any core exists.
 pub const INSTALL_CORE_VERB: &str = "install-core";
 
+/// The verb that installs, pins and removes the app's screens in the per-user store; the
+/// launchers answer it themselves, with no core.
+pub const INSTALL_UI_VERB: &str = "install-ui";
+
 /// The version this core was built as: `core/version.txt`, which the core's release writes, unless
 /// the build names another in `NIGHTSHIFT_CORE_VERSION`. `ns version` prints it, and the installer
 /// checks it.

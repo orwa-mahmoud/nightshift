@@ -7,6 +7,7 @@
     & ns.ps1 bind        the six resolved facts
     & ns.ps1 help        the verbs
     & ns.ps1 install-core   install the core this copy runs (install-core.ps1), with no core
+    & ns.ps1 install-ui     install, pin or remove a release of the app's screens (install-ui.ps1)
   It finds the core where runtime/core-locations says, with the .exe suffix, else in the per-user
   store install-core.ps1 fills, and hands it the arguments, streams and exit status untouched.
   Hook, watchman and worker verbs run as given; every other verb goes through the core's
@@ -28,17 +29,14 @@ if ($Rest.Count -gt 0 -and $Rest[0] -ceq 'install-core') {
     & $installer @installArgs
     exit $LASTEXITCODE
 }
-. (Join-Path $PSScriptRoot 'core-release.ps1')
-$core = $null
-foreach ($line in Get-Content -LiteralPath (Join-Path $pluginRoot 'runtime/core-locations')) {
-    $rel = $line.Trim()
-    if ($rel.Length -eq 0 -or $rel.StartsWith('#')) { continue }
-    $candidate = Join-Path $pluginRoot ($rel + $script:NSExeSuffix)
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-        $core = $candidate
-        break
-    }
+if ($Rest.Count -gt 0 -and $Rest[0] -ceq 'install-ui') {
+    $installArgs = @()
+    if ($Rest.Count -gt 1) { $installArgs = $Rest[1..($Rest.Count - 1)] }
+    & (Join-Path $PSScriptRoot 'install-ui.ps1') @installArgs
+    exit $LASTEXITCODE
 }
+. (Join-Path $PSScriptRoot 'core-release.ps1')
+$core = Get-NSListedCore
 $first = ''
 if ($Rest.Count -gt 0) { $first = $Rest[0] }
 if ($null -eq $core) {

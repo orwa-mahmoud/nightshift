@@ -44,9 +44,24 @@ its first start the launcher copies the platform package's core into the per-use
 (`$XDG_DATA_HOME/nightshift/core/<version>/<platform>/ns`), the store the plugin's hooks and
 watchman read, so the app and a plugin of the same version run one core.
 
-The screens carry their own version. `manifest.json` names the contract they were built for, and
-the core says at start when the screens it found were built for another one, so a release of the
-screens alone reaches every core whose contract it matches.
+## Screens released on their own
+
+The screens carry their own version, and `manifest.json` names it and the digest of the contract
+they were built for. A change to the screens alone releases only them: the `nightshift-ui` package
+on npm, and `nightshift-ui-<version>.tar.gz` with its `.sha256` on the GitHub release tagged
+`app-v<version>`, for native installs.
+
+- **npm** installs the new `nightshift-ui` package; the launcher hands its folder to the core in
+  `NIGHTSHIFT_APP_UI_ROOT`.
+- **A native install** adds it with `ns install-ui`, which verifies the archive and keeps each
+  version in the per-user store (`$XDG_DATA_HOME/nightshift/ui/<version>/`) beside the earlier
+  ones. It needs no core and no Node.js.
+
+`ns ui` serves the newest version, in the store or beside the core, whose contract is the core's
+own; it skips screens built for another core, names them at start with what to do, and falls back
+to the newest version that fits. `ns install-ui --pin <version>` or `ns ui --screens <version>`
+goes back to an earlier one, and `ns install-ui --remove <version>` deletes one.
+[Install](../docs/install.md#the-apps-screens) has the details.
 
 When npm leaves the platform package out (`--omit=optional`, or a lockfile written on another
 platform), the launcher starts on a core of the same version already in the store, and otherwise

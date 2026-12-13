@@ -101,6 +101,55 @@ Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from 
 `ns install-core --check` says whether the core is installed. `NIGHTSHIFT_CORE_MIRROR` points the
 download at a mirror of the release assets.
 
+## The app's screens
+
+The app's screens are released on their own, under tags named `app-v<version>`, each version built
+for one contract with the core. A native install carries the screens of its release beside the
+core. `ns install-ui` adds a later release of the screens alone, with no core, Node.js or package
+manager:
+
+```bash
+"<plugin folder>/runtime/ns" install-ui                      # the newest published screens
+"<plugin folder>/runtime/ns" install-ui --version <version>  # one release
+"<plugin folder>/runtime/ns" install-ui --from <path>        # no network: see below
+"<plugin folder>/runtime/ns" install-ui --list               # what is installed, and what is served
+```
+
+Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-ui`, with the same options.
+macOS and Linux need `tar`; Windows needs nothing beyond PowerShell.
+
+The installer downloads `nightshift-ui-<version>.tar.gz` and its `.sha256` from the release, checks
+the SHA-256 before unpacking, refuses an archive with an entry outside its `nightshift-ui/` folder,
+a link, or a manifest that is missing, unreadable or names another version, and only then
+moves the screens into the per-user store: `~/.local/share/nightshift/ui/<version>/`
+(`$XDG_DATA_HOME` when set), or `%LOCALAPPDATA%\nightshift\ui\<version>\` on Windows. A download
+or a check that fails leaves the store as it was. Only this command downloads; hooks and `ns ui`
+never do.
+
+`--from` takes the release's archive (its `.sha256` beside it is checked when present, and the
+installer says so when it is absent), a folder that holds archives, or a folder of built screens
+such as `app/dist/ui`.
+
+**Which screens the app serves.** At start, `ns ui` serves the newest version, in the store or
+beside the core, whose contract is the core's own, and prints which one and where from. Screens
+built for another core are skipped, so a release newer than the core falls back to the newest one
+that fits, and to the screens beside the core after that; the start names each skipped version and
+what to do about it. Every installed version stays until you remove it.
+
+**Going back.** `ns install-ui --pin <version>` serves that installed version from the app's next
+start until `ns install-ui --unpin`; `ns ui --screens <version>` does so for one start. A pinned or
+named version is served even when it was built for another core, with a warning.
+`ns install-ui --remove <version>` deletes one version; a pinned version is unpinned first. Nothing
+is removed automatically. The installer cannot tell whether an app is running, so restart an app
+that was serving the removed version.
+
+`NIGHTSHIFT_UI_MIRROR` points the download at a mirror of the release assets, with `{version}` in
+place of the version (for example `https://mirror.example/app-v{version}`). With a mirror, name the
+version, or set `NIGHTSHIFT_UI_INDEX` to the address of the mirror's list of releases: plain text
+with one tag a line (`app-v1.4.0`), or a copy of the JSON GitHub's releases API answers with. Both
+accept `file://` addresses. `NIGHTSHIFT_APP_UI_ROOT` names a folder of screens to serve over every
+installed version; the npm package sets it to its own screens.
+
 ## Versions
 
 Each plugin release carries one version number, shared by the Claude Code, Codex, Cursor, and

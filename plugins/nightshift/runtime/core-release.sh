@@ -1,7 +1,7 @@
-# core-release.sh — sourced by runtime/ns and runtime/install-core, with ns_root set to the plugin
-# folder: what runtime/core-release.tsv says, the platform name the release publishes cores under,
-# and where the per-user store keeps a core. The core reads the same file and computes the same
-# folder.
+# core-release.sh — sourced by runtime/ns, runtime/install-core and runtime/install-ui, with ns_root
+# set to the plugin folder: what runtime/core-release.tsv says, the platform name the release
+# publishes cores under, where a copy keeps its core, where the per-user stores are, and the
+# SHA-256 of a file. The core reads the same files and computes the same folders.
 # shellcheck shell=sh
 : "${ns_root:?core-release.sh needs ns_root set to the plugin folder}"
 
@@ -41,15 +41,56 @@ ns_platform() {
   printf '%s-%s\n' "$ns_os" "$ns_arch"
 }
 
-# The per-user store: $XDG_DATA_HOME/nightshift/core, else ~/.local/share/nightshift/core.
-ns_store() {
+# The per-user folder Nightshift keeps what it installs in: $XDG_DATA_HOME/nightshift, else
+# ~/.local/share/nightshift. Status 1 when neither is set.
+ns_data() {
   if [ -n "${XDG_DATA_HOME:-}" ]; then
-    printf '%s/nightshift/core\n' "$XDG_DATA_HOME"
+    printf '%s/nightshift\n' "$XDG_DATA_HOME"
   elif [ -n "${HOME:-}" ]; then
-    printf '%s/.local/share/nightshift/core\n' "$HOME"
+    printf '%s/.local/share/nightshift\n' "$HOME"
   else
     return 1
   fi
+}
+
+# The per-user store of cores.
+ns_store() {
+  ns_d="$(ns_data)" || return 1
+  printf '%s/core\n' "$ns_d"
+}
+
+# The per-user store of the app's screens, one folder per version.
+ns_ui_store() {
+  ns_d="$(ns_data)" || return 1
+  printf '%s/ui\n' "$ns_d"
+}
+
+# The core this copy keeps where runtime/core-locations says, first match wins; the core reads the
+# same list. Status 1 when the copy holds none.
+ns_listed_core() {
+  while IFS= read -r ns_rel || [ -n "$ns_rel" ]; do
+    case "$ns_rel" in '' | '#'*) continue ;; esac
+    if [ -f "$ns_root/$ns_rel" ] && [ -x "$ns_root/$ns_rel" ]; then
+      printf '%s\n' "$ns_root/$ns_rel"
+      return 0
+    fi
+  done <"$ns_root/runtime/core-locations"
+  return 1
+}
+
+# ns_sha256 <file> — the file's SHA-256 as lowercase hex. Status 1 when none of sha256sum, shasum
+# and openssl is installed, or the file cannot be read.
+ns_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    ns_sum="$(sha256sum "$1")"
+  elif command -v shasum >/dev/null 2>&1; then
+    ns_sum="$(shasum -a 256 "$1")"
+  elif command -v openssl >/dev/null 2>&1; then
+    ns_sum="$(openssl dgst -sha256 -r "$1")"
+  else
+    return 1
+  fi || return 1
+  printf '%s\n' "${ns_sum%% *}"
 }
 
 # Where the store keeps the core this copy runs. Status 1 when the version, platform or store is

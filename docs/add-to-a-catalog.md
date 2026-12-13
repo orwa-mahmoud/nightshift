@@ -16,7 +16,7 @@ no code, and no other file changes: every listing finds a new file on its own.
 1. **Copy the template** into the catalog's shipped folder, inside the group it belongs to where
    the catalog has one. Name the file for your entry in lowercase words joined by hyphens and
    ending in .md, such as nightly-docs.md. An entry with several concerns is a folder instead:
-   `general.md` for the entry itself and one file per concern beside it. A new group is a folder
+   general.md for the entry itself and one file per concern beside it. A new group is a folder
    with a `README.md` whose title names it.
 2. **Write it your way.** The template is a starting point; its headings are not required.
    Nightshift checks only what it reads: a shift's ending and its pasteable item, a gate stack's

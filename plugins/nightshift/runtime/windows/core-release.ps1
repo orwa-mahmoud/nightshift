@@ -1,6 +1,7 @@
-# Dot-sourced by ns.ps1 and install-core.ps1 with $pluginRoot set to the plugin folder: what
-# runtime/core-release.tsv says, the platform the release publishes cores under, and where the
-# per-user store keeps a core. runtime/core-release.sh and the core compute the same.
+# Dot-sourced by ns.ps1, install-core.ps1 and install-ui.ps1 with $pluginRoot set to the plugin
+# folder: what runtime/core-release.tsv says, the platform the release publishes cores under, where
+# a copy keeps its core, and where the per-user stores are. runtime/core-release.sh and the core
+# compute the same.
 
 if ([string]::IsNullOrEmpty($pluginRoot)) { throw 'core-release.ps1 needs $pluginRoot set to the plugin folder' }
 
@@ -44,15 +45,42 @@ function Get-NSPlatform {
     return "$os-$cpu"
 }
 
-# The per-user store: %LOCALAPPDATA%\nightshift\core on Windows, otherwise
-# $XDG_DATA_HOME/nightshift/core, else ~/.local/share/nightshift/core. $null when none is set.
-function Get-NSStore {
+# The per-user folder Nightshift keeps what it installs in: %LOCALAPPDATA%\nightshift on Windows,
+# otherwise $XDG_DATA_HOME/nightshift, else ~/.local/share/nightshift. $null when none is set.
+function Get-NSData {
     if ($script:NSOnWindows) {
         if ([string]::IsNullOrEmpty($env:LOCALAPPDATA)) { return $null }
-        return Join-Path (Join-Path $env:LOCALAPPDATA 'nightshift') 'core'
+        return Join-Path $env:LOCALAPPDATA 'nightshift'
     }
-    if (-not [string]::IsNullOrEmpty($env:XDG_DATA_HOME)) { return Join-Path (Join-Path $env:XDG_DATA_HOME 'nightshift') 'core' }
-    if (-not [string]::IsNullOrEmpty($env:HOME)) { return Join-Path (Join-Path (Join-Path $env:HOME '.local') 'share') (Join-Path 'nightshift' 'core') }
+    if (-not [string]::IsNullOrEmpty($env:XDG_DATA_HOME)) { return Join-Path $env:XDG_DATA_HOME 'nightshift' }
+    if (-not [string]::IsNullOrEmpty($env:HOME)) { return Join-Path (Join-Path (Join-Path $env:HOME '.local') 'share') 'nightshift' }
+    return $null
+}
+
+# The per-user store of cores; $null when no per-user folder is set.
+function Get-NSStore {
+    $data = Get-NSData
+    if ($null -eq $data) { return $null }
+    return Join-Path $data 'core'
+}
+
+# The per-user store of the app's screens, one folder per version; $null when no per-user folder
+# is set.
+function Get-NSUIStore {
+    $data = Get-NSData
+    if ($null -eq $data) { return $null }
+    return Join-Path $data 'ui'
+}
+
+# The core this copy keeps where runtime/core-locations says, with the platform's suffix, first
+# match wins; the core reads the same list. $null when the copy holds none.
+function Get-NSListedCore {
+    foreach ($line in Get-Content -LiteralPath (Join-Path $pluginRoot 'runtime/core-locations')) {
+        $rel = $line.Trim()
+        if ($rel.Length -eq 0 -or $rel.StartsWith('#')) { continue }
+        $candidate = Join-Path $pluginRoot ($rel + $script:NSExeSuffix)
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    }
     return $null
 }
 

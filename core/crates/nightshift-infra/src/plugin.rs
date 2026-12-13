@@ -49,13 +49,32 @@ fn listed_core(root: &Path) -> Option<PathBuf> {
         .map(|p| std::fs::canonicalize(&p).unwrap_or(p))
 }
 
-/// How a message names the `ns` command of the copy at `root`: its launcher when that copy has one,
-/// else `ns`.
+/// How a message names the `ns` command of the copy at `root`: its launcher for this platform when
+/// that copy has one, as a person types it there, else `ns`.
 #[must_use]
 pub fn ns_command(root: Option<&Path>) -> String {
-    root.map(|r| r.join("runtime/ns"))
+    launcher_command(root, cfg!(windows))
+}
+
+fn launcher_command(root: Option<&Path>, windows: bool) -> String {
+    let launcher = if windows {
+        "runtime/windows/ns.ps1"
+    } else {
+        "runtime/ns"
+    };
+    root.map(|r| r.join(launcher))
         .filter(|b| b.is_file())
-        .map_or_else(|| "ns".to_owned(), |b| b.display().to_string())
+        .map_or_else(
+            || "ns".to_owned(),
+            |b| {
+                if windows {
+                    // PowerShell runs a quoted script path only behind the call operator.
+                    format!("& \"{}\"", b.display())
+                } else {
+                    b.display().to_string()
+                }
+            },
+        )
 }
 
 /// The plugin's version from the first host manifest that states one (`host` first when named),
@@ -88,6 +107,19 @@ pub fn version(root: &Path, host: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_names_the_launcher_of_the_platform_it_is_read_on() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+        let posix = launcher_command(Some(&root), false);
+        assert!(posix.ends_with("runtime/ns"), "{posix}");
+        let windows = launcher_command(Some(&root), true);
+        assert!(
+            windows.starts_with("& \"") && windows.ends_with("ns.ps1\""),
+            "{windows}"
+        );
+        assert_eq!(launcher_command(None, true), "ns");
+    }
 
     #[test]
     fn a_copy_runs_its_listed_core_first_then_the_one_its_release_names_in_the_store() {

@@ -1,0 +1,13 @@
+# Where releases of the app's screens are published, read by runtime/install-ui and its PowerShell
+# twin. The screens carry their own version, so no version is pinned in this file. Rows are
+# tab-separated, with {version} in place of a version:
+#   source   the address a release publishes its assets at; NIGHTSHIFT_UI_MIRROR replaces it
+#   archive  the screens' archive in a release; its SHA-256 is beside it, under the same name
+#            with .sha256 added
+#   index    the address of a list of the published releases, as the JSON GitHub's releases API
+#            answers with or as plain text with one tag a line; NIGHTSHIFT_UI_INDEX replaces it
+#   tag      how a release of the screens is tagged in that list
+source	https://github.com/orwa-mahmoud/nightshift/releases/download/app-v{version}
+archive	nightshift-ui-{version}.tar.gz
+index	https://api.github.com/repos/orwa-mahmoud/nightshift/releases?per_page=100
+tag	app-v{version}

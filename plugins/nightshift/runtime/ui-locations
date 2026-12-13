@@ -1,4 +1,6 @@
 # Where a plugin copy keeps the app's compiled screens, relative to the plugin folder, first match
-# wins: beside the core in an installed copy, the app's build in a checkout. `ns ui` reads this.
+# wins: beside the core in an installed copy, the app's build in a checkout. `ns ui` reads this,
+# and serves these screens or a version `ns install-ui` put in the per-user store, whichever is the
+# newest built for the core's contract.
 ui/dist
 ../../app/dist/ui

@@ -6,6 +6,7 @@
 #   ns bind               the six resolved facts
 #   ns help               the verbs
 #   ns install-core       install the core this copy runs (runtime/install-core), with no core
+#   ns install-ui         install, pin or remove a release of the app's screens (runtime/install-ui)
 #
 # Every verb is implemented by the core executable. This finds it where runtime/core-locations
 # says (the plugin's own bin/ns, or a core built in the checkout the plugin folder sits in), else in
@@ -32,18 +33,15 @@ if [ "${1:-}" = install-core ]; then
   exec "$ns_root/runtime/install-core" "$@"
 fi
 
-# The places a copy keeps its core, first match wins; the core reads the same list.
-ns_bin=""
-while IFS= read -r ns_rel || [ -n "$ns_rel" ]; do
-  case "$ns_rel" in '' | '#'*) continue ;; esac
-  if [ -f "$ns_root/$ns_rel" ] && [ -x "$ns_root/$ns_rel" ]; then
-    ns_bin="$ns_root/$ns_rel"
-    break
-  fi
-done <"$ns_root/runtime/core-locations"
+if [ "${1:-}" = install-ui ]; then
+  shift
+  exec "$ns_root/runtime/install-ui" "$@"
+fi
+
+# shellcheck source=core-release.sh
+. "$ns_root/runtime/core-release.sh"
+ns_bin="$(ns_listed_core)" || ns_bin=""
 if [ -z "$ns_bin" ]; then
-  # shellcheck source=core-release.sh
-  . "$ns_root/runtime/core-release.sh"
   ns_bin="$(ns_store_core)" || ns_bin=""
   if [ -z "$ns_bin" ] || [ ! -x "$ns_bin" ]; then
     case "${1:-}" in

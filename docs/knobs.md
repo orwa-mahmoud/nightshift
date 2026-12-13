@@ -478,7 +478,7 @@ precedence first:
 4. the shipped catalog
 
 Every place holds the same tree. Folders group entries, to any depth, and a folder's `README.md`
-names its group. An entry is `<name>.md`, or a folder `<name>/` holding `general.md` with one more
+names its group. An entry is <name>.md, or a folder `<name>/` holding general.md with one more
 file per concern beside it. An entry's key is its path below the catalog folder, such as
 `languages/php/laravel`, and a name is lowercase words joined by hyphens. An entry at the top
 level is keyed by its name alone.

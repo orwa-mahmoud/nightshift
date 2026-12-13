@@ -3,7 +3,27 @@
 
 use std::process::ExitCode;
 
+/// The status of a command whose reader went away, as a shell reports a broken pipe.
+const READER_GONE: i32 = 141;
+
+/// A reader that closes the pipe (`ns status | head -1`) is the end of the output, not a failure
+/// to report: the command ends quietly instead of printing a panic.
+fn end_quietly_when_the_reader_is_gone() {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        let said = panic
+            .payload()
+            .downcast_ref::<String>()
+            .map_or("", String::as_str);
+        if said.starts_with("failed printing to stdout") {
+            std::process::exit(READER_GONE);
+        }
+        report(panic);
+    }));
+}
+
 fn main() -> ExitCode {
+    end_quietly_when_the_reader_is_gone();
     let mut args = std::env::args().skip(1);
     let Some(verb) = args.next() else {
         eprintln!("ns: name a verb; ns help lists them");

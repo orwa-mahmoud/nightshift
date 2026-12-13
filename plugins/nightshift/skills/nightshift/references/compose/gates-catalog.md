@@ -60,7 +60,7 @@ skills/nightshift/references/compose/gates/<key>.md
 ```
 
 Copy `skills/nightshift/references/templates/gates-stack.md`. The key is the file's path below the
-folder: `<name>.md` at any depth, or a folder `<name>/` holding `general.md` with its narrower
+folder: <name>.md at any depth, or a folder `<name>/` holding general.md with its narrower
 stacks beside it. A folder's `README.md` names its group. The H1 is
 `# <Stack> — <the signal that detects it>`. The body is Detect, Item gate, Site inspection, and
 Notes, in that order. Detect carries one `Match:` line: `stack`, `plugin`, or `fallback`.

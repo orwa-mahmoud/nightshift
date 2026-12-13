@@ -9,8 +9,12 @@ use crate::support::{compare_writes_as, Fixture};
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
+/// A folder's age in days counts from today, so it reads the same on any day.
 fn same(t: &str) -> String {
-    t.to_owned()
+    regex::Regex::new(r"age=[0-9]+d")
+        .expect("compiles")
+        .replace_all(t, "age=<days>d")
+        .into_owned()
 }
 
 fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {

@@ -5,26 +5,244 @@ use std::path::{Path, PathBuf};
 use crate::{Answer, Shared};
 use nightshift_application::app::contract::{error, status};
 use nightshift_application::app::plugin;
-
-const INDEX: &str = "index.html";
+use nightshift_domain::screens::{choose, Origin, Pin, Screens};
+use nightshift_infra::screens_store::{self, Installed, INDEX};
 
 /// The environment variable that names the screens' folder over every other place.
 const UI_ROOT_ENV: &str = "NIGHTSHIFT_APP_UI_ROOT";
 
-/// Where the compiled UI is: `NIGHTSHIFT_APP_UI_ROOT`, else the first place the plugin's
-/// `runtime/ui-locations` names that holds the page.
-#[must_use]
-pub fn root() -> Option<PathBuf> {
-    if let Some(r) = std::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty()) {
-        return Some(PathBuf::from(r));
+/// The launcher's verb that installs, pins and removes screens in the per-user store.
+const INSTALL_VERB: &str = nightshift_application::INSTALL_UI_VERB;
+
+/// The screens the app serves, and what the start says about how they were chosen.
+pub struct Found {
+    pub root: Option<PathBuf>,
+    pub lines: Vec<String>,
+}
+
+/// Every set of screens on disk, with what could not be read on the way.
+struct Survey {
+    /// How a message names the `ns` command.
+    ns: String,
+    store: Option<PathBuf>,
+    /// The store's versions, usable or not, then the screens beside the core.
+    sets: Vec<Installed>,
+    pinned: Option<String>,
+    /// What could not be read, each with its repair.
+    problems: Vec<String>,
+}
+
+fn survey() -> Survey {
+    let plugin = nightshift_infra::plugin::root();
+    let ns = nightshift_infra::plugin::ns_command(plugin.as_deref());
+    let store = screens_store::store();
+    let (mut sets, mut pinned, mut problems) = (Vec::new(), None, Vec::new());
+    if let Some(store) = &store {
+        match screens_store::stored(store) {
+            Ok(found) => sets = found,
+            Err(e) => problems.push(format!("The store of installed screens could not be read, so only the screens beside the core are considered: {e}")),
+        }
+        match screens_store::pinned(store) {
+            Ok(version) => pinned = version,
+            Err(e) => problems.push(format!("The pinned screens are ignored: {e}. Pin again with: {ns} {INSTALL_VERB} --pin <version>")),
+        }
     }
-    let plugin = nightshift_infra::plugin::root()?;
-    let list = std::fs::read_to_string(plugin.join("runtime/ui-locations")).ok()?;
-    list.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(|l| plugin.join(l))
-        .find(|p| p.join(INDEX).is_file())
+    sets.extend(plugin.as_deref().and_then(screens_store::shipped));
+    Survey {
+        ns,
+        store,
+        sets,
+        pinned,
+        problems,
+    }
+}
+
+fn place(origin: Origin) -> &'static str {
+    match origin {
+        Origin::Store => "the per-user store",
+        Origin::Shipped => "beside the core",
+    }
+}
+
+/// The folder's name in the store, which is the version `install-ui --remove` takes.
+fn folder_name(set: &Installed) -> String {
+    set.root
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned())
+}
+
+/// The screens `NIGHTSHIFT_APP_UI_ROOT` names, which are served whatever else is installed.
+fn named_by_environment(root: PathBuf, asked: Option<&str>) -> Found {
+    let mut lines = Vec::new();
+    if let Some(version) = asked {
+        lines.push(format!(
+            "--screens {version} is ignored: {UI_ROOT_ENV} names the screens."
+        ));
+    }
+    if root.join(INDEX).is_file() {
+        lines.extend(mismatch(&root));
+    } else {
+        lines.push(MISSING_SCREENS.to_owned());
+    }
+    Found {
+        root: Some(root),
+        lines,
+    }
+}
+
+/// What the start says about screens passed over for their contract: `kept` is the set served in
+/// their place when one fits.
+fn skipped_line(
+    set: &Installed,
+    screens: &Screens,
+    kept: Option<&Screens>,
+    ours: &str,
+    ns: &str,
+) -> String {
+    let instead = match kept {
+        Some(kept) => format!(
+            "Update the core to use them; until then it serves {}. To install the screens that fit this core: {ns} {INSTALL_VERB} --version <version>",
+            kept.version
+        ),
+        None => format!(
+            "Update the core, or install the screens that fit this core with: {ns} {INSTALL_VERB} --version <version>"
+        ),
+    };
+    format!(
+        "Screens {} at {} are skipped: they were built for another core (their contract is {}, this core's is {ours}). {instead}",
+        screens.version,
+        set.root.display(),
+        screens.contract
+    )
+}
+
+/// The screens `ns ui` serves: the folder `NIGHTSHIFT_APP_UI_ROOT` names, else the version
+/// `asked` for or pinned in the store, else the newest version, in the store or beside the core,
+/// built for this core's contract.
+///
+/// # Errors
+/// `asked` names a version that is not installed.
+pub fn find(asked: Option<&str>) -> Result<Found, String> {
+    if let Some(root) = std::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty()) {
+        return Ok(named_by_environment(PathBuf::from(root), asked));
+    }
+    let Survey {
+        ns,
+        store,
+        sets,
+        pinned,
+        problems: mut lines,
+    } = survey();
+    let mut usable = Vec::new();
+    for set in sets {
+        match &set.manifest {
+            Err(why) if set.origin == Origin::Store => lines.push(format!(
+                "Screens at {} are skipped: they carry {why}. Remove them with: {ns} {INSTALL_VERB} --remove {}",
+                set.root.display(),
+                folder_name(&set)
+            )),
+            _ => usable.push(set),
+        }
+    }
+    let candidates: Vec<Screens> = usable.iter().map(Installed::screens).collect();
+    let ours = nightshift_application::app::contract::digest();
+    let choice = choose(&candidates, &ours, asked.or(pinned.as_deref()));
+    let in_store = store.map_or_else(String::new, |s| format!(" in {}", s.display()));
+    if choice.pin == Pin::Missing {
+        match (asked, &pinned) {
+            (Some(version), _) => {
+                return Err(format!(
+                    "--screens {version}: those screens are not installed{in_store}. Install them with: {ns} {INSTALL_VERB} --version {version}"
+                ))
+            }
+            (None, Some(version)) => lines.push(format!(
+                "Screens {version} are pinned but not installed{in_store}. Install them with: {ns} {INSTALL_VERB} --version {version}, or clear the pin with: {ns} {INSTALL_VERB} --unpin"
+            )),
+            (None, None) => {}
+        }
+    }
+    let served = choice.served.map(|i| (&usable[i], &candidates[i]));
+    let chosen_by = if asked.is_some() {
+        "named by --screens"
+    } else {
+        "pinned"
+    };
+    match served {
+        Some((set, screens)) if choice.fits => lines.push(format!(
+            "Serving the app's screens {} from {} ({}{}).",
+            screens.version,
+            set.root.display(),
+            place(set.origin),
+            if choice.pin == Pin::Served {
+                format!(", {chosen_by}")
+            } else {
+                String::new()
+            }
+        )),
+        Some((set, screens)) => {
+            if choice.pin == Pin::Served {
+                lines.push(format!(
+                    "Screens {} are {chosen_by}, so they are served as they are.",
+                    screens.version
+                ));
+            }
+            lines.extend(mismatch(&set.root));
+        }
+        None => lines.push(MISSING_SCREENS.to_owned()),
+    }
+    for &i in &choice.skipped {
+        let kept = served.filter(|_| choice.fits).map(|(_, kept)| kept);
+        lines.push(skipped_line(&usable[i], &candidates[i], kept, &ours, &ns));
+    }
+    Ok(Found {
+        root: served.map(|(set, _)| set.root.clone()),
+        lines,
+    })
+}
+
+/// What `ns ui --list-screens` prints: every installed set of screens with whether it fits this
+/// core, then the lines the start prints about the ones it serves.
+///
+/// # Errors
+/// `asked` names a version that is not installed.
+pub fn list(asked: Option<&str>) -> Result<Vec<String>, String> {
+    let ours = nightshift_application::app::contract::digest();
+    let found = survey();
+    let mut lines = vec![format!(
+        "Core {}, contract {ours}",
+        nightshift_application::CORE_VERSION
+    )];
+    lines.extend(found.sets.iter().map(|set| {
+        let (version, state) = match &set.manifest {
+            Ok(m) if m.contract == ours => (m.version.clone(), "fits this core".to_owned()),
+            Ok(m) => (m.version.clone(), "built for another core".to_owned()),
+            Err(why) => (folder_name(set), format!("unusable: {why}")),
+        };
+        let pin = if found.pinned.as_deref() == Some(version.as_str()) {
+            ", pinned"
+        } else {
+            ""
+        };
+        format!(
+            "{version}\t{}{pin}\t{state}\t{}",
+            place(set.origin),
+            set.root.display()
+        )
+    }));
+    if found.sets.is_empty() {
+        lines.push(match &found.store {
+            Some(store) => format!("No screens are installed in {} or beside the core.", store.display()),
+            None => "No screens are installed beside the core, and no per-user folder is set for a store.".to_owned(),
+        });
+    }
+    if let Some(root) = std::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty()) {
+        lines.push(format!(
+            "{UI_ROOT_ENV} names the screens served: {}",
+            Path::new(&root).display()
+        ));
+    }
+    lines.extend(find(asked)?.lines);
+    Ok(lines)
 }
 
 fn content_type(path: &Path) -> &'static str {
@@ -43,32 +261,26 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// The file the UI's build writes beside its page: the UI's version and the digest of the
-/// contract it was built against.
-const MANIFEST: &str = "manifest.json";
-
 /// Whether the screens at `root` were built against this core's contract; a line that says what
 /// to do when they were not, or when their manifest cannot be read.
 #[must_use]
 pub fn mismatch(root: &Path) -> Option<String> {
-    let file = root.join(MANIFEST);
-    let manifest: serde_json::Value = match std::fs::read_to_string(&file) {
-        Ok(text) => match serde_json::from_str(&text) {
-            Ok(v) => v,
-            Err(e) => return Some(format!("The app's screens at {} carry a manifest that is not JSON ({e}); rebuild them.", root.display())),
-        },
-        Err(e) => return Some(format!("The app's screens at {} carry no readable {MANIFEST} ({e}); rebuild them with npm run build in app/.", root.display())),
+    let manifest = match screens_store::manifest(root) {
+        Ok(manifest) => manifest,
+        Err(why) => {
+            return Some(format!(
+                "The app's screens at {} carry {why}; rebuild them with npm run build in app/, or install a release of them with ns {INSTALL_VERB}.",
+                root.display()
+            ))
+        }
     };
-    let built = manifest
-        .get("contract")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("");
     let ours = nightshift_application::app::contract::digest();
-    (built != ours).then(|| {
+    (manifest.contract != ours).then(|| {
         format!(
-            "The app's screens at {} (version {}) were built for another core: their contract is {built}, this core's is {ours}. Rebuild them with npm run build in app/, or install the matching release.",
+            "The app's screens at {} (version {}) were built for another core: their contract is {}, this core's is {ours}. Rebuild them with npm run build in app/, update the core, or install the release of the screens that fits this core with ns {INSTALL_VERB} --version <version>.",
             root.display(),
-            manifest.get("version").and_then(serde_json::Value::as_str).unwrap_or("unknown")
+            manifest.version,
+            manifest.contract
         )
     })
 }
@@ -115,10 +327,10 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
 }
 
 /// What the start prints about where the app runs from: the core, each folder an environment
-/// override names, the screens, missing or built for another contract, and whether an agent has
-/// the plugin its unattended shifts need.
+/// override names, the screens it serves and the ones it skipped, and whether an agent has the
+/// plugin its unattended shifts need.
 #[must_use]
-pub fn start_lines(ui_root: Option<&Path>) -> Vec<String> {
+pub fn start_lines(screens: &[String]) -> Vec<String> {
     let mut lines = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         lines.push(format!(
@@ -138,10 +350,7 @@ pub fn start_lines(ui_root: Option<&Path>) -> Vec<String> {
             ));
         }
     }
-    match ui_root.filter(|r| r.join(INDEX).is_file()) {
-        Some(root) => lines.extend(mismatch(root)),
-        None => lines.push(MISSING_SCREENS.to_owned()),
-    }
+    lines.extend(screens.iter().cloned());
     let install = nightshift_application::app::contract::text("PLUGIN_INSTALL_URL");
     if plugin::locate().is_none() {
         lines.push(format!("The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: {install}"));
@@ -152,7 +361,7 @@ pub fn start_lines(ui_root: Option<&Path>) -> Vec<String> {
 }
 
 /// What a person reads, at start and in the browser, when no screens are installed.
-const MISSING_SCREENS: &str = "The app's screens are not installed beside this core, so the browser shows only this notice. Reinstall the app, or build the screens in a checkout with: npm run build --prefix app";
+const MISSING_SCREENS: &str = "The app's screens are not installed beside this core, so the browser shows only this notice. Install them with ns install-ui, reinstall the app, or build the screens in a checkout with: npm run build --prefix app";
 
 /// Open `url` in the person's browser; a browser that cannot be opened is only reported.
 pub fn open_in_browser(url: &str) {

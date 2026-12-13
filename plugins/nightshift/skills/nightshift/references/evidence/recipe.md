@@ -10,8 +10,8 @@ growing.
 skills/nightshift/references/evidence/kinds/<key>.md
 ```
 
-The key is the file's path below the folder: `<name>.md` at any depth, or a folder `<name>/`
-holding `general.md` with one file per proof beside it, each a kind of its own. A folder's
+The key is the file's path below the folder: <name>.md at any depth, or a folder `<name>/`
+holding general.md with one file per proof beside it, each a kind of its own. A folder's
 `README.md` names its group. Nothing shared changes — not the index, not a test file someone else
 is also editing — so two contributors can add an entry the same week and never meet in a diff.
 `ns catalog-index --catalog evidence` lists the directory, so a new file is offered the moment

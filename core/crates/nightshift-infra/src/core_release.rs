@@ -119,11 +119,11 @@ pub fn platform() -> Option<String> {
     platform_of(std::env::consts::OS, std::env::consts::ARCH)
 }
 
-/// The per-user store of installed cores: `%LOCALAPPDATA%\nightshift\core` on Windows, otherwise
-/// `$XDG_DATA_HOME/nightshift/core`, else `~/.local/share/nightshift/core`; `None` when none of
-/// those is set. The installers compute the same folder.
+/// The per-user folder Nightshift keeps what it installs in: `%LOCALAPPDATA%\nightshift` on
+/// Windows, otherwise `$XDG_DATA_HOME/nightshift`, else `~/.local/share/nightshift`; `None` when
+/// none of those is set. The installers compute the same folder.
 #[must_use]
-pub fn store() -> Option<PathBuf> {
+pub fn user_data() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
     let base = if cfg!(windows) {
         PathBuf::from(set("LOCALAPPDATA")?)
@@ -132,7 +132,13 @@ pub fn store() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| crate::paths::home().map(|h| h.join(".local").join("share")))?
     };
-    Some(base.join("nightshift").join("core"))
+    Some(base.join("nightshift"))
+}
+
+/// The per-user store of installed cores: `core` in [`user_data`].
+#[must_use]
+pub fn store() -> Option<PathBuf> {
+    user_data().map(|d| d.join("core"))
 }
 
 /// Where the store keeps `version` for `platform`.

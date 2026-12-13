@@ -46,7 +46,7 @@ const USAGE_EXIT: u8 = 2;
 
 fn help() -> String {
     format!(
-        "Usage: ns ui [--port <number>] [--no-open]\n\nStarts the Nightshift app and opens it in your browser.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key from the link the command prints.\n\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --help           show this help\n",
+        "Usage: ns ui [--port <number>] [--no-open] [--screens <version>] [--list-screens]\n\nStarts the Nightshift app and opens it in your browser.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key from the link the command prints.\n\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --help           show this help\n",
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     )
@@ -72,35 +72,98 @@ fn listen(first: u16) -> Result<Server, String> {
     Err(format!("no free port from {first}: {last}"))
 }
 
-/// `ns ui [--port N] [--no-open]`: start the app's server and print its link.
-#[must_use]
-pub fn run(args: &[String]) -> u8 {
-    let (mut port, mut open) = (DEFAULT_PORT, true);
+/// What the command line of `ns ui` asks for.
+struct Options<'a> {
+    port: u16,
+    open: bool,
+    /// The installed screens to serve for this start, over the pinned and the newest.
+    screens: Option<&'a str>,
+    /// Only say which screens are installed and served.
+    list_screens: bool,
+}
+
+/// The options `args` name, or the exit status when they ask for the help or cannot be used.
+fn options(args: &[String]) -> Result<Options<'_>, u8> {
+    let mut options = Options {
+        port: DEFAULT_PORT,
+        open: true,
+        screens: None,
+        list_screens: false,
+    };
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--port" => {
                 let Some(p) = args.get(i + 1).and_then(|v| v.parse::<u16>().ok()) else {
                     eprintln!("--port must be a number from 0 to 65535");
-                    return usage();
+                    return Err(usage());
                 };
-                port = p;
+                options.port = p;
                 i += 2;
             }
             "--no-open" => {
-                open = false;
+                options.open = false;
+                i += 1;
+            }
+            "--screens" => {
+                let Some(version) = args.get(i + 1).filter(|v| !v.is_empty()) else {
+                    eprintln!("--screens needs the version of installed screens");
+                    return Err(usage());
+                };
+                options.screens = Some(version.as_str());
+                i += 2;
+            }
+            "--list-screens" => {
+                options.list_screens = true;
                 i += 1;
             }
             "-h" | "--help" => {
                 print!("{}", help());
-                return 0;
+                return Err(0);
             }
             other => {
                 eprintln!("ns ui: unknown argument: {other}");
-                return usage();
+                return Err(usage());
             }
         }
     }
+    Ok(options)
+}
+
+/// `ns ui [--port N] [--no-open] [--screens V] [--list-screens]`: start the app's server and print
+/// its link, or only say which screens it would serve.
+#[must_use]
+pub fn run(args: &[String]) -> u8 {
+    let Options {
+        port,
+        open,
+        screens,
+        list_screens,
+    } = match options(args) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
+    if list_screens {
+        return match ui::list(screens) {
+            Ok(lines) => {
+                for line in lines {
+                    println!("{line}");
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("ns ui: {e}");
+                1
+            }
+        };
+    }
+    let screens = match ui::find(screens) {
+        Ok(found) => found,
+        Err(e) => {
+            eprintln!("ns ui: {e}");
+            return 1;
+        }
+    };
     let server = match listen(port) {
         Ok(s) => s,
         Err(e) => {
@@ -142,7 +205,7 @@ pub fn run(args: &[String]) -> u8 {
     let shared = Arc::new(Shared {
         port,
         key,
-        ui_root: ui::root(),
+        ui_root: screens.root,
         events: hub,
         chat,
         scheduler,
@@ -160,7 +223,7 @@ pub fn run(args: &[String]) -> u8 {
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     );
-    for line in ui::start_lines(shared.ui_root.as_deref()) {
+    for line in ui::start_lines(&screens.lines) {
         println!("{line}");
     }
     if open {
