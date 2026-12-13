@@ -280,6 +280,8 @@ pub struct RunItem {
     pub criteria: Vec<String>,
     /// The several attempts it asks for; `None` for an item worked once.
     pub attempts: Option<crate::attempts::Plan>,
+    /// The numbers of the items it comes after, as a line under it says; empty when none does.
+    pub after: Vec<u64>,
 }
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
@@ -327,6 +329,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
         if let Some(last) = out.last_mut() {
             last.criteria = crate::done_criteria::in_body(body);
             last.attempts = crate::attempts::in_body(body);
+            last.after = crate::item_order::in_body(body);
         }
         body.clear();
     };
@@ -356,6 +359,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             receipt_id: None,
             criteria: Vec::new(),
             attempts: None,
+            after: Vec::new(),
         });
     }
     close(&mut out, &mut body);

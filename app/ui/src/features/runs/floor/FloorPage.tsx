@@ -1,14 +1,14 @@
 import { ACCENT } from "@core/theme";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import { RUN_STATES } from "@contracts/runs";
+import { RUN_STATES, type RunDetail } from "@contracts/runs";
 import type { TimelineEvent } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Box, Button, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, UnstyledButton, useComputedColorScheme, useMantineTheme } from "@mantine/core";
+import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, UnstyledButton, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import { reportError } from "@shared/api/report-error";
-import { useAppEvents } from "@shared/api/use-app-events";
+import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { useAction } from "@shared/catalog/context";
 import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
@@ -26,8 +26,11 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import { useRun, useTimeline } from "../api";
 import { RunActions } from "../run-panels";
 import { ReceiptReader } from "../run-records";
+import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
-import { COORDINATOR, floorAt, spanOf } from "./replay";
+import { glanceOf } from "./glance";
+import { COORDINATOR, type FloorWorker, floorAt, spanOf } from "./replay";
+import { useFloorDecisions } from "./use-floor-decisions";
 
 /** How much shift time one second of playback covers. */
 const SPEEDS = { minute: 60, tenMinutes: 600, hour: 3600 } as const;
@@ -43,27 +46,45 @@ const usePalette = (): FloorPalette => {
     const shade = (color: string, light: number, dark: number) => theme.colors[color]?.[scheme === "dark" ? dark : light] ?? "#888888";
     return {
       ground: scheme === "dark" ? theme.colors.dark[7] : theme.colors.gray[1],
-      station: { waiting: shade("gray", 4, 5), working: shade("blue", 5, 6), done: shade("teal", 5, 6), stopped: shade("orange", 5, 6) },
-      coordinator: shade(ACCENT, 6, 4),
-      helper: shade("cyan", 5, 4),
+      station: {
+        waiting: shade("gray", 4, 5),
+        blocked: shade("gray", 6, 7),
+        working: shade("blue", 5, 6),
+        review: shade("violet", 5, 6),
+        done: shade("teal", 5, 6),
+        stopped: shade("orange", 5, 6),
+      },
+      worker: { coordinator: shade(ACCENT, 6, 4), helper: shade("cyan", 5, 4), review: shade("grape", 5, 4), attempt: shade("indigo", 5, 4), judge: shade("lime", 6, 4) },
       paused: scheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[4],
       decision: shade("yellow", 5, 5),
+      failed: shade("red", 6, 5),
+      link: shade("gray", 6, 4),
       label: scheme === "dark" ? theme.colors.gray[0] : theme.colors.dark[7],
       grid: scheme === "dark" ? theme.colors.dark[5] : theme.colors.gray[3],
     };
   }, [theme, scheme]);
 };
 
-/** Opens a helper's own run, once the helper has one. */
+/** Opens a helper's own run; says so plainly when the records hold none for it. */
 const HelperLink = ({ projectId, helperRunId }: Readonly<{ projectId: string; helperRunId: string | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  if (helperRunId === undefined) return null;
+  if (helperRunId === undefined) {
+    return (
+      <Text size="sm" c="dimmed">
+        {t("floor.noHelperRun")}
+      </Text>
+    );
+  }
   return (
     <Anchor component={Link} to={projectRunPath(projectId, helperRunId)}>
       {t("floor.openHelper")}
     </Anchor>
   );
 };
+
+/** The helper run a figure on the floor stands for: the same role, item and lane. */
+const helperRunOf = (helpers: RunDetail["helpers"], worker: FloorWorker | undefined) =>
+  worker === undefined || worker.role === COORDINATOR ? undefined : helpers.find((helper) => helper.role === worker.role && helper.itemId === worker.itemId && helper.lane === worker.lane);
 
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
@@ -75,6 +96,10 @@ export const FloorPage = () => {
   const run = useRun(projectId, runId);
   const timeline = useTimeline(projectId, runId);
   const decisions = useOpenDecisions(projectId);
+  const floorDecisions = useFloorDecisions(projectId);
+  const workerName = useWorkerName();
+  const { dir } = useDirection();
+  const side = dir === "rtl" ? "left" : "right";
   const palette = usePalette();
   const reducedMotion = useReducedMotion();
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
@@ -94,8 +119,10 @@ export const FloorPage = () => {
   const span = spanOf(events);
   const items = run.data?.items ?? [];
   const live = run.data?.state === RUN_STATES.armed;
-  const at = cursor ?? span?.to ?? 0;
-  const state = useMemo(() => floorAt(items, events, at), [items, events, at]);
+  // Following live reads the newest moment in the same render it arrives in, so no update waits.
+  const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
+  const order = timeline.data?.after;
+  const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -108,10 +135,9 @@ export const FloorPage = () => {
     [projectId, runId],
   );
   useAppEvents(onEvent);
-
-  useEffect(() => {
-    if (following && span !== null) setCursor(span.to);
-  }, [following, span?.to]);
+  // Moments sent while the live stream was broken are read again from the timeline, in order, once.
+  const refetchTimeline = useCallback(() => void timeline.refetch(), [timeline.refetch]);
+  useAppStreamOpened(refetchTimeline);
 
   useEffect(() => {
     if (!playing || span === null) return undefined;
@@ -157,15 +183,20 @@ export const FloorPage = () => {
       return;
     }
     setFollowing(false);
+    setCursor(at);
     if (span !== null && at >= span.to) setCursor(span.from);
     setPlaying(true);
+  };
+  const toggleFollowing = () => {
+    if (following) setCursor(at);
+    setFollowing(!following);
   };
   const seek = (time: number) => {
     setFollowing(false);
     setCursor(span === null ? time : Math.min(span.to, Math.max(span.from, time)));
   };
   const stationIds = items.map((item) => item.id);
-  const decisionIds = state.stations.flatMap((station) => (station.decisionId === null ? [] : [station.decisionId]));
+  const decisionIds = glanceOf(state).decisions.map((decision) => decision.decisionId);
   useDecisionAnswer(decisions);
 
   useAction(
@@ -232,7 +263,7 @@ export const FloorPage = () => {
   );
 
   const pickedItem = picked?.kind === "station" ? items.find((item) => item.id === picked.itemId) : undefined;
-  const pickedDecision = picked?.kind === "decision" ? (decisions.find((decision) => decision.id === picked.decisionId) ?? null) : null;
+  const pickedDecision = picked?.kind === "decision" ? (floorDecisions.find((decision) => decision.id === picked.decisionId) ?? null) : null;
   /** The receipt the reader moved to from the picked station's own. */
   const [stepped, setStepped] = useState<{ readonly from: string; readonly to: string } | null>(null);
   const pickedReceipt = pickedItem?.receiptId ?? null;
@@ -248,13 +279,14 @@ export const FloorPage = () => {
   );
   const openDecision = useCallback(
     (key: string | null) => {
-      const decision = decisions.find((candidate) => decisionKey(candidate) === key);
+      const decision = floorDecisions.find((candidate) => decisionKey(candidate) === key);
       setPicked(decision === undefined ? null : { kind: "decision", decisionId: decision.id });
     },
-    [decisions],
+    [floorDecisions],
   );
+  const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
-  const helperRun = pickedWorker?.role === "helper" ? run.data?.helpers.find((helper) => helper.itemId === pickedWorker.itemId) : undefined;
+  const helperRun = helperRunOf(run.data?.helpers ?? [], pickedWorker);
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
 
   return (
@@ -281,7 +313,11 @@ export const FloorPage = () => {
               <Paper withBorder radius="lg" style={{ flex: 1, minWidth: 0, overflow: "hidden", position: "relative" }}>
                 {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" data-testid="floor-canvas" />}
               </Paper>
-              <Paper withBorder radius="lg" p="sm" w={280} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <Paper withBorder radius="lg" p="sm" w={300} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <ScrollArea.Autosize mah="50%">
+                  <FloorGlance state={state} decisionTitle={decisionTitle} onPick={setPicked} />
+                </ScrollArea.Autosize>
+                <Divider />
                 <Text size="sm" fw={600}>
                   {t("floor.moments")}
                 </Text>
@@ -291,7 +327,9 @@ export const FloorPage = () => {
                       <UnstyledButton key={event.id} onClick={() => { seek(Date.parse(event.at)); }} data-testid="floor-moment">
                         <Text size="xs" {...(Date.parse(event.at) <= at ? {} : { c: "dimmed" })} fw={state.last?.id === event.id ? 700 : 400}>
                           {format.dateTime(event.at)} · {t(`floor.kinds.${event.kind}`)}
+                          {event.role === null ? "" : ` · ${workerName({ role: event.role, lane: event.lane })}`}
                           {event.itemId === null ? "" : ` · ${t("floor.item", { number: numberOf(event.itemId) })}`}
+                          {event.failed ? ` · ${t("floor.failedExit")}` : ""}
                         </Text>
                       </UnstyledButton>
                     ))}
@@ -307,7 +345,7 @@ export const FloorPage = () => {
                   {playing ? t("floor.pause") : t("floor.play")}
                 </Button>
                 {live && (
-                  <Button size="xs" variant={following ? "filled" : "light"} onClick={() => { setFollowing((value) => !value); }}>
+                  <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
                     {t("floor.live")}
                   </Button>
                 )}
@@ -329,19 +367,19 @@ export const FloorPage = () => {
             </Paper>
           )}
           <ReceiptReader projectId={projectId} run={run.data} receiptId={shownReceipt} onOpen={openReceipt} />
-          <Drawer opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} position="right" title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
+          <Drawer opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} position={side} title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
             <Text size="sm">{pickedItem?.title}</Text>
             <Text size="sm" c="dimmed" mt="xs">
               {t("floor.noReceipt")}
             </Text>
           </Drawer>
-          <DecisionReader decisions={decisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
+          <DecisionReader decisions={floorDecisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
           <Drawer
             opened={pickedWorker !== undefined}
             onClose={() => { setPicked(null); }}
-            position="right"
+            position={side}
             size="lg"
-            title={pickedWorker?.id === COORDINATOR ? t("floor.coordinator") : t("floor.helper", { number: numberOf(pickedWorker?.itemId ?? null) })}
+            title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, lane: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
           >
             {pickedWorker?.id === COORDINATOR ? <RunActions run={run.data} projectId={projectId} /> : <HelperLink projectId={projectId} helperRunId={helperRun?.id} />}
           </Drawer>

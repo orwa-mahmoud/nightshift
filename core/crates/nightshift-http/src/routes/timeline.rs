@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::status;
+use nightshift_application::app::runs::Role;
 use nightshift_application::app::timeline;
 use nightshift_domain::run_timeline::Moment;
 
@@ -19,6 +20,9 @@ pub fn moment_json(m: &Moment) -> Value {
         "itemId": m.item_id,
         "decisionId": m.decision_id,
         "title": m.title,
+        "role": m.role.map(|r| Role::Helper(r).word()),
+        "lane": m.role.and_then(|r| r.lane()),
+        "failed": m.failed,
     })
 }
 
@@ -30,13 +34,14 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
         Err(a) => return a,
     };
     match timeline::counted(&project, run_id) {
-        Ok((id, moments, decisions)) => Answer::json(
+        Ok(t) => Answer::json(
             status("ok"),
             &json!({
                 "projectId": project_id,
-                "runId": id,
-                "events": moments.iter().map(moment_json).collect::<Vec<_>>(),
-                "decisions": { "parked": decisions.parked, "answered": decisions.answered },
+                "runId": t.run_id,
+                "events": t.moments.iter().map(moment_json).collect::<Vec<_>>(),
+                "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
+                "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
             }),
         ),
         Err(e) => run_error("reading a timeline", e),

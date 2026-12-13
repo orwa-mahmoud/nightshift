@@ -1,0 +1,107 @@
+import { NAMESPACES } from "@core/constants";
+import { Stack, Text, UnstyledButton } from "@mantine/core";
+import { useFormat } from "@shared/format";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { FloorPick } from "./floor-scene";
+import { type FloorGlance as Glance, glanceOf } from "./glance";
+import type { FloorState, FloorStation, FloorWorker } from "./replay";
+import { COORDINATOR } from "./replay";
+
+/** The words for who a worker is: the coordinator, or a helper's role with its lane. */
+export const useWorkerName = () => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (worker: Pick<FloorWorker, "role" | "lane">) => t(`floor.roles.${worker.role}`, { lane: worker.lane ?? "" });
+};
+
+type StationList = Exclude<keyof Glance, "workers" | "active" | "decisions">;
+
+const Section = ({ name, children }: Readonly<{ name: keyof Glance; children: ReactNode }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <Stack gap={2} data-testid={`floor-glance-${name}`}>
+      <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+        {t(`floor.glance.${name}`)}
+      </Text>
+      {children}
+    </Stack>
+  );
+};
+
+const Row = ({ label, detail, onClick }: Readonly<{ label: string; detail: string; onClick: () => void }>) => (
+  <UnstyledButton onClick={onClick} data-testid="floor-glance-row">
+    <Text size="xs">{detail === "" ? label : `${label} · ${detail}`}</Text>
+  </UnstyledButton>
+);
+
+/**
+ * The floor at the moment shown, as lists: who works on what, what waits on another item or on the
+ * owner, what is in review or came back, what failed or was tried again, and what finished. Every
+ * entry opens its record. It reads only the floor's state, so it never runs ahead of the timeline.
+ */
+export const FloorGlance = ({
+  state,
+  decisionTitle,
+  onPick,
+}: Readonly<{ state: FloorState; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const workerName = useWorkerName();
+  const glance = glanceOf(state);
+  const byId = new Map(state.stations.map((station) => [station.itemId, station]));
+  const numberOf = (itemId: string) => byId.get(itemId)?.number ?? itemId;
+  const itemName = (itemId: string | null) => (itemId === null ? t("floor.noItem") : t("floor.item", { number: numberOf(itemId) }));
+  /** When the records last spoke of an item: a long silence shows as a long silence, never as progress. */
+  const lastRecord = (itemId: string) => {
+    const since = byId.get(itemId)?.since ?? null;
+    return since === null ? t("floor.noRecord") : t("floor.lastRecord", { time: format.dateTime(since) });
+  };
+  const stations = (name: StationList, detail: (station: FloorStation) => string = (station) => station.title) =>
+    glance[name].length === 0 ? null : (
+      <Section name={name}>
+        {glance[name].map((station) => (
+          <Row key={station.itemId} label={itemName(station.itemId)} detail={detail(station)} onClick={() => { onPick({ kind: "station", itemId: station.itemId }); }} />
+        ))}
+      </Section>
+    );
+  const tries = (station: FloorStation) => t("floor.tries", { count: station.tries });
+  const empty = Object.values(glance).every((list: readonly unknown[]) => list.length === 0);
+
+  return (
+    <Stack gap="xs" data-testid="floor-glance">
+      {empty && (
+        <Text size="xs" c="dimmed">
+          {t("floor.glance.nothing")}
+        </Text>
+      )}
+      {glance.workers.length > 0 && (
+        <Section name="workers">
+          <Text size="xs" c="dimmed">
+            {t("floor.atOnce", { count: glance.active.length })}
+          </Text>
+          {glance.workers.map((worker) => (
+            <Row
+              key={worker.id}
+              label={`${workerName(worker)} · ${worker.itemId === null && worker.role === COORDINATOR ? t("floor.betweenItems") : itemName(worker.itemId)}`}
+              detail={worker.itemId === null ? "" : lastRecord(worker.itemId)}
+              onClick={() => { onPick({ kind: "worker", workerId: worker.id }); }}
+            />
+          ))}
+        </Section>
+      )}
+      {stations("blocked", (station) => t("floor.waitsOn", { items: station.waitingOn.map(itemName).join(", ") }))}
+      {stations("review")}
+      {stations("returned", (station) => t("floor.returns", { count: station.returns }))}
+      {glance.decisions.length > 0 && (
+        <Section name="decisions">
+          {glance.decisions.map((decision) => (
+            <Row key={decision.decisionId} label={decisionTitle(decision.decisionId)} detail={itemName(decision.itemId)} onClick={() => { onPick({ kind: "decision", decisionId: decision.decisionId }); }} />
+          ))}
+        </Section>
+      )}
+      {stations("failed", tries)}
+      {stations("retried", tries)}
+      {stations("finished")}
+    </Stack>
+  );
+};

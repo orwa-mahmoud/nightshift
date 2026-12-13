@@ -23,6 +23,8 @@ export interface RunPace {
 }
 
 const STARTS = new Set<string>([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
+/** An item's own time ends when it is done, or when it is stopped without being done. */
+const ENDS = new Set<string>([TIMELINE_KINDS.itemFinished, TIMELINE_KINDS.itemStopped]);
 
 interface Moment {
   readonly event: TimelineEvent;
@@ -59,7 +61,7 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
     if (event.itemId === null) continue;
     if (STARTS.has(event.kind) && !opened.has(event.itemId)) opened.set(event.itemId, ms);
     const from = opened.get(event.itemId);
-    if (event.kind === TIMELINE_KINDS.itemFinished && from !== undefined) {
+    if (ENDS.has(event.kind) && from !== undefined) {
       intervals.push([from, ms]);
       itemSeconds.set(event.itemId, (itemSeconds.get(event.itemId) ?? 0) + (ms - from) / SECOND_MS);
       opened.delete(event.itemId);

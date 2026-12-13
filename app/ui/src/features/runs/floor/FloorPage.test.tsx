@@ -1,5 +1,5 @@
 import type { RunDetail } from "@contracts/runs";
-import type { TimelineResponse } from "@contracts/timeline";
+import type { TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/render";
 import { stubFetch } from "../../../../test/fetch-stub";
 import type { FloorState } from "./replay";
+import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-runs.fixture";
 
 const shown: FloorState[] = [];
 
@@ -59,13 +60,16 @@ const RUN = {
   attempts: [],
 } satisfies RunDetail;
 
-const moment = (time: string, kind: string, itemId: string | null = null, decisionId: string | null = null) => ({
+const moment = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null) => ({
   id: `${kind}:${time}`,
   kind,
   at: `2026-11-18T${time}:00+04:00`,
   itemId,
   decisionId,
   title: null,
+  role: null,
+  lane: null,
+  failed: false,
 });
 
 const TIMELINE = {
@@ -73,7 +77,8 @@ const TIMELINE = {
   runId: RUN.id,
   events: [moment("06:00", "start"), moment("06:00", "item-started", "w1ex"), moment("07:10", "usage-limit"), moment("07:30", "revival", "n2co"), moment("08:30", "clock-out")],
   decisions: { parked: 0, answered: 0 },
-} as TimelineResponse;
+  after: {},
+} satisfies TimelineResponse;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -92,7 +97,7 @@ describe("the shift floor", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  const start = () => {
+  const start = (): ActionCatalog => {
     const catalog = new ActionCatalog();
     const router = createMemoryRouter([{ path: "/projects/:projectId/runs/:runId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/runs/${RUN.id}/floor`] });
     renderWithProviders(<RouterProvider router={router} />, { catalog });
@@ -115,5 +120,94 @@ describe("the shift floor", () => {
     expect(receipt.status).toBe("executed");
     const drawer = await screen.findByRole("dialog", { name: "1. Write the folder export." });
     expect(await within(drawer).findByTestId("receipt-view")).toHaveTextContent("Done.");
+  });
+
+  describe("with six runs at once", () => {
+    const SIX_RUN = {
+      ...RUN,
+      state: "armed",
+      items: SIX_ITEMS,
+      receipts: [{ id: "01-draw-a1aa", itemId: "a1aa", path: ".nightshift/runs/export-notes/receipts/01-draw-a1aa.md", kind: "receipt" }],
+      helpers: [
+        { ...RUN, id: "export-notes-helper-d4dd", role: "helper", parentId: RUN.id, itemId: "d4dd", title: "Helper on item 4" },
+        { ...RUN, id: "export-notes-helper-e5ee", role: "helper", parentId: RUN.id, itemId: "e5ee", title: "Helper on item 5" },
+      ],
+    } satisfies RunDetail;
+    const DECISION = {
+      id: DECISION_ID,
+      title: "Which folder?",
+      kind: "decision",
+      status: "open",
+      state: "open",
+      run: "export-notes",
+      item: "e5ee",
+      by: "",
+      created: "2026-11-18 06:10 (UTC+04:00)",
+      answered: "",
+      answeredAt: "",
+      answer: "",
+      archived: false,
+      notice: false,
+      text: "Which folder should the export use?\n\n**Default:** the notes folder.",
+      path: "inbox/decisions/which-folder-k7qm.md",
+      receipt: null,
+      ask: null,
+      followUp: false,
+    };
+
+    beforeEach(() => {
+      stubFetch(({ url }) => {
+        if (url.endsWith("/timeline")) return json(SIX_TIMELINE);
+        if (url.endsWith("/decisions")) return json({ decisions: [DECISION] });
+        if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+        if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });
+        if (url.includes("/receipts/")) return json({ id: "01-draw-a1aa", itemId: "a1aa", path: SIX_RUN.receipts[0]?.path, kind: "receipt", markdown: "# 1. Draw the export.\n\nDrawn." });
+        return json(SIX_RUN);
+      });
+    });
+
+    const row = async (section: string, text: string) => {
+      const list = await screen.findByTestId(`floor-glance-${section}`);
+      const found = within(list).getAllByTestId("floor-glance-row").find((candidate) => candidate.textContent.includes(text));
+      if (found === undefined) throw new Error(`no row reading "${text}" under ${section}`);
+      return found;
+    };
+
+    it("shows the floor as the last moment left it, and lists the same", async () => {
+      start();
+      await waitFor(() => { expect(shown.at(-1)?.last?.id).toBe(SIX_TIMELINE.events.at(-1)?.id); });
+      const workers = within(await screen.findByTestId("floor-glance-workers")).getAllByTestId("floor-glance-row");
+      const names = workers.map((entry) => entry.textContent.split(" · ").slice(0, 2).join(" · "));
+      expect(names.toSorted()).toEqual(["Coordinator · Item 7", "Helper · Item 4", "Helper · Item 5", "Helper · Item 6"]);
+      expect(within(screen.getByTestId("floor-glance-decisions")).getByText(/Which folder\?/)).toBeInTheDocument();
+      expect(within(screen.getByTestId("floor-glance-retried")).getByText(/Item 4 · try 2/)).toBeInTheDocument();
+      expect(within(screen.getByTestId("floor-glance-finished")).getAllByTestId("floor-glance-row")).toHaveLength(3);
+    });
+
+    it("opens an item's receipt, a helper's run and a waiting decision from the lists", async () => {
+      start();
+      await userEvent.click(await row("finished", "Item 1"));
+      const receipt = await screen.findByRole("dialog", { name: "1. Draw the export." });
+      expect(await within(receipt).findByTestId("receipt-view")).toHaveTextContent("Drawn.");
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => { expect(screen.queryByRole("dialog", { name: "1. Draw the export." })).not.toBeInTheDocument(); });
+
+      await userEvent.click(await row("workers", "Item 4"));
+      const helper = await screen.findByRole("dialog", { name: "Helper on item 4" });
+      expect(within(helper).getByRole("link", { name: "Open this worker's run" })).toHaveAttribute("href", expect.stringContaining("export-notes-helper-d4dd"));
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Helper on item 4" })).not.toBeInTheDocument(); });
+
+      await userEvent.click(await row("decisions", "Which folder?"));
+      const decision = await screen.findByRole("dialog", { name: /Which folder\?/ });
+      expect(within(decision).getByText(/Which folder should the export use\?/)).toBeInTheDocument();
+    });
+
+    it("says plainly when a worker has no run of its own on record", async () => {
+      start();
+      await userEvent.click(await row("workers", "Item 6"));
+      const helper = await screen.findByRole("dialog", { name: "Helper on item 6" });
+      expect(within(helper).getByText("The records hold no run of its own for this worker yet.")).toBeInTheDocument();
+    });
   });
 });

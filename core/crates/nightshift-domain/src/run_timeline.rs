@@ -1,7 +1,8 @@
 //! One shift's moments in the order they happened, read from its records: the shift log, the
 //! usage marks, pauses and resumes, the receipts' and ledgers' sessions, the decisions, the
 //! helpers' results, the morning pages and the end marker. Two files that record one fact in the
-//! same minute give one moment, at the earliest time either names.
+//! same minute give one moment, at the earliest time either names. A helper's moments name what
+//! it is there for (to help, review, attempt or judge), and an item names the items it comes after.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -9,7 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
-use crate::run_records::{items, RunItem};
+use crate::run_records::{helper_dir_parts, helper_name_parts, items, HelperRole, RunItem};
 use crate::session_spend;
 
 /// What a moment is.
@@ -23,6 +24,8 @@ pub enum Kind {
     DecisionParked,
     DecisionAnswered,
     HelperEnded,
+    /// The item ended stopped: it closed without being done.
+    ItemStopped,
     ItemFinished,
     ClockOut,
 }
@@ -40,6 +43,7 @@ impl Kind {
             Self::DecisionParked => "decisionParked",
             Self::DecisionAnswered => "decisionAnswered",
             Self::HelperEnded => "helperEnded",
+            Self::ItemStopped => "itemStopped",
             Self::ItemFinished => "itemFinished",
             Self::ClockOut => "clockOut",
         }
@@ -48,8 +52,16 @@ impl Kind {
     fn about_item(self) -> bool {
         matches!(
             self,
-            Self::ItemStarted | Self::ItemFinished | Self::HelperJoined | Self::HelperEnded
+            Self::ItemStarted
+                | Self::ItemFinished
+                | Self::ItemStopped
+                | Self::HelperJoined
+                | Self::HelperEnded
         )
+    }
+
+    fn about_helper(self) -> bool {
+        matches!(self, Self::HelperJoined | Self::HelperEnded)
     }
 
     fn about_decision(self) -> bool {
@@ -80,7 +92,7 @@ pub struct Records {
     pub receipts: Vec<(String, String)>,
     /// Each session ledger's file name and text.
     pub ledgers: Vec<(String, String)>,
-    /// Each helper's item id and worker result.
+    /// Each helper's folder name under the shift's helpers, `<role>-<item>`, and its worker result.
     pub workers: Vec<(String, String)>,
 }
 
@@ -94,6 +106,10 @@ pub struct Moment {
     pub item_id: Option<String>,
     pub decision_id: Option<String>,
     pub title: Option<String>,
+    /// What the helper of a helper's moment is there for; `None` for every other moment.
+    pub role: Option<HelperRole>,
+    /// A helper's end whose worker exited with a failure status.
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -104,6 +120,8 @@ struct Draft {
     item_id: Option<String>,
     decision_id: Option<String>,
     title: Option<String>,
+    role: Option<HelperRole>,
+    failed: bool,
 }
 
 impl Draft {
@@ -115,7 +133,15 @@ impl Draft {
             item_id: None,
             decision_id: None,
             title: None,
+            role: None,
+            failed: false,
         }
+    }
+
+    fn helper(mut self, item_id: Option<String>, role: HelperRole) -> Self {
+        self.item_id = item_id;
+        self.role = Some(role);
+        self
     }
 
     fn item(mut self, item: Option<&RunItem>) -> Self {
@@ -124,13 +150,19 @@ impl Draft {
         self
     }
 
-    fn subject(&self) -> &str {
-        if self.kind.about_item() {
-            self.item_id.as_deref().unwrap_or("")
+    /// What the moment is about: its item, and for a helper's moment also the helper's role, so
+    /// a reviewer and a helper on one item are two figures; its decision; or nothing.
+    fn subject(&self) -> String {
+        let item = self.item_id.as_deref().unwrap_or("");
+        if self.kind.about_helper() {
+            self.role
+                .map_or_else(|| item.to_owned(), |r| format!("{item}~{}", r.word()))
+        } else if self.kind.about_item() {
+            item.to_owned()
         } else if self.kind.about_decision() {
-            self.decision_id.as_deref().unwrap_or("")
+            self.decision_id.clone().unwrap_or_default()
         } else {
-            ""
+            String::new()
         }
     }
 }
@@ -145,8 +177,9 @@ static STAMP_IN: LazyLock<Regex> =
 static LEAD_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+").expect("compiles"));
 static LEAD_NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:Item\s+)?([0-9]+)\b").expect("compiles"));
-static HELPER_SUFFIX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"-(?:helper|review)-([a-z0-9]+)$").expect("compiles"));
+static HELPER_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"-((?:helper|review|attempt[0-9]+|judge[0-9]+))-([a-z0-9]+)$").expect("compiles")
+});
 static HELPER_START: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^helper (\S+) (?:started|resumed) on item (\S+)").expect("compiles")
 });
@@ -183,7 +216,9 @@ static ENDED_AT: LazyLock<Regex> =
 
 const STARTED_LINE: &str = "- Started:";
 const ENDED_LINE: &str = "- Ended:";
-const FINISHED: [&str; 2] = ["ticked", "stopped"];
+/// How a session that closed its item ended: done, or stopped without being done.
+const TICKED: &str = "ticked";
+const STOPPED: &str = "stopped";
 /// The epochs a record can plausibly hold; anything else is not a moment.
 const EPOCH_RANGE: std::ops::RangeInclusive<i64> = 1_000_000_000..=4_000_000_000;
 
@@ -270,9 +305,21 @@ impl Index {
         if let Some(found) = explicit.and_then(|e| self.named_by(e)) {
             return Some(found.id.clone());
         }
-        let suffix = HELPER_SUFFIX.captures(name).map(|c| c[1].to_owned())?;
+        let suffix = HELPER_SUFFIX.captures(name).map(|c| c[2].to_owned())?;
         Some(self.by_id(&suffix).map_or(suffix, |i| i.id.clone()))
     }
+}
+
+/// What a helper named `name` is there for, by its run name; a name that does not say is a helper.
+fn helper_role(name: &str) -> HelperRole {
+    helper_name_parts(name)
+        .map(|(_, role, _)| role)
+        .or_else(|| {
+            HELPER_SUFFIX
+                .captures(name)
+                .and_then(|c| HelperRole::from_word(&c[1]))
+        })
+        .unwrap_or(HelperRole::Helper)
 }
 
 fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
@@ -284,19 +331,27 @@ fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
 fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Option<Draft> {
     let at = |kind| Draft::at(kind, epoch, Some(offset));
     if let Some(c) = HELPER_START.captures(message) {
-        let mut d = at(Kind::HelperJoined);
-        d.item_id = idx.helper_item(&c[1], Some(&c[2]));
+        let d =
+            at(Kind::HelperJoined).helper(idx.helper_item(&c[1], Some(&c[2])), helper_role(&c[1]));
         return Some(d);
     }
     if let Some(c) = HELPER_FINISHED.captures(message) {
-        let mut d = at(Kind::ItemFinished);
-        d.item_id = idx.helper_item(&c[1], Some(&c[2]));
-        return Some(d);
+        let item = idx.helper_item(&c[1], Some(&c[2]));
+        // Only a helper's work finishes the item; a reviewer, an attempt or a judge finishing is
+        // that helper ending.
+        return Some(match helper_role(&c[1]) {
+            HelperRole::Helper => {
+                let mut d = at(Kind::ItemFinished);
+                d.item_id = item;
+                d
+            }
+            role => at(Kind::HelperEnded).helper(item, role),
+        });
     }
     if let Some(c) = HELPER_ENDED.captures(message) {
-        let mut d = at(Kind::HelperEnded);
-        d.item_id = idx.helper_item(&c[1], None);
-        return Some(d);
+        return Some(
+            at(Kind::HelperEnded).helper(idx.helper_item(&c[1], None), helper_role(&c[1])),
+        );
     }
     if let Some(c) = ITEM_STARTED.captures(message) {
         return Some(at(Kind::ItemStarted).item(idx.named_by(&c[1])));
@@ -387,18 +442,37 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         session_spend::lines_from_ledger(text)
     };
     for line in source {
-        if session_spend::parse(line).is_none() {
+        let Some(spend) = session_spend::parse(line) else {
             continue;
-        }
+        };
+        // A session a helper's own run worked is that helper at the item, not the coordinator.
+        let role = spend
+            .run
+            .as_deref()
+            .and_then(helper_name_parts)
+            .filter(|(_, _, of)| *of == item.id)
+            .map(|(_, role, _)| role);
         let fields: Vec<&str> = line.split([' ', '\t']).filter(|f| !f.is_empty()).collect();
         if let Some(start) = epoch(fields.get(1).copied()) {
-            into.push(Draft::at(Kind::ItemStarted, start, None).item(Some(item)));
+            into.push(match role {
+                Some(r) => {
+                    Draft::at(Kind::HelperJoined, start, None).helper(Some(item.id.clone()), r)
+                }
+                None => Draft::at(Kind::ItemStarted, start, None).item(Some(item)),
+            });
         }
-        if let Some(end) = epoch(fields.get(2).copied()) {
-            if FINISHED.contains(&fields.get(6).copied().unwrap_or("")) {
-                into.push(Draft::at(Kind::ItemFinished, end, None).item(Some(item)));
-            }
-        }
+        let Some(end) = epoch(fields.get(2).copied()) else {
+            continue;
+        };
+        let kind = match spend.outcome.as_str() {
+            TICKED => Kind::ItemFinished,
+            STOPPED => Kind::ItemStopped,
+            _ => continue,
+        };
+        into.push(match role {
+            Some(HelperRole::Helper) | None => Draft::at(kind, end, None).item(Some(item)),
+            Some(r) => Draft::at(Kind::HelperEnded, end, None).helper(Some(item.id.clone()), r),
+        });
     }
 }
 
@@ -490,11 +564,21 @@ pub fn decision_counts(decisions: &[(String, String)]) -> (usize, usize) {
     (real.len(), answered)
 }
 
+/// A worker result's exit status says the worker failed: a status other than 0. A signal alone
+/// is how a finished helper is told to end, so it is no failure.
+fn exit_failed(text: &str) -> bool {
+    lines(Some(text))
+        .find_map(|l| l.strip_prefix("exit="))
+        .is_some_and(|v| v.trim().parse::<i64>().is_ok_and(|code| code != 0))
+}
+
 fn from_workers(workers: &[(String, String)], idx: &Index, into: &mut Vec<Draft>) {
-    for (item, text) in workers {
-        let item_id = idx
-            .by_id(item)
-            .map_or_else(|| item.clone(), |i| i.id.clone());
+    for (folder, text) in workers {
+        let Some((role, item)) = helper_dir_parts(folder) else {
+            continue;
+        };
+        let item_id = idx.by_id(&item).map_or(item, |i| i.id.clone());
+        let failed = exit_failed(text);
         for line in lines(Some(text)) {
             let (kind, value) = if let Some(v) = line.strip_prefix("started=") {
                 (Kind::HelperJoined, v)
@@ -504,8 +588,8 @@ fn from_workers(workers: &[(String, String)], idx: &Index, into: &mut Vec<Draft>
                 continue;
             };
             if let Some((at, offset)) = stamp(value) {
-                let mut d = Draft::at(kind, at, Some(offset));
-                d.item_id = Some(item_id.clone());
+                let mut d = Draft::at(kind, at, Some(offset)).helper(Some(item_id.clone()), role);
+                d.failed = kind == Kind::HelperEnded && failed;
                 into.push(d);
             }
         }
@@ -550,7 +634,7 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
         } else {
             d.epoch
         };
-        let key = (d.kind, d.subject().to_owned(), bucket);
+        let key = (d.kind, d.subject(), bucket);
         if let Some(at) = order.iter().position(|k| *k == key) {
             let e = &mut kept[at];
             e.epoch = e.epoch.min(d.epoch);
@@ -558,6 +642,8 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
             e.item_id = e.item_id.take().or(d.item_id);
             e.decision_id = e.decision_id.take().or(d.decision_id);
             e.title = e.title.take().or(d.title);
+            e.role = e.role.or(d.role);
+            e.failed |= d.failed;
         } else {
             order.push(key);
             kept.push(d);
@@ -626,14 +712,37 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
                 item_id: d.item_id,
                 decision_id: d.decision_id,
                 title,
+                role: d.role,
+                failed: d.failed,
             }
+        })
+        .collect()
+}
+
+/// Each item the punch list says comes after others, by id, with the ids of those items in the
+/// order written; a number the list does not hold is left out.
+#[must_use]
+pub fn order(punch_list: Option<&str>) -> Vec<(String, Vec<String>)> {
+    let idx = Index {
+        items: items(punch_list),
+    };
+    idx.items
+        .iter()
+        .filter_map(|item| {
+            let after: Vec<String> = item
+                .after
+                .iter()
+                .filter_map(|n| idx.by_number(*n).map(|i| i.id.clone()))
+                .collect();
+            (!after.is_empty()).then(|| (item.id.clone(), after))
         })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{build, format_at, stamp, Kind, Records};
+    use super::{build, format_at, order, stamp, Kind, Records};
+    use crate::run_records::HelperRole;
 
     #[test]
     fn a_recorded_time_reads_in_either_offset_spelling() {
@@ -666,5 +775,137 @@ mod tests {
             ]
         );
         assert_eq!(moments[1].title.as_deref(), Some("One"));
+    }
+
+    const LIST: &str = "## Items\n- [x] **1. One.** <!-- id: w1ex -->\n- [-] **2. Two.** <!-- id: n2co -->\n  - After item 1.\n- [ ] **3. Three.** <!-- id: t3re -->\n  - After items 1 and 2.\n  - After item 9.\n";
+
+    fn epoch(at: &str) -> i64 {
+        stamp(at).unwrap().0
+    }
+
+    #[test]
+    fn an_item_names_the_items_it_comes_after() {
+        assert_eq!(
+            order(Some(LIST)),
+            [
+                ("n2co".to_owned(), vec!["w1ex".to_owned()]),
+                (
+                    "t3re".to_owned(),
+                    vec!["w1ex".to_owned(), "n2co".to_owned()]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_helper_and_a_reviewer_on_one_item_are_two_figures_and_a_failed_exit_is_marked() {
+        let records = Records {
+            punch_list: Some(LIST.into()),
+            workers: vec![
+                (
+                    "helper-n2co".into(),
+                    "host=claude\nstarted=2026-11-18 07:00 +0400\nexit=1\nended=2026-11-18 07:30 +0400\n".into(),
+                ),
+                (
+                    "review-n2co".into(),
+                    "host=codex\nstarted=2026-11-18 07:00 +0400\nexit=0\nended=2026-11-18 07:20 +0400\n".into(),
+                ),
+            ],
+            ..Records::default()
+        };
+        let moments = build(&records, |k| k.key().to_owned());
+        let seen: Vec<_> = moments
+            .iter()
+            .map(|m| (m.kind, m.role, m.failed, m.at.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    Kind::HelperJoined,
+                    Some(HelperRole::Helper),
+                    false,
+                    "2026-11-18T07:00:00+04:00"
+                ),
+                (
+                    Kind::HelperJoined,
+                    Some(HelperRole::Review),
+                    false,
+                    "2026-11-18T07:00:00+04:00"
+                ),
+                (
+                    Kind::HelperEnded,
+                    Some(HelperRole::Review),
+                    false,
+                    "2026-11-18T07:20:00+04:00"
+                ),
+                (
+                    Kind::HelperEnded,
+                    Some(HelperRole::Helper),
+                    true,
+                    "2026-11-18T07:30:00+04:00"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stopped_session_stops_its_item_and_a_helpers_session_is_the_helper() {
+        let (start, end) = (
+            epoch("2026-11-18 06:00 +0400"),
+            epoch("2026-11-18 06:40 +0400"),
+        );
+        let (later, last) = (
+            epoch("2026-11-18 07:00 +0400"),
+            epoch("2026-11-18 07:50 +0400"),
+        );
+        let records = Records {
+            punch_list: Some(LIST.into()),
+            ledgers: vec![
+                (
+                    "02-two-n2co.tsv".into(),
+                    format!("aa {start} {end} 2400 10 10 stopped run=night\n"),
+                ),
+                (
+                    "03-three-t3re.tsv".into(),
+                    format!("bb {later} {last} 3000 10 10 ticked run=night-review-t3re\n"),
+                ),
+            ],
+            ..Records::default()
+        };
+        let moments = build(&records, |k| k.key().to_owned());
+        let seen: Vec<_> = moments
+            .iter()
+            .map(|m| (m.kind, m.item_id.as_deref(), m.role))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (Kind::ItemStarted, Some("n2co"), None),
+                (Kind::ItemStopped, Some("n2co"), None),
+                (Kind::HelperJoined, Some("t3re"), Some(HelperRole::Review)),
+                (Kind::HelperEnded, Some("t3re"), Some(HelperRole::Review)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reviewer_finishing_is_the_reviewer_ending_not_the_item() {
+        let records = Records {
+            punch_list: Some(LIST.into()),
+            shift_log: Some("2026-11-18 07:00 (UTC+04:00) · helper night-review-n2co started on item n2co\n2026-11-18 07:20 (UTC+04:00) · helper night-review-n2co finished item n2co\n".into()),
+            ..Records::default()
+        };
+        let kinds: Vec<_> = build(&records, |k| k.key().to_owned())
+            .iter()
+            .map(|m| (m.kind, m.role))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (Kind::HelperJoined, Some(HelperRole::Review)),
+                (Kind::HelperEnded, Some(HelperRole::Review)),
+            ]
+        );
     }
 }

@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  BufferGeometry,
   CanvasTexture,
   Color,
   ConeGeometry,
@@ -20,11 +21,14 @@ import {
   WebGLRenderer,
   BoxGeometry,
   GridHelper,
+  Line,
+  LineBasicMaterial,
   MeshBasicMaterial,
+  TorusGeometry,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { FloorState, FloorWorker, StationState, WorkerState } from "./replay";
-import { WORKER_STATES } from "./replay";
+import type { FloorState, FloorWorker, StationState, WorkerRole } from "./replay";
+import { COORDINATOR, WORKER_STATES } from "./replay";
 
 /** What a click on the floor landed on. */
 export type FloorPick = { readonly kind: "station"; readonly itemId: string } | { readonly kind: "worker"; readonly workerId: string } | { readonly kind: "decision"; readonly decisionId: string };
@@ -33,10 +37,13 @@ export type FloorPick = { readonly kind: "station"; readonly itemId: string } | 
 export interface FloorPalette {
   readonly ground: string;
   readonly station: Readonly<Record<StationState, string>>;
-  readonly coordinator: string;
-  readonly helper: string;
+  readonly worker: Readonly<Record<WorkerRole, string>>;
   readonly paused: string;
   readonly decision: string;
+  /** The ring around a station whose work failed. */
+  readonly failed: string;
+  /** The line from a station to one it waits on. */
+  readonly link: string;
   readonly label: string;
   readonly grid: string;
 }
@@ -48,6 +55,7 @@ const DOOR = new Vector3(0, WORKER_HEIGHT, 0);
 /** How far a worker moves toward its target each frame, as a share of the distance. */
 const EASING = 0.12;
 const BEACON_SPEED = 0.004;
+const LINK_HEIGHT = 0.55;
 /** A press that moves less than this many pixels is a click; more is a drag of the camera. */
 const CLICK_SLOP_PX = 5;
 
@@ -72,12 +80,21 @@ interface StationParts {
   readonly group: Group;
   readonly body: Mesh<BoxGeometry, MeshStandardMaterial>;
   readonly beacon: Mesh<ConeGeometry, MeshStandardMaterial>;
+  readonly ring: Mesh<TorusGeometry, MeshBasicMaterial>;
 }
 
 interface WorkerParts {
   readonly mesh: Mesh<SphereGeometry, MeshStandardMaterial>;
   readonly target: Vector3;
 }
+
+const disposeLine = (line: Line): void => {
+  line.geometry.dispose();
+  for (const material of Array.isArray(line.material) ? line.material : [line.material]) material.dispose();
+};
+
+/** Narrows to a line with its declared geometry and material types, as `isMesh` does for a mesh. */
+const isLine = (node: Object3D): node is Line => node instanceof Line;
 
 /** Narrows to a mesh with its declared geometry and material types; `instanceof` alone gives `any` for both. */
 const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
@@ -97,6 +114,7 @@ export class FloorScene {
   readonly #resize: ResizeObserver;
   readonly #ground: Mesh<PlaneGeometry, MeshBasicMaterial>;
   readonly #grid: GridHelper;
+  readonly #links = new Group();
   #frame = 0;
   #pressedAt: Vector2 | null = null;
   #state: FloorState | null = null;
@@ -121,6 +139,7 @@ export class FloorScene {
     this.#grid = new GridHelper(60, 30, palette.grid, palette.grid);
     this.#grid.position.y = 0.01;
     this.#scene.add(this.#grid);
+    this.#scene.add(this.#links);
     this.#camera.position.set(0, 13, 13);
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
     this.#controls.enableDamping = !reducedMotion;
@@ -155,8 +174,14 @@ export class FloorScene {
       beacon.position.y = 2.1;
       beacon.visible = false;
       group.add(beacon);
+      const ring = new Mesh(new TorusGeometry(1.45, 0.08, 8, 48), new MeshBasicMaterial({ color: this.palette.failed }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      ring.visible = false;
+      ring.userData = { pick: { kind: "station", itemId: station.itemId } satisfies FloorPick };
+      group.add(ring);
       this.#scene.add(group);
-      this.#stations.set(station.itemId, { group, body, beacon });
+      this.#stations.set(station.itemId, { group, body, beacon, ring });
     });
     const rows = Math.ceil(stations.length / STATIONS_PER_ROW);
     this.#controls.target.set(0, 0, ((rows + 1) * SPACING) / 2 + SPACING / 2);
@@ -164,10 +189,11 @@ export class FloorScene {
     this.#controls.update();
   }
 
-  /** Shows the floor as it stood at one moment. */
+  /** Shows the floor as it stood at one moment, at once: nothing here waits for an animation. */
   show(state: FloorState): void {
     this.#state = state;
     this.#paintStations(state);
+    this.#drawLinks(state);
     this.#dropAbsentWorkers(state);
     const helpersAt = new Map<string, number>();
     for (const worker of state.workers) this.#placeWorker(worker, helpersAt);
@@ -179,8 +205,28 @@ export class FloorScene {
       const parts = this.#stations.get(station.itemId);
       if (parts === undefined) continue;
       parts.body.material.color.set(this.palette.station[station.state]);
-      parts.beacon.visible = station.decisionId !== null;
-      parts.beacon.userData = station.decisionId === null ? {} : { pick: { kind: "decision", decisionId: station.decisionId } satisfies FloorPick };
+      const [decisionId] = station.decisionIds;
+      parts.beacon.visible = decisionId !== undefined;
+      parts.beacon.userData = decisionId === undefined ? {} : { pick: { kind: "decision", decisionId } satisfies FloorPick };
+      parts.ring.visible = station.failed;
+      parts.ring.material.color.set(this.palette.failed);
+    }
+  }
+
+  /** A line from each station that waits to every item it waits on, for as long as it waits. */
+  #drawLinks(state: FloorState): void {
+    for (const line of [...this.#links.children]) {
+      this.#links.remove(line);
+      if (isLine(line)) disposeLine(line);
+    }
+    for (const station of state.stations) {
+      const to = this.#stations.get(station.itemId)?.group.position;
+      for (const itemId of station.waitingOn) {
+        const from = this.#stations.get(itemId)?.group.position;
+        if (to === undefined || from === undefined) continue;
+        const lift = (point: Vector3) => new Vector3(point.x, LINK_HEIGHT, point.z);
+        this.#links.add(new Line(new BufferGeometry().setFromPoints([lift(from), lift(to)]), new LineBasicMaterial({ color: this.palette.link })));
+      }
     }
   }
 
@@ -196,11 +242,12 @@ export class FloorScene {
   /** Where a worker stands: beside its station, helpers side by side, or at the door when it has none. */
   #targetOf(worker: FloorWorker, station: StationParts | undefined, helpersAt: Map<string, number>): Vector3 {
     const target = station === undefined ? DOOR.clone() : station.group.position.clone();
-    if (worker.role === "helper") {
+    if (worker.role === COORDINATOR) target.x -= 0.6;
+    else {
       const count = helpersAt.get(worker.itemId ?? "") ?? 0;
       helpersAt.set(worker.itemId ?? "", count + 1);
       target.x += 0.75 + count * 0.5;
-    } else target.x -= 0.6;
+    }
     target.y = WORKER_HEIGHT;
     return target;
   }
@@ -210,7 +257,7 @@ export class FloorScene {
     const target = this.#targetOf(worker, station, helpersAt);
     let parts = this.#workers.get(worker.id);
     if (parts === undefined) {
-      const mesh = new Mesh(new SphereGeometry(worker.role === "coordinator" ? 0.38 : 0.3, 24, 16), new MeshStandardMaterial({ roughness: 0.4 }));
+      const mesh = new Mesh(new SphereGeometry(worker.role === COORDINATOR ? 0.38 : 0.3, 24, 16), new MeshStandardMaterial({ roughness: 0.4 }));
       mesh.position.copy(target);
       mesh.userData = { pick: { kind: "worker", workerId: worker.id } satisfies FloorPick };
       this.#scene.add(mesh);
@@ -219,7 +266,7 @@ export class FloorScene {
     }
     parts.target.copy(target);
     if (this.reducedMotion) parts.mesh.position.copy(target);
-    parts.mesh.material.color.set(this.#workerColor(worker.role, worker.state));
+    parts.mesh.material.color.set(worker.state === WORKER_STATES.paused ? this.palette.paused : this.palette.worker[worker.role]);
     parts.mesh.visible = worker.state !== WORKER_STATES.away || station !== undefined;
   }
 
@@ -240,6 +287,7 @@ export class FloorScene {
         node.geometry.dispose();
         for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
       }
+      if (isLine(node)) disposeLine(node);
       if (node instanceof Sprite) {
         node.material.map?.dispose();
         node.material.dispose();
@@ -247,11 +295,6 @@ export class FloorScene {
     });
     this.#renderer.dispose();
     this.#renderer.domElement.remove();
-  }
-
-  #workerColor(role: "coordinator" | "helper", state: WorkerState): string {
-    if (state === WORKER_STATES.paused) return this.palette.paused;
-    return role === "coordinator" ? this.palette.coordinator : this.palette.helper;
   }
 
   #fit(): void {

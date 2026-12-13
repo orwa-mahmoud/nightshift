@@ -396,36 +396,15 @@ fn item_order_notice(text: &str, label: &str) -> String {
     let Some(block) = punch::item_text(text, Some(label)) else {
         return String::new();
     };
-    let re = regex::Regex::new(r"after items? [0-9]+(( to | and |, )[0-9]+)*").expect("compiles");
-    let Some((phrase, quote)) = block.lines().find_map(|line| {
-        let low = line.to_lowercase();
-        re.find(&low).map(|m| {
+    let Some((nums, quote)) = block.lines().find_map(|line| {
+        nightshift_domain::item_order::on_line(line).map(|nums| {
             let quote = line.trim_start_matches([' ', '\t']);
             let quote = quote.strip_prefix("- ").unwrap_or(quote);
-            (
-                m.as_str().to_owned(),
-                quote.trim_end_matches([' ', '\t']).to_owned(),
-            )
+            (nums, quote.trim_end_matches([' ', '\t']).to_owned())
         })
     }) else {
         return String::new();
     };
-    let mut nums: Vec<u64> = Vec::new();
-    let (mut range, mut prev) = (false, None::<u64>);
-    for w in phrase.split([' ', ',']).filter(|w| !w.is_empty()) {
-        if let Ok(n) = w.parse::<u64>() {
-            match (range, prev) {
-                (true, Some(p)) => {
-                    nums.extend(p + 1..=n);
-                    range = false;
-                }
-                _ => nums.push(n),
-            }
-            prev = Some(n);
-        } else if w == "to" {
-            range = true;
-        }
-    }
     let still: Vec<u64> = nums.iter().copied().filter(|n| open.contains(n)).collect();
     let quote = if quote.chars().count() > 200 {
         format!("{}...", quote.chars().take(197).collect::<String>())

@@ -112,11 +112,11 @@ fn read_shift(
     let helpers = dir.join(nightshift_domain::layout::HELPERS_FOLDER);
     let mut workers = Vec::new();
     for folder in folder_names(&helpers)? {
-        let Some((_, item)) = records::helper_dir_parts(&folder) else {
+        if records::helper_dir_parts(&folder).is_none() {
             continue;
-        };
+        }
         if let Some(text) = head(&helpers.join(&folder).join(in_run(table, "worker-result")?))? {
-            workers.push((item, text));
+            workers.push((folder, text));
         }
     }
     workers.sort();
@@ -153,7 +153,7 @@ pub fn kind_word(kind: run_timeline::Kind) -> String {
 /// # Errors
 /// No such run, or its records cannot be read.
 pub fn of(project: &Path, run_id: &str) -> Result<(String, Vec<Moment>), RunError> {
-    counted(project, run_id).map(|(id, moments, _)| (id, moments))
+    counted(project, run_id).map(|t| (t.run_id, t.moments))
 }
 
 /// A shift's decisions as its records stand: how many it parked and how many are answered.
@@ -163,23 +163,32 @@ pub struct DecisionCounts {
     pub answered: usize,
 }
 
-/// The shift `run_id` belongs to: its id, its moments and its decisions counted.
+/// One shift's timeline as the route serves it.
+#[derive(Debug, Clone)]
+pub struct Timeline {
+    pub run_id: String,
+    pub moments: Vec<Moment>,
+    pub decisions: DecisionCounts,
+    /// Each item that comes after others, by id, with the ids of those items.
+    pub after: Vec<(String, Vec<String>)>,
+}
+
+/// The shift `run_id` belongs to: its id, its moments, its decisions counted and the order its
+/// items come in.
 ///
 /// # Errors
 /// No such run, or its records cannot be read.
-pub fn counted(
-    project: &Path,
-    run_id: &str,
-) -> Result<(String, Vec<Moment>, DecisionCounts), RunError> {
+pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
     let table = layout()?;
     let (id, name, dir) = shift_of(project, &table, run_id)?.ok_or(RunError::NotFound)?;
     let records = read_shift(project, &table, id.clone(), &name, &dir)?;
     let (parked, answered) = run_timeline::decision_counts(&records.decisions);
-    Ok((
-        id,
-        run_timeline::build(&records, kind_word),
-        DecisionCounts { parked, answered },
-    ))
+    Ok(Timeline {
+        moments: run_timeline::build(&records, kind_word),
+        decisions: DecisionCounts { parked, answered },
+        after: run_timeline::order(records.punch_list.as_deref()),
+        run_id: id,
+    })
 }
 
 /// The shifts whose timelines the project-relative `paths` may have changed, by id: a live or
@@ -239,4 +248,17 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
     ids.sort();
     ids.dedup();
     Ok(ids)
+}
+
+#[cfg(test)]
+mod tests {
+    use nightshift_domain::run_timeline::Kind;
+
+    use super::kind_word;
+
+    #[test]
+    fn a_stopped_item_has_its_own_word_on_the_wire() {
+        assert_eq!(kind_word(Kind::ItemStopped), "item-stopped");
+        assert_eq!(kind_word(Kind::ItemFinished), "item-finished");
+    }
 }

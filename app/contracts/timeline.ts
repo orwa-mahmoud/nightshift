@@ -1,3 +1,5 @@
+import type { RunRole } from "./runs.js";
+
 /** One shift's timeline. The UI and the server read the path from here only. */
 export const TIMELINE_PATH = "/api/projects/:projectId/runs/:runId/timeline" as const;
 
@@ -11,6 +13,8 @@ export const TIMELINE_KINDS = {
   itemFinished: "item-finished",
   helperJoined: "helper-joined",
   helperEnded: "helper-ended",
+  /** The item closed stopped, without being done. */
+  itemStopped: "item-stopped",
   usageLimit: "usage-limit",
   revival: "revival",
   decisionParked: "decision-parked",
@@ -28,6 +32,12 @@ export interface TimelineEvent {
   readonly itemId: string | null;
   readonly decisionId: string | null;
   readonly title: string | null;
+  /** For a helper's moment, what that helper is there for; null for every other moment. */
+  readonly role: Exclude<RunRole, "shift"> | null;
+  /** The lane an attempt or a judge works, from 1; null for every other moment. */
+  readonly lane: number | null;
+  /** A helper's end whose worker exited with a failure status. */
+  readonly failed: boolean;
 }
 
 export interface TimelineResponse {
@@ -36,4 +46,6 @@ export interface TimelineResponse {
   readonly events: readonly TimelineEvent[];
   /** The shift's decisions as their records stand: notices are neither, and an ignored decision is answered. */
   readonly decisions: { readonly parked: number; readonly answered: number };
+  /** Each item the punch list says comes after others, by id, with the ids of those items in the order written. */
+  readonly after: Readonly<Record<string, readonly string[]>>;
 }

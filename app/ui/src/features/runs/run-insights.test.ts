@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { paceOf } from "./run-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
-const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null });
+const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, lane: null, failed: false });
 
 describe("a run's pace", () => {
   it("reads how long the night took, how long its items would have taken one after another, and the most at once", () => {
