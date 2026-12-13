@@ -1,7 +1,7 @@
 # The files outside core/ that the core compiles in, each with its SHA-256. A change to one is a
 # change to the core. Rewrite with:
 #   NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
-14692f8b72eceb1979b5ad21b3db417815052bddba2d08979ce7c975472387d3  app/contracts/agents.ts
+ea2ac48b2476fc2ce52ea95094521682c7054a1bf97b750358ca993ea55c0680  app/contracts/agents.ts
 0a635676048520da39c35ddc85d0e6cc6da0e2f32b3950aa941d17fa4263f2a7  app/contracts/api.ts
 6ed2bc2e64ed0e38c6e2c01918bcdd1f39e93c7dc4f610c0ac0030ec1731c76c  app/contracts/catalog.ts
 70b1b153122f933b961cce621ffa708dd898f5170fcfe71ae6a8939658650114  app/contracts/catalogs.ts
@@ -15,7 +15,7 @@ bc70783d26b8521ffe87597b02ae4547ee9ecbafe4ffc752d6d16fe659f1ad0d  app/contracts/
 a63a65c150ff2539d56a060e7609ed41202d1c9107d0c1454dddc0839567bf1a  app/contracts/punch-list.ts
 6a933e46a48fc02d9f0779fc11402df294eb68da8a9b4959f2b010da5e98a069  app/contracts/runs.ts
 e79a235e60b6208c2ea701c70b155f86f4c02c142b0deff970b53b896f7fcb9f  app/contracts/schedules.ts
-1a8e84777a39d70849978eee4aa60775d93db6b96c142a25b14b4aa4bdba6584  app/contracts/settings.ts
+fe87cf6744e87bd0d464aa7e8f2e14d4f933c904c37838f9cc0c7f0b44229e78  app/contracts/settings.ts
 ec58593708dc02627d11b5ad4e4cd5b2e5fb9356d706a5d45e25f9421579da3e  app/contracts/timeline.ts
 fbcc69646a1582dd87223397d70522b264875f8eb15e1bbb696ae6ed90f738b5  app/fixtures/chat/antigravity-hello.jsonl
 5041183723eb924312156e097b825f519f320bc31577b5f4ce6302b947471e6e  app/fixtures/chat/antigravity-permission.jsonl

@@ -1,5 +1,6 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { Plan, WorkerDefaults } from "@contracts/plans";
+import type { ModelPreferences } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -41,11 +42,16 @@ const start = () => {
   return { catalog, router };
 };
 
+let claudeModels: string[];
+let modelChoices: ModelPreferences;
+
 describe("the plan screen", () => {
   beforeEach(() => {
     posts = [];
     refuseAssignment = false;
     workerDefaultsAvailable = true;
+    claudeModels = ["opus"];
+    modelChoices = { connections: {}, roles: {}, projects: {} };
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posts.push({ url, body });
@@ -56,7 +62,8 @@ describe("the plan screen", () => {
       }
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
-      if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url === "/api/agents/claude") return json(agentOf("claude", claudeModels));
+      if (url === "/api/settings") return json({ settings: { models: modelChoices }, hasOwnBackground: false });
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator });
       if (url.endsWith("/workers")) {
@@ -77,6 +84,26 @@ describe("the plan screen", () => {
       expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] } }]);
     });
     expect(await within(item).findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("lists the models for the reviewer in the reviewer's own order, and for this project in the project's", async () => {
+    claudeModels = ["opus", "sonnet", "haiku"];
+    modelChoices = {
+      connections: { "claude/sign-in": { order: ["haiku"], hidden: [], disabled: ["sonnet"] } },
+      roles: { reviewer: { "claude/sign-in": ["opus", "haiku"] } },
+      projects: {},
+    };
+    start();
+    const item = await screen.findByTestId("plan-item");
+    const listed = async (label: string): Promise<string[]> => {
+      await userEvent.click(within(item).getByRole("combobox", { name: label }));
+      const all = (await screen.findAllByRole("option")).map((option) => option.textContent);
+      await userEvent.keyboard("{Escape}");
+      return all.filter((text) => text.startsWith("claude ·"));
+    };
+    // The builder follows the order of every picker; sonnet is turned off, so it is offered to neither.
+    await waitFor(async () => { expect(await listed("Builds it")).toEqual(["claude · haiku", "claude · opus"]); });
+    expect(await listed("Reviews it")).toEqual(["claude · opus", "claude · haiku"]);
   });
 
   it("says why an item's seats were not saved", async () => {

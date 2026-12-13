@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentInfo, AgentsOverview } from "../contracts/agents.js";
-import { AGENT_PATHS } from "../contracts/agents.js";
+import { AGENT_PATHS, AGENT_REFUSALS } from "../contracts/agents.js";
 import { AUTH, type ErrorBody } from "../contracts/api.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
@@ -167,7 +167,15 @@ describe("agents, their connections and their models", () => {
     const [first, second] = ["sk-ant-first-secret", "work-second-secret"];
     const refused = await api("PUT", AGENT_PATHS.connection("claude", "leaky"), { environment: { AWS_SECRET_ACCESS_KEY: "not-here" } });
     expect(refused.status).toBe(400);
-    expect(((await refused.json()) as ErrorBody).detail).toContain("keychain");
+    // A refusal names its reason for the page's own words, and keeps the same in English for logs and agents.
+    const why = (await refused.json()) as ErrorBody & { reason?: string };
+    expect(why.reason).toBe(AGENT_REFUSALS.fields);
+    expect(why.detail).toContain("keychain");
+    const badKey = await api("PUT", AGENT_PATHS.key("claude"), { key: "short" });
+    expect(badKey.status).toBe(400);
+    expect(((await badKey.json()) as { reason?: string }).reason).toBe(AGENT_REFUSALS.keyShape);
+    const noSuch = await api("PUT", AGENT_PATHS.model("claude", "nowhere", "opus"), { alias: "Big" });
+    expect(((await noSuch.json()) as { reason?: string }).reason).toBe(AGENT_REFUSALS.unknownConnection);
 
     expect((await api("PUT", AGENT_PATHS.connection("claude", "work"), { provider: "Bedrock", keyVariable: "WORK_TOKEN", environment: { CLAUDE_CODE_USE_BEDROCK: "1" } })).status).toBe(200);
     expect((await api("PUT", AGENT_PATHS.model("claude", "work", "by-hand"), { alias: "Mine", contextWindow: 200000 })).status).toBe(200);

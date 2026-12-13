@@ -167,6 +167,25 @@ export interface ModelSettings {
   readonly efforts?: readonly string[];
 }
 
+/** Why a change to an agent was refused, by name; the answer's `reason` carries one, with the same in English as `detail`. */
+export const AGENT_REFUSALS = {
+  unknownAgent: "unknown-agent",
+  /** The agents file cannot be read. */
+  config: "config",
+  pluginInstall: "plugin-install-unsupported",
+  unknownConnection: "unknown-connection",
+  /** The connection names no variable for a key to travel in. */
+  noKeyVariable: "connection-takes-no-key",
+  noKeychain: "no-keychain",
+  keyShape: "key-shape",
+  connectionId: "connection-id",
+  modelId: "model-id",
+  /** A field of the form holds something it cannot take. */
+  fields: "fields",
+  seatText: "seat-text",
+} as const;
+export type AgentRefusal = (typeof AGENT_REFUSALS)[keyof typeof AGENT_REFUSALS];
+
 export const AGENT_PATHS = {
   agents: "/api/agents",
   scheduleDefault: "/api/agents-schedule-default",

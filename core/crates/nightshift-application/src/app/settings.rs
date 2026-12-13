@@ -14,6 +14,9 @@ const APP_FOLDER: &str = "app";
 const BACKGROUND_BASENAME: &str = "background";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
+const MODELS: &str = "models";
+/// The parts of the model choices whose entries are keyed one level further down.
+const MODELS_BY: [&str; 2] = ["roles", "projects"];
 const VOICE_KEYED: [&str; 2] = ["voices", "consent"];
 /// A language code as its folder is named: letters, digits and hyphens, such as `en` or `zh-TW`.
 const LANGUAGE_CODE: &str = r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$";
@@ -57,6 +60,7 @@ pub fn defaults() -> Value {
             "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
         },
+        MODELS: { "connections": {}, "roles": {}, "projects": {} },
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -146,6 +150,44 @@ fn voice(v: &Value) -> Result<Value, Invalid> {
     })
 }
 
+/// A list of model ids: each a line of text within the id's length, none named twice.
+fn model_ids(v: &Value) -> bool {
+    let max = usize::try_from(number("MODEL_ID_MAX")).unwrap_or(usize::MAX);
+    v.as_array().is_some_and(|ids| {
+        let mut seen = std::collections::BTreeSet::new();
+        ids.iter().all(|id| {
+            id.as_str().is_some_and(|s| {
+                !s.is_empty()
+                    && s.chars().count() <= max
+                    && !s.contains(['\n', '\r'])
+                    && seen.insert(s)
+            })
+        })
+    })
+}
+
+/// The person's choices about models: by connection, and another order by role or by project.
+fn models(v: &Value) -> Result<Value, Invalid> {
+    let connection = |k: &str| pattern("MODEL_CONNECTION_KEY").is_match(k);
+    let orders = |by: &Value| keyed(by, connection, model_ids);
+    nested(MODELS, v, |k, f| match k {
+        "connections" => keyed(f, connection, |choices| {
+            choices.as_object().is_some_and(|parts| {
+                parts.iter().all(|(name, ids)| {
+                    matches!(name.as_str(), "order" | "hidden" | "disabled") && model_ids(ids)
+                })
+            })
+        }),
+        "roles" => keyed(f, |role| values("MODEL_ROLES").contains(&role), orders),
+        "projects" => keyed(
+            f,
+            |project| pattern("MODEL_PROJECT_KEY").is_match(project),
+            orders,
+        ),
+        _ => false,
+    })
+}
+
 /// `kept` with each entry of `change` set, and each null entry forgotten.
 fn merge_entries(kept: &mut Map<String, Value>, change: &Value) {
     for (k, entry) in change.as_object().into_iter().flatten() {
@@ -200,6 +242,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         }),
         "assistantPlace" => place(v).ok_or_else(fail),
         VOICE => voice(v),
+        MODELS => models(v),
         "textScale" => {
             let n = whole(
                 v,
@@ -242,6 +285,51 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
                         }
                         _ => {
                             kept.insert(k.clone(), part.clone());
+                        }
+                    }
+                }
+            }
+            (MODELS, Some(Value::Object(kept))) => {
+                for (part, change) in v.as_object().into_iter().flatten() {
+                    let Some(Value::Object(entries)) = kept.get_mut(part) else {
+                        continue;
+                    };
+                    if !MODELS_BY.contains(&part.as_str()) {
+                        // A connection's choices: the parts the change names are set, the rest stay.
+                        for (key, choices) in change.as_object().into_iter().flatten() {
+                            match (choices, entries.get_mut(key)) {
+                                (Value::Null, _) => {
+                                    entries.remove(key);
+                                }
+                                (Value::Object(parts), Some(Value::Object(held))) => {
+                                    held.extend(parts.clone());
+                                }
+                                _ => {
+                                    let mut whole =
+                                        json!({ "order": [], "hidden": [], "disabled": [] });
+                                    if let (Some(to), Some(parts)) =
+                                        (whole.as_object_mut(), choices.as_object())
+                                    {
+                                        to.extend(parts.clone());
+                                    }
+                                    entries.insert(key.clone(), whole);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    // A role's or a project's orders: one more level of keys before the lists.
+                    for (who, by) in change.as_object().into_iter().flatten() {
+                        if by.is_null() {
+                            entries.remove(who);
+                            continue;
+                        }
+                        let held = entries.entry(who.clone()).or_insert_with(|| json!({}));
+                        if let Value::Object(held) = held {
+                            merge_entries(held, by);
+                            if held.is_empty() {
+                                entries.remove(who);
+                            }
                         }
                     }
                 }
@@ -463,6 +551,81 @@ mod tests {
     use serde_json::json;
 
     use super::{apply, defaults, from_stored, parse_patch};
+
+    #[test]
+    fn model_choices_are_kept_by_connection_and_by_role_and_project() {
+        let change = |v| parse_patch(&json!({ "models": v })).expect("the change is one");
+        let first = apply(
+            &defaults(),
+            &change(json!({
+                "connections": { "claude/sign-in": { "order": ["opus", "sonnet"], "hidden": ["haiku"] } },
+                "roles": { "reviewer": { "claude/sign-in": ["sonnet", "opus"] } },
+                "projects": { "p1": { "codex/work": ["gpt-a"] } },
+            })),
+        );
+        assert_eq!(
+            first["models"],
+            json!({
+                "connections": { "claude/sign-in": { "order": ["opus", "sonnet"], "hidden": ["haiku"], "disabled": [] } },
+                "roles": { "reviewer": { "claude/sign-in": ["sonnet", "opus"] } },
+                "projects": { "p1": { "codex/work": ["gpt-a"] } },
+            })
+        );
+        // A change names only what it changes: the order stays when a model is turned off, and
+        // another connection's same-named model is untouched.
+        let second = apply(
+            &first,
+            &change(json!({
+                "connections": { "claude/sign-in": { "disabled": ["opus"] }, "claude/work": { "hidden": ["opus"] } },
+                "roles": { "reviewer": { "claude/sign-in": null } },
+                "projects": { "p1": null },
+            })),
+        );
+        assert_eq!(
+            second["models"],
+            json!({
+                "connections": {
+                    "claude/sign-in": { "order": ["opus", "sonnet"], "hidden": ["haiku"], "disabled": ["opus"] },
+                    "claude/work": { "order": [], "hidden": ["opus"], "disabled": [] },
+                },
+                "roles": {},
+                "projects": {},
+            })
+        );
+        // What is kept reads back as it was written.
+        assert_eq!(from_stored(Some(&second)), (second.clone(), Vec::new()));
+        let forgotten = apply(
+            &second,
+            &change(json!({ "connections": { "claude/work": null } })),
+        );
+        assert_eq!(
+            forgotten["models"]["connections"]
+                .as_object()
+                .map(serde_json::Map::len),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn model_choices_that_are_not_ones_are_refused() {
+        for bad in [
+            json!({ "connections": { "no-slash": { "order": [] } } }),
+            json!({ "connections": { "claude/sign-in": { "order": ["a", "a"] } } }),
+            json!({ "connections": { "claude/sign-in": { "order": [""] } } }),
+            json!({ "connections": { "claude/sign-in": { "sorted": ["a"] } } }),
+            json!({ "roles": { "owner": { "claude/sign-in": ["a"] } } }),
+            json!({ "projects": { "../p": { "claude/sign-in": ["a"] } } }),
+            json!({ "everything": {} }),
+        ] {
+            let refused = parse_patch(&json!({ "models": bad }));
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|e| e.field.starts_with("models")),
+                "{bad}: {refused:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_change_is_checked_against_the_contract() {

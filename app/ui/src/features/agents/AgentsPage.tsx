@@ -1,6 +1,7 @@
-import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
-import { CONNECTIONS, CONNECTION_IDS, CONNECTION_KINDS, HOOK_STATES, ORIGINS, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, RUNTIME_STATES, SIGN_IN_STATES } from "@contracts/agents";
+import type { AgentConnection, AgentInfo, AgentModel, AgentRefusal, AgentsOverview } from "@contracts/agents";
+import { AGENT_REFUSALS, CONNECTIONS, CONNECTION_IDS, CONNECTION_KINDS, HOOK_STATES, ORIGINS, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, RUNTIME_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
+import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Autocomplete, Badge, Button, Drawer, Group, Modal, NumberInput, Paper, PasswordInput, Select, Skeleton, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { type AgentEntry, connectionLabel, useAgentTitle, useAgents, useModelChoices } from "@shared/agents/use-agents";
@@ -73,19 +74,19 @@ const PluginState = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-/** A call's failure with the server's own reason under it, when it gave one. */
+/** The reason a refused change names, when the page has words for it. */
+const refusalOf = (cause: unknown): AgentRefusal | null => {
+  if (!(cause instanceof ApiError) || typeof cause.body !== "object" || cause.body === null || !("reason" in cause.body)) return null;
+  const { reason } = cause.body;
+  return Object.values(AGENT_REFUSALS).find((candidate) => candidate === reason) ?? null;
+};
+
+/** A call's failure in the person's words: why the change was refused when the server named a reason, else what went wrong. */
 const Failure = ({ cause }: Readonly<{ cause: unknown }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
   const failure = useFailure();
-  return (
-    <Stack gap={2}>
-      <StateView state={{ kind: "failed", message: failure(cause) }} />
-      {cause instanceof ApiError && cause.detail !== undefined && (
-        <Text size="xs" c="dimmed" dir="ltr">
-          {cause.detail}
-        </Text>
-      )}
-    </Stack>
-  );
+  const reason = refusalOf(cause);
+  return <StateView state={{ kind: "failed", message: reason === null ? failure(cause) : t(`refused.${reason}`) }} />;
 };
 
 /** Runs one change to an agent, keeps its row current from the answer, and holds the failure for the form that asked. */
@@ -658,7 +659,7 @@ const RuntimeNotice = ({ overview }: Readonly<{ overview: AgentsOverview }>) => 
 const ScheduleDefault = ({ overview }: Readonly<{ overview: AgentsOverview }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const queryClient = useQueryClient();
-  const choices = useModelChoices({ connections: true });
+  const choices = useModelChoices({ connections: true, role: MODEL_ROLES.coordinator, keep: [overview.scheduleDefault] });
   const [seat, setSeat] = useState(overview.scheduleDefault ?? "");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);

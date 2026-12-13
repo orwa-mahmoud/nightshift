@@ -1,13 +1,12 @@
 import type { ContextPart } from "@contracts/chat";
 import { CHAT_PATHS, CONTEXT_PARTS } from "@contracts/chat";
-import { CONTEXT_THRESHOLDS } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Button, Popover, RingProgress, Stack, Text, UnstyledButton } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import type { ContextState, WindowOf } from "@shared/chat/context";
 import { RING_TONES, shareOf, sizeLabel, toneOf } from "@shared/chat/context";
 import { useFormat } from "@shared/format";
-import { useSettings } from "@shared/settings/use-settings";
+import { useContextThresholds } from "@shared/settings/use-settings";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -46,8 +45,7 @@ const Row = ({ label, children }: Readonly<{ label: string; children: string }>)
 export const ContextRing = ({ sessionId, agent, context, window, canCompact }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
-  const settings = useSettings();
-  const thresholds = settings.data?.settings.contextThresholds ?? CONTEXT_THRESHOLDS;
+  const thresholds = useContextThresholds();
   const share = shareOf(context.used, window);
   const tone = toneOf(share, thresholds);
   const percent = share === null ? null : Math.round(share * 100);

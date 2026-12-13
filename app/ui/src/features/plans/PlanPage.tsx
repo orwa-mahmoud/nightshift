@@ -4,6 +4,8 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Autocomplete, Badge, Button, Group, Modal, MultiSelect, Paper, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
+import { ModelFlag } from "@shared/agents/ModelFlag";
+import { MODEL_ROLES } from "@contracts/settings";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { projectTabPath } from "@shared/project-tabs";
@@ -59,7 +61,7 @@ const useClick = () => {
 };
 
 /** One item's builder, reviewer and fallback, each picked from the agents' models, saved together. */
-const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { value: string; label: string }[] }>) => {
+const ItemSeats = ({ item, choices, reviewChoices }: Readonly<{ item: PlanItem; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
@@ -80,7 +82,7 @@ const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { valu
         </Group>
         <Group grow align="flex-end">
           <Select label={t("worker")} placeholder={t("inherit")} data={choices} value={worker} onChange={setWorker} clearable searchable />
-          <Select label={t("review")} placeholder={t("inherit")} data={[{ value: NO_REVIEW, label: t("reviewNone") }, ...choices]} value={review} onChange={setReview} clearable searchable />
+          <Select label={t("review")} placeholder={t("inherit")} data={[{ value: NO_REVIEW, label: t("reviewNone") }, ...reviewChoices]} value={review} onChange={setReview} clearable searchable />
           <MultiSelect label={t("fallback")} placeholder={t("inherit")} data={choices} value={fallback} onChange={setFallback} searchable />
           <Button
             size="xs"
@@ -96,6 +98,8 @@ const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { valu
             {tCommon("actions.save")}
           </Button>
         </Group>
+        {/* A model the person turned off, or one its agent no longer lists, is said where it is still chosen. */}
+        {[worker, review === NO_REVIEW ? null : review, ...fallback].map((value, index) => (value === null ? null : <ModelFlag key={`${String(index)}-${value}`} seat={seatOfChoice(value)} />))}
         <Saved shown={done} />
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
@@ -116,6 +120,7 @@ const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat:
           {tCommon("actions.save")}
         </Button>
       </Group>
+      {value !== null && <ModelFlag seat={seatOfChoice(value)} />}
       <Saved shown={done} />
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
     </Stack>
@@ -180,9 +185,6 @@ export const PlanPage = () => {
   const plan = usePlan(projectId, planKey);
   const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
-  const choices = useModelChoices();
-  /** A plan starts only on an agent that works unattended, on any of its connections. */
-  const startChoices = useModelChoices({ connections: true, needs: "worker" });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const start = useClick();
@@ -190,7 +192,19 @@ export const PlanPage = () => {
   const [starting, setStarting] = useState(false);
   const [fullView, setFullView] = useState(false);
   const items = plan.data?.plan.items ?? [];
-  const choiceValues = choices.map((choice) => choice.value);
+  // Every seat the plan and the project's defaults already name: a model one of them uses stays in its picker.
+  const keep = [
+    ...items.flatMap((item) => [choiceOfSeat(item.worker), item.review === "none" ? null : choiceOfSeat(item.review), ...item.fallback.map((seat) => choiceOfSeat(seat))]),
+    ...Object.values(WORKER_ROLES).map((role) => choiceOfSeat(workers.data?.workers[role])),
+  ];
+  // Each role lists the models in its own order, and the project's where it has one.
+  const choices = useModelChoices({ role: MODEL_ROLES.helper, projectId, keep });
+  const reviewChoices = useModelChoices({ role: MODEL_ROLES.reviewer, projectId, keep });
+  const coordinatorChoices = useModelChoices({ role: MODEL_ROLES.coordinator, projectId, keep });
+  const roleChoices = { coordinator: coordinatorChoices, helper: choices, reviewer: reviewChoices } as const;
+  /** A plan starts only on an agent that works unattended, on any of its connections. */
+  const startChoices = useModelChoices({ connections: true, needs: "worker", role: MODEL_ROLES.coordinator, projectId });
+  const choiceValues = [...new Set([...choices, ...reviewChoices, ...coordinatorChoices].map((choice) => choice.value))];
   const startValues = startChoices.map((choice) => choice.value);
   const refreshPlan = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
 
@@ -334,7 +348,7 @@ export const PlanPage = () => {
               {workers.data !== undefined && (
                 <Group grow align="flex-start">
                   {Object.values(WORKER_ROLES).map((role) => (
-                    <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={choices} />
+                    <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={roleChoices[role]} />
                   ))}
                 </Group>
               )}
@@ -342,7 +356,7 @@ export const PlanPage = () => {
           </Section>
           <Section title={t("items")}>
             {items.map((item) => (
-              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} choices={choices} />
+              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} choices={choices} reviewChoices={reviewChoices} />
             ))}
           </Section>
           <Section title={t("contract")}>

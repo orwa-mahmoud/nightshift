@@ -29,7 +29,7 @@ const start = () => {
 
 describe("the frame's actions", () => {
   beforeEach(() => {
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", contextThresholds: { amber: 60, red: 80 }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE }, hasOwnBackground: false };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE }, hasOwnBackground: false };
     saved = [];
     stubFetch(({ url, method, body }) => {
       if (url.includes("/api/settings") && method === "PUT") {
@@ -55,7 +55,7 @@ describe("the frame's actions", () => {
     const byClicks = { path: clicked.router.state.location.pathname, saved: [...saved], state: clicked.catalog.state() };
     document.body.innerHTML = "";
 
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", contextThresholds: { amber: 60, red: 80 }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE }, hasOwnBackground: false };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE }, hasOwnBackground: false };
     saved = [];
     const scripted = start();
     await screen.findByText("Projects page");

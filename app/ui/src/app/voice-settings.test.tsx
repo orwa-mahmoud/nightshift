@@ -37,7 +37,7 @@ const start = () => {
 describe("the voice settings", () => {
   beforeEach(() => {
     current = {
-      settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", contextThresholds: { amber: 60, red: 80 }, assistantPlace: DEFAULT_ASSISTANT_PLACE, ...DEFAULT_APPEARANCE, voice: DEFAULT_VOICE },
+      settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: DEFAULT_ASSISTANT_PLACE, ...DEFAULT_APPEARANCE, voice: DEFAULT_VOICE },
       hasOwnBackground: false,
     };
     saved = [];

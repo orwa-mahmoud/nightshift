@@ -100,6 +100,49 @@ export interface ContextThresholds {
   readonly red: number;
 }
 
+/** What a model picker is for: a conversation, or one of a shift's three roles. */
+export const MODEL_ROLES = { chat: "chat", coordinator: "coordinator", helper: "helper", reviewer: "reviewer" } as const;
+export type ModelRole = (typeof MODEL_ROLES)[keyof typeof MODEL_ROLES];
+
+/** A connection as the model choices name it: its agent, a slash, its own id. Models of two connections never share a choice. */
+export const MODEL_CONNECTION_KEY = /^[a-z0-9][a-z0-9-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** A project as the model choices name it: its id in the app. */
+export const MODEL_PROJECT_KEY = /^[A-Za-z0-9_-]+$/;
+/** The longest model id a choice names. */
+export const MODEL_ID_MAX = 200;
+
+/** The connection key of an agent's connection. */
+export const modelConnectionKey = (host: string, connection: string): string => `${host}/${connection}`;
+
+/** The person's choices about the models one connection offers. */
+export interface ModelChoices {
+  /** Model ids in the order every picker lists them. A model not named follows, in the agent's own order. */
+  readonly order: readonly string[];
+  /** Models left out of the pickers; each keeps working where it is already chosen. */
+  readonly hidden: readonly string[];
+  /** Models offered for no new choice; where one is still chosen, the app says so. */
+  readonly disabled: readonly string[];
+}
+
+/** Every choice about models, kept with the person's settings. */
+export interface ModelPreferences {
+  /** By connection key. */
+  readonly connections: Readonly<Record<string, ModelChoices>>;
+  /** Another order for one role: by role, then by connection key. */
+  readonly roles: Readonly<Partial<Record<ModelRole, Readonly<Record<string, readonly string[]>>>>>;
+  /** Another order for one project: by project id, then by connection key. */
+  readonly projects: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+}
+
+export const NO_MODEL_PREFERENCES: ModelPreferences = { connections: {}, roles: {}, projects: {} };
+
+/** A change to the model choices: each entry named is set, and a null entry is forgotten. */
+export interface ModelPreferencesPatch {
+  readonly connections?: Readonly<Record<string, Partial<ModelChoices> | null>>;
+  readonly roles?: Readonly<Partial<Record<ModelRole, Readonly<Record<string, readonly string[] | null>> | null>>>;
+  readonly projects?: Readonly<Record<string, Readonly<Record<string, readonly string[] | null>> | null>>;
+}
+
 /** The kind a new comment on a receipt starts as; the person can pick another for each comment. */
 export const DEFAULT_COMMENT_KINDS = { note: "note", question: "question", request: "request" } as const;
 export type DefaultCommentKind = (typeof DEFAULT_COMMENT_KINDS)[keyof typeof DEFAULT_COMMENT_KINDS];
@@ -204,6 +247,7 @@ export interface AppSettings extends AppAppearance {
   readonly toolDensity: ToolDensity;
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
+  readonly models: ModelPreferences;
 }
 
 export interface SettingsResponse {
@@ -220,6 +264,7 @@ export interface SettingsPatch {
   readonly toolDensity?: ToolDensity;
   readonly commentKind?: DefaultCommentKind;
   readonly contextThresholds?: Partial<ContextThresholds>;
+  readonly models?: ModelPreferencesPatch;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

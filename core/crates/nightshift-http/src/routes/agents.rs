@@ -13,9 +13,10 @@ use crate::Answer;
 fn answered(what: &str, result: Result<Value, AgentError>) -> Answer {
     match result {
         Ok(v) => Answer::json(status("ok"), &v),
-        Err(AgentError::Invalid(why)) => {
-            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
-        }
+        Err(AgentError::Invalid(reason, why)) => Answer::json(
+            status("badRequest"),
+            &serde_json::json!({ "error": error("invalidRequest"), "reason": reason, "detail": why }),
+        ),
         Err(AgentError::Failed(why)) => internal(what, &why),
     }
 }

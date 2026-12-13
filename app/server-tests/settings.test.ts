@@ -43,6 +43,30 @@ describe("settings over HTTP", () => {
     expect(existsSync(join(root, "config", "nightshift", "app", "app.db"))).toBe(true);
   });
 
+  it("keeps the order of the models, the hidden ones and the ones turned off, by connection, across a restart", async () => {
+    const put = (models: unknown) => call(SETTINGS_PATHS.settings, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ models }) });
+    const first = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(first.settings.models).toEqual({ connections: {}, roles: {}, projects: {} });
+    expect(first.settings.contextThresholds).toEqual({ amber: 60, red: 80 });
+    expect((await put({ connections: { "claude/sign-in": { order: ["opus", "sonnet"], hidden: ["haiku"] } }, roles: { reviewer: { "claude/sign-in": ["sonnet", "opus"] } } })).status).toBe(200);
+    // A later change names only what it changes; the same model on another connection is its own choice.
+    expect((await put({ connections: { "claude/sign-in": { disabled: ["opus"] }, "claude/work": { hidden: ["opus"] } } })).status).toBe(200);
+    await app.close();
+    app = await startServer(env);
+    const kept = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(kept.settings.models).toEqual({
+      connections: {
+        "claude/sign-in": { order: ["opus", "sonnet"], hidden: ["haiku"], disabled: ["opus"] },
+        "claude/work": { order: [], hidden: ["opus"], disabled: [] },
+      },
+      roles: { reviewer: { "claude/sign-in": ["sonnet", "opus"] } },
+      projects: {},
+    });
+    const refused = await put({ connections: { "not a connection": { order: [] } } });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe(ERROR_CODES.invalidSettings);
+  });
+
   it("brings in the settings an earlier version kept as a file, and keeps that file beside the store", async () => {
     await app.close();
     const folder = join(root, "config", "nightshift", "app");

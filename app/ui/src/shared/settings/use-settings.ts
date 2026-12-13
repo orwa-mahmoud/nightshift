@@ -1,11 +1,26 @@
-import type { SettingsPatch, SettingsResponse } from "@contracts/settings";
-import { SETTINGS_PATHS } from "@contracts/settings";
+import type { AppSettings, ContextThresholds, ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
+import { CONTEXT_THRESHOLDS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 
 export const useSettings = () =>
   useQuery({ queryKey: QUERY_KEYS.settings, queryFn: () => getJson<SettingsResponse>(SETTINGS_PATHS.settings) });
+
+/**
+ * The settings as the server sent them. The screens can be newer than the core that serves them,
+ * so a setting that core does not know yet is absent, and its reader falls back to the shipped value.
+ */
+const useSentSettings = (): Partial<AppSettings> | undefined => {
+  const response: Partial<SettingsResponse> | undefined = useSettings().data;
+  return response?.settings;
+};
+
+/** The person's choices about models: their order, the hidden ones and the ones turned off. */
+export const useModelPreferences = (): ModelPreferences => useSentSettings()?.models ?? NO_MODEL_PREFERENCES;
+
+/** The shares of a model's window from which the ring by the composer turns amber, then red. */
+export const useContextThresholds = (): ContextThresholds => useSentSettings()?.contextThresholds ?? CONTEXT_THRESHOLDS;
 
 const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) => {
   const queryClient = useQueryClient();

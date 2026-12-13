@@ -157,5 +157,18 @@
     "saved": "Saved"
   },
   "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
-  "done": "Done"
+  "done": "Done",
+  "refused": {
+    "unknown-agent": "The app does not know that agent.",
+    "config": "Your agents file cannot be read. Open it, fix what it names, and try again.",
+    "plugin-install-unsupported": "The app cannot install the plugin into this agent. Follow the agent's own guide.",
+    "unknown-connection": "This agent has no connection by that name.",
+    "connection-takes-no-key": "This connection takes no key yet. Name the variable its key travels in first.",
+    "no-keychain": "This computer has no keychain the app can use, so it cannot keep an API key.",
+    "key-shape": "An API key is one line of 8 to 512 characters with no spaces.",
+    "connection-id": "A connection's name uses lower-case letters, digits, hyphens, underscores and dots.",
+    "model-id": "A model's id is one word, with no spaces.",
+    "fields": "One of the fields holds something it cannot take. Check each one and try again.",
+    "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
+  }
 }

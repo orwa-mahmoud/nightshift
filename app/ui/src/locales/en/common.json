@@ -109,5 +109,9 @@
       "failed": "The image is there but did not load.",
       "absent": "This shift has no {{name}} picture."
     }
+  },
+  "models": {
+    "flagDisabled": "{{model}} is turned off in Settings. Pick another model.",
+    "flagUnreported": "{{agent}} no longer lists {{model}}. It is kept as you chose it and may not run."
   }
 }

@@ -42,21 +42,26 @@ pub fn key_variable(host: &str) -> Option<String> {
 /// Why an agents request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentError {
-    /// In words a person reads.
-    Invalid(String),
+    /// The request cannot be done as asked: the reason by its name in the contract's
+    /// `AGENT_REFUSALS`, and the same in English for logs and agents.
+    Invalid(&'static str, String),
     /// A command or a record failed.
     Failed(String),
 }
 
+/// A refusal's reason by the name the contract gives it, so the page has words for each one.
+fn refusal(key: &str) -> &'static str {
+    super::contract::value("AGENT_REFUSALS", key)
+}
+
 fn known(host: &str) -> Result<&'static str, AgentError> {
-    hosts()
-        .into_iter()
-        .find(|h| *h == host)
-        .ok_or_else(|| AgentError::Invalid(format!("no agent called {host}")))
+    hosts().into_iter().find(|h| *h == host).ok_or_else(|| {
+        AgentError::Invalid(refusal("unknownAgent"), format!("no agent called {host}"))
+    })
 }
 
 fn config() -> Result<Config, AgentError> {
-    agents_config::read().map_err(AgentError::Invalid)
+    agents_config::read().map_err(|why| AgentError::Invalid(refusal("config"), why))
 }
 
 /// The connection a seat on `host` that names none runs on: the one the person chose, else the
@@ -231,8 +236,9 @@ fn plugin_json(host: &str) -> Value {
 pub fn agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;
-    let mut agent = report(host, &config, true)
-        .ok_or_else(|| AgentError::Invalid(format!("no agent called {host}")))?;
+    let mut agent = report(host, &config, true).ok_or_else(|| {
+        AgentError::Invalid(refusal("unknownAgent"), format!("no agent called {host}"))
+    })?;
     let default = agent["defaultConnection"]
         .as_str()
         .unwrap_or(SIGN_IN)
@@ -273,10 +279,13 @@ pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
     let commands = plugin_commands(host, installed);
     let cli = hosts::field(host, "BIN").unwrap_or_default();
     if commands.is_empty() || cli.is_empty() {
-        return Err(AgentError::Invalid(format!(
-            "the app cannot install the plugin into {}; follow its guide",
-            host_registry::title(host)
-        )));
+        return Err(AgentError::Invalid(
+            refusal("pluginInstall"),
+            format!(
+                "the app cannot install the plugin into {}; follow its guide",
+                host_registry::title(host)
+            ),
+        ));
     }
     for args in commands {
         let mut cmd = std::process::Command::new(hosts::invocable(&cli));
@@ -302,16 +311,22 @@ fn keyed(host: &str, id: &str) -> Result<Connection, AgentError> {
         .into_iter()
         .find(|c| c.id == id)
         .ok_or_else(|| {
-            AgentError::Invalid(format!(
-                "{} has no connection called {id}",
-                host_registry::title(host)
-            ))
+            AgentError::Invalid(
+                refusal("unknownConnection"),
+                format!(
+                    "{} has no connection called {id}",
+                    host_registry::title(host)
+                ),
+            )
         })?;
     if found.key_variable.is_none() {
-        return Err(AgentError::Invalid(format!(
+        return Err(AgentError::Invalid(
+            refusal("noKeyVariable"),
+            format!(
             "the {id} connection of {} takes no key: name the variable its key travels in first",
             host_registry::title(host)
-        )));
+        ),
+        ));
     }
     Ok(found)
 }
@@ -326,6 +341,7 @@ pub fn save_key(host: &str, connection: &str, key: &str) -> Result<Value, AgentE
     let found = keyed(host, connection)?;
     if keychain::available().is_err() {
         return Err(AgentError::Invalid(
+            refusal("noKeychain"),
             "the computer the app runs on has no keychain it can use, so it cannot keep an API key"
                 .into(),
         ));
@@ -333,6 +349,7 @@ pub fn save_key(host: &str, connection: &str, key: &str) -> Result<Value, AgentE
     let key = key.trim();
     if !KEY_LENGTH.contains(&key.len()) || !key.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
         return Err(AgentError::Invalid(
+            refusal("keyShape"),
             "an API key is one line of 8 to 512 characters with no spaces".into(),
         ));
     }
@@ -372,11 +389,13 @@ fn change(
 /// No such agent, an id or a field that is not one, or a setting that carries a credential.
 pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Value, AgentError> {
     if !identity::connection_id_ok(connection) {
-        return Err(AgentError::Invalid(format!(
-            "{connection} is not a connection id: lower-case letters, digits, - _ and ."
-        )));
+        return Err(AgentError::Invalid(
+            refusal("connectionId"),
+            format!("{connection} is not a connection id: lower-case letters, digits, - _ and ."),
+        ));
     }
-    let mut note = ConnectionNote::from_json(body).map_err(AgentError::Invalid)?;
+    let mut note = ConnectionNote::from_json(body)
+        .map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
     change(host, |config| {
         let kept = config.host_mut(host).connection_mut(connection);
         if body.get("models").is_none() {
@@ -420,17 +439,22 @@ pub fn put_model(
     body: &Value,
 ) -> Result<Value, AgentError> {
     if !nightshift_domain::worker_choice::name_ok(model) {
-        return Err(AgentError::Invalid(format!(
-            "{model} is not a model id: one word, no spaces"
-        )));
+        return Err(AgentError::Invalid(
+            refusal("modelId"),
+            format!("{model} is not a model id: one word, no spaces"),
+        ));
     }
-    let note = ModelNote::from_json(body).map_err(AgentError::Invalid)?;
+    let note =
+        ModelNote::from_json(body).map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
     change(host, |config| {
         if !connections(host, config).iter().any(|c| c.id == connection) {
-            return Err(AgentError::Invalid(format!(
-                "{} has no connection called {connection}",
-                host_registry::title(host)
-            )));
+            return Err(AgentError::Invalid(
+                refusal("unknownConnection"),
+                format!(
+                    "{} has no connection called {connection}",
+                    host_registry::title(host)
+                ),
+            ));
         }
         let models = &mut config.host_mut(host).connection_mut(connection).models;
         match models.iter_mut().find(|(id, _)| id == model) {
@@ -465,10 +489,13 @@ pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Va
     change(host, |config| {
         if let Some(id) = connection {
             if !connections(host, config).iter().any(|c| c.id == id) {
-                return Err(AgentError::Invalid(format!(
-                    "{} has no connection called {id}",
-                    host_registry::title(host)
-                )));
+                return Err(AgentError::Invalid(
+                    refusal("unknownConnection"),
+                    format!(
+                        "{} has no connection called {id}",
+                        host_registry::title(host)
+                    ),
+                ));
             }
         }
         config.host_mut(host).default_connection = connection.map(str::to_owned);
@@ -485,7 +512,7 @@ pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
         None => None,
         Some(text) => {
             let seat = Seat::parse(text).ok_or_else(|| {
-                AgentError::Invalid(format!(
+                AgentError::Invalid(refusal("seatText"), format!(
                     "`{text}` is not `host`, `host/connection`, or one of them with `model <id>` and `effort <level>`"
                 ))
             })?;

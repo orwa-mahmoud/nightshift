@@ -6,6 +6,10 @@ import { PROJECT_STATES } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Autocomplete, Badge, Button, Chip, Collapse, Drawer, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { useAgents } from "@shared/agents/use-agents";
+import { useModelPreferences } from "@shared/settings/use-settings";
+import { ModelFlag } from "@shared/agents/ModelFlag";
+import { pickable } from "@shared/agents/model-choices";
+import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
@@ -131,7 +135,9 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
   const named = seatOf(seat.host);
   const agent = agents.find((candidate) => candidate.host === named?.host);
   const connection = agent?.connections.find((candidate) => candidate.id === (named?.connection ?? agent.defaultConnection));
-  const models = connection?.models ?? [];
+  const preferences = useModelPreferences();
+  // A scheduled plan picks for the coordinator, a scheduled prompt for a conversation: each in the person's order.
+  const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: plan ? MODEL_ROLES.coordinator : MODEL_ROLES.chat }, [seat.model]);
   const efforts = [...new Set((models.find((model) => model.id === seat.model)?.efforts ?? models.flatMap((model) => model.efforts)))];
   const support = agent === undefined ? null : plan ? agent.capabilities.workerEffort : agent.capabilities.chatEffort;
   const cannot = agent !== undefined && !(plan ? agent.capabilities.worker : agent.capabilities.chat);
@@ -148,6 +154,7 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
         dir="ltr"
       />
       <Autocomplete label={t("form.model")} data={models.map((model) => model.id)} value={seat.model} onChange={(model) => { onChange({ model }); }} dir="ltr" />
+      <ModelFlag seat={named === null || seat.model === "" ? null : { ...named, model: seat.model }} />
       <Autocomplete label={t("form.effort")} description={effortNote} data={efforts} value={seat.effort} onChange={(effort) => { onChange({ effort }); }} dir="ltr" />
     </>
   );

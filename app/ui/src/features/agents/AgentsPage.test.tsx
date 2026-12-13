@@ -51,6 +51,8 @@ let overview: AgentsOverview;
 
 /** The agent a request names, or the overview; a held host answers only when the test lets it. */
 const answer = (url: string, held: ReadonlyMap<string, Promise<void>>) => {
+  // The page lists models in the person's order, which it reads from their settings.
+  if (url === "/api/settings") return Response.json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
   const host = /^\/api\/agents\/([a-z]+)/.exec(url)?.[1];
   const body = host === undefined ? overview : agents.find((entry) => entry.host === host);
   const wait = host === undefined ? undefined : held.get(host);
@@ -59,6 +61,8 @@ const answer = (url: string, held: ReadonlyMap<string, Promise<void>>) => {
 };
 
 let calls: { method: string; url: string; body: unknown }[];
+/** What the server answers a change with, when it refuses it. */
+let refusal: { error: string; reason?: string; detail?: string } | null;
 let held: Map<string, Promise<void>>;
 
 const start = () => {
@@ -86,8 +90,10 @@ describe("the agents screen", () => {
     held = new Map();
     agents = [...SEEDED];
     overview = overviewOf(agents.map((entry) => entry.host), { titles: TITLES });
+    refusal = null;
     stubFetch(({ url, method, body }) => {
       if (method !== "GET") calls.push({ method, url, body });
+      if (method !== "GET" && refusal !== null) return new Response(JSON.stringify(refusal), { status: 400 });
       return answer(url, held);
     });
   });
@@ -134,6 +140,21 @@ describe("the agents screen", () => {
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
       expect(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})).toEqual(["host"]);
     }
+  });
+
+  it("says in its own words why a change was refused, and never shows the server's English", async () => {
+    refusal = { error: "invalid-request", reason: "key-shape", detail: "an API key is one line of 8 to 512 characters with no spaces" };
+    start();
+    await userEvent.click(await screen.findByText("Cursor"));
+    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    expect(await screen.findByText("An API key is one line of 8 to 512 characters with no spaces.")).toBeInTheDocument();
+    expect(screen.queryByText(/an API key is one line/)).toBeNull();
+    // A reason the page has no words for falls back to what went wrong, still without the English.
+    refusal = { error: "invalid-request", reason: "something-new", detail: "a brand new refusal" };
+    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    expect(await screen.findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
+    expect(screen.queryByText(/a brand new refusal/)).toBeNull();
   });
 
   it("removes a key with one click, and holds an agent's removal for approval", async () => {

@@ -1,4 +1,5 @@
 import { CONTEXT_THRESHOLDS, type ContextThresholds } from "@contracts/settings";
+import { useContextThresholds } from "@shared/settings/use-settings";
 import { NAMESPACES } from "@core/constants";
 import { NumberInput } from "@mantine/core";
 import { useUpdateSettings } from "@shared/settings/use-settings";
@@ -7,8 +8,9 @@ import { useTranslation } from "react-i18next";
 import { SettingRow } from "./SettingRow";
 
 /** Room in a conversation: the shares of a model's window from which the ring by the composer turns amber, then red. */
-export const ContextSection = ({ thresholds }: Readonly<{ thresholds: ContextThresholds }>) => {
+export const ContextSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const thresholds = useContextThresholds();
   const update = useUpdateSettings();
   const field = (name: keyof ContextThresholds, min: number, max: number) => (
     <SettingRow label={t(`context.${name}.label`)} hint={t(`context.${name}.hint`)}>

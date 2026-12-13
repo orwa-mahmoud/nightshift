@@ -6,10 +6,13 @@ import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Alert, Badge, Button, Code, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { ModelFlag } from "@shared/agents/ModelFlag";
+import { pickable } from "@shared/agents/model-choices";
+import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { ApiError } from "@shared/api/client";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
-import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
+import { useModelPreferences, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -131,7 +134,7 @@ interface ChatSeat {
  * keeping it. A connection or a model left empty is the agent's own default. The effort is offered as
  * the model takes it, and where an agent has no way to apply one the picker says so instead.
  */
-const SeatPicker = ({ seat, onChange }: Readonly<{ seat: ChatSeat; onChange: (change: ChangeSessionRequest) => void }>) => {
+const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; projectId: string | null; onChange: (change: ChangeSessionRequest) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const sessions = useSessions();
   const { agents } = useAgents();
@@ -140,7 +143,9 @@ const SeatPicker = ({ seat, onChange }: Readonly<{ seat: ChatSeat; onChange: (ch
   const usable = hosts.filter((candidate) => agents.find((agent) => agent.host === candidate)?.installed ?? true);
   const agent = agents.find((candidate) => candidate.host === seat.host);
   const connection = agent?.connections.find((candidate) => candidate.id === (seat.connection ?? agent.defaultConnection));
-  const models = connection?.models ?? [];
+  const preferences = useModelPreferences();
+  // The models in the person's order for conversations, without the ones hidden or turned off, save the one in use.
+  const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: MODEL_ROLES.chat, projectId }, [seat.model]);
   const efforts = models.find((model) => model.id === seat.model)?.efforts ?? [];
   const known = [...new Set([...(efforts.length > 0 ? efforts : models.flatMap((model) => model.efforts)), ...(seat.effort === null ? [] : [seat.effort])])];
   const effortSupport = agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native;
@@ -187,6 +192,7 @@ const SeatPicker = ({ seat, onChange }: Readonly<{ seat: ChatSeat; onChange: (ch
           clearable
         />
       </Group>
+      <ModelFlag seat={seat.model === null ? null : { host: seat.host, ...(seat.connection === null ? {} : { connection: seat.connection }), model: seat.model }} />
     </Stack>
   );
 };
@@ -474,6 +480,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       {host !== null && (
         <SeatPicker
           seat={session === null ? { host, connection: chosen.connection, model: chosen.model, effort: chosen.effort } : { host, connection: session.connection, model: session.model, effort: session.effort }}
+          projectId={session?.projectId ?? projectId ?? null}
           onChange={change}
         />
       )}

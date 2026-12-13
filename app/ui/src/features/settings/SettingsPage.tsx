@@ -35,6 +35,7 @@ import { VoiceSection } from "./VoiceSection";
 import { AskOwnerSection } from "./AskOwnerSection";
 import { ReviewSection } from "./ReviewSection";
 import { ContextSection } from "./ContextSection";
+import { ModelsSection } from "./ModelsSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -168,7 +169,9 @@ export const SettingsPage = () => {
 
             <ReviewSection commentKind={current.commentKind} />
 
-            <ContextSection thresholds={current.contextThresholds} />
+            <ContextSection />
+
+            <ModelsSection />
 
             <Section title={t("background.label")}>
               <SettingRow label={t("background.image")} hint={t("background.hint")} alignTop>

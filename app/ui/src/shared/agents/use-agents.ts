@@ -1,8 +1,12 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
-import { AGENT_PATHS, seatText } from "@contracts/agents";
+import { AGENT_PATHS, seatOf, seatText } from "@contracts/agents";
+import type { ModelRole } from "@contracts/settings";
+import { modelConnectionKey } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { getJson } from "../api/client";
+import { useModelPreferences } from "../settings/use-settings";
+import { pickable } from "./model-choices";
 
 /** One agent and its own request: pending until that agent's CLI answers, failed on its own. */
 export interface AgentEntry {
@@ -55,7 +59,13 @@ export interface ChoiceOptions {
   readonly connections?: boolean;
   /** Only agents that offer this. */
   readonly needs?: "chat" | "worker";
+  /** What the picker picks for, and the project it is about: each may have its own order of models. */
+  readonly role?: ModelRole;
+  readonly projectId?: string | null;
+  /** Seats already chosen, as their text: a hidden or disabled model one of them names stays in the list. */
+  readonly keep?: readonly (string | null)[];
 }
+
 
 /**
  * Every agent, connection and model a person can pick, as a seat's text: `host`, `host model <id>`,
@@ -64,6 +74,8 @@ export interface ChoiceOptions {
  */
 export const useModelChoices = (options: ChoiceOptions = {}): ModelChoice[] => {
   const { agents } = useAgents();
+  const preferences = useModelPreferences();
+  const kept = (options.keep ?? []).flatMap((text) => (text === null ? [] : [seatOf(text)])).flatMap((seat) => (seat === null ? [] : [seat]));
   return agents
     .filter((agent) => agent.installed && (options.needs === undefined || agent.capabilities[options.needs]))
     .flatMap((agent) => {
@@ -72,7 +84,10 @@ export const useModelChoices = (options: ChoiceOptions = {}): ModelChoice[] => {
         const isDefault = connection.id === agent.defaultConnection;
         const seat = isDefault ? { host: agent.host } : { host: agent.host, connection: connection.id };
         const name = isDefault ? agent.title : `${agent.title} · ${connectionLabel(connection)}`;
-        return [{ value: seatText(seat), label: name }, ...connection.models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelLabel(model)}` }))];
+        // The models in the person's order, without the ones they hid or turned off, save one already chosen.
+        const chosen = kept.filter((candidate) => candidate.host === agent.host && (candidate.connection ?? agent.defaultConnection) === connection.id).map((candidate) => candidate.model);
+        const models = pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: options.role, projectId: options.projectId }, chosen);
+        return [{ value: seatText(seat), label: name }, ...models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelLabel(model)}` }))];
       });
     });
 };

@@ -156,5 +156,35 @@
       "label": "The ring turns red from",
       "hint": "The share from which the conversation is close to full, in percent."
     }
+  },
+  "models": {
+    "title": "Models",
+    "intro": "The order here is the order every model picker lists them. A hidden model leaves the pickers and keeps working where it is already chosen. A model turned off is offered nowhere new, and a plan, schedule or worker that still uses it says so.",
+    "scope": {
+      "label": "Order for",
+      "all": "Every picker",
+      "roles": {
+        "chat": "Conversations",
+        "coordinator": "The coordinator of a shift",
+        "helper": "Helpers",
+        "reviewer": "Reviewers"
+      },
+      "project": "The project {{name}}",
+      "own": "This has its own order.",
+      "general": "It follows the order of every picker.",
+      "forget": "Use the general order"
+    },
+    "connection": "{{agent}} · {{connection}}",
+    "none": "This connection lists no models.",
+    "noAgents": "No agent is installed yet. Models appear here once one is.",
+    "drag": "Drag {{model}} to another place",
+    "up": "Move {{model}} up",
+    "down": "Move {{model}} down",
+    "shown": "Shown in pickers",
+    "offered": "Offered for new choices",
+    "showLabel": "Show {{model}} in pickers",
+    "offerLabel": "Offer {{model}} for new choices",
+    "unreported": "No longer listed by {{agent}}",
+    "failed": "The change was not saved."
   }
 }
