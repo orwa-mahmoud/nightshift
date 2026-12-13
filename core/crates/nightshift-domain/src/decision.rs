@@ -21,6 +21,9 @@ const DISPOSITIONS: &[(&str, &str)] = &[
 
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
+/// A part that only names the item a bullet is about, as in `Item 25 · <question> · …`.
+static ITEM_ONLY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^item [0-9]+:?$").expect("compiles"));
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
 
@@ -128,10 +131,17 @@ pub fn parse(bullet: &str) -> Bullet {
     let prose = JOIN.replace_all(&prose, " ");
     let prose = prose.strip_prefix("- ").unwrap_or(&prose);
     let prose = prose.trim_start_matches(' ').trim_end_matches(' ');
-    let (title, rest) = match prose.find(SEPARATOR) {
+    let (mut title, mut rest) = match prose.find(SEPARATOR) {
         Some(at) => (&prose[..at], &prose[at + SEPARATOR.len()..]),
         None => (prose, ""),
     };
+    // The decision's record already names its item; the question is the title.
+    if is_item_only(title) && !rest.is_empty() {
+        (title, rest) = match rest.find(SEPARATOR) {
+            Some(at) => (&rest[..at], &rest[at + SEPARATOR.len()..]),
+            None => (rest, ""),
+        };
+    }
     let mut parsed = Bullet {
         title: title.trim_matches(' ').to_owned(),
         status: "open".to_owned(),
@@ -250,6 +260,12 @@ pub fn prose(text: &str) -> String {
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// A title that only names the item its decision is about, as in `Item 25`.
+#[must_use]
+pub fn is_item_only(title: &str) -> bool {
+    ITEM_ONLY.is_match(title.trim_matches(' '))
 }
 
 /// A decision file's title: the first line of its body without `# `.
@@ -406,6 +422,17 @@ mod tests {
         ));
         assert!(!is_notice_record("decision", "Keep the column name"));
         assert!(!is_notice_record("", "A note about [notice] titles"));
+    }
+
+    #[test]
+    fn a_bullet_that_opens_with_its_item_alone_is_titled_by_its_question() {
+        let read = parse("- Item 25 · Where may a damaged record be recovered from? · default applied: only from Git");
+        assert_eq!(read.title, "Where may a damaged record be recovered from?");
+        assert_eq!(read.rest, "default applied: only from Git");
+        assert_eq!(
+            parse("- Item 25 — Which one? · default applied: a").title,
+            "Item 25 — Which one?"
+        );
     }
 
     #[test]

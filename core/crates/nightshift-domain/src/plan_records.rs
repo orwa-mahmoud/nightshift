@@ -235,8 +235,21 @@ static DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The title a decision is shown under: its own, or the first line of its text when the title is
-/// only a date, as older parking-lot entries were written.
+/// only a date, as older parking-lot entries were written. A title that only names its item is
+/// shown as the question its text opens with, the part before the first ` · `.
 fn shown_title(title: &str, text: &str) -> String {
+    if crate::decision::is_item_only(title) {
+        if let Some(question) = text
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .and_then(|l| l.split(crate::decision::SEPARATOR).next())
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
+            return question.to_owned();
+        }
+    }
     if !DATE_ONLY.is_match(title.trim()) {
         return title.to_owned();
     }
@@ -485,6 +498,16 @@ mod tests {
 mod card_tests {
     use super::decision;
     use crate::ask::{CardState, OnTimeout};
+
+    #[test]
+    fn a_decision_titled_only_by_its_item_shows_its_question() {
+        let d = decision(
+            "inbox/decisions/item-25-ajgp.md",
+            "---\nkind: decision\nstatus: open\n---\n# Item 25\n\nWhere may a damaged record be recovered from? · default applied: only from Git\n",
+        )
+        .expect("a decision");
+        assert_eq!(d.title, "Where may a damaged record be recovered from?");
+    }
 
     #[test]
     fn a_decision_reads_its_card_and_whether_its_answer_was_a_follow_up() {

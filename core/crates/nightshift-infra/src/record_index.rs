@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::plan_records::Decision;
 use rusqlite::{params, params_from_iter, Connection};
 
-/// The version of the tables below; a file written by another version is rebuilt.
-const SCHEMA: i64 = 2;
+/// The version of the tables below and of how a record is read into them, such as the title a
+/// decision is shown under; a file written by another version is rebuilt.
+const SCHEMA: i64 = 3;
 
 /// A decision record as the index is told about it: its path below the records folder, and when
 /// and how large the file was.
