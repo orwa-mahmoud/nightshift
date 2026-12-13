@@ -20,6 +20,8 @@
     "stopped": "Остановлен"
   },
   "itemCount": "{{ticked}} из {{total}} готово",
+  "liveNow": "Идёт",
+  "timeAndTokens": "{{time}} работы · токенов: {{tokens}}",
   "empty": "В этом проекте запусков пока нет.",
   "sections": {
     "items": "Пункты",

@@ -1,4 +1,4 @@
-import { formatBytes, formatDateTime, formatDay, formatDuration, formatNumber, formatSpan, formatTime } from "@core/format";
+import { formatBytes, formatCalendarDate, formatDateTime, formatDay, formatDuration, formatNumber, formatSpan, formatTime } from "@core/format";
 import { useTranslation } from "react-i18next";
 
 /** Numbers, times and durations in the active language, digits 0–9. */
@@ -16,6 +16,8 @@ export const useFormat = () => {
     bytes: (value: number) => formatBytes(language, value),
     duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * 1000)),
     dateTime: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatDateTime(language, value)),
+    /** A calendar date written as YYYY-MM-DD. */
+    calendarDate: (value: string) => formatCalendarDate(language, value),
     /** The day an instant falls on, as a heading. */
     day: (value: string) => formatDay(language, value),
     /** The time of day alone. */

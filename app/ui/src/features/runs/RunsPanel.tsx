@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useRuns } from "./api";
 import { RUNS_PAGE_PATHS } from "./paths";
-import { withHelpers } from "./run-insights";
+import { newestFirst, withHelpers } from "./run-insights";
 import { InlineText } from "@shared/markdown/InlineText";
 
 export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
@@ -69,12 +69,13 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
         </Badge>
       </Group>
       <Progress value={total === 0 ? 0 : (run.ticked / total) * PERCENT} color="teal" size="sm" radius="xl" />
-      <Group justify="space-between" c="dimmed">
+      <Group justify="space-between" c="dimmed" gap="xs">
         <Text size="xs">{t("itemCount", { ticked: run.ticked, total })}</Text>
-        <Text size="xs">
-          {format.duration(run.time.workingSeconds)} · {format.compact(run.tokens.input + run.tokens.output)}
-        </Text>
+        <Text size="xs">{run.filedOn === null ? t("liveNow") : format.calendarDate(run.filedOn)}</Text>
       </Group>
+      <Text size="xs" c="dimmed">
+        {t("timeAndTokens", { time: format.duration(run.time.workingSeconds), tokens: format.compact(tokensOf(run)) })}
+      </Text>
       <Group gap={10}>
         {names.map(([name, model]) => (
           <Group key={name} gap={5}>
@@ -98,7 +99,7 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const runCard = useCallback((run: RunSummary) => <RunCard run={run} />, []);
   const all = runs.data?.runs ?? [];
   /** A helper or reviewer works one item of a shift, and shows on that shift's page, not as a run of its own. */
-  const shifts = all.filter((run) => run.role === RUN_ROLES.shift).map((shift) => withHelpers(shift, all));
+  const shifts = newestFirst(all.filter((run) => run.role === RUN_ROLES.shift).map((shift) => withHelpers(shift, all)));
   const ids = all.map((run) => run.id);
 
   useAction(

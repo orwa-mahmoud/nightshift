@@ -20,6 +20,8 @@
     "stopped": "متوقف"
   },
   "itemCount": "{{ticked}} من {{total}} تم",
+  "liveNow": "مباشر",
+  "timeAndTokens": "{{time}} من العمل · {{tokens}} رمز",
   "empty": "لا تشغيلات في هذا المشروع بعد.",
   "sections": {
     "items": "البنود",

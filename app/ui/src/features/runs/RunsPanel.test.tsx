@@ -91,4 +91,20 @@ describe("a project's runs", () => {
     expect(await screen.findByText("Tidy the archived logs")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("puts the live shift first and the filed ones newest first, whatever order the server sends", async () => {
+    const filed = (id: string, filedOn: string): RunSummary => ({ ...SHIFT, id, title: id, place: RUN_PLACES.filed, archive: id, filedOn });
+    const listed: RunsResponse = { projectId: "p1", runs: [filed("older", "2026-11-28"), filed("newer", "2026-12-13"), { ...SHIFT, id: "tonight", title: "tonight", state: RUN_STATES.armed }] };
+    stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
+    renderWithProviders(
+      <MemoryRouter>
+        <RunsPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    const cards = await screen.findAllByTestId("run-card");
+    expect(cards.map((card) => within(card).getByText(/^(older|newer|tonight)$/).textContent)).toEqual(["tonight", "newer", "older"]);
+    const [, newer] = cards;
+    expect(newer).toBeDefined();
+    if (newer !== undefined) expect(within(newer).getByText("Dec 13, 2026")).toBeInTheDocument();
+  });
 });

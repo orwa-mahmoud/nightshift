@@ -20,6 +20,8 @@
     "stopped": "停止"
   },
   "itemCount": "{{ticked}} / {{total}} 完了",
+  "liveNow": "進行中",
+  "timeAndTokens": "作業 {{time}} · {{tokens}} トークン",
   "empty": "このプロジェクトにはまだ実行がありません。",
   "sections": {
     "items": "項目",

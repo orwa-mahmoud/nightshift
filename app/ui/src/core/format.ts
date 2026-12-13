@@ -15,6 +15,10 @@ export const parseRecordTime = (value: string): Date => {
 export const formatDateTime = (language: string, value: Date | string): string =>
   new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
 
+/** A calendar date written as YYYY-MM-DD, such as Dec 11, 2026; it names a day, not an instant, so no time zone moves it. */
+export const formatCalendarDate = (language: string, value: string): string =>
+  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC", ...LATIN_DIGITS }).format(new Date(`${value}T00:00:00Z`));
+
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>
   new Intl.DateTimeFormat(language, { weekday: "long", year: "numeric", month: "short", day: "numeric", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);

@@ -20,6 +20,8 @@
     "stopped": "रुका"
   },
   "itemCount": "{{ticked}} पूरे, कुल {{total}}",
+  "liveNow": "चालू",
+  "timeAndTokens": "{{time}} काम · {{tokens}} टोकन",
   "empty": "इस परियोजना में अभी कोई रन नहीं।",
   "sections": {
     "items": "मदें",

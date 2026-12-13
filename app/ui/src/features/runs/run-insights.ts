@@ -1,4 +1,5 @@
 import type { RunDetail, RunModel, RunSummary, TokenCount } from "@contracts/runs";
+import { RUN_PLACES } from "@contracts/runs";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
@@ -159,3 +160,10 @@ export const withHelpers = (shift: RunSummary, all: readonly RunSummary[]): RunS
   for (const helper of helpers) for (const model of helper.models) models.set(modelKey(model), model);
   return { ...shift, tokens: helpers.reduce((sum, helper) => addTokens(sum, helper.tokens), shift.tokens), models: [...models.values()] };
 };
+
+/** Shifts as a person looks for them: live ones first, then the most recently filed. */
+export const newestFirst = (shifts: readonly RunSummary[]): RunSummary[] =>
+  [...shifts].sort((a, b) => {
+    const live = Number(b.place === RUN_PLACES.live) - Number(a.place === RUN_PLACES.live);
+    return live !== 0 ? live : (b.filedOn ?? "").localeCompare(a.filedOn ?? "") || b.id.localeCompare(a.id);
+  });

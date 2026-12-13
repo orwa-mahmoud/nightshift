@@ -20,6 +20,8 @@
     "stopped": "已停止"
   },
   "itemCount": "{{ticked}} / {{total}} 已完成",
+  "liveNow": "进行中",
+  "timeAndTokens": "工作 {{time}} · {{tokens}} 令牌",
   "empty": "这个项目还没有运行。",
   "sections": {
     "items": "条目",

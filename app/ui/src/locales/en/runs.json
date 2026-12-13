@@ -20,6 +20,8 @@
     "stopped": "Stopped"
   },
   "itemCount": "{{ticked}} of {{total}} done",
+  "liveNow": "Live",
+  "timeAndTokens": "{{time}} working · {{tokens}} tokens",
   "empty": "No runs in this project yet.",
   "sections": {
     "items": "Items",
