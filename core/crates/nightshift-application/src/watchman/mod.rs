@@ -99,6 +99,8 @@ pub struct Watch {
     pub retry_spacing: String,
     pub prompt_resume: String,
     pub prompt_fresh: String,
+    /// The owner's fresh revival prompt as the rules give it, before the handoff is added.
+    pub prompt_fresh_base: String,
     pub notify: String,
     pub tick: PathBuf,
     pub pidfile: PathBuf,
@@ -583,6 +585,7 @@ fn start(args: &[String]) -> Result<u8, u8> {
         max_wakes: a.max_wakes,
         retry_spacing: k.retry_spacing,
         prompt_resume: k.prompt_resume,
+        prompt_fresh_base: k.prompt_fresh.clone(),
         prompt_fresh: k.prompt_fresh,
         tick,
         pidfile,
@@ -1087,6 +1090,16 @@ fn pause(w: &Watch, why: &str) {
     }
 }
 
+/// What a fresh session is started with: the owner's revival prompt, then the short handoff made
+/// from the run's records as they stand now.
+fn fresh_prompt(w: &Watch) -> String {
+    format!(
+        "{}\n\n{}",
+        w.prompt_fresh_base,
+        nightshift_infra::handoff::brief(&w.site)
+    )
+}
+
 /// Start the coordinator on its next destination as a background worker, then hand the watch to
 /// that host's watchman. `Some` ends this watch.
 fn switch_coordinator(
@@ -1103,6 +1116,32 @@ fn switch_coordinator(
     let out = w
         .path("worker-output")
         .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
+    // The new session starts from the run's records alone: nothing of the old conversation,
+    // on whatever host or connection it was held, goes with it.
+    let prompt = fresh_prompt(w);
+    let failed = |w: &Watch| {
+        lease::report("restored", lease::restore_interactive(&w.site));
+        w.log(&format!(
+            "watchman: could not start the coordinator on {}",
+            dest.host
+        ));
+    };
+    // A destination on another provider connection runs with that connection's own settings.
+    let connection_env = if dest.connection.is_empty() {
+        Vec::new()
+    } else {
+        match crate::app::agents::environment_for(&dest.host, Some(&dest.connection)) {
+            Ok(env) => env,
+            Err(why) => {
+                w.log(&format!(
+                    "watchman: the connection {} on {} cannot be used: {why}",
+                    dest.connection, dest.host
+                ));
+                failed(w);
+                return None;
+            }
+        }
+    };
     let spec = nightshift_infra::worker::Spec {
         ns: &w.program,
         host: &dest.host,
@@ -1110,17 +1149,11 @@ fn switch_coordinator(
         project_env: &env_name,
         output: &out,
         scope: &scope,
-        prompt: &w.prompt_fresh,
+        prompt: &prompt,
         model: &dest.model,
         effort: &dest.effort,
         extra: &[],
-    };
-    let failed = |w: &Watch| {
-        lease::report("restored", lease::restore_interactive(&w.site));
-        w.log(&format!(
-            "watchman: could not start the coordinator on {}",
-            dest.host
-        ));
+        env: &connection_env,
     };
     let Ok(pid) = nightshift_infra::worker::start_background(&w.site, &spec) else {
         failed(w);
@@ -1244,6 +1277,18 @@ fn climb(w: &mut Watch, h: &mut dyn WatchHost, verdict: &str) -> Result<Ladder, 
             }
             Spawned::Failed => {}
         }
+        // A launch the host reports as failed for good, or launches that keep failing at once,
+        // move the coordinator without waiting out a limit that is not there.
+        let output = w
+            .path("worker-output")
+            .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
+        if let Some(coordinator::Decision::Switch { dest, why, reset }) =
+            coordinator::launch_failed(&w.site, &output)
+        {
+            if let Some(code) = switch_coordinator(w, &dest, why, reset) {
+                return Err(code);
+            }
+        }
         if matches!(verdict, "idle" | "limited") {
             let host = shift_records::session_host(&w.site);
             if nightshift_infra::host_adapter::for_host(&host)
@@ -1280,6 +1325,8 @@ fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verdict: &str) 
         return Wake::Next;
     }
     pace.standby_prev.clear();
+    // A session started fresh reads the run as it stands at this moment.
+    w.prompt_fresh = fresh_prompt(w);
     let sid = w.session();
     let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));
     if !matches!(verdict, "limited" | "idle") {

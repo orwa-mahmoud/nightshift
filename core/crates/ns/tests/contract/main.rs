@@ -16,6 +16,7 @@ mod catalog_tree;
 mod clock_out_gate;
 mod continuity_handoff;
 mod control;
+mod coordinator;
 mod decide;
 mod decision;
 mod decision_pages;

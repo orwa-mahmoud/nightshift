@@ -870,6 +870,7 @@ fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     }
     ask_owner_lines(r, site, origin);
     loop_guard_lines(r, site);
+    coordinator_lines(r, site);
     watch_settings(r, site);
     for tool in ["AskUserQuestion", "request_user_input", "AskQuestion"] {
         match rules_check::tool_state(&file, tool) {
@@ -919,6 +920,24 @@ fn watch_settings(r: &mut Report, site: &Site) {
                 format!("restore {key} from the shipped template"),
             );
         }
+    }
+}
+
+/// Where the coordinator stands on its fallback, when it has moved or left a destination alone.
+/// A shift on the owner's own selection with nothing cooling adds no line.
+fn coordinator_lines(r: &mut Report, site: &Site) {
+    if let Some(entry) = crate::coordinator::entry_in_use(site) {
+        r.fact(format!(
+            "coordinator runs on fallback entry {} of workers.coordinator.fallback",
+            entry + 1
+        ));
+    }
+    for (key, until) in crate::coordinator::cooled(site) {
+        let when = crate::clock::local_time(until, crate::clock::Precision::Minute)
+            .unwrap_or_else(|| until.to_string());
+        r.fact(format!(
+            "coordinator destination {key} kept failing and is left alone until {when}"
+        ));
     }
 }
 

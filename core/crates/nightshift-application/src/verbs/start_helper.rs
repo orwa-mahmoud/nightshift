@@ -624,6 +624,7 @@ fn launch(
         model: &h.model,
         effort: &h.effort,
         extra: &o.extra,
+        env: &[],
     };
     worker::start_background(&h.site, &spec).map_err(|e| {
         disarm();

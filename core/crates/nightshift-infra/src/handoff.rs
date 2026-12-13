@@ -1,0 +1,87 @@
+//! What a fresh session is told when it takes over a shift: which run it is, where it works, the
+//! item in hand and the records to read first. It is made only from the run's own files and is
+//! the same few lines however long the earlier conversation was. Nothing of that conversation
+//! is carried: no session id, no transcript, no summary of it.
+
+use std::fmt::Write as _;
+use std::fs;
+
+use nightshift_domain::punch::{self, ItemState};
+
+use crate::site::Site;
+
+/// The line the brief opens with, so a reader, and a test, can tell where it starts.
+pub const OPENS: &str = "Handoff from the run's records:";
+
+/// The brief for the site's run. A record the layout does not keep is left out.
+#[must_use]
+pub fn brief(site: &Site) -> String {
+    let shown = |key: &str| site.path(key).map(|p| p.display().to_string());
+    let run = site.selected_run().unwrap_or_default();
+    let mut out = format!("{OPENS}\n");
+    let _ = writeln!(
+        out,
+        "- Run: {} of the project at {}.",
+        if run.is_empty() { "the shift" } else { &run },
+        site.workspace().display()
+    );
+    if let Ok(target) = crate::work_target::work_target(site) {
+        let _ = writeln!(
+            out,
+            "- Work in: {} (the work already there is this shift's; keep it).",
+            target.display()
+        );
+    }
+    let punch = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    if let Some(list) = shown("punch-list") {
+        let _ = writeln!(
+            out,
+            "- Punch list, with the contract above its items: {list}"
+        );
+    }
+    let open = punch::items(&punch)
+        .into_iter()
+        .find(|i| i.state == ItemState::Open);
+    if let Some(item) = open {
+        let receipt = crate::receipts::path(
+            site,
+            &item.label,
+            (!item.id.is_empty()).then_some(item.id.as_str()),
+        );
+        let _ = writeln!(
+            out,
+            "- Item in hand: {} Its receipt, with the progress so far and what is left: {}",
+            item.label,
+            receipt.display()
+        );
+    }
+    if let Some(rules) = shown("rules") {
+        let _ = writeln!(out, "- Rules: {rules}");
+    }
+    if let Some(messages) = shown("messages") {
+        let _ = writeln!(
+            out,
+            "- The owner's messages, to honour before anything else: {messages}"
+        );
+    }
+    if let Some(parked) = shown("parked") {
+        let _ = writeln!(out, "- Parked decisions: {parked}");
+    }
+    out.push_str(
+        "Read the contract, the item in hand and its receipt first, then check the work in the folder against the receipt before changing anything: the last session may have stopped mid-edit, and a step whose result you cannot see is checked where it lands before it is done again. Open a finished receipt, a log, another run or a helper's records only when the next step needs it. The earlier conversation is not part of this handoff and is not needed to carry on; if one specific question is left that the records cannot answer, `ns recall --find \"<words>\"` returns a short excerpt of this run's earlier session, when this computer still has it.",
+    );
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OPENS;
+
+    #[test]
+    fn the_brief_opens_with_its_own_line() {
+        assert!(OPENS.ends_with(':'));
+    }
+}

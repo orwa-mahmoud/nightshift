@@ -541,18 +541,25 @@ impl Chat {
         if text.trim().is_empty() {
             return Err(ChatError::Invalid("a message needs some text".into()));
         }
-        let (needs_handoff, project) = {
+        let (needs_handoff, project, bound) = {
             let s = self.lock();
             let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             (
                 live.agent.is_none() && live.stored.host_session.is_none(),
                 live.stored.summary.project_id.clone(),
+                live.stored
+                    .summary
+                    .run_id
+                    .clone()
+                    .map(|run| (live.stored.cwd.clone(), run)),
             )
         };
-        let handoff = if needs_handoff {
-            domain::handoff(&self.read_transcript(id)?)
-        } else {
-            None
+        let handoff = match (needs_handoff, bound) {
+            (false, _) => None,
+            // A session bound to a run starts over from that run's records. What was said in
+            // the conversation stays on the person's screen and goes to no other agent.
+            (true, Some((folder, run))) => Self::run_handoff(&folder, &run),
+            (true, None) => domain::handoff(&self.read_transcript(id)?),
         };
         let name = folder_for(project.as_deref()).and_then(|(_, n)| n);
         let retitled = {
@@ -591,6 +598,16 @@ impl Chat {
         self.set_state(id, State::Working);
         agent.send(text);
         Ok(())
+    }
+
+    /// What an agent taking over a run session is told: the short handoff made from the run's
+    /// own files. `None` when the run can no longer be found, and the agent then starts with the
+    /// session's instructions alone.
+    fn run_handoff(folder: &str, run_id: &str) -> Option<String> {
+        let project = std::path::Path::new(folder);
+        let name = super::runs::action_name(project, run_id).ok()?;
+        let site = nightshift_infra::site::Site::open(project, Some(name)).ok()?;
+        Some(nightshift_infra::handoff::brief(&site))
     }
 
     fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {

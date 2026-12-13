@@ -28,6 +28,7 @@ mod preflight_needs;
 mod projects;
 mod provision;
 mod punch_list;
+mod recall;
 mod retain_history;
 mod review;
 mod scaffold;
@@ -105,6 +106,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("retain-history", retain_history::run),
     ("scaffold", scaffold::run),
     ("schedule", schedule::run),
+    ("recall", recall::run),
     ("review", review::run),
     ("send-message", send_message::run),
     ("shift-estimate", shift_estimate::run),

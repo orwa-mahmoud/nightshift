@@ -332,17 +332,36 @@ night over.
 ### Moving the coordinator
 
 Those resume attempts stay on the host that owns the shift. `workers.coordinator.fallback` is a
-separate list: later hosts the watchman may start when this one cannot continue. Each entry
-records its own `host`, `model` and `effort`. An entry with no host, or a host other than
-`claude`, `codex`, `cursor` or `antigravity`, is skipped. The list is walked forward. When the
-host that owns the shift is absent from what remains, the next start is the first entry. When
-that host is in the list, the next start is the entry after it. When nothing follows it, revival
-stays on the host it has.
+separate list: later destinations the watchman may start when this one cannot continue. Each
+entry records its own `host`, `connection`, `model` and `effort`, each kept apart, and one left
+out is that host's own default. An entry with no host, or a host other than `claude`, `codex`,
+`cursor` or `antigravity`, is skipped. The list is walked forward, and the entry in use is
+remembered by its place, across restarts of the watchman, so two entries on one host (two
+provider connections, say) are two destinations. While your own selection runs, the next start
+is the first entry; an entry that only repeats your host, naming no connection and no model, is
+that selection and is passed over. When nothing follows the entry in use, revival stays where it
+is.
+
+A move starts a fresh session in the run's own worktree. It is given your fresh revival prompt
+and a short handoff made from the run's records: the run, the folder to work in, the punch list,
+the item in hand and its receipt, the rules, your messages and the parked decisions. Nothing of
+the earlier conversation goes with it: no session id, no transcript, no summary. The handoff is
+the same few lines however long that conversation was. If the records leave one question open,
+`ns recall --find "<words>"` returns a short excerpt of the run's own earlier session, where the
+computer that ran it still keeps it; a shift never needs it to carry on.
 
 The watchman consults the list before it stands by or resumes, for a usage limit, an idle session
 whose turn ended on a limit, a wedge, or a revival the host did not accept. Three cases start the
 next host:
 
+- The host reports an error that trying again cannot fix: a lost sign-in, no credit, an endpoint
+  that is gone. This moves at once.
+- Launches keep failing at once: the CLI reports an error, at most one turn, no tokens, and ended
+  within seconds, `workers.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
+  report is unknown and never counts as nothing done, and a launch that did work starts the count
+  again. `1` moves on the first; `0` turns moving for failed launches off, terminal errors
+  included. The destination left is not tried again for `workers.cooldownMinutes` (shipped 30),
+  and the shift log, one notice and Doctor say so with the time.
 - The host's record names a reset further away than `workers.coordinator.waitMinutes`. The
   shipped value is 20. A missing value means 20. `0` moves as soon as the limit is seen. A reset
   inside the wait stays here when the watchman was going to wait it out. A session it was about

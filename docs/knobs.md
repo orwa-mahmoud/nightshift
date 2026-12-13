@@ -498,6 +498,12 @@ first remaining entry is next. When that host is the last remaining entry, reviv
 [Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
 revivals, and the notice the move leaves.
 
+`workers.fallbackAfter` is how many launches in a row may fail at once before the coordinator
+moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
+error the host reports as final. `workers.cooldownMinutes`, shipped `30`, is how long the
+destination left is not tried again. Each fallback entry may also name a `connection`, a provider
+connection of its host, which runs with that connection's own settings.
+
 `workers.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
 value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a run file
 that sets only this integer replaces the team's wait for that run.

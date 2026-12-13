@@ -407,6 +407,17 @@ yourself**: park a decision titled
 `stalled — needs human`, note why, and move to the next
 item. Do not loop. The gate's stall warning is the backstop, not the plan.
 
+## Taking over a shift
+
+When you start as a fresh session on a shift that was already running (a revival, a move to
+another host or connection), you are given a short handoff made from the run's records. Start
+from it: the contract, the item in hand, its receipt's progress, then the work already in the
+folder. The last session may have stopped mid-edit, so check what is there against the receipt
+before changing it, and check where a step's result lands before doing the step again. Do not go
+looking for the earlier conversation; if one question is left that the records cannot answer,
+`ns recall --find "<words>"` returns a short excerpt when this computer still has it, and when it
+prints `unavailable` you carry on from the records.
+
 ## Ending the shift
 
 You may stop only when every box is `- [x]`, or the owner issues a stop-work order

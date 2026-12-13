@@ -1563,3 +1563,148 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     );
     assert_eq!(waiting(&again, &id), []);
 }
+
+#[test]
+fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
+    use nightshift_application::app::chat::{Change, Part};
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("run-handoff");
+    computer.install_all();
+    // A project with one run going, on the person's list.
+    let project = computer.root.join("harbor");
+    let state = project.join(".nightshift");
+    std::fs::create_dir_all(state.join("runs/night/run")).unwrap();
+    std::fs::write(state.join("state-version"), "3\n").unwrap();
+    std::fs::write(
+        state.join("runs/night/punch-list.md"),
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
+    )
+    .unwrap();
+    std::fs::write(state.join("runs/night/run/.shift-armed"), "").unwrap();
+    agents::save_key(PROBE, "api-key", "made-up-key-0001").expect("the key is saved");
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let project_id = nightshift_application::app::projects::add(&project.display().to_string())
+        .expect("the project is listed")
+        .id;
+    let moved = Change {
+        host: None,
+        connection: Part::Keep,
+        model: Part::Keep,
+        effort: Part::Keep,
+    };
+
+    // A session about the run: its secret-sounding words must reach no other agent.
+    let run = chat
+        .start_on(&seat, Purpose::Run, Some(project_id), None)
+        .expect("a run session");
+    assert_eq!(
+        run.run_id.as_deref(),
+        Some("night"),
+        "the only run going is the one meant"
+    );
+    chat.send(&run.id, "the staging password is hunter2")
+        .expect("it is sent");
+    let first = Arc::clone(&hooks_of(&run.id)[0]);
+    (first.event)(Event::Message {
+        assistant: true,
+        text: "Noted, and here is a long answer.".into(),
+    });
+    turn_ends(&first);
+    chat.change(
+        &run.id,
+        Change {
+            connection: Part::Set("api-key".into()),
+            ..moved.clone()
+        },
+    )
+    .expect("it moves to another connection");
+    chat.send(&run.id, "carry on").expect("it is sent");
+    let launches = PROBE_LAUNCHES.lock().unwrap().clone();
+    let of_run: Vec<_> = launches
+        .iter()
+        .filter(|l| l.mcp_url.contains(&run.id))
+        .collect();
+    let taken_over = of_run.last().expect("a second start");
+    assert_eq!(of_run.len(), 2);
+    assert_eq!(
+        taken_over.resume, None,
+        "no session id crosses to another connection"
+    );
+    assert!(
+        taken_over
+            .instructions
+            .contains("Handoff from the run's records:"),
+        "{}",
+        taken_over.instructions
+    );
+    assert!(
+        taken_over
+            .instructions
+            .contains("- Item in hand: 1. Keep the heading."),
+        "{}",
+        taken_over.instructions
+    );
+    for said in [
+        "hunter2",
+        "Noted, and here is a long answer",
+        "the staging password",
+    ] {
+        assert!(
+            !taken_over.instructions.contains(said),
+            "{said} crossed over"
+        );
+    }
+    // The person still sees all of it.
+    let kept = chat.detail(&run.id).expect("the session reads");
+    assert!(kept["events"].to_string().contains("hunter2"));
+}
+
+#[test]
+fn an_ordinary_conversation_is_still_handed_on_when_it_changes_agent() {
+    use nightshift_application::app::chat::{Change, Part};
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("plain-handoff");
+    computer.install_all();
+    agents::save_key(PROBE, "api-key", "made-up-key-0001").expect("the key is saved");
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let moved = Change {
+        host: None,
+        connection: Part::Keep,
+        model: Part::Keep,
+        effort: Part::Keep,
+    };
+    let plain = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    chat.send(&plain.id, "remember the colour teal")
+        .expect("it is sent");
+    let agent = Arc::clone(&hooks_of(&plain.id)[0]);
+    (agent.event)(Event::Message {
+        assistant: true,
+        text: "Teal it is.".into(),
+    });
+    turn_ends(&agent);
+    chat.change(
+        &plain.id,
+        Change {
+            connection: Part::Set("api-key".into()),
+            ..moved
+        },
+    )
+    .expect("it moves");
+    chat.send(&plain.id, "which colour?").expect("it is sent");
+    let launches = PROBE_LAUNCHES.lock().unwrap().clone();
+    let handed = launches
+        .iter()
+        .rfind(|l| l.mcp_url.contains(&plain.id))
+        .expect("a second start");
+    assert!(
+        handed.instructions.contains("remember the colour teal"),
+        "{}",
+        handed.instructions
+    );
+}

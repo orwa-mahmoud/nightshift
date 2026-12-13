@@ -650,6 +650,7 @@ fn launch(
         model: &o.model,
         effort: &o.effort,
         extra: &o.extra,
+        env: &[],
     };
     let pid = match worker::start_background(site, &spec) {
         Ok(pid) => pid,

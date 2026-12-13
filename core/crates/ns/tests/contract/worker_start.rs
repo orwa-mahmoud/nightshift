@@ -32,6 +32,7 @@ fn a_background_worker_runs_detached_and_records_its_end() {
         model: "opus",
         effort: "high",
         extra: &[],
+        env: &[],
     };
     let pid = start_background(&site, &spec).expect("the worker starts");
     assert!(pid > 0);
@@ -97,6 +98,7 @@ fn helper_worker(name: &str, agent: &str) -> Fixture {
         model: "",
         effort: "",
         extra: &[],
+        env: &[],
     };
     start_background(&site, &spec).expect("the worker starts");
     let result = f

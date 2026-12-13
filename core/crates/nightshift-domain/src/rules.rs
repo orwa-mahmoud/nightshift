@@ -511,6 +511,16 @@ impl Scanner<'_> {
 
     fn workers(&mut self) -> Read<()> {
         self.object(no_tab_newline_or_dot, |s, role| {
+            // Two settings stand beside the roles: how many failed launches move a coordinator,
+            // and how long a destination that kept failing is left alone.
+            if matches!(role.as_str(), "fallbackAfter" | "cooldownMinutes") {
+                if !s.peek().is_some_and(|c| c.is_ascii_digit()) {
+                    return Err("unknown type");
+                }
+                let n = s.number()?;
+                s.rows.push(Row::new("workers", &role, "", Kind::Number, n));
+                return Ok(());
+            }
             if s.peek() != Some(b'{') {
                 return Err("unexpected nesting");
             }

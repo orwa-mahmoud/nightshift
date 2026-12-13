@@ -235,6 +235,8 @@ pub struct Spec<'a> {
     pub model: &'a str,
     pub effort: &'a str,
     pub extra: &'a [String],
+    /// What the worker's own environment gains: a provider connection's settings, say.
+    pub env: &'a [(String, String)],
 }
 
 /// The model and effort to record: the passthrough's when it set them.
@@ -432,6 +434,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         ("NIGHTSHIFT_WORKER_MODEL".to_owned(), choice.model.clone()),
         ("NIGHTSHIFT_WORKER_EFFORT".to_owned(), choice.effort.clone()),
     ];
+    let env: Vec<(String, String)> = env.into_iter().chain(spec.env.iter().cloned()).collect();
     let then = [
         spec.ns.display().to_string(),
         "worker-done".to_owned(),

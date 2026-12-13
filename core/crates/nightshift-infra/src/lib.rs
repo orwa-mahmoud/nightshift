@@ -31,6 +31,7 @@ pub mod fence;
 pub mod file_map;
 pub mod gate_usage;
 pub mod git;
+pub mod handoff;
 pub mod hardhat;
 pub mod hardhat_command;
 pub mod helpers;

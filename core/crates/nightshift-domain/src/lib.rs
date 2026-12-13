@@ -37,6 +37,7 @@ pub mod history;
 pub mod history_index;
 pub mod inbox;
 pub mod json;
+pub mod launch;
 pub mod layout;
 pub mod lifecycle;
 pub mod loop_guard;

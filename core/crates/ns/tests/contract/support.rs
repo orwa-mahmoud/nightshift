@@ -440,7 +440,7 @@ pub fn compare(verb: &str, fixture: &Fixture, named: Option<&str>, args: &[&str]
 
 /// Every file under `root` with its text, paths relative to it, the fixture's own path written as
 /// `<project>` so twin fixtures compare.
-fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
+pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
     fn walk(dir: &Path, root: &Path, project: &Path, out: &mut Vec<(String, String)>) {
         let Ok(entries) = fs::read_dir(dir) else {
             return;
