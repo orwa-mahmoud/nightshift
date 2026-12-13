@@ -4,6 +4,7 @@
 pub mod agents;
 pub mod catalog;
 pub mod catalogs;
+pub mod characters;
 pub mod chat;
 pub mod commands;
 pub mod connectors;

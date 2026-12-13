@@ -31,6 +31,7 @@ import { DraftAttachmentList, type DraftAttachments, useDraftAttachments } from 
 import { type RecordChoice, RecordMenu } from "./RecordMenu";
 import { shareOf } from "@shared/chat/context";
 import { QueueLine, useQueueActions } from "./QueueLine";
+import { SessionCharacter } from "./SessionCharacter";
 import { Thread } from "./Thread";
 import { threadOf } from "./chat-thread";
 import { useLiveSession } from "./use-live-session";
@@ -695,6 +696,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         )}
       </Group>
       )}
+      {session !== null && <SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} />}
       {fromEvents && (
         <SegmentedControl
           size="xs"

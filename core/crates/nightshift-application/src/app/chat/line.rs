@@ -282,11 +282,12 @@ impl Chat {
                     Ok(o) => o,
                     Err(e) => return Err(self.hold(id, line, &message, e)),
                 };
+                let brief = self.act(id, false)?;
                 self.going_out(id, &mut line, std::slice::from_ref(&message))?;
                 // The conversation holds the message before the agent does, so nothing the app
                 // handed over is ever missing from the thread.
                 self.record_message(id, &outgoing);
-                agent.redirect(&outgoing);
+                agent.redirect(&Self::briefed(&outgoing, brief.as_deref()));
                 Ok((self.gone(id, &[message])?, Some(Went::Now)))
             }
             None => {

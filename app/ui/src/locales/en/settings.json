@@ -202,5 +202,12 @@
       "unit": "MB",
       "clear": "No limit"
     }
+  },
+  "characters": {
+    "title": "Characters",
+    "plain": {
+      "label": "Plain view",
+      "hint": "Show agents by agent and model only: no character names, marks or role labels."
+    }
   }
 }

@@ -11,6 +11,7 @@ export const PARTICIPANT_SCHEMA = {
     label: { type: "string", description: "What the owner calls it, which `@` addresses; optional." },
     groups: { type: "array", items: { type: "string" } },
     context: { type: "string", enum: Object.values(COUNCIL_CONTEXTS) },
+    character: { type: "string", description: "The id of the character it acts as; left out, the project's or the person's choice applies." },
   },
   required: ["host"],
   additionalProperties: false,

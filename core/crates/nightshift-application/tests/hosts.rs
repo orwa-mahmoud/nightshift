@@ -2672,6 +2672,7 @@ fn seated(seat: &str, label: Option<&str>) -> Joining {
         label: label.map(str::to_owned),
         groups: Vec::new(),
         context: None,
+        character: None,
     }
 }
 
@@ -3163,4 +3164,502 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
             _
         ))
     ));
+}
+
+use nightshift_application::app::characters::{CharacterError, Characters, Choice};
+use nightshift_domain::character::{Scope, NO_CHARACTER};
+
+/// The whole app over `computer`: conversations, councils with their plans in memory, and the
+/// person's characters.
+fn characters_on(computer: &Computer) -> (Arc<Chat>, Arc<Councils>, Arc<Characters>) {
+    let (chat, councils) = councils_on(computer, MemoryPlans::new(COUNCIL_PLAN));
+    let characters = Characters::new(&chat, &councils, computer.root.join("app"));
+    characters.load().expect("the characters load");
+    (chat, councils, characters)
+}
+
+fn character(characters: &Characters, change: &Value) -> String {
+    characters.create(change).expect("the character is made").id
+}
+
+fn choose(characters: &Characters, scope: Scope, target: Option<&str>, chosen: Option<&str>) {
+    characters
+        .choose(&Choice {
+            scope,
+            target: target.map(str::to_owned),
+            council: None,
+            character: chosen.map(str::to_owned),
+        })
+        .expect("the choice is kept");
+}
+
+/// The effective character of a session, as its summary carries it.
+fn acting_of(chat: &Chat, id: &str) -> Value {
+    chat.session(id).expect("the session").to_json()["character"].clone()
+}
+
+/// The names each character event of a session recorded, with its host, in order.
+fn character_events(chat: &Chat, id: &str) -> Vec<(Option<String>, String)> {
+    kept_of(chat, id, "character")
+        .iter()
+        .map(|e| {
+            (
+                e["name"].as_str().map(str::to_owned),
+                e["host"].as_str().expect("a host").to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn brief_of(name: &str) -> String {
+    format!("From here on you act as {name}.")
+}
+
+#[test]
+fn a_session_with_no_character_runs_as_it_always_did() {
+    let computer = Computer::new("characters-none");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    // A character exists, but nothing chooses it.
+    character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    assert_eq!(
+        acting_of(&chat, &id),
+        json!({ "character": null, "from": null })
+    );
+    chat.send(&id, "hello").expect("it is sent");
+    assert_eq!(received(&id), [("send", "hello".to_owned())]);
+    assert_eq!(character_events(&chat, &id), []);
+    assert!(!chat
+        .transcript(&id)
+        .expect("it reads")
+        .contains("acting as"));
+}
+
+#[test]
+fn two_characters_on_the_same_seat_each_brief_their_own_session() {
+    let computer = Computer::new("characters-two");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "instructions": "Name the trade-offs.", "style": "terse" }),
+    );
+    let bo = character(&characters, &json!({ "example": "tester" }));
+    let (one, two) = (probe_session(&chat), probe_session(&chat));
+    choose(&characters, Scope::Session, Some(&one), Some(&ada));
+    choose(&characters, Scope::Session, Some(&two), Some(&bo));
+    assert_eq!(
+        acting_of(&chat, &one),
+        json!({ "character": ada, "from": "session" })
+    );
+    chat.send(&one, "hello").expect("it is sent");
+    chat.send(&two, "hello").expect("it is sent");
+    assert_eq!(
+        received(&one),
+        [(
+            "send",
+            "From here on you act as Ada. Name the trade-offs. Style: terse.\n\nhello".to_owned()
+        )]
+    );
+    assert_eq!(
+        received(&two),
+        [("send", format!("{}\n\nhello", brief_of("tester")))]
+    );
+    assert_eq!(
+        character_events(&chat, &one),
+        [(Some("Ada".to_owned()), PROBE.to_owned())]
+    );
+    assert_eq!(
+        character_events(&chat, &two),
+        [(Some("tester".to_owned()), PROBE.to_owned())]
+    );
+    // What the person said is kept as they said it; the brief went to the agent alone.
+    assert_eq!(said(&chat, &one)[0].2, "hello");
+    assert!(chat
+        .transcript(&one)
+        .expect("it reads")
+        .contains("- acting as Ada · "));
+}
+
+#[test]
+fn one_character_on_two_hosts_shows_both_in_its_work_with_each_host() {
+    let computer = Computer::new("characters-hosts");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    choose(&characters, Scope::Person, None, Some(&ada));
+    let on_probe = probe_session(&chat);
+    let on_two = chat
+        .start(
+            &Seat::parse("probe-two model gamma").expect("a seat"),
+            Purpose::Assistant,
+            None,
+        )
+        .expect("a session")
+        .id;
+    chat.send(&on_probe, "one").expect("it is sent");
+    std::thread::sleep(Duration::from_millis(5));
+    chat.send(&on_two, "two").expect("it is sent");
+    let work: Vec<Value> = characters
+        .work(&ada)
+        .expect("its work reads")
+        .iter()
+        .map(nightshift_domain::character::Work::to_json)
+        .collect();
+    assert_eq!(work.len(), 2, "{work:?}");
+    assert_eq!(
+        (&work[0]["id"], &work[0]["host"], &work[0]["model"]),
+        (&json!(on_two), &json!(PROBE_TWO), &json!("gamma"))
+    );
+    assert_eq!(
+        (&work[1]["id"], &work[1]["host"], &work[1]["model"]),
+        (&json!(on_probe), &json!(PROBE), &Value::Null)
+    );
+    assert!(work
+        .iter()
+        .all(|w| w["nameThen"] == "Ada" && w["kind"] == "session"));
+    assert!(matches!(
+        characters.work("nobody"),
+        Err(CharacterError::Unknown(_))
+    ));
+}
+
+#[test]
+fn the_narrowest_choice_applies_and_clearing_it_restores_the_wider_one() {
+    let computer = Computer::new("characters-scopes");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, _councils, characters) = characters_on(&computer);
+    let mine = character(&characters, &json!({ "name": "Mine" }));
+    let theirs = character(&characters, &json!({ "name": "Project" }));
+    let own = character(&characters, &json!({ "name": "Own" }));
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let elsewhere = probe_session(&chat);
+    let planning = |chat: &Chat| {
+        chat.start(&seat, Purpose::Plan, Some(project.clone()))
+            .expect("a plan session")
+            .id
+    };
+    let (first, second) = (planning(&chat), planning(&chat));
+    let applied = |id: &str| acting_of(&chat, id);
+    let is = |c: &str, from: &str| json!({ "character": c, "from": from });
+
+    choose(&characters, Scope::Person, None, Some(&mine));
+    for id in [&elsewhere, &first, &second] {
+        assert_eq!(
+            applied(id),
+            is(&mine, "person"),
+            "the default applies everywhere"
+        );
+    }
+    choose(&characters, Scope::Project, Some(&project), Some(&theirs));
+    assert_eq!(
+        applied(&elsewhere),
+        is(&mine, "person"),
+        "another project keeps the default"
+    );
+    assert_eq!(applied(&first), is(&theirs, "project"));
+    choose(&characters, Scope::Session, Some(&second), Some(&own));
+    assert_eq!(
+        applied(&second),
+        is(&own, "session"),
+        "the session's own choice wins"
+    );
+    assert_eq!(applied(&first), is(&theirs, "project"));
+    chat.send(&first, "go").expect("it is sent");
+    assert_eq!(
+        received(&first)[0].1,
+        format!("{}\n\ngo", brief_of("Project"))
+    );
+
+    choose(&characters, Scope::Session, Some(&second), None);
+    assert_eq!(
+        applied(&second),
+        is(&theirs, "project"),
+        "clearing restores the project's"
+    );
+    choose(&characters, Scope::Project, Some(&project), None);
+    assert_eq!(
+        applied(&first),
+        is(&mine, "person"),
+        "and then the person's"
+    );
+    choose(&characters, Scope::Person, None, None);
+    assert_eq!(applied(&first), json!({ "character": null, "from": null }));
+    let listed = characters.list().expect("it lists");
+    assert_eq!(listed["personDefault"], Value::Null);
+    assert_eq!(listed["projects"], json!({}));
+    assert_eq!(listed["characters"].as_array().map(Vec::len), Some(3));
+    assert!(matches!(
+        characters.choose(&Choice {
+            scope: Scope::Project,
+            target: Some("no-such-project".into()),
+            council: None,
+            character: Some(mine.clone()),
+        }),
+        Err(CharacterError::Unknown(_))
+    ));
+    assert!(matches!(
+        characters.choose(&Choice {
+            scope: Scope::Person,
+            target: None,
+            council: None,
+            character: Some("no-such-character".into()),
+        }),
+        Err(CharacterError::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_rename_is_recorded_from_the_next_message_and_earlier_work_keeps_the_old_name() {
+    let computer = Computer::new("characters-rename");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    exchange(&chat, &id, "one", "fine", None);
+    std::thread::sleep(Duration::from_millis(5));
+    let renamed = characters
+        .change(&ada, &json!({ "name": "Ada Lovelace" }))
+        .expect("it is renamed");
+    assert_eq!(
+        (renamed.id.as_str(), renamed.name.as_str()),
+        (ada.as_str(), "Ada Lovelace")
+    );
+    chat.send(&id, "two").expect("it is sent");
+    assert_eq!(
+        character_events(&chat, &id),
+        [
+            (Some("Ada".to_owned()), PROBE.to_owned()),
+            (Some("Ada Lovelace".to_owned()), PROBE.to_owned()),
+        ]
+    );
+    assert_eq!(
+        received(&id)[1].1,
+        format!("{}\n\ntwo", brief_of("Ada Lovelace"))
+    );
+    let names: Vec<String> = characters
+        .work(&ada)
+        .expect("its work reads")
+        .into_iter()
+        .map(|w| w.name_then)
+        .collect();
+    assert_eq!(names, ["Ada Lovelace", "Ada"]);
+    assert!(matches!(
+        characters.change(&ada, &json!({ "name": "  " })),
+        Err(CharacterError::Invalid(_))
+    ));
+    assert!(matches!(
+        characters.create(&json!({ "example": "emperor" })),
+        Err(CharacterError::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_council_participant_takes_its_character_and_can_be_given_another() {
+    use nightshift_application::app::council::Renaming;
+    let computer = Computer::new("characters-council");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let bo = character(&characters, &json!({ "name": "Bo" }));
+    let id = councils
+        .start(
+            &project,
+            "night",
+            &[
+                Joining {
+                    character: Some(ada.clone()),
+                    ..seated("probe-host", None)
+                },
+                seated("probe-two", Some("Plain")),
+            ],
+            None,
+        )
+        .expect("the council starts");
+    let all = members(&councils, &id);
+    assert_eq!(
+        all[0].1, "Ada",
+        "a participant with a character is named after it"
+    );
+    let detail = councils.detail(&id).expect("it reads");
+    let participant = detail["participants"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    assert_eq!(
+        detail["participants"][0]["character"],
+        json!({ "character": ada, "from": "participant" })
+    );
+    assert_eq!(
+        detail["participants"][1]["character"],
+        json!({ "character": null, "from": null })
+    );
+    let done = answering(all.clone(), 10, |l, _| format!("{l} answers"));
+    councils.say(&id, &owner("@Ada what now?")).expect("asked");
+    settled(&councils, &id);
+    assert!(received(&all[0].0)[0].1.starts_with(&brief_of("Ada")));
+    councils
+        .rename(
+            &id,
+            &participant,
+            &Renaming {
+                character: Some(Some(bo.clone())),
+                ..Renaming::default()
+            },
+        )
+        .expect("it is given another");
+    councils.say(&id, &owner("@Ada and now?")).expect("asked");
+    settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let got = received(&all[0].0);
+    assert!(got[1].1.starts_with(&brief_of("Bo")), "{}", got[1].1);
+    assert_eq!(
+        councils.detail(&id).expect("it reads")["participants"][0]["character"],
+        json!({ "character": bo, "from": "participant" })
+    );
+    let kinds = |c: &str| -> Vec<String> {
+        characters
+            .work(c)
+            .expect("its work reads")
+            .iter()
+            .map(|w| w.to_json()["kind"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    };
+    assert_eq!(kinds(&bo), ["session", "participant"]);
+    assert_eq!(
+        kinds(&ada),
+        ["session"],
+        "what Ada did stays, the binding moved"
+    );
+    // The other participant was never given one, and nothing applies to it.
+    assert_eq!(character_events(&chat, &all[1].0), []);
+}
+
+#[test]
+fn a_restart_keeps_the_binding_and_records_nothing_new_until_it_changes() {
+    let computer = Computer::new("characters-restart");
+    computer.install_all();
+    let (chat, councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let bo = character(&characters, &json!({ "name": "Bo" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    exchange(&chat, &id, "one", "fine", None);
+    (hooks_of(&id)[0].host_session)("host-conversation-1".into());
+    drop((characters, councils, chat));
+
+    let (again, _councils, characters) = characters_on(&computer);
+    again.load().expect("the sessions load");
+    characters.load().expect("the characters load");
+    assert_eq!(
+        acting_of(&again, &id),
+        json!({ "character": ada, "from": "session" })
+    );
+    again.send(&id, "two").expect("it is sent");
+    assert_eq!(character_events(&again, &id).len(), 1, "nothing changed");
+    assert_eq!(
+        received(&id)[1],
+        ("send", "two".to_owned()),
+        "the resumed agent already knows who it is"
+    );
+    turn_ends(hooks_of(&id).last().expect("its agent"));
+    choose(&characters, Scope::Session, Some(&id), Some(&bo));
+    again.send(&id, "three").expect("it is sent");
+    assert_eq!(
+        character_events(&again, &id),
+        [
+            (Some("Ada".to_owned()), PROBE.to_owned()),
+            (Some("Bo".to_owned()), PROBE.to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
+    let computer = Computer::new("characters-retire");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    exchange(&chat, &id, "one", "fine", None);
+    let retired = characters.retire(&ada).expect("it is retired");
+    assert!(retired.retired);
+    assert_eq!(
+        acting_of(&chat, &id),
+        json!({ "character": null, "from": null })
+    );
+    chat.send(&id, "two").expect("it is sent");
+    assert_eq!(
+        character_events(&chat, &id),
+        [
+            (Some("Ada".to_owned()), PROBE.to_owned()),
+            (None, PROBE.to_owned()),
+        ]
+    );
+    assert_eq!(received(&id)[1].1, format!("{NO_CHARACTER}\n\ntwo"));
+    assert!(chat
+        .transcript(&id)
+        .expect("it reads")
+        .contains("- acting as no character · "));
+    let work = characters.work(&ada).expect("its work reads");
+    assert_eq!(work.len(), 1);
+    assert_eq!(work[0].name_then, "Ada");
+    let listed = characters.list().expect("it lists");
+    assert_eq!(
+        listed["characters"][0]["retired"], true,
+        "it is kept, not deleted"
+    );
+    let other = probe_session(&chat);
+    assert!(matches!(
+        chat.choose_character(&other, Some(ada.clone())),
+        Err(ChatError::Invalid(_))
+    ));
+}
+
+#[test]
+fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
+    use nightshift_application::app::mcp::Door as _;
+    let computer = Computer::new("characters-rights");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "preferredSeats": [{ "host": PROBE_TWO, "connection": null, "model": "gamma", "effort": null }] }),
+    );
+    let seat = Seat::parse("probe-host model beta effort high").expect("a seat");
+    let start = || {
+        chat.start(&seat, Purpose::Assistant, None)
+            .expect("a session")
+    };
+    let (plain, acting) = (start(), start());
+    choose(&characters, Scope::Session, Some(&acting.id), Some(&ada));
+    chat.send(&plain.id, "hello").expect("it is sent");
+    chat.send(&acting.id, "hello").expect("it is sent");
+    let launched = |id: &str| {
+        let mut l = launches_of(id).pop().expect("a launch");
+        // What differs between any two sessions: their own address, key and attachments folder.
+        l.mcp_url.clear();
+        l.token.clear();
+        l.read_dirs.clear();
+        format!("{l:?}")
+    };
+    assert_eq!(launched(&plain.id), launched(&acting.id));
+    assert_eq!(launches_of(&acting.id).len(), 1);
+    let seated = |id: &str| {
+        let s = chat.session(id).expect("the session");
+        (s.host, s.connection, s.model, s.effort)
+    };
+    assert_eq!(
+        seated(&plain.id),
+        seated(&acting.id),
+        "its preferred seat is not applied"
+    );
+    let (plain_door, acting_door) = (chat.door(&plain.id), chat.door(&acting.id));
+    assert_eq!(plain_door.tools(), acting_door.tools());
+    assert_eq!(plain_door.own_tools(), acting_door.own_tools());
 }

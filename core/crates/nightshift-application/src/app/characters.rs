@@ -1,0 +1,337 @@
+//! The person's characters: made from nothing or from an editable example, changed, retired and
+//! never deleted, chosen as the person's default, for a project, a conversation or a council
+//! participant, and their work as it was recorded at the time. Characters and the person's and
+//! projects' choices are kept in the app's store in the person's own app folder, never in a
+//! project; a conversation's and a participant's choice is kept with that conversation and that
+//! council.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Weak};
+
+use serde_json::{json, Value};
+
+use nightshift_domain::character::{self as domain, Book, Character, Scope, Work, WorkKind};
+use nightshift_infra::app_store::{CharacterChoice, Lazy};
+
+use super::chat::{CharacterSource, Chat, ChatError};
+use super::contract::values;
+use super::council::{CouncilError, Councils, Renaming};
+
+/// Why a characters request did not do what was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CharacterError {
+    /// No such character, project, conversation, council or participant.
+    Unknown(String),
+    /// The request cannot be done as asked, in words a person reads.
+    Invalid(String),
+    /// A record cannot be read or written.
+    Store(String),
+}
+
+fn from_chat(e: ChatError) -> CharacterError {
+    match e {
+        ChatError::Unknown(id) => CharacterError::Unknown(id),
+        ChatError::Invalid(why) => CharacterError::Invalid(why),
+        other => CharacterError::Store(format!("{other:?}")),
+    }
+}
+
+fn from_council(e: CouncilError) -> CharacterError {
+    match e {
+        CouncilError::Unknown(id) => CharacterError::Unknown(id),
+        CouncilError::Invalid(why) => CharacterError::Invalid(why),
+        CouncilError::Busy => {
+            CharacterError::Invalid("a round is going on in that council".to_owned())
+        }
+        CouncilError::Store(why) => CharacterError::Store(why),
+    }
+}
+
+/// A choice of character in one scope; `character: None` clears it, so a wider choice applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    pub scope: Scope,
+    /// The project, conversation or participant the choice is for; none for the person's own.
+    pub target: Option<String>,
+    /// For a participant: its council.
+    pub council: Option<String>,
+    pub character: Option<String>,
+}
+
+/// Every character of the person.
+pub struct Characters {
+    chat: Arc<Chat>,
+    councils: Arc<Councils>,
+    store: Lazy,
+}
+
+/// An example a change names must be one of the contract's.
+fn check_example(change: &Value) -> Result<(), CharacterError> {
+    match change.get("example") {
+        Some(Value::String(e)) if !values("CHARACTER_EXAMPLES").contains(&e.as_str()) => {
+            Err(CharacterError::Invalid(format!(
+                "{e} is not an example: the examples are {}",
+                values("CHARACTER_EXAMPLES").join(", ")
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn record(c: &Character) -> Result<String, CharacterError> {
+    serde_json::to_string(&c.to_json()).map_err(|e| CharacterError::Store(e.to_string()))
+}
+
+impl Characters {
+    /// The characters kept in `app_folder`, read by `chat`'s conversations and by `councils`.
+    #[must_use]
+    pub fn new(chat: &Arc<Chat>, councils: &Arc<Councils>, app_folder: PathBuf) -> Arc<Self> {
+        let characters = Arc::new(Self {
+            chat: Arc::clone(chat),
+            councils: Arc::clone(councils),
+            store: Lazy::new(app_folder),
+        });
+        let source: Weak<dyn CharacterSource> =
+            Arc::downgrade(&characters) as Weak<dyn CharacterSource>;
+        chat.resolve_characters(source);
+        characters
+    }
+
+    /// Read the characters kept from earlier runs of the app, and let every conversation see
+    /// which one applies to it.
+    ///
+    /// # Errors
+    /// A character or a choice cannot be read.
+    pub fn load(&self) -> Result<(), CharacterError> {
+        self.chat.refresh_characters().map_err(from_chat)
+    }
+
+    fn with_store<T>(
+        &self,
+        work: impl FnOnce(&nightshift_infra::app_store::AppStore) -> Result<T, String>,
+    ) -> Result<T, CharacterError> {
+        self.store.with(work).map_err(CharacterError::Store)
+    }
+
+    /// Every character, oldest first, with the person's and the projects' choices.
+    ///
+    /// # Errors
+    /// A character or a choice cannot be read.
+    pub fn book(&self) -> Result<Book, CharacterError> {
+        let (kept, choices) =
+            self.with_store(|store| Ok((store.characters()?, store.character_choices()?)))?;
+        let mut characters = kept
+            .iter()
+            .map(|(id, text)| {
+                serde_json::from_str::<Value>(text)
+                    .map_err(|e| format!("the character {id} is not JSON: {e}"))
+                    .and_then(|v| Character::from_json(&v))
+                    .map_err(CharacterError::Store)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        characters.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
+        let mut book = Book {
+            characters,
+            person: None,
+            projects: BTreeMap::new(),
+        };
+        for c in choices {
+            let character = c.character.clone().unwrap_or_default();
+            match Scope::from_key(&c.scope) {
+                Some(Scope::Person) => book.person = Some(character),
+                Some(Scope::Project) => {
+                    book.projects.insert(c.target, character);
+                }
+                _ => {
+                    return Err(CharacterError::Store(format!(
+                        "a choice of character in the scope {} is not one the app keeps",
+                        c.scope
+                    )))
+                }
+            }
+        }
+        Ok(book)
+    }
+
+    /// Every character and the person's choices, as the contract's `CharactersResponse` shapes
+    /// them.
+    ///
+    /// # Errors
+    /// A character or a choice cannot be read.
+    pub fn list(&self) -> Result<Value, CharacterError> {
+        let book = self.book()?;
+        Ok(json!({
+            "characters": book.characters.iter().map(Character::to_json).collect::<Vec<_>>(),
+            "personDefault": book.person,
+            "projects": book.projects,
+        }))
+    }
+
+    /// Make a character from `change`, from an example or from nothing.
+    ///
+    /// # Errors
+    /// A field that cannot take its value, an example that is not one, or no name.
+    pub fn create(&self, change: &Value) -> Result<Character, CharacterError> {
+        check_example(change)?;
+        let book = self.book()?;
+        let mut id = nightshift_infra::ids::random_id();
+        while book.find(&id).is_some() {
+            id = nightshift_infra::ids::random_id();
+        }
+        let made = Character::create(&id, &nightshift_infra::clock::utc_millis(), change)
+            .map_err(CharacterError::Invalid)?;
+        let text = record(&made)?;
+        self.with_store(|store| store.put_character(&made.id, &text))?;
+        Ok(made)
+    }
+
+    /// Change a character: each field `change` names is set, the rest stay. Its id stays, so
+    /// everything it did keeps pointing at it; what was recorded keeps the name it had then.
+    ///
+    /// # Errors
+    /// No such character, or a field that cannot take its value.
+    pub fn change(&self, id: &str, change: &Value) -> Result<Character, CharacterError> {
+        check_example(change)?;
+        let book = self.book()?;
+        let changed = book
+            .find(id)
+            .ok_or_else(|| CharacterError::Unknown(id.to_owned()))?
+            .changed(change)
+            .map_err(CharacterError::Invalid)?;
+        let text = record(&changed)?;
+        self.with_store(|store| store.put_character(id, &text))?;
+        self.chat.refresh_characters().map_err(from_chat)?;
+        Ok(changed)
+    }
+
+    /// Retire a character: it is kept, takes no new work, and everything it did keeps its name.
+    ///
+    /// # Errors
+    /// No such character, or its record cannot be kept.
+    pub fn retire(&self, id: &str) -> Result<Character, CharacterError> {
+        self.change(id, &json!({ "retired": true }))
+    }
+
+    /// Make a choice of character in one scope, or clear it.
+    ///
+    /// # Errors
+    /// A character that is gone or retired, a scope without the target it needs, no such
+    /// project, conversation, council or participant, or a record that cannot be kept.
+    pub fn choose(&self, choice: &Choice) -> Result<(), CharacterError> {
+        let target = || {
+            choice.target.clone().ok_or_else(|| {
+                CharacterError::Invalid(format!(
+                    "a choice for a {} names its target",
+                    choice.scope.key()
+                ))
+            })
+        };
+        let kept = |target: String| {
+            if let Some(c) = &choice.character {
+                self.book()?.usable(c).map_err(CharacterError::Invalid)?;
+            }
+            self.with_store(|store| {
+                store.choose_character(&CharacterChoice {
+                    scope: choice.scope.key().to_owned(),
+                    target,
+                    council: String::new(),
+                    character: choice.character.clone(),
+                })
+            })?;
+            self.chat.refresh_characters().map_err(from_chat)
+        };
+        match choice.scope {
+            Scope::Person => kept(String::new()),
+            Scope::Project => {
+                let project = target()?;
+                super::projects::by_id(&project)
+                    .map_err(CharacterError::Store)?
+                    .ok_or_else(|| CharacterError::Unknown(project.clone()))?;
+                kept(project)
+            }
+            Scope::Session => self
+                .chat
+                .choose_character(&target()?, choice.character.clone())
+                .map(drop)
+                .map_err(from_chat),
+            Scope::Participant => {
+                let council = choice.council.clone().ok_or_else(|| {
+                    CharacterError::Invalid("a choice for a participant names its council".into())
+                })?;
+                self.councils
+                    .rename(
+                        &council,
+                        &target()?,
+                        &Renaming {
+                            character: Some(choice.character.clone()),
+                            ..Renaming::default()
+                        },
+                    )
+                    .map_err(from_council)
+            }
+        }
+    }
+
+    /// The character that applies to a conversation of `project` with `narrow`, its own or a
+    /// participant's choice, and where it was chosen.
+    ///
+    /// # Errors
+    /// The characters cannot be read.
+    pub fn effective(
+        &self,
+        project: Option<&str>,
+        narrow: Option<(Scope, &str)>,
+    ) -> Result<domain::Applied, CharacterError> {
+        Ok(domain::Applied::of(self.book()?.effective(narrow, project)))
+    }
+
+    /// What a character did, as it was recorded at the time: every conversation that acted as
+    /// it, with the name, host and model of each time it began to, and every council participant
+    /// given it. Newest first.
+    ///
+    /// # Errors
+    /// No such character, or the records cannot be read.
+    pub fn work(&self, id: &str) -> Result<Vec<Work>, CharacterError> {
+        if self.book()?.find(id).is_none() {
+            return Err(CharacterError::Unknown(id.to_owned()));
+        }
+        let events =
+            self.with_store(|store| store.events_naming(domain::EVENT_KIND, "character", id))?;
+        let mut work = Vec::new();
+        for (session, kept) in events {
+            let acting = serde_json::from_str::<Value>(&kept.json)
+                .ok()
+                .and_then(|v| domain::Acting::from_json(&v))
+                .ok_or_else(|| {
+                    CharacterError::Store(format!(
+                        "a character event of the conversation {session} cannot be read: {}",
+                        kept.json
+                    ))
+                })?;
+            let title = self
+                .chat
+                .session(&session)
+                .map(|s| s.title)
+                .map_err(from_chat)?;
+            work.push(Work {
+                kind: WorkKind::Session,
+                id: session,
+                council: None,
+                title,
+                host: acting.host,
+                model: acting.model,
+                name_then: acting.name.unwrap_or_default(),
+                at: kept.at,
+            });
+        }
+        work.extend(self.councils.bound_to(id));
+        Ok(domain::newest_first(work))
+    }
+}
+
+impl CharacterSource for Characters {
+    fn book(&self) -> Result<Book, String> {
+        Self::book(self).map_err(|e| format!("{e:?}"))
+    }
+}

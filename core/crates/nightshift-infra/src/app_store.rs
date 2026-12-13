@@ -54,6 +54,53 @@ pub struct Line {
     pub messages: Vec<Queued>,
 }
 
+/// One choice of character as the store keeps it: its scope's key, the project, session or
+/// participant it is for and the participant's council, each empty where the scope has none, and
+/// the character, `None` to clear the choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CharacterChoice {
+    pub scope: String,
+    pub target: String,
+    pub council: String,
+    pub character: Option<String>,
+}
+
+/// The app's store, opened at its first use and then held, for a part of the app that keeps its
+/// own connection to it.
+pub struct Lazy {
+    folder: PathBuf,
+    store: std::sync::Mutex<Option<AppStore>>,
+}
+
+impl Lazy {
+    /// The store in `folder`, not opened yet.
+    #[must_use]
+    pub fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            store: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Do `work` with the store, opening it the first time.
+    ///
+    /// # Errors
+    /// The store cannot be opened, or `work`'s own error.
+    pub fn with<T>(&self, work: impl FnOnce(&AppStore) -> Result<T, String>) -> Result<T, String> {
+        let mut store = self
+            .store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if store.is_none() {
+            *store = Some(AppStore::open(&self.folder)?);
+        }
+        let open = store
+            .as_ref()
+            .ok_or_else(|| "the app's store did not open".to_owned())?;
+        work(open)
+    }
+}
+
 /// The app's store, open.
 pub struct AppStore {
     conn: Connection,
@@ -106,7 +153,12 @@ impl AppStore {
                  id TEXT PRIMARY KEY, session TEXT NOT NULL, record TEXT NOT NULL
              );
              CREATE INDEX IF NOT EXISTS chat_attachments_by_session ON chat_attachments (session);
-             CREATE TABLE IF NOT EXISTS councils (id TEXT PRIMARY KEY, record TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS councils (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS character_choices (
+                 scope TEXT NOT NULL, target TEXT NOT NULL, council TEXT NOT NULL,
+                 character TEXT NOT NULL, PRIMARY KEY (scope, target, council)
+             );",
         )
         .map_err(failed(&file, "create its tables"))?;
         let mut store = Self { conn, file };
@@ -399,6 +451,142 @@ impl AppStore {
             .map_err(&read)?;
         let all = rows
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read);
+        all
+    }
+
+    /// Keep a character's record, by its id.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_character(&self, id: &str, record: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO characters (id, record) VALUES (?1, ?2)
+                 ON CONFLICT(id) DO UPDATE SET record = excluded.record",
+                params![id, record],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a character"))
+    }
+
+    /// Every character's record, by id.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn characters(&self) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, "read the characters");
+        let mut rows = self
+            .conn
+            .prepare("SELECT id, record FROM characters ORDER BY id")
+            .map_err(&read)?;
+        let all = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read);
+        all
+    }
+
+    /// Choose `character` in one scope, for its target and council (empty where the scope has
+    /// none); `None` clears that choice.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn choose_character(&self, choice: &CharacterChoice) -> Result<(), String> {
+        self.back_up()?;
+        let write = failed(&self.file, "keep a choice of character");
+        match &choice.character {
+            Some(character) => self.conn.execute(
+                "INSERT INTO character_choices (scope, target, council, character) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(scope, target, council) DO UPDATE SET character = excluded.character",
+                params![choice.scope, choice.target, choice.council, character],
+            ),
+            None => self.conn.execute(
+                "DELETE FROM character_choices WHERE scope = ?1 AND target = ?2 AND council = ?3",
+                params![choice.scope, choice.target, choice.council],
+            ),
+        }
+        .map(|_| ())
+        .map_err(write)
+    }
+
+    /// Every choice of character kept.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn character_choices(&self) -> Result<Vec<CharacterChoice>, String> {
+        let read = failed(&self.file, "read the choices of character");
+        let mut rows = self
+            .conn
+            .prepare("SELECT scope, target, council, character FROM character_choices ORDER BY scope, target, council")
+            .map_err(&read)?;
+        let all = rows
+            .query_map([], |r| {
+                Ok(CharacterChoice {
+                    scope: r.get(0)?,
+                    target: r.get(1)?,
+                    council: r.get(2)?,
+                    character: Some(r.get(3)?),
+                })
+            })
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read);
+        all
+    }
+
+    /// The last event of `kind` a conversation keeps, as JSON; `None` when it keeps none.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn last_event_of(&self, session: &str, kind: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row(
+                "SELECT event FROM chat_events WHERE session = ?1 AND json_extract(event, '$.kind') = ?2
+                 ORDER BY seq DESC LIMIT 1",
+                params![session, kind],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(failed(&self.file, "read a conversation's last event of a kind"))
+    }
+
+    /// Every kept event of `kind` whose `field` is `value`, in any conversation, each with its
+    /// conversation, oldest first.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn events_naming(
+        &self,
+        kind: &str,
+        field: &str,
+        value: &str,
+    ) -> Result<Vec<(String, KeptEvent)>, String> {
+        let read = failed(&self.file, "read the events that name something");
+        let mut rows = self
+            .conn
+            .prepare(
+                "SELECT session, seq, turn, at, event FROM chat_events
+                 WHERE json_extract(event, '$.kind') = ?1 AND json_extract(event, ?2) = ?3
+                 ORDER BY at, session, seq",
+            )
+            .map_err(&read)?;
+        let all = rows
+            .query_map(params![kind, format!("$.{field}"), value], |r| {
+                Ok((
+                    r.get(0)?,
+                    KeptEvent {
+                        seq: r.get(1)?,
+                        turn: r.get(2)?,
+                        at: r.get(3)?,
+                        json: r.get(4)?,
+                    },
+                ))
+            })
             .map_err(&read)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(&read);

@@ -14,8 +14,9 @@ export const QUERY_KEYS = {
   plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
   councils: (projectId: string) => ["councils", projectId] as const,
   council: (councilId: string) => ["council", councilId] as const,
-  cleanPreview: (projectId: string, run: string | null) => ["health", projectId, "clean", run ?? ""] as const,
-  cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
+  /** Every council read so far, and every project's list of them. */
+  everyCouncil: ["council"],
+  everyCouncilList: ["councils"],
   contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
   workers: (projectId: string) => ["workers", projectId] as const,
   startOptions: (projectId: string) => ["start-options", projectId] as const,
@@ -25,6 +26,8 @@ export const QUERY_KEYS = {
   history: (projectId: string) => ["history", projectId] as const,
   health: ["health"],
   projectHealth: (projectId: string) => ["health", projectId] as const,
+  cleanPreview: (projectId: string, run: string | null) => ["health", projectId, "clean", run ?? ""] as const,
+  cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   catalogs: (projectId: string) => ["catalogs", projectId] as const,
   catalogEntry: (projectId: string, catalog: string, key: string) => ["catalogs", projectId, catalog, key] as const,
   usage: ["usage"],
@@ -35,6 +38,8 @@ export const QUERY_KEYS = {
   folders: (path: string | null) => ["folders", path ?? "~"] as const,
   foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
+  characters: ["characters"],
+  characterWork: (characterId: string) => ["characters", characterId, "work"] as const,
   scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;
 
@@ -52,6 +57,7 @@ export const NAMESPACES = {
   agents: "agents",
   schedules: "schedules",
   chat: "chat",
+  characters: "characters",
 } as const;
 
 export const LAYOUT = {

@@ -177,6 +177,11 @@
       "fork": "This conversation carries on from an earlier message of another one. The agent forked its own conversation at that point.",
       "history": "This conversation carries on from an earlier message of another one. The agent started fresh and was told what had been said up to that point.",
       "open": "Open the earlier conversation"
+    },
+    "character": {
+      "now": "Now acting as {{name}}",
+      "none": "No character",
+      "plain": "Now on {{seat}}"
     }
   },
   "tools": {
@@ -299,5 +304,9 @@
       "none": "This project has no records to attach yet.",
       "failed": "The project's records could not be read."
     }
+  },
+  "character": {
+    "label": "Character for this conversation",
+    "place": "this conversation"
   }
 }

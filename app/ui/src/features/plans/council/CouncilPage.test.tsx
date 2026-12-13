@@ -29,8 +29,8 @@ const BASE: CouncilDetail = {
     budgetTokens: null,
   },
   participants: [
-    { id: "p1", label: "Ana", seat: { host: "claude", connection: null, model: "opus", effort: null }, sessionId: "s-ana", groups: ["red"], context: null, state: "idle", edits: true, usedTokens: 1200 },
-    { id: "p2", label: "Bo", seat: { host: "claude", connection: null, model: "opus", effort: null }, sessionId: "s-bo", groups: [], context: null, state: "idle", edits: false, usedTokens: null },
+    { id: "p1", label: "Ana", seat: { host: "claude", connection: null, model: "opus", effort: null }, sessionId: "s-ana", groups: ["red"], context: null, state: "idle", edits: true, usedTokens: 1200, character: { character: null, from: null } },
+    { id: "p2", label: "Bo", seat: { host: "claude", connection: null, model: "opus", effort: null }, sessionId: "s-bo", groups: [], context: null, state: "idle", edits: false, usedTokens: null, character: { character: null, from: null } },
   ],
   entries: [],
   planRevision: "aaa.bbb.ccc",

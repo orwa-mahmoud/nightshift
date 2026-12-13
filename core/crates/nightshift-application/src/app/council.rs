@@ -12,11 +12,12 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::character::{self as characters, Scope, Work, WorkKind};
 use nightshift_domain::chat::Purpose;
 use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
-use nightshift_infra::app_store::AppStore;
+use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Sink;
 use super::chat::{Chat, ChatError, SessionTools};
@@ -155,12 +156,22 @@ impl PlanFiles for NsPlans {
     }
 }
 
+/// The character a participant was given: its id, and its name and the time when it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Bound {
+    id: String,
+    name: String,
+    at: String,
+}
+
 /// One participant as the council keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Member {
     p: Participant,
     seat: Seat,
     session: String,
+    /// The character it alone acts as; `None` follows the project's or the person's choice.
+    character: Option<Bound>,
     /// Whether it has been told who it is in the council.
     introduced: bool,
     used: Option<u64>,
@@ -197,9 +208,8 @@ pub struct Councils {
     me: Weak<Councils>,
     chat: Arc<Chat>,
     sink: Arc<dyn Sink>,
-    folder: PathBuf,
     plans: Arc<dyn PlanFiles>,
-    store: Mutex<Option<AppStore>>,
+    store: Lazy,
     live: Mutex<BTreeMap<String, Live>>,
 }
 
@@ -331,10 +341,6 @@ fn entry_of(v: &Value) -> Option<(Entry, String)> {
     Some((entry, s("at")?))
 }
 
-fn seat_json(s: &Seat) -> Value {
-    json!({ "host": s.host, "connection": s.connection, "model": s.model, "effort": s.effort })
-}
-
 impl Council {
     fn to_json(&self) -> Value {
         json!({
@@ -344,8 +350,9 @@ impl Council {
             "participants": self.members.iter().map(|m| json!({
                 "id": m.p.id, "label": m.p.label, "groups": m.p.groups,
                 "context": m.p.context.map(context_key), "left": m.p.left, "seen": m.p.seen,
-                "seat": seat_json(&m.seat), "sessionId": m.session, "introduced": m.introduced,
+                "seat": m.seat.to_json(), "sessionId": m.session, "introduced": m.introduced,
                 "usedTokens": m.used, "warned": m.warned, "spent": m.spent,
+                "character": m.character.as_ref().map(|b| json!({ "id": b.id, "name": b.name, "at": b.at })),
             })).collect::<Vec<_>>(),
             "entries": self.entries.iter().map(|(e, at)| entry_json(e, at)).collect::<Vec<_>>(),
         })
@@ -359,8 +366,18 @@ impl Council {
             .iter()
             .map(|m| {
                 let t = |k: &str| m.get(k).and_then(Value::as_str).map(str::to_owned);
-                let seat = m.get("seat")?;
-                let st = |k: &str| seat.get(k).and_then(Value::as_str).map(str::to_owned);
+                // A participant kept before characters were given has none.
+                let character = match m.get("character") {
+                    None | Some(Value::Null) => None,
+                    Some(b) => {
+                        let bt = |k: &str| b.get(k).and_then(Value::as_str).map(str::to_owned);
+                        Some(Bound {
+                            id: bt("id")?,
+                            name: bt("name")?,
+                            at: bt("at")?,
+                        })
+                    }
+                };
                 Some(Member {
                     p: Participant {
                         id: t("id")?,
@@ -375,13 +392,9 @@ impl Council {
                         left: m.get("left")?.as_bool()?,
                         seen: usize::try_from(m.get("seen")?.as_u64()?).ok()?,
                     },
-                    seat: Seat {
-                        host: st("host")?,
-                        connection: st("connection"),
-                        model: st("model"),
-                        effort: st("effort"),
-                    },
+                    seat: Seat::from_json(m.get("seat")?)?,
                     session: t("sessionId")?,
+                    character,
                     introduced: m.get("introduced")?.as_bool()?,
                     used: m.get("usedTokens").and_then(Value::as_u64),
                     warned: m.get("warned")?.as_bool()?,
@@ -431,14 +444,18 @@ pub struct Joining {
     pub label: Option<String>,
     pub groups: Vec<String>,
     pub context: Option<Context>,
+    /// The character it alone acts as; `None` follows the project's or the person's choice.
+    pub character: Option<String>,
 }
 
-/// A change to one participant; `context: Some(None)` follows the council again.
+/// A change to one participant; `context: Some(None)` follows the council again, and
+/// `character: Some(None)` follows the project's or the person's choice again.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Renaming {
     pub label: Option<String>,
     pub groups: Option<Vec<String>>,
     pub context: Option<Option<Context>>,
+    pub character: Option<Option<String>>,
 }
 
 /// Who a message goes to and what it asks.
@@ -465,9 +482,8 @@ impl Councils {
             me: me.clone(),
             chat: Arc::clone(chat),
             sink,
-            folder: app_folder,
             plans,
-            store: Mutex::new(None),
+            store: Lazy::new(app_folder),
             live: Mutex::new(BTreeMap::new()),
         });
         let offered: Weak<dyn SessionTools> = Arc::downgrade(&councils) as Weak<dyn SessionTools>;
@@ -485,17 +501,7 @@ impl Councils {
         &self,
         work: impl FnOnce(&AppStore) -> Result<T, String>,
     ) -> Result<T, CouncilError> {
-        let mut store = self
-            .store
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if store.is_none() {
-            *store = Some(AppStore::open(&self.folder).map_err(CouncilError::Store)?);
-        }
-        let open = store
-            .as_ref()
-            .ok_or_else(|| CouncilError::Store("the app's store did not open".to_owned()))?;
-        work(open).map_err(CouncilError::Store)
+        self.store.with(work).map_err(CouncilError::Store)
     }
 
     /// Load the councils kept from earlier runs of the app; no round is going on in any.
@@ -566,6 +572,11 @@ impl Councils {
         joining: &Joining,
         taken: &[Member],
     ) -> Result<Member, CouncilError> {
+        let character = joining
+            .character
+            .as_deref()
+            .map(|c| self.bound(c))
+            .transpose()?;
         let session = self
             .chat
             .start_on(
@@ -575,11 +586,18 @@ impl Councils {
                 None,
             )
             .map_err(from_chat)?;
+        if let Some(b) = &character {
+            // Its conversation acts as the participant's character.
+            self.chat
+                .choose_character(&session.id, Some(b.id.clone()))
+                .map_err(from_chat)?;
+        }
         let id = nightshift_infra::ids::random_id();
         let base = joining
             .label
             .clone()
             .filter(|l| !l.trim().is_empty())
+            .or_else(|| character.as_ref().map(|b| b.name.clone()))
             .unwrap_or_else(|| {
                 let host = crate::host_registry::title(&joining.seat.host);
                 joining
@@ -606,11 +624,49 @@ impl Councils {
             },
             seat: joining.seat.clone(),
             session: session.id,
+            character,
             introduced: false,
             used: None,
             warned: false,
             spent: false,
         })
+    }
+
+    /// The character `id`, as a participant is given it now.
+    fn bound(&self, id: &str) -> Result<Bound, CouncilError> {
+        let book = self.chat.book().map_err(from_chat)?;
+        let c = book.usable(id).map_err(CouncilError::Invalid)?;
+        Ok(Bound {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            at: now(),
+        })
+    }
+
+    /// Every participant given the character `id`, as it was when it was given: newest first.
+    #[must_use]
+    pub fn bound_to(&self, id: &str) -> Vec<Work> {
+        let all = self.lock();
+        let work = all
+            .values()
+            .flat_map(|l| {
+                let c = &l.council;
+                c.members.iter().filter_map(move |m| {
+                    let b = m.character.as_ref().filter(|b| b.id == id)?;
+                    Some(Work {
+                        kind: WorkKind::Participant,
+                        id: m.p.id.clone(),
+                        council: Some(c.id.clone()),
+                        title: format!("{} · {}", c.title, m.p.label),
+                        host: m.seat.host.clone(),
+                        model: m.seat.model.clone(),
+                        name_then: b.name.clone(),
+                        at: b.at.clone(),
+                    })
+                })
+            })
+            .collect();
+        characters::newest_first(work)
     }
 
     /// Start a council on one of `project_id`'s waiting plans with `joining`, its settings
@@ -702,7 +758,7 @@ impl Councils {
                 .iter()
                 .map(|p| p.id.clone())
                 .collect();
-        let participants: Vec<Value> = council
+        let participants = council
             .members
             .iter()
             .map(|m| {
@@ -715,14 +771,19 @@ impl Councils {
                 } else {
                     "idle"
                 };
-                json!({
-                    "id": m.p.id, "label": m.p.label, "seat": seat_json(&m.seat), "sessionId": m.session,
+                // Its conversation's choice is the participant's own, when it has one.
+                let mut character = self.chat.session(&m.session).map_err(from_chat)?.character;
+                if m.character.is_some() && character.from == Some(Scope::Session) {
+                    character.from = Some(Scope::Participant);
+                }
+                Ok(json!({
+                    "id": m.p.id, "label": m.p.label, "seat": m.seat.to_json(), "sessionId": m.session,
                     "groups": m.p.groups, "context": m.p.context.map(context_key),
                     "state": value("PARTICIPANT_STATES", state), "edits": editors.contains(&m.p.id),
-                    "usedTokens": m.used,
-                })
+                    "usedTokens": m.used, "character": character.to_json(),
+                }))
             })
-            .collect();
+            .collect::<Result<Vec<Value>, CouncilError>>()?;
         let revision = self
             .plans
             .read(&council.project, &council.plan_key)
@@ -824,7 +885,12 @@ impl Councils {
         participant: &str,
         change: &Renaming,
     ) -> Result<(), CouncilError> {
-        self.with_council(id, |l| {
+        let character = match &change.character {
+            None => None,
+            Some(None) => Some(None),
+            Some(Some(c)) => Some(Some(self.bound(c)?)),
+        };
+        let session = self.with_council(id, |l| {
             if let Some(label) = &change.label {
                 let taken = l
                     .council
@@ -852,8 +918,16 @@ impl Councils {
             if let Some(context) = change.context {
                 m.p.context = context;
             }
-            Ok(())
+            if let Some(bound) = character.clone() {
+                m.character = bound;
+            }
+            Ok(m.session.clone())
         })?;
+        if let Some(bound) = character {
+            self.chat
+                .choose_character(&session, bound.map(|b| b.id))
+                .map_err(from_chat)?;
+        }
         self.keep(id);
         Ok(())
     }

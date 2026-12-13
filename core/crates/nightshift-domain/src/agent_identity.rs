@@ -116,6 +116,33 @@ impl Seat {
         }
         out
     }
+
+    /// The seat as the app contract shapes it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({ "host": self.host, "connection": self.connection, "model": self.model, "effort": self.effort })
+    }
+
+    /// A seat as the app contract shapes it: a host that is a line of text, and a connection,
+    /// model and effort each text or null. `None` when it is not one.
+    #[must_use]
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let part = |k: &str| match v.get(k) {
+            None | Some(Value::Null) => Some(None),
+            Some(Value::String(s)) => Some(Some(s.clone())),
+            Some(_) => None,
+        };
+        let host = v.get("host")?.as_str()?;
+        if host.trim().is_empty() {
+            return None;
+        }
+        Some(Self {
+            host: host.to_owned(),
+            connection: part("connection")?,
+            model: part("model")?,
+            effort: part("effort")?,
+        })
+    }
 }
 
 /// How a connection reaches its provider.

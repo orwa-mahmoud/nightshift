@@ -80,7 +80,10 @@
       "groups": "Groups",
       "groupsOf": "Groups of {{name}}",
       "context": "Is told",
-      "contextOf": "What {{name}} is told"
+      "contextOf": "What {{name}} is told",
+      "character": "Character",
+      "characterOf": "Character of {{name}}",
+      "characterPlaceholder": "The project's or your default"
     },
     "settings": {
       "label": "Council settings",
@@ -176,7 +179,8 @@
       "leave": "Leave",
       "leaveOf": "Take {{label}} out of the council",
       "add": "Add to the council",
-      "newSeat": "the new participant"
+      "newSeat": "the new participant",
+      "characterOf": "Character of {{label}}"
     },
     "entries": {
       "none": "Nothing said yet. Ask the council below.",

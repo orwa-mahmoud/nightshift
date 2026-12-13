@@ -14,6 +14,8 @@ const APP_FOLDER: &str = "app";
 const BACKGROUND_BASENAME: &str = "background";
 /// The attachment settings' field.
 const ATTACHMENTS: &str = "attachments";
+/// How characters show.
+const CHARACTERS: &str = "characters";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
 const MODELS: &str = "models";
@@ -65,6 +67,7 @@ pub fn defaults() -> Value {
         },
         MODELS: { "connections": {}, "roles": {}, "projects": {} },
         ATTACHMENTS: { "maxBytes": null },
+        CHARACTERS: { "plain": false },
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -250,6 +253,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         ATTACHMENTS => nested(ATTACHMENTS, v, |k, f| {
             k == "maxBytes" && (f.is_null() || whole(f, 1, u64::MAX).is_some())
         }),
+        CHARACTERS => nested(CHARACTERS, v, |k, f| k == "plain" && f.is_boolean()),
         MODELS => models(v),
         "textScale" => {
             let n = whole(
@@ -342,7 +346,7 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
                     }
                 }
             }
-            ("dock" | "colors" | ATTACHMENTS, Some(Value::Object(kept))) => {
+            ("dock" | "colors" | ATTACHMENTS | CHARACTERS, Some(Value::Object(kept))) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
                     kept.insert(k.clone(), part.clone());
                 }
@@ -704,6 +708,29 @@ mod tests {
             json!({ "attachments": { "maxFiles": 3 } }),
         ] {
             assert!(parse_patch(&refused).is_err(), "{refused} was taken");
+        }
+    }
+
+    #[test]
+    fn the_plain_view_is_off_until_set_and_takes_only_true_or_false() {
+        let patch = |body| parse_patch(&body).expect("the change is one");
+        let start = defaults();
+        assert_eq!(start["characters"], json!({ "plain": false }));
+        let plain = apply(&start, &patch(json!({ "characters": { "plain": true } })));
+        assert_eq!(plain["characters"], json!({ "plain": true }));
+        let again = apply(&plain, &patch(json!({ "characters": {} })));
+        assert_eq!(
+            again["characters"],
+            json!({ "plain": true }),
+            "an empty change keeps it"
+        );
+        for bad in [
+            json!({ "characters": { "plain": "yes" } }),
+            json!({ "characters": { "plain": null } }),
+            json!({ "characters": { "names": false } }),
+            json!({ "characters": true }),
+        ] {
+            assert!(parse_patch(&bad).is_err(), "{bad} was taken");
         }
     }
 

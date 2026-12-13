@@ -1,0 +1,107 @@
+import type { Seat } from "@contracts/agents";
+import { seatOf, seatText } from "@contracts/agents";
+import type { Character, CharacterScope, CharacterSeat, EffectiveCharacter } from "@contracts/characters";
+import { NAMESPACES } from "@core/constants";
+import { Avatar, Button, Group, Select, Text } from "@mantine/core";
+import { useTranslation } from "react-i18next";
+import { useCharacterSettings } from "../settings/use-settings";
+import { useCharacters } from "./api";
+
+/** A preferred seat as a model picker's value. */
+export const seatChoiceOf = (seat: CharacterSeat): string =>
+  seatText({ host: seat.host, ...(seat.connection === null ? {} : { connection: seat.connection }), ...(seat.model === null ? {} : { model: seat.model }) });
+
+/** A preferred seat from a model picker's value and an effort; null when the value names no agent. */
+export const characterSeatOf = (choice: string, effort: string | null): CharacterSeat | null => {
+  const seat: Seat | null = seatOf(choice);
+  if (seat === null) return null;
+  return { host: seat.host, connection: seat.connection ?? null, model: seat.model ?? null, effort };
+};
+
+/** Every character by its id, retired ones included, so a name already chosen somewhere still reads. */
+export const useCharacterLookup = (): ((id: string | null) => Character | undefined) => {
+  const characters = useCharacters().data?.characters ?? [];
+  return (id) => (id === null ? undefined : characters.find((character) => character.id === id));
+};
+
+/** A character's mark: its own, else the first letter of its name. */
+export const CharacterAvatar = ({ character }: Readonly<{ character: Pick<Character, "avatar" | "name"> }>) => (
+  <Avatar size="sm" radius="xl" color="initials" name={character.name} data-testid="character-avatar" aria-hidden>
+    {character.avatar === "" ? undefined : character.avatar}
+  </Avatar>
+);
+
+/** Whether agents show by their agent and model alone, with nothing of a character: no name, mark or role label. */
+export const usePlainView = (): boolean => useCharacterSettings().plain;
+
+/** The character that applies somewhere and where it was chosen. A place in plain view leaves it out. */
+export const EffectiveCharacterTag = ({ effective }: Readonly<{ effective: EffectiveCharacter }>) => {
+  const { t } = useTranslation(NAMESPACES.characters);
+  const character = useCharacterLookup()(effective.character);
+  if (effective.character === null) {
+    return (
+      <Text size="xs" c="dimmed" data-testid="effective-character" data-character="">
+        {t("pick.none")}
+      </Text>
+    );
+  }
+  const name = character?.name ?? effective.character;
+  return (
+    <Group gap={6} wrap="nowrap" data-testid="effective-character" data-character={effective.character} style={{ minInlineSize: 0 }}>
+      <CharacterAvatar character={{ name, avatar: character?.avatar ?? "" }} />
+      <Text size="sm" fw={500} truncate>
+        {name}
+      </Text>
+      {effective.from !== null && (
+        <Text size="xs" c="dimmed" truncate>
+          {t(`from.${effective.from}`)}
+        </Text>
+      )}
+    </Group>
+  );
+};
+
+/**
+ * Choosing a character in one scope: the characters not retired, and a reset that clears this
+ * scope's own choice so a wider one applies again. A place in plain view leaves it out.
+ */
+export const CharacterPicker = ({ effective, scope, label, place, onChoose, busy = false }: Readonly<{
+  effective: EffectiveCharacter;
+  /** The scope this place chooses in. */
+  scope: CharacterScope;
+  /** What the picker is named by, for a screen reader. */
+  label: string;
+  /** What the choice is for, as the reset names it, such as "this conversation". */
+  place: string;
+  /** Chooses a character for this scope; null clears this scope's choice. */
+  onChoose: (character: string | null) => void;
+  busy?: boolean;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.characters);
+  const characters = useCharacters().data?.characters ?? [];
+  const own = effective.from === scope ? effective.character : null;
+  const offered = characters.filter((character) => !character.retired || character.id === own);
+  const data = offered.map((character) => ({ value: character.id, label: character.retired ? t("pick.retiredName", { name: character.name }) : character.name }));
+  return (
+    <Group gap={4} wrap="nowrap">
+      <Select
+        size="xs"
+        aria-label={label}
+        placeholder={t("pick.placeholder")}
+        data={data}
+        value={own}
+        onChange={(value) => { if (value !== null && value !== own) onChoose(value); }}
+        allowDeselect={false}
+        disabled={busy}
+        comboboxProps={{ withinPortal: false }}
+        data-testid="character-picker"
+        style={{ minInlineSize: 140 }}
+      />
+      {own !== null && (
+        <Button size="compact-xs" variant="subtle" aria-label={t("pick.resetOf", { place })} disabled={busy} onClick={() => { onChoose(null); }}>
+          {t("pick.reset")}
+        </Button>
+      )}
+    </Group>
+  );
+};

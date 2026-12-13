@@ -1,5 +1,5 @@
 import type { SettingsResponse } from "@contracts/settings";
-import { DEFAULT_ATTACHMENTS, DEFAULT_VOICE } from "@contracts/settings";
+import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_VOICE } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -26,7 +26,7 @@ const start = () => {
 
 describe("the settings screen", () => {
   beforeEach(() => {
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS }, hasOwnBackground: true };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS }, hasOwnBackground: true };
     saved = [];
     refuse = false;
     stubFetch(({ url, method, body }) => {

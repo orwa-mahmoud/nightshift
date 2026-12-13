@@ -98,7 +98,7 @@ const payload = (url: string, language: string): unknown => {
   if (path === "/api/schedules") return { schedules: [], problems: [], runsOnlyWhileAppIsOpen: true };
   if (path.endsWith("/chat/sessions/s1")) {
     return {
-      session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
+      session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
       entries: [{ kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Hello" }],
       pending: [],
       events: [],

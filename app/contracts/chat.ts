@@ -1,3 +1,5 @@
+import type { EffectiveCharacter } from "./characters.js";
+
 /** An agent a chat runs on, by its name. The server says which agents there are. */
 export type ChatHost = string;
 
@@ -23,6 +25,8 @@ export interface ChatSessionSummary {
   readonly title: string;
   readonly state: SessionState;
   readonly createdAt: string;
+  /** The character that applies to this session, and where it was chosen; none by default. */
+  readonly character: EffectiveCharacter;
 }
 
 export interface StartSessionRequest {
@@ -214,7 +218,9 @@ export type ChatEvent =
   /** The host's own name for the turn that just began. Nothing is shown for it. */
   | { readonly kind: "host-turn"; readonly id: string }
   /** This conversation carries on from an earlier message of the conversation `from`. */
-  | { readonly kind: "rewind"; readonly from: string; readonly how: RewindWay };
+  | { readonly kind: "rewind"; readonly from: string; readonly how: RewindWay }
+  /** From here the agent acts as this character, or as none; its name, host and model as they were then. */
+  | { readonly kind: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
 
 /**
  * How a conversation was carried on from an earlier message: the host forked its own

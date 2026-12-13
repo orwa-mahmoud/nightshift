@@ -11,6 +11,7 @@ mod ui;
 
 use std::sync::Arc;
 
+use nightshift_application::app::characters::Characters;
 use nightshift_application::app::chat::{Chat, ChatPrompts};
 use nightshift_application::app::council::{Councils, NsPlans};
 use nightshift_application::app::schedules::Scheduler;
@@ -32,6 +33,7 @@ pub struct Shared {
     pub events: Arc<events::Hub>,
     pub chat: Arc<Chat>,
     pub councils: Arc<Councils>,
+    pub characters: Arc<Characters>,
     pub scheduler: Arc<Scheduler>,
 }
 
@@ -189,8 +191,12 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let hub = Arc::new(events::Hub::default());
-    let (chat, councils) = match conversations(&hub, app_folder, port) {
-        Ok(both) => both,
+    let Conversations {
+        chat,
+        councils,
+        characters,
+    } = match conversations(&hub, app_folder, port) {
+        Ok(all) => all,
         Err(e) => {
             eprintln!("Nightshift could not start: {e}");
             return 1;
@@ -205,6 +211,7 @@ pub fn run(args: &[String]) -> u8 {
         events: hub,
         chat,
         councils,
+        characters,
         scheduler,
     });
     events::watch_projects(Arc::clone(&shared));
@@ -305,13 +312,20 @@ fn handle(shared: &Shared, mut request: Request) {
     answer::send(request, ui::page(shared, &method, path_of(&url)));
 }
 
-/// The app's conversations and planning councils, kept in `app_folder`, each loaded from what
-/// earlier runs of the app kept.
+/// The app's conversations, planning councils and characters.
+struct Conversations {
+    chat: Arc<Chat>,
+    councils: Arc<Councils>,
+    characters: Arc<Characters>,
+}
+
+/// The app's conversations, planning councils and characters, kept in `app_folder`, each loaded
+/// from what earlier runs of the app kept.
 fn conversations(
     hub: &Arc<events::Hub>,
     app_folder: std::path::PathBuf,
     port: u16,
-) -> Result<(Arc<Chat>, Arc<Councils>), String> {
+) -> Result<Conversations, String> {
     let sink: Arc<dyn catalog::Sink> = hub.clone();
     let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
     let chat = Chat::new(
@@ -322,9 +336,15 @@ fn conversations(
         guard::app_origin(port),
     );
     chat.load().map_err(|e| format!("{e:?}"))?;
-    let councils = Councils::new(&chat, sink, app_folder, Arc::new(NsPlans));
+    let councils = Councils::new(&chat, sink, app_folder.clone(), Arc::new(NsPlans));
     councils.load().map_err(|e| format!("{e:?}"))?;
-    Ok((chat, councils))
+    let characters = Characters::new(&chat, &councils, app_folder);
+    characters.load().map_err(|e| format!("{e:?}"))?;
+    Ok(Conversations {
+        chat,
+        councils,
+        characters,
+    })
 }
 
 /// The largest JSON body the server reads.

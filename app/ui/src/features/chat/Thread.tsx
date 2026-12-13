@@ -2,6 +2,8 @@ import { ATTACHMENT_DELIVERIES } from "@contracts/chat";
 import type { ToolDensity } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Blockquote, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { useAgentTitle } from "@shared/agents/use-agents";
+import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
 import { useFormat } from "@shared/format";
 import { withKeys } from "@shared/ui/keys";
@@ -200,6 +202,23 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
   );
 };
 
+/**
+ * The agent began acting as a character, or as none, under the name the character had then. In
+ * plain view the line names the agent and model instead, and nothing of the character.
+ */
+const CharacterNote = ({ item }: Readonly<{ item: Extract<ThreadItem, { kind: "note"; note: "character" }> }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const plain = usePlainView();
+  const title = useAgentTitle();
+  const seat = [title(item.host), item.model].filter((part): part is string => part !== null && part !== "").join(" · ");
+  const said = plain ? t("thread.character.plain", { seat }) : item.character === null ? t("thread.character.none") : t("thread.character.now", { name: item.name ?? item.character });
+  return (
+    <Text size="xs" c="dimmed" data-testid="chat-note" data-note="character" data-character={plain ? undefined : (item.character ?? "")} style={{ overflowWrap: "anywhere" }}>
+      {said}
+    </Text>
+  );
+};
+
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
 const Note = ({ item, onOpenSession }: Readonly<{ item: Extract<ThreadItem, { kind: "note" }>; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -220,6 +239,7 @@ const Note = ({ item, onOpenSession }: Readonly<{ item: Extract<ThreadItem, { ki
       </details>
     );
   }
+  if (item.note === "character") return <CharacterNote item={item} />;
   if (item.note === "rewind") {
     return (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="rewind" data-how={item.how} style={{ overflowWrap: "anywhere" }}>

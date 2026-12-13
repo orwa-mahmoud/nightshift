@@ -70,6 +70,11 @@ fn joining(v: &Value) -> Result<Joining, Answer> {
         label: s("label"),
         groups: texts(v.get("groups")).unwrap_or_default(),
         context,
+        character: match v.get("character") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(c)) if !c.is_empty() => Some(c.clone()),
+            Some(_) => return Err(invalid("character is a character's id")),
+        },
     })
 }
 
@@ -148,10 +153,17 @@ fn participant_change(b: &Value) -> Result<Renaming, Answer> {
             })?))
         }
     };
+    let character = match b.get("character") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(c)) if !c.is_empty() => Some(Some(c.clone())),
+        Some(_) => return Err(invalid("character is a character's id, or null")),
+    };
     Ok(Renaming {
         label: b.get("label").and_then(Value::as_str).map(str::to_owned),
         groups: texts(b.get("groups")),
         context,
+        character,
     })
 }
 

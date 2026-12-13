@@ -1,28 +1,20 @@
-import { EFFORT_SUPPORT, seatOf } from "@contracts/agents";
+import { seatOf } from "@contracts/agents";
 import { COUNCIL_CONTEXTS } from "@contracts/council";
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Group, Select, TagsInput, TextInput } from "@mantine/core";
 import { ModelFlag } from "@shared/agents/ModelFlag";
-import { useAgents, useModelChoices } from "@shared/agents/use-agents";
+import { useModelChoices } from "@shared/agents/use-agents";
+import { useEfforts } from "@shared/agents/use-efforts";
+import { useCharacters } from "@shared/characters/api";
+import { usePlainView } from "@shared/characters/characters";
 import { useTranslation } from "react-i18next";
 import { oneOf, type SeatDraft } from "./requests";
 
-/** The efforts a seat's model takes: its own, else every effort its connection's models take; and whether its agent applies one at all. */
-const useEfforts = (choice: string | null): { efforts: string[]; applies: boolean } => {
-  const { agents } = useAgents();
-  const seat = choice === null ? null : seatOf(choice);
-  const agent = seat === null ? undefined : agents.find((candidate) => candidate.host === seat.host);
-  if (seat === null || agent === undefined) return { efforts: [], applies: true };
-  const connection = agent.connections.find((candidate) => candidate.id === (seat.connection ?? agent.defaultConnection));
-  const models = connection?.models ?? [];
-  const own = models.find((model) => model.id === seat.model)?.efforts ?? [];
-  return { efforts: [...new Set(own.length > 0 ? own : models.flatMap((model) => model.efforts))], applies: agent.capabilities.chatEffort !== EFFORT_SUPPORT.none };
-};
-
 /**
  * One participant's seat as the owner picks it: any agent, provider connection and model the app
- * discovered or the owner configured, its effort, and an optional label, groups and context.
+ * discovered or the owner configured, its effort, and an optional label, groups, context and
+ * character.
  */
 export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly<{
   projectId: string;
@@ -36,6 +28,8 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
   const { t } = useTranslation(NAMESPACES.plans);
   const choices = useModelChoices({ connections: true, needs: "chat", role: MODEL_ROLES.chat, projectId, keep: [seat.choice] });
   const { efforts, applies } = useEfforts(seat.choice);
+  const plain = usePlainView();
+  const characters = (useCharacters().data?.characters ?? []).filter((character) => !character.retired);
   const place = { name };
   return (
     <Group align="flex-end" gap="xs" data-testid="council-seat">
@@ -90,6 +84,19 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
         comboboxProps={{ withinPortal: false }}
         style={{ flex: 1, minInlineSize: 140 }}
       />
+      {!plain && (
+        <Select
+          label={t("council.seat.character")}
+          aria-label={t("council.seat.characterOf", place)}
+          placeholder={t("council.seat.characterPlaceholder")}
+          data={characters.map((character) => ({ value: character.id, label: character.name }))}
+          value={seat.character}
+          onChange={(character) => { onChange({ ...seat, character }); }}
+          clearable
+          comboboxProps={{ withinPortal: false }}
+          style={{ flex: 1, minInlineSize: 140 }}
+        />
+      )}
       {seat.choice !== null && <ModelFlag seat={seatOf(seat.choice)} />}
     </Group>
   );

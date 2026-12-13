@@ -116,6 +116,8 @@ pub enum Event {
     },
     /// What the person's message of this turn carried, and how each piece went to the agent.
     Attached(Vec<crate::attachment::Going>),
+    /// From here the agent acts as this character, or as none, on the host and model it had then.
+    Character(crate::character::Acting),
 }
 
 /// The room a conversation takes in its model's window, as far as the host says. A figure the
@@ -235,6 +237,7 @@ impl Event {
                 "kind": "attachments",
                 "items": items.iter().map(going_json).collect::<Vec<_>>(),
             }),
+            Self::Character(acting) => acting.to_json(),
         }
     }
 
@@ -461,6 +464,10 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
                 named(to)
             )
         }
+        Event::Character(acting) => format!(
+            "- acting as {} · {at}\n",
+            acting.name.as_deref().unwrap_or("no character")
+        ),
         Event::Interrupted { text } => {
             let partial = if text.trim().is_empty() {
                 String::new()
@@ -482,7 +489,7 @@ pub fn host_change_line(from: &str, to: &str, at: &str) -> String {
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$").expect("compiles"));
 static NOTE_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
+    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed|acting as .+?) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
 });
 static HOST_CHANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_Moved from (\S+) to (\S+) · (\S+)_$").expect("compiles"));
@@ -688,6 +695,48 @@ mod tests {
         // The first message has nothing before it, and a count past the end keeps everything.
         assert_eq!(transcript_before(&whole, 0), "");
         assert_eq!(parse_transcript(&transcript_before(&whole, 9)).len(), 4);
+    }
+
+    #[test]
+    fn a_character_note_reads_back_as_a_note_and_stays_out_of_the_message_before_it() {
+        let at = "2026-12-13T08:00:00.000Z";
+        let acting = |name: Option<&str>| {
+            Event::Character(crate::character::Acting {
+                character: name.map(|_| "c1".to_owned()),
+                name: name.map(str::to_owned),
+                host: "claude".into(),
+                model: None,
+            })
+        };
+        let mut md = transcript_lines(
+            &Event::Message {
+                assistant: true,
+                text: "done".into(),
+            },
+            at,
+            "claude",
+        );
+        md += &transcript_lines(&acting(Some("Ada · the architect")), at, "claude");
+        md += &transcript_lines(&acting(None), at, "claude");
+        let entries = parse_transcript(&md);
+        assert_eq!(entries.len(), 3, "{entries:?}");
+        assert!(matches!(&entries[0], Entry::Message { text, .. } if text == "done"));
+        assert_eq!(
+            entries[1],
+            Entry::Note {
+                at: Some(at.into()),
+                text: "acting as Ada · the architect".into()
+            }
+        );
+        assert_eq!(
+            entries[2],
+            Entry::Note {
+                at: Some(at.into()),
+                text: "acting as no character".into()
+            }
+        );
+        assert!(!acting(None).passes_by(), "the change is kept");
+        assert_eq!(acting(None).to_json(|_| String::new())["kind"], "character");
     }
 
     #[test]

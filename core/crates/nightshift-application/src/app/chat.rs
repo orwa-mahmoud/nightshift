@@ -3,7 +3,7 @@
 //! permission and question its agent raises, and resumes the host's own conversation after the
 //! app restarts. An agent left idle gives its process back; the next message resumes it.
 
-use nightshift_infra::app_store::AppStore;
+use nightshift_infra::app_store::{AppStore, Lazy};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
+use nightshift_domain::character::{self, Acting, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 
 use super::catalog::{session_tools, Bridge, Sink, Tool};
@@ -91,6 +92,8 @@ pub struct Summary {
     pub title: String,
     pub state: State,
     pub created_at: String,
+    /// The character that applies, as the person's choices stood when it was last looked at.
+    pub character: Applied,
 }
 
 impl Summary {
@@ -101,6 +104,7 @@ impl Summary {
             "id": self.id, "host": self.host, "connection": self.connection, "model": self.model,
             "effort": self.effort, "purpose": self.purpose.key(),
             "projectId": self.project_id, "runId": self.run_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
+            "character": self.character.to_json(),
         })
     }
 
@@ -118,6 +122,7 @@ impl Summary {
             title: s("title")?,
             state: State::Ended,
             created_at: s("createdAt")?,
+            character: Applied::default(),
         })
     }
 }
@@ -127,11 +132,21 @@ struct Stored {
     summary: Summary,
     host_session: Option<String>,
     cwd: String,
+    /// The character chosen for this conversation alone.
+    character: Option<String>,
 }
 
 impl Stored {
     fn to_json(&self) -> Value {
-        json!({ "summary": self.summary.to_json(), "hostSessionId": self.host_session, "cwd": self.cwd })
+        json!({ "summary": self.summary.to_json(), "hostSessionId": self.host_session, "cwd": self.cwd, "character": self.character })
+    }
+
+    /// The character that applies to the conversation with `book`, and where it was chosen.
+    fn character<'b>(&self, book: &'b Book) -> Option<(&'b character::Character, Scope)> {
+        book.effective(
+            self.character.as_deref().map(|c| (Scope::Session, c)),
+            self.summary.project_id.as_deref(),
+        )
     }
 }
 
@@ -189,7 +204,7 @@ pub struct Chat {
     spawner: Spawner,
     folder: PathBuf,
     /// The app's own store, opened at its first use.
-    store: Mutex<Option<AppStore>>,
+    store: Lazy,
     /// `http://127.0.0.1:<port>`, where a session's MCP endpoint is.
     origin: String,
     /// Who waits to hear how a session's turn ends, by session: a scheduled prompt run.
@@ -198,6 +213,17 @@ pub struct Chat {
     lines: Mutex<()>,
     /// What else offers tools to a conversation's agent, run by the server itself.
     tools: Mutex<Vec<Weak<dyn SessionTools>>>,
+    /// Where the person's characters and their choices of them are read.
+    characters: Mutex<Option<Weak<dyn CharacterSource>>>,
+}
+
+/// Where conversations read the person's characters and their choices beyond a conversation.
+pub trait CharacterSource: Send + Sync {
+    /// Every character and the person's and projects' choices, as they stand.
+    ///
+    /// # Errors
+    /// They cannot be read.
+    fn book(&self) -> Result<Book, String>;
 }
 
 /// Something beside the screen that offers tools to some conversations' agents, such as a
@@ -283,12 +309,13 @@ impl Chat {
             sink,
             bridge,
             spawner,
+            store: Lazy::new(app_folder.clone()),
             folder: app_folder,
-            store: Mutex::new(None),
             origin,
             watchers: Mutex::new(BTreeMap::new()),
             lines: Mutex::new(()),
             tools: Mutex::new(Vec::new()),
+            characters: Mutex::new(None),
         });
         let idle = Arc::downgrade(&chat);
         std::thread::spawn(move || loop {
@@ -310,17 +337,7 @@ impl Chat {
         &self,
         work: impl FnOnce(&AppStore) -> Result<T, String>,
     ) -> Result<T, ChatError> {
-        let mut store = self
-            .store
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if store.is_none() {
-            *store = Some(AppStore::open(&self.folder).map_err(ChatError::Store)?);
-        }
-        let open = store
-            .as_ref()
-            .ok_or_else(|| ChatError::Store("the app's store did not open".to_owned()))?;
-        work(open).map_err(ChatError::Store)
+        self.store.with(work).map_err(ChatError::Store)
     }
 
     fn save(&self, stored: &Stored) -> Result<(), ChatError> {
@@ -363,6 +380,10 @@ impl Chat {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_owned(),
+                character: v
+                    .get("character")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
                 summary,
             };
             sessions.insert(
@@ -390,9 +411,145 @@ impl Chat {
                 l.thread.turn = turn;
             }
         }
+        self.refresh_characters()?;
         // A message that was going out when the app last stopped is settled before anything else.
         self.settle_lines()?;
         Ok(())
+    }
+
+    /// Read the person's characters from `source` from now on, for as long as it lives.
+    pub fn resolve_characters(&self, source: Weak<dyn CharacterSource>) {
+        *self
+            .characters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(source);
+    }
+
+    /// The person's characters and choices; none before a source is given.
+    ///
+    /// # Errors
+    /// The source has closed, or cannot read them.
+    pub fn book(&self) -> Result<Book, ChatError> {
+        let source = self
+            .characters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let Some(source) = source else {
+            return Ok(Book::default());
+        };
+        source
+            .upgrade()
+            .ok_or_else(|| ChatError::Store("the characters are closing".to_owned()))?
+            .book()
+            .map_err(ChatError::Store)
+    }
+
+    /// Look again at which character applies to each conversation, after a choice or a
+    /// character changed. Nothing is recorded in a conversation until its next message.
+    ///
+    /// # Errors
+    /// The characters cannot be read.
+    pub fn refresh_characters(&self) -> Result<(), ChatError> {
+        let book = self.book()?;
+        for l in self.lock().values_mut() {
+            l.stored.summary.character = Applied::of(l.stored.character(&book));
+        }
+        Ok(())
+    }
+
+    /// Choose `character` for this conversation alone; `None` follows the project's or the
+    /// person's choice again. The character is not told to the agent until the next message.
+    ///
+    /// # Errors
+    /// No such session, a character that is gone or retired, or a record that cannot be kept.
+    pub fn choose_character(
+        &self,
+        id: &str,
+        character: Option<String>,
+    ) -> Result<Summary, ChatError> {
+        let book = self.book()?;
+        if let Some(c) = &character {
+            book.usable(c).map_err(ChatError::Invalid)?;
+        }
+        let stored = {
+            let mut s = self.lock();
+            let l = s
+                .get_mut(id)
+                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+            l.stored.character = character;
+            l.stored.summary.character = Applied::of(l.stored.character(&book));
+            l.stored.clone()
+        };
+        self.save(&stored)?;
+        Ok(stored.summary)
+    }
+
+    /// Settle who acts in the conversation from the message about to go: when it is not the
+    /// character the conversation last recorded, under the same name, the change is recorded
+    /// with the host and model it happens on. Answers what the agent is told before the
+    /// message: the character's brief when it changed, or when `afresh` the agent starts the
+    /// conversation without its own memory of it; the release from the last character when it
+    /// changed to none; nothing otherwise. The seat and the agent's rights are not touched.
+    pub(super) fn act(&self, id: &str, afresh: bool) -> Result<Option<String>, ChatError> {
+        let book = self.book()?;
+        let (found, host, model) = {
+            let mut s = self.lock();
+            let l = s
+                .get_mut(id)
+                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+            let found = l.stored.character(&book);
+            l.stored.summary.character = Applied::of(found);
+            (
+                found.map(|(c, _)| c.clone()),
+                l.stored.summary.host.clone(),
+                l.stored.summary.model.clone(),
+            )
+        };
+        let now = Acting {
+            character: found.as_ref().map(|c| c.id.clone()),
+            name: found.as_ref().map(|c| c.name.clone()),
+            host,
+            model,
+        };
+        let last = self
+            .with_store(|store| store.last_event_of(id, character::EVENT_KIND))?
+            .map(|json| {
+                serde_json::from_str::<Value>(&json)
+                    .ok()
+                    .and_then(|v| Acting::from_json(&v))
+                    .ok_or_else(|| {
+                        ChatError::Store(format!(
+                            "a character event of the conversation {id} cannot be read: {json}"
+                        ))
+                    })
+            })
+            .transpose()?;
+        // A conversation that never recorded one has acted as no character.
+        let changed = last
+            .as_ref()
+            .map_or(now.character.is_some(), |was| !was.same_character(&now));
+        if changed {
+            self.record(id, &Event::Character(now));
+            return Ok(Some(found.as_ref().map_or_else(
+                || character::NO_CHARACTER.to_owned(),
+                character::brief,
+            )));
+        }
+        Ok(found.filter(|_| afresh).as_ref().map(character::brief))
+    }
+
+    /// `outgoing` as the agent is handed it: `brief` first, when there is one.
+    pub(super) fn briefed(outgoing: &Outgoing, brief: Option<&str>) -> Outgoing {
+        let mut handed = outgoing.clone();
+        if let Some(b) = brief {
+            handed.text = if outgoing.text.trim().is_empty() {
+                b.to_owned()
+            } else {
+                format!("{b}\n\n{}", outgoing.text)
+            };
+        }
+        handed
     }
 
     /// The agents a chat can run on.
@@ -533,12 +690,16 @@ impl Chat {
             title: starting_title(purpose, name.as_deref()),
             state: State::Idle,
             created_at: now(),
+            character: Applied::default(),
         };
-        let stored = Stored {
-            summary: summary.clone(),
+        let mut stored = Stored {
+            summary,
             host_session: None,
             cwd,
+            character: None,
         };
+        stored.summary.character = Applied::of(stored.character(&self.book()?));
+        let summary = stored.summary.clone();
         self.save(&stored)?;
         self.append(
             &summary.id,
@@ -626,6 +787,7 @@ impl Chat {
         if let Some(stored) = retitled {
             self.save(&stored)?;
         }
+        let brief = self.act(id, needs_handoff)?;
         self.record_message(id, &outgoing);
         // The lock is let go before a launch, which takes it again.
         let running = self.lock().get(id).and_then(|l| l.agent.clone());
@@ -634,7 +796,7 @@ impl Chat {
             None => self.launch(id)?,
         };
         self.set_state(id, State::Working);
-        agent.send(&outgoing);
+        agent.send(&Self::briefed(&outgoing, brief.as_deref()));
         Ok(())
     }
 

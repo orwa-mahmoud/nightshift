@@ -153,11 +153,17 @@ fn clean_never_applies_history_retention() {
     let f = Fixture::new("clean-retention");
     site(&f);
     // History older than the owner's retention rule, which only retain-history may expire.
-    f.file("rules.json", "{\n  \"retention\": { \"archiveDays\": 1 }\n}\n");
+    f.file(
+        "rules.json",
+        "{\n  \"retention\": { \"archiveDays\": 1 }\n}\n",
+    );
     f.file("archive/2020-01-01/punch-list.md", DONE);
     f.file("archive/2020-01-01/shift-log.md", "# Shift log\n");
     let (out, code) = clean(&f, &["--apply"]);
     assert_eq!(code, 0, "{out}");
     assert!(at(&f, "archive/2020-01-01/punch-list.md").exists(), "{out}");
-    assert!(!out.contains("archive/2020-01-01"), "filed history is never a candidate: {out}");
+    assert!(
+        !out.contains("archive/2020-01-01"),
+        "filed history is never a candidate: {out}"
+    );
 }

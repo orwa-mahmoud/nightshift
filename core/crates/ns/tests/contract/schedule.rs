@@ -266,7 +266,15 @@ fn a_cleanup_schedule_starts_no_agent_and_belongs_to_a_project() {
     let f = Fixture::new("schedule-clean");
     site(&f);
     let add = |rest: &[&str]| {
-        let mut all = vec!["add", "--name", "Sweep", "--cadence", "daily", "--time", "03:00"];
+        let mut all = vec![
+            "add",
+            "--name",
+            "Sweep",
+            "--cadence",
+            "daily",
+            "--time",
+            "03:00",
+        ];
         all.extend_from_slice(rest);
         schedule_in(&f, &all)
     };
@@ -279,14 +287,30 @@ fn a_cleanup_schedule_starts_no_agent_and_belongs_to_a_project() {
         .find(|p| p.to_string_lossy().contains("swep"))
         .expect("the record is written");
     let text = std::fs::read_to_string(&file).unwrap();
-    let parsed = nightshift_domain::scheduled::parse(&text, "swep.md", Some(&f.project.display().to_string()))
-        .expect("the record reads");
-    assert_eq!((parsed.kind.as_str(), parsed.clean.as_deref()), ("clean", Some("apply")));
+    let parsed = nightshift_domain::scheduled::parse(
+        &text,
+        "swep.md",
+        Some(&f.project.display().to_string()),
+    )
+    .expect("the record reads");
+    assert_eq!(
+        (parsed.kind.as_str(), parsed.clean.as_deref()),
+        ("clean", Some("apply"))
+    );
     assert_eq!(parsed.host, None, "no agent is named");
     for (refused, why) in [
-        (&["--id", "swe2", "--clean", "soon"][..], "--clean is preview or apply"),
-        (&["--id", "swe3", "--clean", "apply", "--scope", "person"][..], "belongs to a project"),
-        (&["--id", "swe4", "--clean", "apply", "--prompt", "hi"][..], "starts no agent"),
+        (
+            &["--id", "swe2", "--clean", "soon"][..],
+            "--clean is preview or apply",
+        ),
+        (
+            &["--id", "swe3", "--clean", "apply", "--scope", "person"][..],
+            "belongs to a project",
+        ),
+        (
+            &["--id", "swe4", "--clean", "apply", "--prompt", "hi"][..],
+            "starts no agent",
+        ),
     ] {
         let (out, code) = add(refused);
         assert_ne!(code, 0, "{refused:?} was taken: {out}");
@@ -309,19 +333,75 @@ fn an_organize_schedule_and_a_cleanup_schedule_each_set_up_only_themselves() {
     let before = records().len();
     let (out, code) = schedule_in(
         &f,
-        &["add", "--id", "orgz", "--name", "Organize", "--cadence", "weekly", "--time", "06:00", "--weekdays", "sunday", "--prompt", "Organize the filed history.", "--skill", "organize-history"],
+        &[
+            "add",
+            "--id",
+            "orgz",
+            "--name",
+            "Organize",
+            "--cadence",
+            "weekly",
+            "--time",
+            "06:00",
+            "--weekdays",
+            "sunday",
+            "--prompt",
+            "Organize the filed history.",
+            "--skill",
+            "organize-history",
+        ],
     );
     assert_eq!(code, 0, "{out}");
-    assert_eq!(records().len(), before + 1, "organizing schedules no cleanup");
-    let (out, code) = schedule_in(&f, &["add", "--id", "clnz", "--name", "Sweep", "--cadence", "daily", "--time", "03:00", "--clean", "preview"]);
+    assert_eq!(
+        records().len(),
+        before + 1,
+        "organizing schedules no cleanup"
+    );
+    let (out, code) = schedule_in(
+        &f,
+        &[
+            "add",
+            "--id",
+            "clnz",
+            "--name",
+            "Sweep",
+            "--cadence",
+            "daily",
+            "--time",
+            "03:00",
+            "--clean",
+            "preview",
+        ],
+    );
     assert_eq!(code, 0, "{out}");
-    assert_eq!(records().len(), before + 2, "a cleanup schedules no organizing");
+    assert_eq!(
+        records().len(),
+        before + 2,
+        "a cleanup schedules no organizing"
+    );
     let parsed: Vec<nightshift_domain::scheduled::Schedule> = records()
         .iter()
-        .filter_map(|t| nightshift_domain::scheduled::parse(t, "x.md", Some(&f.project.display().to_string())).ok())
+        .filter_map(|t| {
+            nightshift_domain::scheduled::parse(t, "x.md", Some(&f.project.display().to_string()))
+                .ok()
+        })
         .collect();
     let organize = parsed.iter().find(|s| s.id == "orgz").unwrap();
-    assert_eq!((organize.kind.as_str(), organize.skill.as_deref(), organize.clean.as_deref()), ("prompt", Some("organize-history"), None));
+    assert_eq!(
+        (
+            organize.kind.as_str(),
+            organize.skill.as_deref(),
+            organize.clean.as_deref()
+        ),
+        ("prompt", Some("organize-history"), None)
+    );
     let sweep = parsed.iter().find(|s| s.id == "clnz").unwrap();
-    assert_eq!((sweep.kind.as_str(), sweep.skill.as_deref(), sweep.clean.as_deref()), ("clean", None, Some("preview")));
+    assert_eq!(
+        (
+            sweep.kind.as_str(),
+            sweep.skill.as_deref(),
+            sweep.clean.as_deref()
+        ),
+        ("clean", None, Some("preview"))
+    );
 }

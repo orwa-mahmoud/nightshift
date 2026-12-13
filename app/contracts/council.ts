@@ -1,3 +1,5 @@
+import type { EffectiveCharacter } from "./characters.js";
+
 /**
  * A planning council: any number of participants plan one project's work together in the Plan
  * Room, and the owner decides. Each participant is an ordinary plan conversation on its own host,
@@ -81,6 +83,8 @@ export interface CouncilParticipant {
   readonly edits: boolean;
   /** Its actual usage after its last turn, in tokens, as its host reported it; null before any. */
   readonly usedTokens: number | null;
+  /** The character that applies to it, and where it was chosen. */
+  readonly character: EffectiveCharacter;
 }
 
 /** One participant as a council's start or a join names it. */
@@ -92,6 +96,8 @@ export interface ParticipantRequest {
   readonly label?: string;
   readonly groups?: readonly string[];
   readonly context?: CouncilContext;
+  /** The character it acts as; left out, the project's or the person's choice applies, if any. */
+  readonly character?: string;
 }
 
 /** A change to one participant: its label, its groups or what it is told; null on `context` follows the council. */
@@ -99,6 +105,8 @@ export interface ParticipantChange {
   readonly label?: string;
   readonly groups?: readonly string[];
   readonly context?: CouncilContext | null;
+  /** A character for it alone; null follows the project's or the person's choice again. */
+  readonly character?: string | null;
 }
 
 export const COUNCIL_ENTRY_KINDS = {

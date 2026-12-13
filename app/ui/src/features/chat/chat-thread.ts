@@ -33,7 +33,9 @@ export type ThreadNote =
   | { readonly note: "error"; readonly text: string }
   | { readonly note: "asked"; readonly text: string }
   /** The conversation carries on from an earlier message of the conversation `from`. */
-  | { readonly note: "rewind"; readonly from: string; readonly how: RewindWay };
+  | { readonly note: "rewind"; readonly from: string; readonly how: RewindWay }
+  /** From here the agent acts as this character, or as none: its name, agent and model as they were then. */
+  | { readonly note: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
 
 export type ThreadItem =
   | {
@@ -139,6 +141,9 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
         return;
       case "rewind":
         note(kept, { note: "rewind", from: event.from, how: event.how });
+        return;
+      case "character":
+        note(kept, { note: "character", character: event.character, name: event.name, host: event.host, model: event.model });
         return;
       case "attachments": {
         if (person?.turn !== kept.turn) return;

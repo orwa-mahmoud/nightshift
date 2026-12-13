@@ -19,9 +19,11 @@ export interface SeatDraft {
   readonly groups: readonly string[];
   /** What it alone is told; null follows the council. */
   readonly context: CouncilContext | null;
+  /** The character it acts as; null leaves it to the project's or the person's choice. */
+  readonly character: string | null;
 }
 
-export const EMPTY_SEAT: SeatDraft = { choice: null, effort: null, label: "", groups: [], context: null };
+export const EMPTY_SEAT: SeatDraft = { choice: null, effort: null, label: "", groups: [], context: null, character: null };
 
 /** The request a filled-in seat joins with; null while no agent is picked. Only what the owner set is sent. */
 export const participantRequestOf = (draft: SeatDraft): ParticipantRequest | null => {
@@ -36,6 +38,7 @@ export const participantRequestOf = (draft: SeatDraft): ParticipantRequest | nul
     ...(label === "" ? {} : { label }),
     ...(draft.groups.length === 0 ? {} : { groups: [...draft.groups] }),
     ...(draft.context === null ? {} : { context: draft.context }),
+    ...(draft.character === null ? {} : { character: draft.character }),
   };
 };
 
@@ -131,6 +134,7 @@ export const participantArgument = (value: unknown, name: string): ParticipantRe
     ...text("model"),
     ...text("effort"),
     ...text("label"),
+    ...text("character"),
     ...(value.groups === undefined ? {} : { groups: textsOf(value.groups, `${name}.groups`) }),
     ...(value.context === undefined ? {} : { context: value.context }),
   };

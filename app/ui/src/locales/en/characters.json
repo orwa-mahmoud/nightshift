@@ -1,0 +1,138 @@
+{
+  "title": "Characters",
+  "intro": "Give the agents you work with a name, a way of working and a seat they prefer. None is required: a conversation without a character works as it always has.",
+  "plainNotice": "Plain view is on, so conversations and councils show agents by agent and model only. Turn it off in Settings to see characters there.",
+  "list": {
+    "label": "Your characters",
+    "empty": "No characters yet. Make one from nothing, or start from an example.",
+    "retired": "Retired",
+    "retiredHint": "Retired characters are not offered for new work. Everything they did keeps their name.",
+    "specialties": "Specialties: {{list}}"
+  },
+  "new": {
+    "blank": "New character",
+    "fromExample": "Start from an example",
+    "examplesHint": "Examples are only a starting point. Every field is yours to change, and none is required.",
+    "title": "New character"
+  },
+  "examples": {
+    "owner": {
+      "name": "Owner",
+      "description": "Speaks for the person who owns the work: what matters, what is out of scope, and when it is good enough."
+    },
+    "chiefOfStaff": {
+      "name": "Chief of staff",
+      "description": "Keeps the work moving: tracks what is open, chases loose ends and summarises where things stand."
+    },
+    "architect": {
+      "name": "Architect",
+      "description": "Thinks about structure first: boundaries, data flow and the trade-offs of each design."
+    },
+    "manager": {
+      "name": "Manager",
+      "description": "Breaks the work into steps, orders them and keeps the scope honest."
+    },
+    "engineer": {
+      "name": "Engineer",
+      "description": "Builds the change, carefully and completely, and says what was done and how it was checked."
+    },
+    "inspector": {
+      "name": "Inspector",
+      "description": "Reads the work closely and names what is wrong, missing or risky, with the evidence."
+    },
+    "tester": {
+      "name": "Tester",
+      "description": "Tries the change the way a user would, including the failure paths, and reports what breaks."
+    },
+    "archivist": {
+      "name": "Archivist",
+      "description": "Keeps the record: decisions, reasons and where things live, so nothing has to be worked out twice."
+    },
+    "maintenanceEngineer": {
+      "name": "Maintenance engineer",
+      "description": "Looks after what already works: dependencies, upkeep and small repairs before they grow."
+    },
+    "watchman": {
+      "name": "Watchman",
+      "description": "Keeps an eye on long work: notices when something stalls or drifts and says so early."
+    }
+  },
+  "fields": {
+    "name": "Name",
+    "avatar": "Mark",
+    "avatarHint": "An emoji or one or two letters, shown beside the name.",
+    "description": "Description",
+    "instructions": "How it works",
+    "instructionsHint": "What the agent is told when it acts as this character.",
+    "specialties": "Specialties",
+    "specialtiesHint": "Press Enter after each one.",
+    "style": "Style",
+    "seats": "Preferred seats",
+    "seatsHint": "Suggestions only. Choosing this character never moves a conversation; you apply a seat yourself.",
+    "seat": "Agent and model",
+    "seatOf": "Preferred seat {{number}}",
+    "effort": "Effort",
+    "effortOf": "Effort of preferred seat {{number}}",
+    "defaultEffort": "The model's own",
+    "addSeat": "Add a seat",
+    "removeSeat": "Remove preferred seat {{number}}"
+  },
+  "form": {
+    "save": "Save",
+    "create": "Make character",
+    "cancel": "Cancel",
+    "nameNeeded": "Give the character a name."
+  },
+  "actions": {
+    "edit": "Change",
+    "editOf": "Change {{name}}",
+    "retire": "Retire",
+    "retireOf": "Retire {{name}}",
+    "restore": "Bring back",
+    "restoreOf": "Bring back {{name}}",
+    "work": "Work history",
+    "workOf": "Work history of {{name}}"
+  },
+  "work": {
+    "title": "What {{name}} did",
+    "empty": "Nothing yet.",
+    "failed": "The work history could not be read.",
+    "session": "Conversation",
+    "participant": "Council participant",
+    "columns": {
+      "what": "What",
+      "title": "Title",
+      "seat": "Agent and model",
+      "name": "Name then",
+      "at": "When"
+    }
+  },
+  "choices": {
+    "label": "Where characters apply",
+    "hint": "The narrowest choice applies: a conversation's or a participant's own, then the project's, then your default.",
+    "person": "Your default",
+    "personPlace": "your default",
+    "projects": "Projects",
+    "followsDefault": "Your default applies: {{name}}",
+    "noProjects": "No projects yet.",
+    "projectOf": "Character for {{project}}"
+  },
+  "pick": {
+    "none": "No character",
+    "placeholder": "Choose a character",
+    "reset": "Reset",
+    "resetOf": "Reset the character for {{place}}",
+    "retiredName": "{{name}} (retired)"
+  },
+  "from": {
+    "person": "your default",
+    "project": "the project's choice",
+    "session": "chosen for this conversation",
+    "participant": "chosen for this participant"
+  },
+  "seat": {
+    "use": "Use its seat",
+    "useOf": "Use {{name}}'s seat",
+    "choose": "Use one of {{name}}'s seats"
+  }
+}

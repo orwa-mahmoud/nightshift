@@ -1,11 +1,14 @@
 import type { CouncilAction, CouncilDetail, CouncilParticipant, CouncilSettingsChange, ParticipantChange, ParticipantRequest } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, COUNCIL_ENTRY_KINDS } from "@contracts/council";
+import { CHARACTER_SCOPES } from "@contracts/characters";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, MultiSelect, Paper, Select, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { useAction } from "@shared/catalog/context";
+import { chooseCharacter, refreshCharacters } from "@shared/characters/api";
+import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useChatPanel } from "@shared/chat/panel";
 import { useFormat } from "@shared/format";
 import { useProjectTrail } from "@shared/projects/project-trail";
@@ -65,6 +68,10 @@ const useCouncilChanges = (projectId: string, councilId: string) => {
     join: (request: ParticipantRequest) => after(addParticipant(councilId, request)),
     leave: (participantId: string) => after(removeParticipant(councilId, participantId)),
     participant: (participantId: string, change: ParticipantChange) => after(changeParticipant(councilId, participantId, change)),
+    /** A character for one participant alone; null follows the project's or the person's choice again. */
+    character: async (participantId: string, character: string | null) => {
+      refreshCharacters(queryClient, await after(chooseCharacter({ scope: CHARACTER_SCOPES.participant, target: participantId, council: councilId, character })));
+    },
     settings: (change: CouncilSettingsChange) => after(changeSettings(councilId, change)),
     decide: (question: number, text: string) => after(decide(councilId, { question, text })),
     stop: () => after(stopCouncil(councilId)),
@@ -80,6 +87,8 @@ const ParticipantRow = ({ projectId, participant, groups, changes }: Readonly<{ 
   const format = useFormat();
   const panel = useChatPanel();
   const call = useCouncilCall("council.participant");
+  const characterCall = useCouncilCall("council.character");
+  const plain = usePlainView();
   const [label, setLabel] = useState(participant.label);
   const present = isPresent(participant);
   const seat = [title(participant.seat.host), participant.seat.connection, participant.seat.model, participant.seat.effort].filter((part): part is string => part !== null && part !== "").join(" · ");
@@ -107,6 +116,22 @@ const ParticipantRow = ({ projectId, participant, groups, changes }: Readonly<{ 
             </Badge>
           </Group>
         </Group>
+        {!plain && (
+          <Group gap="xs" wrap="wrap" data-testid="council-character">
+            <EffectiveCharacterTag effective={participant.character} />
+            {present && (
+              <CharacterPicker
+                effective={participant.character}
+                scope={CHARACTER_SCOPES.participant}
+                label={t("council.participants.characterOf", { label: participant.label })}
+                place={participant.label}
+                busy={characterCall.pending}
+                onChoose={(character) => { void characterCall.run(() => changes.character(participant.id, character)); }}
+              />
+            )}
+          </Group>
+        )}
+        <CouncilProblem error={characterCall.error} />
         <Text size="xs" data-testid="council-usage">
           {participant.usedTokens === null ? t("council.participants.noUsage") : t("council.participants.usage", { tokens: format.number(participant.usedTokens) })}
         </Text>
@@ -327,6 +352,25 @@ const useCouncilActions = (detail: CouncilDetail | undefined, changes: Changes) 
       },
       isAvailable: () => ids.length > 0,
       run: (args) => changes.participant(requiredText(args, "participant"), participantChangeArgument(args)),
+    }),
+    [id, ids.join("|")],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "council.character",
+        kind: write,
+        description: "Choose the character one participant of the open council acts as, for it alone; an empty character clears it so the project's or the person's choice applies. Its seat stays as it is.",
+        arguments: {
+          type: "object",
+          properties: { participant: participantArg, character: { type: "string", description: "The character's id; empty clears the participant's own choice." } },
+          required: ["participant", "character"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => ids.length > 0,
+      run: (args) => changes.character(requiredText(args, "participant"), typeof args.character === "string" && args.character !== "" ? args.character : null),
     }),
     [id, ids.join("|")],
   );

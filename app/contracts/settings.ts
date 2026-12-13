@@ -111,6 +111,14 @@ export interface AttachmentSettings {
 
 export const DEFAULT_ATTACHMENTS: AttachmentSettings = { maxBytes: null };
 
+/** How characters show. */
+export interface CharacterSettings {
+  /** Show agents by their host and model alone: no character names, avatars or role labels. */
+  readonly plain: boolean;
+}
+
+export const DEFAULT_CHARACTERS: CharacterSettings = { plain: false };
+
 /** What a model picker is for: a conversation, or one of a shift's three roles. */
 export const MODEL_ROLES = { chat: "chat", coordinator: "coordinator", helper: "helper", reviewer: "reviewer" } as const;
 export type ModelRole = (typeof MODEL_ROLES)[keyof typeof MODEL_ROLES];
@@ -256,6 +264,7 @@ export interface AppSettings extends AppAppearance {
   readonly assistantPlace: AssistantPlace;
   readonly voice: VoiceSettings;
   readonly attachments: AttachmentSettings;
+  readonly characters: CharacterSettings;
   readonly toolDensity: ToolDensity;
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
@@ -288,6 +297,7 @@ export interface SettingsPatch {
   readonly motion?: Motion;
   readonly voice?: VoicePatch;
   readonly attachments?: Partial<AttachmentSettings>;
+  readonly characters?: Partial<CharacterSettings>;
 }
 
 export const SETTINGS_PATHS = {

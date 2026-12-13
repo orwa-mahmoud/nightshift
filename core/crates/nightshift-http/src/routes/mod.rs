@@ -7,6 +7,7 @@ use crate::{Answer, Shared};
 
 mod agents;
 mod catalogs;
+mod characters;
 mod chat;
 pub(crate) use chat::{is_upload, upload};
 mod council;
@@ -263,6 +264,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| council::route(shared, call))
+        .or_else(|| characters::route(shared, call))
         .or_else(|| agents::route(call))
     {
         return answer;
