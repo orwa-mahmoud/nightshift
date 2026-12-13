@@ -21,7 +21,7 @@ pub fn moment_json(m: &Moment) -> Value {
         "decisionId": m.decision_id,
         "title": m.title,
         "role": m.role.map(|r| Role::Helper(r).word()),
-        "lane": m.role.and_then(|r| r.lane()),
+        "lane": m.role.and_then(nightshift_domain::run_records::HelperRole::lane),
         "failed": m.failed,
     })
 }

@@ -42,7 +42,9 @@ pub fn on_line(line: &str) -> Option<Vec<u64>> {
 /// line says so.
 #[must_use]
 pub fn in_body(body: &[&str]) -> Vec<u64> {
-    body.iter().find_map(|line| on_line(line)).unwrap_or_default()
+    body.iter()
+        .find_map(|line| on_line(line))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
