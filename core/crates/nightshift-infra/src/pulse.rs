@@ -873,6 +873,17 @@ fn started_line(site: &Site, active: &str) -> String {
     {
         eprintln!("nightshift: the receipt label was not tracked: {e}");
     }
+    // The shift log records the start, so the run's timeline shows the item in hand while it is
+    // worked, not only once its session is counted.
+    if let Some(number) = active
+        .split_once('.')
+        .map(|(n, _)| n)
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        if let Err(e) = shift_log::append(site, &format!("item {number} started")) {
+            eprintln!("nightshift: the shift log did not take item {number}'s start: {e}");
+        }
+    }
     start_line(site, active)
 }
 

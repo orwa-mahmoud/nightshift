@@ -72,6 +72,14 @@
         "text": "<root0.c>/.nightshift/t.jsonl\tclaude\topus\ttranscript-incremental\t166\tinput=0,cache_write=0,cache_read=0,output=0,reasoning=0\tinput=10,cache_write=0,cache_read=0,output=2,reasoning=0\tr1\n"
       },
       "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/shift-log.md",
+      "bytes": {
+        "text": "2026-12-14 03:30:00 (UTC+04:00) · item 2 started\n"
+      },
+      "keptTime": false
     }
   ]
 }
