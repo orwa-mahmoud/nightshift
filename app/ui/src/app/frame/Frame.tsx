@@ -82,8 +82,9 @@ export const Frame = () => {
             {PageIcon !== undefined && <PageIcon size={18} stroke={1.7} className={classes.pageIcon} aria-hidden />}
             <div ref={setTitle} className={classes.barTitle} />
             <div className={classes.barTools}>
-              <div ref={setTools} className={classes.barGroup} />
+              {/* The sections come first, so switching to one whose list has no tools leaves them in place. */}
               <div ref={setSections} className={classes.barGroup} />
+              <div ref={setTools} className={classes.barGroup} />
               {menu.count > 0 && (
                 <div className={classes.barGroup}>
                   <PageMenu entries={menu.entries} />

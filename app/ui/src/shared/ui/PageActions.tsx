@@ -7,8 +7,8 @@ import { Link } from "react-router";
 import bar from "./page-bar.module.css";
 
 /**
- * The frame's bar across the top of every page, in places from start to end: the page's name, the
- * tools for its list, its sections, its menu of actions (the frame draws that one), and the search.
+ * The frame's bar across the top of every page, in places from start to end: the page's name, its
+ * sections, the tools for its list, its menu of actions (the frame draws that one), and the search.
  */
 export interface PageBarSlots {
   readonly title: HTMLElement | null;

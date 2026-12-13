@@ -178,8 +178,21 @@ describe("the decisions list", () => {
     const view = await screen.findByTestId("decision-view");
     expect(sent).toEqual([]);
     await userEvent.type(within(view).getByLabelText("Why (the shift reads this)"), "The reader still needs the old name.");
-    await userEvent.click(within(view).getByRole("button", { name: "Reject" }));
+    await userEvent.click(within(view).getByRole("button", { name: "Reject the default" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "reject", note: "The reader still needs the old name." } }]); });
+  });
+
+  it("steps through the answers with Tab and picks one with Enter", async () => {
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(await screen.findByText("Keep the column name"));
+    const view = await screen.findByTestId("decision-view");
+    within(view).getByRole("button", { name: "Approve the default" }).focus();
+    await userEvent.tab();
+    expect(within(view).getByRole("button", { name: "Reject" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(view).getByRole("button", { name: "Reject" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.tab({ shift: true });
+    expect(within(view).getByRole("button", { name: "Approve the default" })).toHaveFocus();
   });
 
   it("shows what the decision asks, and answers it by click", async () => {
@@ -328,7 +341,7 @@ describe("the decisions page", () => {
     open("/decisions", <DecisionsPage />);
     await userEvent.click(await screen.findByText(KEEL.title));
     const drawer = await decisionDialog(KEEL.title);
-    await userEvent.click(within(drawer).getByRole("radio", { name: /Add a follow-up to a plan/ }));
+    await userEvent.click(within(drawer).getByRole("button", { name: "Add a follow-up to a plan" }));
     expect(await within(drawer).findByRole("button", { name: "Add the follow-up" })).toBeDisabled();
 
     const alert = await within(drawer).findByRole("alert");

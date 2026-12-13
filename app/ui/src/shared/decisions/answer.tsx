@@ -2,7 +2,7 @@ import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, SegmentedControl, Select, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Select, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -88,15 +88,22 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
   return (
     <Stack gap="sm" data-testid="decision-answer">
       <Stack gap={6}>
-        <SegmentedControl
-          fullWidth
-          radius="md"
-          color={ANSWER_COLOURS[answer]}
-          aria-label={t("answer.label")}
-          value={answer}
-          onChange={(value) => { setAnswer(ANSWERS.find((each) => each === value) ?? "approve"); }}
-          data={ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) }))}
-        />
+        {/* Each answer is its own button, so Tab and Shift+Tab step through them; the one chosen is pressed. */}
+        <Group gap="xs" grow role="group" aria-label={t("answer.label")}>
+          {ANSWERS.map((value) => (
+            <Button
+              key={value}
+              size="sm"
+              radius="md"
+              color={ANSWER_COLOURS[value]}
+              variant={value === answer ? "filled" : "default"}
+              aria-pressed={value === answer}
+              onClick={() => { setAnswer(value); }}
+            >
+              {t(`answer.${value}`)}
+            </Button>
+          ))}
+        </Group>
         <Text size="xs" c="dimmed" data-testid="answer-hint">
           {t(`answer.hints.${answer}`)}
         </Text>

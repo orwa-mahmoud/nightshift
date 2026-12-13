@@ -31,9 +31,9 @@
     "why": "原因（班次会读取）",
     "do": {
       "approve": "批准",
-      "reject": "拒绝",
+      "reject": "拒绝默认选择",
       "follow-up": "添加后续事项",
-      "ignore": "忽略"
+      "ignore": "作为已忽略关闭"
     }
   },
   "openReceipt": "打开它来自的回执",

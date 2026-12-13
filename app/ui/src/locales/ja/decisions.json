@@ -31,9 +31,9 @@
     "why": "理由（シフトが読みます）",
     "do": {
       "approve": "承認",
-      "reject": "却下",
+      "reject": "既定の選択を却下",
       "follow-up": "フォローアップを追加",
-      "ignore": "無視"
+      "ignore": "無視として閉じる"
     }
   },
   "openReceipt": "元のレシートを開く",

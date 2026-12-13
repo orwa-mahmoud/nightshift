@@ -31,9 +31,9 @@
     "why": "Why (the shift reads this)",
     "do": {
       "approve": "Approve",
-      "reject": "Reject",
+      "reject": "Reject the default",
       "follow-up": "Add the follow-up",
-      "ignore": "Ignore"
+      "ignore": "Close as ignored"
     }
   },
   "openReceipt": "Open the receipt it came from",
