@@ -15,6 +15,8 @@ use crate::hosts;
 /// How long a hook waits for its payload before reading on without one, so neither a manual run
 /// nor a descriptor that never closes hangs the hook.
 pub const STDIN_BOUND: Duration = Duration::from_secs(2);
+/// How much of a payload is read from stdin at a time.
+const READ_CHUNK: usize = 64 * 1024;
 
 /// The fields a hook reads from its payload. A field the host did not send is empty.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -55,7 +57,7 @@ pub fn read_stdin_bounded(bound: Duration) -> String {
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
     thread::spawn(move || {
         let mut stdin = std::io::stdin();
-        let mut buf = [0_u8; 8192];
+        let mut buf = vec![0_u8; READ_CHUNK];
         loop {
             match stdin.read(&mut buf) {
                 Ok(0) | Err(_) => break,
@@ -77,7 +79,14 @@ pub fn read_stdin_bounded(bound: Duration) -> String {
         match rx.recv_timeout(left) {
             Ok(chunk) => {
                 bytes.extend_from_slice(&chunk);
-                if json_complete(&String::from_utf8_lossy(&bytes)) {
+                // Only a text that ends as a document ends can be whole, so a large payload is
+                // parsed once and not again for every piece of it that arrives.
+                let closed = bytes
+                    .iter()
+                    .rev()
+                    .find(|b| !b.is_ascii_whitespace())
+                    .is_some_and(|b| matches!(b, b'}' | b']'));
+                if closed && json_complete(&String::from_utf8_lossy(&bytes)) {
                     break;
                 }
             }

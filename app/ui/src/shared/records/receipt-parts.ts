@@ -28,9 +28,13 @@ export interface ReceiptParts {
   /** What the receipt says before its first section. */
   readonly lead: readonly Block[];
   readonly sections: readonly RecordSection[];
+  /** What the receipt's own text says ran, kept for a reader whose computer holds no record of the commands. */
+  readonly ran: RecordSection | null;
 }
 
 const USAGE_BLOCK = /<!-- usage -->[\s\S]*?<!-- \/usage -->/;
+/** The commands the runtime observed, which the view draws from their records and not from this text. */
+const COMMANDS_BLOCK = /<!-- commands -->([\s\S]*?)<!-- \/commands -->/;
 const NAV_BLOCK = /<!-- nightshift:nav -->[\s\S]*?<!-- \/nightshift:nav -->/;
 const TOKENS = /<!-- tokens (\d+) (\d+) (\d+) (\d+) (\d+) -->/;
 const SESSION_DATA = /<!-- session-data\n([\s\S]*?)-->/;
@@ -71,7 +75,8 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     .split("\n")
     .map(sessionOf)
     .filter((session) => session !== null);
-  const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, ""));
+  const ran = COMMANDS_BLOCK.exec(markdown)?.[1] ?? "";
+  const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, ""));
   const numbered = NUMBERED.exec(parts.title ?? "");
   return {
     number: numbered?.[1] ?? null,
@@ -80,6 +85,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     sessions,
     lead: parts.lead,
     sections: parts.sections,
+    ran: recordParts(ran).sections[0] ?? null,
   };
 };
 

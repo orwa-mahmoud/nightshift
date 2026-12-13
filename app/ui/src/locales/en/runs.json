@@ -140,7 +140,8 @@
     "parts": {
       "summary": "Approach and result",
       "gates": "Gate results",
-      "sessions": "Sessions"
+      "sessions": "Sessions",
+      "ran": "What ran"
     },
     "evidence": {
       "before": "Before",
@@ -148,6 +149,33 @@
       "measure": "Measure",
       "change": "Change",
       "missing": "Missing"
+    },
+    "ran": {
+      "note": "Recorded from the commands the agent's host reported. A command that ended well does not prove every test passed.",
+      "outcomes": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "unknown": "Not reported"
+      },
+      "exit": "exit {{code}}",
+      "in": "in {{scope}}",
+      "attempts_one": "{{count}} attempt",
+      "attempts_other": "{{count}} attempts",
+      "afterFailures_one": "Passed after {{count}} failed attempt.",
+      "afterFailures_other": "Passed after {{count}} failed attempts.",
+      "failing": "Failing:",
+      "appeared": "Newly failing:",
+      "cleared": "No longer failing:",
+      "persisted": "Still failing:",
+      "showOutput": "Show output",
+      "hideOutput": "Hide output",
+      "loading": "Reading the output…",
+      "unavailable": "The output is not available: the session it ran in is not on this computer, or no longer keeps it.",
+      "cutByHost": "The agent's host kept only part of this output.",
+      "more": "Show more",
+      "shown": "{{shown}} of {{total}} characters",
+      "discrepancy": "The receipt disagrees with what was observed: {{command}} last ended as {{outcome}}."
     }
   },
   "checks": {

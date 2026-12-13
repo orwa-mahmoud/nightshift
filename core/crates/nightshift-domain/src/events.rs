@@ -32,6 +32,8 @@ pub enum Kind {
     Attempt,
     /// A usage reading: tokens and model.
     Usage,
+    /// A command an agent ran, as its host reported it ended.
+    Command,
 }
 
 impl Kind {
@@ -50,6 +52,7 @@ impl Kind {
             Self::Check => "check",
             Self::Attempt => "attempt",
             Self::Usage => "usage",
+            Self::Command => "command",
         }
     }
 
@@ -68,6 +71,7 @@ impl Kind {
             Self::Check,
             Self::Attempt,
             Self::Usage,
+            Self::Command,
         ]
         .into_iter()
         .find(|k| k.word() == word)

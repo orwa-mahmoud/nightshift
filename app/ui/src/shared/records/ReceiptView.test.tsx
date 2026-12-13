@@ -1,6 +1,6 @@
 import type { ReceiptDocument, RunDetail } from "@contracts/runs";
 import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -200,5 +200,94 @@ describe("a receipt laid out by its parts", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Previous: 1. Write the folder export." }));
     expect(opened).toEqual(["01-write-the-folder-export-w1ex"]);
     expect(screen.queryByRole("button", { name: /^Next:/ })).toBeNull();
+  });
+});
+
+describe("what ran, under a receipt", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const attempt = (at: number, outcome: "passed" | "failed", failedTests: readonly string[] | null, result: string) => ({ at, outcome, exit: outcome === "failed" ? 101 : null, result, call: `call-${String(at)}`, failedTests, bytes: 1 });
+  const COMMANDS = {
+    groups: [
+      {
+        shown: "cargo test",
+        scope: "core",
+        attempts: [
+          attempt(1794971400, "failed", ["a::one", "a::two"], "test result: FAILED. 1 passed; 2 failed"),
+          attempt(1794971500, "failed", ["a::two", "c::new"], "test result: FAILED. 1 passed; 2 failed"),
+          attempt(1794971600, "passed", [], "test result: ok. 3 passed; 0 failed"),
+        ],
+      },
+      { shown: "npm run lint", scope: "", attempts: [{ ...attempt(1794971700, "failed", null, "2 problems"), call: "" }] },
+    ],
+    discrepancies: [{ shown: "npm run lint", claim: "`npm run lint` — passed (4s)", observed: "failed" }],
+  };
+  const LONG = "x".repeat(25000);
+  /** Answers the receipt's requests and returns every address asked for. */
+  const answer = (outputs: Readonly<Record<string, string | null>>): string[] => {
+    const asked: string[] = [];
+    stubFetch(({ url }) => {
+      asked.push(url);
+      if (url.endsWith("/commands")) return Response.json(COMMANDS);
+      const call = /commands\/([^/]+)\/output\?offset=(\d+)&limit=(\d+)/.exec(url);
+      if (call === null) return new Response(null, { status: 404 });
+      const whole = outputs[call[1] ?? ""] ?? null;
+      if (whole === null) return Response.json({ available: false, text: "", offset: 0, total: 0, cutByHost: false });
+      const offset = Number(call[2]);
+      return Response.json({ available: true, text: whole.slice(offset, offset + Number(call[3])), offset, total: whole.length, cutByHost: false });
+    });
+    return asked;
+  };
+
+  it("shows each command once with how it stands, and its attempts only when asked", async () => {
+    answer({});
+    await show(shippedReceipt());
+    const ran = within(await screen.findByTestId("what-ran"));
+    const groups = ran.getAllByTestId("command-group");
+    expect(groups.map((group) => group.getAttribute("data-outcome"))).toEqual(["passed", "failed"]);
+    const suite = within(groups[0] ?? document.body);
+    expect(suite.getByText("Passed after 2 failed attempts.")).toBeInTheDocument();
+    expect(suite.getAllByTestId("command-attempt")).toHaveLength(1);
+    fireEvent.click(suite.getByRole("button", { name: "3 attempts" }));
+    const attempts = suite.getAllByTestId("command-attempt");
+    expect(attempts.map((row) => row.getAttribute("data-outcome"))).toEqual(["failed", "failed", "passed"]);
+    // The same two failures by count, but not the same tests.
+    expect(attempts[1]).toHaveTextContent("Newly failing: c::new");
+    expect(attempts[1]).toHaveTextContent("No longer failing: a::one");
+    expect(attempts[1]).toHaveTextContent("Still failing: a::two");
+    expect(ran.getByTestId("command-discrepancy")).toHaveTextContent("npm run lint last ended as Failed");
+    // A command the host gave no id for has no output to ask for.
+    expect(within(groups[1] ?? document.body).queryByRole("button", { name: "Show output" })).toBeNull();
+  });
+
+  it("reads a command's output a portion at a time, only once asked", async () => {
+    const asked = answer({ "call-1794971600": LONG });
+    await show(shippedReceipt());
+    const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
+    expect(asked.some((url) => url.includes("/output"))).toBe(false);
+    fireEvent.click(suite.getByRole("button", { name: "Show output" }));
+    const output = await suite.findByTestId("command-output");
+    expect(output.textContent).toHaveLength(20000);
+    expect(suite.getByText("20000 of 25000 characters")).toBeInTheDocument();
+    fireEvent.click(suite.getByRole("button", { name: "Show more" }));
+    await waitFor(() => { expect(suite.getByTestId("command-output").textContent).toHaveLength(25000); });
+    expect(suite.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("says so when the session that holds the output is gone", async () => {
+    answer({});
+    await show(shippedReceipt());
+    const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
+    fireEvent.click(suite.getByRole("button", { name: "Show output" }));
+    expect(await suite.findByTestId("command-output-unavailable")).toHaveTextContent("The output is not available");
+  });
+
+  it("keeps the receipt's own words where no record of the commands is at hand", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show(`${shippedReceipt()}\n<!-- commands -->\n## What ran\n\n| Command | Stands |\n| --- | --- |\n| \`cargo test\` | passed after 2 failed attempts |\n<!-- /commands -->\n`);
+    const view = screen.getByTestId("receipt-view");
+    const part = within(view.querySelector<HTMLElement>(':scope > [data-part="ran"]') ?? view);
+    expect(part.getByText("passed after 2 failed attempts")).toBeInTheDocument();
+    expect(screen.queryByTestId("what-ran")).toBeNull();
   });
 });

@@ -14,10 +14,12 @@ import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
 import { EvidenceImage } from "./EvidenceImage";
 import { CheckBadge, GateChecks } from "./GateChecks";
+import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
 import { receiptImageUrl, recordFileUrl } from "./paths";
 import type { EvidenceFile, ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { evidenceParts, isCommit, RECEIPT_SECTIONS, receiptParts, receiptRelative, statedChecks } from "./receipt-parts";
+import { WhatRan } from "./WhatRan";
 
 const PERCENT = 100;
 const SECOND_MS = 1000;
@@ -422,6 +424,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
     }),
     [projectId, runId, folder, receiptIds, onOpenReceipt],
   );
+  const commands = useReceiptCommands(projectId, runId, receipt.id).data;
   const checks = (run?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
   const unverified = run?.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id) ?? false;
   const gates = checks.length > 0 && (
@@ -504,6 +507,17 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
       )}
       {!hasChecksSection && gates}
       {parts.sections.map(draw)}
+      {commands !== undefined && commands.groups.length > 0 ? (
+        <RecordPart title={t("receipt.parts.ran")} part="ran">
+          <WhatRan projectId={projectId} runId={runId} commands={commands} />
+        </RecordPart>
+      ) : (
+        parts.ran !== null && (
+          <RecordPart title={t("receipt.parts.ran")} part="ran">
+            <Blocks blocks={parts.ran.blocks} context={context} />
+          </RecordPart>
+        )
+      )}
       {parts.sessions.length > 0 && (
         <RecordPart title={t("receipt.parts.sessions")} part="sessions">
           <SessionsBar sessions={parts.sessions} />

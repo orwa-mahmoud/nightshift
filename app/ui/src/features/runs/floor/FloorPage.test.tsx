@@ -81,6 +81,7 @@ describe("the shift floor", () => {
       if (url.endsWith("/timeline")) return json(TIMELINE);
       if (url.endsWith("/decisions")) return json({ decisions: [] });
       if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });
       if (url.includes("/receipts/")) return json({ id: "01-write", itemId: "w1ex", path: ".nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write.md", kind: "receipt", markdown: "# 1. Write the folder export.\n\nDone." });
       return json(RUN);
     });

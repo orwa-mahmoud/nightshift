@@ -121,12 +121,27 @@ pub fn run(hook: &Hook) -> u8 {
     let transcript = (from_transcript && !hook.input.transcript.is_empty())
         .then(|| Path::new(&hook.input.transcript));
     report(pulse::marks(&site, session, transcript), "item marks");
+    // After the marks, so a command is charged to the item its own pulse just started.
+    if pulse::owner_ok(&site, session) {
+        nightshift_infra::observed::record(&site, hook.host, session, &hook.input.raw);
+        nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
+    }
     if pulse::owner_ok(&site, session) {
         report(hook.adapter.after_pulse(&site), "launch record");
     }
+    // A host that sends a failed call as an event of its own takes the reply under that name.
+    let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
+        .ok()
+        .map_or_default(|d| {
+            hook_io::field(&d, &hosts::field(hook.host, "IN_EVENT").unwrap_or_default())
+        });
+    let failed = hosts::field(hook.host, "FAILED_EVENTS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|e| e == event);
     Hook::say(&hook_io::context(
         hook.host,
-        "PostToolUse",
+        if failed { &event } else { "PostToolUse" },
         &pulse::notices_for(&site, session, hook.host),
     ));
     0

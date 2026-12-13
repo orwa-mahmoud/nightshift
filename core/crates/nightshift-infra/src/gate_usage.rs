@@ -347,6 +347,12 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
             receipt.display()
         ),
     }
+    if let Err(e) = crate::observed::redraw(site, &receipt, label) {
+        eprintln!(
+            "ns: the commands that ran were not drawn in {}: {e}",
+            receipt.display()
+        );
+    }
     handoff_log(site, label, &prev, &sp.hosts);
 }
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
-import type { ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
+import type { CommandOutput, ReceiptCommands, ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
@@ -64,6 +64,39 @@ describe("runs over HTTP", () => {
   afterEach(async () => {
     await app?.close();
     if (root !== undefined) await rm(root, { recursive: true, force: true });
+  });
+
+  it("lists what an item's host reported ran, and reads one command's output from its session on request", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-commands-"));
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const command = (id: string, at: number, outcome: string, call: string) =>
+      JSON.stringify({ id, at, kind: "command", worker: "s1", item: "1. Drop empty log lines.", reason: "npm test", data: { tool: "Bash", shown: "npm test", scope: "", outcome, result: outcome === "failed" ? "1 failed" : "3 passed", call, bytes: 9 } });
+    const events = join(project, ".nightshift/runs/tidy-logs/run/events");
+    await mkdir(events, { recursive: true });
+    await writeFile(join(events, "session-s1-laptop.jsonl"), `${command("command-t1", 1796148100, "failed", "t1")}\n${command("command-t2", 1796148200, "passed", "t2")}\n`);
+    const data = join(root, "data");
+    await mkdir(join(data, "nightshift", "sessions"), { recursive: true });
+    const transcript = join(root, "s1.jsonl");
+    await writeFile(transcript, `${JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t2", content: "0123456789" }] } })}\n`);
+    await writeFile(join(data, "nightshift", "sessions", "s1"), transcript);
+    app = await startListed(root, project, { XDG_DATA_HOME: data });
+    const base = `${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`;
+
+    const listed = await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/commands`, { headers: headers(app) });
+    expect(listed.status).toBe(200);
+    const commands = (await listed.json()) as ReceiptCommands;
+    expect(commands.groups).toHaveLength(1);
+    expect(commands.groups[0]?.attempts.map((attempt) => [attempt.outcome, attempt.call])).toEqual([["failed", "t1"], ["passed", "t2"]]);
+
+    const portion = await fetch(`${base}/commands/t2/output?offset=4&limit=3`, { headers: headers(app) });
+    expect((await portion.json()) as CommandOutput).toEqual({ available: true, text: "456", offset: 4, total: 10, cutByHost: false });
+    // The session keeps no result for the first call: its output is unavailable, never empty.
+    const gone = await fetch(`${base}/commands/t1/output`, { headers: headers(app) });
+    expect(((await gone.json()) as CommandOutput).available).toBe(false);
+    // A call the run never made is not served, whatever a session holds.
+    expect((await fetch(`${base}/commands/other/output`, { headers: headers(app) })).status).toBe(404);
+    expect((await fetch(`${base}/commands/t2/output?limit=many`, { headers: headers(app) })).status).toBe(400);
   });
 
   it("returns the fixture run, its receipt and a finding", async () => {

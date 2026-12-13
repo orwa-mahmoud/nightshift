@@ -44,6 +44,8 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_TRANSCRIPT_ENV` | Variables that carry the transcript path when the payload has none. |
 | `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_TOOL_INPUT` | Paths to the payload fields whose place differs by host. `a // b` tries `a`, then `b`. |
 | `NS_HOST_SHELL_TOOLS` | Tools that run shell commands: their command text meets every command guard. |
+| `NS_HOST_IN_CALL`, `NS_HOST_IN_EVENT`, `NS_HOST_IN_OUTPUT`, `NS_HOST_IN_ERROR_OUTPUT`, `NS_HOST_IN_INTERRUPTED`, `NS_HOST_IN_EXIT` | Paths in a post-tool payload: the host's id for the call, the event's name, what the command printed, its error output, whether it was interrupted, and an exit status given as a field. Empty where the host reports none. |
+| `NS_HOST_FAILED_EVENTS`, `NS_HOST_SUCCESS_EVENTS` | The post-tool events that mean the call failed, and that mean it succeeded. A host whose one event fires for any ended command names neither; a command whose result it does not report is recorded as unknown. |
 | `NS_HOST_WRITE_TOOLS` | Tools whose payload names the files they write. |
 | `NS_HOST_QUESTION_TOOLS` | The host's question tools. Each reads its own required `toolDeny` entry. |
 | `NS_HOST_UNFENCED_QUESTIONS` | What Start says when the host asks through a tool no hook sees, so the deny cannot be enforced. |

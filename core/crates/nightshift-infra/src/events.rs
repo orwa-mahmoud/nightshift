@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io::{self, Write as _};
+use std::path::Path;
 
 use nightshift_domain::events::{merge, stream_name, Event, Kind, Merged};
 use serde_json::{Map, Value};
@@ -24,12 +25,33 @@ pub struct Note<'a> {
 /// # Errors
 /// The stream cannot be written.
 pub fn append(site: &Site, writer: &str, note: Note<'_>) -> io::Result<Option<Event>> {
+    append_as(site, writer, note, None)
+}
+
+/// Append `note` under the id `id` when the thing it records has one of its own, so recording it
+/// twice leaves two identical events a reader counts once; a fresh id otherwise.
+///
+/// # Errors
+/// The stream cannot be written.
+pub fn append_as(
+    site: &Site,
+    writer: &str,
+    note: Note<'_>,
+    id: Option<String>,
+) -> io::Result<Option<Event>> {
     let Some(dir) = site.path("events") else {
         return Ok(None);
     };
     fs::create_dir_all(&dir)?;
+    if let Some(named) = &id {
+        // Already recorded under its own id: a second copy would differ only in its time.
+        let held = fs::read_to_string(dir.join(stream_name(writer))).unwrap_or_default();
+        if held.contains(&format!("\"id\":{}", Value::from(named.as_str()))) {
+            return Ok(None);
+        }
+    }
     let event = Event {
-        id: crate::ids::random_id(),
+        id: id.unwrap_or_else(crate::ids::random_id),
         at: crate::clock::epoch_now(),
         kind: note.kind,
         worker: note.worker.to_owned(),
@@ -107,10 +129,14 @@ pub fn writer(role: &str) -> String {
 /// Every stream of `site`'s run, merged; empty when the run has none.
 #[must_use]
 pub fn read(site: &Site) -> Merged {
-    let Some(dir) = site.path("events") else {
-        return Merged::default();
-    };
-    let mut streams: Vec<(String, String)> = fs::read_dir(&dir)
+    site.path("events")
+        .map_or_else(Merged::default, |dir| read_folder(&dir))
+}
+
+/// Every stream in the events folder `dir`, merged; empty when it holds none.
+#[must_use]
+pub fn read_folder(dir: &Path) -> Merged {
+    let mut streams: Vec<(String, String)> = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)

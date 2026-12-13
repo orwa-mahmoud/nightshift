@@ -65,6 +65,40 @@ At clock-out, the [morning receipt](morning-receipt.md#the-morning-receipt) is t
 and evidence summary, linked from the top of the index. The
 [example receipts](../examples/receipts.md#receipts) show an index and one item file.
 
+## What ran is recorded by the runtime
+
+Under each item's receipt, a **What ran** section lists the commands the agent's host reported for
+that item. Nightshift writes it and redraws it when a stretch of work closes; the agent does not.
+Each command appears once, with where it ran, how it stands, how many times it ran and one line of
+what it last said. A command that ran more than once also lists each attempt in order, and when two
+attempts both end in a whole test report, the tests that started failing, stopped failing and kept
+failing between them. A narrower rerun is a command of its own and never clears the suite it came
+from.
+
+| It shows | It never shows |
+| --- | --- |
+| The command with the value of every assignment, secret-named flag, sign-in header and URL sign-in left out | The command's output |
+| Only the program's name for a program that handles credentials | A key, token or password |
+| `passed`, `failed`, `stopped` or `unknown`, and the exit code when the host gave one | A pass the host did not report |
+
+A result the host did not report is `unknown`. A command that ended well does not prove every test
+passed. When a line of the receipt names a command in backticks and says outright that it passed or
+failed, and its last observed attempt ended the other way, the section says so; a missing result, a
+stopped command or a command the receipt does not spell exactly is never called a contradiction.
+Nothing in this section holds up a tick.
+
+The app's receipt view draws the same records, and reads a command's output only when you ask for
+it, a portion at a time, from the session that ran it. That works on the computer that ran the
+session while the host still keeps it; anywhere else the view says the output is not available, and
+the section's own lines still read.
+
+| Host | What it reports |
+| --- | --- |
+| Claude Code | Each shell command, a failed one with its exit code. |
+| Cursor | Each shell command, and a failure as its own event. |
+| Codex | Each shell command, with an exit code where its payload carries one; otherwise `unknown`. |
+| Antigravity | No per-command result: no section is written. |
+
 ## Token usage is measured by the runtime
 
 The hooks read the host's records and write a Tokens table and a Time table at the top of the

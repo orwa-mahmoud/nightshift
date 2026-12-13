@@ -4,6 +4,7 @@
 pub mod agents;
 pub mod catalog;
 pub mod chat;
+pub mod commands;
 pub mod connectors;
 pub mod contract;
 pub mod folders;

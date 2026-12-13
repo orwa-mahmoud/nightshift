@@ -25,8 +25,13 @@ run_command_files() {
     jq -r '[.. | .command? // empty][]' "$json" | grep -qF "$hook" \
       || { echo "hooks.json does not declare $hook"; return 1; }
   done
+  # The pulse answers a command that ended either way: the host sends a failed one as its own event.
+  for event in PostToolUse PostToolUseFailure; do
+    jq -e --arg e "$event" '.hooks[$e][0].hooks[0].command | test("claude-pulse")' "$json" >/dev/null \
+      || { echo "hooks.json does not send $event to the pulse"; return 1; }
+  done
   n="$(jq -r '[.. | .command? // empty] | length' "$json")"
-  [ "$n" -eq 7 ] || { echo "hooks.json declares $n commands, expected 7"; return 1; }
+  [ "$n" -eq 8 ] || { echo "hooks.json declares $n commands, expected 8"; return 1; }
 }
 
 @test "every hooks.json command quotes the plugin root (spaced-path safe)" {

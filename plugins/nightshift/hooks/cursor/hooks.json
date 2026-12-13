@@ -12,6 +12,11 @@
         "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor pulse"
       }
     ],
+    "postToolUseFailure": [
+      {
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor pulse"
+      }
+    ],
     "afterAgentThought": [
       {
         "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor pulse"

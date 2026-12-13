@@ -5,11 +5,15 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::contract::{error, path_match, status, text, value};
+use nightshift_application::app::commands;
+use nightshift_application::app::contract::{
+    error, number as contract_number, path_match, status, text, value,
+};
 use nightshift_application::app::projects;
 use nightshift_application::app::run_actions;
 use nightshift_application::app::runs::{self, Run, RunError};
 use nightshift_application::app::verbs::VerbError;
+use nightshift_domain::observed::Observation;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
 use nightshift_domain::run_review::{Check, Review};
@@ -215,6 +219,72 @@ fn receipt(project_id: &str, run_id: &str, receipt_id: &str) -> Answer {
     }
 }
 
+fn observation_json(o: &Observation) -> Value {
+    json!({
+        "at": o.at,
+        "outcome": o.outcome.word(),
+        "exit": o.exit,
+        "result": o.result,
+        "call": o.call,
+        "failedTests": o.failed_tests,
+        "bytes": o.bytes,
+    })
+}
+
+/// The commands observed for a receipt's item, grouped, with the receipt's claims they contradict.
+fn receipt_commands(project_id: &str, run_id: &str, receipt_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match commands::of_receipt(&project, run_id, receipt_id) {
+        Ok((groups, found)) => Answer::json(
+            status("ok"),
+            &json!({
+                "groups": groups.iter().map(|g| json!({
+                    "shown": g.shown,
+                    "scope": g.scope,
+                    "attempts": g.attempts.iter().map(observation_json).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+                "discrepancies": found.iter().map(|d| json!({
+                    "shown": d.shown,
+                    "claim": d.claim,
+                    "observed": d.observed.word(),
+                })).collect::<Vec<_>>(),
+            }),
+        ),
+        Err(e) => run_error("reading the commands that ran", e),
+    }
+}
+
+/// A portion of one command's output, or word that it cannot be had.
+fn command_output(project_id: &str, run_id: &str, call_id: &str, url: &str) -> Answer {
+    use nightshift_domain::url_text::query_value;
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let number = |name: &str, default: usize| match query_value(url, name) {
+        None => Some(default),
+        Some(given) => given.parse::<usize>().ok(),
+    };
+    let portion = usize::try_from(contract_number("COMMAND_OUTPUT_PORTION")).unwrap_or(usize::MAX);
+    let (Some(offset), Some(limit)) = (number("offset", 0), number("limit", portion)) else {
+        return invalid_action();
+    };
+    match commands::output(&project, run_id, call_id, offset, limit) {
+        Ok(Some(o)) => Answer::json(
+            status("ok"),
+            &json!({ "available": true, "text": o.text, "offset": o.offset, "total": o.total, "cutByHost": o.cut_by_host }),
+        ),
+        Ok(None) => Answer::json(
+            status("ok"),
+            &json!({ "available": false, "text": "", "offset": 0, "total": 0, "cutByHost": false }),
+        ),
+        Err(e) => run_error("reading a command's output", e),
+    }
+}
+
 fn image(project_id: &str, run_id: &str, path: &str) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
@@ -401,6 +471,12 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
     if let (true, Some(h)) = (get, at("diff")) {
         return Some(diff(&h[0], &h[1]));
+    }
+    if let (true, Some(h)) = (get, at("receiptCommands")) {
+        return Some(receipt_commands(&h[0], &h[1], &h[2]));
+    }
+    if let (true, Some(h)) = (get, at("commandOutput")) {
+        return Some(command_output(&h[0], &h[1], &h[2], call.url));
     }
     if let (true, Some(h)) = (get, at("receipt")) {
         return Some(receipt(&h[0], &h[1], &h[2]));

@@ -7,6 +7,10 @@ export const RUN_PATHS = {
   runs: "/api/projects/:projectId/runs",
   run: "/api/projects/:projectId/runs/:runId",
   receipt: "/api/projects/:projectId/runs/:runId/receipts/:receiptId",
+  /** The commands observed for the item a receipt belongs to. */
+  receiptCommands: "/api/projects/:projectId/runs/:runId/receipts/:receiptId/commands",
+  /** A portion of what one of the run's commands printed; `offset` and `limit` count characters. */
+  commandOutput: "/api/projects/:projectId/runs/:runId/commands/:callId/output",
   stop: "/api/projects/:projectId/runs/:runId/stop",
   message: "/api/projects/:projectId/runs/:runId/messages",
   diff: "/api/projects/:projectId/runs/:runId/diff",
@@ -281,6 +285,63 @@ export interface ReceiptDocument {
   readonly path: string;
   readonly kind: ReceiptKind;
   readonly markdown: string;
+}
+
+/** How a command ended, as far as its host said. `unknown` is a result that was not reported, never a pass. */
+export const COMMAND_OUTCOMES = ["passed", "failed", "stopped", "unknown"] as const;
+export type CommandOutcome = (typeof COMMAND_OUTCOMES)[number];
+
+/** The characters of a command's output one request returns when it names no `limit`. */
+export const COMMAND_OUTPUT_PORTION = 20000;
+
+/** One time a command ran. */
+export interface CommandAttempt {
+  /** Epoch seconds. */
+  readonly at: number;
+  readonly outcome: CommandOutcome;
+  /** The exit status, when the host gave one. */
+  readonly exit: number | null;
+  /** One line of what it said, with nothing secret in it. */
+  readonly result: string;
+  /** The host's id for the call, which asks for its output; empty when the host gave none. */
+  readonly call: string;
+  /** The tests a whole report named as failed; null when the output was no such report. */
+  readonly failedTests: readonly string[] | null;
+  /** How much it printed, in bytes. */
+  readonly bytes: number;
+}
+
+/** Every attempt of one command in one place, in the order they ran. */
+export interface CommandGroup {
+  /** The command as it is safe to show. */
+  readonly shown: string;
+  /** Where it ran, below the work it belongs to; empty at its root. */
+  readonly scope: string;
+  readonly attempts: readonly CommandAttempt[];
+}
+
+/** A line of the receipt that says a command passed or failed when it was last observed otherwise. */
+export interface CommandDiscrepancy {
+  readonly shown: string;
+  readonly claim: string;
+  readonly observed: CommandOutcome;
+}
+
+export interface ReceiptCommands {
+  readonly groups: readonly CommandGroup[];
+  readonly discrepancies: readonly CommandDiscrepancy[];
+}
+
+/** A portion of a command's output, read from the session it ran in. */
+export interface CommandOutput {
+  /** False when the session's record is gone, was never on this computer, or keeps no result for the call. */
+  readonly available: boolean;
+  readonly text: string;
+  /** Where this portion starts in the whole output, in characters. */
+  readonly offset: number;
+  readonly total: number;
+  /** Whether the host cut the output short before it kept it. */
+  readonly cutByHost: boolean;
 }
 
 /** What a run changed on its branch, from where it started. */

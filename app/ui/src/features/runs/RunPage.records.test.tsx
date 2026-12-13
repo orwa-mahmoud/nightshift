@@ -108,6 +108,7 @@ const answer = (url: string): Response | Promise<Response> => {
       { id: "e2", kind: TIMELINE_KINDS.itemFinished, at: "2026-11-18T07:00:00+04:00", itemId: "a1aa", decisionId: null, title: "Write it." },
     ], decisions: { parked: 0, answered: 0 } });
   }
+  if (rest.endsWith("/commands")) return Response.json({ groups: [], discrepancies: [] });
   if (rest.startsWith("/receipts/")) {
     const id = rest.slice("/receipts/".length);
     const link = run.receipts.find((receipt) => receipt.id === id);
@@ -262,7 +263,7 @@ describe("a run's records, opened organised", () => {
         const before = asked.length;
         await userEvent.click(within(within(page).getByTestId("review-first")).getByRole("button", { name: `2. Check it for ${run.title}.` }));
         expect(await screen.findByText(new RegExp(`Written in ${projectId} for ${run.id.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}: 02-check-it-b2bb\\.`))).toBeInTheDocument();
-        expect(asked.slice(before).filter((url) => url.includes("/receipts/"))).toEqual([`/api/projects/${projectId}/runs/${encodeURIComponent(run.id)}/receipts/02-check-it-b2bb`]);
+        expect(asked.slice(before).filter((url) => url.includes("/receipts/") && !url.endsWith("/commands"))).toEqual([`/api/projects/${projectId}/runs/${encodeURIComponent(run.id)}/receipts/02-check-it-b2bb`]);
       }
     }
   });

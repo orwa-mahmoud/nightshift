@@ -36,12 +36,14 @@ pub fn spelled(text: &str) -> String {
     }
 }
 
-/// Files only the core writes and the recorded shell never did: each run's event logs and the
-/// machine id their writers carry. Their own tests check them; a shell comparison leaves them out.
+/// Files only the core writes and the recorded shell never did: each run's event logs, the
+/// machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(rel: &str) -> bool {
     let rel = spelled(rel);
-    rel.contains("/run/events/") || rel.ends_with(".config/nightshift/machine-id")
+    rel.contains("/run/events/")
+        || rel.ends_with(".config/nightshift/machine-id")
+        || rel.contains(".local/share/nightshift/sessions/")
 }
 
 /// Copy the tree `from` into `to`, keeping each file's modification time, and leaving out every
