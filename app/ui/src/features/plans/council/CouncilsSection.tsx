@@ -1,0 +1,180 @@
+import type { CouncilSettingsChange, ParticipantRequest } from "@contracts/council";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import { NAMESPACES } from "@core/constants";
+import { ActionIcon, Anchor, Badge, Button, Divider, Group, Modal, Stack, Text } from "@mantine/core";
+import { useAction } from "@shared/catalog/context";
+import { useFormat } from "@shared/format";
+import { QueryState } from "@shared/ui/QueryState";
+import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
+import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router";
+import { councilPagePath } from "../paths";
+import { refreshCouncil, startCouncil, useCouncils } from "./api";
+import { CouncilSettingsForm } from "./CouncilSettingsForm";
+import { EMPTY_SEAT, participantRequestOf, participantsArgument, requiredText, type SeatDraft, settingsArgument } from "./requests";
+import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
+import { SeatFields } from "./SeatFields";
+import { CouncilProblem, useCouncilCall } from "./use-council-call";
+
+/** Starts a council and opens it: the one way both a click and the assistant start one. */
+const useStartCouncil = (projectId: string, planKey: string) => {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return async (participants: readonly ParticipantRequest[], settings: CouncilSettingsChange) => {
+    const detail = await startCouncil({ projectId, planKey, participants, ...(Object.keys(settings).length === 0 ? {} : { settings }) });
+    refreshCouncil(queryClient, projectId, detail.council.id);
+    void navigate(councilPagePath(projectId, planKey, detail.council.id));
+    return detail;
+  };
+};
+
+/** The seats and settings a council starts with; it can grow, shrink and change after it starts. */
+const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
+  projectId: string;
+  opened: boolean;
+  onClose: () => void;
+  onStart: (participants: readonly ParticipantRequest[], settings: CouncilSettingsChange) => Promise<unknown>;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  // Each seat keeps its own key while seats before it are taken away.
+  const [seats, setSeats] = useState<readonly { key: number; seat: SeatDraft }[]>([{ key: 0, seat: EMPTY_SEAT }]);
+  const [nextKey, setNextKey] = useState(1);
+  const [settings, setSettings] = useState<CouncilSettingsChange>({});
+  const call = useCouncilCall("council.start");
+  const requests = seats.flatMap(({ seat }) => {
+    const request = participantRequestOf(seat);
+    return request === null ? [] : [request];
+  });
+  const groups = [...new Set(seats.flatMap(({ seat }) => seat.groups))];
+  return (
+    <Modal opened={opened} onClose={onClose} title={t("council.start.title")} radius="lg" size="xl">
+      <Stack gap="md" data-testid="start-council">
+        <Text size="sm" c="dimmed">
+          {t("council.start.hint")}
+        </Text>
+        {seats.map(({ key, seat }, index) => (
+          <Group key={key} align="flex-end" gap="xs" wrap="nowrap">
+            <div style={{ flex: 1 }}>
+              <SeatFields
+                projectId={projectId}
+                seat={seat}
+                groups={groups}
+                name={t("council.start.seatName", { index: index + 1 })}
+                onChange={(next) => { setSeats(seats.map((current) => (current.key === key ? { key, seat: next } : current))); }}
+              />
+            </div>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={t("council.start.removeSeat", { index: index + 1 })}
+              disabled={seats.length === 1}
+              onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Group>
+        ))}
+        <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => { setSeats([...seats, { key: nextKey, seat: EMPTY_SEAT }]); setNextKey(nextKey + 1); }} style={{ alignSelf: "flex-start" }}>
+          {t("council.start.addSeat")}
+        </Button>
+        <Divider label={t("council.settings.label")} labelPosition="left" />
+        <CouncilSettingsForm value={settings} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
+        <Button
+          fullWidth
+          loading={call.pending}
+          disabled={requests.length === 0 || requests.length !== seats.length}
+          onClick={() => { void call.run(() => onStart(requests, settings)); }}
+        >
+          {t("council.start.go")}
+        </Button>
+        <CouncilProblem error={call.error} />
+      </Stack>
+    </Modal>
+  );
+};
+
+/** A plan's councils, newest first, each opened on its own page, and starting another. */
+export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: string; planKey: string }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  const councils = useCouncils(projectId);
+  const navigate = useNavigate();
+  const [starting, setStarting] = useState(false);
+  const start = useStartCouncil(projectId, planKey);
+  const ours = (councils.data?.councils ?? []).filter((council) => council.planKey === planKey).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const ids = ours.map((council) => council.id);
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "council.start",
+        kind: ACTION_KINDS.write,
+        description: "Start a planning council on the open plan and open it: any number of participants, each on its own agent, connection and model, with any settings changed from the council's defaults.",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { participants: { type: "array", items: PARTICIPANT_SCHEMA, minItems: 1 }, settings: SETTINGS_SCHEMA },
+          required: ["participants"],
+          additionalProperties: false,
+        },
+      },
+      run: (args) => start(participantsArgument(args.participants), args.settings === undefined ? {} : settingsArgument(args.settings, "settings")),
+    }),
+    [projectId, planKey],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "council.open",
+        kind: ACTION_KINDS.navigate,
+        description: "Open one of the open plan's councils.",
+        arguments: { type: "object", properties: { councilId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The council's id." } }, required: ["councilId"], additionalProperties: false },
+      },
+      isAvailable: () => ids.length > 0,
+      run: (args) => { void navigate(councilPagePath(projectId, planKey, requiredText(args, "councilId"))); },
+    }),
+    [projectId, planKey, ids.join("|")],
+  );
+
+  return (
+    <Section title={t("council.label")}>
+      <Stack gap="sm">
+        <Group justify="space-between">
+          <Text size="sm" c="dimmed">
+            {t("council.intro")}
+          </Text>
+          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => { setStarting(true); }}>
+            {t("council.start.label")}
+          </Button>
+        </Group>
+        <QueryState isPending={councils.isPending} error={councils.error} hasData={councils.data !== undefined} onRetry={() => void councils.refetch()} failureMessage={t("council.listFailed")}>
+          {ours.length === 0 ? (
+            <StateView state={{ kind: "empty", message: t("council.none") }} />
+          ) : (
+            <Stack gap={6} data-testid="council-list">
+              {ours.map((council) => (
+                <Group key={council.id} justify="space-between" wrap="nowrap">
+                  <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
+                    {council.title}
+                  </Anchor>
+                  <Group gap="xs" wrap="nowrap">
+                    {council.busy && <Badge variant="light" color="blue">{t("council.busy")}</Badge>}
+                    <Text size="xs" c="dimmed">
+                      {format.dateTime(council.createdAt)}
+                    </Text>
+                  </Group>
+                </Group>
+              ))}
+            </Stack>
+          )}
+        </QueryState>
+      </Stack>
+      {starting && <StartCouncilDialog projectId={projectId} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />}
+    </Section>
+  );
+};

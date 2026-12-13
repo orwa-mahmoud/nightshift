@@ -21,6 +21,7 @@ pub mod calendar;
 pub mod catalog;
 pub mod chat;
 pub mod cksum;
+pub mod council;
 pub mod database;
 pub mod decision;
 pub mod defaults;

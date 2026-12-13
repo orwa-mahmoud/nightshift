@@ -8,6 +8,7 @@ pub mod chat;
 pub mod commands;
 pub mod connectors;
 pub mod contract;
+pub mod council;
 pub mod folders;
 pub mod health;
 pub mod history;

@@ -9,6 +9,7 @@ mod agents;
 mod catalogs;
 mod chat;
 pub(crate) use chat::{is_upload, upload};
+mod council;
 mod health;
 mod history;
 mod plans;
@@ -261,6 +262,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| health::route(call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
+        .or_else(|| council::route(shared, call))
         .or_else(|| agents::route(call))
     {
         return answer;

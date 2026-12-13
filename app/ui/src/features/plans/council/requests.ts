@@ -1,0 +1,164 @@
+import type {
+  CouncilAction,
+  CouncilContext,
+  CouncilMessageRequest,
+  CouncilParticipant,
+  CouncilSettingsChange,
+  ParticipantChange,
+  ParticipantRequest,
+} from "@contracts/council";
+import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, PARTICIPANT_STATES } from "@contracts/council";
+import { seatOf } from "@contracts/agents";
+
+/** One seat as the owner fills it in before it joins: the picked agent, connection and model, its effort, and its optional label, groups and context. */
+export interface SeatDraft {
+  /** A model picker's value: `host`, `host/connection`, then `model <id>`; null before one is picked. */
+  readonly choice: string | null;
+  readonly effort: string | null;
+  readonly label: string;
+  readonly groups: readonly string[];
+  /** What it alone is told; null follows the council. */
+  readonly context: CouncilContext | null;
+}
+
+export const EMPTY_SEAT: SeatDraft = { choice: null, effort: null, label: "", groups: [], context: null };
+
+/** The request a filled-in seat joins with; null while no agent is picked. Only what the owner set is sent. */
+export const participantRequestOf = (draft: SeatDraft): ParticipantRequest | null => {
+  const seat = draft.choice === null ? null : seatOf(draft.choice);
+  if (seat === null) return null;
+  const label = draft.label.trim();
+  return {
+    host: seat.host,
+    ...(seat.connection === undefined ? {} : { connection: seat.connection }),
+    ...(seat.model === undefined ? {} : { model: seat.model }),
+    ...(draft.effort === null ? {} : { effort: draft.effort }),
+    ...(label === "" ? {} : { label }),
+    ...(draft.groups.length === 0 ? {} : { groups: [...draft.groups] }),
+    ...(draft.context === null ? {} : { context: draft.context }),
+  };
+};
+
+/** A recipient as the picker holds it: a participant by its id, or a group by its name, kept apart so a group may share a participant's name. */
+const RECIPIENT_PREFIXES = { participant: "participant:", group: "group:" } as const;
+
+export const participantRecipient = (id: string): string => `${RECIPIENT_PREFIXES.participant}${id}`;
+export const groupRecipient = (name: string): string => `${RECIPIENT_PREFIXES.group}${name}`;
+
+/** The `to` a message names for the recipients picked: participants by id and groups by name. */
+export const recipientsOf = (picked: readonly string[]): string[] =>
+  picked.map((value) => {
+    if (value.startsWith(RECIPIENT_PREFIXES.participant)) return value.slice(RECIPIENT_PREFIXES.participant.length);
+    if (value.startsWith(RECIPIENT_PREFIXES.group)) return value.slice(RECIPIENT_PREFIXES.group.length);
+    throw new Error(`the recipient ${value} is neither a participant nor a group`);
+  });
+
+/**
+ * A message to the council. Picked recipients are sent as `to`; with none picked, `to` is left
+ * out, so the `@names` in the text decide, and a text that names nobody reaches everyone.
+ */
+export const messageRequestOf = (text: string, action: CouncilAction, picked: readonly string[]): CouncilMessageRequest => ({
+  text,
+  action,
+  ...(picked.length === 0 ? {} : { to: recipientsOf(picked) }),
+});
+
+/** Every group a participant still in the council belongs to, once each, in the order they first appear. */
+export const groupsOf = (participants: readonly CouncilParticipant[]): string[] => [
+  ...new Set(participants.filter((participant) => participant.state !== PARTICIPANT_STATES.left).flatMap((participant) => participant.groups)),
+];
+
+export const isPresent = (participant: CouncilParticipant): boolean => participant.state !== PARTICIPANT_STATES.left;
+
+/** The participants still in the council in the order they take turns: the custom order first, then the rest in the council's own order. */
+export const inTurnOrder = (participants: readonly CouncilParticipant[], turns: readonly string[]): CouncilParticipant[] => {
+  const present = participants.filter(isPresent);
+  const placed = turns.flatMap((id) => present.filter((participant) => participant.id === id));
+  return [...placed, ...present.filter((participant) => !turns.includes(participant.id))];
+};
+
+/** Who a council entry names, as the owner reads it: the participant's label, else the name as given. */
+export const nameIn = (participants: readonly CouncilParticipant[], id: string): string => participants.find((participant) => participant.id === id)?.label ?? id;
+
+/** Whether the entry's author is a participant; anyone else who asks or decides is the owner at the app. */
+export const isParticipant = (participants: readonly CouncilParticipant[], id: string): boolean => participants.some((participant) => participant.id === id);
+
+// What the assistant's calls carry, read loudly: a wrong shape says which argument and why.
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const requiredText = (args: Readonly<Record<string, unknown>>, name: string): string => {
+  const value = args[name];
+  if (typeof value !== "string" || value.trim() === "") throw new Error(`${name} must be non-empty text`);
+  return value;
+};
+
+export const numberOf = (args: Readonly<Record<string, unknown>>, name: string): number => {
+  const value = args[name];
+  if (typeof value !== "number" || !Number.isInteger(value)) throw new Error(`${name} must be a whole number`);
+  return value;
+};
+
+const textsOf = (value: unknown, name: string): string[] => {
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) throw new Error(`${name} must be a list of text`);
+  return value;
+};
+
+export const optionalTexts = (args: Readonly<Record<string, unknown>>, name: string): string[] | undefined => (args[name] === undefined ? undefined : textsOf(args[name], name));
+
+const isContext = (value: unknown): value is CouncilContext => Object.values<unknown>(COUNCIL_CONTEXTS).includes(value);
+
+export const actionOf = (value: unknown): CouncilAction => {
+  if (value === undefined) return COUNCIL_ACTIONS.ask;
+  const found = Object.values(COUNCIL_ACTIONS).find((action) => action === value);
+  if (found === undefined) throw new Error(`action must be one of ${Object.values(COUNCIL_ACTIONS).join(", ")}`);
+  return found;
+};
+
+/** One participant from an assistant's call; the server checks the rest of what it names. */
+export const participantArgument = (value: unknown, name: string): ParticipantRequest => {
+  if (!isRecord(value) || typeof value.host !== "string" || value.host === "") throw new Error(`${name} must name its host`);
+  if (value.context !== undefined && !isContext(value.context)) throw new Error(`${name}.context must be one of ${Object.values(COUNCIL_CONTEXTS).join(", ")}`);
+  const text = (key: string) => {
+    const field = value[key];
+    if (field === undefined) return {};
+    if (typeof field !== "string") throw new Error(`${name}.${key} must be text`);
+    return { [key]: field };
+  };
+  return {
+    host: value.host,
+    ...text("connection"),
+    ...text("model"),
+    ...text("effort"),
+    ...text("label"),
+    ...(value.groups === undefined ? {} : { groups: textsOf(value.groups, `${name}.groups`) }),
+    ...(value.context === undefined ? {} : { context: value.context }),
+  };
+};
+
+export const participantsArgument = (value: unknown): ParticipantRequest[] => {
+  if (!Array.isArray(value) || value.length === 0) throw new Error("participants must be a list of at least one participant");
+  return value.map((entry, index) => participantArgument(entry, `participants[${String(index)}]`));
+};
+
+/** A change to the settings from an assistant's call, passed on whole: the server names a field it refuses. */
+export const settingsArgument = (value: unknown, name: string): CouncilSettingsChange => {
+  if (!isRecord(value)) throw new Error(`${name} must be an object of settings`);
+  return value;
+};
+
+export const participantChangeArgument = (args: Readonly<Record<string, unknown>>): ParticipantChange => {
+  const label = args.label;
+  if (label !== undefined && typeof label !== "string") throw new Error("label must be text");
+  const context = args.context;
+  if (context !== undefined && context !== null && !isContext(context)) throw new Error(`context must be one of ${Object.values(COUNCIL_CONTEXTS).join(", ")}, or null to follow the council`);
+  const groups = optionalTexts(args, "groups");
+  return {
+    ...(label === undefined ? {} : { label }),
+    ...(groups === undefined ? {} : { groups }),
+    ...(context === undefined ? {} : { context }),
+  };
+};
+
+/** A picker's value as one of an enum's values; null for no value or one the enum does not hold. */
+export const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => values.find((candidate) => candidate === value) ?? null;

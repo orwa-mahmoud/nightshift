@@ -196,6 +196,23 @@ pub struct Chat {
     watchers: Mutex<BTreeMap<String, Sender<&'static str>>>,
     /// Held while a conversation's line is read and written, so two changes never cross.
     lines: Mutex<()>,
+    /// What else offers tools to a conversation's agent, run by the server itself.
+    tools: Mutex<Vec<Weak<dyn SessionTools>>>,
+}
+
+/// Something beside the screen that offers tools to some conversations' agents, such as a
+/// planning council to its participants.
+pub trait SessionTools: Send + Sync {
+    /// The MCP tool descriptors it offers the conversation `session`; none for one it has no
+    /// part in.
+    fn tools(&self, session: &str) -> Vec<Value>;
+    /// Run `name` for `session`; `None` when it is not one of its tools for that conversation.
+    fn call(
+        &self,
+        session: &str,
+        name: &str,
+        args: &serde_json::Map<String, Value>,
+    ) -> Option<Result<Value, String>>;
 }
 
 fn now() -> String {
@@ -271,6 +288,7 @@ impl Chat {
             origin,
             watchers: Mutex::new(BTreeMap::new()),
             lines: Mutex::new(()),
+            tools: Mutex::new(Vec::new()),
         });
         let idle = Arc::downgrade(&chat);
         std::thread::spawn(move || loop {
@@ -1431,6 +1449,75 @@ impl Chat {
         }
     }
 
+    /// Offer `offered`'s tools to the conversations it names, for as long as it lives.
+    pub fn offer_tools(&self, offered: Weak<dyn SessionTools>) {
+        self.tools
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(offered);
+    }
+
+    fn offered(&self) -> Vec<Arc<dyn SessionTools>> {
+        self.tools
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
+    }
+
+    /// The agent's reply in the conversation's latest turn: its last whole message, or what the
+    /// turn ended with when it gave none.
+    ///
+    /// # Errors
+    /// No such session, or the store cannot be read.
+    pub fn last_reply(&self, id: &str) -> Result<String, ChatError> {
+        let turn = self
+            .lock()
+            .get(id)
+            .ok_or_else(|| ChatError::Unknown(id.to_owned()))?
+            .thread
+            .turn;
+        let events = self.with_store(|store| store.events(id, 0))?;
+        let of_turn: Vec<Value> = events
+            .iter()
+            .filter(|e| e.turn == turn)
+            .filter_map(|e| serde_json::from_str(&e.json).ok())
+            .collect();
+        let message = of_turn
+            .iter()
+            .rev()
+            .find(|e: &&Value| e["kind"] == "message" && e["role"] == "assistant")
+            .or_else(|| of_turn.iter().rev().find(|e| e["kind"] == "turn-end"))
+            .and_then(|e| e["text"].as_str())
+            .unwrap_or_default();
+        Ok(message.to_owned())
+    }
+
+    /// The tokens the conversation has used, as far as its host has reported: every request
+    /// counted when it reports that, else the room it takes now. `None` before any report.
+    #[must_use]
+    pub fn used_tokens(&self, id: &str) -> Option<u64> {
+        let s = self.lock();
+        let report = &s.get(id)?.thread.context;
+        report
+            .parts
+            .iter()
+            .find(|(name, _)| *name == "session-total")
+            .map(|(_, tokens)| *tokens)
+            .or(report.used)
+    }
+
+    /// How many conversations run an agent now, by host.
+    #[must_use]
+    pub fn running(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for l in self.lock().values().filter(|l| l.agent.is_some()) {
+            *out.entry(l.stored.summary.host.clone()).or_insert(0) += 1;
+        }
+        out
+    }
+
     /// The bridge to the screen's catalog.
     #[must_use]
     pub fn bridge(&self) -> &Arc<Bridge> {
@@ -1473,6 +1560,25 @@ impl Door for SessionDoor {
 
     fn ask(&self, tool: &str, input: &Value) -> Option<Value> {
         Some(self.chat.ask(&self.id, tool, input.clone()).to_json())
+    }
+
+    fn own_tools(&self) -> Vec<Value> {
+        self.chat
+            .offered()
+            .iter()
+            .flat_map(|t| t.tools(&self.id))
+            .collect()
+    }
+
+    fn own_call(
+        &self,
+        name: &str,
+        args: &serde_json::Map<String, Value>,
+    ) -> Option<Result<Value, String>> {
+        self.chat
+            .offered()
+            .iter()
+            .find_map(|t| t.call(&self.id, name, args))
     }
 }
 

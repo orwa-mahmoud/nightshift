@@ -25,6 +25,16 @@ pub trait Door {
     /// Ask the person whether `tool` may run with `input`; `None` on a server without the
     /// permission tool. Blocks until they answer.
     fn ask(&self, tool: &str, input: &Value) -> Option<Value>;
+    /// Tools the server itself runs for this door's agent, beside the screen's catalog: each an
+    /// MCP tool descriptor.
+    fn own_tools(&self) -> Vec<Value> {
+        Vec::new()
+    }
+    /// Run one of [`Door::own_tools`]: `None` when `name` is none of them. The text answers the
+    /// agent; an error is told to it as one, with what to do.
+    fn own_call(&self, _name: &str, _args: &Map<String, Value>) -> Option<Result<Value, String>> {
+        None
+    }
 }
 
 fn text(value: &Value, is_error: bool) -> Value {
@@ -38,8 +48,8 @@ fn text(value: &Value, is_error: bool) -> Value {
     out
 }
 
-fn tool_list(permission: bool) -> Vec<Value> {
-    let mut tools = Vec::new();
+fn tool_list(door: &dyn Door, permission: bool) -> Vec<Value> {
+    let mut tools = door.own_tools();
     if permission {
         tools.push(json!({
             "name": super::contract::text("PERMISSION_TOOL"),
@@ -93,6 +103,9 @@ fn call_tool(
     args: &Map<String, Value>,
 ) -> Result<Value, (i64, String)> {
     let field = |k: &str| args.get(k).and_then(Value::as_str);
+    if let Some(ran) = door.own_call(name, args) {
+        return Ok(ran.map_or_else(|e| text(&json!(e), true), |answer| text(&answer, false)));
+    }
     if permission && name == super::contract::text("PERMISSION_TOOL") {
         let Some(tool) = field("tool_name") else {
             return Ok(invalid(name, "tool_name must be text"));
@@ -199,7 +212,7 @@ fn respond(door: &dyn Door, permission: bool, message: &Value) -> Option<Value> 
             )
         }
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tool_list(permission) })),
+        "tools/list" => Ok(json!({ "tools": tool_list(door, permission) })),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let empty = Map::new();

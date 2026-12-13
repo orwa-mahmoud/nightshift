@@ -14,6 +14,9 @@ use nightshift_infra::{archive, git, hosts, plan_record, plan_room, scaffold, sh
 const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
 const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
 const RECORD_USAGE: &str = include_str!("../../usage/plan-record.txt");
+const WRITE_USAGE: &str = include_str!("../../usage/plan-write.txt");
+/// How many times a write tries the site lock before it refuses.
+const LOCK_TRIES: u32 = 20;
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
     eprintln!("{verb}: {message}");
@@ -201,6 +204,69 @@ fn refuse(what: &str, repair: Option<&str>) -> u8 {
     1
 }
 
+/// A waiting plan opened for a verb: its site, key, file, record and text.
+struct Opened {
+    site: Site,
+    key: String,
+    file: PathBuf,
+    record: PathBuf,
+    text: String,
+}
+
+/// Open the plan `plan` of the workspace `--project` names, or print why there is none.
+fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
+    let project: PathBuf =
+        value(pairs, "--project").map_or_else(super::host_project, PathBuf::from);
+    let Ok(ws) = workspace_root(&project) else {
+        return Err(refuse(
+            &format!("workspace no workspace at {}", project.display()),
+            Some("run Setup in the project first"),
+        ));
+    };
+    let site = match Site::open(&ws, super::named_run()) {
+        Ok(site) => site,
+        Err(e) => {
+            return Err(refuse(
+                &format!("layout the layout table cannot be read: {e}"),
+                None,
+            ))
+        }
+    };
+    let key = slug(plan);
+    if key.is_empty() {
+        return Err(refuse(
+            &format!("plan {plan} has no letters or digits to name it by"),
+            None,
+        ));
+    }
+    let Some(record_file) = plan_record::file(&site, &key) else {
+        return Err(refuse(
+            "layout this workspace keeps no plan records",
+            Some("preview the move to run folders with ns migrate-state, make it with --apply"),
+        ));
+    };
+    let plan_file = site
+        .path("plans")
+        .unwrap_or_default()
+        .join(format!("{key}.md"));
+    let Some(text) = fs::read_to_string(&plan_file)
+        .ok()
+        .filter(|_| is_plain_file(&plan_file))
+    else {
+        return Err(refuse(
+            &format!("plan no plan named {plan} in {}", site.name("plans")),
+            Some("list the waiting plans with ns plan-enter"),
+        ));
+    };
+    Ok(Opened {
+        site,
+        key,
+        file: plan_file,
+        record: record_file,
+        text,
+    })
+}
+
 /// `ns plan-record [--project DIR] --plan NAME [--action A [--by NAME] [--run RUN] [--note T]]`.
 /// Exit 0 printed or recorded, 1 refused, 2 usage.
 pub fn run_record(args: &[String]) -> u8 {
@@ -213,56 +279,27 @@ pub fn run_record(args: &[String]) -> u8 {
         return fail("plan-record", "--plan is required", 2);
     };
     let action = value(&pairs, "--action").unwrap_or_default();
-    if !matches!(action.as_str(), "" | "proposed" | "approved" | "reviewed") {
+    if !matches!(
+        action.as_str(),
+        "" | "proposed" | "approved" | "reviewed" | "decided"
+    ) {
         return fail(
             "plan-record",
-            "--action must be proposed, approved or reviewed",
+            "--action must be proposed, approved, reviewed or decided",
             2,
         );
     }
-    let project: PathBuf =
-        value(&pairs, "--project").map_or_else(super::host_project, PathBuf::from);
-    let Ok(ws) = workspace_root(&project) else {
-        return refuse(
-            &format!("workspace no workspace at {}", project.display()),
-            Some("run Setup in the project first"),
-        );
+    let opened = match open_plan(&pairs, &plan) {
+        Ok(o) => o,
+        Err(code) => return code,
     };
-    let site = match Site::open(&ws, super::named_run()) {
-        Ok(site) => site,
-        Err(e) => {
-            return refuse(
-                &format!("layout the layout table cannot be read: {e}"),
-                None,
-            )
-        }
-    };
-    let key = slug(&plan);
-    if key.is_empty() {
-        return refuse(
-            &format!("plan {plan} has no letters or digits to name it by"),
-            None,
-        );
-    }
-    let Some(record_file) = plan_record::file(&site, &key) else {
-        return refuse(
-            "layout this workspace keeps no plan records",
-            Some("preview the move to run folders with ns migrate-state, make it with --apply"),
-        );
-    };
-    let plan_file = site
-        .path("plans")
-        .unwrap_or_default()
-        .join(format!("{key}.md"));
-    let Some(text) = fs::read_to_string(&plan_file)
-        .ok()
-        .filter(|_| is_plain_file(&plan_file))
-    else {
-        return refuse(
-            &format!("plan no plan named {plan} in {}", site.name("plans")),
-            Some("list the waiting plans with ns plan-enter"),
-        );
-    };
+    let Opened {
+        site,
+        key,
+        record: record_file,
+        text,
+        ..
+    } = opened;
     let rev = plan_record::revision(&text);
     if action.is_empty() {
         println!("revision {rev}");
@@ -335,5 +372,66 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         );
     }
     println!("ok record {} by {by} at revision {}", p.action, p.rev);
+    0
+}
+
+/// `ns plan-write [--project DIR] --plan NAME --revision REV --from FILE`: replace a waiting
+/// plan's text with FILE's, only while the plan is still at REV, under the site lock, so a writer
+/// never overwrites a later edit it has not seen. Exit 0 written, 1 refused (stale included), 2 usage.
+pub fn run_write(args: &[String]) -> u8 {
+    let flags = ["--project", "--plan", "--revision", "--from"];
+    let pairs = match parse("plan-write", args, &flags, WRITE_USAGE, 2) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let (Some(plan), Some(based_on), Some(from)) = (
+        value(&pairs, "--plan").filter(|p| !p.is_empty()),
+        value(&pairs, "--revision").filter(|r| !r.is_empty()),
+        value(&pairs, "--from").filter(|f| !f.is_empty()),
+    ) else {
+        return fail(
+            "plan-write",
+            "--plan, --revision and --from are required",
+            2,
+        );
+    };
+    let Ok(next) = fs::read_to_string(&from) else {
+        return refuse(
+            &format!("from {from} cannot be read as text"),
+            Some("pass the file that holds the plan's new text"),
+        );
+    };
+    // The plan is read again under the lock, so the revision it is checked at is the one written over.
+    let site = match open_plan(&pairs, &plan) {
+        Ok(o) => o.site,
+        Err(code) => return code,
+    };
+    let Some(_held) = site
+        .path("lock")
+        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
+    else {
+        return refuse(
+            "lock another writer holds the site lock",
+            Some("run this again"),
+        );
+    };
+    let opened = match open_plan(&pairs, &plan) {
+        Ok(o) => o,
+        Err(code) => return code,
+    };
+    let current = plan_record::revision(&opened.text);
+    if current != based_on {
+        println!("refuse stale the plan is at revision {current}, not {based_on}");
+        println!("current {current}");
+        println!("repair read the plan again and make the change on revision {current}");
+        return 1;
+    }
+    if let Err(e) = nightshift_infra::write::replace(&opened.file, &next) {
+        return refuse(
+            &format!("write {} could not be written: {e}", opened.file.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        );
+    }
+    println!("ok written revision {}", plan_record::revision(&next));
     0
 }

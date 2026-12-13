@@ -105,7 +105,8 @@ impl AppStore {
              CREATE TABLE IF NOT EXISTS chat_attachments (
                  id TEXT PRIMARY KEY, session TEXT NOT NULL, record TEXT NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS chat_attachments_by_session ON chat_attachments (session);",
+             CREATE INDEX IF NOT EXISTS chat_attachments_by_session ON chat_attachments (session);
+             CREATE TABLE IF NOT EXISTS councils (id TEXT PRIMARY KEY, record TEXT NOT NULL);",
         )
         .map_err(failed(&file, "create its tables"))?;
         let mut store = Self { conn, file };
@@ -368,6 +369,40 @@ impl AppStore {
         )
         .map_err(&write)?;
         tx.commit().map_err(&write)
+    }
+
+    /// Keep a planning council's record, by its id.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_council(&self, id: &str, record: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO councils (id, record) VALUES (?1, ?2)
+                 ON CONFLICT(id) DO UPDATE SET record = excluded.record",
+                params![id, record],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a planning council"))
+    }
+
+    /// Every planning council's record, by id.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn councils(&self) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, "read the planning councils");
+        let mut rows = self
+            .conn
+            .prepare("SELECT id, record FROM councils ORDER BY id")
+            .map_err(&read)?;
+        let all = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read);
+        all
     }
 
     /// Keep an attachment's record, by its id, as one of `session`'s.

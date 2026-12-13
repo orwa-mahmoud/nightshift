@@ -12,6 +12,7 @@ mod ui;
 use std::sync::Arc;
 
 use nightshift_application::app::chat::{Chat, ChatPrompts};
+use nightshift_application::app::council::{Councils, NsPlans};
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::{catalog, connectors, contract, settings};
 use tiny_http::{Header, Request, Server};
@@ -30,6 +31,7 @@ pub struct Shared {
     pub ui_root: Option<std::path::PathBuf>,
     pub events: Arc<events::Hub>,
     pub chat: Arc<Chat>,
+    pub councils: Arc<Councils>,
     pub scheduler: Arc<Scheduler>,
 }
 
@@ -187,19 +189,13 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let hub = Arc::new(events::Hub::default());
-    let sink: Arc<dyn catalog::Sink> = hub.clone();
-    let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
-    let chat = Chat::new(
-        sink,
-        bridge,
-        connectors::system_spawner(),
-        app_folder,
-        guard::app_origin(port),
-    );
-    if let Err(e) = chat.load() {
-        eprintln!("Nightshift could not start: {e:?}");
-        return 1;
-    }
+    let (chat, councils) = match conversations(&hub, app_folder, port) {
+        Ok(both) => both,
+        Err(e) => {
+            eprintln!("Nightshift could not start: {e}");
+            return 1;
+        }
+    };
     let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&chat))));
     scheduler.start();
     let shared = Arc::new(Shared {
@@ -208,6 +204,7 @@ pub fn run(args: &[String]) -> u8 {
         ui_root: screens.root,
         events: hub,
         chat,
+        councils,
         scheduler,
     });
     events::watch_projects(Arc::clone(&shared));
@@ -306,6 +303,28 @@ fn handle(shared: &Shared, mut request: Request) {
         return answer::send(request, answer);
     }
     answer::send(request, ui::page(shared, &method, path_of(&url)));
+}
+
+/// The app's conversations and planning councils, kept in `app_folder`, each loaded from what
+/// earlier runs of the app kept.
+fn conversations(
+    hub: &Arc<events::Hub>,
+    app_folder: std::path::PathBuf,
+    port: u16,
+) -> Result<(Arc<Chat>, Arc<Councils>), String> {
+    let sink: Arc<dyn catalog::Sink> = hub.clone();
+    let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
+    let chat = Chat::new(
+        Arc::clone(&sink),
+        bridge,
+        connectors::system_spawner(),
+        app_folder.clone(),
+        guard::app_origin(port),
+    );
+    chat.load().map_err(|e| format!("{e:?}"))?;
+    let councils = Councils::new(&chat, sink, app_folder, Arc::new(NsPlans));
+    councils.load().map_err(|e| format!("{e:?}"))?;
+    Ok((chat, councils))
 }
 
 /// The largest JSON body the server reads.

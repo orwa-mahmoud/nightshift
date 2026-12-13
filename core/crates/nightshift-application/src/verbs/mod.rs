@@ -103,6 +103,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("plan-item", plan_item::run),
     ("plan-new", plan_new::run),
     ("plan-record", plan_room::run_record),
+    ("plan-write", plan_room::run_write),
     ("preflight-needs", preflight_needs::run),
     ("projects", projects::run),
     ("provision", provision::run),

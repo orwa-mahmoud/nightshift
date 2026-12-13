@@ -58,6 +58,30 @@ impl HostAdapter for ProbeAdapter {
     }
 }
 
+/// A second host of these tests alone, so a conversation can sit on another host than the probe.
+const PROBE_TWO: &str = "probe-two";
+const PROBE_TWO_DESCRIPTOR: &str = "NS_HOST=probe-two
+NS_HOST_TITLE='Probe Two'
+NS_HOST_BIN='probe-two-cli'
+NS_HOST_VERSION_ARGS='--version'
+NS_HOST_AUTH_ARGS='whoami'
+NS_HOST_MODELS_ARGS='models'
+NS_HOST_KEY_ENV='PROBE_TWO_API_KEY'
+NS_HOST_PROVIDER='Probe Labs'
+NS_HOST_CHAT_EFFORT='native'
+NS_HOST_CHAT_FILES='path'
+NS_HOST_PLUGIN_DIR='.probe-two/plugins'
+NS_HOST_MANIFEST_DIR='.probe-two-plugin'
+";
+
+struct ProbeTwoAdapter;
+
+impl HostAdapter for ProbeTwoAdapter {
+    fn name(&self) -> &'static str {
+        PROBE_TWO
+    }
+}
+
 /// What the probe host's connector was last started with.
 static PROBE_LAUNCHES: Mutex<Vec<Launch>> = Mutex::new(Vec::new());
 /// Each start of the probe host's connector: the session's own address and the hooks it was
@@ -129,9 +153,17 @@ fn register_probe() {
                 descriptor: PROBE_DESCRIPTOR,
                 adapter: &ProbeAdapter,
             },
-            Capabilities::default().with_chat(chat),
+            Capabilities::default().with_chat(chat.clone()),
         )
         .expect("the probe host registers");
+        host_registry::register(
+            Registration {
+                descriptor: PROBE_TWO_DESCRIPTOR,
+                adapter: &ProbeTwoAdapter,
+            },
+            Capabilities::default().with_chat(chat),
+        )
+        .expect("the second probe host registers");
     });
 }
 
@@ -246,6 +278,14 @@ impl Computer {
                     "models",
                     "printf 'alpha - Alpha (default)\\nbeta - Beta\\n'",
                 ),
+            ],
+        );
+        self.cli(
+            "probe-two-cli",
+            &[
+                ("--version", "echo 'probe-two 1.0.0'"),
+                ("whoami", "echo 'Logged in as someone'"),
+                ("models", "printf 'gamma - Gamma (default)\\n'"),
             ],
         );
     }
@@ -448,7 +488,8 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
             launched
                 .unwrap_or_else(|e| panic!("{host} offers chat and did not start: {e}"))
                 .stop();
-            if host != PROBE {
+            // The probe hosts' agents start no process of their own.
+            if host != PROBE && host != PROBE_TWO {
                 let started = started.lock().unwrap();
                 assert_eq!(
                     started.first().map(|s| s.0.clone()),
@@ -2502,5 +2543,624 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
     assert!(matches!(
         chat.say_with(&other, "x", &[held]),
         Err(ChatError::Unknown(_))
+    ));
+}
+
+/// A waiting plan held in memory, written only from its current revision and one writer at a
+/// time, each write slow enough that two editors overlap.
+struct MemoryPlans {
+    text: Mutex<String>,
+    decided: Mutex<Vec<String>>,
+    writing: Mutex<()>,
+}
+
+impl MemoryPlans {
+    fn new(text: &str) -> Arc<Self> {
+        Arc::new(Self {
+            text: Mutex::new(text.to_owned()),
+            decided: Mutex::new(Vec::new()),
+            writing: Mutex::new(()),
+        })
+    }
+}
+
+impl nightshift_application::app::council::PlanFiles for MemoryPlans {
+    fn read(
+        &self,
+        _: &Path,
+        _: &str,
+    ) -> Result<nightshift_application::app::council::PlanText, String> {
+        let text = self.text.lock().unwrap().clone();
+        Ok(nightshift_application::app::council::PlanText {
+            revision: nightshift_infra::plan_record::revision(&text),
+            text,
+        })
+    }
+
+    fn write(
+        &self,
+        project: &Path,
+        key: &str,
+        base: &str,
+        next: &str,
+    ) -> Result<nightshift_application::app::council::Written, String> {
+        use nightshift_application::app::council::Written;
+        let _held = self.writing.lock().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        let now = self.read(project, key)?;
+        if now.revision != base {
+            return Ok(Written::Stale(now));
+        }
+        next.clone_into(&mut self.text.lock().unwrap());
+        Ok(Written::Saved(nightshift_infra::plan_record::revision(
+            next,
+        )))
+    }
+
+    fn decide(&self, _: &Path, _: &str, _: &str, note: &str) -> Result<(), String> {
+        self.decided.lock().unwrap().push(note.to_owned());
+        Ok(())
+    }
+}
+
+const COUNCIL_PLAN: &str = "# Punch List — night\n\n## Shift contract\n\n- Work.\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n";
+
+/// Each participant's agent answers what it is sent with `reply`, reporting `tokens` used after
+/// each turn, until the test ends.
+fn answering(
+    sessions: Vec<(String, String)>,
+    tokens: u64,
+    reply: impl Fn(&str, &str) -> String + Send + Sync + 'static,
+) -> Arc<std::sync::atomic::AtomicBool> {
+    use nightshift_domain::chat::{ContextReport, Event};
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = Arc::clone(&done);
+    let reply = Arc::new(reply);
+    std::thread::spawn(move || {
+        let mut answered: BTreeMap<String, usize> = BTreeMap::new();
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+            for (session, label) in &sessions {
+                let got = received(session);
+                let seen = answered.entry(session.clone()).or_insert(0);
+                while *seen < got.len() {
+                    let prompt = got[*seen].1.clone();
+                    *seen += 1;
+                    let Some(hooks) = hooks_of(session).last().cloned() else {
+                        continue;
+                    };
+                    (hooks.event)(Event::Message {
+                        assistant: true,
+                        text: reply(label, &prompt),
+                    });
+                    (hooks.event)(Event::Context {
+                        report: ContextReport {
+                            used: Some(tokens),
+                            window: None,
+                            model: None,
+                            parts: vec![("session-total", tokens * u64::try_from(*seen).unwrap())],
+                        },
+                        settled: true,
+                    });
+                    (hooks.event)(Event::TurnEnd {
+                        is_error: false,
+                        text: String::new(),
+                    });
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    done
+}
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use nightshift_application::app::council::{Councils, Joining, Message};
+use nightshift_domain::council::Action;
+
+/// A council's app over `computer`, its plans in memory.
+fn councils_on(computer: &Computer, plans: Arc<MemoryPlans>) -> (Arc<Chat>, Arc<Councils>) {
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, computer);
+    let councils = Councils::new(&chat, Arc::new(NoScreens), computer.root.join("app"), plans);
+    (chat, councils)
+}
+
+fn seated(seat: &str, label: Option<&str>) -> Joining {
+    Joining {
+        seat: Seat::parse(seat).expect("a seat"),
+        label: label.map(str::to_owned),
+        groups: Vec::new(),
+        context: None,
+    }
+}
+
+/// The council's participants: session and label, in order.
+fn members(councils: &Councils, id: &str) -> Vec<(String, String)> {
+    councils.detail(id).expect("the council reads")["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["sessionId"].as_str().unwrap().to_owned(),
+                p["label"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn settled(councils: &Councils, id: &str) -> Value {
+    for _ in 0..2000 {
+        let d = councils.detail(id).expect("the council reads");
+        if d["council"]["busy"] == false {
+            return d;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the council's round never ended")
+}
+
+fn owner(text: &str) -> Message {
+    Message {
+        text: text.to_owned(),
+        action: Action::Ask,
+        to: None,
+        by: "owner".to_owned(),
+    }
+}
+
+fn answers(detail: &Value, independent: bool) -> Vec<(String, String)> {
+    detail["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "answered" && e["independent"] == independent)
+        .map(|e| {
+            (
+                e["participant"].as_str().unwrap().to_owned(),
+                e["text"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_council_of_ten_across_hosts_answers_alone_first_and_then_sees_the_others() {
+    let computer = Computer::new("council-ten");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let seats: Vec<Joining> = (0..10)
+        .map(|n| match n % 3 {
+            0 => seated("probe-host model alpha", None),
+            1 => seated("probe-host model beta", None),
+            _ => seated("probe-two model gamma", None),
+        })
+        .collect();
+    let id = councils
+        .start(&project, "night", &seats, None)
+        .expect("the council starts");
+    let all = members(&councils, &id);
+    let labels: BTreeSet<&str> = all.iter().map(|(_, l)| l.as_str()).collect();
+    assert_eq!(
+        labels.len(),
+        10,
+        "ten participants, each with a name of its own: {labels:?}"
+    );
+    let done = answering(all.clone(), 10, |label, prompt| {
+        if prompt.contains("Everyone has answered") {
+            format!("{label} keeps its view.\nPosition: kept")
+        } else {
+            format!("first answer of {label}")
+        }
+    });
+    councils
+        .say(&id, &owner("Which store should the index use?"))
+        .expect("it is asked");
+    let detail = settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(answers(&detail, true).len(), 10);
+    assert_eq!(
+        answers(&detail, false).len(),
+        10,
+        "everyone took part in the exchange"
+    );
+    for (session, label) in &all {
+        let got = received(session);
+        // Its first message holds no other participant's first answer ...
+        assert!(
+            all.iter()
+                .all(|(_, other)| !got[0].1.contains(&format!("first answer of {other}"))),
+            "{label} saw another's answer first: {}",
+            got[0].1
+        );
+        // ... and the exchange shows it every other one.
+        let others = all.iter().filter(|(_, o)| o != label);
+        for (_, other) in others {
+            assert!(
+                got[1].1.contains(&format!("first answer of {other}")),
+                "{label} missed {other}"
+            );
+        }
+    }
+    let hosts: BTreeSet<&str> = detail["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["seat"]["host"].as_str().unwrap())
+        .collect();
+    assert_eq!(hosts, BTreeSet::from([PROBE, PROBE_TWO]));
+    assert!(
+        detail["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["usedTokens"].as_u64().is_some()),
+        "usage shows per participant"
+    );
+}
+
+#[test]
+fn with_independent_answers_off_each_answer_sees_the_ones_before_it_and_manual_waits_for_the_owner()
+{
+    let computer = Computer::new("council-open");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let seats = [
+        seated("probe-host model alpha", Some("Ana")),
+        seated("probe-host model beta", Some("Bo")),
+        seated("probe-two", Some("Cy")),
+    ];
+    let settings = json!({ "independentFirst": false, "pace": "sequential", "autonomy": "manual", "turns": [] });
+    let id = councils
+        .start(&project, "night", &seats, Some(&settings))
+        .expect("it starts");
+    let all = members(&councils, &id);
+    let done = answering(all.clone(), 10, |label, _| format!("view of {label}"));
+    councils.say(&id, &owner("Split the item?")).expect("asked");
+    let detail = settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    // One after another, each sees what was said before it.
+    assert!(!received(&all[0].0)[0].1.contains("view of"));
+    assert!(received(&all[1].0)[0].1.contains("view of Ana"));
+    let third = &received(&all[2].0)[0].1;
+    assert!(third.contains("view of Ana") && third.contains("view of Bo"));
+    // Manual: no exchange until the owner directs one.
+    assert_eq!(answers(&detail, false), Vec::<(String, String)>::new());
+    assert!(all.iter().all(|(s, _)| received(s).len() == 1));
+}
+
+#[test]
+fn a_participant_who_joins_late_is_told_what_its_context_setting_names() {
+    let computer = Computer::new("council-join");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let seats = [
+        seated("probe-host", Some("Ana")),
+        seated("probe-two", Some("Bo")),
+    ];
+    let id = councils
+        .start(&project, "night", &seats, None)
+        .expect("it starts");
+    let done = answering(members(&councils, &id), 10, |label, prompt| {
+        if prompt.contains("Everyone has answered") {
+            format!("second view of {label}\nPosition: changed")
+        } else {
+            format!("first view of {label}")
+        }
+    });
+    councils.say(&id, &owner("Which order?")).expect("asked");
+    settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let changes = councils
+        .join(&id, &seated("probe-host model beta", Some("Cy")))
+        .expect("Cy joins");
+    let transcript = councils
+        .join(
+            &id,
+            &Joining {
+                context: Some(nightshift_domain::council::Context::Transcript),
+                ..seated("probe-two", Some("Di"))
+            },
+        )
+        .expect("Di joins");
+    assert_ne!(changes, transcript);
+    let late: Vec<(String, String)> = members(&councils, &id)
+        .into_iter()
+        .filter(|(_, l)| l == "Cy" || l == "Di")
+        .collect();
+    let done = answering(late.clone(), 10, |label, _| format!("late view of {label}"));
+    councils
+        .say(
+            &id,
+            &Message {
+                to: Some(vec!["Cy".into(), "Di".into()]),
+                ..owner("What did we miss?")
+            },
+        )
+        .expect("asked");
+    settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let told = |label: &str| {
+        let session = &late.iter().find(|(_, l)| l == label).unwrap().0;
+        received(session)[0].1.clone()
+    };
+    // The changes: each one's latest position; the transcript: every word.
+    let cy = told("Cy");
+    assert!(
+        cy.contains("second view of Ana") && !cy.contains("first view of Ana"),
+        "{cy}"
+    );
+    let di = told("Di");
+    assert!(
+        di.contains("second view of Ana") && di.contains("first view of Ana"),
+        "{di}"
+    );
+}
+
+#[test]
+fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan() {
+    use nightshift_application::app::chat::SessionTools as _;
+    let computer = Computer::new("council-edit");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let seats = [
+        seated("probe-host", Some("Ana")),
+        seated("probe-two", Some("Bo")),
+        seated("probe-host model beta", Some("Cy")),
+    ];
+    let settings = json!({ "editing": { "mode": "named", "editors": ["Ana", "Bo"] }, "verifying": { "mode": "off", "count": 0, "verifiers": [] } });
+    let id = councils
+        .start(&project, "night", &seats, Some(&settings))
+        .expect("it starts");
+    let detail = councils.detail(&id).unwrap();
+    let ids: Vec<String> = detail["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_owned())
+        .collect();
+    // Only the editors are given the edit tool.
+    let tool_names = |session: &str| -> Vec<String> {
+        councils
+            .tools(session)
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let sessions = members(&councils, &id);
+    assert_eq!(
+        tool_names(&sessions[0].0),
+        ["council_plan_read", "council_plan_edit"]
+    );
+    assert_eq!(tool_names(&sessions[2].0), ["council_plan_read"]);
+
+    let read = nightshift_infra::plan_record::revision(COUNCIL_PLAN);
+    let edit = |who: String, words: &'static str| {
+        let (councils, id, read) = (Arc::clone(&councils), id.clone(), read.clone());
+        std::thread::spawn(move || {
+            councils.edit_plan(
+                &id,
+                &who,
+                &read,
+                &[nightshift_domain::council::Replace {
+                    find: "- Work.".into(),
+                    replace: words.into(),
+                }],
+            )
+        })
+    };
+    let (a, b) = (
+        edit(ids[0].clone(), "- Work carefully."),
+        edit(ids[1].clone(), "- Work fast."),
+    );
+    let (a, b) = (a.join().unwrap(), b.join().unwrap());
+    let (won, lost) = if a.is_ok() { (a, b) } else { (b, a) };
+    let now = plans.text.lock().unwrap().clone();
+    let newer = won.expect("one edit is written");
+    let refused = lost.expect_err("the other was made on the older revision");
+    assert!(
+        refused.contains(&format!("moved on to revision {newer}")),
+        "{refused}"
+    );
+    assert!(
+        refused.contains(&now),
+        "the stale editor is shown the plan as it stands"
+    );
+    assert!(
+        now.contains("- Work carefully.") != now.contains("- Work fast."),
+        "exactly one edit landed: {now}"
+    );
+    let edited: Vec<Value> = councils.detail(&id).unwrap()["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "edited")
+        .cloned()
+        .collect();
+    assert_eq!(edited.iter().filter(|e| e["to"].is_null()).count(), 1);
+    // A participant who does not edit is refused, and the owner's own setting can take the pen.
+    assert!(councils
+        .call(&sessions[2].0, "council_plan_edit", &serde_json::Map::new())
+        .unwrap()
+        .is_err());
+    councils
+        .change(
+            &id,
+            &json!({ "editing": { "mode": "owner", "editors": [] } }),
+        )
+        .unwrap();
+    assert_eq!(tool_names(&sessions[0].0), ["council_plan_read"]);
+}
+
+#[test]
+fn a_verifier_reads_the_edited_plan_back_and_its_report_names_what_was_missed() {
+    let computer = Computer::new("council-verify");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, plans);
+    let seats = [
+        seated("probe-host", Some("Ana")),
+        seated("probe-two", Some("Bo")),
+    ];
+    let id = councils
+        .start(&project, "night", &seats, None)
+        .expect("it starts");
+    let all = members(&councils, &id);
+    let done = answering(all.clone(), 10, |label, prompt| {
+        if prompt.contains("Agreed, Put in, Missed") {
+            format!("Agreed: the heading. Missed: the rollback step. ({label})")
+        } else {
+            format!("{label} agrees.\nPosition: kept")
+        }
+    });
+    councils
+        .say(&id, &owner("Add a rollback step."))
+        .expect("asked");
+    settled(&councils, &id);
+    let editor = councils.detail(&id).unwrap()["participants"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let rev = nightshift_infra::plan_record::revision(COUNCIL_PLAN);
+    councils
+        .edit_plan(
+            &id,
+            &editor,
+            &rev,
+            &[nightshift_domain::council::Replace {
+                find: "- Work.".into(),
+                replace: "- Work, then roll back.".into(),
+            }],
+        )
+        .expect("the edit is written");
+    let mut report = None;
+    for _ in 0..1000 {
+        report = councils.detail(&id).unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "verified")
+            .cloned();
+        if report.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let report = report.expect("the edit was read back");
+    assert!(report["text"]
+        .as_str()
+        .unwrap()
+        .contains("Missed: the rollback step"));
+    let bo = councils.detail(&id).unwrap()["participants"][1]["id"].clone();
+    assert_eq!(
+        report["participant"], bo,
+        "the other participant, not the editor, read it back"
+    );
+    let verifier = received(&all[1].0).last().unwrap().1.clone();
+    assert!(verifier.contains("Agreed, Put in, Missed"));
+}
+
+#[test]
+fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_the_other() {
+    let computer = Computer::new("council-usage");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let usage_after = |settings: Value| -> (Vec<Value>, Value) {
+        let seats = [
+            seated("probe-host", Some("Ana")),
+            seated("probe-two", Some("Bo")),
+        ];
+        let id = councils
+            .start(&project, "night", &seats, Some(&settings))
+            .expect("it starts");
+        let done = answering(members(&councils, &id), 500, |l, _| {
+            format!("{l} answers\nPosition: kept")
+        });
+        councils.say(&id, &owner("One?")).expect("asked");
+        settled(&councils, &id);
+        councils.say(&id, &owner("Two?")).expect("asked");
+        let detail = settled(&councils, &id);
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
+        let usage = detail["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "usage")
+            .cloned()
+            .collect();
+        (usage, detail)
+    };
+    let (none, detail) = usage_after(json!({}));
+    assert!(none.is_empty(), "no warning and no budget unless set");
+    assert_eq!(answers(&detail, true).len(), 4);
+    let (warned, detail) = usage_after(json!({ "warnAtTokens": 400 }));
+    assert_eq!(warned.len(), 2, "one warning each: {warned:?}");
+    assert!(warned.iter().all(|u| u["budget"] == false));
+    assert_eq!(answers(&detail, true).len(), 4, "a warning stops nothing");
+    let (spent, detail) = usage_after(json!({ "budgetTokens": 400 }));
+    assert!(spent.iter().all(|u| u["budget"] == true) && spent.len() == 2);
+    assert_eq!(
+        answers(&detail, true).len(),
+        2,
+        "past its budget a participant is asked no more"
+    );
+    assert!(detail["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|p| p["state"] == "stopped"));
+}
+
+#[test]
+fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
+    let computer = Computer::new("council-decide");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let seats = [
+        seated("probe-host", Some("Ana")),
+        seated("probe-two", Some("Bo")),
+    ];
+    let id = councils
+        .start(&project, "night", &seats, None)
+        .expect("it starts");
+    let done = answering(members(&councils, &id), 10, |l, p| {
+        if p.contains("Everyone has answered") {
+            format!("{l} final\nPosition: kept")
+        } else {
+            format!("{l} first")
+        }
+    });
+    let question = councils
+        .say(&id, &owner("SQLite or Postgres?"))
+        .expect("asked");
+    settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    councils
+        .decide(&id, question, "owner", "Postgres.")
+        .expect("decided");
+    let note = plans.decided.lock().unwrap()[0].clone();
+    assert!(
+        note.contains("SQLite or Postgres?")
+            && note.contains("Ana: Ana final")
+            && note.contains("Bo: Bo final")
+            && note.ends_with("decided: Postgres."),
+        "{note}"
+    );
+    assert!(matches!(
+        councils.decide(&id, 9, "owner", "x"),
+        Err(nightshift_application::app::council::CouncilError::Unknown(
+            _
+        ))
     ));
 }

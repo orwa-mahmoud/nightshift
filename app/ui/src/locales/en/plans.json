@@ -47,5 +47,166 @@
   "attempts": "{{count}} attempts, {{pace}}",
   "attemptLanes": "Lanes: {{lanes}}",
   "attemptJudge": "Judge: {{judge}}",
-  "attemptOwn": "its own worker"
+  "attemptOwn": "its own worker",
+  "council": {
+    "label": "Planning council",
+    "intro": "Plan this with any number of models together. You decide.",
+    "none": "No council has worked on this plan yet.",
+    "listFailed": "The councils of this project could not be read.",
+    "busy": "Round going on",
+    "discussion": "Discussion",
+    "revision": "Plan revision {{revision}}",
+    "followsCouncil": "As the council",
+    "start": {
+      "label": "Start a council",
+      "title": "Start a planning council",
+      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional, and participants can join or leave later.",
+      "addSeat": "Add a participant",
+      "removeSeat": "Remove participant {{index}}",
+      "go": "Start the council",
+      "seatName": "participant {{index}}"
+    },
+    "seat": {
+      "model": "Agent and model",
+      "modelOf": "Agent and model of {{name}}",
+      "modelPlaceholder": "Pick an agent",
+      "effort": "Effort",
+      "effortOf": "Effort of {{name}}",
+      "defaultEffort": "The model's default",
+      "effortInModel": "Set in the model",
+      "label": "Label",
+      "labelOf": "Label of {{name}}",
+      "labelPlaceholder": "Optional",
+      "groups": "Groups",
+      "groupsOf": "Groups of {{name}}",
+      "context": "Is told",
+      "contextOf": "What {{name}} is told"
+    },
+    "settings": {
+      "label": "Council settings",
+      "councilDefault": "Council default",
+      "notSet": "Not set",
+      "context": "What participants are told",
+      "contextHint": "Each participant can have its own.",
+      "contexts": {
+        "changes": "What changed since its last turn",
+        "transcript": "Everything said, word for word"
+      },
+      "autonomy": "Autonomy",
+      "autonomyHint": "How far the participants go before they come back to you.",
+      "autonomies": {
+        "manual": "Manual: you direct every exchange",
+        "collaborative": "Collaborative: they exchange once, then bring decisions to you",
+        "autonomous": "Autonomous: they review and correct until no position changes"
+      },
+      "independentFirst": "Independent first answers",
+      "independentFirstHint": "Nobody sees another's first answer before giving its own.",
+      "pace": "Pace",
+      "paceHint": "How many answer at once.",
+      "paces": {
+        "together": "Everyone asked, together",
+        "groups": "One group at a time",
+        "sequential": "One after another"
+      },
+      "capacity": "This computer has {{cpus}} processors.",
+      "nothingRunning": "No agent conversation of the app is running now.",
+      "running": "Running now: {{running}}.",
+      "ownerDecides": "Decisions that stay yours",
+      "ownerDecidesHint": "In your own words. The participants bring these to you.",
+      "ownerDecidesPlaceholder": "Add a decision and press Enter",
+      "editing": "Who edits the plan",
+      "editings": {
+        "one": "One participant",
+        "named": "The participants named",
+        "owner": "Only you",
+        "all": "Everyone"
+      },
+      "editor": "The participant who edits",
+      "firstParticipant": "The first participant",
+      "editors": "Editors",
+      "verifying": "Who reads an edit back",
+      "verifyings": {
+        "off": "Nobody",
+        "others": "A number of participants other than the editor",
+        "named": "The participants named"
+      },
+      "verifierCount": "How many participants",
+      "verifiers": "Verifiers",
+      "warnAtTokens": "Warn at tokens",
+      "warnAtTokensHint": "A warning when a participant's usage reaches this. Empty warns never.",
+      "budgetTokens": "Budget in tokens",
+      "budgetTokensHint": "A participant that reaches this takes no more turns. Empty sets no budget.",
+      "turns": "Order of turns",
+      "ownOrder": "Use the council's own order",
+      "earlier": "Move {{label}} earlier",
+      "later": "Move {{label}} later"
+    },
+    "actions": {
+      "ask": "Ask",
+      "challenge": "Challenge this",
+      "verify": "Verify independently",
+      "compare": "Compare answers",
+      "apply": "Apply to the plan"
+    },
+    "composer": {
+      "label": "Message to the council",
+      "hint": "Write @all, @label or @group to address someone, or pick recipients below. Nobody named or picked reaches everyone.",
+      "to": "To",
+      "toAll": "Everyone, or as the @names say",
+      "participants": "Participants",
+      "groups": "Groups",
+      "stop": "Stop the round",
+      "busy": "A round is going on. Send again when it ends, or stop it."
+    },
+    "participants": {
+      "label": "Participants",
+      "edits": "Edits the plan",
+      "states": {
+        "idle": "Waiting",
+        "answering": "Answering",
+        "stopped": "Stopped",
+        "left": "Left"
+      },
+      "noUsage": "No usage reported yet",
+      "usage": "{{tokens}} tokens used",
+      "labelOf": "Label of {{label}}",
+      "groupsOf": "Groups of {{label}}",
+      "contextOf": "What {{label}} is told",
+      "open": "Open its conversation",
+      "leave": "Leave",
+      "leaveOf": "Take {{label}} out of the council",
+      "add": "Add to the council",
+      "newSeat": "the new participant"
+    },
+    "entries": {
+      "none": "Nothing said yet. Ask the council below.",
+      "owner": "You",
+      "everyone": "everyone",
+      "asked": "{{by}} asked question {{question}} of {{to}}",
+      "answeredAlone": "{{participant}} answered question {{question}} on its own",
+      "answered": "{{participant}} answered question {{question}} after the others",
+      "changed": "Changed its position",
+      "kept": "Kept its position",
+      "edited": "{{participant}} edited the plan from revision {{from}} to {{to}}",
+      "editRefused": "{{participant}}'s edit was refused: it was made on revision {{from}}, an older one",
+      "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
+      "verified": "{{participant}} verified revision {{revision}}",
+      "decided": "{{by}} decided question {{question}}",
+      "joined": "{{participant}} joined the council",
+      "left": "{{participant}} left the council",
+      "warning": "{{participant}} has used {{tokens}} tokens, past your warning",
+      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns"
+    },
+    "decide": {
+      "label": "Decide",
+      "text": "Your decision on question {{question}}",
+      "hint": "Recorded on the plan's record with every participant's position.",
+      "go": "Record the decision",
+      "cancel": "Cancel"
+    },
+    "problems": {
+      "busy": "A round is going on in this council. Wait for it to end, or stop it.",
+      "refused": "The council refused that: {{detail}}"
+    }
+  }
 }

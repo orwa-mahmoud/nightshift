@@ -198,3 +198,74 @@ fn plan_record_answers_as_the_shell_does() {
         &normal,
     );
 }
+
+/// `ns plan-write` with `rest` after the project; its output and exit.
+fn plan_write(f: &Fixture, rest: &[&str]) -> (String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("plan-write")
+        .arg("--project")
+        .arg(&f.project)
+        .args(rest);
+    let (out, _, code) = crate::support::execute(command, None);
+    (out, code)
+}
+
+#[test]
+fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
+    let f = Fixture::new("plan-write");
+    site(&f);
+    let plan = f.project.join(".nightshift/staging/plans/fast-start.md");
+    let read = nightshift_infra::plan_record::revision(PLAN);
+    let first = f.project.join("first.md");
+    let second = f.project.join("second.md");
+    let mine = PLAN.replace("- Work.", "- Work carefully.");
+    std::fs::write(&first, &mine).unwrap();
+    std::fs::write(&second, PLAN.replace("- Work.", "- Work fast.")).unwrap();
+    // The first writer read the plan at its revision: its text is written.
+    let (out, code) = plan_write(
+        &f,
+        &[
+            "--plan",
+            "fast-start",
+            "--revision",
+            &read,
+            "--from",
+            &first.display().to_string(),
+        ],
+    );
+    assert_eq!(code, 0, "{out}");
+    let written = nightshift_infra::plan_record::revision(&mine);
+    assert_eq!(out.trim(), format!("ok written revision {written}"));
+    assert_eq!(std::fs::read_to_string(&plan).unwrap(), mine);
+    // The second read the same revision: it is refused with the plan's own, and changes nothing.
+    let (out, code) = plan_write(
+        &f,
+        &[
+            "--plan",
+            "fast-start",
+            "--revision",
+            &read,
+            "--from",
+            &second.display().to_string(),
+        ],
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains(&format!("current {written}")), "{out}");
+    assert_eq!(std::fs::read_to_string(&plan).unwrap(), mine);
+    // A missing plan and missing flags are told apart.
+    let (out, code) = plan_write(
+        &f,
+        &[
+            "--plan",
+            "nope",
+            "--revision",
+            &read,
+            "--from",
+            &first.display().to_string(),
+        ],
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with("refuse plan no plan named nope"), "{out}");
+    assert_eq!(plan_write(&f, &["--plan", "fast-start"]).1, 2);
+}

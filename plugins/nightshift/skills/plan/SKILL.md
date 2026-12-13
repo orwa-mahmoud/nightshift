@@ -318,7 +318,7 @@ Start works those, and the plan waits its turn.
 ## Who proposed it, and who approved it
 
 Each plan keeps a record beside it, written only through
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-record --plan "<name>" --action proposed|approved|reviewed [--by <name>]`.
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-record --plan "<name>" --action proposed|approved|reviewed|decided [--by <name>]`.
 The name is the one the person signs records with; with no `--by` it is the work target's Git user
 name. The helper stamps the plan's current revision, so an approval names exactly the content it
 reviewed, whatever edit records it later. `ns plan-record --plan "<name>"` prints the plan's revision

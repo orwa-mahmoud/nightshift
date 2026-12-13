@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-record: --action must be proposed, approved or reviewed\n"
+    "text": "plan-record: --action must be proposed, approved, reviewed or decided\n"
   },
   "code": 2,
   "changes": []

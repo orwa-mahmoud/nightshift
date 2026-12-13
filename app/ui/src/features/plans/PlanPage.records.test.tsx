@@ -64,6 +64,7 @@ describe("a plan's view", () => {
         if (url.endsWith("/runs")) return json({ outcome: "started", runId: "draft" });
         return json({ plan: planOf(items) });
       }
+      if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));

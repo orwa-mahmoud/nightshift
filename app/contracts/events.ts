@@ -10,12 +10,15 @@ export const EVENT_TYPES = {
   catalogCall: "catalog-call",
   timeline: "timeline",
   schedulesChanged: "schedules-changed",
+  /** A planning council changed: an answer, an edit, a decision or a participant. Screens read it again. */
+  councilChanged: "council-changed",
 } as const;
 
 export type AppEvent =
   | { readonly type: typeof EVENT_TYPES.projectsChanged; readonly at: string }
   /** The server read the schedules again, after a change in a project's or the person's schedule records. */
   | { readonly type: typeof EVENT_TYPES.schedulesChanged; readonly at: string }
+  | { readonly type: typeof EVENT_TYPES.councilChanged; readonly councilId: string; readonly projectId: string; readonly at: string }
   | {
       readonly type: typeof EVENT_TYPES.recordsChanged;
       readonly projectId: string;
