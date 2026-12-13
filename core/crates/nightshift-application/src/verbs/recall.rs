@@ -13,8 +13,9 @@ use serde_json::Value;
 
 const USAGE: &str = include_str!("../../usage/recall.txt");
 const DEFAULT_MAX: usize = 3;
-/// How much of what was said is shown on each side of the words asked for, in characters.
-const AROUND: usize = 300;
+/// How much of what was said is shown on each side of the words asked for when `--around` names
+/// none, in characters.
+const DEFAULT_AROUND: usize = 300;
 
 fn usage(message: &str) -> u8 {
     eprintln!("recall: {message}");
@@ -39,8 +40,9 @@ fn texts(value: &Value, out: &mut Vec<String>) {
     }
 }
 
-/// What was said around the first place `text` holds `find`, without regard to case.
-fn excerpt(text: &str, find: &str) -> Option<String> {
+/// What was said around the first place `text` holds `find`, without regard to case, `around`
+/// characters on each side.
+fn excerpt(text: &str, find: &str, around: usize) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     let lower: Vec<char> = text.to_lowercase().chars().collect();
     let wanted: Vec<char> = find.to_lowercase().chars().collect();
@@ -50,8 +52,8 @@ fn excerpt(text: &str, find: &str) -> Option<String> {
     let at = lower
         .windows(wanted.len())
         .position(|w| w == wanted.as_slice())?;
-    let from = at.saturating_sub(AROUND);
-    let to = (at + wanted.len() + AROUND).min(chars.len());
+    let from = at.saturating_sub(around);
+    let to = (at + wanted.len() + around).min(chars.len());
     let mut out: String = chars[from..to].iter().collect();
     if from > 0 {
         out.insert(0, '…');
@@ -85,6 +87,7 @@ fn sessions(site: &Site) -> BTreeSet<String> {
 pub fn run(args: &[String]) -> u8 {
     let mut project: PathBuf = super::host_project();
     let (mut run, mut find, mut max) = (String::new(), String::new(), DEFAULT_MAX);
+    let mut around = DEFAULT_AROUND;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -102,6 +105,10 @@ pub fn run(args: &[String]) -> u8 {
             "--max" => match value.parse::<usize>() {
                 Ok(n) if n > 0 => max = n,
                 _ => return usage("--max counts from 1"),
+            },
+            "--around" => match value.parse::<usize>() {
+                Ok(n) => around = n,
+                Err(_) => return usage("--around is a whole number of characters"),
             },
             other => return usage(&format!("unknown argument: {other}")),
         }
@@ -139,7 +146,7 @@ pub fn run(args: &[String]) -> u8 {
                 Ok(value) => texts(&value, &mut said),
                 Err(_) => said.push(line.to_owned()),
             }
-            for piece in said.iter().filter_map(|s| excerpt(s, &find)) {
+            for piece in said.iter().filter_map(|s| excerpt(s, &find, around)) {
                 shown += 1;
                 println!("excerpt {shown}: {piece}");
                 if shown >= max {
@@ -154,4 +161,20 @@ pub fn run(args: &[String]) -> u8 {
         println!("nothing found: the run's earlier session on this computer does not mention it");
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::excerpt;
+
+    #[test]
+    fn an_excerpt_shows_as_much_around_the_words_as_asked() {
+        let said = format!("{}the deploy key moved{}", "a".repeat(500), "b".repeat(500));
+        let narrow = excerpt(&said, "DEPLOY KEY", 5).expect("found");
+        // Five characters each side of the match: "athe " before it, " move" after.
+        assert_eq!(narrow, "…athe deploy key move…");
+        let wide = excerpt(&said, "deploy key", 2_000).expect("found");
+        assert_eq!(wide, said, "a context wider than the text shows all of it");
+        assert_eq!(excerpt(&said, "missing", 300), None);
+    }
 }
