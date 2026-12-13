@@ -146,15 +146,21 @@ fn the_run(site: &Site) -> Option<String> {
     site.selected_run()
 }
 
+/// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
+/// layout keeps no runs or none is selected.
+#[must_use]
+pub fn run_file_path(site: &Site) -> Option<PathBuf> {
+    let run = the_run(site)?;
+    let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
+    let dir = run_dir(site.state(), &run)?;
+    Some(site.state().root().join(dir).join(rules))
+}
+
 fn run_file(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
         return None;
     }
-    let run = the_run(site)?;
-    let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
-    let dir = run_dir(site.state(), &run)?;
-    let file = site.state().root().join(dir).join(rules);
-    is_plain_file(&file).then_some(file)
+    run_file_path(site).filter(|file| is_plain_file(file))
 }
 
 fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {

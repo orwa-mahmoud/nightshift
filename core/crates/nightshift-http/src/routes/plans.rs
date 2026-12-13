@@ -24,6 +24,13 @@ fn failed(what: &str, e: PlansError) -> Answer {
         PlansError::Invalid => ("badRequest", "invalidRequest"),
         PlansError::PluginMissing => ("conflict", "pluginMissing"),
         PlansError::Refused => ("conflict", "nsRefused"),
+        PlansError::Answered(now) => {
+            // The window that lost is shown the answer that took effect.
+            return Answer::json(
+                status("conflict"),
+                &json!({ "error": error("decisionAnswered"), "decision": decision_json(&now) }),
+            );
+        }
         PlansError::Unreadable(why) => return internal(what, &why),
     };
     Answer::error(status(code), error(key), None)
@@ -89,6 +96,8 @@ fn decision_json(d: &Decision) -> Value {
         "by": d.by, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
         "answer": d.answer, "state": d.state.word(), "archived": d.archived, "notice": d.notice,
         "text": d.text, "path": d.path, "receipt": d.receipt,
+        "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
+        "followUp": d.follow_up,
     })
 }
 
@@ -181,6 +190,40 @@ fn ok(v: &Value) -> Answer {
     Answer::json(status("ok"), v)
 }
 
+/// How the owner is asked about a parked decision: read with GET, changed with POST. `run` names
+/// one run of the project; without it the project's own settings answer.
+fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
+    let run = match nightshift_domain::url_text::query_value(call.url, "run") {
+        None => None,
+        Some(id) => match nightshift_application::app::runs::action_name(p, &id) {
+            Ok(name) => Some(name),
+            Err(_) => return Answer::error(status("notFound"), error("notFound"), None),
+        },
+    };
+    let change = match call.method {
+        "GET" => None,
+        "POST" => match body(call) {
+            Ok(b) => Some(b),
+            Err(a) => return a,
+        },
+        _ => return Answer::error(status("notFound"), error("notFound"), None),
+    };
+    plans::ask_owner(p, run.as_deref(), change.as_ref()).map_or_else(
+        |e| failed("reading how the owner is asked", e),
+        |settings| {
+            let mut out = serde_json::Map::new();
+            for s in settings {
+                let value = s
+                    .value
+                    .parse::<u64>()
+                    .map_or(Value::String(s.value.clone()), Value::from);
+                out.insert(s.key, json!({ "value": value, "source": s.source }));
+            }
+            ok(&Value::Object(out))
+        },
+    )
+}
+
 fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
     let (get, post) = (call.method == "GET", call.method == "POST");
@@ -247,6 +290,9 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
             ),
             Err(a) => a,
         }));
+    }
+    if let Some(h) = at("askOwner") {
+        return Some(with(&h[0], &|p| ask_owner(call, &p)));
     }
     if let Some(h) = at("workers") {
         return Some(with(&h[0], &|p| {

@@ -17,7 +17,9 @@ use super::verbs::{self, VerbError};
 /// process files, helpers' copies and the receipts repository.
 const SKIPPED: [&str; 4] = ["run", "worktrees", "helpers", ".git"];
 /// The answers `ns decide` takes.
-const ANSWERS: [&str; 4] = ["approve", "reject", "follow-up", "ignore"];
+const ANSWERS: [&str; 5] = ["approve", "reject", "answer", "follow-up", "ignore"];
+/// The exit status `ns decide` gives an answer that lost to an earlier one.
+const DECIDE_ANSWERED: i32 = 3;
 const ROLES: [&str; 3] = ["coordinator", "helper", "reviewer"];
 /// The folder name, below any run or the project inbox, that holds parked decisions.
 pub(super) const DECISIONS_DIR: &str = "inbox/decisions";
@@ -37,6 +39,8 @@ pub enum PlansError {
     PluginMissing,
     /// The plugin's verb refused.
     Refused,
+    /// The decision already has an answer from someone else; it is carried, as it now stands.
+    Answered(Box<Decision>),
     /// The records cannot be read; the message names the file.
     Unreadable(String),
 }
@@ -535,7 +539,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     if !is_item_id(id) {
         return Err(PlansError::Invalid);
     }
-    let f = object(body, &["answer", "by", "note", "plan"])?;
+    let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
     let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
     if !ANSWERS.contains(&answer.as_str()) {
         return Err(PlansError::Invalid);
@@ -551,22 +555,107 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
         .map(line)
         .transpose()?
         .map(|p| p.trim().to_owned());
+    // The id a window gives one press of its button, so the same press sent twice counts once.
+    let submission = f.get("submission").map(line).transpose()?;
     if by.as_deref() == Some("")
         || plan_name.as_deref() == Some("")
         || (answer == "follow-up" && plan_name.is_none())
+        || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
+        || submission.as_deref().is_some_and(|s| {
+            s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
     {
         return Err(PlansError::Invalid);
     }
     let mut args = base("decide", project);
     args.extend([id.to_owned(), answer]);
-    for (flag, v) in [("--by", by), ("--note", note), ("--plan", plan_name)] {
+    for (flag, v) in [
+        ("--by", by),
+        ("--note", note),
+        ("--plan", plan_name),
+        ("--submission", submission),
+    ] {
         if let Some(v) = v {
             args.extend([flag.to_owned(), v]);
         }
     }
-    run(project, &args)?;
-    all_decisions(project)?
+    let lost = match verbs::run_accepted(project, &args, &[], |c| c == 0) {
+        Ok(_) => false,
+        Err(VerbError::Refused {
+            code: Some(DECIDE_ANSWERED),
+            ..
+        }) => true,
+        Err(e) => return Err(e.into()),
+    };
+    let decision = all_decisions(project)?
         .into_iter()
         .find(|d| d.id == id)
-        .ok_or(PlansError::Refused)
+        .ok_or(PlansError::Refused)?;
+    if lost {
+        return Err(PlansError::Answered(Box::new(decision)));
+    }
+    Ok(decision)
+}
+
+/// One of the three settings that say how the owner is asked, and the file that states it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskSetting {
+    pub key: String,
+    pub value: String,
+    /// `run`, `rules` or `built-in`.
+    pub source: String,
+}
+
+/// How the owner is asked about a parked decision, for the project or for the run named, after
+/// the changes `body` asks for, when it asks for any: `mode`, `waitMinutes`, `onTimeout`, and
+/// `unset`, the keys to hand back to the next source.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn ask_owner(
+    project: &Path,
+    run_name: Option<&str>,
+    body: Option<&Value>,
+) -> Result<Vec<AskSetting>, PlansError> {
+    let mut args = base("ask-owner", project);
+    if let Some(run) = run_name {
+        args.extend(["--run".to_owned(), run.to_owned()]);
+    }
+    if let Some(body) = body {
+        let f = object(body, &["mode", "waitMinutes", "onTimeout", "unset"])?;
+        for (key, flag) in [("mode", "--mode"), ("onTimeout", "--on-timeout")] {
+            if let Some(v) = f.get(key) {
+                args.extend([flag.to_owned(), line(v)?]);
+            }
+        }
+        if let Some(v) = f.get("waitMinutes") {
+            let minutes = v.as_u64().filter(|m| *m > 0).ok_or(PlansError::Invalid)?;
+            args.extend(["--wait".to_owned(), minutes.to_string()]);
+        }
+        if let Some(v) = f.get("unset") {
+            for key in v.as_array().ok_or(PlansError::Invalid)? {
+                args.extend(["--unset".to_owned(), line(key)?]);
+            }
+        }
+    }
+    let out = verbs::run_accepted(project, &args, &[], |c| c == 0).map_err(|e| match e {
+        // The verb's own usage refusal is the request's fault, not the records'.
+        VerbError::Refused { code: Some(1), .. } if body.is_some() => PlansError::Invalid,
+        other => other.into(),
+    })?;
+    let settings: Vec<AskSetting> = out
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.splitn(3, ' ');
+            Some(AskSetting {
+                key: parts.next()?.to_owned(),
+                value: parts.next()?.to_owned(),
+                source: parts.next()?.to_owned(),
+            })
+        })
+        .collect();
+    if settings.is_empty() {
+        return Err(PlansError::Refused);
+    }
+    Ok(settings)
 }

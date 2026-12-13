@@ -167,7 +167,9 @@ Setup offers to add it.
 With `askOwner` on, a significant owner decision is still parked with its default, and the shift
 also pings the owner's phone and keeps working. A reply in the host's app becomes the decision;
 after `waitMinutes` without one the default stands and the entry says the shift tried. See
-[Ask the owner by phone](knobs.md#ask-the-owner-by-phone).
+[Ask the owner by phone](knobs.md#ask-the-owner-by-phone). With `askOwner.mode` set to `ask`, each
+parked decision also opens a card in the app with the time left to answer; see
+[Ask the owner live in the app](knobs.md#ask-the-owner-live-in-the-app).
 
 Run directly authorizes reasonable, reversible implementation defaults without a second approval
 pause. Significant decisions, rejected paths, and rollback instructions stay in decision files

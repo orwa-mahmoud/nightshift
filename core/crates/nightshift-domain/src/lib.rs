@@ -12,6 +12,7 @@ macro_rules! put {
 pub mod agent_facts;
 pub mod agent_identity;
 pub mod archive;
+pub mod ask;
 pub mod base64;
 pub mod budget;
 pub mod calendar;

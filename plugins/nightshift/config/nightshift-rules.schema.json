@@ -245,6 +245,23 @@
           "type": "integer",
           "minimum": 1,
           "description": "Minutes the shift waits for the owner's reply before its default stands. Missing or invalid is treated as 10."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "ask"
+          ],
+          "description": "default parks a decision with its default, and the default ships. ask also opens a card in the app with the time left to answer. Missing or unknown is treated as default."
+        },
+        "onTimeout": {
+          "type": "string",
+          "enum": [
+            "default",
+            "defer",
+            "wait"
+          ],
+          "description": "What happens to a decision nobody answered in waitMinutes when mode is ask: default applies its default and takes a later answer as a follow-up, defer leaves it undecided while other work goes on, wait has the shift wait for the answer. Missing or unknown is treated as default."
         }
       }
     },
@@ -897,7 +914,9 @@
             "^[a-z0-9][a-z0-9-]*$": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["command"],
+              "required": [
+                "command"
+              ],
               "properties": {
                 "command": {
                   "type": "string",

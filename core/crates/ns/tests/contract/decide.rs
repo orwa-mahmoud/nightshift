@@ -124,9 +124,15 @@ fn decisions_are_answered_as_the_shell_answers_them() {
             .arg("--project")
             .arg(&ours.project)
             .args(args);
+        // The core takes more answers than the shell did, and names them all when it knows none.
+        let (out, err, code) = call(&mut shell, &theirs.project);
+        let err = err.replace(
+            "approve, reject, follow-up or ignore",
+            "approve, reject, answer, follow-up, ignore or wait",
+        );
         assert_eq!(
             call(&mut native, &ours.project),
-            call(&mut shell, &theirs.project),
+            (out, err, code),
             "{args:?}"
         );
         assert_eq!(

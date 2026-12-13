@@ -290,6 +290,36 @@ Only the shift's own significant calls ping: a data model, public API or behavio
 
 This needs a host that reaches your phone and carries the reply back, which today means Claude Code with Remote Control connected; [Setting up your phone on Claude Code](#setting-up-your-phone-on-claude-code) below covers it. Elsewhere, and in a session the watchman revived, decisions are parked as usual. Start reports which case you are in; Doctor reports the setting. `notifyCommand` stays the shift-end ping and is not involved.
 
+### Ask the owner live in the app
+
+```json
+"askOwner": { "mode": "ask", "waitMinutes": 10, "onTimeout": "default" }
+```
+
+`askOwner.mode` is `default` unless you change it: a decision is parked with its default, and the
+default ships. With `ask`, every decision a shift parks also opens a card in the app, on every
+host: its question, its default, Approve, Reject, an answer in your own words, and the time left.
+The browser shows its own notification when the app is in the background and you allowed it, and
+the phone ping still goes out where the host has one. Your answer is written by `ns decide` and
+reaches the shift as a message at its next step.
+
+`askOwner.onTimeout` says what happens to a decision nobody answered in `waitMinutes`:
+
+| Value | What the shift does | An answer that comes later |
+| --- | --- | --- |
+| `default` (shipped) | Applies its default; the decision stays open for the morning, as it does today. | Reaches the shift as a message and is recorded as a follow-up. |
+| `defer` | Leaves the decision undecided and carries on with work that does not depend on it. | Answers the decision. |
+| `wait` | Works other items, then waits for you. | Answers the decision. |
+
+The time to answer is kept in the decision's own file, so a reload, a second window or a restart
+reads the same deadline. The first answer is the answer: a second window that answers at the same
+moment is told its answer did not take effect and shown the one that did, and the same press sent
+twice counts once.
+
+Set the three values for a project in Settings, or with `ns ask-owner --mode ask --wait 10
+--on-timeout defer`. One run can keep its own: Settings lists each run, and `ns ask-owner --run
+<name> --on-timeout wait` writes only that key to the run's own rules file.
+
 #### Setting up your phone on Claude Code
 
 Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before it sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.

@@ -47,6 +47,8 @@ export const ERROR_CODES = {
   unknownProject: "unknown-project",
   pluginMissing: "plugin-missing",
   nsRefused: "ns-refused",
+  /** Someone else's answer to the decision took effect first; the body carries the decision as it stands. */
+  decisionAnswered: "decision-answered",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

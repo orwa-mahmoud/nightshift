@@ -192,7 +192,9 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
         return Err(failed("the decisions folder is not a folder"));
     }
     let dest = new_file(site, &dir, &parsed.title)?;
-    write::replace(&dest, &decision_file(&parsed, &context())).map_err(failed)
+    write::replace(&dest, &decision_file(&parsed, &context())).map_err(failed)?;
+    // A run that asks live puts the new decision on the owner's screen, with its time to answer.
+    crate::ask_owner::open_card(site, &dest).map_err(failed)
 }
 
 /// Park one bullet as its own file under the site lock, then rebuild the decision pages. A page

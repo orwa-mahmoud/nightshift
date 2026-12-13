@@ -19,7 +19,8 @@
     "ignore": "Ignore",
     "note": "Note (optional)",
     "plan": "Plan for the follow-up",
-    "send": "Answer"
+    "send": "Answer",
+    "answer": "Answer in words"
   },
   "openReceipt": "Open the receipt it came from",
   "card": {
@@ -88,5 +89,25 @@
     "reject": "Reject",
     "ignore": "Ignore",
     "follow-up": "Follow-up…"
+  },
+  "live": {
+    "left": "{{time}} left",
+    "timedOut": {
+      "default": "Default applied",
+      "defer": "Waiting, undecided",
+      "wait": "The shift is waiting"
+    },
+    "lateHint": "The time ran out and the default was applied. An answer now reaches the shift as a follow-up.",
+    "words": "Your answer, or a note",
+    "approve": "Approve the default",
+    "reject": "Reject",
+    "send": "Send answer",
+    "retry": "Try again",
+    "dismiss": "Dismiss",
+    "lost": "Another answer took effect first. Yours was not applied.",
+    "answeredBy": "{{state}} by {{who}}",
+    "followUp": "sent as a follow-up",
+    "notify": "Notify me when the app is in the background",
+    "notification": "A decision is waiting in {{project}}"
   }
 }

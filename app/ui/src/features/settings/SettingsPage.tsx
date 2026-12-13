@@ -32,6 +32,7 @@ import { LookPreview } from "./LookPreview";
 import { SettingRow } from "./SettingRow";
 import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
+import { AskOwnerSection } from "./AskOwnerSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -160,6 +161,8 @@ export const SettingsPage = () => {
             </Section>
 
             <VoiceSection voice={current.voice} call={call} />
+
+            <AskOwnerSection />
 
             <Section title={t("background.label")}>
               <SettingRow label={t("background.image")} hint={t("background.hint")} alignTop>

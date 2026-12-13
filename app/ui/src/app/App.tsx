@@ -15,6 +15,7 @@ import { router } from "./router";
 import { catalog } from "./catalog";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
+import { LiveCards } from "@shared/decisions/LiveCards";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 
@@ -35,6 +36,7 @@ export const App = () => (
               <CatalogProvider catalog={catalog}>
                 <ChatPanelProvider>
                   <LiveUpdates />
+                  <LiveCards />
                   <RouterProvider router={router} />
                 </ChatPanelProvider>
               </CatalogProvider>

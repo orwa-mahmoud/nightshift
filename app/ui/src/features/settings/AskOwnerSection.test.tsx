@@ -1,0 +1,53 @@
+import type { AskOwnerSettings } from "@contracts/plans";
+import type { ProjectsResponse } from "@contracts/projects";
+import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { renderWithProviders } from "../../../test/render";
+import { AskOwnerSection } from "./AskOwnerSection";
+
+const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
+const RUNS = { runs: [
+  { id: "export-notes", role: RUN_ROLES.shift, archive: null, state: RUN_STATES.armed, title: "Export notes" },
+  { id: "old-run", role: RUN_ROLES.shift, archive: "2026-11-18", state: RUN_STATES.ended, title: "Filed" },
+] };
+
+describe("how a shift asks, in Settings", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the project's settings and each live run's, and changes each where it belongs", async () => {
+    const project: AskOwnerSettings = { mode: { value: "default", source: "built-in" }, waitMinutes: { value: 10, source: "built-in" }, onTimeout: { value: "default", source: "built-in" } };
+    let run: AskOwnerSettings = { ...project, onTimeout: { value: "wait", source: "run" } };
+    const changes: StubRequest[] = [];
+    stubFetch((request) => {
+      if (request.url === "/api/projects") return Response.json(PROJECTS);
+      if (request.url.endsWith("/runs")) return Response.json(RUNS);
+      const forRun = request.url.includes("run=export-notes");
+      if (request.method === "POST") {
+        changes.push(request);
+        const body = request.body as { mode?: "ask"; unset?: string[] };
+        if (forRun && body.unset?.includes("onTimeout") === true) run = { ...run, onTimeout: { value: "default", source: "built-in" } };
+        if (!forRun && body.mode === "ask") return Response.json({ ...project, mode: { value: "ask", source: "rules" } });
+      }
+      return Response.json(forRun ? run : project);
+    });
+    renderWithProviders(<AskOwnerSection />);
+    await waitFor(() => { expect(screen.getAllByTestId("ask-owner-rows")).toHaveLength(2); });
+    const [forProject, forRun] = screen.getAllByTestId("ask-owner-rows");
+    expect(forRun).toHaveAttribute("data-scope", "export-notes");
+    expect(screen.getByText("Run: Export notes")).toBeInTheDocument();
+    expect(screen.queryByText("Run: Filed")).toBeNull();
+
+    fireEvent.click(within(forProject ?? document.body).getByRole("radio", { name: "Ask me live" }));
+    await waitFor(() => { expect(changes).toHaveLength(1); });
+    expect(changes[0]).toMatchObject({ url: "/api/projects/p1/ask-owner", body: { mode: "ask" } });
+
+    // The run's own answer can be handed back, so the project's answers for it again.
+    expect(within(forRun ?? document.body).getByText(/Set for this run\./)).toBeInTheDocument();
+    fireEvent.click(within(forRun ?? document.body).getByRole("button", { name: "Use the project's" }));
+    await waitFor(() => { expect(changes).toHaveLength(2); });
+    expect(changes[1]).toMatchObject({ url: "/api/projects/p1/ask-owner?run=export-notes", body: { unset: ["onTimeout"] } });
+    await waitFor(() => { expect(within(forRun ?? document.body).queryByRole("button", { name: "Use the project's" })).toBeNull(); });
+  });
+});

@@ -325,6 +325,17 @@ pings; it parks. If you do not know what the preflight said (a revived session),
 Before clocking out, close every entry still marked `waiting for owner` with the no-reply note,
 however little time has passed.
 
+**Asking live in the app.** When `askOwner.mode` is `ask`, every decision you park also opens a card
+on the owner's screen, and the pulse tells you so with the time it runs until. Park exactly as
+above, with the default you would choose, and keep working on other items. The phone ping, where
+the preflight offered one, still goes out. What happens next is the owner's setting, and the pulse
+says which applies: an answer reaches you as a message from the owner, and you apply it; with no
+answer in time you are told to apply your default, to leave the decision undecided and carry on
+with work that does not depend on it, or that the run waits, in which case you work other items
+and, with none left, run `ns decide <id> wait` until it returns the answer. An answer that comes
+after a default was applied arrives as a follow-up message: rework what the default touched where
+it differs, and say so in the item's receipt.
+
 **Messages from the owner.** The owner can send a running shift a question or an answer; the pulse
 shows it at your next tool call, with the file it came from. Answer each message once, by appending
 a `## Worker · <time>` block with your reply to that file, after checking the file for an answer you

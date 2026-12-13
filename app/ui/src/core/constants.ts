@@ -16,6 +16,8 @@ export const QUERY_KEYS = {
   workers: (projectId: string) => ["workers", projectId] as const,
   startOptions: (projectId: string) => ["start-options", projectId] as const,
   decisions: (projectId: string) => ["decisions", projectId] as const,
+  askOwnerOf: (projectId: string) => ["ask-owner", projectId] as const,
+  askOwner: (projectId: string, runId: string | null) => ["ask-owner", projectId, runId ?? ""] as const,
   history: (projectId: string) => ["history", projectId] as const,
   usage: ["usage"],
   schedules: ["schedules"],

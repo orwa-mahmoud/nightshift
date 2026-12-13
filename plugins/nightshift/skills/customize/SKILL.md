@@ -49,6 +49,8 @@ line of meaning. Nothing is asked line by line.
 - **Recovery and watching** — `recovery.launchScope`, `recovery.cursorFlags`, `watchMinutes`,
   `idleWindowMinutes`, `stallMax`, `notifyCommand`.
 - **Asking by phone** — `askOwner.enabled`, `askOwner.waitMinutes`.
+- **Asking live in the app** — `askOwner.mode` (`default`, `ask`), `askOwner.onTimeout` (`default`,
+  `defer`, `wait`); `ns ask-owner` shows and sets them, for the project or with `--run` for one run.
 - **Shift defaults** — the `shift` block: verification profile, typical hours, execution, tooling
   policy, worktree isolation, prepare command, copy-in files, item budget, and `baselineGates`
   (run the gates once before arming).

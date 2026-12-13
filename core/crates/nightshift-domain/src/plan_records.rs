@@ -15,7 +15,7 @@ static ITEM_FIELD: LazyLock<Regex> =
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
 static FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^([A-Za-z]+):(.*)$").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z-]*):(.*)$").expect("compiles"));
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+$").expect("compiles"));
 static FILE_ID: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9]{3}$").expect("compiles"));
@@ -206,6 +206,10 @@ pub struct Decision {
     /// Relative to the records folder.
     pub path: String,
     pub receipt: Option<String>,
+    /// Its live card, when a run put it to the owner in the app.
+    pub card: Option<crate::ask::Card>,
+    /// Whether its answer came after the default had shipped.
+    pub follow_up: bool,
 }
 
 static DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
@@ -303,6 +307,16 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         answered: field("answered"),
         path: path.to_owned(),
         receipt: None,
+        card: field(crate::ask::UNTIL)
+            .parse()
+            .ok()
+            .map(|until| crate::ask::Card {
+                until,
+                on_timeout: crate::ask::OnTimeout::parse(&field(crate::ask::ON_TIMEOUT))
+                    .unwrap_or_default(),
+                state: crate::ask::CardState::parse(&field(crate::ask::STATE)),
+            }),
+        follow_up: !field(crate::ask::FOLLOW_UP).is_empty(),
         id,
         kind,
     })
@@ -447,5 +461,28 @@ mod tests {
             role_defaults(None)[0],
             [String::new(), String::new(), String::new()]
         );
+    }
+}
+
+#[cfg(test)]
+mod card_tests {
+    use super::decision;
+    use crate::ask::{CardState, OnTimeout};
+
+    #[test]
+    fn a_decision_reads_its_card_and_whether_its_answer_was_a_follow_up() {
+        let asked = "---\nkind: decision\nstatus: answered\nby: Ana\nask-until: 1700000600\non-timeout: wait\nask-state: waiting\nfollow-up: after the default was applied\n---\n# Which store?\n";
+        let d =
+            decision("runs/night/inbox/decisions/which-store-qq11.md", asked).expect("a decision");
+        let card = d.card.expect("it carries its card");
+        assert_eq!(
+            (card.until, card.on_timeout, card.state),
+            (1_700_000_600, OnTimeout::Wait, CardState::Waiting)
+        );
+        assert!(d.follow_up);
+        let parked = "---\nkind: decision\nstatus: open\n---\n# Which store?\n";
+        let d =
+            decision("runs/night/inbox/decisions/which-store-qq11.md", parked).expect("a decision");
+        assert_eq!((d.card, d.follow_up), (None, false));
     }
 }

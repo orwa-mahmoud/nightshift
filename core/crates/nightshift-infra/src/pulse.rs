@@ -267,8 +267,16 @@ fn ask_owner_notice(site: &Site) -> String {
             return String::new();
         }
     }
-    if !crate::ask_owner::enabled(site) {
+    let live = crate::ask_owner::mode(site) == nightshift_domain::ask::Mode::Ask;
+    if !live && !crate::ask_owner::enabled(site) {
         return String::new();
+    }
+    if live {
+        // The cards carry their own time and state; the phone's waiting list is not kept twice.
+        let held = site
+            .path("lock")
+            .and_then(|l| PidLock::acquire(&l, LOCK_TRIES));
+        return held.map_or_default(|_held| crate::ask_owner::cards_tick(site));
     }
     let (Some(seen), Some(lot)) = (site.path("ask-owner-seen"), parking_entries(site)) else {
         return String::new();

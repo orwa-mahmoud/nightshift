@@ -117,6 +117,67 @@ export interface Decision {
   readonly text: string;
   readonly path: string;
   readonly receipt: string | null;
+  /** Its live card, when a run put it to the owner in the app; null for any other decision. */
+  readonly ask: DecisionCard | null;
+  /** Whether its answer came after the default had shipped. */
+  readonly followUp: boolean;
+}
+
+/** Whether a parked decision is put to the owner live: `default` parks it and ships its default, `ask` opens a card. */
+export const ASK_MODES = ["default", "ask"] as const;
+export type AskMode = (typeof ASK_MODES)[number];
+
+/** What happens to a decision nobody answered in time: its default ships, it stays undecided while other work goes on, or the shift waits. */
+export const ASK_TIMEOUTS = ["default", "defer", "wait"] as const;
+export type AskTimeout = (typeof ASK_TIMEOUTS)[number];
+
+/** Where a card stands: just parked, on the owner's screen, or out of time under one of the three rules. */
+export const CARD_STATES = ["new", "shown", "default-applied", "deferred", "waiting"] as const;
+export type CardState = (typeof CARD_STATES)[number];
+
+/** The card a decision's own record carries, so every window and a restart read the same deadline. */
+export interface DecisionCard {
+  /** Epoch seconds: when the time to answer runs out. */
+  readonly until: number;
+  readonly onTimeout: AskTimeout;
+  readonly state: CardState;
+}
+
+/** Where a setting's value comes from: the run's own rules file, the shared rules file, or the built-in default. */
+export const ASK_SOURCES = ["run", "rules", "built-in"] as const;
+export type AskSource = (typeof ASK_SOURCES)[number];
+
+export interface AskSetting<T> {
+  readonly value: T;
+  readonly source: AskSource;
+}
+
+/** How the owner is asked about a parked decision, for a project or for one of its runs. */
+export interface AskOwnerSettings {
+  readonly mode: AskSetting<AskMode>;
+  readonly waitMinutes: AskSetting<number>;
+  readonly onTimeout: AskSetting<AskTimeout>;
+}
+
+/** The keys of {@link AskOwnerSettings}, as a change names the ones to hand back to the next source. */
+export const ASK_KEYS = ["mode", "waitMinutes", "onTimeout"] as const;
+export type AskKey = (typeof ASK_KEYS)[number];
+
+/** A change to how the owner is asked: the values to set, and the keys to hand back to the next source. */
+export interface AskOwnerChange {
+  readonly mode?: AskMode;
+  readonly waitMinutes?: number;
+  readonly onTimeout?: AskTimeout;
+  readonly unset?: readonly AskKey[];
+}
+
+/** The query parameter that names the run whose settings are asked for; without it, the project's. */
+export const ASK_OWNER_RUN = "run";
+
+/** The body of the answer when another answer to the decision took effect first. */
+export interface DecisionAnsweredBody {
+  readonly error: "decision-answered";
+  readonly decision: Decision;
 }
 
 export interface DecisionsResponse {
@@ -176,6 +237,8 @@ export const PLAN_PATHS = {
   templates: "/api/projects/:projectId/contract-templates",
   decisions: "/api/projects/:projectId/decisions",
   decision: "/api/projects/:projectId/decisions/:decisionId",
+  /** How the owner is asked about a parked decision; `?run=` names one run. */
+  askOwner: "/api/projects/:projectId/ask-owner",
   workers: "/api/projects/:projectId/workers",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
   itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",

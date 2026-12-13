@@ -2,6 +2,7 @@
 //! go to stdout and stderr exactly as the recorded contract fixtures hold them.
 
 mod archive_receipts;
+mod ask_owner;
 mod catalog_index;
 mod continuity_handoff;
 mod decide;
@@ -70,6 +71,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("catalog-index", catalog_index::run),
     ("continuity-handoff", continuity_handoff::run),
     ("custom-done", worker_done::run_custom),
+    ("ask-owner", ask_owner::run),
     ("decide", decide::run),
     ("doctor", doctor::run),
     ("evidence", evidence::run),

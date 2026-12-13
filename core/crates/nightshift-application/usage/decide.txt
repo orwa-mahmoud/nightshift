@@ -1,14 +1,25 @@
 ns decide — answer one parked decision.
 
-  ns decide [--project DIR] <id> approve|reject|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN]
+  ns decide [--project DIR] <id> approve|reject|answer|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--submission ID]
+  ns decide [--project DIR] <id> wait [--seconds N]
 
 Sets that decision's status, by and answered, and appends the note under a new
 ## Answer. The name is --by, or the Git user name of the work target. An id that
 matches no decision is refused with the ids still open. Answering again appends
-another answer and leaves the earlier one in the file. follow-up adds one open
-item to the plan named with --plan, creating that plan when it is missing; the
-item links to the decision and the answer links to the plan. The pages that list
-decisions are rebuilt after the file is written.
+another answer and leaves the earlier one in the file. answer gives an answer in
+words and needs --note. follow-up adds one open item to the plan named with
+--plan, creating that plan when it is missing; the item links to the decision
+and the answer links to the plan. The pages that list decisions are rebuilt
+after the file is written.
+
+With --submission the first answer is the answer: the same submission sent again
+changes nothing and is acknowledged again, and any other submission to a decision
+already answered is refused with who answered. An answer to a decision a run put
+to the owner live is also sent to that run as a message; one that comes after the
+default shipped is recorded as a follow-up.
+
+wait returns once the decision is answered, printing the answer, or after N
+seconds (540 when not named), printing `ok waiting <id>`.
 
 Prints one verdict per line: `ok`, or `refuse` followed by its `repair`.
-Exit: 0 answered · 1 refused · 2 usage
+Exit: 0 answered or waited · 1 refused · 2 usage · 3 already answered

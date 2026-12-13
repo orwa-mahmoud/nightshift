@@ -22,7 +22,8 @@
     "no-screen": "No screen of the app is open to carry out that action. Open the app in the browser and try again.",
     "unknown-project": "That project is not in your project list.",
     "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
-    "ns-refused": "Nightshift refused that change. The reason is in the terminal where the app runs."
+    "ns-refused": "Nightshift refused that change. The reason is in the terminal where the app runs.",
+    "decision-answered": "Another answer to this decision took effect first."
   },
   "tableTools": {
     "search": "Search",

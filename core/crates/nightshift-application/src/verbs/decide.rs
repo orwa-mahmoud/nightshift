@@ -1,12 +1,17 @@
 //! `ns decide`: answer one parked decision. Sets its status, who answered and when, appends the
 //! note under a new `## Answer`, and for a follow-up adds one open item to the named plan, linked
-//! both ways. The pages that list decisions are rebuilt after.
+//! both ways. The pages that list decisions are rebuilt after. With `--submission`, the first
+//! answer is the answer: the same submission sent again changes nothing, and any other is told who
+//! answered. An answer that comes after a live card's default shipped is recorded as a follow-up,
+//! and an answer to a live card reaches the shift as a message. `wait` returns once the decision
+//! is answered.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::ask::{self, Card};
 use nightshift_domain::{decision, naming, plan, punch, record};
-use nightshift_infra::clock::{local_now, Precision};
+use nightshift_infra::clock::{epoch_now, local_now, Precision};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::plans::start_named;
@@ -30,6 +35,12 @@ fn refuse(what: &str, repair: &str) -> u8 {
     1
 }
 
+/// The exit status of an answer that lost to an earlier one.
+const ANSWERED: u8 = 3;
+/// How long `wait` watches for an answer when no time is named, and how often it looks.
+const WAIT_SECONDS: u64 = 540;
+const WAIT_STEP: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn one_line(s: &str) -> String {
     s.replace(['\r', '\n'], "")
 }
@@ -41,6 +52,8 @@ struct Call {
     by: String,
     note: String,
     plan: String,
+    submission: String,
+    seconds: u64,
 }
 
 fn parse(args: &[String]) -> Result<Call, u8> {
@@ -51,12 +64,14 @@ fn parse(args: &[String]) -> Result<Call, u8> {
         by: String::new(),
         note: String::new(),
         plan: String::new(),
+        submission: String::new(),
+        seconds: WAIT_SECONDS,
     };
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "--project" | "--by" | "--note" | "--plan" => {
+            "--project" | "--by" | "--note" | "--plan" | "--submission" | "--seconds" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(usage_error(&format!("{arg} needs a value")));
                 };
@@ -64,6 +79,11 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     "--project" => c.project = value.into(),
                     "--by" => value.clone_into(&mut c.by),
                     "--note" => value.clone_into(&mut c.note),
+                    "--submission" => value.clone_into(&mut c.submission),
+                    "--seconds" => match value.parse() {
+                        Ok(seconds) => c.seconds = seconds,
+                        Err(_) => return Err(usage_error("--seconds takes whole seconds")),
+                    },
                     _ => value.clone_into(&mut c.plan),
                 }
                 i += 2;
@@ -80,7 +100,13 @@ fn parse(args: &[String]) -> Result<Call, u8> {
         }
         i += 1;
     }
-    for field in [&mut c.id, &mut c.answer, &mut c.note, &mut c.plan] {
+    for field in [
+        &mut c.id,
+        &mut c.answer,
+        &mut c.note,
+        &mut c.plan,
+        &mut c.submission,
+    ] {
         *field = one_line(field);
     }
     Ok(c)
@@ -91,6 +117,7 @@ fn status_of(answer: &str) -> Option<&'static str> {
         "approve" => Some("approved"),
         "reject" => Some("rejected"),
         "ignore" => Some("ignored"),
+        "answer" => Some("answered"),
         "follow-up" => Some("follow-up"),
         _ => None,
     }
@@ -104,12 +131,13 @@ pub fn run(args: &[String]) -> u8 {
     if c.id.is_empty() {
         return usage_error("an id is required");
     }
-    let Some(status) = status_of(&c.answer) else {
-        return usage_error("the answer is approve, reject, follow-up or ignore");
-    };
-    if c.answer == "follow-up" && c.plan.trim().is_empty() {
-        return usage_error("follow-up needs --plan");
+    if c.answer == "wait" {
+        return wait(&c);
     }
+    let status = match asked(&c) {
+        Ok(status) => status,
+        Err(code) => return code,
+    };
     let (site, ns, by) = match resolve(&c) {
         Ok(found) => found,
         Err(code) => return code,
@@ -127,6 +155,11 @@ pub fn run(args: &[String]) -> u8 {
         );
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
+    if let Some(code) = settled(&text, &c) {
+        return code;
+    }
+    let card = Card::of(&text);
+    let late = card.is_some_and(|card| card.default_shipped(epoch_now()));
     let body = record::body(&text);
     let first = body.split('\n').next().unwrap_or("").trim_end_matches('\r');
     let title = first.strip_prefix("# ").unwrap_or(first);
@@ -147,7 +180,15 @@ pub fn run(args: &[String]) -> u8 {
             }
         }
     }
-    if answer(&file, status, &by, &c.note, &link).is_err() {
+    let given = Given {
+        status,
+        by: &by,
+        note: &c.note,
+        link: &link,
+        submission: &c.submission,
+        late,
+    };
+    if answer(&file, &given).is_err() {
         return refuse(
             &format!("decision {} was not updated", c.id),
             "check that .nightshift/ is writable, then run this again",
@@ -164,6 +205,17 @@ pub fn run(args: &[String]) -> u8 {
         Some(run) => site.for_run(&run),
         None => site,
     };
+    // An answer given in the app to a live card reaches the shift as the owner's message does.
+    if card.is_some() && !c.submission.is_empty() {
+        let message = ask::answer_message(&title, &c.id, status, &c.note, late);
+        if let Err(e) = nightshift_infra::messages::append(
+            &pages_site,
+            nightshift_infra::messages::Author::Owner,
+            &message,
+        ) {
+            eprintln!("decide: the answer is saved, but the shift was not sent it: {e}");
+        }
+    }
     if decision_pages::build(&pages_site).is_err() {
         return refuse(
             "the answer is saved, but the decision pages were not rewritten",
@@ -172,6 +224,46 @@ pub fn run(args: &[String]) -> u8 {
     }
     println!("ok answer {status} {} by {by}", c.id);
     0
+}
+
+/// The status the call's answer gives a decision, or the usage error already printed.
+fn asked(c: &Call) -> Result<&'static str, u8> {
+    let Some(status) = status_of(&c.answer) else {
+        return Err(usage_error(
+            "the answer is approve, reject, answer, follow-up, ignore or wait",
+        ));
+    };
+    if c.answer == "answer" && c.note.trim().is_empty() {
+        return Err(usage_error("answer needs --note"));
+    }
+    if c.submission.contains(char::is_whitespace) {
+        return Err(usage_error("--submission takes an id with no spaces"));
+    }
+    if c.answer == "follow-up" && c.plan.trim().is_empty() {
+        return Err(usage_error("follow-up needs --plan"));
+    }
+    Ok(status)
+}
+
+/// How a submission to a decision that already holds one ends: acknowledged again when it is the
+/// one that answered, refused with who answered when it is another. `None` for a decision still
+/// open, and for an answer that names no submission, which answers again as it always has.
+fn settled(text: &str, c: &Call) -> Option<u8> {
+    if c.submission.is_empty() {
+        return None;
+    }
+    let (was, who) = (record::get(text, "status"), record::get(text, "by"));
+    if record::get(text, ask::SUBMISSION) == c.submission {
+        // The same submission again, after a lost acknowledgement: it already took effect.
+        println!("ok answer {was} {} by {who}", c.id);
+        return Some(0);
+    }
+    if decision::State::of(&was).is_open() {
+        return None;
+    }
+    println!("refuse answered {was} by {who}");
+    println!("repair the decision already has an answer; open it to read it");
+    Some(ANSWERED)
 }
 
 /// The site, its state folder and the name to put on the answer, or the refusal already printed.
@@ -282,17 +374,46 @@ fn open_ids(ns: &Path) -> String {
         .fold(String::new(), |out, id| out + " " + &id)
 }
 
-fn answer(file: &Path, status: &str, by: &str, note: &str, link: &str) -> Result<(), ()> {
+/// One answer as it is written into a decision file.
+struct Given<'a> {
+    status: &'a str,
+    by: &'a str,
+    note: &'a str,
+    link: &'a str,
+    /// The id of the submission that carries it; empty for an answer given at the command line.
+    submission: &'a str,
+    /// Whether it came after a live card's default shipped.
+    late: bool,
+}
+
+fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
+    let Given {
+        status,
+        by,
+        note,
+        link,
+        ..
+    } = *given;
     let mut text = fs::read_to_string(file).map_err(|_| ())?;
-    for (key, value) in [
+    let mut fields = vec![
         ("status", status.to_owned()),
         ("by", by.to_owned()),
         ("answered", local_now(Precision::Minute)),
-    ] {
+    ];
+    if !given.submission.is_empty() {
+        fields.push((ask::SUBMISSION, given.submission.to_owned()));
+    }
+    if given.late {
+        fields.push((ask::FOLLOW_UP, "after the default was applied".to_owned()));
+    }
+    for (key, value) in fields {
         text = record::set(&text, key, &value).ok_or(())?;
     }
     for part in ["\n## Answer\n\n", status, " by ", by, "\n"] {
         text.push_str(part);
+    }
+    if given.late {
+        text.push_str("\nThis answer came after the default was applied: a follow-up.\n");
     }
     for extra in [note, link] {
         if !extra.is_empty() {
@@ -334,4 +455,50 @@ fn follow(site: &Site, file: &Path, title: &str, id: &str, name: &str) -> Result
     let pad = format!("\n- [ ] **{title}** <!-- id: {item} -->\n  - [{id}]({href})\n");
     write::replace(&plan_file, &plan::insert_items(&text, &pad)).map_err(|_| ())?;
     Ok(format!("[{name}]({back})"))
+}
+
+/// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying
+/// which. The answer, when there is one, is printed with its note.
+fn wait(c: &Call) -> u8 {
+    let (_site, ns, _) = match resolve(&Call {
+        by: "wait".to_owned(),
+        project: c.project.clone(),
+        id: c.id.clone(),
+        answer: String::new(),
+        note: String::new(),
+        plan: String::new(),
+        submission: String::new(),
+        seconds: 0,
+    }) {
+        Ok(found) => found,
+        Err(code) => return code,
+    };
+    let Some(file) = find(&ns, &c.id) else {
+        return refuse(
+            &format!("no decision {}", c.id),
+            &format!("open decisions:{}", open_ids(&ns)),
+        );
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
+    loop {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        let status = record::get(&text, "status");
+        if !decision::State::of(&status).is_open() {
+            println!(
+                "ok answer {status} {} by {}",
+                c.id,
+                record::get(&text, "by")
+            );
+            let body = record::body(&text);
+            if let Some((_, said)) = body.rsplit_once("\n## Answer\n") {
+                println!("{}", said.trim());
+            }
+            return 0;
+        }
+        if std::time::Instant::now() >= until {
+            println!("ok waiting {}", c.id);
+            return 0;
+        }
+        std::thread::sleep(WAIT_STEP);
+    }
 }

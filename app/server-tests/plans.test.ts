@@ -6,7 +6,9 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
-import type { Decision, Plan, WorkerDefaults } from "../contracts/plans.js";
+import { ASK_OWNER_RUN } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults } from "../contracts/plans.js";
+import type { RunsResponse } from "../contracts/runs.js";
 import { projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
@@ -132,6 +134,56 @@ describe("plans and decisions", () => {
   afterEach(async () => {
     await app.close();
     await run("rm", ["-rf", root]);
+  });
+
+  it("asks live: the settings a project and a run keep, one answer that takes effect once, and a late one as a follow-up", async () => {
+    const asked = (id: string, until: number, onTimeout: string) =>
+      `---\nkind: decision\nid: ${id}\nrun: live\nstatus: open\ncreated: 2026-11-18 07:05 (UTC+04:00)\nask-until: ${String(until)}\non-timeout: ${onTimeout}\nask-state: shown\n---\n# Pick the store ${id}\n\nDefault: the first.\n`;
+    const decisionsDir = join(project, ".nightshift/runs/live/inbox/decisions");
+    await mkdir(decisionsDir, { recursive: true });
+    const soon = Math.floor(Date.now() / 1000) + 600;
+    await writeFile(join(decisionsDir, "pick-the-store-l1ve.md"), asked("l1ve", soon, "default"));
+    await writeFile(join(decisionsDir, "pick-the-store-l8te.md"), asked("l8te", soon - 900, "default"));
+    const settingsPath = `/api/projects/${projectId}/ask-owner`;
+    const liveRun = ((await (await call("GET", `/api/projects/${projectId}/runs`)).json()) as RunsResponse).runs.find((candidate) => candidate.id.includes("live"));
+    expect(liveRun).toBeDefined();
+
+    expect((await (await call("GET", settingsPath)).json()) as AskOwnerSettings).toMatchObject({ mode: { value: "default" }, onTimeout: { value: "default", source: "built-in" } });
+    const project1 = (await (await call("POST", settingsPath, { mode: "ask", waitMinutes: 3 })).json()) as AskOwnerSettings;
+    expect(project1).toEqual({ mode: { value: "ask", source: "rules" }, waitMinutes: { value: 3, source: "rules" }, onTimeout: { value: "default", source: "built-in" } });
+    const runPath = `${settingsPath}?${ASK_OWNER_RUN}=${encodeURIComponent(liveRun?.id ?? "")}`;
+    const run1 = (await (await call("POST", runPath, { onTimeout: "wait" })).json()) as AskOwnerSettings;
+    expect(run1).toEqual({ mode: { value: "ask", source: "rules" }, waitMinutes: { value: 3, source: "rules" }, onTimeout: { value: "wait", source: "run" } });
+    expect(((await (await call("GET", settingsPath)).json()) as AskOwnerSettings).onTimeout).toEqual({ value: "default", source: "built-in" });
+    expect(((await (await call("POST", runPath, { unset: ["onTimeout"] })).json()) as AskOwnerSettings).onTimeout.source).toBe("built-in");
+    expect((await call("POST", settingsPath, { mode: "loud" })).status).toBe(400);
+    expect((await call("POST", settingsPath, { waitMinutes: 0 })).status).toBe(400);
+
+    const listed = ((await (await call("GET", `/api/projects/${projectId}/decisions`)).json()) as { decisions: Decision[] }).decisions;
+    expect(listed.find((decision) => decision.id === "l1ve")?.ask).toEqual({ until: soon, onTimeout: "default", state: "shown" });
+    expect(listed.find((decision) => decision.id === "k7qm")?.ask).toBeNull();
+
+    // Two windows answer at once; the first is the answer, and its own retry changes nothing.
+    const first = { answer: "approve", by: "Mina Chen", note: "The first.", submission: "window-a-1" };
+    expect((await call("POST", `/api/projects/${projectId}/decisions/l1ve`, first)).status).toBe(200);
+    expect((await call("POST", `/api/projects/${projectId}/decisions/l1ve`, first)).status).toBe(200);
+    const second = await call("POST", `/api/projects/${projectId}/decisions/l1ve`, { answer: "reject", by: "Sam", submission: "window-b-1" });
+    expect(second.status).toBe(409);
+    const lost = (await second.json()) as DecisionAnsweredBody;
+    expect(lost.error).toBe(ERROR_CODES.decisionAnswered);
+    expect(lost.decision).toMatchObject({ id: "l1ve", state: "approved", by: "Mina Chen", followUp: false });
+
+    // An answer that comes after the default shipped is a follow-up, once.
+    const late = { answer: "answer", by: "Mina Chen", note: "Use the second.", submission: "window-a-2" };
+    const lateAnswer = await call("POST", `/api/projects/${projectId}/decisions/l8te`, late);
+    expect(((await lateAnswer.json()) as { decision: Decision }).decision).toMatchObject({ state: "answered", followUp: true });
+    expect((await call("POST", `/api/projects/${projectId}/decisions/l8te`, late)).status).toBe(200);
+    expect((await call("POST", `/api/projects/${projectId}/decisions/l8te`, { answer: "answer", submission: "window-a-3" })).status).toBe(400);
+
+    const messages = await readFile(join(project, ".nightshift/runs/live/inbox/messages.md"), "utf8");
+    expect(messages.split("\n## Owner").length - 1).toBe(2);
+    expect(messages).toContain("Answer to the decision 'Pick the store l1ve' (l1ve): approved. The first.");
+    expect(messages).toContain("(l8te): answered. Use the second. This answer came after the default was applied: it is a follow-up.");
   });
 
   it("reads the fixture plans, the open decision and the shipped contract", async () => {
