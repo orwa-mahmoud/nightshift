@@ -42,6 +42,14 @@ describe("adding projects from the app", () => {
     expect(listing.parent).toBe(root);
   });
 
+  it("lists every subfolder of a crowded folder, none left out", async () => {
+    const crowded = join(root, "crowded");
+    const names = Array.from({ length: 700 }, (_, index) => `repo-${String(index).padStart(3, "0")}`);
+    await Promise.all(names.map((name) => mkdir(join(crowded, name), { recursive: true })));
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent(crowded)}`)).json()) as FolderListing;
+    expect(listing.entries.map((entry) => entry.name)).toEqual(names);
+  });
+
   it("finds the projects the agents worked in through ns projects, and drops one once it is on the list", async () => {
     const sessions = join(root, ".claude", "projects", "-harbor");
     await mkdir(sessions, { recursive: true });

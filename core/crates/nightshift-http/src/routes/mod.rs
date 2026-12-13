@@ -171,7 +171,6 @@ fn folder_listing(url: &str) -> Answer {
                 "parent": l.parent,
                 "home": l.home,
                 "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift })).collect::<Vec<_>>(),
-                "cut": l.cut,
             }),
         ),
         Err(e) => refused(&e),

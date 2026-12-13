@@ -7,9 +7,6 @@ use nightshift_domain::layout::{LayoutTable, HELPERS_FOLDER, LAYOUT_VERSION, STA
 use nightshift_domain::run_records::{self as records, RunId};
 use nightshift_infra::record_files;
 
-/// The most of one record the app reads.
-pub const RECORD_MAX_BYTES: u64 = 2_000_000;
-
 /// Why an operation on a run did not answer with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunError {
@@ -215,12 +212,12 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
     Ok((shift == parsed.name()).then_some(dir))
 }
 
-/// A record's first `RECORD_MAX_BYTES` as text; `None` when it is absent.
+/// A record's whole text; `None` when it is absent.
 ///
 /// # Errors
 /// The record is there but cannot be read.
 pub fn head(path: &Path) -> Result<Option<String>, RunError> {
-    record_files::head(path, RECORD_MAX_BYTES).map_err(|e| unreadable(path, &e))
+    record_files::text(path).map_err(|e| unreadable(path, &e))
 }
 
 /// The extension of a record a person opens as a file.

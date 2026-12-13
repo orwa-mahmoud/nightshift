@@ -68,8 +68,6 @@ export interface FolderListing {
   readonly parent: string | null;
   readonly home: string;
   readonly entries: readonly FolderEntry[];
-  /** True when the folder held more subfolders than the app lists. */
-  readonly cut: boolean;
 }
 
 export interface AddProjectResponse {

@@ -3,9 +3,6 @@
 
 use std::path::{Path, PathBuf};
 
-/// The most subfolders listed for one folder; past that the listing says it was cut.
-pub const LIST_LIMIT: usize = 500;
-
 /// One folder a person can pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -22,8 +19,6 @@ pub struct Listing {
     pub parent: Option<String>,
     pub home: String,
     pub entries: Vec<Entry>,
-    /// The folder held more subfolders than the listing shows.
-    pub cut: bool,
 }
 
 /// A typed or pasted folder as an absolute path: `~` is the person's home; a relative path, an
@@ -66,10 +61,8 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         .filter(|n| !n.starts_with('.'))
         .collect();
     names.sort_by_key(|n| n.to_lowercase());
-    let cut = names.len() > LIST_LIMIT;
     let entries = names
         .into_iter()
-        .take(LIST_LIMIT)
         .map(|name| {
             let p = folder.join(&name);
             Entry {
@@ -88,6 +81,5 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         parent,
         home: home.display().to_string(),
         entries,
-        cut,
     })
 }

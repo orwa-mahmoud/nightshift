@@ -38,25 +38,6 @@ pub fn text(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// A plain file's first `max` bytes as text, undecodable bytes replaced; `None` when the path is
-/// absent or not a plain file.
-///
-/// # Errors
-/// The file is there but cannot be read.
-pub fn head(path: &Path, max: u64) -> io::Result<Option<String>> {
-    if plain_file(path)?.is_none() {
-        return Ok(None);
-    }
-    let file = match fs::File::open(path) {
-        Ok(f) => f,
-        Err(e) if absent(&e) => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let mut bytes = Vec::new();
-    io::Read::read_to_end(&mut io::Read::take(file, max), &mut bytes)?;
-    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
-}
-
 /// A plain file's bytes; `None` when the path is absent, not a plain file, or larger than `max`.
 ///
 /// # Errors

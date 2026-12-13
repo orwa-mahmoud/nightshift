@@ -26,7 +26,6 @@ const FOLDERS: FolderListing = {
     { name: "harbor", path: "/work/harbor", hasNightshift: true },
     { name: "third", path: "/work/third", hasNightshift: false },
   ],
-  cut: false,
 };
 const NO_PLUGIN: AgentsOverview = overviewOf([], { runtime: { state: "missing", source: null, root: null, version: null, detail: null } });
 const FOUND = {

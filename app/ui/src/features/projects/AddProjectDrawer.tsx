@@ -119,11 +119,6 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
                 {listing.entries.map((entry) => (
                   <FolderRow key={entry.path} entry={entry} onOpen={() => { setPath(entry.path); }} onAdd={() => { add(entry.path); }} />
                 ))}
-                {listing.cut && (
-                  <Text size="xs" c="dimmed">
-                    {t("add.cut")}
-                  </Text>
-                )}
               </Stack>
             </ScrollArea.Autosize>
           )}

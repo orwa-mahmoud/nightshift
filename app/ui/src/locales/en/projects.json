@@ -36,7 +36,6 @@
     "here": "Add this folder",
     "pick": "Add",
     "hasNightshift": "Nightshift",
-    "cut": "This folder holds more folders than the app lists. Paste the path of the one you want.",
     "empty": "No folders here.",
     "added": "{{name}} is on your list.",
     "setUp": "Set up Nightshift in {{name}}",

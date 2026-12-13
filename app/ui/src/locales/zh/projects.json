@@ -36,7 +36,6 @@
     "here": "添加这个文件夹",
     "pick": "添加",
     "hasNightshift": "Nightshift",
-    "cut": "这个文件夹里的子文件夹比应用列出的多。请粘贴你要的那个路径。",
     "empty": "这里没有文件夹。",
     "added": "{{name}} 已在你的列表里。",
     "setUp": "在 {{name}} 中设置 Nightshift",
