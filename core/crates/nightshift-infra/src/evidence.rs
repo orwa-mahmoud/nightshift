@@ -414,7 +414,7 @@ fn log_tradeoff(site: &Site, label: &str, reason: &str) -> Option<()> {
     fs::create_dir_all(snag.parent()?).ok()?;
     let marker = format!(
         "- {label} · {reason} · accepted-tradeoff · {}",
-        chrono::Utc::now().format("%Y-%m-%d")
+        crate::clock::today()
     );
     if !snag.is_file() {
         fs::write(&snag, "# Snag Log\n\n").ok()?;
