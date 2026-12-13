@@ -210,12 +210,32 @@ fn normal_path(p: &Path) -> String {
         .map_or(joined.clone(), |rest| format!("/{rest}"))
 }
 
+/// `text` with `path` replaced by `token` wherever it stands as a whole path or the start of a
+/// longer one, never where it is only the start of another name: a checkout at `/work` leaves
+/// `runtime/workers.sh` as it is.
+fn whole_paths(text: &str, path: &str, token: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(path) {
+        let after = &rest[at + path.len()..];
+        let continues = after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        out.push_str(&rest[..at]);
+        out.push_str(if continues { path } else { token });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn portable(text: &str, tokens: &Tokens) -> String {
     let text = tokens
         .replace
         .iter()
         .fold(crate::support::spelled(text), |t, (path, token)| {
-            t.replace(&crate::support::spelled(path), token)
+            whole_paths(&t, &crate::support::spelled(path), token)
         });
     // The test process names itself as a live pid in some records; elsewhere its digits stay.
     let pid = std::process::id().to_string();

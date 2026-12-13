@@ -74,4 +74,68 @@ mod tests {
         assert_eq!(matches("(", &lines), None);
         assert_eq!(matches("x", &[]), Some(vec![]));
     }
+
+    /// The rules template Setup copies into a workspace.
+    const TEMPLATE: &str =
+        include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+    fn template_matches(category: &str, command: &str) -> bool {
+        let rules: serde_json::Value =
+            serde_json::from_str(TEMPLATE).expect("the template is JSON");
+        let pattern = rules["elevation"][category]["pattern"]
+            .as_str()
+            .unwrap_or_else(|| panic!("the template carries no pattern for {category}"));
+        matches(pattern, &[command.to_owned()])
+            .unwrap_or_else(|| panic!("grep -E refuses the template's {category} pattern"))[0]
+    }
+
+    #[test]
+    fn the_template_patterns_match_the_commands_they_name_and_leave_ordinary_work_alone() {
+        let elevated = [
+            ("sudo", "sudo apt-get install ripgrep"),
+            ("sudo", "/usr/bin/sudo id"),
+            ("sudo", "sudo;id"),
+            ("sudo", "sh -c 'sudo apt-get install -y jq'"),
+            ("sudo", "eval 'sudo id'"),
+            ("containers", "docker compose up -d"),
+            ("containers", "docker run alpine"),
+            ("containers", "docker create alpine"),
+            ("containers", "docker start web"),
+            ("containers", "docker build ."),
+            ("containers", "podman run alpine"),
+            (
+                "containers",
+                "curl --unix-socket /var/run/docker.sock http://localhost/info",
+            ),
+            ("global-packages", "npm install -g pnpm"),
+            ("global-packages", "pip3 install --user black"),
+            ("global-packages", "pip install black"),
+            ("global-packages", "cargo install ripgrep"),
+            ("global-packages", "go install example.com/cmd@latest"),
+            ("global-packages", "brew install shellcheck"),
+            ("global-packages", "apt-get upgrade jq"),
+            ("daemons", "systemctl start postgres"),
+            ("external-services", "gh auth login"),
+        ];
+        for (category, command) in elevated {
+            assert!(
+                template_matches(category, command),
+                "the {category} pattern misses `{command}`"
+            );
+        }
+        let ordinary = [
+            ("containers", "docker ps"),
+            ("containers", "docker logs web"),
+            ("containers", "npm test"),
+            ("global-packages", "brew list"),
+            ("sudo", "psql -h localhost -c \"select 1\""),
+            ("daemons", "pytest tests/"),
+        ];
+        for (category, command) in ordinary {
+            assert!(
+                !template_matches(category, command),
+                "the {category} pattern stops `{command}`"
+            );
+        }
+    }
 }

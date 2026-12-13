@@ -6,7 +6,8 @@
   A copy of the plugin outside the checkout installs the core the checkout built, from a local
   release mirror, through ns.ps1: a hook with no core names the repair and downloads nothing, the
   next verb installs and runs the core, and a tampered asset is refused with the working core kept.
-  Run from the repository root after: cargo build --release --locked --manifest-path core/Cargo.toml
+  It installs the core the checkout built, the release build when there is one and the dev build
+  otherwise. Build one first: cargo build --locked --manifest-path core/Cargo.toml
   Exit: 0 when every check holds; otherwise the first failed check is thrown.
 #>
 Set-StrictMode -Version 2.0
@@ -19,8 +20,13 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 Copy-Item -Recurse -LiteralPath (Join-Path (Join-Path $repo 'plugins') 'nightshift') -Destination $pluginRoot
 $windowsRuntime = Join-Path (Join-Path $pluginRoot 'runtime') 'windows'
 . (Join-Path $windowsRuntime 'core-release.ps1')
-$core = Join-Path (Join-Path (Join-Path $repo 'core') (Join-Path 'target' 'release')) ('ns' + $script:NSExeSuffix)
-if (-not (Test-Path -LiteralPath $core -PathType Leaf)) { throw "no release core at $core" }
+$target = Join-Path (Join-Path $repo 'core') 'target'
+$core = $null
+foreach ($build in @('release', 'debug')) {
+    $built = Join-Path (Join-Path $target $build) ('ns' + $script:NSExeSuffix)
+    if (Test-Path -LiteralPath $built -PathType Leaf) { $core = $built; break }
+}
+if (-not $core) { throw "no built core under $target; run cargo build --locked --manifest-path core/Cargo.toml" }
 
 function Assert-That {
     param([bool]$Holds, [string]$What)

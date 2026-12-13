@@ -2,12 +2,12 @@ name: ci
 
 # Every change reaches main through a pull request. A branch need not be up to date with main to
 # merge, so main can hold merges never tested together. Each green run records the tree it tested
-# (tests/tested-tree.sh), and a Release Please pull request runs the full suite whenever main's tree
+# (tests/tested-tree.sh), and a Release Please pull request runs every check whenever main's tree
 # has no record, so every release ships a tested tree.
 on:
   pull_request:
 
-# Nothing here writes to the repository: the suite reads the tree and reports. Declaring it means
+# Nothing here writes to the repository: the checks read the tree and report. Declaring it means
 # a job that starts wanting more fails rather than inheriting whatever the default happens to be.
 # A new commit on a pull request makes its earlier run moot, so that run stops and frees its runners.
 concurrency:
@@ -19,39 +19,46 @@ permissions:
   contents: read
   pull-requests: read
 
-# Path buckets decide which expensive steps run. Required job names (shellcheck, validate,
-# bats (1-3), bats-macos (1-2), windows-native (powershell, 1-2), windows-native (pwsh, 1-2)) always
-# start so a docs-only or Release Please pull request is not left waiting on a check that
-# never reported. Workflow-level `paths` would skip the whole workflow and revive that
-# pending state. A job that only reports a skip runs on Linux, where a runner is available
-# at once. windows-native stays on windows-latest: its steps use shell: powershell / pwsh,
-# which GitHub cannot parse on Ubuntu.
+# One required check: all-checks. It always runs, needs every other job, and fails unless the
+# change classification succeeded and every job either passed or was skipped for a path class the
+# pull request does not touch. A job added here joins its `needs`, and the ruleset on main never
+# changes. Workflow-level `paths` would skip the whole workflow and leave that check pending.
 #
-# The filter matches a file when any one pattern matches it, and a `!` pattern matches every
-# file but the one it names. The plugin tree is therefore filtered in its own step under the
-# `every` quantifier, where a file must match `plugins/**` and each exclusion.
+# tests/ci-paths.sh sorts the changed paths into classes, and each job runs for its own:
 #
-# The core's checks run inside these required jobs: format and lint with shellcheck, the test
-# suite on shard 1 of the Linux and macOS jobs and in windows-native.
+#   suite     linux, macos, windows-native, remote-ssh, devcontainer
+#   lint      shellcheck (shell lint, and the core's format and lint)
+#   validate  validate
+#   docs      linux, for the docs contract alone
+#   prose     linux, for the skills contract alone
+#   app       app, app-server
+#   package   packed-install
 #
-# What a change can break decides what runs. Code, tests, templates the core copies, and the
-# workflow run the full matrix. Plugin prose alone (skills, references, catalog entries) runs the
-# skills contract on shard 1: catalog discovery on both runtimes, references, frontmatter, evals
-# and fixtures. Docs alone run the docs contract: links, paths, named commands and issue forms.
+# The core is built with the dev profile throughout. Every Linux job that only runs the core
+# shares one static musl build, the kind a release ships (build-core); the jobs that test the core
+# compile it with its tests, once per runner. Release-profile and cross-target builds belong to the
+# release workflow.
+#
+# Caches are read-only on a pull request. .github/workflows/ci-cache.yaml writes them from main,
+# so no pull request, from a fork or not, can change what another run restores.
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       suite: ${{ steps.class.outputs.suite }}
       lint: ${{ steps.class.outputs.lint }}
       validate: ${{ steps.class.outputs.validate }}
       docs: ${{ steps.class.outputs.docs }}
       prose: ${{ steps.class.outputs.prose }}
-      classified_at: ${{ steps.class.outputs.classified_at }}
+      app: ${{ steps.class.outputs.app }}
+      package: ${{ steps.class.outputs.package }}
+      core_version: ${{ steps.class.outputs.core_version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Lint staged files for credentials and personal addresses
         run: |
           curl --fail --silent --show-error --location https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
@@ -92,210 +99,268 @@ jobs:
               case "$tested" in
                 0) echo "main at $BASE_SHA is a tested tree; the release runs its own checks only." ;;
                 1)
-                  echo "main at $BASE_SHA has no tested-tree record; the release runs the full suite."
-                  sed -i 's/^suite=false$/suite=true/' "${RUNNER_TEMP}/classes.txt"
+                  echo "main at $BASE_SHA has no tested-tree record; the release runs every check."
+                  sed -i -E 's/^(suite|lint|app|package)=false$/\1=true/' "${RUNNER_TEMP}/classes.txt"
                   ;;
                 *) exit "$tested" ;;
               esac
               ;;
           esac
+          cat "${RUNNER_TEMP}/classes.txt"
           cat "${RUNNER_TEMP}/classes.txt" >>"$GITHUB_OUTPUT"
-          printf 'classified_at=%s\n' "$(date +%s)" >>"$GITHUB_OUTPUT"
+          # The shared Linux core reports the core's own version, as a released one does.
+          core_version="$(cat core/version.txt)"
+          printf 'core_version=%s\n' "$core_version" >>"$GITHUB_OUTPUT"
 
   shellcheck:
     needs: changes
-    if: always() && !cancelled()
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Require a successful change classification
-        if: needs.changes.result != 'success'
-        env:
-          CLASSIFICATION: ${{ needs.changes.result }}
-        run: |
-          echo "change classification $CLASSIFICATION"
-          exit 1
-      - name: Skip lint
-        if: needs.changes.outputs.lint != 'true'
-        run: echo 'No shell or workflow paths; shellcheck not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.lint == 'true'
+        with:
+          persist-credentials: false
       - name: Install shellcheck
-        if: needs.changes.outputs.lint == 'true'
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+        run: command -v shellcheck >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y shellcheck; }
       - name: Lint every shell script
-        if: needs.changes.outputs.lint == 'true'
-        run: |
-          set -eu
-          chmod +x tests/lint-shell.sh
-          tests/lint-shell.sh
+        run: tests/lint-shell.sh
+      - uses: ./.github/actions/setup-core
       - name: Format and lint the core
-        if: needs.changes.outputs.lint == 'true'
         working-directory: core
         run: |
           set -eu
-          rustup component add rustfmt clippy
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  bats:
+  validate:
     needs: changes
-    if: always() && !cancelled()
+    if: needs.changes.outputs.validate == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    timeout-minutes: 10
     steps:
-      - name: Require a successful change classification
-        if: needs.changes.result != 'success'
-        env:
-          CLASSIFICATION: ${{ needs.changes.result }}
-        run: |
-          echo "change classification $CLASSIFICATION"
-          exit 1
-      - name: Skip shard
-        if: needs.changes.outputs.suite != 'true' && ((needs.changes.outputs.docs != 'true' && needs.changes.outputs.prose != 'true') || matrix.shard != 1)
-        run: echo 'No suite paths for this shard.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.suite == 'true' || ((needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1)
-      - name: Build the core
-        if: needs.changes.outputs.suite == 'true' || ((needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1)
-        run: cargo build --locked --manifest-path core/Cargo.toml
-      - name: Install bats and shellcheck
-        if: needs.changes.outputs.suite == 'true'
-        run: sudo apt-get update && sudo apt-get install -y bats shellcheck
-      - name: Run bats shard ${{ matrix.shard }}/3
-        if: needs.changes.outputs.suite == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate plugin and marketplace manifests
         env:
-          NIGHTSHIFT_CLASSIFIED_AT: ${{ needs.changes.outputs.classified_at }}
-          SHARD: ${{ matrix.shard }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           set -eu
-          if ! ls tests/*.bats >/dev/null 2>&1; then
-            echo "no bats tests yet"
-            exit 0
-          fi
-          chmod +x tests/run-shard.sh
-          NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
-          export NIGHTSHIFT_SHARD_JOBS
-          tests/run-shard.sh "$SHARD" 3
+          # The plugin's own release ships the core its pin names, so the pin is current first.
+          case "$HEAD_REF" in
+            release-please--branches--*--components--plugin) python3 tests/check-release-versions.py --plugin-release ;;
+            *) python3 tests/check-release-versions.py ;;
+          esac
+          claude plugin validate . --strict
+
+  # The Linux core every job below shares: static musl, dev profile, reporting the release version.
+  build-core:
+    needs: changes
+    if: needs.changes.outputs.suite == 'true' || needs.changes.outputs.app == 'true' || needs.changes.outputs.package == 'true'
+    uses: ./.github/workflows/build-core.yaml
+    with:
+      targets: '["linux-x64"]'
+      profile: dev
+      version: ${{ needs.changes.outputs.core_version }}
+      cache: restore
+      retention-days: 1
+
+  linux:
+    needs: changes
+    if: needs.changes.outputs.suite == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      - name: Build the core
+        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Test the core
-        if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
+        if: needs.changes.outputs.suite == 'true'
         working-directory: core
         run: cargo test --workspace --locked
       - name: Install bats
-        if: needs.changes.outputs.suite != 'true' && (needs.changes.outputs.docs == 'true' || needs.changes.outputs.prose == 'true') && matrix.shard == 1
         run: sudo apt-get update && sudo apt-get install -y bats
-      - name: Run docs contract
-        if: needs.changes.outputs.suite != 'true' && needs.changes.outputs.docs == 'true' && matrix.shard == 1
+      - name: Run the process, packaging and contract tests
+        if: needs.changes.outputs.suite == 'true'
         run: |
           set -eu
-          chmod +x tests/run-docs-contract.sh
-          tests/run-docs-contract.sh
+          NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
+          export NIGHTSHIFT_SHARD_JOBS
+          tests/run-shard.sh 1 1
+      - name: Run docs contract
+        if: needs.changes.outputs.suite != 'true' && needs.changes.outputs.docs == 'true'
+        run: tests/run-docs-contract.sh
       - name: Run skills contract
-        if: needs.changes.outputs.suite != 'true' && needs.changes.outputs.prose == 'true' && matrix.shard == 1
+        if: needs.changes.outputs.suite != 'true' && needs.changes.outputs.prose == 'true'
         env:
           DOCS_CHANGED: ${{ needs.changes.outputs.docs }}
         run: |
           set -eu
-          chmod +x tests/run-skills-contract.sh
           if [ "$DOCS_CHANGED" = "true" ]; then
             tests/run-skills-contract.sh --skip-shared
           else
             tests/run-skills-contract.sh
           fi
 
-  bats-macos:
+  macos:
     needs: changes
-    if: always() && !cancelled()
-    runs-on: ${{ needs.changes.outputs.suite == 'true' && 'macos-latest' || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+    if: needs.changes.outputs.suite == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
     steps:
-      - name: Require a successful change classification
-        if: needs.changes.result != 'success'
-        env:
-          CLASSIFICATION: ${{ needs.changes.result }}
-        run: |
-          echo "change classification $CLASSIFICATION"
-          exit 1
-      - name: Skip shard
-        if: needs.changes.outputs.suite != 'true'
-        run: echo 'No suite paths; macOS shard not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.suite == 'true'
-      - name: Build the core
-        if: needs.changes.outputs.suite == 'true'
-        run: cargo build --locked --manifest-path core/Cargo.toml
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      - name: Test the core
+        working-directory: core
+        run: cargo test --workspace --locked
       - name: Install bats
-        if: needs.changes.outputs.suite == 'true'
         run: brew install bats-core
-      - name: Run bats shard ${{ matrix.shard }}/2 under macOS system bash
-        if: needs.changes.outputs.suite == 'true'
-        env:
-          NIGHTSHIFT_CLASSIFIED_AT: ${{ needs.changes.outputs.classified_at }}
-          SHARD: ${{ matrix.shard }}
+      - name: Run the process, packaging and contract tests under macOS system bash
         run: |
           set -eu
-          bats_bin="$(command -v bats)"
           PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
           export PATH
           command -v bash
           bash --version
-          chmod +x tests/run-shard.sh
           NIGHTSHIFT_SHARD_JOBS="$(getconf _NPROCESSORS_ONLN)"
           export NIGHTSHIFT_SHARD_JOBS
-          tests/run-shard.sh "$SHARD" 2
-      - name: Test the core
-        if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
-        working-directory: core
-        run: cargo test --workspace --locked
+          tests/run-shard.sh 1 1
 
   windows-native:
     needs: changes
-    if: always() && !cancelled()
+    if: needs.changes.outputs.suite == 'true'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
-        shard: [1, 2]
     defaults:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - name: Require a successful change classification
-        if: needs.changes.result != 'success'
-        env:
-          CLASSIFICATION: ${{ needs.changes.result }}
-        run: |
-          echo "change classification $CLASSIFICATION"
-          exit 1
-      - name: Skip suite
-        if: needs.changes.outputs.suite != 'true'
-        run: echo 'No suite paths; Windows native suite not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.suite == 'true'
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
       - name: Test the core under ${{ matrix.shell }}
-        if: needs.changes.outputs.suite == 'true' && matrix.shard == 1
         working-directory: core
         run: cargo test --workspace --locked
       - name: Install the core into a plugin copy under ${{ matrix.shell }}
-        if: needs.changes.outputs.suite == 'true' && matrix.shard == 2
+        run: '& ./tests/windows/install-core.ps1'
+      - name: Install the app's screens into the per-user store under ${{ matrix.shell }}
+        run: '& ./tests/windows/install-ui.ps1'
+
+  app:
+    needs: [changes, build-core]
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the shared Linux core
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-linux-x64
+          path: ${{ runner.temp }}/core
+      - name: Place the core where the checkout's launcher finds it
+        run: install -D -m 755 "$RUNNER_TEMP/core/ns-linux-x64" core/target/debug/ns
+      - uses: ./.github/actions/setup-app
+      - name: Check types
+        working-directory: app
+        run: npm run typecheck
+      - name: Lint
+        working-directory: app
+        run: npm run lint
+      - name: Test the screens, and the server against the built core
+        working-directory: app
+        run: npx vitest run
+      - name: Build the screens
+        working-directory: app
+        run: npm run build
+
+  # The app's server is the core: its tests start real processes, so they also run where the
+  # platform differs from Linux.
+  app-server:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      - name: Build the core
+        run: cargo build --locked --manifest-path core/Cargo.toml
+      - uses: ./.github/actions/setup-app
+      - name: Test the server against the built core
+        working-directory: app
+        run: npx vitest run --project server
+
+  packed-install:
+    needs: [changes, build-core]
+    if: needs.changes.outputs.package == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the shared Linux core
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-linux-x64
+          path: ${{ runner.temp }}/core
+      - uses: ./.github/actions/setup-app
+      - name: Build the screens
+        working-directory: app
+        run: npm run build
+      - name: Package a release for the runner's CPU
         run: |
-          cargo build --release --locked --manifest-path core/Cargo.toml
-          & ./tests/windows/install-core.ps1
+          set -eu
+          chmod 755 "$RUNNER_TEMP/core/ns-linux-x64"
+          node app/tools/package.ts --out "$RUNNER_TEMP/release" --pin --core "linux-x64=$RUNNER_TEMP/core/ns-linux-x64"
+      - name: Install the packaged release in clean containers
+        run: tests/packed-install.sh "$RUNNER_TEMP/release"
 
   remote-ssh:
-    needs: changes
+    needs: [changes, build-core]
     if: needs.changes.outputs.suite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the shared Linux core
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-linux-x64
+          path: ${{ runner.temp }}/core
+      - name: Place the core where the checkout's launcher finds it
+        run: install -D -m 755 "$RUNNER_TEMP/core/ns-linux-x64" core/target/debug/ns
       - name: Configure an ephemeral OpenSSH target
         run: |
           set -eu
@@ -309,8 +374,6 @@ jobs:
           chmod 600 "$HOME/.ssh/authorized_keys"
           sudo service ssh restart
           ssh-keyscan -H 127.0.0.1 >>"$HOME/.ssh/known_hosts" 2>/dev/null
-      - name: Build the core
-        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Cross SSH, disconnect, and verify the remote watchman
         run: |
           set -eu
@@ -329,17 +392,25 @@ jobs:
           if-no-files-found: ignore
 
   devcontainer:
-    needs: changes
+    needs: [changes, build-core]
     if: needs.changes.outputs.suite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the shared Linux core
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-linux-x64
+          path: ${{ runner.temp }}/core
+      - name: Place the core where the checkout's launcher finds it
+        run: install -D -m 755 "$RUNNER_TEMP/core/ns-linux-x64" core/target/debug/ns
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
-      - name: Build the core
-        run: cargo build --locked --manifest-path core/Cargo.toml
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
       - name: Start the checked-in devcontainer
         run: |
           npm install -g @devcontainers/cli@0.88.0
@@ -386,42 +457,19 @@ jobs:
           path: artifacts/devcontainer-linux.json
           if-no-files-found: ignore
 
-  validate:
-    needs: changes
-    if: always() && !cancelled()
+  all-checks:
+    needs: [changes, shellcheck, validate, build-core, linux, macos, windows-native, app, app-server, packed-install, remote-ssh, devcontainer]
+    if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Require a successful change classification
-        if: needs.changes.result != 'success'
-        env:
-          CLASSIFICATION: ${{ needs.changes.result }}
-        run: |
-          echo "change classification $CLASSIFICATION"
-          exit 1
-      - name: Skip validate
-        if: needs.changes.outputs.validate != 'true'
-        run: echo 'No manifest, runtime, or workflow paths; validate not executed.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.validate == 'true'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: needs.changes.outputs.validate == 'true'
         with:
-          node-version: 20
-      - name: Install Claude Code
-        if: needs.changes.outputs.validate == 'true'
-        run: npm install -g @anthropic-ai/claude-code
-      - name: Validate plugin and marketplace manifests
-        if: needs.changes.outputs.validate == 'true'
-        run: |
-          python3 tests/check-release-versions.py
-          claude plugin validate . --strict
-
-  tested-tree:
-    needs: [changes, shellcheck, bats, bats-macos, windows-native, remote-ssh, devcontainer, validate]
-    if: always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          persist-credentials: false
+      - name: Require a classification, and every job passed or skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: printf '%s' "$RESULTS" | tests/ci-verdict.sh
       - name: Name the tested tree
         id: tree
         run: |

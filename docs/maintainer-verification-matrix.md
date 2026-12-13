@@ -1,9 +1,13 @@
 # Maintainer verification matrix
 
 Where each shipped surface lives and which tests hold it. Run the rows a change touches; the full
-program is `cargo test --workspace --locked` in `core/` and `tests/run-parallel.sh`, and the
+program is `tests/ci-local.sh`, which runs every pull request check that runs off GitHub. The
 [CI workflow](../.github/workflows/ci.yaml) runs the core's tests on Ubuntu, macOS and native
-Windows (PowerShell 5.1 and 7) and the Bats suite on Ubuntu and macOS.
+Windows (PowerShell 5.1 and 7), the Bats suite on Ubuntu and macOS, the app's checks, and a
+packaged release installed in clean containers.
+
+Behaviour the core implements once for every platform is tested in the core's Rust suite. Bats
+and `tests/windows/` hold the tests that need a real process, shell, package or host.
 
 The contract suite (`core/crates/ns/tests/contract/`) replays the recorded behaviour of every verb
 and hook from `core/crates/ns/tests/fixtures/shell/`: what each prints, exits with and writes.
@@ -60,10 +64,20 @@ Host data: `plugins/nightshift/hosts/<host>.conf`; host behaviour:
 | Boundary | Enforced by | Tests |
 | --- | --- | --- |
 | Clock-out with open boxes | `core/crates/ns/src/hooks/clock_out_gate.rs` | `core/crates/ns/tests/contract/clock_out_gate.rs`, `core/crates/ns/tests/contract/gate_inert.rs` |
-| Five elevation categories | `core/crates/nightshift-domain/src/elevation.rs`, `core/crates/nightshift-infra/src/elevation.rs` | `core/crates/ns/tests/contract/hardhat.rs`, `core/crates/ns/tests/contract/preflight_needs.rs` |
+| Five elevation categories | `core/crates/nightshift-domain/src/elevation.rs`, `core/crates/nightshift-infra/src/elevation.rs` | `core/crates/ns/tests/contract/hardhat.rs`, `core/crates/ns/tests/contract/preflight_needs.rs`, the unit tests in `core/crates/nightshift-infra/src/elevation.rs` |
 | One process owns the shift | `core/crates/nightshift-infra/src/lease.rs`, `core/crates/nightshift-infra/src/process.rs` | `core/crates/ns/tests/contract/watchman.rs`, `core/crates/ns/tests/contract/start_watchman.rs` |
 | Repository vs artifact mode | `core/crates/ns/src/verbs/work_mode.rs`, `core/crates/ns/src/verbs/archive_receipts.rs` | `core/crates/ns/tests/contract/work_mode.rs`, `core/crates/ns/tests/contract/archive_receipts.rs` |
 | Hook manifests reach the core | `plugins/nightshift/hooks/` | `tests/hooks-json.bats` |
+
+## Installation, packaging and environments
+
+| Surface | Code | Tests |
+| --- | --- | --- |
+| Core installer and launchers | `plugins/nightshift/runtime/install-core`, `plugins/nightshift/runtime/ns`, `plugins/nightshift/runtime/windows/` | `tests/install-core.bats`, `tests/install-core-windows.bats`, `tests/windows/install-core.ps1` (native Windows, in CI) |
+| Packaged release: npm and native archive | `app/tools/package.ts`, `launcher/` | `tests/packed-install.sh`, `tests/packed-install/` |
+| The app and its server | `app/ui/`, `app/contracts/`, `core/crates/nightshift-http/` | `app/ui/src/**/*.test.tsx`, `app/server-tests/` |
+| Remote SSH and devcontainer | `tests/environments/` | `tests/environments/run-remote-ssh.sh`, `tests/environments/probe.sh`, `tests/environment-compatibility.bats` |
+| CI tooling | `tests/ci-paths.sh`, `tests/ci-verdict.sh`, `tests/tested-tree.sh`, `tests/run-shard.sh`, `tests/run-parallel.sh` | `tests/ci-paths.bats`, `tests/shard.bats`, `tests/run-parallel.bats`, `tests/workflow-checkout.bats` |
 
 ## Quick smoke
 
@@ -73,6 +87,7 @@ evals/run.sh
 bats tests/evals.bats tests/hooks-json.bats
 claude plugin validate . --strict
 tests/lint-shell.sh
+tests/ci-local.sh --list
 ```
 
 ## Non-goals

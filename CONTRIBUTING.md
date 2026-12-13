@@ -94,9 +94,12 @@ The commands below cover broader verification when the change needs it.
 | --- | --- |
 | `cargo test --workspace --locked` in `core/` | The core's unit tests and the contract suite. |
 | `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` in `core/` | Format and lint for the core, as CI runs them. |
-| `tests/run-parallel.sh` | The Bats suite (documentation, skills, manifests, CI tooling) in parallel, 6 shards by default. It drives the built core, so build it first with `cargo build --manifest-path core/Cargo.toml`. |
-| `tests/run-shard.sh 1 3` | One CI shard. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
+| `tests/run-parallel.sh` | The Bats suite (documentation, skills, manifests, the installer, hook manifests, CI tooling) in parallel, 6 shards by default. It drives the built core, so build it first with `cargo build --manifest-path core/Cargo.toml`. |
+| `tests/run-shard.sh 1 1` | The Bats suite as CI runs it. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
 | `bats -r tests/` | The Bats suite, serially. |
+| `npm run typecheck`, `npm run lint`, `npx vitest run` and `npm run build` in `app/`, after `npm ci` | The app's types, lint, tests and build. The server tests start the built core. |
+| `tests/packed-install.sh <release folder>` | A packaged release installed in clean Linux containers; [the app's README](app/README.md) says how to package one. |
+| `tests/ci-local.sh` | Every pull request check that runs off GitHub: on the developer's computer, and in Linux containers for the Linux, remote SSH, devcontainer and packaged-install jobs. `tests/ci-local.sh <job>` runs one; `--list` names them. |
 | `tests/lint-shell.sh` | Shell lint, the same set CI checks. |
 | `claude plugin validate . --strict` | The manifests and the marketplace. |
 | `evals/run.sh` | The catalog contract schema, the case book, and the size budgets. |
@@ -114,10 +117,22 @@ completion receipts and owner STOP. A recovery claim needs an interrupted worker
 the same conversation and a check that owner STOP ends recovery. Include the host version and
 installation method so another contributor can repeat the run.
 
-CI selects jobs from the paths changed. Documentation uses the docs contract checks; core and
-plugin changes run the core's tests on Ubuntu, macOS and native Windows (under PowerShell 5.1 and
-7), the Bats suite on Ubuntu and macOS (system Bash 3.2), and the relevant lint and plugin
-validation. Remote SSH and devcontainer jobs build the core and exercise their respective fixtures. [CI workflow](.github/workflows/ci.yaml)
+CI selects jobs from the paths changed ([`tests/ci-paths.sh`](tests/ci-paths.sh)), and one check,
+`all-checks`, passes once every selected job has. Documentation runs the docs contract and skill
+prose the skills contract. Core and plugin code run the core's tests on Ubuntu, macOS and native
+Windows (under PowerShell 5.1 and 7), the Bats suite on Ubuntu and macOS (system Bash 3.2), and the
+remote SSH and devcontainer fixtures. Changes to the app, the core or plugin code run the app's
+types, lint, tests and build on Ubuntu and its server tests on macOS and Windows, and install a
+packaged release in clean containers. Lint and plugin validation run for the files they cover.
+
+A test of behaviour the core implements once for every platform belongs in the core's Rust suite.
+Bats and the PowerShell scripts under `tests/windows/` hold what needs a real process, file
+system, shell, hook manifest, package or host: add to them only for that.
+
+Every job builds the core with the dev profile; the Linux jobs that only run it share one static
+build. Pull requests read caches and never write them: [`ci-cache`](.github/workflows/ci-cache.yaml)
+writes them from `main`. Release builds run in the release workflow alone.
+[CI workflow](.github/workflows/ci.yaml)
 
 ### Privacy lint
 

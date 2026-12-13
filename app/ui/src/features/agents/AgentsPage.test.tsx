@@ -106,9 +106,9 @@ describe("the agents screen", () => {
   it("saves a typed key straight to the server, never through an action", async () => {
     const catalog = start();
     await userEvent.click(await screen.findByText("Cursor"));
-    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  cur-key-12345  ");
+    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  typed by hand  ");
     await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
-    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "cur-key-12345" } }]); });
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "typed by hand" } }]); });
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
       expect(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})).toEqual(["host"]);
     }

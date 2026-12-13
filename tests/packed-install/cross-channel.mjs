@@ -23,6 +23,8 @@ if (pluginNs === undefined || appCommand === undefined) {
 }
 const home = process.env.HOME;
 const KEY_HEADER = "x-nightshift-key";
+/** How long the app's output is quiet before its start lines count as all printed. */
+const START_LINES_QUIET_MS = 500;
 
 let checks = 0;
 const check = (what, holds, detail = "") => {
@@ -71,6 +73,7 @@ const startApp = () =>
     const child = spawn(`${appCommand} --no-open --port 0`, { shell: true, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let printed = "";
     let logged = "";
+    let settled;
     const timer = setTimeout(() => reject(new Error(`the app printed no link in 60 s:\n${printed}\n${logged}`)), 60_000);
     child.stderr.on("data", (chunk) => (logged += chunk));
     child.stdout.on("data", (chunk) => {
@@ -78,17 +81,21 @@ const startApp = () =>
       const url = /^Nightshift is running at (http:\/\/\S+)$/m.exec(printed);
       const key = /^http:\/\/\S+\?key=(\S+)$/m.exec(printed);
       if (url === null || key === null || !/^Core /m.test(printed)) return;
-      clearTimeout(timer);
-      resolve({
-        url: url[1],
-        key: key[1],
-        printed: () => printed,
-        close: () =>
-          new Promise((done) => {
-            child.once("exit", done);
-            process.kill(-child.pid, "SIGTERM");
-          }),
-      });
+      // The start lines arrive in several writes: the app is ready once they stop coming.
+      clearTimeout(settled);
+      settled = setTimeout(() => {
+        clearTimeout(timer);
+        resolve({
+          url: url[1],
+          key: key[1],
+          printed: () => printed,
+          close: () =>
+            new Promise((done) => {
+              child.once("exit", done);
+              process.kill(-child.pid, "SIGTERM");
+            }),
+        });
+      }, START_LINES_QUIET_MS);
     });
     child.once("exit", (code) => reject(new Error(`the app exited with ${code}:\n${printed}\n${logged}`)));
   });

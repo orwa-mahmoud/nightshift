@@ -1,0 +1,62 @@
+name: coverage
+
+# Line coverage of the core and the app on main, uploaded to Codecov. Pull requests run their
+# checks in ci.yaml without coverage; this workflow never gates one.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "app/**"
+      - "rust-toolchain.toml"
+      - "codecov.yml"
+      - ".github/workflows/coverage.yml"
+  workflow_dispatch:
+
+# A later push must not cancel a measurement that is already running: the queued run measures the
+# newer revision once this one ends.
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_LLVM_COV_VERSION: 0.9.4
+
+jobs:
+  coverage:
+    name: Coverage
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      - name: Install the coverage tools
+        run: |
+          set -eu
+          rustup component add llvm-tools
+          cargo install --locked cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION"
+      - name: Measure the core
+        working-directory: core
+        run: |
+          set -eu
+          mkdir -p ../coverage
+          cargo llvm-cov --workspace --locked --lcov --output-path ../coverage/core.lcov
+      - name: Build the core the app's server tests run
+        run: cargo build --locked --manifest-path core/Cargo.toml
+      - uses: ./.github/actions/setup-app
+      - name: Measure the app
+        working-directory: app
+        run: npm run test:coverage
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/core.lcov,app/coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true

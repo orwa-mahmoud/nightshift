@@ -99,6 +99,8 @@ fn decision_files_render_as_the_shell_renders_them() {
         }
     }
     assert!(!files.is_empty(), "decision files to compare");
+    // The recorded answers are numbered in path order, which no file system's own order is.
+    files.sort();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         let out = {

@@ -95,51 +95,6 @@ validate() {
   jq -e '.forbiddenCommands == ""' "$TEMPLATE" >/dev/null
 }
 
-@test "the shipped patterns match the commands they name and leave ordinary work alone" {
-  match() { # <category> <command>
-    printf '%s' "$2" | grep -qE "$(jq -r --arg c "$1" '.elevation[$c].pattern' "$TEMPLATE")"
-  }
-  match sudo 'sudo apt-get install ripgrep'
-  match sudo '/usr/bin/sudo id'
-  match sudo 'sudo;id'
-  match sudo "sh -c 'sudo apt-get install -y jq'"
-  match sudo "eval 'sudo id'"
-  match containers 'docker compose up -d'
-  match containers 'docker run alpine'
-  match containers 'docker create alpine'
-  match containers 'docker start web'
-  match containers 'docker build .'
-  match containers 'podman run alpine'
-  match containers 'curl --unix-socket /var/run/docker.sock http://localhost/info'
-  match global-packages 'npm install -g pnpm'
-  match global-packages 'pip3 install --user black'
-  match global-packages 'pip install black'
-  match global-packages 'cargo install ripgrep'
-  match global-packages 'go install example.com/cmd@latest'
-  match global-packages 'brew install shellcheck'
-  match global-packages 'apt-get upgrade jq'
-  match daemons 'systemctl start postgres'
-  match external-services 'gh auth login'
-  if match containers 'docker ps'; then
-    return 1
-  fi
-  if match containers 'docker logs web'; then
-    return 1
-  fi
-  if match containers 'npm test'; then
-    return 1
-  fi
-  if match global-packages 'brew list'; then
-    return 1
-  fi
-  if match sudo 'psql -h localhost -c "select 1"'; then
-    return 1
-  fi
-  if match daemons 'pytest tests/'; then
-    return 1
-  fi
-}
-
 @test "an unknown category, an unknown field, and a bad policy are rejected" {
   for f in elevation-unknown-category elevation-unknown-field elevation-bad-policy \
     elevation-missing-policy elevation-empty-pattern; do
