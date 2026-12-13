@@ -325,3 +325,105 @@ describe("what an item promised, first in its receipt", () => {
     expect(partsOf()[1]).toBe("summary");
   });
 });
+
+describe("reviewing a finished item from its receipt", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const REVIEWED: RunDetail = {
+    ...RUN,
+    reviews: [
+      {
+        itemId: "n2co",
+        receiptId: BASE,
+        standing: "sent-back",
+        open: 1,
+        comments: [
+          { id: "k3f9", kind: "question", by: "Mina", at: "2026-12-13 09:10 (UTC+04:00)", on: "Evidence — Login after", text: "Is this the new heading?", open: false, replies: [{ at: "2026-12-13 10:02 (UTC+04:00)", commit: "abc1234", text: "Yes, since the fix." }] },
+          { id: "n1ot", kind: "note", by: "Mina", at: "2026-12-13 09:12 (UTC+04:00)", on: "Evidence", text: "Nice picture.", open: false, replies: [] },
+          { id: "r2eq", kind: "request", by: "Sam", at: "2026-12-13 09:15 (UTC+04:00)", on: "Not verified", text: "Check it on Windows.", open: true, replies: [] },
+        ],
+        verdicts: [
+          { verdict: "accepted", by: "Mina", at: "2026-12-13 11:00 (UTC+04:00)" },
+          { verdict: "sent-back", by: "Sam", at: "2026-12-13 12:00 (UTC+04:00)", reason: "The PDF still shows the old heading.", to: "the next shift", revision: "r4k2" },
+        ],
+      },
+    ],
+  };
+
+  /** Answers the page's reads and records each review action it sends. */
+  const serve = () => {
+    const sent: unknown[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST" && url.endsWith(`/receipts/${BASE}/review`)) {
+        sent.push(body);
+        return Response.json({ review: null });
+      }
+      if (url === "/api/settings") return Response.json({ settings: { commentKind: "question" }, hasOwnBackground: false });
+      if (url.endsWith("/plans")) return Response.json({ plans: [{ name: "later" }, { name: "polish" }] });
+      return new Response(null, { status: 404 });
+    });
+    return sent;
+  };
+
+  it("shows each comment under its section with its reply and commit, and every decision in order", async () => {
+    serve();
+    await show(shippedReceipt(), REVIEWED);
+    const bar = within(screen.getByTestId("receipt-review"));
+    expect(screen.getByTestId("receipt-review")).toHaveAttribute("data-standing", "sent-back");
+    expect(bar.getByText("1 comment waits for the agent")).toBeInTheDocument();
+    expect(bar.getAllByTestId("review-verdict").map((line) => line.getAttribute("data-verdict"))).toEqual(["accepted", "sent-back"]);
+    expect(bar.getByText(/The PDF still shows the old heading\. Revision r4k2 went to the next shift\./)).toBeInTheDocument();
+
+    const under = (section: string) => within(screen.getAllByTestId("section-comments").find((block) => block.getAttribute("data-section") === section) ?? document.body);
+    const evidence = under("Evidence").getAllByTestId("receipt-comment");
+    expect(evidence.map((comment) => [comment.getAttribute("data-kind"), comment.getAttribute("data-state")])).toEqual([["question", "resolved"], ["note", "kept"]]);
+    expect(within(evidence[0] ?? document.body).getByTestId("comment-reply")).toHaveTextContent("resolved by abc1234Yes, since the fix.");
+    expect(within(evidence[1] ?? document.body).queryByTestId("comment-reply")).toBeNull();
+    expect(under("Not verified").getByTestId("receipt-comment")).toHaveAttribute("data-state", "open");
+    // The review controls leave the receipt's own parts as they were.
+    expect(partsOf().slice(0, 2)).toEqual(["header", "summary"]);
+  });
+
+  it("writes a comment on a section in the kind chosen, starting from the person's default", async () => {
+    const sent = serve();
+    await show(shippedReceipt(), REVIEWED);
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on Evidence" }));
+    const form = within(screen.getByTestId("comment-form"));
+    expect(form.getByText("About: Evidence")).toBeInTheDocument();
+    // The person's setting makes a new comment a question.
+    await waitFor(() => { expect(form.getByRole("combobox", { name: "What it is" })).toHaveValue("A question for the agent"); });
+    fireEvent.change(form.getByRole("textbox", { name: "Your comment" }), { target: { value: "Which export is this?" } });
+    fireEvent.click(form.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    expect(sent[0]).toEqual({ action: "comment", kind: "question", on: "Evidence", text: "Which export is this?" });
+  });
+
+  it("accepts an item, and sends one back only with a reason, to the place chosen", async () => {
+    const sent = serve();
+    await show(shippedReceipt(), REVIEWED);
+    const bar = within(screen.getByTestId("receipt-review"));
+    fireEvent.click(bar.getByRole("button", { name: "Accept" }));
+    await waitFor(() => { expect(sent).toEqual([{ action: "accept" }]); });
+
+    fireEvent.click(bar.getByRole("button", { name: "Send back" }));
+    const form = within(screen.getByTestId("send-back-form"));
+    expect(form.getByRole("button", { name: "Send it back" })).toBeDisabled();
+    fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
+    // The next shift is where it goes unless the person says otherwise.
+    expect(form.getByRole("combobox", { name: "Where the revision goes" })).toHaveValue("First for the next shift");
+    fireEvent.click(form.getByRole("button", { name: "Send it back" }));
+    await waitFor(() => { expect(sent).toHaveLength(2); });
+    expect(sent[1]).toEqual({ action: "send-back", reason: "The CSV is wrong too.", to: "next" });
+  });
+
+  it("leaves a filed run's receipt closed, and an open item with nothing to accept", async () => {
+    serve();
+    await show(shippedReceipt(), { ...REVIEWED, archive: "2026-11-18", place: "filed" });
+    expect(within(screen.getByTestId("receipt-review")).queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Comment on Evidence" })).toBeNull();
+    expect(screen.getAllByTestId("receipt-comment")).toHaveLength(3);
+    cleanup();
+    await show(shippedReceipt(), { ...REVIEWED, items: REVIEWED.items.map((item) => ({ ...item, state: ITEM_STATES.open })) });
+    expect(screen.queryByTestId("receipt-review")).toBeNull();
+  });
+});

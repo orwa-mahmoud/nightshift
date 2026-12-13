@@ -54,6 +54,7 @@ const RUN = {
   helpers: [],
   checks: [],
   review: { findings: [], first: [], recordedOrder: false },
+  reviews: [],
 } satisfies RunDetail;
 
 const moment = (time: string, kind: string, itemId: string | null = null, decisionId: string | null = null) => ({

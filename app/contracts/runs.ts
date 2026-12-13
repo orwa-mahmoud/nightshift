@@ -9,6 +9,8 @@ export const RUN_PATHS = {
   receipt: "/api/projects/:projectId/runs/:runId/receipts/:receiptId",
   /** The commands observed for the item a receipt belongs to. */
   receiptCommands: "/api/projects/:projectId/runs/:runId/receipts/:receiptId/commands",
+  /** One review action on the receipt's item: a comment, an acceptance, or sending it back. */
+  receiptReview: "/api/projects/:projectId/runs/:runId/receipts/:receiptId/review",
   /** A portion of what one of the run's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/runs/:runId/commands/:callId/output",
   stop: "/api/projects/:projectId/runs/:runId/stop",
@@ -156,6 +158,72 @@ export interface RunItem {
   readonly criteria: readonly string[];
 }
 
+/** What a comment on a receipt is: a note is kept and answered by nobody, a question is answered by the agent, a request is work on the item. */
+export const COMMENT_KINDS = { note: "note", question: "question", request: "request" } as const;
+export type CommentKind = (typeof COMMENT_KINDS)[keyof typeof COMMENT_KINDS];
+
+/** How a finished item stands in review, from the last thing decided about it. */
+export const REVIEW_STANDINGS = { waiting: "waiting", reviewed: "reviewed", sentBack: "sent-back" } as const;
+export type ReviewStanding = (typeof REVIEW_STANDINGS)[keyof typeof REVIEW_STANDINGS];
+
+/** Where a sent-back item's revision goes: first for the next shift, into a plan, or into the shift that is running. */
+export const REVISION_PLACES = { next: "next", plan: "plan", now: "now" } as const;
+export type RevisionPlace = (typeof REVISION_PLACES)[keyof typeof REVISION_PLACES];
+
+export interface CommentReply {
+  readonly at: string;
+  /** The commit that resolved the comment; empty when none did. */
+  readonly commit: string;
+  readonly text: string;
+}
+
+export interface ReceiptComment {
+  readonly id: string;
+  readonly kind: CommentKind;
+  readonly by: string;
+  readonly at: string;
+  /** What it is about: the receipt's section, and the line in it when one was picked. */
+  readonly on: string;
+  readonly text: string;
+  /** Whether it still waits for the agent: a question or a request with no reply. */
+  readonly open: boolean;
+  readonly replies: readonly CommentReply[];
+}
+
+export type ReviewVerdict =
+  | { readonly verdict: "accepted"; readonly by: string; readonly at: string }
+  | {
+      readonly verdict: "sent-back";
+      readonly by: string;
+      readonly at: string;
+      readonly reason: string;
+      /** Where the revision went, in words. */
+      readonly to: string;
+      /** The id of the item that revises this one. */
+      readonly revision: string;
+    };
+
+/** One item's review record: what was said about its receipt, and what was decided, in order. */
+export interface ItemReview {
+  readonly itemId: string;
+  readonly receiptId: string;
+  readonly standing: ReviewStanding;
+  /** How many of its comments still wait for the agent. */
+  readonly open: number;
+  readonly comments: readonly ReceiptComment[];
+  readonly verdicts: readonly ReviewVerdict[];
+}
+
+/** One review action on a receipt's item. `by` names who acts; left out, the Git user name does. */
+export type ReviewAction =
+  | { readonly action: "comment"; readonly kind: CommentKind; readonly on: string; readonly text: string; readonly by?: string }
+  | { readonly action: "accept"; readonly by?: string }
+  | { readonly action: "send-back"; readonly reason: string; readonly to?: RevisionPlace; readonly plan?: string; readonly place?: number; readonly by?: string };
+
+export interface ReviewResponse {
+  readonly review: ItemReview | null;
+}
+
 /** How a receipt answers one done criterion. `not-checked` is also what an answer with no proof counts as. */
 export const CRITERION_ANSWERS = { met: "met", notMet: "not-met", notChecked: "not-checked" } as const;
 export type CriterionAnswer = (typeof CRITERION_ANSWERS)[keyof typeof CRITERION_ANSWERS];
@@ -278,6 +346,8 @@ export interface RunDetail extends RunSummary {
   readonly helpers: readonly RunSummary[];
   readonly checks: readonly GateCheck[];
   readonly review: RunReview;
+  /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */
+  readonly reviews: readonly ItemReview[];
 }
 
 export interface RunsResponse {

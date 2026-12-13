@@ -1,0 +1,122 @@
+//! Review records on disk: each item's `review.md` in its receipt's own folder, and what a shift
+//! is told about the comments that wait for it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::layout::runs;
+use nightshift_domain::punch;
+use nightshift_domain::review::{self, Comment, Review};
+
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+/// The review record's file name inside a receipt's folder.
+pub const FILE: &str = "review.md";
+/// Where a run notes the comments its shift was already told about.
+const TOLD: &str = "reviews-told";
+
+/// The review record of the item whose receipt is `base`, in the site's run.
+#[must_use]
+pub fn file(site: &Site, base: &str) -> PathBuf {
+    crate::receipts::dir(site).join(base).join(FILE)
+}
+
+/// The record a file holds; an empty one for a file that is not there.
+#[must_use]
+pub fn load(file: &Path) -> Review {
+    if !is_plain_file(file) {
+        return Review::default();
+    }
+    fs::read_to_string(file).map_or_default(|text| review::parse(&text))
+}
+
+/// Write the record under the item's label.
+///
+/// # Errors
+/// The folder cannot be made or the file written.
+pub fn save(file: &Path, label: &str, record: &Review) -> std::io::Result<()> {
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    crate::write::replace(file, &review::render(label, record))
+}
+
+/// One comment that waits for the agent, with where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    pub run: String,
+    pub label: String,
+    pub item: String,
+    pub comment: Comment,
+}
+
+/// Every comment of the workspace's runs that still waits for the agent: the questions and
+/// requests with no reply, on any run's receipts, since a finished run's are for the next shift.
+#[must_use]
+pub fn waiting(site: &Site) -> Vec<Waiting> {
+    let mut out = Vec::new();
+    for run in runs(site.state()) {
+        let of_run = site.for_run(&run);
+        let Some(text) = of_run
+            .path("punch-list")
+            .and_then(|p| fs::read_to_string(p).ok())
+        else {
+            continue;
+        };
+        for item in punch::items(&text) {
+            if item.id.is_empty() {
+                continue;
+            }
+            let base = crate::receipts::base(&of_run, &item.label, Some(&item.id));
+            for comment in load(&file(&of_run, &base)).comments {
+                if comment.open() {
+                    out.push(Waiting {
+                        run: run.clone(),
+                        label: item.label.clone(),
+                        item: item.id.clone(),
+                        comment,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What the shift is told about the comments that wait for it, each one once for this run. The
+/// note of what was told sits with the run's own runtime files.
+#[must_use]
+pub fn notice(site: &Site) -> String {
+    let Some(told_file) = site
+        .path("armed")
+        .and_then(|armed| armed.parent().map(|dir| dir.join(TOLD)))
+    else {
+        return String::new();
+    };
+    let told = fs::read_to_string(&told_file).unwrap_or_default();
+    let fresh: Vec<Waiting> = waiting(site)
+        .into_iter()
+        .filter(|w| !told.lines().any(|id| id == w.comment.id))
+        .collect();
+    if fresh.is_empty() {
+        return String::new();
+    }
+    let mut next = told;
+    for w in &fresh {
+        next.push_str(&w.comment.id);
+        next.push('\n');
+    }
+    if let Err(e) = crate::write::replace(&told_file, &next) {
+        // Said again at the next pulse rather than said and not noted.
+        eprintln!(
+            "nightshift: the comments told to the shift were not noted in {}: {e}",
+            told_file.display()
+        );
+    }
+    fresh
+        .iter()
+        .map(|w| review::notice(&w.run, &w.label, &w.item, &w.comment))
+        .collect::<Vec<_>>()
+        .join("\n")
+}

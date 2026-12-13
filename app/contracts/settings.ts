@@ -90,6 +90,11 @@ export const TOOL_DENSITIES = { icons: "icons", list: "list", open: "open" } as 
 export type ToolDensity = (typeof TOOL_DENSITIES)[keyof typeof TOOL_DENSITIES];
 export const DEFAULT_TOOL_DENSITY: ToolDensity = TOOL_DENSITIES.list;
 
+/** The kind a new comment on a receipt starts as; the person can pick another for each comment. */
+export const DEFAULT_COMMENT_KINDS = { note: "note", question: "question", request: "request" } as const;
+export type DefaultCommentKind = (typeof DEFAULT_COMMENT_KINDS)[keyof typeof DEFAULT_COMMENT_KINDS];
+export const SHIPPED_COMMENT_KIND: DefaultCommentKind = DEFAULT_COMMENT_KINDS.note;
+
 /** Standard contrast, or high: solid panels, stronger edges and brighter secondary text. */
 export const CONTRASTS = { standard: "standard", high: "high" } as const;
 export type Contrast = (typeof CONTRASTS)[keyof typeof CONTRASTS];
@@ -187,6 +192,7 @@ export interface AppSettings extends AppAppearance {
   readonly assistantPlace: AssistantPlace;
   readonly voice: VoiceSettings;
   readonly toolDensity: ToolDensity;
+  readonly commentKind: DefaultCommentKind;
 }
 
 export interface SettingsResponse {
@@ -201,6 +207,7 @@ export interface SettingsPatch {
   readonly background?: BackgroundChoice;
   readonly assistantPlace?: AssistantPlace;
   readonly toolDensity?: ToolDensity;
+  readonly commentKind?: DefaultCommentKind;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

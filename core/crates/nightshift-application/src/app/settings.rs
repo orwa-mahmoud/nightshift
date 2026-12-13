@@ -52,6 +52,7 @@ pub fn defaults() -> Value {
         "contrast": value("CONTRASTS", "standard"),
         "motion": value("MOTIONS", "system"),
         "toolDensity": value("TOOL_DENSITIES", "list"),
+        "commentKind": value("DEFAULT_COMMENT_KINDS", "note"),
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -165,6 +166,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "contrast" => one_of("CONTRASTS", v).then(|| v.clone()).ok_or_else(fail),
         "motion" => one_of("MOTIONS", v).then(|| v.clone()).ok_or_else(fail),
         "toolDensity" => one_of("TOOL_DENSITIES", v)
+            .then(|| v.clone())
+            .ok_or_else(fail),
+        "commentKind" => one_of("DEFAULT_COMMENT_KINDS", v)
             .then(|| v.clone())
             .ok_or_else(fail),
         "language" => {

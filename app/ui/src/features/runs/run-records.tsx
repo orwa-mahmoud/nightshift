@@ -1,5 +1,5 @@
 import type { FindingKind, ReceiptLink, RunDetail, RunFinding } from "@contracts/runs";
-import { FINDING_KINDS, RECEIPT_KINDS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
+import { FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, REVIEW_STANDINGS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, List, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
@@ -169,6 +169,35 @@ const FindingLine = ({ run, finding, onOpenReceipt, onOpenDecision }: Readonly<R
   );
 };
 
+/** How the run's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
+const ReviewCounts = ({ run }: Readonly<{ run: RunDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  // Only a finished item is reviewed; one still open waits for the shift, not for the person.
+  const finished = new Set(run.items.filter((item) => item.state === ITEM_STATES.ticked).map((item) => item.id));
+  const of = run.reviews.filter((review) => finished.has(review.itemId));
+  if (of.length === 0) return null;
+  const count = (standing: string) => of.filter((review) => review.standing === standing).length;
+  const open = run.reviews.reduce((sum, review) => sum + review.open, 0);
+  return (
+    <Group gap="xs" mb="sm" data-testid="review-counts">
+      {open > 0 && (
+        <Badge variant="outline" color="orange" data-count="open">
+          {t("itemReview.counts.open", { count: open })}
+        </Badge>
+      )}
+      <Badge variant="light" color="teal" data-count="reviewed">
+        {t("itemReview.counts.reviewed", { count: count(REVIEW_STANDINGS.reviewed) })}
+      </Badge>
+      <Badge variant="light" color="orange" data-count="sent-back">
+        {t("itemReview.counts.sentBack", { count: count(REVIEW_STANDINGS.sentBack) })}
+      </Badge>
+      <Badge variant="light" color="gray" data-count="waiting">
+        {t("itemReview.counts.waiting", { count: count(REVIEW_STANDINGS.waiting) })}
+      </Badge>
+    </Group>
+  );
+};
+
 /**
  * The run's summary: what failed, what waits for a decision, what no check covered and what
  * finished, each linked to its record, and the receipts to read first. While the shift runs it is
@@ -182,6 +211,7 @@ export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<R
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>
       <div data-testid="run-review" data-mode={running ? "progress" : "morning"}>
+        <ReviewCounts run={run} />
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
           <Stack gap="xs" data-testid="review-first">
             <Group gap={6}>

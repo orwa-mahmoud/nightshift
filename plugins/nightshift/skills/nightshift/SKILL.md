@@ -344,6 +344,15 @@ and, with none left, run `ns decide <id> wait` until it returns the answer. An a
 after a default was applied arrives as a follow-up message: rework what the default touched where
 it differs, and say so in the item's receipt.
 
+**Comments on a receipt.** The owner can comment on any section of a finished item's receipt. A
+question or a request reaches you once, in the pulse, with the command that answers it:
+`ns review reply --run <run> --item <id> --comment <id> --text "<reply>"`, with `--commit <sha>`
+when a commit resolved it. Answer a question plainly. For a request, do the work within this
+shift's boundary first, then reply with what changed. A note asks nothing of you. Never edit a
+finished receipt or its review record by hand: the reply command writes the record. An item the
+owner sent back arrives as a new item named "Revision of …", with the reason among its done
+criteria; work it like any other.
+
 **Messages from the owner.** The owner can send a running shift a question or an answer; the pulse
 shows it at your next tool call, with the file it came from. Answer each message once, by appending
 a `## Worker · <time>` block with your reply to that file, after checking the file for an answer you

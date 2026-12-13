@@ -948,7 +948,13 @@ fn notices(site: &Site) -> String {
     let budget_part = budget_check(site).unwrap_or_default();
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
-    [messages, ask, receipts_part, budget_part]
+    // A question or a request on a receipt, of this run or an earlier one, reaches the shift.
+    let comments = if armed(site) && !exists(site.path("stop")) {
+        crate::reviews::notice(site)
+    } else {
+        String::new()
+    };
+    [messages, ask, comments, receipts_part, budget_part]
         .into_iter()
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()

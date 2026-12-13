@@ -135,5 +135,15 @@
       "defer": "Leave it undecided and carry on",
       "wait": "Wait for my answer"
     }
+  },
+  "review": {
+    "title": "Reviewing a shift's work",
+    "commentKind": {
+      "label": "A new comment on a receipt is",
+      "hint": "What a comment starts as. You can pick another kind for each comment.",
+      "note": "A note, kept as it is",
+      "question": "A question for the agent",
+      "request": "A request: work on the item"
+    }
   }
 }

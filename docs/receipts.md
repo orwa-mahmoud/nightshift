@@ -85,6 +85,24 @@ An answer of met with nothing to show for it counts as not checked, and so does 
 receipt leaves out. Nothing here blocks a tick: the list is for you to read. An item written as
 prose works as before and gets no such section.
 
+## Comments, accepting and sending back
+
+In the app, a finished item's receipt can be reviewed where it is read. Each section has a
+Comment button; select a line first and the comment is about that line. A comment is a note (kept,
+answered by nobody), a question (the agent answers it) or a request (work on that item). Which one
+a new comment starts as is a setting. A question or a request reaches the shift that is running,
+or the next one, once; the agent's reply shows under the comment with the commit that resolved it.
+
+Accept marks the item reviewed. Send back needs a reason and never changes the finished receipt
+or its criteria: it opens a revision, a new open item that links to the finished one and carries
+its done criteria with your reason added as one more. You choose where the revision goes: first
+for the next shift (the drafting table), a place in a plan, or the shift that is running. The item
+keeps every time it was sent back, in order, and the run page counts comments still open and
+items reviewed, sent back and waiting.
+
+All of it is kept in the item's review record, `review.md` in the receipt's own folder, written
+by `ns review` and shared through Git like the receipt. A filed run's records are closed.
+
 ## What ran is recorded by the runtime
 
 Under each item's receipt, a **What ran** section lists the commands the agent's host reported for

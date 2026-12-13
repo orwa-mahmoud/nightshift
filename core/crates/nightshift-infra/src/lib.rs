@@ -77,6 +77,7 @@ pub mod record_watch;
 pub mod records;
 pub mod recovery;
 pub mod retention;
+pub mod reviews;
 pub mod revival;
 pub mod rules_check;
 pub mod rules_loader;

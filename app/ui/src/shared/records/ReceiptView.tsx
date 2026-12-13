@@ -1,5 +1,5 @@
 import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contracts/runs";
-import { CRITERION_ANSWERS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES } from "@contracts/runs";
+import { CRITERION_ANSWERS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, List, Paper, SimpleGrid, Spoiler, Stack, Table, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -19,6 +19,7 @@ import { Fact, RecordPart } from "./RecordPart";
 import { receiptImageUrl, recordFileUrl } from "./paths";
 import type { AnsweredCriterion, EvidenceFile, ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, evidenceParts, isCommit, RECEIPT_SECTIONS, receiptParts, receiptRelative, statedChecks } from "./receipt-parts";
+import { ReviewBar, SectionComments } from "./ReceiptReview";
 import { WhatRan } from "./WhatRan";
 
 const PERCENT = 100;
@@ -463,6 +464,12 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
   // What the item promised comes first: its criteria from the punch list, each with the receipt's answer.
   const promised = run?.items.find((item) => receipt.itemId !== null && item.id === receipt.itemId)?.criteria ?? [];
   const answered = answeredCriteria(promised, parts.sections.find((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "criteria")?.blocks ?? []);
+  // What a person said about this receipt, and what they decided. A filed run's records are closed.
+  const item = run?.items.find((candidate) => receipt.itemId !== null && candidate.id === receipt.itemId) ?? null;
+  const review = run?.reviews.find((candidate) => candidate.receiptId === receipt.id) ?? null;
+  const reviewable = receipt.kind === RECEIPT_KINDS.receipt && item !== null;
+  const canWrite = reviewable && run?.archive === null;
+  const target = { projectId, runId, receiptId: receipt.id };
   const hasChecksSection = parts.sections.some((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "checks");
 
   const draw = (section: RecordSection, index: number) => {
@@ -544,8 +551,14 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
           <Blocks blocks={parts.lead} context={context} />
         </RecordPart>
       )}
+      {reviewable && item.state === ITEM_STATES.ticked && <ReviewBar target={target} review={review} canWrite={canWrite} />}
       {!hasChecksSection && gates}
-      {parts.sections.map(draw)}
+      {parts.sections.flatMap((section, index) => {
+        const drawn = draw(section, index);
+        // The criteria are drawn above; what is said about them sits with the rest.
+        if (drawn === null || !reviewable) return [drawn];
+        return [drawn, <SectionComments key={`comments-${String(index)}`} target={target} heading={section.heading} review={review} canWrite={canWrite} />];
+      })}
       {commands !== undefined && commands.groups.length > 0 ? (
         <RecordPart title={t("receipt.parts.ran")} part="ran">
           <WhatRan projectId={projectId} runId={runId} commands={commands} />

@@ -246,6 +246,78 @@ pub fn message(project: &Path, run: &str, text: &str) -> Result<(), VerbError> {
     verbs::run_accepted(project, &a, &[], |c| c == 0).map(drop)
 }
 
+/// One review action on a finished item's receipt, as a request's body asks for it: `comment`
+/// (with `kind`, `on` and `text`), `accept`, or `send-back` (with `reason`, and `to`, `plan` and
+/// `place` for where its revision goes). `by` names who acts; left out, the Git user name does.
+///
+/// # Errors
+/// The field that is not what the action takes.
+pub fn parse_review(body: &Value) -> Result<Vec<String>, Invalid> {
+    let f = object(
+        body,
+        &[
+            "action", "kind", "on", "text", "reason", "to", "plan", "place", "by",
+        ],
+    )?;
+    let text = |key: &str, required: bool| -> Result<Option<String>, Invalid> {
+        match f.get(key) {
+            None if !required => Ok(None),
+            Some(Value::String(t))
+                if t.chars().count() <= MESSAGE_MAX
+                    && !t.contains('\0')
+                    && (!required || !t.trim().is_empty()) =>
+            {
+                Ok(Some(t.clone()))
+            }
+            _ => Err(Invalid(key.into())),
+        }
+    };
+    let mut out = Vec::new();
+    let mut flag = |name: &str, value: Option<String>| {
+        if let Some(v) = value {
+            out.extend([name.to_owned(), v]);
+        }
+    };
+    let action = text("action", true)?.unwrap_or_default();
+    match action.as_str() {
+        "comment" => {
+            flag("--kind", text("kind", true)?);
+            flag("--on", text("on", false)?);
+            flag("--text", text("text", true)?);
+        }
+        "accept" => {}
+        "send-back" => {
+            flag("--reason", text("reason", true)?);
+            flag("--to", text("to", false)?);
+            flag("--plan", text("plan", false)?);
+            if let Some(place) = f.get("place") {
+                let n = place
+                    .as_u64()
+                    .filter(|n| *n > 0)
+                    .ok_or(Invalid("place".into()))?;
+                flag("--place", Some(n.to_string()));
+            }
+        }
+        _ => return Err(Invalid("action".into())),
+    }
+    flag("--by", text("by", false)?);
+    out.insert(0, action);
+    Ok(out)
+}
+
+/// Do one review action on the item `item` of the run `run`.
+///
+/// # Errors
+/// No plugin, or the verb refused.
+pub fn review(project: &Path, run: &str, item: &str, action: &[String]) -> Result<(), VerbError> {
+    let path = project.to_string_lossy();
+    let mut a = args(&["review"]);
+    a.push(action.first().cloned().unwrap_or_default());
+    a.extend(args(&["--project", &path, "--run", run, "--item", item]));
+    a.extend(action.iter().skip(1).cloned());
+    verbs::run_accepted(project, &a, &[], |c| c == 0).map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

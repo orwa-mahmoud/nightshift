@@ -154,6 +154,8 @@ fn detail(run: &Run, helpers: &[Run], checks: &[Check], review: &Review) -> Valu
             "criteria": i.criteria,
         })).collect::<Vec<_>>(),
         "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
+        // A record that cannot be read leaves the run readable: its items then show no review.
+        "reviews": runs::reviews(run).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
         "evidence": run.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
         })).collect::<Vec<_>>(),
@@ -217,6 +219,67 @@ fn receipt(project_id: &str, run_id: &str, receipt_id: &str) -> Answer {
             &json!({ "id": link.id, "itemId": link.item_id, "path": link.path, "kind": link.kind.word(), "markdown": markdown }),
         ),
         Err(e) => run_error("reading a receipt", e),
+    }
+}
+
+/// An item's review record as the contract shapes it.
+fn item_review_json(r: &runs::ItemReview) -> Value {
+    use nightshift_domain::review::Verdict;
+    json!({
+        "itemId": r.item_id,
+        "receiptId": r.receipt_id,
+        "standing": r.review.standing().word(),
+        "open": r.review.open(),
+        "comments": r.review.comments.iter().map(|c| json!({
+            "id": c.id, "kind": c.kind.word(), "by": c.by, "at": c.at, "on": c.on, "text": c.text,
+            "open": c.open(),
+            "replies": c.replies.iter().map(|reply| json!({
+                "at": reply.at, "commit": reply.commit, "text": reply.text,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "verdicts": r.review.verdicts.iter().map(|v| match v {
+            Verdict::Accepted { by, at } => json!({ "verdict": "accepted", "by": by, "at": at }),
+            Verdict::SentBack { by, at, reason, to, revision } => json!({
+                "verdict": "sent-back", "by": by, "at": at, "reason": reason, "to": to, "revision": revision,
+            }),
+        }).collect::<Vec<_>>(),
+    })
+}
+
+/// One review action on the receipt's item: a comment, an acceptance, or sending it back.
+fn review(project_id: &str, run_id: &str, receipt_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(a) => return a,
+    };
+    let Ok(action) = run_actions::parse_review(&parsed) else {
+        return invalid_action();
+    };
+    let (run, _) = match runs::one(&project, run_id) {
+        Ok(found) => found,
+        Err(e) => return run_error("finding a run to review", e),
+    };
+    let Some(item) = run
+        .receipts
+        .iter()
+        .find(|r| r.id == receipt_id)
+        .and_then(|r| r.item_id.clone())
+    else {
+        return not_found();
+    };
+    match run_actions::review(&project, &run.run_name, &item, &action) {
+        Ok(()) => match runs::reviews(&run) {
+            Ok(all) => Answer::json(
+                status("ok"),
+                &json!({ "review": all.iter().find(|r| r.item_id == item).map(item_review_json) }),
+            ),
+            Err(e) => run_error("reading a review", e),
+        },
+        Err(e) => verb_error(&e),
     }
 }
 
@@ -472,6 +535,9 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
     if let (true, Some(h)) = (get, at("diff")) {
         return Some(diff(&h[0], &h[1]));
+    }
+    if let (true, Some(h)) = (post, at("receiptReview")) {
+        return Some(review(&h[0], &h[1], &h[2], call.body));
     }
     if let (true, Some(h)) = (get, at("receiptCommands")) {
         return Some(receipt_commands(&h[0], &h[1], &h[2]));

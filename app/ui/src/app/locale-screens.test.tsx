@@ -72,6 +72,7 @@ const RUN: RunDetail = {
   helpers: [],
   checks: [],
   review: { findings: [], first: [], recordedOrder: false },
+  reviews: [],
 };
 
 const payload = (url: string, language: string): unknown => {

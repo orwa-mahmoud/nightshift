@@ -693,3 +693,35 @@ pub fn action_name(project: &Path, run_id: &str) -> Result<String, RunError> {
     let (run, _) = one(project, run_id)?;
     Ok(run.run_name)
 }
+
+/// One item's review record, with the receipt it is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemReview {
+    pub item_id: String,
+    pub receipt_id: String,
+    pub review: nightshift_domain::review::Review,
+}
+
+/// The review record of every item of the run that has a receipt; an item nobody commented on or
+/// judged has an empty one.
+///
+/// # Errors
+/// The layout keeps no receipts folder.
+pub fn reviews(run: &Run) -> Result<Vec<ItemReview>, RunError> {
+    let folder = run.dir.join(in_run(&layout()?, "receipts")?);
+    Ok(run
+        .items
+        .iter()
+        .filter_map(|item| {
+            let receipt_id = item.receipt_id.clone()?;
+            let file = folder
+                .join(&receipt_id)
+                .join(nightshift_infra::reviews::FILE);
+            Some(ItemReview {
+                item_id: item.id.clone(),
+                review: nightshift_infra::reviews::load(&file),
+                receipt_id,
+            })
+        })
+        .collect())
+}

@@ -66,6 +66,7 @@ mod receipts_index;
 mod record;
 mod recorded;
 mod retain_history;
+mod review;
 mod rules_load;
 mod rules_notice;
 mod rules_read;

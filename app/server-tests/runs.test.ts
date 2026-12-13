@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
-import type { CommandOutput, ReceiptCommands, ReceiptDocument, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
+import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
@@ -64,6 +64,36 @@ describe("runs over HTTP", () => {
   afterEach(async () => {
     await app?.close();
     if (root !== undefined) await rm(root, { recursive: true, force: true });
+  });
+
+  it("reviews a finished item over HTTP: a comment, an acceptance, and sending it back for the next shift", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-review-"));
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const server = await startListed(root, project, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    app = server;
+    const base = `${server.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`;
+    const act = (body: unknown) => fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify(body) });
+    const detail = async () => (await (await fetch(base, { headers: headers(server) })).json()) as RunDetail;
+    expect((await detail()).reviews.find((review) => review.itemId === "t1dy")).toMatchObject({ standing: "waiting", open: 0, comments: [] });
+
+    const commented = await act({ action: "comment", kind: "question", on: "Verification", text: "Was the sample two lines?", by: "Mina" });
+    expect(commented.status).toBe(200);
+    expect(((await commented.json()) as ReviewResponse).review).toMatchObject({ open: 1, comments: [{ kind: "question", by: "Mina", on: "Verification", open: true }] });
+    expect((await act({ action: "accept", by: "Mina" })).status).toBe(200);
+    const sentBack = await act({ action: "send-back", reason: "Blank lines at the end are still kept.", by: "Mina" });
+    expect(sentBack.status).toBe(200);
+    const review = (await detail()).reviews.find((candidate) => candidate.itemId === "t1dy");
+    expect(review?.standing).toBe("sent-back");
+    expect(review?.verdicts.map((verdict) => verdict.verdict)).toEqual(["accepted", "sent-back"]);
+    // The record sits beside the receipt, and the revision is first on the drafting table.
+    const record = await readFile(join(project, ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review.md"), "utf8");
+    expect(record).toContain("Was the sample two lines?");
+    const table = await readFile(join(project, ".nightshift/staging/drafting-table.md"), "utf8");
+    expect(table).toMatch(/- \[ \] \*\*Revision of 1\. Drop empty log lines\*\* <!-- id: \w{4} -->\n {2}- Revises \[item t1dy of run tidy-logs\]/);
+    expect(table).toContain("1. Blank lines at the end are still kept.");
+    // An item still open has nothing to accept, and an action the route does not know is refused.
+    expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
   });
 
   it("lists what an item's host reported ran, and reads one command's output from its session on request", async () => {

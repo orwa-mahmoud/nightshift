@@ -229,5 +229,62 @@
   },
   "log": {
     "empty": "The shift log has no lines yet."
+  },
+  "itemReview": {
+    "title": "Review",
+    "standings": {
+      "waiting": "Waiting for review",
+      "reviewed": "Reviewed",
+      "sent-back": "Sent back"
+    },
+    "openComments_one": "{{count}} comment waits for the agent",
+    "openComments_other": "{{count}} comments wait for the agent",
+    "accept": "Accept",
+    "sendBack": "Send back",
+    "sendBackConfirm": "Send it back",
+    "cancel": "Cancel",
+    "acceptedBy": "Accepted by {{who}}, {{when}}.",
+    "sentBackBy": "Sent back by {{who}}, {{when}}: {{reason}} Revision {{revision}} went to {{to}}.",
+    "reason": "Why it goes back",
+    "reasonHint": "The revision carries this as one more thing that must be true when it is done. The finished receipt stays as it is.",
+    "where": "Where the revision goes",
+    "places": {
+      "next": "First for the next shift",
+      "plan": "Into a plan",
+      "now": "Into the shift that is running"
+    },
+    "plan": "Plan",
+    "position": "Place in the plan",
+    "positionHint": "Counted from 1. Empty puts it last.",
+    "comment": "Comment",
+    "commentOn": "Comment on {{section}}",
+    "about": "About: {{on}}",
+    "kind": "What it is",
+    "kindChoices": {
+      "note": "A note, kept as it is",
+      "question": "A question for the agent",
+      "request": "A request: work on this item"
+    },
+    "kinds": {
+      "note": "Note",
+      "question": "Question",
+      "request": "Request"
+    },
+    "states": {
+      "open": "Waiting",
+      "resolved": "Resolved",
+      "kept": "Kept"
+    },
+    "text": "Your comment",
+    "send": "Add comment",
+    "reply": "Reply",
+    "resolvedBy": "resolved by",
+    "counts": {
+      "open_one": "{{count}} comment open",
+      "open_other": "{{count}} comments open",
+      "reviewed": "{{count}} reviewed",
+      "sentBack": "{{count}} sent back",
+      "waiting": "{{count}} waiting for review"
+    }
   }
 }

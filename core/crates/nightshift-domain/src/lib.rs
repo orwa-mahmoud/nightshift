@@ -59,6 +59,7 @@ pub mod receipt_text;
 pub mod receipts_index;
 pub mod record;
 pub mod resolve;
+pub mod review;
 pub mod rules;
 pub mod run_records;
 pub mod run_review;
