@@ -152,7 +152,13 @@ export interface RunItem {
   readonly title: string;
   readonly state: ItemState;
   readonly receiptId: string | null;
+  /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
+  readonly criteria: readonly string[];
 }
+
+/** How a receipt answers one done criterion. `not-checked` is also what an answer with no proof counts as. */
+export const CRITERION_ANSWERS = { met: "met", notMet: "not-met", notChecked: "not-checked" } as const;
+export type CriterionAnswer = (typeof CRITERION_ANSWERS)[keyof typeof CRITERION_ANSWERS];
 
 export interface ReceiptLink {
   readonly id: string;

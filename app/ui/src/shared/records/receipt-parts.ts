@@ -1,5 +1,5 @@
-import type { CheckResult, TokenCount } from "@contracts/runs";
-import { CHECK_RESULTS, RECEIPT_IMAGE_TYPES } from "@contracts/runs";
+import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/runs";
+import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_IMAGE_TYPES } from "@contracts/runs";
 import type { Block, Inline, ListItem, RecordSection } from "@shared/markdown/parse";
 import { plainText, recordParts } from "@shared/markdown/parse";
 
@@ -91,6 +91,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
 
 /** The sections the shipped receipt template names, by the key of their heading. */
 export const RECEIPT_SECTIONS = {
+  criteria: "done criteria",
   delivered: "what was delivered",
   approach: "why",
   rejected: "tried and rejected",
@@ -309,3 +310,45 @@ const COMMIT = /^[0-9a-f]{7,40}$/;
 
 /** Whether a piece of code a receipt writes is a commit's hash. */
 export const isCommit = (text: string): boolean => COMMIT.test(text);
+
+/** One done criterion with the receipt's answer to it. */
+export interface AnsweredCriterion {
+  readonly number: number;
+  /** The criterion as the item wrote it; empty when the item's own text is not at hand. */
+  readonly text: string;
+  readonly answer: CriterionAnswer;
+  /** The check or evidence the receipt gives for its answer. */
+  readonly proof: readonly Inline[];
+}
+
+const ANSWER_WORDS = /^(met|not met|not checked)\b[\s:.—–-]*/i;
+
+const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer; readonly proof: readonly Inline[] } => {
+  const first = inline[0];
+  const said = first?.kind === "text" ? ANSWER_WORDS.exec(first.text) : null;
+  if (first?.kind !== "text" || said === null) return { answer: CRITERION_ANSWERS.notChecked, proof: inline };
+  const rest = first.text.slice(said[0].length);
+  const proof = [...(rest === "" ? [] : [{ ...first, text: rest }]), ...inline.slice(1)];
+  const word = (said[1] ?? "").toLowerCase();
+  const answer = word === "met" ? CRITERION_ANSWERS.met : word === "not met" ? CRITERION_ANSWERS.notMet : CRITERION_ANSWERS.notChecked;
+  // "Met" with nothing to show for it is a claim, not an answer.
+  const proven = plainText(proof).trim() !== "";
+  return { answer: answer === CRITERION_ANSWERS.met && !proven ? CRITERION_ANSWERS.notChecked : answer, proof };
+};
+
+/**
+ * An item's done criteria, each with the receipt's answer: the criteria in the order the item
+ * wrote them, the answers in the order the receipt's Done criteria section lists them. A
+ * criterion the receipt does not answer is not checked. When the item's own criteria are not at
+ * hand, the answers stand alone under their numbers.
+ */
+export const answeredCriteria = (promised: readonly string[], blocks: readonly Block[]): AnsweredCriterion[] => {
+  const answers = blocks.flatMap((block) => (block.kind === "list" ? block.items.map((item) => answerOf(item.inline)) : []));
+  const count = promised.length > 0 ? promised.length : answers.length;
+  return Array.from({ length: count }, (_, index) => ({
+    number: index + 1,
+    text: promised[index] ?? "",
+    answer: answers[index]?.answer ?? CRITERION_ANSWERS.notChecked,
+    proof: answers[index]?.proof ?? [],
+  }));
+};

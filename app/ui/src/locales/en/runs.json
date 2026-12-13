@@ -141,7 +141,8 @@
       "summary": "Approach and result",
       "gates": "Gate results",
       "sessions": "Sessions",
-      "ran": "What ran"
+      "ran": "What ran",
+      "criteria": "What was promised"
     },
     "evidence": {
       "before": "Before",
@@ -176,6 +177,12 @@
       "more": "Show more",
       "shown": "{{shown}} of {{total}} characters",
       "discrepancy": "The receipt disagrees with what was observed: {{command}} last ended as {{outcome}}."
+    },
+    "criteria": {
+      "met": "Met",
+      "not-met": "Not met",
+      "not-checked": "Not checked",
+      "numbered": "Criterion {{number}}"
     }
   },
   "checks": {

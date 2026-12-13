@@ -196,6 +196,14 @@ follows the work. An item of a few minutes gets a line or two in each section. A
 for hours has more to report and may run longer, a line or two for each stretch of work. Never
 paste a log, a diff, or a list of changed files: the commit holds those.
 
+An item may write its definition of done as numbered criteria: a `Done when:` sub-bullet with one
+numbered line under it for each. The item-start notice says how many there are. Put a
+`## Done criteria` section first in that item's receipt, one numbered line for each criterion in the
+same order: `met`, `not met` or `not checked`, then the check or evidence that shows it, such as
+`1. met — npm test passes, test "keeps its heading"`. An answer of met with nothing to show for
+it is read as not checked, and so is a criterion left out. An item written as prose needs no such
+section.
+
 An item with an `Evidence:` line also gets an `## Evidence` section after Verification; read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/evidence/receipt-evidence.md` when you start such an item.
 

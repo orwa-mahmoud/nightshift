@@ -43,8 +43,8 @@ const RUN = {
   models: [],
   time: { workingSeconds: 0, pausedSeconds: 0 },
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write" },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: null },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [] },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: null, criteria: [] },
   ],
   receipts: [{ id: "01-write", itemId: "w1ex", path: ".nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write.md", kind: "receipt" }],
   evidence: [],

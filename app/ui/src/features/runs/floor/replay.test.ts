@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { floorAt, spanOf } from "./replay";
 
 const ITEMS: RunItem[] = [
-  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write" },
-  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep" },
-  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null },
+  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [] },
+  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep", criteria: [] },
+  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null, criteria: [] },
 ];
 
 const at = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null): TimelineEvent => ({

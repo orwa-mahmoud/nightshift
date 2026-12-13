@@ -22,6 +22,7 @@ pub mod cksum;
 pub mod database;
 pub mod decision;
 pub mod defaults;
+pub mod done_criteria;
 pub mod elevation;
 pub mod events;
 pub mod evidence;

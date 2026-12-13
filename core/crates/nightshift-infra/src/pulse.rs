@@ -534,6 +534,15 @@ fn start_line(site: &Site, label: &str) -> String {
         strip_dot(&mut sections);
         sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
     }
+    let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
+    if criteria > 0 {
+        strip_dot(&mut sections);
+        write!(
+            sections,
+            "; this item lists {criteria} done criteria: answer each by its number in a Done criteria section placed first in the receipt, as met, not met or not checked, with the check or evidence that shows it."
+        )
+        .expect("a String takes any text");
+    }
     let order = item_order_notice(&text, label);
     if !order.is_empty() {
         strip_dot(&mut sections);

@@ -151,6 +151,7 @@ fn detail(run: &Run, helpers: &[Run], checks: &[Check], review: &Review) -> Valu
     let more = json!({
         "items": run.items.iter().map(|i| json!({
             "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
+            "criteria": i.criteria,
         })).collect::<Vec<_>>(),
         "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
         "evidence": run.evidence.iter().map(|e| json!({

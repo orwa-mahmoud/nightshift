@@ -28,8 +28,8 @@ const RUN: RunDetail = {
   models: [{ host: "claude", model: "claude-haiku" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 },
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy" },
-    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [] },
+    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [] },
   ],
   receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt }],
   evidence: [],

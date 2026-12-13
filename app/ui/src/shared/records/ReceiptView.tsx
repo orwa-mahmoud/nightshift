@@ -1,5 +1,5 @@
 import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contracts/runs";
-import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES } from "@contracts/runs";
+import { CRITERION_ANSWERS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, List, Paper, SimpleGrid, Spoiler, Stack, Table, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -17,8 +17,8 @@ import { CheckBadge, GateChecks } from "./GateChecks";
 import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
 import { receiptImageUrl, recordFileUrl } from "./paths";
-import type { EvidenceFile, ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
-import { evidenceParts, isCommit, RECEIPT_SECTIONS, receiptParts, receiptRelative, statedChecks } from "./receipt-parts";
+import type { AnsweredCriterion, EvidenceFile, ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
+import { answeredCriteria, evidenceParts, isCommit, RECEIPT_SECTIONS, receiptParts, receiptRelative, statedChecks } from "./receipt-parts";
 import { WhatRan } from "./WhatRan";
 
 const PERCENT = 100;
@@ -401,6 +401,34 @@ const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; conte
   );
 };
 
+const CRITERION_COLOURS = { [CRITERION_ANSWERS.met]: "teal", [CRITERION_ANSWERS.notMet]: "red", [CRITERION_ANSWERS.notChecked]: "gray" } as const;
+
+/** What the item promised, one line for each criterion: the answer, the criterion, and what shows it. */
+const Criteria = ({ criteria, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; context: BlockContext }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <Stack gap="xs" data-testid="receipt-criteria">
+      {criteria.map((criterion) => (
+        <Group key={criterion.number} gap="xs" wrap="nowrap" align="flex-start" data-testid="receipt-criterion" data-answer={criterion.answer}>
+          <Badge variant="light" color={CRITERION_COLOURS[criterion.answer]} style={{ flex: "none" }}>
+            {t(`receipt.criteria.${criterion.answer}`)}
+          </Badge>
+          <Stack gap={2} style={{ minWidth: 0 }}>
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+              {criterion.text === "" ? t("receipt.criteria.numbered", { number: criterion.number }) : `${String(criterion.number)}. ${criterion.text}`}
+            </Text>
+            {criterion.proof.length > 0 && (
+              <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="criterion-proof">
+                <Inlines inline={criterion.proof} context={context} />
+              </Text>
+            )}
+          </Stack>
+        </Group>
+      ))}
+    </Stack>
+  );
+};
+
 /**
  * One item's receipt, laid out by its parts: a header card, then its sections in the order it
  * writes them, each drawn for what it is. A section the app does not know shows as its text.
@@ -432,12 +460,18 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
       <GateChecks checks={checks} />
     </RecordPart>
   );
+  // What the item promised comes first: its criteria from the punch list, each with the receipt's answer.
+  const promised = run?.items.find((item) => receipt.itemId !== null && item.id === receipt.itemId)?.criteria ?? [];
+  const answered = answeredCriteria(promised, parts.sections.find((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "criteria")?.blocks ?? []);
   const hasChecksSection = parts.sections.some((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "checks");
 
   const draw = (section: RecordSection, index: number) => {
     const kind = SECTION_KINDS.get(sectionKey(section.heading));
     const key = `${String(index)}-${section.heading}`;
     switch (kind) {
+      case "criteria":
+        // Drawn first, above everything the receipt says.
+        return null;
       case "checks":
         return [
           <RecordPart key={key} title={section.heading} part="checks">
@@ -500,6 +534,11 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
   return (
     <Stack gap="md" data-testid="receipt-view">
       <Header parts={parts} receipt={receipt} run={run} previous={previous} next={next} onOpenReceipt={onOpenReceipt} />
+      {answered.length > 0 && (
+        <RecordPart title={t("receipt.parts.criteria")} part="criteria">
+          <Criteria criteria={answered} context={context} />
+        </RecordPart>
+      )}
       {parts.lead.length > 0 && (
         <RecordPart title={t("receipt.parts.summary")} part="summary">
           <Blocks blocks={parts.lead} context={context} />

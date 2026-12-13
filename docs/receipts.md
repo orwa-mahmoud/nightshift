@@ -65,6 +65,26 @@ At clock-out, the [morning receipt](morning-receipt.md#the-morning-receipt) is t
 and evidence summary, linked from the top of the index. The
 [example receipts](../examples/receipts.md#receipts) show an index and one item file.
 
+## Done criteria, answered one by one
+
+An item can say what done means as numbered criteria:
+
+```markdown
+- [ ] **4. Keep the export's heading.** <!-- id: k7q2 -->
+  - Done when:
+    1. The export keeps its heading.
+    2. A reader finds the column by name.
+    3. The old file still opens.
+```
+
+The shift is told how many criteria the item lists when it starts the item, and its receipt opens
+with a `## Done criteria` section that answers each by its number: `met`, `not met` or
+`not checked`, followed by the check or evidence that shows it. In the app, the receipt's drawer
+shows these first, as a checklist under "What was promised", so a review starts from the promise.
+An answer of met with nothing to show for it counts as not checked, and so does a criterion the
+receipt leaves out. Nothing here blocks a tick: the list is for you to read. An item written as
+prose works as before and gets no such section.
+
 ## What ran is recorded by the runtime
 
 Under each item's receipt, a **What ran** section lists the commands the agent's host reported for

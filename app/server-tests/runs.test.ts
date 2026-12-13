@@ -121,6 +121,8 @@ describe("runs over HTTP", () => {
       "A blank log line was counted as an entry · a two-line sample · fixed in the tidy pass · 2026-12-01",
     );
     expect(tidy.items.map((item) => item.id)).toEqual(["t1dy", "r0un"]);
+    // An item written as prose lists no criteria.
+    expect(tidy.items.map((item) => item.criteria)).toEqual([[], []]);
 
     const receipt = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy`, {
       headers: headers(app),
@@ -196,8 +198,8 @@ describe("runs over HTTP", () => {
     const before = await read();
     expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
     expect(before.items).toEqual([
-      { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy" },
-      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null },
+      { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [] },
+      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [] },
     ]);
     const initial = await readFile(punchList, "utf8");
     await writeFile(punchList, initial.replace("- [ ] Leave the running shift", "- [x] Leave the running shift"));

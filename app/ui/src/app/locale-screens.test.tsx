@@ -58,8 +58,8 @@ const RUN: RunDetail = {
   models: [{ host: "claude", model: "opus" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 },
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null },
-    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null, criteria: [] },
+    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null, criteria: [] },
   ],
   receipts: [],
   evidence: [],

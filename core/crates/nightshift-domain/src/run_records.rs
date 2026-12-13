@@ -252,6 +252,8 @@ pub struct RunItem {
     pub title: String,
     pub state: ItemState,
     pub receipt_id: Option<String>,
+    /// Its definition of done as numbered criteria; empty for an item written as prose.
+    pub criteria: Vec<String>,
 }
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
@@ -293,10 +295,20 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             .collect()
     });
     let mut out: Vec<RunItem> = Vec::new();
+    // The lines under the item being read, which hold its criteria when it lists any.
+    let mut body: Vec<&str> = Vec::new();
+    let close = |out: &mut Vec<RunItem>, body: &mut Vec<&str>| {
+        if let Some(last) = out.last_mut() {
+            last.criteria = crate::done_criteria::in_body(body);
+        }
+        body.clear();
+    };
     for line in lines {
         let Some((state, id, title)) = item_line(line) else {
+            body.push(line);
             continue;
         };
+        close(&mut out, &mut body);
         let numbered = NUMBERED_TITLE.captures(&title);
         if !sectioned && numbered.is_none() {
             continue;
@@ -315,8 +327,10 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             title: shown,
             state,
             receipt_id: None,
+            criteria: Vec::new(),
         });
     }
+    close(&mut out, &mut body);
     out
 }
 

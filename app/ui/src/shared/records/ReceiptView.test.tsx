@@ -1,6 +1,6 @@
 import type { ReceiptDocument, RunDetail } from "@contracts/runs";
 import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -72,8 +72,8 @@ const receiptOf = (markdown: string): ReceiptDocument => ({ id: BASE, itemId: "n
 
 const RUN: RunDetail = emptyRun("export-notes", {
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex" },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex", criteria: [] },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE, criteria: [] },
   ],
   receipts: [
     { id: "01-write-the-folder-export-w1ex", itemId: "w1ex", path: `${FOLDER}/01-write-the-folder-export-w1ex.md`, kind: RECEIPT_KINDS.receipt },
@@ -289,5 +289,39 @@ describe("what ran, under a receipt", () => {
     const part = within(view.querySelector<HTMLElement>(':scope > [data-part="ran"]') ?? view);
     expect(part.getByText("passed after 2 failed attempts")).toBeInTheDocument();
     expect(screen.queryByTestId("what-ran")).toBeNull();
+  });
+});
+
+describe("what an item promised, first in its receipt", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const PROMISED = ["The export keeps its heading.", "A reader finds the column by name.", "The old file still opens.", "The docs name the column."];
+  const withCriteria: RunDetail = { ...RUN, items: RUN.items.map((item) => (item.id === "n2co" ? { ...item, criteria: PROMISED } : item)) };
+  const answers = ["## Done criteria", "", "1. met — `npm test` passes, test \"keeps its heading\"", "2. Not met: the reader still looks the column up by position.", "3. met", ""].join("\n");
+
+  it("answers each criterion with its proof, and counts one with no proof or no answer as not checked", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show(shippedReceipt().replace("## What was delivered", `${answers}\n## What was delivered`), withCriteria);
+    // The checklist is the first thing under the header, and the section is not drawn a second time.
+    expect(partsOf().slice(0, 3)).toEqual(["header", "criteria", "summary"]);
+    expect(partsOf().filter((part) => part === "criteria")).toHaveLength(1);
+    const rows = screen.getAllByTestId("receipt-criterion");
+    expect(rows.map((row) => row.getAttribute("data-answer"))).toEqual(["met", "not-met", "not-checked", "not-checked"]);
+    expect(rows[0]).toHaveTextContent("Met1. The export keeps its heading.npm test passes, test \"keeps its heading\"");
+    expect(rows[1]).toHaveTextContent("Not met2. A reader finds the column by name.the reader still looks the column up by position.");
+    // "Met" with nothing to show for it, and a criterion the receipt never answers.
+    expect(rows[2]).toHaveTextContent("Not checked3. The old file still opens.");
+    expect(rows[3]).toHaveTextContent("Not checked4. The docs name the column.");
+    expect(within(rows[2] ?? document.body).queryByTestId("criterion-proof")).toBeNull();
+  });
+
+  it("shows the criteria before any answer is written, and nothing for an item written as prose", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show(shippedReceipt(), withCriteria);
+    expect(screen.getAllByTestId("receipt-criterion").map((row) => row.getAttribute("data-answer"))).toEqual(["not-checked", "not-checked", "not-checked", "not-checked"]);
+    cleanup();
+    await show(shippedReceipt());
+    expect(screen.queryByTestId("receipt-criteria")).toBeNull();
+    expect(partsOf()[1]).toBe("summary");
   });
 });

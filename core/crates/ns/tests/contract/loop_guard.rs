@@ -245,6 +245,22 @@ fn a_duplicate_event_and_another_session_never_inflate_a_streak() {
     assert_eq!(warnings(&moved), 0, "{moved:#?}");
 }
 
+#[test]
+fn an_item_that_lists_done_criteria_is_told_to_answer_each() {
+    let f = Fixture::new("criteria-notice");
+    armed(&f, "{}\n");
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Open two.** <!-- id: bb22 -->\n  - Done when:\n    1. The export keeps its heading.\n    2. The old file still opens.\n- [ ] **3. Open three.** <!-- id: cc33 -->\n",
+    );
+    let started = done(&f, "s1", 1, "Read", r#"{"file_path":"a"}"#);
+    assert!(started.contains("item 2. Open two. started"), "{started}");
+    assert!(
+        started.contains("this item lists 2 done criteria: answer each by its number in a Done criteria section placed first in the receipt, as met, not met or not checked"),
+        "{started}"
+    );
+}
+
 fn doctor(f: &Fixture) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
