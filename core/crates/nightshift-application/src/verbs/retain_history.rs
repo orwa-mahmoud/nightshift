@@ -1,87 +1,279 @@
 //! `ns retain-history`: preview, or with `--apply` perform, history retention. The preview lists
-//! each eligible path, its age and the rule that governs it; `--apply` removes only that list,
-//! and only while no run is armed. Exit 0 previewed or applied, 1 usage, 2 armed or refused, 3 the
-//! removal failed.
+//! storage by category, each candidate the owner's policies expire with its rule, reason, size,
+//! dependencies, Git tracking and recoverability, and each item kept anyway with why. `--apply`
+//! removes only the candidates named with `--approve`, each checked again under the site lock,
+//! and only while no run is armed; `--export` writes them to a verified archive first, and
+//! `--restore` puts one back. Exit 0 previewed, applied, exported or restored; 1 usage; 2 armed or
+//! refused; 3 a removal failed or an export or restore did not verify.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
+use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::retention::{self, Rule, Stopped};
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::retention::{
+    self, Applied, Exported, Judged, Preview, Refused, Restored, Standing,
+};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
 use nightshift_infra::workspace::workspace_root;
+use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
+/// How many times a change tries the site lock.
+const LOCK_TRIES: u32 = 20;
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("retain-history: {message}");
     code
 }
 
-/// `ns retain-history [--project DIR] [--apply]`.
-pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut apply) = (super::default_project(), false);
+/// What `ns retain-history` was asked.
+#[derive(Default)]
+struct Asked {
+    project: PathBuf,
+    json: bool,
+    apply: bool,
+    approved: Vec<(String, String)>,
+    export: Option<PathBuf>,
+    restore: Option<PathBuf>,
+}
+
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        ..Asked::default()
+    };
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail("--project needs a value", 1);
-                };
-                project = v.into();
-                i += 2;
+        let flag = args[i].as_str();
+        if matches!(flag, "--project" | "--approve" | "--export" | "--restore") {
+            let Some(v) = args.get(i + 1) else {
+                return Err(fail(&format!("{flag} needs a value"), 1));
+            };
+            match flag {
+                "--project" => asked.project = v.into(),
+                "--export" => asked.export = Some(v.into()),
+                "--restore" => asked.restore = Some(v.into()),
+                _ => {
+                    let Some((fingerprint, path)) = v.split_once(':') else {
+                        return Err(fail(
+                            &format!("--approve takes FINGERPRINT:PATH as the preview prints it, not {v}"),
+                            1,
+                        ));
+                    };
+                    asked
+                        .approved
+                        .push((path.to_owned(), fingerprint.to_owned()));
+                }
             }
-            "--apply" => {
-                apply = true;
-                i += 1;
-            }
+            i += 2;
+            continue;
+        }
+        match flag {
+            "--apply" => asked.apply = true,
+            "--json" => asked.json = true,
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
-            other => return fail(&format!("unknown argument: {other}"), 1),
+            other => return Err(fail(&format!("unknown argument: {other}"), 1)),
         }
+        i += 1;
     }
-    let Ok(host) = fs::canonicalize(&project) else {
-        return fail(&format!("cannot cd to {}", project.display()), 1);
+    if asked.apply && asked.approved.is_empty() {
+        return Err(fail(
+            "--apply removes only what you approved: name each candidate with --approve as the preview prints it",
+            1,
+        ));
+    }
+    if asked.restore.is_some() && (asked.apply || asked.export.is_some()) {
+        return Err(fail("--restore stands alone", 1));
+    }
+    Ok(asked)
+}
+
+fn open_site(project: &Path) -> Result<Site, u8> {
+    let Ok(host) = fs::canonicalize(project) else {
+        return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
     let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
     let workspace = if linked {
-        match workspace_root(&host) {
-            Ok(w) => w,
-            Err(_) => {
-                return fail(
-                    "invalid .nightshift-link — Nightshift will not guess a workspace",
-                    2,
-                )
-            }
-        }
+        workspace_root(&host).map_err(|_| {
+            fail(
+                "invalid .nightshift-link — Nightshift will not guess a workspace",
+                2,
+            )
+        })?
     } else {
         host
     };
     match kind(&workspace) {
-        k @ (StateKind::Malformed | StateKind::Future) => return fail(&refuse_message(k), 2),
+        k @ (StateKind::Malformed | StateKind::Future) => return Err(fail(&refuse_message(k), 2)),
         StateKind::Absent => {
-            return fail(&format!("no .nightshift/ at {}", workspace.display()), 2)
+            return Err(fail(
+                &format!("no .nightshift/ at {}", workspace.display()),
+                2,
+            ))
         }
         _ => {}
     }
-    let site = match Site::open(&workspace, None) {
-        Ok(s) => s,
-        Err(e) => return fail(&format!("the layout table cannot be read: {e}"), 2),
-    };
-    report(&site, apply)
+    Site::open(&workspace, None)
+        .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
-fn report(site: &Site, apply: bool) -> u8 {
-    let log_days = retention::days(site, Rule::RuntimeLog);
-    let arch_days = retention::days(site, Rule::Archive);
-    let armed = retention::armed_run(site);
+/// `ns retain-history [--project DIR] [--json] [--apply --approve FINGERPRINT:PATH ...]
+/// [--export DIR] [--restore ARCHIVE]`.
+pub fn run(args: &[String]) -> u8 {
+    let asked = match parse(args) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
+    let site = match open_site(&asked.project) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    if asked.restore.is_none() && !asked.apply && asked.export.is_none() {
+        let preview = retention::preview(&site);
+        if asked.json {
+            println!("{}", preview_json(&site, &preview));
+        } else {
+            print_preview(&site, &preview);
+        }
+        return 0;
+    }
+    let Some(lock) = site.path("lock") else {
+        return fail("this workspace keeps no site lock", 2);
+    };
+    let Some(held) = PidLock::acquire(&lock, LOCK_TRIES) else {
+        return fail("another writer holds the site lock; nothing was changed", 2);
+    };
+    if let Some(archive) = &asked.restore {
+        return restore(&site, &held, archive, asked.json);
+    }
+    if asked.apply {
+        return apply(&site, &held, &asked);
+    }
+    export_only(&site, &held, &asked)
+}
+
+fn abs(site: &Site, rel: &str) -> String {
+    site.state().root().join(rel).display().to_string()
+}
+
+fn category_of(j: &Judged) -> &'static str {
+    j.unit.category.word()
+}
+
+fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
+    let (rules, reasons) = match &j.standing {
+        Standing::Candidate { rules, reasons } => (rules.join(", "), reasons.join("; ")),
+        _ => (String::new(), String::new()),
+    };
+    let repos = p.tracked_in(&j.unit);
+    let held = p.export_of(&j.unit);
+    json!({
+        "path": abs(site, &j.unit.rel),
+        "category": category_of(j),
+        "rule": rules,
+        "reason": reasons,
+        "bytes": j.unit.bytes,
+        "files": j.unit.files.len(),
+        "ageDays": j.unit.age.map(|a| a.0),
+        "ageFrom": j.unit.age.map(|a| a.1.word()),
+        "fingerprint": j.unit.fingerprint,
+        "dependencies": j.dependencies.iter().map(|d| abs(site, d)).collect::<Vec<_>>(),
+        "tracked": !repos.is_empty(),
+        "trackedIn": repos.iter().map(|r| r.name).collect::<Vec<_>>(),
+        "collaborators": p.collaborators(&j.unit),
+        "exported": held.is_some(),
+        "exportedTo": held.map(|h| h.archive.clone()),
+    })
+}
+
+fn preview_json(site: &Site, p: &Preview) -> Value {
+    let s = &p.settings;
+    let policies: Vec<Value> = s
+        .policies
+        .iter()
+        .map(|policy| {
+            json!({
+                "name": policy.name,
+                "category": policy.category.word(),
+                "scope": policy.scope.clone().unwrap_or_else(|| "*".to_owned()),
+                "maxAgeDays": policy.max_age_days,
+                "maxBytes": policy.max_bytes,
+                "maxCount": policy.max_count,
+            })
+        })
+        .collect();
+    let storage: Vec<Value> = Category::ALL
+        .iter()
+        .map(|c| {
+            let of: Vec<&Judged> = p.judged.iter().filter(|j| j.unit.category == *c).collect();
+            json!({
+                "category": c.word(),
+                "items": of.len(),
+                "files": of.iter().map(|j| j.unit.files.len()).sum::<usize>(),
+                "bytes": of.iter().map(|j| j.unit.bytes).sum::<u64>(),
+            })
+        })
+        .collect();
+    let mut protected = Vec::new();
+    let mut excluded = Vec::new();
+    for j in &p.judged {
+        if let Standing::Protected { why, detail, .. } = &j.standing {
+            protected.push(json!({
+                "path": abs(site, &j.unit.rel), "category": category_of(j), "why": why.word(), "detail": detail,
+            }));
+        }
+    }
+    for (j, pattern) in p.excluded() {
+        excluded.push(json!({ "path": abs(site, &j.unit.rel), "category": category_of(j), "pattern": pattern }));
+    }
+    json!({
+        "armed": p.armed,
+        "settings": {
+            "runtimeLogDays": s.runtime_log_days,
+            "archiveDays": s.archive_days,
+            "policies": policies,
+            "exclude": s.exclude,
+            "pin": s.pin,
+        },
+        "problems": s.problems,
+        "storage": storage,
+        "candidates": p.candidates().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
+        "protected": protected,
+        "excluded": excluded,
+        "skipped": p.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "missing": p.missing.iter().map(|m| json!({ "from": abs(site, &m.from), "to": abs(site, &m.to), "expiredOn": m.expired_on })).collect::<Vec<_>>(),
+    })
+}
+
+fn print_preview(site: &Site, p: &Preview) {
+    let s = &p.settings;
     println!("Nightshift retention preview");
     println!("Workspace:      {}", site.workspace().display());
-    println!("runtimeLogDays: {log_days}");
-    println!("archiveDays:    {arch_days}");
-    match &armed {
+    println!("runtimeLogDays: {}", s.runtime_log_days);
+    println!("archiveDays:    {}", s.archive_days);
+    for policy in s.policies.iter().filter(|p| p.name.contains('[')) {
+        println!(
+            "{}:    {} scope={} maxAgeDays={} maxBytes={} maxCount={}",
+            policy.name,
+            policy.category.word(),
+            policy.scope.as_deref().unwrap_or("*"),
+            policy.max_age_days,
+            policy.max_bytes,
+            policy.max_count
+        );
+    }
+    for (label, list) in [("exclude", &s.exclude), ("pin", &s.pin)] {
+        if !list.is_empty() {
+            println!("{label}:{}{}", " ".repeat(15 - label.len()), list.join(" "));
+        }
+    }
+    match &p.armed {
         Some(run) => {
             println!(
                 "Armed:          yes ({run}) — deletion is refused until every run is unarmed"
@@ -89,47 +281,260 @@ fn report(site: &Site, apply: bool) -> u8 {
         }
         None => println!("Armed:          no"),
     }
-    println!();
-    let eligible = retention::eligible(site);
-    if eligible.is_empty() {
-        println!("Eligible: none");
-        if log_days == "0" && arch_days == "0" {
-            println!("Both rules are 0 (keep forever). Upgrading changes nothing until the owner opts in.");
-        }
-        return 0;
+    println!("Precedence:     pins and protections, then exclusions, then the strictest policy; 0 or none keeps everything");
+    for problem in &s.problems {
+        println!("Problem:        {problem}");
     }
-    println!("Eligible");
-    for e in &eligible {
+    println!("\nStorage");
+    for c in Category::ALL {
+        let of: Vec<&Judged> = p.judged.iter().filter(|j| j.unit.category == c).collect();
         println!(
-            "  {}  age={}d  rule={}:{}",
-            e.rel,
-            e.age,
-            e.rule.label(),
-            e.days
+            "  {:<14} {} item(s), {} file(s), {} bytes",
+            c.word(),
+            of.len(),
+            of.iter().map(|j| j.unit.files.len()).sum::<usize>(),
+            of.iter().map(|j| j.unit.bytes).sum::<u64>()
         );
     }
-    if !apply {
-        println!("\nDry run. Re-run with --apply after explicit confirmation to delete only the listed paths.");
-        return 0;
-    }
-    if let Some(run) = armed {
-        if run == "workspace" {
-            return fail("refuse to delete while the shift is armed", 2);
+    let candidates: Vec<&Judged> = p.candidates().collect();
+    println!();
+    if candidates.is_empty() {
+        println!("Eligible: none");
+        if s.policies
+            .iter()
+            .all(|p| p.max_age_days == 0 && p.max_bytes == 0 && p.max_count == 0)
+        {
+            println!(
+                "Every limit is 0 (keep forever). Nothing is eligible until the owner sets one."
+            );
         }
-        return fail(
+    } else {
+        println!("Eligible");
+        for j in &candidates {
+            print_candidate(p, j);
+        }
+    }
+    print_kept(p);
+    if !candidates.is_empty() {
+        println!(
+            "\nDry run. After explicit confirmation, remove exactly the approved candidates with:"
+        );
+        let approvals: Vec<String> = candidates
+            .iter()
+            .map(|j| format!("--approve {}:{}", j.unit.fingerprint, j.unit.rel))
+            .collect();
+        println!("  ns retain-history --apply {}", approvals.join(" "));
+        println!("Add --export DIR to write them to a verified archive first.");
+    }
+}
+
+fn print_candidate(p: &Preview, j: &Judged) {
+    let Standing::Candidate { rules, reasons } = &j.standing else {
+        return;
+    };
+    let age = j.unit.age.map_or_else(
+        || "age unknown".to_owned(),
+        |(d, from)| format!("age={d}d {}", from.said()),
+    );
+    println!(
+        "  {}  {}  {age}  rule={}  bytes={}",
+        j.unit.rel,
+        j.unit.category.word(),
+        rules.join(","),
+        j.unit.bytes
+    );
+    println!("    why:        {}", reasons.join("; "));
+    if !j.dependencies.is_empty() {
+        println!("    linked from: {}", j.dependencies.join(" "));
+    }
+    println!("    git:        {}", p.collaborators(&j.unit));
+    println!(
+        "    recoverable: {}",
+        p.export_of(&j.unit).map_or_else(
+            || "no: not exported; removal cannot be undone from Nightshift".to_owned(),
+            |h| format!("yes: exported to {}", h.archive)
+        )
+    );
+}
+
+fn print_kept(p: &Preview) {
+    let protected: Vec<&Judged> = p
+        .judged
+        .iter()
+        .filter(|j| matches!(j.standing, Standing::Protected { .. }))
+        .collect();
+    if !protected.is_empty() {
+        println!("\nProtected");
+        for j in protected {
+            if let Standing::Protected { why, detail, rules } = &j.standing {
+                println!(
+                    "  {}  {}  {}: {detail} (would expire by {})",
+                    j.unit.rel,
+                    j.unit.category.word(),
+                    why.word(),
+                    rules.join(",")
+                );
+            }
+        }
+    }
+    for (j, pattern) in p.excluded() {
+        println!("Excluded  {}  by {pattern}", j.unit.rel);
+    }
+    for (rel, reason) in &p.skipped {
+        println!("Skipped   {rel}: {reason}");
+    }
+    for m in &p.missing {
+        match &m.expired_on {
+            Some(on) => println!(
+                "Expired   {} links to {}, expired by retention {on}",
+                m.from, m.to
+            ),
+            None => println!(
+                "Missing   {} links to {}, which is gone and was never expired by retention",
+                m.from, m.to
+            ),
+        }
+    }
+}
+
+fn applied_json(site: &Site, done: &Applied) -> Value {
+    json!({
+        "removed": done.removed.iter().map(|(rel, bytes, _, missing)| json!({ "path": abs(site, rel), "bytes": bytes, "missing": missing })).collect::<Vec<_>>(),
+        "skipped": done.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "failed": done.failed.iter().map(|(rel, error)| json!({ "path": abs(site, rel), "error": error })).collect::<Vec<_>>(),
+        "export": done.exported.as_ref().map(|e| exported_json(site, e)),
+    })
+}
+
+fn exported_json(site: &Site, e: &Exported) -> Value {
+    json!({
+        "archive": e.archive,
+        "files": e.files,
+        "verified": !e.archive.is_empty(),
+        "items": e.items.iter().map(|r| abs(site, r)).collect::<Vec<_>>(),
+        "skipped": e.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+    })
+}
+
+fn restored_json(site: &Site, r: &Restored) -> Value {
+    json!({
+        "archive": r.archive,
+        "files": r.files,
+        "verified": true,
+        "restored": r.restored.iter().map(|rel| abs(site, rel)).collect::<Vec<_>>(),
+        "skipped": r.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+    })
+}
+
+fn print_exported(e: &Exported) {
+    for (rel, reason) in &e.skipped {
+        println!("not exported\t{rel}\t{reason}");
+    }
+    if e.archive.is_empty() {
+        println!("exported nothing: no item could be exported");
+    } else {
+        println!(
+            "exported\t{} item(s), {} file(s), verified against its manifest\t{}",
+            e.items.len(),
+            e.files,
+            e.archive
+        );
+    }
+}
+
+fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
+    match retention::apply(site, held, &asked.approved, asked.export.as_deref()) {
+        Ok(done) => {
+            if asked.json {
+                println!("{}", applied_json(site, &done));
+            } else {
+                if let Some(e) = &done.exported {
+                    print_exported(e);
+                }
+                for (rel, bytes, _, missing) in &done.removed {
+                    if *missing {
+                        println!("missing\t{rel}\talready gone before the apply; recorded as missing, not expired");
+                    } else {
+                        println!("expired\t{rel}\t{bytes}");
+                    }
+                }
+                for (rel, reason) in &done.skipped {
+                    println!("skipped\t{rel}\t{reason}");
+                }
+                for (rel, error) in &done.failed {
+                    println!("failed\t{rel}\t{error}");
+                }
+                println!(
+                    "removed {} of {} approved; skipped {}, failed {}; each is recorded in the retention log. Git history and other clones keep what they tracked.",
+                    done.removed.iter().filter(|r| !r.3).count(),
+                    asked.approved.len(),
+                    done.skipped.len(),
+                    done.failed.len()
+                );
+            }
+            u8::from(!done.failed.is_empty()) * 3
+        }
+        Err(Refused::Armed(run)) if run == "workspace" => {
+            fail("refuse to delete while the shift is armed", 2)
+        }
+        Err(Refused::Armed(run)) => fail(
             &format!("refuse to delete while the shift is armed (run {run})"),
             2,
-        );
+        ),
+        Err(Refused::Unsafe(why)) => fail(&format!("{why}; nothing was removed"), 2),
     }
-    match retention::apply(site) {
-        Ok(()) => {
-            println!("\nDeleted the eligible allowlisted paths.");
+}
+
+fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
+    let Some(dir) = &asked.export else {
+        return fail("nothing to do", 1);
+    };
+    let preview = retention::preview(site);
+    let chosen: Vec<&nightshift_infra::retention::Unit> = preview
+        .candidates()
+        .filter(|j| {
+            asked.approved.is_empty()
+                || asked.approved.iter().any(|(path, fp)| {
+                    retention::state_rel(site, path).as_deref() == Some(j.unit.rel.as_str())
+                        && *fp == j.unit.fingerprint
+                })
+        })
+        .map(|j| &j.unit)
+        .collect();
+    match retention::export(site, held, &chosen, dir) {
+        Ok(e) => {
+            if asked.json {
+                println!("{}", exported_json(site, &e));
+            } else {
+                print_exported(&e);
+            }
             0
         }
-        Err(Stopped::Armed) => fail("refuse to delete while a run is armed", 2),
-        Err(Stopped::Failed(why)) => {
-            eprintln!("retain-history: {why}");
-            fail("refused or failed to delete a target", 3)
+        Err(why) => fail(&why, 3),
+    }
+}
+
+fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
+    match retention::restore(site, held, archive) {
+        Ok(r) => {
+            if as_json {
+                println!("{}", restored_json(site, &r));
+            } else {
+                for rel in &r.restored {
+                    println!("restored\t{rel}");
+                }
+                for (rel, reason) in &r.skipped {
+                    println!("skipped\t{rel}\t{reason}");
+                }
+                println!(
+                    "restored {} of {} file(s) from {}, each verified against its manifest",
+                    r.restored.len(),
+                    r.files,
+                    r.archive
+                );
+            }
+            0
         }
+        Err(why) => fail(&why, 3),
     }
 }

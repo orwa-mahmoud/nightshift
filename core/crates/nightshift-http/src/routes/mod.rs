@@ -17,6 +17,7 @@ mod delegations;
 mod health;
 mod history;
 mod plans;
+mod retention;
 mod runs;
 mod schedules;
 mod sharing;
@@ -267,6 +268,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| history::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))
+        .or_else(|| retention::route(call))
         .or_else(|| attestation::route(call))
         .or_else(|| sharing::route(call))
         .or_else(|| schedules::route(shared, call))

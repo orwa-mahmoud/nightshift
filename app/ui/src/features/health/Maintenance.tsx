@@ -2,10 +2,8 @@ import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { RUN_ROLES } from "@contracts/runs";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Modal, Paper, Select, Stack, Text, Title } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { Alert, Badge, Button, Code, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import { useAction } from "@shared/catalog/context";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { useProjects } from "@shared/projects/use-projects";
@@ -13,11 +11,13 @@ import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { applyClean, previewClean, useCleanHistory, useCleanPreview } from "./api";
 import { bytesOf, pathInProject } from "./clean";
+import { Part, PathText, Row } from "./parts";
+import { Retention } from "./Retention";
+import { useClick } from "./use-click";
 
 /** The run picker's value for every run of the project. */
 const ALL_RUNS = "";
@@ -25,28 +25,6 @@ const PREVIEW_KEY = "maintenance.preview";
 const CLEAN_KEY = "maintenance.clean";
 
 const runOf = (value: unknown): string | null => (typeof value === "string" && value !== ALL_RUNS ? value : null);
-
-/** A path, read left to right in every language, wrapped anywhere. */
-const PathText = ({ path }: Readonly<{ path: string }>) => (
-  <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>
-    {path}
-  </Code>
-);
-
-const Row = ({ testId, children }: Readonly<{ testId: string; children: ReactNode }>) => (
-  <Paper withBorder radius="md" p="sm" data-testid={testId}>
-    <Stack gap={4}>{children}</Stack>
-  </Paper>
-);
-
-const Part = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
-  <Stack gap="xs">
-    <Title order={3} size="h6">
-      {title}
-    </Title>
-    {children}
-  </Stack>
-);
 
 /** What Cleaner found: what it would take, what it leaves and why, the worktrees to review, and what it never takes. */
 const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath: string | null }>) => {
@@ -190,21 +168,18 @@ const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
 
 /**
  * Classic Maintenance: what Cleaner would take from the project's leftovers, or from one run's,
- * and, once the person confirms, taking it. Looking changes nothing.
+ * and, once the person confirms, taking it; then historical retention. Looking changes nothing.
  */
 export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation();
   const format = useFormat();
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
+  const { click, busy, error } = useClick();
   const queryClient = useQueryClient();
   const projects = useProjects();
   const runs = useProjectRuns(projectId);
   const [run, setRun] = useState<string>(ALL_RUNS);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState<CleanPass | null>(null);
   const chosen = runOf(run);
   const preview = useCleanPreview(projectId, chosen);
@@ -261,69 +236,64 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   const apply = () => {
     setConfirming(false);
-    setError(null);
     setApplied(null);
-    setBusy(true);
-    catalog
-      .execute(clickCall(CLEAN_KEY, { projectId, run }))
-      .then(
-        (receipt) => { if (receipt.status !== "executed") setError(problemOf(receipt)); },
-        (cause: unknown) => { setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)); },
-      )
-      .finally(() => { setBusy(false); });
+    void click(CLEAN_KEY, { projectId, run });
   };
 
   return (
-    <Section title={t("maintenance.title")}>
-      <Stack gap="md" data-testid="maintenance">
-        <Text size="sm" c="dimmed">
-          {t("maintenance.intro")}
-        </Text>
-        <Group gap="sm" align="flex-end" wrap="wrap">
-          <Select
-            label={t("maintenance.runs")}
-            data={[{ value: ALL_RUNS, label: t("maintenance.allRuns") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : one.title }))]}
-            value={run}
-            onChange={(value) => {
-              setRun(value ?? ALL_RUNS);
-              setApplied(null);
-            }}
-            allowDeselect={false}
-          />
-          <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
-            {t("refresh")}
-          </Button>
-          <Button color="red" loading={busy} disabled={candidates.length === 0} onClick={() => { setConfirming(true); }}>
-            {t("maintenance.apply")}
-          </Button>
-        </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-        {applied !== null && <AppliedView pass={applied} projectPath={projectPath} />}
-        <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
-          {preview.data !== undefined && (
-            <>
-              <Text size="sm" data-testid="clean-summary">
-                {t("maintenance.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
-              </Text>
-              <PassView pass={preview.data} projectPath={projectPath} />
-            </>
-          )}
-        </QueryState>
-        <HistoryList projectId={projectId} />
-      </Stack>
-      <Modal opened={confirming} onClose={() => { setConfirming(false); }} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} centered>
-        <Stack gap="md">
-          <Text size="sm">{t("maintenance.confirmBody")}</Text>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => { setConfirming(false); }}>
-              {tCommon("actions.cancel")}
+    <>
+      <Section title={t("maintenance.title")}>
+        <Stack gap="md" data-testid="maintenance">
+          <Text size="sm" c="dimmed">
+            {t("maintenance.intro")}
+          </Text>
+          <Group gap="sm" align="flex-end" wrap="wrap">
+            <Select
+              label={t("maintenance.runs")}
+              data={[{ value: ALL_RUNS, label: t("maintenance.allRuns") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : one.title }))]}
+              value={run}
+              onChange={(value) => {
+                setRun(value ?? ALL_RUNS);
+                setApplied(null);
+              }}
+              allowDeselect={false}
+            />
+            <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
+              {t("refresh")}
             </Button>
-            <Button color="red" onClick={apply}>
-              {t("maintenance.confirm")}
+            <Button color="red" loading={busy === CLEAN_KEY} disabled={candidates.length === 0} onClick={() => { setConfirming(true); }}>
+              {t("maintenance.apply")}
             </Button>
           </Group>
+          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+          {applied !== null && <AppliedView pass={applied} projectPath={projectPath} />}
+          <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
+            {preview.data !== undefined && (
+              <>
+                <Text size="sm" data-testid="clean-summary">
+                  {t("maintenance.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                </Text>
+                <PassView pass={preview.data} projectPath={projectPath} />
+              </>
+            )}
+          </QueryState>
+          <HistoryList projectId={projectId} />
         </Stack>
-      </Modal>
-    </Section>
+        <Modal opened={confirming} onClose={() => { setConfirming(false); }} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} centered>
+          <Stack gap="md">
+            <Text size="sm">{t("maintenance.confirmBody")}</Text>
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => { setConfirming(false); }}>
+                {tCommon("actions.cancel")}
+              </Button>
+              <Button color="red" onClick={apply}>
+                {t("maintenance.confirm")}
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+      </Section>
+      <Retention projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
+    </>
   );
 };

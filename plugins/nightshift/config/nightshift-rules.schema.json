@@ -666,9 +666,7 @@
       "properties": {
         "require": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "description": "Action keys that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits 3 while one does not verify."
         },
         "warn": {
@@ -680,17 +678,50 @@
     "retention": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional history retention. 0 keeps forever. Only Nightshift Archive may prune, and only after a printed preview and explicit confirmation.",
+      "description": "Optional history retention, applied only by `ns retain-history` from Nightshift Archive: a preview first, then removal of exactly the candidates the owner approves. Pins and protections come first, then exclusions, then the strictest policy that applies. 0 or no limit keeps indefinitely. Removal is local and never changes Git.",
       "properties": {
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Delete Nightshift-generated runtime logs older than N days. 0 keeps forever."
+          "description": "Expire the historical logs the agent's host writes outside any run (today the scheduled-run log) once they are this many whole days old. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Delete dated .nightshift/archive/YYYY-MM-DD directories older than N days. 0 keeps forever."
+          "description": "Expire filed shift folders under the archive root (dated, numbered, named or claimed by a shift) once they are this many whole days old, counted from the shift's recorded end, else the date the folder is named for, else its last change. 0 keeps forever."
+        },
+        "policies": {
+          "type": "array",
+          "description": "More limits, each over one category within an optional scope. An item is a candidate when any applicable limit expires it.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["category"],
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": ["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"],
+                "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any run. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
+              },
+              "scope": {
+                "type": "string",
+                "description": "A path pattern under .nightshift/, `*` matching any run of characters, naming the items or a folder that holds them. Absent or `*` covers the whole category."
+              },
+              "maxAgeDays": { "type": "integer", "minimum": 0, "description": "Expire items this many whole days old. 0 keeps every age." },
+              "maxBytes": { "type": "integer", "minimum": 0, "description": "Keep the newest items up to this many bytes in all; expire the older rest. 0 keeps any size." },
+              "maxCount": { "type": "integer", "minimum": 0, "description": "Keep the newest this many items; expire the older rest. 0 keeps any count." }
+            }
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Path patterns under .nightshift/ no policy considers. An item that holds an excluded path is excluded too."
+        },
+        "pin": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Path patterns under .nightshift/ always kept, whatever a policy says. An item that holds a pinned path is kept too."
         }
       }
     },

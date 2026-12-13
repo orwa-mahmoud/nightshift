@@ -26,8 +26,8 @@ directory persists between calls. Each `$NS/...` path below is where the current
 `ns path <key>` prints where this workspace keeps it, and `ns path --list` names every key.
 
 Read `$NS/state-version` first. Legacy (missing), `1`, `2` and the current `3` may be archived.
-In a workspace that holds several runs, Archive files one run: pass `--run <name>` (native Windows:
-`-Run`) for the run the owner means. With several runs and none named, or a name that is not a run,
+In a workspace that holds several runs, Archive files one run: pass `--run <name>` for the run the owner
+means. With several runs and none named, or a name that is not a run,
 it files nothing and lists the runs. One command never files a second run. When the owner is
 present, after the named run is filed, offer each other ended run that has no open item and no
 stopped item once, by its name, and run the command again only for each yes. A decline leaves that
@@ -39,7 +39,7 @@ A newer or malformed marker fails closed — file nothing, rewrite nothing, and 
 In artifact mode the work target is a persistent folder, not a Git repository. File the same
 Nightshift records; do not require a work-target commit that cannot exist. Copy live receipts with
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" archive-receipts`, and pass `--retire <receipt-name>` once
-per ticked item (native Windows: `-Retire` with those names as one comma-separated list).
+per ticked item.
 Missing or empty receipts create no dated receipts folder.
 A receipts path that is not a usable directory is a refuse, not an empty skip.
 
@@ -59,8 +59,7 @@ while it is open. Filing is a copy: nothing leaves live storage until its filed 
 A ticked item's receipt leaving live storage is a separate step, and the
 agent running Archive takes it from `$NS/punch-list.md` — not later, not the owner, and not by
 guessing.
-`--retire` with one record name, repeated once per ticked item on POSIX; on native Windows,
-`-Retire` takes those names as a single comma-separated list. Receipts of open items are never
+`--retire` with one record name, repeated once per ticked item, on every host. Receipts of open items are never
 named: they stay live and are not filed. The morning receipt is named only when that shift
 has ended and no open item still needs it. Once the shift has ended, the helper also retires every
 ticked item's receipt it filed, even if a name was missed. It will not retire an open item's
@@ -279,27 +278,44 @@ Never add a remote, never push.
 
 ## Retention
 
-After filing, preview generated history that the owner has opted in to prune. Run:
+After filing, preview the history the owner's rules expire. Run:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" retain-history
 ```
 
-Print that preview verbatim — every eligible path, its age, and the governing rule
-(`retention.runtimeLogDays` or `retention.archiveDays`). Both default to `0`. Each rule governs its
-own category: `0` keeps that category forever while the other rule still applies, so
-`runtimeLogDays: 0` with `archiveDays: 30` lists only shift folders older than 30 days. A preview
-that lists nothing is success, not a prompt to invent a number.
+Print that preview verbatim: storage by category, each candidate with its category, age and where
+the age was read from, the rule that expires it, its size, the records that link to it, whether Git
+tracks it and whether an export holds it; each item kept anyway, with why; skipped folders; and
+links whose target is gone, expired by retention or missing. `--json` prints the same as one object.
 
-Deletion is a second, explicit step. If the preview lists paths and the owner confirms in this
-interactive session, run the same command with `--apply` (POSIX) or `-Apply` (native Windows). If
-any run is armed or the owner does not confirm, stop after the preview. `--apply`/`-Apply` deletes only the
-allowlisted runtime log (`scheduled.log`) and shift folders — dated `archive/YYYY-MM-DD/` and
-`archive/YYYY-MM-DD-shift-N/`, and any folder a shift claimed in its `.shift-id` — that are old
-enough, resolved under `$NS/`, not symlinks, and free of still-open work. A claimed folder's punch
-list is a copy whose open items stayed live, so it never holds work back.
+The rules come from the rules file's `retention` block. `runtimeLogDays` expires the logs the
+agent's host writes outside any run, `archiveDays` filed shift folders, and `policies` adds limits by
+age, total size or count over one category (`filedShifts`, `runtimeLogs`, `evidence`, `receipts`,
+`historyDetail`) within an optional scope. `exclude` keeps paths out of every policy and `pin` keeps
+paths whatever a policy says. Pins and protections come first, then exclusions, then the strictest
+limit that applies; `0` or no limit keeps indefinitely. Everything defaults to keeping. A preview that
+lists nothing is success, not a prompt to invent a number. A setting that cannot be read is named
+under `Problem:` and keeps everything.
 
-Never call `ns retain-history` from start, hooks, status, Doctor, or recovery. Never call `ns archive-receipts` from start, hooks, status, Doctor, or recovery. Never delete
+Protected items are never candidates: a filed shift with open work or one a live shift files into,
+one an interrupted archive needs, anything a kept record links to, a signed action a kept record
+needs to verify, a record a kept signed action acted on, a disputed action, and the key roster.
+
+Deletion is a second, explicit step. If the preview lists candidates and the owner confirms in this
+interactive session, run the apply line the preview prints, with an `--approve FINGERPRINT:PATH` for
+each candidate the owner approved and no other; the same spelling works on every host, native
+Windows included. To keep a copy, add `--export <folder outside .nightshift>`: the archive is read
+back and checked against its manifest first, and nothing is removed when it does not verify. If any
+run is armed or the owner does not confirm, stop after the preview. Under the site lock the apply
+judges each approved candidate again and skips, with its reason, one that changed, is protected now
+or is no longer eligible; a path that became eligible after the preview is never in it. Every
+removal, skip and already-missing candidate is recorded in the archive root's `retention-log.md`.
+Removal is local: it never runs `git rm` and never rewrites Git history, so a tracked copy stays in
+history and in every other clone. `ns retain-history --restore <archive>` puts an export back,
+checked against its manifest, and never overwrites a file.
+
+Never call `ns retain-history` from start, hooks, status, Doctor, recovery, Cleaner or Organize History. Never call `ns archive-receipts` from start, hooks, status, Doctor, or recovery. Never delete
 the live punch list, drafting table, parking lot, rules, current shift files, or owner-authored
 files.
 
@@ -389,7 +405,7 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
 
 ## Bring old records up to date
 
-`ns migrate-state --apply` (native Windows: `-Apply`) moves the files. It rewrites links that would
+`ns migrate-state --apply` moves the files. It rewrites links that would
 break, and it rewrites old paths written as plain text in the punch list, the parking lot and the
 snag log. When that apply moved or rewrote a record, its last line says to follow this section. Do
 it once, then. A preview changes nothing, so there is nothing to fill in.
@@ -483,8 +499,8 @@ that had gaps ends with one history entry per filed folder, and no broken link.
 ## Summarize
 
 Print the shift's folder and one line per file moved or trimmed — and what stayed live and why.
-If a retention preview ran, include whether anything was eligible and whether the owner
-confirmed a delete.
+If a retention preview ran, include whether anything was eligible, what the owner approved, and
+what the apply removed and skipped.
 
 When `archive.templatePath` is set (`ns shift-policy resolve --table` shows it), write the
 summary in that template's wording and layout instead, carrying the same facts. Read it when you

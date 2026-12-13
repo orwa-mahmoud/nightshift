@@ -262,13 +262,45 @@ that must carry a verified signature: an unsigned or unverified one is refused, 
 says who signed, not that the work is complete; a copy of the project knows only the revocations it
 has seen.
 
-**Retention** lives in the same rules file under `retention`, and is not shift-scoped: it is
-read only by Nightshift Archive. Both `runtimeLogDays` and `archiveDays` default to `0`
-(keep forever). A positive integer is an opt-in age in days. Archive retention uses the current
-`archive.root`. If you change it, folders under the previous root stay there until you select
-that root again and apply retention. Archive prints the exact
-eligible paths first; deletion needs an explicit yes and never runs from a hook, start,
-status, Doctor, or recovery.
+**Retention** lives in the same rules file under `retention`, and is not shift-scoped: only
+`ns retain-history`, which Nightshift Archive runs, applies it. Cleaner and Organize History never
+do. Everything defaults to keeping: `0` or no limit keeps indefinitely.
+
+| Key | Default | Values |
+|---|---|---|
+| `runtimeLogDays` | `0` | Whole days the logs the agent's host writes outside any run are kept; today that is the scheduled-run log. `NIGHTSHIFT_RETENTION_RUNTIME_LOG_DAYS` overrides it for a session |
+| `archiveDays` | `0` | Whole days a filed shift folder under the current `archive.root` is kept, counted from the shift's recorded end, else the date the folder is named for, else its last change. `NIGHTSHIFT_RETENTION_ARCHIVE_DAYS` overrides it for a session |
+| `policies` | none | More limits: `{ "category", "scope", "maxAgeDays", "maxBytes", "maxCount" }`. `category` is `filedShifts`, `runtimeLogs`, `evidence` (one item's evidence in a filed shift), `receipts` (one receipt in a filed shift) or `historyDetail` (one condensed-history file). `scope` is a path pattern under `.nightshift/`, `*` matching any run of characters. `maxBytes` and `maxCount` keep the newest items within the limit |
+| `exclude` | none | Path patterns no policy considers |
+| `pin` | none | Path patterns always kept |
+
+```json
+"retention": {
+  "archiveDays": 365,
+  "policies": [{ "category": "evidence", "scope": "archive/2025-*", "maxBytes": 500000000 }],
+  "pin": ["archive/2025-03-14"]
+}
+```
+
+Pins and protections come first, then exclusions, then the strictest limit that applies: an item is
+a candidate when any applicable limit expires it, and a looser policy never overrides a stricter day
+setting. An item that holds a pinned or excluded path is pinned or excluded with it. Retention also
+keeps, whatever the limits say, a filed shift with open work or one a live shift files into, one an
+interrupted archive needs, anything a kept record links to, a signed action a kept record needs to
+verify, a record a kept signed action acted on, a disputed action and the key roster. A value that
+cannot be read is named in the preview and keeps everything; rules that do not read remove nothing.
+
+The preview writes nothing and shows storage by category, each candidate with its rule, reason,
+size, the records that link to it, Git tracking and whether an export holds it, and each protected
+item with why. Removal takes the owner's explicit approval of named candidates: each is checked
+again under the site lock, a changed or newly protected one is skipped with its reason, and every
+removal and skip is recorded in the archive root's retention log,
+`.nightshift/archive/retention-log.md` by default, which also tells a deliberate expiry from a
+record that is simply missing. Removal is local: it never runs `git rm` and never rewrites Git
+history, so tracked copies stay in history and in other clones. `--export` writes candidates to a
+`.tar.gz` with a SHA-256 manifest, verified by reading it back; `--restore` puts one back, checked
+against its manifest. If you change `archive.root`, folders under the previous root stay there until
+you select that root again. Retention never runs from a hook, start, status, Doctor, or recovery.
 
 **Plan room** lists live under `planRoom` and apply only to the conversation the plan room binds.
 `blockedTools` holds tool names, with `*` matching any run of characters (`mcp__slack__*`), and

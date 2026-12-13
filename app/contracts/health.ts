@@ -14,6 +14,12 @@ export const HEALTH_PATHS = {
   clean: "/api/projects/:projectId/maintenance/clean",
   /** GET: every Cleaner pass the project's runs recorded, newest first. */
   cleanHistory: "/api/projects/:projectId/maintenance/history",
+  /** GET: what `ns retain-history` would expire, keep and protect; POST a `RetentionApplyRequest`: remove the approved candidates. */
+  retention: "/api/projects/:projectId/maintenance/retention",
+  /** POST a `RetentionExportRequest`: write candidates to a verified compressed archive; removes nothing. */
+  retentionExport: "/api/projects/:projectId/maintenance/retention/export",
+  /** POST a `RetentionRestoreRequest`: put an exported archive back, verified against its manifest. */
+  retentionRestore: "/api/projects/:projectId/maintenance/retention/restore",
 } as const;
 
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
@@ -138,4 +144,161 @@ export interface RepairResponse {
   /** The command's own lines. */
   readonly said: string;
   readonly health: ProjectHealth;
+}
+
+/** The kinds of history retention governs, as the rules file's `retention.policies` name them. */
+export const RETENTION_CATEGORIES = ["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"] as const;
+export type RetentionCategory = (typeof RETENTION_CATEGORIES)[number];
+
+/** Why retention keeps an item a policy would expire. */
+export const RETENTION_PROTECTIONS = ["active", "referenced", "disputed", "recoveryCritical", "signed", "pinned"] as const;
+export type RetentionProtection = (typeof RETENTION_PROTECTIONS)[number];
+
+/** Where an item's age is read from: its shift's recorded end, the date its folder is named for, or its last change. */
+export const RETENTION_AGE_SOURCES = ["ended", "name", "modified"] as const;
+export type RetentionAgeSource = (typeof RETENTION_AGE_SOURCES)[number];
+
+/** One policy of the rules file's `retention` block; a limit of zero, or none, keeps everything. */
+export interface RetentionPolicy {
+  /** How the preview names it: `archiveDays`, `runtimeLogDays` or `policies[N]`. */
+  readonly name: string;
+  readonly category: RetentionCategory;
+  /** A path pattern under `.nightshift/`, `*` matching any run of characters; `*` covers the whole category. */
+  readonly scope: string;
+  readonly maxAgeDays?: number;
+  readonly maxBytes?: number;
+  readonly maxCount?: number;
+}
+
+/** The retention settings in force. */
+export interface RetentionSettings {
+  readonly runtimeLogDays: number;
+  readonly archiveDays: number;
+  /** Every policy, the two day settings first. */
+  readonly policies: readonly RetentionPolicy[];
+  /** Path patterns never candidates. */
+  readonly exclude: readonly string[];
+  /** Path patterns always kept. */
+  readonly pin: readonly string[];
+}
+
+/** Actual storage of one category. Evidence and receipts are counted inside their filed shifts as well. */
+export interface RetentionStorage {
+  readonly category: RetentionCategory;
+  readonly items: number;
+  readonly files: number;
+  readonly bytes: number;
+}
+
+/** One item the policies expire, with everything weighed before approving it. */
+export interface RetentionCandidate {
+  /** Its absolute path. */
+  readonly path: string;
+  readonly category: RetentionCategory;
+  /** Each limit that expires it, as `archiveDays=30` or `policies[0].maxCount=3`. */
+  readonly rule: string;
+  readonly reason: string;
+  readonly bytes: number;
+  readonly files: number;
+  readonly ageDays: number | null;
+  readonly ageFrom: RetentionAgeSource | null;
+  /** What an apply checks it still is; an apply removes it only with the same fingerprint. */
+  readonly fingerprint: string;
+  /** Absolute paths of the records that link to it: indexes, or records going with it. */
+  readonly dependencies: readonly string[];
+  /** Whether Git tracks any of it. Removing it locally leaves it in Git history and in other clones. */
+  readonly tracked: boolean;
+  /** The repositories that track it, by role: `the receipts repository`, `the project repository`. */
+  readonly trackedIn: readonly string[];
+  /** What removing it means for other clones, in words a person reads. */
+  readonly collaborators: string;
+  /** Whether a verified export holds it as it is now. */
+  readonly exported: boolean;
+  /** The export that holds it, when one does. */
+  readonly exportedTo: string | null;
+}
+
+/** An item a policy would expire that retention keeps, and why. */
+export interface RetentionProtected {
+  readonly path: string;
+  readonly category: RetentionCategory;
+  readonly why: RetentionProtection;
+  readonly detail: string;
+}
+
+/** An item an exclusion keeps out of every policy. */
+export interface RetentionExcluded {
+  readonly path: string;
+  readonly category: RetentionCategory;
+  readonly pattern: string;
+}
+
+/** A path under the archive root retention does not read as history, and why. */
+export interface RetentionSkipped {
+  readonly path: string;
+  readonly reason: string;
+}
+
+/** A link in a kept record whose target is gone: expired by retention on a date, or missing. */
+export interface RetentionMissing {
+  readonly from: string;
+  readonly to: string;
+  /** When retention expired it; `null` when retention never did, so the evidence is missing. */
+  readonly expiredOn: string | null;
+}
+
+export interface RetentionPreview {
+  /** The run that is armed, `workspace` for a single-shift layout; nothing is removed while one is. */
+  readonly armed: string | null;
+  readonly settings: RetentionSettings;
+  /** Settings that cannot be read or are not applied, each saying what retention does instead. */
+  readonly problems: readonly string[];
+  readonly storage: readonly RetentionStorage[];
+  readonly candidates: readonly RetentionCandidate[];
+  readonly protected: readonly RetentionProtected[];
+  readonly excluded: readonly RetentionExcluded[];
+  readonly skipped: readonly RetentionSkipped[];
+  readonly missing: readonly RetentionMissing[];
+}
+
+/** The candidates the person approved, each as the preview showed it. */
+export interface RetentionApplyRequest {
+  readonly approved: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
+}
+
+export interface RetentionApplied {
+  /** Each approved candidate removed; `missing` when it was already gone, recorded as missing, not expired. */
+  readonly removed: readonly { readonly path: string; readonly bytes: number; readonly missing: boolean }[];
+  /** Each approved candidate left: it changed, became unsafe or gained a reference since the preview. */
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly failed: readonly { readonly path: string; readonly error: string }[];
+}
+
+export interface RetentionExportRequest {
+  /** The folder the archive is written to, outside `.nightshift/`. */
+  readonly dir: string;
+  /** The candidates to export; left out, every candidate of the preview. */
+  readonly approved?: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
+}
+
+export interface RetentionExported {
+  /** The archive, named only once it was read back and matched its manifest. */
+  readonly archive: string;
+  readonly files: number;
+  readonly verified: boolean;
+  readonly items: readonly string[];
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+}
+
+export interface RetentionRestoreRequest {
+  readonly archive: string;
+}
+
+export interface RetentionRestored {
+  readonly archive: string;
+  readonly files: number;
+  readonly verified: boolean;
+  readonly restored: readonly string[];
+  /** Files left as they were: already there unchanged, or a different file is there and restore never overwrites. */
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
 }

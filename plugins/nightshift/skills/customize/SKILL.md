@@ -65,7 +65,7 @@ line of meaning. Nothing is asked line by line.
 - **Receipts, handoff and archive** — the `receipts`, `handoff` and `archive` blocks, including
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and
   `archive.historyTemplatePath`: the owner's keep and drop rules for History cleanup.
-- **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`.
+- **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`, `retention.policies`, `retention.exclude`, `retention.pin`.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
   links others cannot follow, sensitive paths, and pulled changes waiting for acceptance; and the

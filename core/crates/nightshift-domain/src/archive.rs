@@ -327,41 +327,12 @@ pub fn insert_items_text(filed: &str, add: &str) -> String {
     crate::plan::insert_items(filed, add)
 }
 
-/// The folders a receipt's relative links point into, once each, in the order first linked: inline
-/// links and reference definitions, nothing inside a fenced block or a code span. A scheme, a
-/// leading slash and a path that climbs with `../` are not beside the receipt.
+/// The relative paths a Markdown text links to, in the order written: inline links and reference
+/// definitions, nothing inside a fenced block or a code span, each without its anchor. A scheme
+/// and a leading slash are not relative; a path that climbs with `../` is kept as written.
 #[must_use]
-pub fn evidence_folders(text: &str) -> Vec<String> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut consider = |target: &str| {
-        let path = target.split('#').next().unwrap_or("").trim();
-        let path = if let Some(rest) = path.strip_prefix('<') {
-            match rest.find('>') {
-                Some(end) if end > 0 => &rest[..end],
-                _ => path,
-            }
-        } else {
-            path.split(char::is_whitespace).next().unwrap_or("")
-        };
-        if path.is_empty() || crate::path_text::is_absolute(path) || has_scheme(path) {
-            return;
-        }
-        let mut path = path;
-        while let Some(rest) = path.strip_prefix("./") {
-            path = rest;
-        }
-        if path.is_empty()
-            || path.split('/').any(|s| s == "..")
-            || crate::path_text::is_absolute(path)
-        {
-            return;
-        }
-        let folder = path.split('/').next().unwrap_or("");
-        if folder.is_empty() || folder.starts_with('.') || seen.iter().any(|f| f == folder) {
-            return;
-        }
-        seen.push(folder.to_owned());
-    };
+pub fn relative_links(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
     let mut fence = false;
     for line in text.split_terminator('\n') {
         let lead = line.trim_start();
@@ -373,12 +344,51 @@ pub fn evidence_folders(text: &str) -> Vec<String> {
             continue;
         }
         if let Some(target) = definition(lead) {
-            consider(target);
+            out.extend(link_path(target));
             continue;
         }
-        for target in inline_targets(line) {
-            consider(target);
+        out.extend(inline_targets(line).into_iter().filter_map(link_path));
+    }
+    out
+}
+
+/// A link target as a relative path, without its anchor or angle brackets; `None` for a scheme
+/// or a leading slash.
+fn link_path(target: &str) -> Option<&str> {
+    let path = target.split('#').next().unwrap_or("").trim();
+    let path = if let Some(rest) = path.strip_prefix('<') {
+        match rest.find('>') {
+            Some(end) if end > 0 => &rest[..end],
+            _ => path,
         }
+    } else {
+        path.split(char::is_whitespace).next().unwrap_or("")
+    };
+    if path.is_empty() || crate::path_text::is_absolute(path) || has_scheme(path) {
+        return None;
+    }
+    let mut path = path;
+    while let Some(rest) = path.strip_prefix("./") {
+        path = rest;
+    }
+    (!path.is_empty() && !crate::path_text::is_absolute(path)).then_some(path)
+}
+
+/// The folders a receipt's relative links point into, once each, in the order first linked: inline
+/// links and reference definitions, nothing inside a fenced block or a code span. A scheme, a
+/// leading slash and a path that climbs with `../` are not beside the receipt.
+#[must_use]
+pub fn evidence_folders(text: &str) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    for path in relative_links(text) {
+        if path.split('/').any(|s| s == "..") {
+            continue;
+        }
+        let folder = path.split('/').next().unwrap_or("");
+        if folder.is_empty() || folder.starts_with('.') || seen.iter().any(|f| f == folder) {
+            continue;
+        }
+        seen.push(folder.to_owned());
     }
     seen
 }

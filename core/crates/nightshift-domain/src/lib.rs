@@ -70,6 +70,7 @@ pub mod receipt_text;
 pub mod receipts_index;
 pub mod record;
 pub mod resolve;
+pub mod retention;
 pub mod review;
 pub mod roster;
 pub mod rules;

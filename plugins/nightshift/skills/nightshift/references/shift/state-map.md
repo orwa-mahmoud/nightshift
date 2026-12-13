@@ -57,7 +57,7 @@ A file of one run resolves inside the run its session or command names (`NIGHTSH
 the only run when there is one. A workspace at state-version `2` keeps the shift's files beside the
 shared ones, and one at `1`, or with no marker, keeps every file at the top of `.nightshift/`; the
 runtime reads and guards each where it is. `ns migrate-state` previews the move into the current
-layout and makes it with `--apply` (`-Apply` on native Windows); Doctor and Setup describe it.
+layout and makes it with `--apply`; Doctor and Setup describe it.
 `lib/state-layout.tsv` is the one table the core reads, with every path each file has had, and
 `ns path <key>` prints where a file sits in this workspace.
 
@@ -134,10 +134,10 @@ read it as empty.
 | `runs/<run>/run/budget.tsv` | The runtime | No | When the item being worked spends its soft or hard budget; the line goes when the item closes | Moves with a finished run's folder; otherwise stays with the run state | `Budget:` lines, `shift.itemBudget` |
 | `run/plan-room` | `ns plan-enter`; the probe binds it | No — no conversation may touch it | When the plan room opens and when its conversation is bound | Removed when the owner leaves the plan room (`plan-exit`, or the owner's exit command through the prompt hooks), or by the probe when the conversation asking for it is working the shift; never filed | Plan room |
 | `runs/<run>/run/evidence/findings.jsonl` | The agent, through the ledger helper, which validates each record | No | Append-only during the shift | The clock-out gate appends it to the shift's folder at `run/evidence/findings.jsonl` and empties the live ledger | `schemas/v1/finding.json` |
-| `archive/` | The clock-out gate, `archive-receipts`, the Archive skill | No | Each clock-out and each Archive | Only `retain-history --apply`, when the owner set `retention.archiveDays` | `archive.root`, `archive.layout` |
+| `archive/` | The clock-out gate, `archive-receipts`, the Archive skill | No | Each clock-out and each Archive | Only `retain-history --apply` of approved candidates, when the owner set `retention.archiveDays` or a `retention.policies` limit; `retention-log.md` records each | `archive.root`, `archive.layout` |
 | `archive/history-index.md` | The Archive skill | No | One entry per filed folder, including a stopped stretch (`ending: stopped` and its open items); a later stretch of the same run adds an entry whose `earlier:` line links to the ones before it, and filing the same folder again updates only that entry. The History cleanup skill writes its `## Condensed history` section at each history review. Each subject's `Removed:` line, under its `Covers:` line, records the date, each deleted path and where its facts now live. The page opens with a table of one row per filed shift, newest first | Never | The Archive skill's `## Index`, the History cleanup skill |
 | `archive/history/<subject>.md` | The History cleanup skill | No | At each history review | Never automatically | The History cleanup skill |
-| `run/scheduled.log` | Scheduled runs | No | Each scheduled run | Only `retain-history --apply`, when the owner set `retention.runtimeLogDays` | — |
+| `run/scheduled.log` | Scheduled runs | No | Each scheduled run | Only `retain-history --apply` of approved candidates, when the owner set `retention.runtimeLogDays` or a `runtimeLogs` policy | — |
 | `runs/<run>/run/watchman.log` | `start-watchman`, from the watchman's own output: why it refused to arm, and any error after | No | Each watchman launch | Never; it holds only the watchman's own messages, not its revival sessions | — |
 | `support/` | `export-support`, on request | Yes | On each export | Never automatically; the owner removes it | — |
 | `run/provision-transaction.json`, `run/provision-baseline/`, `run/provision-surface` | `provision` | No | Around a provisioning step | Removed when the step commits or rolls back | — |

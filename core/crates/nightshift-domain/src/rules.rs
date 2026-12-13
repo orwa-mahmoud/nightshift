@@ -459,16 +459,58 @@ impl Scanner<'_> {
         })
     }
 
+    /// The retention block: whole-number day settings, the `exclude` and `pin` path lists, and
+    /// `policies`, kept whole as one compact JSON list.
     fn retention(&mut self) -> Read<()> {
         self.object(no_tab_or_newline, |s, key| {
-            if !s.peek().is_some_and(|c| c.is_ascii_digit()) {
-                return Err("unexpected nesting");
+            match (key.as_str(), s.peek()) {
+                ("exclude" | "pin", Some(b'[')) => return s.string_array("retention", &key, false),
+                ("policies", Some(b'[')) => {
+                    let list = s.policies()?;
+                    s.rows
+                        .push(Row::new("retention", &key, "", Kind::Json, list));
+                    return Ok(());
+                }
+                (_, Some(c)) if c.is_ascii_digit() => {}
+                _ => return Err("unexpected nesting"),
             }
             let n = s.number()?;
             s.rows
                 .push(Row::new("retention", &key, "", Kind::Number, n));
             Ok(())
         })
+    }
+
+    /// A list of retention policies: objects of strings and whole numbers, as compact JSON.
+    fn policies(&mut self) -> Read<String> {
+        self.i += 1;
+        let mut entries: Vec<String> = Vec::new();
+        loop {
+            self.skip_ws()?;
+            match self.peek() {
+                Some(b']') if entries.is_empty() => {
+                    self.i += 1;
+                    return Ok("[]".to_owned());
+                }
+                Some(b']') => return Err("trailing comma"),
+                Some(b'{') => {}
+                _ => return Err("unknown type"),
+            }
+            let mut fields: Vec<String> = Vec::new();
+            self.object(no_tab_or_newline, |s, key| {
+                let value = match s.peek() {
+                    Some(b'"') => canonical(&s.string()?),
+                    Some(c) if c.is_ascii_digit() => s.number()?,
+                    _ => return Err("unknown type"),
+                };
+                fields.push(format!("{}:{value}", canonical(&key)));
+                Ok(())
+            })?;
+            entries.push(format!("{{{}}}", fields.join(",")));
+            if self.after_member(b']')? {
+                return Ok(format!("[{}]", entries.join(",")));
+            }
+        }
     }
 
     fn settings(&mut self, p1: &str, prefix: &str) -> Read<()> {
@@ -810,6 +852,38 @@ mod tests {
 
     fn reason(text: &str) -> &'static str {
         scan(text).expect_err("the document fails closed")
+    }
+
+    #[test]
+    fn the_retention_block_keeps_its_policies_and_path_lists() {
+        let rows = scan(
+            r#"{"retention": {"archiveDays": 30, "policies": [{"category": "receipts", "maxCount": 3}], "pin": ["archive/a"], "exclude": []}}"#,
+        )
+        .expect("reads");
+        let find = |p2: &str, p3: &str| {
+            rows.iter()
+                .find(|r| r.p1 == "retention" && r.p2 == p2 && r.p3 == p3)
+        };
+        assert_eq!(
+            find("policies", "").map(|r| (r.kind, r.value.as_str())),
+            Some((Kind::Json, r#"[{"category":"receipts","maxCount":3}]"#))
+        );
+        assert_eq!(
+            find("pin", "0").map(|r| r.value.as_str()),
+            Some("\"archive/a\"")
+        );
+        assert_eq!(
+            reason(r#"{"retention": {"policies": [{"maxAgeDays": 1.5}]}}"#),
+            "unknown type"
+        );
+        assert_eq!(
+            reason(r#"{"retention": {"policies": [{"scope": ["a"]}]}}"#),
+            "unknown type"
+        );
+        assert_eq!(
+            reason(r#"{"retention": {"archiveDays": "30"}}"#),
+            "unexpected nesting"
+        );
     }
 
     #[test]

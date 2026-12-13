@@ -22,6 +22,7 @@ pub mod plans;
 pub mod plugin;
 pub mod projects;
 pub mod records;
+pub mod retention;
 pub mod run_actions;
 pub mod runs;
 pub mod schedules;
