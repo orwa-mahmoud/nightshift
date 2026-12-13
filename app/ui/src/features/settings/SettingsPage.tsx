@@ -36,6 +36,7 @@ import { AskOwnerSection } from "./AskOwnerSection";
 import { ReviewSection } from "./ReviewSection";
 import { ContextSection } from "./ContextSection";
 import { AttachmentsSection } from "./AttachmentsSection";
+import { ChatSection } from "./ChatSection";
 import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
 import { TourSection } from "./TourSection";
@@ -175,6 +176,8 @@ export const SettingsPage = () => {
             <ContextSection />
 
             <AttachmentsSection />
+
+            <ChatSection />
 
             <CharactersSection />
 

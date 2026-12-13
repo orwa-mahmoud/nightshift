@@ -125,16 +125,9 @@ impl Chat {
 
     /// The largest attachment the person allows; `None` when they set no limit.
     fn person_limit(&self) -> Result<Option<u64>, ChatError> {
-        let stored =
-            self.with_store(|store| store.preference(nightshift_infra::app_store::SETTINGS))?;
-        let parsed = stored
-            .map(|text| {
-                serde_json::from_str::<Value>(&text)
-                    .map_err(|e| ChatError::Store(format!("the app's settings are not JSON: {e}")))
-            })
-            .transpose()?;
-        let (settings, _) = super::super::settings::from_stored(parsed.as_ref());
-        Ok(super::super::settings::attachment_limit(&settings))
+        Ok(super::super::settings::attachment_limit(
+            &self.person_settings()?,
+        ))
     }
 
     /// One of the conversation's attachments; one of another conversation is not found.

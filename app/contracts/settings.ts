@@ -111,6 +111,16 @@ export interface AttachmentSettings {
 
 export const DEFAULT_ATTACHMENTS: AttachmentSettings = { maxBytes: null };
 
+/** How the app's conversations use the person's machine and an agent's context; 0 sets no limit. */
+export interface ChatSettings {
+  /** Minutes an agent may sit idle before its process ends, to come back on the next message; 0 keeps it running. */
+  readonly idleStopMinutes: number;
+  /** Characters of an earlier conversation an agent that joins it is handed, newest kept; 0 hands it all. */
+  readonly handoffChars: number;
+}
+
+export const DEFAULT_CHAT: ChatSettings = { idleStopMinutes: 10, handoffChars: 60000 };
+
 /** How characters show. */
 export interface CharacterSettings {
   /** Show agents by their host and model alone: no character names, avatars or role labels. */
@@ -264,6 +274,7 @@ export interface AppSettings extends AppAppearance {
   readonly assistantPlace: AssistantPlace;
   readonly voice: VoiceSettings;
   readonly attachments: AttachmentSettings;
+  readonly chat: ChatSettings;
   readonly characters: CharacterSettings;
   readonly toolDensity: ToolDensity;
   readonly commentKind: DefaultCommentKind;
@@ -297,6 +308,7 @@ export interface SettingsPatch {
   readonly motion?: Motion;
   readonly voice?: VoicePatch;
   readonly attachments?: Partial<AttachmentSettings>;
+  readonly chat?: Partial<ChatSettings>;
   readonly characters?: Partial<CharacterSettings>;
 }
 

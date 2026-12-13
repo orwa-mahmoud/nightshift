@@ -2,7 +2,7 @@ import type { Destination } from "@contracts/delegation";
 import { CHAT_PATHS } from "@contracts/chat";
 import { DELEGATION_PATHS, HIGHLIGHT_PARAM } from "@contracts/delegation";
 import type { SettingsResponse } from "@contracts/settings";
-import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_VOICE } from "@contracts/settings";
+import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
@@ -17,7 +17,7 @@ import { renderWithProviders } from "../../test/render";
 import { Frame } from "./frame/Frame";
 
 const SETTINGS: SettingsResponse = {
-  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS },
+  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
   hasOwnBackground: false,
 };
 

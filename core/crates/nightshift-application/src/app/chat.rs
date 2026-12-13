@@ -30,8 +30,6 @@ pub mod line;
 const TITLE_CHARS: usize = 60;
 /// The size of a session's MCP token.
 const TOKEN_BYTES: usize = 32;
-/// How long an agent may sit idle before its process ends.
-const IDLE_STOP: Duration = Duration::from_mins(10);
 /// How often idle agents are looked at.
 const IDLE_LOOK: Duration = Duration::from_secs(1);
 
@@ -764,7 +762,10 @@ impl Chat {
             // A session bound to a run starts over from that run's records. What was said in
             // the conversation stays on the person's screen and goes to no other agent.
             (true, Some((folder, run))) => Self::run_handoff(&folder, &run),
-            (true, None) => domain::handoff(&self.read_transcript(id)?),
+            (true, None) => domain::handoff(
+                &self.read_transcript(id)?,
+                super::settings::handoff_chars(&self.person_settings()?),
+            ),
         };
         let name = folder_for(project.as_deref()).and_then(|(_, n)| n);
         let retitled = {
@@ -1397,14 +1398,40 @@ impl Chat {
         }
     }
 
+    /// The person's app settings as they stand, each missing one at its default.
+    ///
+    /// # Errors
+    /// The settings cannot be read, or are not JSON.
+    pub(crate) fn person_settings(&self) -> Result<Value, ChatError> {
+        let stored =
+            self.with_store(|store| store.preference(nightshift_infra::app_store::SETTINGS))?;
+        let parsed = stored
+            .map(|text| {
+                serde_json::from_str::<Value>(&text)
+                    .map_err(|e| ChatError::Store(format!("the app's settings are not JSON: {e}")))
+            })
+            .transpose()?;
+        Ok(super::settings::from_stored(parsed.as_ref()).0)
+    }
+
     fn stop_idle(&self) {
+        // The person's idle stop, read each time so a change applies at once; none set keeps every
+        // agent running. Settings that cannot be read stop nothing.
+        let after = match self.person_settings() {
+            Ok(settings) => super::settings::idle_stop(&settings),
+            Err(e) => {
+                eprintln!("ns ui: the idle stop was not read, so no idle agent was stopped: {e:?}");
+                None
+            }
+        };
+        let Some(after) = after else { return };
         let due: Vec<(String, Arc<dyn Agent>)> = {
             let mut s = self.lock();
             s.iter_mut()
                 .filter(|(_, l)| {
                     l.pending.is_empty()
                         && l.stored.summary.state == State::Idle
-                        && l.idle_since.is_some_and(|t| t.elapsed() >= IDLE_STOP)
+                        && l.idle_since.is_some_and(|t| t.elapsed() >= after)
                 })
                 .filter_map(|(id, l)| {
                     let a = l.agent.clone()?;

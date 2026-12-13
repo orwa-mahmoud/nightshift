@@ -616,12 +616,10 @@ pub fn transcript_before(markdown: &str, kept: usize) -> String {
     format!("\n{}\n\n", out.join("\n").trim_end())
 }
 
-/// How much of an earlier transcript a new agent is handed, from the end.
-pub const HANDOFF_LIMIT: usize = 60_000;
-
-/// What an agent that takes over a conversation is told about it; `None` when nothing was said.
+/// What an agent that takes over a conversation is told about it, at most `limit` characters of
+/// it, the newest kept; `None` for `limit` hands it all. `None` when nothing was said.
 #[must_use]
-pub fn handoff(markdown: &str) -> Option<String> {
+pub fn handoff(markdown: &str, limit: Option<usize>) -> Option<String> {
     let said: Vec<String> = parse_transcript(markdown)
         .into_iter()
         .filter_map(|e| match e {
@@ -646,13 +644,12 @@ pub fn handoff(markdown: &str) -> Option<String> {
     }
     let body = said.join("\n\n");
     let count = body.chars().count();
-    let kept = if count > HANDOFF_LIMIT {
-        format!(
+    let kept = match limit {
+        Some(limit) if count > limit => format!(
             "…\n{}",
-            body.chars().skip(count - HANDOFF_LIMIT).collect::<String>()
-        )
-    } else {
-        body
+            body.chars().skip(count - limit).collect::<String>()
+        ),
+        _ => body,
     };
     Some(format!("This conversation started earlier, before you joined it. Carry it on from where it stands. What was said so far, oldest first:\n\n{kept}"))
 }
@@ -835,7 +832,14 @@ mod tests {
                 },
             ]
         );
-        assert!(handoff(&md).unwrap().contains("The agent (claude) at"));
-        assert_eq!(handoff("# empty\n"), None);
+        assert!(handoff(&md, None)
+            .unwrap()
+            .contains("The agent (claude) at"));
+        assert_eq!(handoff("# empty\n", None), None);
+        // A limit keeps the newest of what was said; none hands all of it.
+        let all = handoff(&md, None).unwrap();
+        let cut = handoff(&md, Some(10)).unwrap();
+        assert!(cut.len() < all.len());
+        assert!(cut.ends_with(&all[all.len() - 10..]));
     }
 }

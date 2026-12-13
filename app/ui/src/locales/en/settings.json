@@ -203,6 +203,19 @@
       "clear": "No limit"
     }
   },
+  "chat": {
+    "title": "Conversations",
+    "idleStopMinutes": {
+      "label": "Stop an idle agent after",
+      "hint": "An agent that has nothing to do stops after this long and comes back on your next message. 0 keeps it running.",
+      "unit": "min"
+    },
+    "handoffChars": {
+      "label": "Earlier conversation handed to a new agent",
+      "hint": "How much of what was said, newest kept, an agent that joins a conversation reads first. 0 hands it all.",
+      "unit": "characters"
+    }
+  },
   "characters": {
     "title": "Characters",
     "plain": {

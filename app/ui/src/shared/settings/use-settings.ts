@@ -1,5 +1,5 @@
-import type { AppSettings, AttachmentSettings, CharacterSettings, ContextThresholds, ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
-import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
+import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
+import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
@@ -24,6 +24,9 @@ export const useContextThresholds = (): ContextThresholds => useSentSettings()?.
 
 /** What the person set about attachments: the largest a message may carry, or none. */
 export const useAttachmentSettings = (): AttachmentSettings => useSentSettings()?.attachments ?? DEFAULT_ATTACHMENTS;
+
+/** How the app's conversations use the machine and an agent's context; 0 sets no limit. */
+export const useChatSettings = (): ChatSettings => useSentSettings()?.chat ?? DEFAULT_CHAT;
 
 /** How characters show: with `plain`, agents by host and model alone. */
 export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.characters ?? DEFAULT_CHARACTERS;

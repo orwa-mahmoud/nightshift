@@ -16,6 +16,8 @@ const BACKGROUND_BASENAME: &str = "background";
 const ATTACHMENTS: &str = "attachments";
 /// How characters show.
 const CHARACTERS: &str = "characters";
+/// How the app's conversations use the machine and an agent's context.
+const CHAT: &str = "chat";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
 const MODELS: &str = "models";
@@ -68,6 +70,10 @@ pub fn defaults() -> Value {
         MODELS: { "connections": {}, "roles": {}, "projects": {} },
         ATTACHMENTS: { "maxBytes": null },
         CHARACTERS: { "plain": false },
+        CHAT: {
+            "idleStopMinutes": number_in("DEFAULT_CHAT", "idleStopMinutes"),
+            "handoffChars": number_in("DEFAULT_CHAT", "handoffChars"),
+        },
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -254,6 +260,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
             k == "maxBytes" && (f.is_null() || whole(f, 1, u64::MAX).is_some())
         }),
         CHARACTERS => nested(CHARACTERS, v, |k, f| k == "plain" && f.is_boolean()),
+        CHAT => nested(CHAT, v, |k, f| {
+            matches!(k, "idleStopMinutes" | "handoffChars") && whole(f, 0, u64::MAX).is_some()
+        }),
         MODELS => models(v),
         "textScale" => {
             let n = whole(
@@ -378,6 +387,26 @@ pub fn from_stored(stored: Option<&Value>) -> (Value, Vec<String>) {
         }
     }
     (settings, dropped)
+}
+
+/// A whole-number chat setting the person may set to 0 for no limit; `None` when it is 0.
+fn chat_limit(settings: &Value, key: &str) -> Option<u64> {
+    settings
+        .pointer(&format!("/{CHAT}/{key}"))
+        .and_then(Value::as_u64)
+        .filter(|n| *n > 0)
+}
+
+/// How long an idle agent keeps its process; `None` keeps it running.
+#[must_use]
+pub fn idle_stop(settings: &Value) -> Option<std::time::Duration> {
+    chat_limit(settings, "idleStopMinutes").map(|m| std::time::Duration::from_secs(m * 60))
+}
+
+/// How much of an earlier conversation a joining agent is handed, in characters; `None` hands it all.
+#[must_use]
+pub fn handoff_chars(settings: &Value) -> Option<usize> {
+    chat_limit(settings, "handoffChars").and_then(|n| usize::try_from(n).ok())
 }
 
 /// The largest attachment the person allows, in bytes; `None` when they set no limit.
@@ -570,7 +599,9 @@ pub fn remove_background() -> Result<Current, String> {
 mod tests {
     use serde_json::json;
 
-    use super::{apply, attachment_limit, defaults, from_stored, parse_patch};
+    use super::{
+        apply, attachment_limit, defaults, from_stored, handoff_chars, idle_stop, parse_patch,
+    };
 
     #[test]
     fn model_choices_are_kept_by_connection_and_by_role_and_project() {
@@ -706,6 +737,35 @@ mod tests {
             json!({ "attachments": { "maxBytes": -1 } }),
             json!({ "attachments": { "maxBytes": "5MB" } }),
             json!({ "attachments": { "maxFiles": 3 } }),
+        ] {
+            assert!(parse_patch(&refused).is_err(), "{refused} was taken");
+        }
+    }
+
+    #[test]
+    fn the_idle_stop_and_handoff_are_defaults_the_person_changes_or_turns_off() {
+        let patch = |body| parse_patch(&body).expect("the change is one");
+        assert_eq!(
+            idle_stop(&defaults()),
+            Some(std::time::Duration::from_mins(10))
+        );
+        assert_eq!(handoff_chars(&defaults()), Some(60_000));
+        let set = apply(
+            &defaults(),
+            &patch(json!({ "chat": { "idleStopMinutes": 45, "handoffChars": 200_000 } })),
+        );
+        assert_eq!(idle_stop(&set), Some(std::time::Duration::from_mins(45)));
+        assert_eq!(handoff_chars(&set), Some(200_000));
+        let off = apply(
+            &set,
+            &patch(json!({ "chat": { "idleStopMinutes": 0, "handoffChars": 0 } })),
+        );
+        assert_eq!(idle_stop(&off), None, "0 keeps every agent running");
+        assert_eq!(handoff_chars(&off), None, "0 hands the whole conversation");
+        for refused in [
+            json!({ "chat": { "idleStopMinutes": -1 } }),
+            json!({ "chat": { "handoffChars": "lots" } }),
+            json!({ "chat": { "maxAgents": 3 } }),
         ] {
             assert!(parse_patch(&refused).is_err(), "{refused} was taken");
         }
