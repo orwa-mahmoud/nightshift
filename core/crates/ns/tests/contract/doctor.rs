@@ -32,6 +32,11 @@ fn normal(t: &str) -> String {
     let t = Regex::new(r"(idle for|last tool call) -?[0-9]+ ?m")
         .expect("compiles")
         .replace_all(&t, "$1 <n>m");
+    // What the loop guard cannot see on a host is a fact only the core reports; its own test
+    // reads those lines.
+    let t = Regex::new(r"(?m)^loopGuard [^\n]*\n")
+        .expect("compiles")
+        .replace_all(&t, "");
     t.into_owned()
 }
 

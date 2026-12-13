@@ -947,6 +947,23 @@
           }
         }
       }
+    },
+    "loopGuard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. What a shift is told, and whether it is interrupted, when the same tool call fails the same way again and again with nothing else done in between. A missing block warns at 6 and never refuses.",
+      "properties": {
+        "warnAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Identical failures in a row before the model is told once. 0 never warns. Missing or invalid is treated as 6."
+        },
+        "stopAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Identical failures in a row before the next identical request is refused once, with the reason, after which the count starts again. 0, the shipped value, never refuses. Missing or invalid is treated as 0."
+        }
+      }
     }
   }
 }

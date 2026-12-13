@@ -278,6 +278,37 @@ own files, and the planning conversation cannot change `rules.json`.
 }
 ```
 
+### Repeated identical failures
+
+```json
+"loopGuard": { "warnAt": 6, "stopAt": 0 }
+```
+
+When the same tool call fails the same way `warnAt` times in a row, with nothing else done in
+between, the shift is told once, in a sentence that names the tool and never the command. What it
+does next is the model's call, including trying again. `0` never warns.
+
+`stopAt` is off (`0`) unless you set it. Set above zero, the next request identical to the one
+that has failed that many times in a row is refused once, with the reason, and the count starts
+again, so the same request runs when it is sent again. A different request is never refused, and
+no session is restarted or ended for this.
+
+A streak is one run, one item and one session. It ends on an edit, any other tool call, a
+success, a different input or a different result, a wait or a poll, and a change of item. Reads
+are left out: they neither count nor end it. A failure's durations, times and dates are left out
+of the comparison, so the same failure reads the same however long it took. Only a fingerprint
+and a count are kept, on the computer that runs the session, never the command or its output.
+Where a host's events do not let failures be put in order, nothing is counted and work goes on;
+Doctor names what each host leaves unseen. The shift log records each warning and each refusal.
+A run's own rules file answers before the shared one.
+
+| Host | What the guard sees |
+| --- | --- |
+| Claude Code | Every failed call, its id and how long it took. |
+| Cursor | Every failed call and its id. |
+| Codex | A failed shell command where its payload carries an exit status. |
+| Antigravity | No result for a call: nothing is counted. |
+
 ### Ask the owner by phone
 
 ```json

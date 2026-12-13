@@ -122,9 +122,12 @@ pub fn run(hook: &Hook) -> u8 {
         .then(|| Path::new(&hook.input.transcript));
     report(pulse::marks(&site, session, transcript), "item marks");
     // After the marks, so a command is charged to the item its own pulse just started.
+    let mut repeated = String::new();
     if pulse::owner_ok(&site, session) {
         nightshift_infra::observed::record(&site, hook.host, session, &hook.input.raw);
         nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
+        repeated =
+            nightshift_infra::loop_guard::observe(&site, hook.host, session, &hook.input.raw);
     }
     if pulse::owner_ok(&site, session) {
         report(hook.adapter.after_pulse(&site), "launch record");
@@ -139,10 +142,24 @@ pub fn run(hook: &Hook) -> u8 {
         .unwrap_or_default()
         .split_whitespace()
         .any(|e| e == event);
-    Hook::say(&hook_io::context(
+    let notices = [
+        pulse::notices_for(&site, session, hook.host),
+        repeated.clone(),
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n");
+    let reply = hook_io::context(
         hook.host,
         if failed { &event } else { "PostToolUse" },
-        &pulse::notices_for(&site, session, hook.host),
-    ));
+        &notices,
+    );
+    // The warning counts as said only when the host takes a reply to this event; otherwise it
+    // stays owed and goes out with the next one that does.
+    if !repeated.is_empty() && !reply.is_empty() {
+        nightshift_infra::loop_guard::said(session);
+    }
+    Hook::say(&reply);
     0
 }

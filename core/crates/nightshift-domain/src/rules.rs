@@ -84,6 +84,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "edgeCases",
     "runs",
     "askOwner",
+    "loopGuard",
 ];
 
 type Read<T> = Result<T, &'static str>;

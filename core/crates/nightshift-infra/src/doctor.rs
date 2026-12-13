@@ -869,6 +869,7 @@ fn rules(r: &mut Report, site: &Site, origin: &Origin) {
         );
     }
     ask_owner_lines(r, site, origin);
+    loop_guard_lines(r, site);
     watch_settings(r, site);
     for tool in ["AskUserQuestion", "request_user_input", "AskQuestion"] {
         match rules_check::tool_state(&file, tool) {
@@ -918,6 +919,44 @@ fn watch_settings(r: &mut Report, site: &Site) {
                 format!("restore {key} from the shipped template"),
             );
         }
+    }
+}
+
+/// What the loop guard cannot see on the host that runs the shift, and its thresholds when the
+/// rules change them. A shift on a host with nothing missing, under the shipped thresholds, adds
+/// no line.
+fn loop_guard_lines(r: &mut Report, site: &Site) {
+    let (warn, stop) = (
+        crate::loop_guard::warn_at(site),
+        crate::loop_guard::stop_at(site),
+    );
+    if (warn, stop)
+        != (
+            nightshift_domain::loop_guard::DEFAULT_WARN_AT,
+            nightshift_domain::loop_guard::DEFAULT_STOP_AT,
+        )
+    {
+        let word = |n: u32| {
+            if n == 0 {
+                "off".to_owned()
+            } else {
+                format!("at {n}")
+            }
+        };
+        r.fact(format!(
+            "loopGuard warns {}, refuses once {}",
+            word(warn),
+            word(stop)
+        ));
+    }
+    let session = site.path("session").unwrap_or_default();
+    if !session.is_file() || is_link(&session) {
+        return;
+    }
+    let host = shift_records::session_host(site);
+    let title = hosts::field(&host, "TITLE").unwrap_or_default();
+    for gap in crate::loop_guard::gaps(&host) {
+        r.fact(format!("loopGuard ({title}): {gap}"));
     }
 }
 

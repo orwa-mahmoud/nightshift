@@ -380,6 +380,11 @@ finite item list ends at its last tick; never start a walkthrough without one.
 
 ## Red-tag yourself when stuck
 
+When the pulse says the same call has failed the same way several times in a row, that is an
+observation, not an order: read the failure again and decide whether to change the approach, park
+the blocker, or keep going. Where the owner set `loopGuard.stopAt`, one identical request is
+refused once with the reason, and the same request runs if you send it again.
+
 If you catch yourself unable to finish an item — looping or blocked on an external constraint — **red-tag it
 yourself**: park a decision titled
 `stalled — needs human`, note why, and move to the next

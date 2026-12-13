@@ -38,6 +38,7 @@ pub mod inbox;
 pub mod json;
 pub mod layout;
 pub mod lifecycle;
+pub mod loop_guard;
 pub mod migrate;
 pub mod morning_read;
 pub mod naming;

@@ -250,8 +250,26 @@ fn plan_room_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Stri
     }
 }
 
+/// The loop guard's refusal of this request, for the session that owns a live shift whose rules
+/// set a stopping threshold. Every other case lets the request through.
+fn repeated(hook: &Hook) -> Option<String> {
+    let workspace = hook.workspace()?;
+    if !super::live_or_planning(&workspace) {
+        return None;
+    }
+    let site = hook.site(&workspace)?;
+    let session = hook.input.session_id.as_str();
+    if !nightshift_infra::pulse::owner_ok(&site, session) {
+        return None;
+    }
+    nightshift_infra::loop_guard::refuse(&site, hook.host, session, &hook.input.raw)
+}
+
 pub fn run(hook: &Hook) -> u8 {
-    let answer = decide(hook);
+    let answer = match decide(hook) {
+        Answer::Allow => repeated(hook).map_or(Answer::Allow, Answer::Deny),
+        denied @ Answer::Deny(_) => denied,
+    };
     if let Answer::Deny(reason) = answer {
         // A refusal names state files by their full path in this workspace.
         let reason = hook

@@ -37,6 +37,7 @@ mod hooks;
 mod hosts;
 mod inbox;
 mod link_workspace;
+mod loop_guard;
 mod messages;
 mod migrate_state;
 mod morning_read;
