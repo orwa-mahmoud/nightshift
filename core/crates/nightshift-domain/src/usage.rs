@@ -129,10 +129,7 @@ pub fn record(table: &str, reading: &Reading<'_>, now: i64) -> String {
     let mut start = seg(&live, 6).unwrap_or_default();
     let current = seg(&live, 7).unwrap_or_default();
     if !current.is_empty() && moved(&current, &fields) {
-        new_id = format!("{}#{now}", reading.id);
-        while row_of(table, &new_id).is_some() {
-            new_id.push('+');
-        }
+        new_id = fresh_id(table, reading.id, now);
         start.clear();
     }
     if start.is_empty() {
@@ -146,24 +143,37 @@ pub fn record(table: &str, reading: &Reading<'_>, now: i64) -> String {
         "{new_id}\t{}\t{model}\t{}\t{}\t{start}\t{fields}\t{}",
         reading.host, reading.source, reading.offset, reading.carry
     );
+    with_row(table, &new_id, &row)
+}
+
+/// A segment id for a fresh segment of `id` opened at `now`, unused in the table.
+fn fresh_id(table: &str, id: &str, now: i64) -> String {
+    let mut new_id = format!("{id}#{now}");
+    while row_of(table, &new_id).is_some() {
+        new_id.push('+');
+    }
+    new_id
+}
+
+/// The table with segment `id`'s row replaced by `row`, or `row` added at the end; blank lines
+/// dropped.
+fn with_row(table: &str, id: &str, row: &str) -> String {
     let mut out = String::new();
     let mut found = false;
-    for line in lines(table) {
+    for line in lines(table).filter(|line| !line.is_empty()) {
         if line
-            .strip_prefix(new_id.as_str())
+            .strip_prefix(id)
             .is_some_and(|rest| rest.starts_with('\t'))
         {
             found = true;
-            out.push_str(&row);
-        } else if line.is_empty() {
-            continue;
+            out.push_str(row);
         } else {
             out.push_str(line);
         }
         out.push('\n');
     }
     if !found {
-        out.push_str(&row);
+        out.push_str(row);
         out.push('\n');
     }
     out

@@ -142,10 +142,10 @@ pub fn run(args: &[String]) -> u8 {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(lock) = site.path("lock") else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
-    };
-    let Some(held) = PidLock::acquire(&lock, 10) else {
+    let Some(held) = site
+        .path("lock")
+        .and_then(|lock| PidLock::acquire(&lock, 10))
+    else {
         return refuse("the lock is busy", "wait, then run ns decide again");
     };
     let Some(file) = find(&ns, &c.id) else {
@@ -160,26 +160,11 @@ pub fn run(args: &[String]) -> u8 {
     }
     let card = Card::of(&text);
     let late = card.is_some_and(|card| card.default_shipped(epoch_now()));
-    let body = record::body(&text);
-    let first = body.split('\n').next().unwrap_or("").trim_end_matches('\r');
-    let title = first.strip_prefix("# ").unwrap_or(first);
-    let title = if title.is_empty() {
-        c.id.clone()
-    } else {
-        title.to_owned()
+    let title = title_of(&text, &c.id);
+    let link = match follow_up_link(&c, &site, &file, &title) {
+        Ok(link) => link,
+        Err(code) => return code,
     };
-    let mut link = String::new();
-    if c.answer == "follow-up" {
-        match follow(&site, &file, &title, &c.id, &c.plan) {
-            Ok(l) => link = l,
-            Err(()) => {
-                return refuse(
-                    &format!("plan {} did not take the item", c.plan),
-                    "run ns plan-new --name and read the reason",
-                )
-            }
-        }
-    }
     let given = Given {
         status,
         by: &by,
@@ -195,16 +180,7 @@ pub fn run(args: &[String]) -> u8 {
         );
     }
     drop(held);
-    // A project-inbox file is not under a run: deriving the run from it would name the wrong folder.
-    let run = file
-        .strip_prefix(ns.join("runs"))
-        .ok()
-        .and_then(|r| r.components().next())
-        .map(|r| r.as_os_str().to_string_lossy().into_owned());
-    let pages_site = match run {
-        Some(run) => site.for_run(&run),
-        None => site,
-    };
+    let pages_site = pages_site(site, &ns, &file);
     // An answer given in the app to a live card reaches the shift as the owner's message does.
     if card.is_some() && !c.submission.is_empty() {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
@@ -224,6 +200,46 @@ pub fn run(args: &[String]) -> u8 {
     }
     println!("ok answer {status} {} by {by}", c.id);
     0
+}
+
+/// The decision's title: its record's first heading, or its id when it has none.
+fn title_of(text: &str, id: &str) -> String {
+    let body = record::body(text);
+    let first = body.split('\n').next().unwrap_or("").trim_end_matches('\r');
+    let title = first.strip_prefix("# ").unwrap_or(first);
+    if title.is_empty() {
+        id.to_owned()
+    } else {
+        title.to_owned()
+    }
+}
+
+/// The link to the plan item a follow-up answer adds, or none for any other answer; a plan that
+/// does not take the item is refused.
+fn follow_up_link(c: &Call, site: &Site, file: &Path, title: &str) -> Result<String, u8> {
+    if c.answer != "follow-up" {
+        return Ok(String::new());
+    }
+    follow(site, file, title, &c.id, &c.plan).map_err(|()| {
+        refuse(
+            &format!("plan {} did not take the item", c.plan),
+            "run ns plan-new --name and read the reason",
+        )
+    })
+}
+
+/// The site whose pages show the decision at `file`: its run's, or the project's for a decision
+/// of the project inbox, which is not under a run and would name the wrong folder.
+fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
+    let run = file
+        .strip_prefix(ns.join("runs"))
+        .ok()
+        .and_then(|r| r.components().next())
+        .map(|r| r.as_os_str().to_string_lossy().into_owned());
+    match run {
+        Some(run) => site.for_run(&run),
+        None => site,
+    }
 }
 
 /// The status the call's answer gives a decision, or the usage error already printed.

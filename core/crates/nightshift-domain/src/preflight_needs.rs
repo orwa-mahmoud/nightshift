@@ -158,54 +158,17 @@ pub fn report(
     pattern_errors: &[String],
     as_json: bool,
 ) -> String {
-    let (mut text, mut gaps_json, mut items_json, mut summary) =
-        (String::new(), Vec::new(), Vec::new(), Vec::new());
-    let mut gapped = 0;
+    let mut parts = Parts::default();
     for item in &scan.items {
-        let title = json::string(&item.title);
-        let (mut block, mut needs_json, mut has_gap) = (String::new(), Vec::new(), false);
-        for category in CATEGORIES {
-            if !needs.contains(&(item.source.clone(), item.index, (*category).to_owned())) {
-                continue;
-            }
-            let resolved = verdict(category);
-            let allowed = resolved == "allow";
-            needs_json.push(format!(
-                "{{\"allowed\":{allowed},\"category\":\"{category}\",\"resolved\":\"{resolved}\"}}"
-            ));
-            if allowed {
-                put!(block, "  needs {category} (allowed)\n");
-                continue;
-            }
-            gaps_json.push(format!("{{\"category\":\"{category}\",\"title\":{title}}}"));
-            summary.push(format!("{category} (item {})", item.index));
-            has_gap = true;
-            if resolved == "exact-plan" {
-                put!(
-                    block,
-                    "  needs {category} (allowed only for the approved plan)\n"
-                );
-            } else {
-                put!(block, "  needs {category} (denied)\n");
-            }
-        }
-        gapped += usize::from(has_gap);
-        if block.is_empty() {
-            block.push_str("  needs nothing\n");
-        }
-        put!(
-            text,
-            "item {} [{}] {}\n{block}",
-            item.index,
-            item.source,
-            item.title
-        );
-        items_json.push(format!(
-            "{{\"needs\":[{}],\"source\":{},\"title\":{title}}}",
-            needs_json.join(","),
-            json::string(&item.source)
-        ));
+        parts.add_item(item, needs, verdict);
     }
+    let Parts {
+        text,
+        gaps_json,
+        items_json,
+        summary,
+        gapped,
+    } = parts;
     if as_json {
         let errors: Vec<String> = pattern_errors.iter().map(|c| json::string(c)).collect();
         return format!(
@@ -228,6 +191,69 @@ pub fn report(
         put!(out, "gaps: {}\n", summary.join(", "));
     }
     out
+}
+
+/// The report's pieces, gathered item by item.
+#[derive(Default)]
+struct Parts {
+    text: String,
+    gaps_json: Vec<String>,
+    items_json: Vec<String>,
+    summary: Vec<String>,
+    /// How many items have a gap.
+    gapped: usize,
+}
+
+impl Parts {
+    /// One item: each category it needs, how tonight's policy resolves it, and its gaps.
+    fn add_item(&mut self, item: &Item, needs: &Needs, verdict: &dyn Fn(&str) -> String) {
+        let title = json::string(&item.title);
+        let (mut block, mut needs_json, mut has_gap) = (String::new(), Vec::new(), false);
+        for category in CATEGORIES
+            .iter()
+            .filter(|c| needs.contains(&(item.source.clone(), item.index, (**c).to_owned())))
+        {
+            let resolved = verdict(category);
+            let allowed = resolved == "allow";
+            needs_json.push(format!(
+                "{{\"allowed\":{allowed},\"category\":\"{category}\",\"resolved\":\"{resolved}\"}}"
+            ));
+            block.push_str(&need_line(category, &resolved));
+            if allowed {
+                continue;
+            }
+            self.gaps_json
+                .push(format!("{{\"category\":\"{category}\",\"title\":{title}}}"));
+            self.summary
+                .push(format!("{category} (item {})", item.index));
+            has_gap = true;
+        }
+        self.gapped += usize::from(has_gap);
+        if block.is_empty() {
+            block.push_str("  needs nothing\n");
+        }
+        put!(
+            self.text,
+            "item {} [{}] {}\n{block}",
+            item.index,
+            item.source,
+            item.title
+        );
+        self.items_json.push(format!(
+            "{{\"needs\":[{}],\"source\":{},\"title\":{title}}}",
+            needs_json.join(","),
+            json::string(&item.source)
+        ));
+    }
+}
+
+/// The report's line for one category an item needs, by how the policy resolves it.
+fn need_line(category: &str, resolved: &str) -> String {
+    match resolved {
+        "allow" => format!("  needs {category} (allowed)\n"),
+        "exact-plan" => format!("  needs {category} (allowed only for the approved plan)\n"),
+        _ => format!("  needs {category} (denied)\n"),
+    }
 }
 
 #[cfg(test)]

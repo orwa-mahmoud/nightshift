@@ -372,6 +372,18 @@ pub fn expand_injected(
     let text = text
         .replace("$NIGHTSHIFT_WORKSPACE", ws)
         .replace("$NS", &format!("{ws}/.nightshift"));
+    let rows = run_paths(table, run);
+    let moves = moves(&rows, version);
+    let mut out = String::new();
+    for line in text.split('\n') {
+        expand_line(line, ws, &moves, &mut out);
+    }
+    out
+}
+
+/// Every layout path that resolves, as `(key, since, path)`, a per-run path named inside `run`;
+/// per-run paths are left out with no run, and patterns always.
+fn run_paths(table: &LayoutTable, run: &str) -> Vec<(String, u32, String)> {
     let mut rows: Vec<(String, u32, String)> = Vec::new();
     for row in table.rows().iter().filter(|r| r.kind.resolves()) {
         let path = if let Some(tail) = row.path.strip_prefix("runs/*/") {
@@ -387,8 +399,14 @@ pub fn expand_injected(
         }
         rows.push((row.key.clone(), row.since, path));
     }
+    rows
+}
+
+/// Each older path and where layout `version` keeps it, the longest first so a file is never
+/// read as the folder it sits in.
+fn moves(rows: &[(String, u32, String)], version: u32) -> Vec<(&str, &str)> {
     let mut best: HashMap<&str, (&str, u32)> = HashMap::new();
-    for (key, since, path) in &rows {
+    for (key, since, path) in rows {
         if *since <= version && best.get(key.as_str()).is_none_or(|(_, v)| since >= v) {
             best.insert(key, (path, *since));
         }
@@ -400,41 +418,41 @@ pub fn expand_injected(
             (path != to).then_some((path.as_str(), *to))
         })
         .collect();
-    // The longest name first, so a file is never read as the folder it sits in.
     moves.sort_by_key(|m| std::cmp::Reverse(m.0.len()));
+    moves
+}
+
+/// One line with every relative `.nightshift/` path made absolute under `ws` and moved where
+/// the layout keeps it.
+fn expand_line(line: &str, ws: &str, moves: &[(&str, &str)], out: &mut String) {
     let word = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-    let mut out = String::new();
-    for line in text.split('\n') {
-        let mut s = line;
-        while let Some(at) = s
-            .find(".nightshift/")
-            .into_iter()
-            .chain(s.find(".nightshift\\"))
-            .min()
-        {
-            let (prefix, rest) = s.split_at(at);
-            let chunk = &rest[..".nightshift/".len()];
-            let sep = &chunk[chunk.len() - 1..];
-            if prefix.ends_with('/') || prefix.ends_with('\\') {
-                out.push_str(prefix);
-                out.push_str(chunk);
-            } else {
-                out.push_str(prefix);
-                out.push_str(ws);
-                out.push_str("/.nightshift");
-                out.push_str(sep);
-            }
-            s = &rest[chunk.len()..];
-            if let Some((from, to)) = moves.iter().find(|(from, _)| {
-                s.starts_with(from) && !s[from.len()..].chars().next().is_some_and(word)
-            }) {
-                out.push_str(to);
-                s = &s[from.len()..];
-            }
+    let mut s = line;
+    while let Some(at) = s
+        .find(".nightshift/")
+        .into_iter()
+        .chain(s.find(".nightshift\\"))
+        .min()
+    {
+        let (prefix, rest) = s.split_at(at);
+        let chunk = &rest[..".nightshift/".len()];
+        let sep = &chunk[chunk.len() - 1..];
+        out.push_str(prefix);
+        if prefix.ends_with('/') || prefix.ends_with('\\') {
+            out.push_str(chunk);
+        } else {
+            out.push_str(ws);
+            out.push_str("/.nightshift");
+            out.push_str(sep);
         }
-        out.push_str(s);
+        s = &rest[chunk.len()..];
+        if let Some((from, to)) = moves.iter().find(|(from, _)| {
+            s.starts_with(from) && !s[from.len()..].chars().next().is_some_and(word)
+        }) {
+            out.push_str(to);
+            s = &s[from.len()..];
+        }
     }
-    out
+    out.push_str(s);
 }
 
 #[cfg(test)]

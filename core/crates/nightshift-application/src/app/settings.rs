@@ -298,63 +298,8 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
     let mut next = current.clone();
     for (key, v) in patch {
         match (key.as_str(), next.get_mut(key.as_str())) {
-            (VOICE, Some(Value::Object(kept))) => {
-                for (k, part) in v.as_object().into_iter().flatten() {
-                    match kept.get_mut(k) {
-                        Some(Value::Object(entries)) if VOICE_KEYED.contains(&k.as_str()) => {
-                            merge_entries(entries, part);
-                        }
-                        _ => {
-                            kept.insert(k.clone(), part.clone());
-                        }
-                    }
-                }
-            }
-            (MODELS, Some(Value::Object(kept))) => {
-                for (part, change) in v.as_object().into_iter().flatten() {
-                    let Some(Value::Object(entries)) = kept.get_mut(part) else {
-                        continue;
-                    };
-                    if !MODELS_BY.contains(&part.as_str()) {
-                        // A connection's choices: the parts the change names are set, the rest stay.
-                        for (key, choices) in change.as_object().into_iter().flatten() {
-                            match (choices, entries.get_mut(key)) {
-                                (Value::Null, _) => {
-                                    entries.remove(key);
-                                }
-                                (Value::Object(parts), Some(Value::Object(held))) => {
-                                    held.extend(parts.clone());
-                                }
-                                _ => {
-                                    let mut whole =
-                                        json!({ "order": [], "hidden": [], "disabled": [] });
-                                    if let (Some(to), Some(parts)) =
-                                        (whole.as_object_mut(), choices.as_object())
-                                    {
-                                        to.extend(parts.clone());
-                                    }
-                                    entries.insert(key.clone(), whole);
-                                }
-                            }
-                        }
-                        continue;
-                    }
-                    // A role's or a project's orders: one more level of keys before the lists.
-                    for (who, by) in change.as_object().into_iter().flatten() {
-                        if by.is_null() {
-                            entries.remove(who);
-                            continue;
-                        }
-                        let held = entries.entry(who.clone()).or_insert_with(|| json!({}));
-                        if let Value::Object(held) = held {
-                            merge_entries(held, by);
-                            if held.is_empty() {
-                                entries.remove(who);
-                            }
-                        }
-                    }
-                }
-            }
+            (VOICE, Some(Value::Object(kept))) => apply_voice(kept, v),
+            (MODELS, Some(Value::Object(kept))) => apply_models(kept, v),
             ("dock" | "colors" | ATTACHMENTS | CHARACTERS, Some(Value::Object(kept))) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
                     kept.insert(k.clone(), part.clone());
@@ -365,6 +310,76 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
         }
     }
     next
+}
+
+/// The voice settings with `patch` applied: a keyed part changes only the entries it names, any
+/// other part is replaced.
+fn apply_voice(kept: &mut Map<String, Value>, patch: &Value) {
+    for (k, part) in patch.as_object().into_iter().flatten() {
+        match kept.get_mut(k) {
+            Some(Value::Object(entries)) if VOICE_KEYED.contains(&k.as_str()) => {
+                merge_entries(entries, part);
+            }
+            _ => {
+                kept.insert(k.clone(), part.clone());
+            }
+        }
+    }
+}
+
+/// The model settings with `patch` applied, part by part; a part the settings do not hold is
+/// left out.
+fn apply_models(kept: &mut Map<String, Value>, patch: &Value) {
+    for (part, change) in patch.as_object().into_iter().flatten() {
+        let Some(Value::Object(entries)) = kept.get_mut(part) else {
+            continue;
+        };
+        if MODELS_BY.contains(&part.as_str()) {
+            apply_model_orders(entries, change);
+        } else {
+            apply_connection_choices(entries, change);
+        }
+    }
+}
+
+/// A connection's choices with `change` applied: the parts the change names are set, the rest
+/// stay; a null removes the connection's choices.
+fn apply_connection_choices(entries: &mut Map<String, Value>, change: &Value) {
+    for (key, choices) in change.as_object().into_iter().flatten() {
+        match (choices, entries.get_mut(key)) {
+            (Value::Null, _) => {
+                entries.remove(key);
+            }
+            (Value::Object(parts), Some(Value::Object(held))) => {
+                held.extend(parts.clone());
+            }
+            _ => {
+                let mut whole = json!({ "order": [], "hidden": [], "disabled": [] });
+                if let (Some(to), Some(parts)) = (whole.as_object_mut(), choices.as_object()) {
+                    to.extend(parts.clone());
+                }
+                entries.insert(key.clone(), whole);
+            }
+        }
+    }
+}
+
+/// A role's or a project's orders with `change` applied: one more level of keys before the
+/// lists; a null, or orders left empty, removes the entry.
+fn apply_model_orders(entries: &mut Map<String, Value>, change: &Value) {
+    for (who, by) in change.as_object().into_iter().flatten() {
+        if by.is_null() {
+            entries.remove(who);
+            continue;
+        }
+        let held = entries.entry(who.clone()).or_insert_with(|| json!({}));
+        if let Value::Object(held) = held {
+            merge_entries(held, by);
+            if held.is_empty() {
+                entries.remove(who);
+            }
+        }
+    }
 }
 
 /// Stored settings with every valid field kept; a field no longer valid falls back to its default

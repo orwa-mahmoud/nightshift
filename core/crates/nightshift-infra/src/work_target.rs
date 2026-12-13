@@ -2,7 +2,7 @@
 //! owner's work target, recorded by Setup or found beside the workspace.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::policy::ShiftPolicy;
 
@@ -97,25 +97,7 @@ pub fn owner_work_target(site: &Site) -> Result<PathBuf, TargetError> {
         return Err(TargetError::Unresolved);
     }
     if is_plain_file(&record) && fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
-        let line = records::first_line(&record).unwrap_or_default();
-        let target = msys_path(&line);
-        let target = if target.is_absolute() {
-            target
-        } else {
-            project.join(target)
-        };
-        let top = fs::canonicalize(&target).map_err(|_| TargetError::Unresolved)?;
-        if is_scratch(&top) {
-            return Err(TargetError::Scratch);
-        }
-        if mode == WorkMode::Artifact {
-            return if top.is_dir() {
-                Ok(top)
-            } else {
-                Err(TargetError::Unresolved)
-            };
-        }
-        return git::toplevel(&top).ok_or(TargetError::Unresolved);
+        return recorded_target(project, &record, mode);
     }
     if mode == WorkMode::Artifact {
         let top = fs::canonicalize(project).map_err(|_| TargetError::Unresolved)?;
@@ -128,6 +110,41 @@ pub fn owner_work_target(site: &Site) -> Result<PathBuf, TargetError> {
     if let Some(top) = git::toplevel(project) {
         return Ok(top);
     }
+    child_repository(project)
+}
+
+/// The target the owner recorded in `record`, a path relative to `project` or absolute: the
+/// folder itself for an artifact run, else the repository it lies in.
+///
+/// # Errors
+/// The path does not resolve, is scratch, or is no folder or repository.
+fn recorded_target(project: &Path, record: &Path, mode: WorkMode) -> Result<PathBuf, TargetError> {
+    let line = records::first_line(record).unwrap_or_default();
+    let target = msys_path(&line);
+    let target = if target.is_absolute() {
+        target
+    } else {
+        project.join(target)
+    };
+    let top = fs::canonicalize(&target).map_err(|_| TargetError::Unresolved)?;
+    if is_scratch(&top) {
+        return Err(TargetError::Scratch);
+    }
+    if mode != WorkMode::Artifact {
+        return git::toplevel(&top).ok_or(TargetError::Unresolved);
+    }
+    if top.is_dir() {
+        Ok(top)
+    } else {
+        Err(TargetError::Unresolved)
+    }
+}
+
+/// The one repository among `project`'s visible child folders.
+///
+/// # Errors
+/// No child is a repository, or children lie in different ones.
+fn child_repository(project: &Path) -> Result<PathBuf, TargetError> {
     let mut found: Option<PathBuf> = None;
     let mut children: Vec<_> = fs::read_dir(project)
         .map_err(|_| TargetError::Unresolved)?
@@ -137,10 +154,7 @@ pub fn owner_work_target(site: &Site) -> Result<PathBuf, TargetError> {
         .map(|e| e.path())
         .collect();
     children.sort();
-    for child in children {
-        let Some(top) = git::toplevel(&child) else {
-            continue;
-        };
+    for top in children.iter().filter_map(|child| git::toplevel(child)) {
         match &found {
             Some(seen) if *seen != top => return Err(TargetError::Ambiguous),
             _ => found = Some(top),

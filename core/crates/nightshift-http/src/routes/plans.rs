@@ -1,6 +1,6 @@
 //! A project's waiting plans, its decisions, the role defaults and the contract template.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -204,7 +204,7 @@ fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
         None => None,
         Some(id) => match nightshift_application::app::runs::action_name(p, &id) {
             Ok(name) => Some(name),
-            Err(_) => return Answer::error(status("notFound"), error("notFound"), None),
+            Err(_) => return Answer::not_found(),
         },
     };
     let change = match call.method {
@@ -213,7 +213,7 @@ fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
             Ok(b) => Some(b),
             Err(a) => return a,
         },
-        _ => return Answer::error(status("notFound"), error("notFound"), None),
+        _ => return Answer::not_found(),
     };
     plans::ask_owner(p, run.as_deref(), change.as_ref()).map_or_else(
         |e| failed("reading how the owner is asked", e),
@@ -238,26 +238,8 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         Ok(p) => work(p),
         Err(a) => a,
     };
-    let parsed = || body(call);
     if let Some(h) = at("plans") {
-        return Some(with(&h[0], &|p| {
-            if get {
-                return plans::plans(&p).map_or_else(
-                    |e| failed("reading plans", e),
-                    |all| ok(&json!({ "plans": all.iter().map(|plan| plan_json(&p, plan)).collect::<Vec<_>>() })),
-                );
-            }
-            if !post {
-                return Answer::error(status("notFound"), error("notFound"), None);
-            }
-            match parsed() {
-                Ok(b) => plans::create(&p, &b).map_or_else(
-                    |e| failed("starting a plan", e),
-                    |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
-                ),
-                Err(a) => a,
-            }
-        }));
+        return Some(with(&h[0], &|p| plans_answer(call, &p)));
     }
     if let (true, Some(h)) = (get, at("plan")) {
         return Some(with(&h[0], &|p| {
@@ -268,69 +250,102 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         }));
     }
     if let (true, Some(h)) = (get, at("templates")) {
-        return Some(with(&h[0], &|_| match plans::template() {
-            Ok(Some(text)) => ok(
-                &json!({ "templates": [{ "id": TEMPLATE_ID, "source": TEMPLATE_SOURCE, "text": text }] }),
-            ),
-            Ok(None) => ok(&json!({ "templates": [] })),
-            Err(e) => failed("reading the contract template", e),
-        }));
+        return Some(with(&h[0], &|_| templates_answer()));
     }
     if let (true, Some(h)) = (get, at("decisions")) {
-        return Some(with(&h[0], &|p| {
-            let Some(query) = decision_query(call.url) else {
-                return failed("reading decisions", PlansError::Invalid);
-            };
-            plans::decisions(&p, &query).map_or_else(
-                |e| failed("reading decisions", e),
-                |all| {
-                    ok(&json!({ "decisions": all.iter().map(decision_json).collect::<Vec<_>>() }))
-                },
-            )
-        }));
+        return Some(with(&h[0], &|p| decisions_answer(call, &p)));
     }
     if let (true, Some(h)) = (post, at("decision")) {
-        return Some(with(&h[0], &|p| match parsed() {
-            Ok(b) => plans::answer(&p, &h[1], &b).map_or_else(
-                |e| failed("answering a decision", e),
-                |d| ok(&json!({ "decision": decision_json(&d) })),
-            ),
-            Err(a) => a,
+        return Some(with(&h[0], &|p| {
+            with_body(call, |b| {
+                plans::answer(&p, &h[1], &b).map_or_else(
+                    |e| failed("answering a decision", e),
+                    |d| ok(&json!({ "decision": decision_json(&d) })),
+                )
+            })
         }));
     }
     if let Some(h) = at("askOwner") {
         return Some(with(&h[0], &|p| ask_owner(call, &p)));
     }
     if let Some(h) = at("workers") {
-        return Some(with(&h[0], &|p| {
-            if get {
-                return plans::workers(&p).map_or_else(
-                    |e| failed("reading the role defaults", e),
-                    |w| ok(&workers_json(&w)),
-                );
-            }
-            if !post {
-                return Answer::error(status("notFound"), error("notFound"), None);
-            }
-            match parsed() {
-                Ok(b) => plans::set_workers(&p, &b).map_or_else(
-                    |e| failed("setting a role default", e),
-                    |w| ok(&workers_json(&w)),
-                ),
-                Err(a) => a,
-            }
-        }));
+        return Some(with(&h[0], &|p| workers_answer(call, &p)));
     }
     if let (true, Some(h)) = (post, at("assignment")) {
-        return Some(with(&h[0], &|p| match parsed() {
-            Ok(b) => plans::assign(&p, &h[1], &h[2], &b).map_or_else(
-                |e| failed("assigning an item", e),
-                |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
-            ),
-            Err(a) => a,
+        return Some(with(&h[0], &|p| {
+            with_body(call, |b| {
+                plans::assign(&p, &h[1], &h[2], &b).map_or_else(
+                    |e| failed("assigning an item", e),
+                    |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
+                )
+            })
         }));
     }
     None
+}
+
+/// The answer `work` gives the request's body, or the refusal of a body that is not one.
+fn with_body(call: &Call, work: impl FnOnce(Value) -> Answer) -> Answer {
+    match body(call) {
+        Ok(b) => work(b),
+        Err(a) => a,
+    }
+}
+
+/// The project's plans, or a plan started from the request's body.
+fn plans_answer(call: &Call, p: &Path) -> Answer {
+    match call.method {
+        "GET" => plans::plans(p).map_or_else(
+            |e| failed("reading plans", e),
+            |all| ok(&json!({ "plans": all.iter().map(|plan| plan_json(p, plan)).collect::<Vec<_>>() })),
+        ),
+        "POST" => with_body(call, |b| {
+            plans::create(p, &b).map_or_else(
+                |e| failed("starting a plan", e),
+                |plan| ok(&json!({ "plan": plan_json(p, &plan) })),
+            )
+        }),
+        _ => Answer::not_found(),
+    }
+}
+
+/// The contract template a plan starts from, when there is one.
+fn templates_answer() -> Answer {
+    match plans::template() {
+        Ok(Some(text)) => ok(
+            &json!({ "templates": [{ "id": TEMPLATE_ID, "source": TEMPLATE_SOURCE, "text": text }] }),
+        ),
+        Ok(None) => ok(&json!({ "templates": [] })),
+        Err(e) => failed("reading the contract template", e),
+    }
+}
+
+/// The project's decisions the request's query asks for.
+fn decisions_answer(call: &Call, p: &Path) -> Answer {
+    let Some(query) = decision_query(call.url) else {
+        return failed("reading decisions", PlansError::Invalid);
+    };
+    plans::decisions(p, &query).map_or_else(
+        |e| failed("reading decisions", e),
+        |all| ok(&json!({ "decisions": all.iter().map(decision_json).collect::<Vec<_>>() })),
+    )
+}
+
+/// The project's role defaults, or one set from the request's body.
+fn workers_answer(call: &Call, p: &Path) -> Answer {
+    match call.method {
+        "GET" => plans::workers(p).map_or_else(
+            |e| failed("reading the role defaults", e),
+            |w| ok(&workers_json(&w)),
+        ),
+        "POST" => with_body(call, |b| {
+            plans::set_workers(p, &b).map_or_else(
+                |e| failed("setting a role default", e),
+                |w| ok(&workers_json(&w)),
+            )
+        }),
+        _ => Answer::not_found(),
+    }
 }
 
 /// What Start reads before it runs a plan, and giving a staged plan's items their ids.

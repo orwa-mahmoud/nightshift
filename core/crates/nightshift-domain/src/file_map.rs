@@ -30,91 +30,125 @@ pub struct Row {
 #[must_use]
 pub fn outputs(receipt: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    let (mut skip, mut comment) = (false, false);
-    let scheme = |t: &str| {
-        let mut c = t.chars();
-        c.next().is_some_and(|f| f.is_ascii_lowercase())
-            && t.find(':').is_some_and(|at| {
-                t[..at]
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+.-".contains(c))
-            })
-    };
+    let mut spans = Spans::default();
     for raw in receipt.split_terminator('\n') {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
-        let block = |l: &str, open: bool| {
-            let inner = l
-                .strip_prefix(if open { "<!-- " } else { "<!-- /" })
-                .and_then(|r| r.strip_suffix(" -->"));
-            inner.is_some_and(|i| {
-                i == "usage"
-                    || i.strip_prefix("nightshift:").is_some_and(|n| {
-                        !n.is_empty() && n.chars().all(|c| c.is_ascii_lowercase() || c == '-')
-                    })
-            })
-        };
-        if skip {
-            skip = !block(line, false);
+        if spans.skips(line) {
             continue;
         }
-        if block(line, true) {
-            skip = true;
-            continue;
-        }
-        if comment {
-            comment = !line.contains("-->");
-            continue;
-        }
-        if line.starts_with("<!--") {
-            comment = !line.contains("-->");
-            continue;
-        }
-        let mut rest = line;
-        while let Some(at) = rest.find("](") {
-            let after = &rest[at + 2..];
-            let Some(end) = after.find(')') else { break };
-            if end == 0 {
-                rest = &after[1..];
-                continue;
-            }
-            let t = after[..end].split([' ', '\t']).next().unwrap_or("");
-            rest = &after[end + 1..];
-            if !(scheme(t) || t.starts_with('#') || crate::path_text::is_absolute(t)) {
-                found.push(t.to_owned());
-            }
-        }
-        let mut rest = line;
-        while let Some(at) = rest.find('`') {
-            let after = &rest[at + 1..];
-            let Some(end) = after.find('`') else { break };
-            if end == 0 {
-                rest = &after[1..];
-                continue;
-            }
-            let t = &after[..end];
-            rest = &after[end + 1..];
-            if t.contains([' ', '\t']) || scheme(t) || crate::path_text::is_absolute(t) {
-                continue;
-            }
-            let ext = t.rsplit_once('.').is_some_and(|(_, e)| {
-                !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric())
-            });
-            if t.contains('/') || ext {
-                found.push(t.to_owned());
-            }
-        }
+        link_targets(line, &mut found);
+        code_span_paths(line, &mut found);
     }
     let mut out: Vec<String> = found
         .into_iter()
         .map(|t| t.strip_prefix("./").map_or(t.clone(), str::to_owned))
         .filter(|t| !t.trim().is_empty())
-        .filter(|t| {
-            !(t == ".." || t.starts_with("../") || t.ends_with("/..") || t.contains("/../"))
-        })
+        .filter(|t| !escapes_parent(t))
         .collect();
     out.sort();
     out.dedup();
     out
+}
+
+/// The spans a receipt scan steps over: a runtime block or an HTML comment still open.
+#[derive(Debug, Default)]
+struct Spans {
+    block: bool,
+    comment: bool,
+}
+
+impl Spans {
+    /// Whether `line` lies in a skipped span, updating which span stays open after it.
+    fn skips(&mut self, line: &str) -> bool {
+        if self.block {
+            self.block = !runtime_block(line, false);
+            return true;
+        }
+        if runtime_block(line, true) {
+            self.block = true;
+            return true;
+        }
+        if self.comment || line.starts_with("<!--") {
+            self.comment = !line.contains("-->");
+            return true;
+        }
+        false
+    }
+}
+
+/// Whether `line` opens (or, with `open` false, closes) a runtime block: `<!-- usage -->` or
+/// `<!-- nightshift:name -->`.
+fn runtime_block(line: &str, open: bool) -> bool {
+    let inner = line
+        .strip_prefix(if open { "<!-- " } else { "<!-- /" })
+        .and_then(|r| r.strip_suffix(" -->"));
+    inner.is_some_and(|i| i == "usage" || i.strip_prefix("nightshift:").is_some_and(is_block_name))
+}
+
+fn is_block_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+}
+
+/// Whether `t` starts with a URL scheme such as `https:` or `mailto:`.
+fn has_scheme(t: &str) -> bool {
+    t.chars().next().is_some_and(|f| f.is_ascii_lowercase())
+        && t.find(':')
+            .is_some_and(|at| t[..at].chars().all(is_scheme_char))
+}
+
+fn is_scheme_char(c: char) -> bool {
+    c.is_ascii_lowercase() || c.is_ascii_digit() || "+.-".contains(c)
+}
+
+/// Whether `t` climbs out of its folder through a `..` segment.
+fn escapes_parent(t: &str) -> bool {
+    t == ".." || t.starts_with("../") || t.ends_with("/..") || t.contains("/../")
+}
+
+/// Each non-empty span of `line` between `open` and `close`, left to right; a span left
+/// unclosed ends the scan.
+fn spans_between<'a>(line: &'a str, open: &str, close: char) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    let mut rest = line;
+    while let Some(at) = rest.find(open) {
+        let after = &rest[at + open.len()..];
+        let Some(end) = after.find(close) else { break };
+        if end == 0 {
+            rest = &after[1..];
+            continue;
+        }
+        found.push(&after[..end]);
+        rest = &after[end + 1..];
+    }
+    found
+}
+
+/// The relative link targets of `line`: the first word inside each `](...)`.
+fn link_targets(line: &str, found: &mut Vec<String>) {
+    for inner in spans_between(line, "](", ')') {
+        let t = inner.split([' ', '\t']).next().unwrap_or("");
+        if !(has_scheme(t) || t.starts_with('#') || crate::path_text::is_absolute(t)) {
+            found.push(t.to_owned());
+        }
+    }
+}
+
+/// The code spans of `line` that look like relative paths: no spaces, and a folder or an
+/// extension.
+fn code_span_paths(line: &str, found: &mut Vec<String>) {
+    for t in spans_between(line, "`", '`') {
+        if t.contains([' ', '\t']) || has_scheme(t) || crate::path_text::is_absolute(t) {
+            continue;
+        }
+        if t.contains('/') || has_extension(t) {
+            found.push(t.to_owned());
+        }
+    }
+}
+
+fn has_extension(t: &str) -> bool {
+    t.rsplit_once('.')
+        .is_some_and(|(_, e)| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 fn counts(add: &str, del: &str) -> String {
@@ -152,16 +186,7 @@ fn grouped(rows: &[&Row], kind: Kind) -> Vec<String> {
                 format!("{d}/")
             });
         }
-        out.push(match kind {
-            Kind::Git => {
-                let mut l = format!("  {} {b}  {}", r.status, counts(&r.add, &r.del));
-                if !r.old.is_empty() {
-                    put!(l, "  (from {})", r.old);
-                }
-                l
-            }
-            Kind::Artifact => format!("  {b}"),
-        });
+        out.push(format!("  {}", file_line(b, r, kind)));
     }
     out
 }
@@ -174,7 +199,24 @@ fn key_of(path: &str, depth: usize) -> String {
     format!("{}/", parts[..depth].join("/"))
 }
 
-fn collapsed(rows: &[&Row], kind: Kind) -> Vec<String> {
+/// One file's line: for Git its status, `name`, line counts and the path it came from; for an
+/// artifact the name alone.
+fn file_line(name: &str, r: &Row, kind: Kind) -> String {
+    match kind {
+        Kind::Git => {
+            let mut l = format!("{} {name}  {}", r.status, counts(&r.add, &r.del));
+            if !r.old.is_empty() {
+                put!(l, "  (from {})", r.old);
+            }
+            l
+        }
+        Kind::Artifact => name.to_owned(),
+    }
+}
+
+/// The deepest folder depth, from three down to one, at which the map holds no more than
+/// [`COLLAPSE`] entries.
+fn collapse_depth(rows: &[&Row]) -> usize {
     let mut depth = 3;
     while depth > 1 {
         let mut keys: Vec<String> = rows.iter().map(|r| key_of(&r.path, depth)).collect();
@@ -185,43 +227,43 @@ fn collapsed(rows: &[&Row], kind: Kind) -> Vec<String> {
         }
         depth -= 1;
     }
+    depth
+}
+
+/// A collapsed folder's line: its file count and, for Git, the lines added and deleted.
+fn folder_line(key: &str, (files, plus, minus): (i64, i64, i64), kind: Kind) -> String {
+    let word = match (kind, files == 1) {
+        (Kind::Git, true) => "file",
+        (Kind::Git, false) => "files",
+        (Kind::Artifact, true) => "output",
+        (Kind::Artifact, false) => "outputs",
+    };
+    if kind == Kind::Git {
+        format!("{key}  {files} {word}  +{plus} -{minus}")
+    } else {
+        format!("{key}  {files} {word}")
+    }
+}
+
+fn collapsed(rows: &[&Row], kind: Kind) -> Vec<String> {
+    let depth = collapse_depth(rows);
     let mut lines: Vec<(String, String)> = Vec::new();
     let mut folders: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new();
     for r in rows {
         let k = key_of(&r.path, depth);
-        if k.ends_with('/') {
-            let e = folders.entry(k).or_default();
-            e.0 += 1;
-            if r.add != "-" {
-                e.1 += r.add.parse::<i64>().unwrap_or(0);
-                e.2 += r.del.parse::<i64>().unwrap_or(0);
-            }
+        if !k.ends_with('/') {
+            lines.push((k, file_line(&r.path, r, kind)));
             continue;
         }
-        let line = match kind {
-            Kind::Git => {
-                let mut l = format!("{} {}  {}", r.status, r.path, counts(&r.add, &r.del));
-                if !r.old.is_empty() {
-                    put!(l, "  (from {})", r.old);
-                }
-                l
-            }
-            Kind::Artifact => r.path.clone(),
-        };
-        lines.push((k, line));
+        let e = folders.entry(k).or_default();
+        e.0 += 1;
+        if r.add != "-" {
+            e.1 += r.add.parse::<i64>().unwrap_or(0);
+            e.2 += r.del.parse::<i64>().unwrap_or(0);
+        }
     }
-    for (k, (files, plus, minus)) in folders {
-        let word = match (kind, files == 1) {
-            (Kind::Git, true) => "file",
-            (Kind::Git, false) => "files",
-            (Kind::Artifact, true) => "output",
-            (Kind::Artifact, false) => "outputs",
-        };
-        let line = if kind == Kind::Git {
-            format!("{k}  {files} {word}  +{plus} -{minus}")
-        } else {
-            format!("{k}  {files} {word}")
-        };
+    for (k, totals) in folders {
+        let line = folder_line(&k, totals, kind);
         lines.push((k, line));
     }
     lines.sort_by(|a, b| {

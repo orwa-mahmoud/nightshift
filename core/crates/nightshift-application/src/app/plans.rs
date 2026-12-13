@@ -606,6 +606,28 @@ pub struct AskSetting {
     pub source: String,
 }
 
+/// The `ask-owner` flags for the changes `body` asks for: `mode`, `waitMinutes`, `onTimeout`
+/// and each key of `unset`.
+fn ask_owner_changes(body: &Value) -> Result<Vec<String>, PlansError> {
+    let f = object(body, &["mode", "waitMinutes", "onTimeout", "unset"])?;
+    let mut flags = Vec::new();
+    for (key, flag) in [("mode", "--mode"), ("onTimeout", "--on-timeout")] {
+        if let Some(v) = f.get(key) {
+            flags.extend([flag.to_owned(), line(v)?]);
+        }
+    }
+    if let Some(v) = f.get("waitMinutes") {
+        let minutes = v.as_u64().filter(|m| *m > 0).ok_or(PlansError::Invalid)?;
+        flags.extend(["--wait".to_owned(), minutes.to_string()]);
+    }
+    if let Some(v) = f.get("unset") {
+        for key in v.as_array().ok_or(PlansError::Invalid)? {
+            flags.extend(["--unset".to_owned(), line(key)?]);
+        }
+    }
+    Ok(flags)
+}
+
 /// How the owner is asked about a parked decision, for the project or for the run named, after
 /// the changes `body` asks for, when it asks for any: `mode`, `waitMinutes`, `onTimeout`, and
 /// `unset`, the keys to hand back to the next source.
@@ -622,21 +644,7 @@ pub fn ask_owner(
         args.extend(["--run".to_owned(), run.to_owned()]);
     }
     if let Some(body) = body {
-        let f = object(body, &["mode", "waitMinutes", "onTimeout", "unset"])?;
-        for (key, flag) in [("mode", "--mode"), ("onTimeout", "--on-timeout")] {
-            if let Some(v) = f.get(key) {
-                args.extend([flag.to_owned(), line(v)?]);
-            }
-        }
-        if let Some(v) = f.get("waitMinutes") {
-            let minutes = v.as_u64().filter(|m| *m > 0).ok_or(PlansError::Invalid)?;
-            args.extend(["--wait".to_owned(), minutes.to_string()]);
-        }
-        if let Some(v) = f.get("unset") {
-            for key in v.as_array().ok_or(PlansError::Invalid)? {
-                args.extend(["--unset".to_owned(), line(key)?]);
-            }
-        }
+        args.extend(ask_owner_changes(body)?);
     }
     let out = verbs::run_accepted(project, &args, &[], |c| c == 0).map_err(|e| match e {
         // The verb's own usage refusal is the request's fault, not the records'.

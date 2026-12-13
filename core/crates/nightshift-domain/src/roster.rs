@@ -413,32 +413,13 @@ fn registration(e: &Entry, at: i64, mine: &[HandTrust]) -> Result<Key, String> {
 #[must_use]
 pub fn evaluate(lines: &[Line], signed: &[bool], mine: &[HandTrust]) -> Roster {
     let mut out = Roster::default();
-    let mut order: Vec<(i64, usize)> = Vec::new();
-    for (i, l) in lines.iter().enumerate() {
-        match utc_epoch(&l.entry.at) {
-            Some(at) => order.push((at, i)),
-            None => out
-                .problems
-                .push(format!("roster entry {} has no readable time", l.entry.id)),
-        }
-    }
-    order.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then_with(|| lines[a.1].entry.id.cmp(&lines[b.1].entry.id))
-    });
+    let order = chronological(lines, &mut out.problems);
     let mut keys: BTreeMap<String, Key> = BTreeMap::new();
     let mut pending: Vec<Pending<'_>> = Vec::new();
     for &(at, i) in &order {
         let e = &lines[i].entry;
         if e.op == Op::Workspace {
-            match &out.workspace {
-                None => out.workspace = Some(e.workspace.clone()),
-                Some(w) if *w != e.workspace => out.problems.push(format!(
-                    "roster entry {} names a second workspace, {}; {w} is kept",
-                    e.id, e.workspace
-                )),
-                Some(_) => {}
-            }
+            note_workspace(&mut out, e);
             continue;
         }
         if !signed.get(i).copied().unwrap_or(false) {
@@ -454,18 +435,9 @@ pub fn evaluate(lines: &[Line], signed: &[bool], mine: &[HandTrust]) -> Roster {
             if keys.contains_key(&e.key_id) {
                 continue;
             }
-            match registration(e, at, mine) {
-                Ok(k) => {
-                    keys.insert(k.key_id.clone(), k);
-                }
-                Err(why) => out
-                    .problems
-                    .push(format!("roster entry {} does not register: {why}", e.id)),
-            }
-            if e.signed_by != e.key_id {
-                pending.push(Pending { entry: e, at });
-            }
-        } else {
+            register(&mut keys, e, at, mine, &mut out.problems);
+        }
+        if e.op != Op::Register || e.signed_by != e.key_id {
             pending.push(Pending { entry: e, at });
         }
     }
@@ -482,6 +454,23 @@ pub fn evaluate(lines: &[Line], signed: &[bool], mine: &[HandTrust]) -> Roster {
     out
 }
 
+/// The entries that carry a readable time, as `(time, index)`, oldest first and by id within
+/// one time; an entry without one is a problem.
+fn chronological(lines: &[Line], problems: &mut Vec<String>) -> Vec<(i64, usize)> {
+    let mut order: Vec<(i64, usize)> = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        match utc_epoch(&l.entry.at) {
+            Some(at) => order.push((at, i)),
+            None => problems.push(format!("roster entry {} has no readable time", l.entry.id)),
+        }
+    }
+    order.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| lines[a.1].entry.id.cmp(&lines[b.1].entry.id))
+    });
+    order
+}
+
 /// Apply authorizations and revocations until nothing more changes: each depends on the trust
 /// of its signer at its own time, which earlier ones may have just established or ended.
 fn settle(keys: &mut BTreeMap<String, Key>, pending: &[Pending<'_>], problems: &mut Vec<String>) {
@@ -489,44 +478,10 @@ fn settle(keys: &mut BTreeMap<String, Key>, pending: &[Pending<'_>], problems: &
     loop {
         let mut changed = false;
         for (n, p) in pending.iter().enumerate() {
-            if applied[n] {
-                continue;
+            if !applied[n] && apply(keys, p) {
+                applied[n] = true;
+                changed = true;
             }
-            let e = p.entry;
-            let Some(subject) = keys.get(&e.key_id).cloned() else {
-                continue;
-            };
-            let own = e.signed_by == e.key_id;
-            match e.op {
-                Op::Register | Op::Endorse => {
-                    if !may_act_for(keys, &e.signed_by, &subject, p.at) {
-                        continue;
-                    }
-                    let k = keys.get_mut(&e.key_id).expect("the subject is a key");
-                    let from = p.at.max(k.added);
-                    if k.trusted_from.is_none_or(|t| t > from) {
-                        k.trusted_from = Some(from);
-                    }
-                    if k.authorized_by.is_none() {
-                        k.authorized_by = Some(Authorization::By(e.signed_by.clone()));
-                    }
-                }
-                Op::Revoke => {
-                    if !own && !may_act_for(keys, &e.signed_by, &subject, p.at) {
-                        continue;
-                    }
-                    let k = keys.get_mut(&e.key_id).expect("the subject is a key");
-                    if k.revoked.is_none_or(|r| r > p.at) {
-                        k.revoked = Some(p.at);
-                        k.revoked_at = Some(e.at.clone());
-                        k.uncertain_since = e.uncertain_since.as_deref().and_then(utc_epoch);
-                        k.replaced_by.clone_from(&e.replaced_by);
-                    }
-                }
-                Op::Workspace => {}
-            }
-            applied[n] = true;
-            changed = true;
         }
         if !changed {
             break;
@@ -543,6 +498,73 @@ fn settle(keys: &mut BTreeMap<String, Key>, pending: &[Pending<'_>], problems: &
             ));
         }
     }
+}
+
+/// The roster's workspace from a workspace entry; a second, different one is a problem.
+fn note_workspace(out: &mut Roster, e: &Entry) {
+    match &out.workspace {
+        None => out.workspace = Some(e.workspace.clone()),
+        Some(w) if *w != e.workspace => out.problems.push(format!(
+            "roster entry {} names a second workspace, {}; {w} is kept",
+            e.id, e.workspace
+        )),
+        Some(_) => {}
+    }
+}
+
+/// Adds the key a register entry names, or the reason it does not register.
+fn register(
+    keys: &mut BTreeMap<String, Key>,
+    e: &Entry,
+    at: i64,
+    mine: &[HandTrust],
+    problems: &mut Vec<String>,
+) {
+    match registration(e, at, mine) {
+        Ok(k) => {
+            keys.insert(k.key_id.clone(), k);
+        }
+        Err(why) => problems.push(format!("roster entry {} does not register: {why}", e.id)),
+    }
+}
+
+/// Applies one authorization or revocation when its signer may act for its subject at its time;
+/// whether it applied.
+fn apply(keys: &mut BTreeMap<String, Key>, p: &Pending<'_>) -> bool {
+    let e = p.entry;
+    let Some(subject) = keys.get(&e.key_id).cloned() else {
+        return false;
+    };
+    let own = e.signed_by == e.key_id;
+    match e.op {
+        Op::Register | Op::Endorse => {
+            if !may_act_for(keys, &e.signed_by, &subject, p.at) {
+                return false;
+            }
+            let k = keys.get_mut(&e.key_id).expect("the subject is a key");
+            let from = p.at.max(k.added);
+            if k.trusted_from.is_none_or(|t| t > from) {
+                k.trusted_from = Some(from);
+            }
+            if k.authorized_by.is_none() {
+                k.authorized_by = Some(Authorization::By(e.signed_by.clone()));
+            }
+        }
+        Op::Revoke => {
+            if !own && !may_act_for(keys, &e.signed_by, &subject, p.at) {
+                return false;
+            }
+            let k = keys.get_mut(&e.key_id).expect("the subject is a key");
+            if k.revoked.is_none_or(|r| r > p.at) {
+                k.revoked = Some(p.at);
+                k.revoked_at = Some(e.at.clone());
+                k.uncertain_since = e.uncertain_since.as_deref().and_then(utc_epoch);
+                k.replaced_by.clone_from(&e.replaced_by);
+            }
+        }
+        Op::Workspace => {}
+    }
+    true
 }
 
 #[cfg(test)]

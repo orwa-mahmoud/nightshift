@@ -208,7 +208,7 @@ fn own_background() -> Answer {
     match settings::background() {
         Ok(Some(image)) => Answer::bytes(status("ok"), &image.content_type, image.bytes)
             .with_header("cache-control", "no-store"),
-        Ok(None) => Answer::error(status("notFound"), error("notFound"), None),
+        Ok(None) => Answer::not_found(),
         Err(e) => internal("reading the background", &e),
     }
 }
@@ -302,6 +302,6 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
             settings_answer("removing the background", settings::remove_background())
         }
         ("POST", p) if p == value("SETTINGS_PATHS", "clientErrors") => client_error(body),
-        _ => Answer::error(status("notFound"), error("notFound"), None),
+        _ => Answer::not_found(),
     }
 }

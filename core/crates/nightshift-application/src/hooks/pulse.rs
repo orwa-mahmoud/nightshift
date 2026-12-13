@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use nightshift_domain::state_kind::StateKind;
+use nightshift_infra::site::Site;
 use nightshift_infra::{hook_io, hosts, process, pulse, state_dir};
 
 use super::Hook;
@@ -106,42 +107,9 @@ pub fn run(hook: &Hook) -> u8 {
     }
     super::note_copy(hook, &site);
     report(pulse::emit(&site, session), "liveness pulse");
-    let from_transcript = hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
-    let source = if from_transcript {
-        hook.input.transcript.as_str()
-    } else {
-        hook.input.raw.as_str()
-    };
-    if !source.is_empty() && pulse::usage_wanted(&site, session) {
-        report(
-            hook.adapter.read_usage(&site, session, source),
-            "usage reading",
-        );
-    }
-    let transcript = (from_transcript && !hook.input.transcript.is_empty())
-        .then(|| Path::new(&hook.input.transcript));
-    report(pulse::marks(&site, session, transcript), "item marks");
+    record_usage(hook, &site, session);
     // After the marks, so a command is charged to the item its own pulse just started.
-    let mut repeated = String::new();
-    if pulse::owner_ok(&site, session) {
-        nightshift_infra::observed::record(&site, hook.host, session, &hook.input.raw);
-        nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
-        repeated =
-            nightshift_infra::loop_guard::observe(&site, hook.host, session, &hook.input.raw);
-    }
-    if pulse::owner_ok(&site, session) {
-        report(hook.adapter.after_pulse(&site), "launch record");
-    }
-    // A host that sends a failed call as an event of its own takes the reply under that name.
-    let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
-        .ok()
-        .map_or_default(|d| {
-            hook_io::field(&d, &hosts::field(hook.host, "IN_EVENT").unwrap_or_default())
-        });
-    let failed = hosts::field(hook.host, "FAILED_EVENTS")
-        .unwrap_or_default()
-        .split_whitespace()
-        .any(|e| e == event);
+    let repeated = observe(hook, &site, session);
     let notices = [
         pulse::notices_for(&site, session, hook.host),
         repeated.clone(),
@@ -152,7 +120,7 @@ pub fn run(hook: &Hook) -> u8 {
     .join("\n");
     let reply = hook_io::context(
         hook.host,
-        if failed { &event } else { "PostToolUse" },
+        failed_event(hook).as_deref().unwrap_or("PostToolUse"),
         &notices,
     );
     // The warning counts as said only when the host takes a reply to this event; otherwise it
@@ -162,4 +130,54 @@ pub fn run(hook: &Hook) -> u8 {
     }
     Hook::say(&reply);
     0
+}
+
+/// Takes the usage reading, when one is wanted, and the item marks, each from the transcript
+/// when the host keeps its usage there, otherwise from the hook's own payload.
+fn record_usage(hook: &Hook, site: &Site, session: &str) {
+    let from_transcript = hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
+    let source = if from_transcript {
+        hook.input.transcript.as_str()
+    } else {
+        hook.input.raw.as_str()
+    };
+    if !source.is_empty() && pulse::usage_wanted(site, session) {
+        report(
+            hook.adapter.read_usage(site, session, source),
+            "usage reading",
+        );
+    }
+    let transcript = (from_transcript && !hook.input.transcript.is_empty())
+        .then(|| Path::new(&hook.input.transcript));
+    report(pulse::marks(site, session, transcript), "item marks");
+}
+
+/// Records what the shift's own conversation did and its launch record; answers the warning
+/// about a repeated call, when there is one.
+fn observe(hook: &Hook, site: &Site, session: &str) -> String {
+    let mut repeated = String::new();
+    if pulse::owner_ok(site, session) {
+        nightshift_infra::observed::record(site, hook.host, session, &hook.input.raw);
+        nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
+        repeated = nightshift_infra::loop_guard::observe(site, hook.host, session, &hook.input.raw);
+    }
+    if pulse::owner_ok(site, session) {
+        report(hook.adapter.after_pulse(site), "launch record");
+    }
+    repeated
+}
+
+/// The event a host that sends a failed call as an event of its own named this one, when it
+/// is one of those: the reply goes out under that name.
+fn failed_event(hook: &Hook) -> Option<String> {
+    let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
+        .ok()
+        .map_or_default(|d| {
+            hook_io::field(&d, &hosts::field(hook.host, "IN_EVENT").unwrap_or_default())
+        });
+    hosts::field(hook.host, "FAILED_EVENTS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|e| e == event)
+        .then_some(event)
 }

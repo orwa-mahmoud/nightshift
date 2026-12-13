@@ -191,6 +191,53 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
     })
 }
 
+/// The filed shift whose records `filed`, a path inside the archive, belongs to, by id.
+fn filed_touched(
+    table: &LayoutTable,
+    project: &Path,
+    runs: &str,
+    filed: &str,
+) -> Result<Option<String>, RunError> {
+    let mut parts = filed.split('/');
+    let (bucket, folder, name) = (
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+    );
+    if format!("{folder}/") == runs && filed_shift(table, project, bucket, name)?.is_some() {
+        return Ok(Some(records::shift_run_id(Some(bucket), name)));
+    }
+    Ok(None)
+}
+
+/// The shifts a carried decision `file` names, live or filed, by id. `runs` and `carried` are
+/// the runs folder and the carried decisions' folder, each with its closing slash.
+fn carried_touched(
+    table: &LayoutTable,
+    project: &Path,
+    (runs, carried): (&str, &str),
+    file: &str,
+) -> Result<Vec<String>, RunError> {
+    let root = project.join(STATE_FOLDER);
+    let Some(text) = head(&root.join(carried).join(file))? else {
+        return Ok(Vec::new());
+    };
+    let shift = run_field(&text);
+    if shift.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ids = Vec::new();
+    if folder(&root.join(runs).join(&shift))? {
+        ids.push(shift.clone());
+    }
+    for filed in filed_shifts(table, project)? {
+        if filed.name == shift {
+            ids.push(records::shift_run_id(Some(&filed.archive), &shift));
+        }
+    }
+    Ok(ids)
+}
+
 /// The shifts whose timelines the project-relative `paths` may have changed, by id: a live or
 /// filed shift's own records, and a carried decision's shift.
 ///
@@ -213,36 +260,12 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
                 ids.push(name.to_owned());
             }
         } else if let Some(filed) = rest.strip_prefix(&archive) {
-            let mut parts = filed.split('/');
-            let (bucket, folder, name) = (
-                parts.next().unwrap_or(""),
-                parts.next().unwrap_or(""),
-                parts.next().unwrap_or(""),
-            );
-            if format!("{folder}/") == runs && filed_shift(&table, project, bucket, name)?.is_some()
-            {
-                ids.push(records::shift_run_id(Some(bucket), name));
-            }
+            ids.extend(filed_touched(&table, project, &runs, filed)?);
         } else if let Some(file) = rest
             .strip_prefix(&carried)
             .filter(|f| !f.contains('/') && has_extension(f, "md"))
         {
-            let Some(text) = head(&project.join(STATE_FOLDER).join(&carried).join(file))? else {
-                continue;
-            };
-            let shift = run_field(&text);
-            if shift.is_empty() {
-                continue;
-            }
-            let root = project.join(STATE_FOLDER);
-            if folder(&root.join(&runs).join(&shift))? {
-                ids.push(shift.clone());
-            }
-            for filed in filed_shifts(&table, project)? {
-                if filed.name == shift {
-                    ids.push(records::shift_run_id(Some(&filed.archive), &shift));
-                }
-            }
+            ids.extend(carried_touched(&table, project, (&runs, &carried), file)?);
         }
     }
     ids.sort();

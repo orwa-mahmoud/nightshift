@@ -86,14 +86,7 @@ pub fn parse(text: &str) -> Result<Budget, BudgetError> {
     let mut budget = Budget::default();
     let mut seen = [false, false];
     for clause in text.split(',') {
-        let clause = clause.trim_matches(is_space);
-        let (level, rest) = if let Some(rest) = clause.strip_prefix("soft") {
-            (0, rest)
-        } else if let Some(rest) = clause.strip_prefix("hard") {
-            (1, rest)
-        } else {
-            return Err(BudgetError::Invalid);
-        };
+        let (level, rest) = clause_level(clause.trim_matches(is_space))?;
         if !rest.starts_with(is_space) || std::mem::replace(&mut seen[level], true) {
             return Err(BudgetError::Invalid);
         }
@@ -102,22 +95,40 @@ pub fn parse(text: &str) -> Result<Budget, BudgetError> {
         } else {
             &mut budget.hard
         };
-        for part in rest.split('/') {
-            let part = part.trim_matches(is_space);
-            if part.ends_with("token") || part.ends_with("tokens") {
-                let value = tokens(part).ok_or(BudgetError::Invalid)?;
-                if limit.tokens.replace(value).is_some() {
-                    return Err(BudgetError::Invalid);
-                }
-            } else {
-                let value = seconds(part).ok_or(BudgetError::Invalid)?;
-                if limit.seconds.replace(value).is_some() {
-                    return Err(BudgetError::Invalid);
-                }
-            }
-        }
+        read_limit(limit, rest)?;
     }
     Ok(budget)
+}
+
+/// A clause's level, `0` soft and `1` hard, and the text after its name.
+fn clause_level(clause: &str) -> Result<(usize, &str), BudgetError> {
+    if let Some(rest) = clause.strip_prefix("soft") {
+        Ok((0, rest))
+    } else if let Some(rest) = clause.strip_prefix("hard") {
+        Ok((1, rest))
+    } else {
+        Err(BudgetError::Invalid)
+    }
+}
+
+/// A clause's `/`-separated amounts into `limit`: tokens or a time, each named once.
+fn read_limit(limit: &mut Limit, rest: &str) -> Result<(), BudgetError> {
+    for part in rest.split('/') {
+        let part = part.trim_matches(is_space);
+        let taken = if part.ends_with("token") || part.ends_with("tokens") {
+            limit
+                .tokens
+                .replace(tokens(part).ok_or(BudgetError::Invalid)?)
+        } else {
+            limit
+                .seconds
+                .replace(seconds(part).ok_or(BudgetError::Invalid)?)
+        };
+        if taken.is_some() {
+            return Err(BudgetError::Invalid);
+        }
+    }
+    Ok(())
 }
 
 impl Budget {

@@ -240,13 +240,6 @@ pub fn review_source(
     all: bool,
 ) -> Result<(), Failure> {
     let ns = site.state().root();
-    let dispositions = if key == "plan-record" {
-        PLAN_RECORD_CLOSED
-    } else if all {
-        "*"
-    } else {
-        REVIEW_DISPOSITIONS
-    };
     let (Some(live), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
         return Err(2);
     };
@@ -257,11 +250,9 @@ pub fn review_source(
         return Ok(());
     }
     let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
-    if !text
-        .lines()
-        .any(|l| l.starts_with("- ") && !l.starts_with("- Filed:"))
-    {
-        if all && key != "plan-record" && page_stub(&live) {
+    let whole = all && key != "plan-record";
+    if !has_entries(&text) {
+        if whole && page_stub(&live) {
             fs::remove_file(&live).map_err(|_| 2_u8)?;
         }
         return Ok(());
@@ -270,56 +261,111 @@ pub fn review_source(
     if !dest.starts_with(ns) || !dest_ok(&dest) {
         return Err(2);
     }
-    let (left, filed) = inbox::read(&text).split(dispositions, false);
+    let (left, filed) = inbox::read(&text).split(review_dispositions(key, all), false);
     if filed.is_empty() {
         return Ok(());
     }
-    fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
-    let chunk = tmp_relocated(&filed, &dest, group, ns).ok_or(2_u8)?;
-    if dest.exists() {
-        let have = fs::read_to_string(&dest).map_err(|_| 2_u8)?;
-        let missing = arc::missing_blocks(&have, &chunk);
-        if !missing.is_empty() {
-            let sep = if have.is_empty() || have.ends_with('\n') {
-                ""
-            } else {
-                "\n"
-            };
-            write::replace(&dest, &format!("{have}{sep}{missing}")).map_err(|_| 2_u8)?;
-        }
-    } else {
-        let view = format!(
-            "{}\n{}",
-            arc::review_head(&text),
-            arc::missing_blocks("", &filed)
-        );
-        let first = tmp_relocated(&view, &dest, group, ns).ok_or(2_u8)?;
-        if write::replace(&dest, &first).is_err() {
-            discard(&dest);
-            return Err(2);
-        }
-    }
-    if !arc::missing_blocks(&fs::read_to_string(&dest).map_err(|_| 2_u8)?, &chunk).is_empty() {
-        return Err(2);
-    }
-    if all && key != "plan-record" {
+    file_entries(&dest, (&text, &filed), group, ns)?;
+    if whole {
         return fs::remove_file(&live).map_err(|_| 2_u8);
     }
+    leave_pointer(&live, &dest, label, left)
+}
+
+/// The live review file at `live` rewritten as what stays in it, `left`, with a pointer named
+/// `label` to where its entries were filed, `dest`.
+///
+/// # Errors
+/// `dest` has no relative path from `live`, or the write failed.
+fn leave_pointer(live: &Path, dest: &Path, label: &str, left: String) -> Result<(), Failure> {
     let from = live.parent().map_or_default(|p| p.display().to_string());
     let prel = relative(&from, &dest.display().to_string());
     if prel.is_empty() || nightshift_domain::path_text::is_absolute(&prel) {
         return Err(2);
     }
-    let ptr = arc::pointer_line(label, &prel);
-    let mut out = left;
-    if !out.lines().any(|l| l == ptr) {
-        if out.lines().last().is_some_and(|l| !l.trim().is_empty()) {
-            out.push('\n');
+    let out = with_line(left, &arc::pointer_line(label, &prel));
+    write::replace(live, &out).map_err(|_| 2_u8)
+}
+
+/// The `filed` entries of the review file `text` written into the group's copy at `dest`, its
+/// links relocated: appended to a copy already there, else a new copy under the file's head; then
+/// read back to check every entry landed.
+///
+/// # Errors
+/// A write failed, or the copy does not hold every entry once written.
+fn file_entries(
+    dest: &Path,
+    (text, filed): (&str, &str),
+    group: &Path,
+    ns: &Path,
+) -> Result<(), Failure> {
+    fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
+    let chunk = tmp_relocated(filed, dest, group, ns).ok_or(2_u8)?;
+    if dest.exists() {
+        append_missing(dest, &chunk)?;
+    } else {
+        let view = format!(
+            "{}\n{}",
+            arc::review_head(text),
+            arc::missing_blocks("", filed)
+        );
+        let first = tmp_relocated(&view, dest, group, ns).ok_or(2_u8)?;
+        if write::replace(dest, &first).is_err() {
+            discard(dest);
+            return Err(2);
         }
-        out.push_str(&ptr);
-        out.push('\n');
     }
-    write::replace(&live, &out).map_err(|_| 2_u8)
+    if arc::missing_blocks(&fs::read_to_string(dest).map_err(|_| 2_u8)?, &chunk).is_empty() {
+        Ok(())
+    } else {
+        Err(2)
+    }
+}
+
+/// The dispositions a review file files: a plan record's closed ones, every one with `all`, else
+/// the reviewed ones.
+fn review_dispositions(key: &str, all: bool) -> &'static str {
+    if key == "plan-record" {
+        PLAN_RECORD_CLOSED
+    } else if all {
+        "*"
+    } else {
+        REVIEW_DISPOSITIONS
+    }
+}
+
+/// Whether a review file holds any entry, its `Filed:` pointers aside.
+fn has_entries(text: &str) -> bool {
+    text.lines()
+        .any(|l| l.starts_with("- ") && !l.starts_with("- Filed:"))
+}
+
+/// The blocks of `chunk` that `dest` does not hold yet, appended to it.
+fn append_missing(dest: &Path, chunk: &str) -> Result<(), Failure> {
+    let have = fs::read_to_string(dest).map_err(|_| 2_u8)?;
+    let missing = arc::missing_blocks(&have, chunk);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let sep = if have.is_empty() || have.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    write::replace(dest, &format!("{have}{sep}{missing}")).map_err(|_| 2_u8)
+}
+
+/// `text` with `line` as its last line, unless a line of it already reads so.
+fn with_line(mut text: String, line: &str) -> String {
+    if text.lines().any(|l| l == line) {
+        return text;
+    }
+    if text.lines().last().is_some_and(|l| !l.trim().is_empty()) {
+        text.push('\n');
+    }
+    text.push_str(line);
+    text.push('\n');
+    text
 }
 
 /// One snag per Filed pointer whose target is not a readable file inside the state folder.
@@ -336,52 +382,58 @@ pub fn check_pointers(site: &Site) -> Result<(), Failure> {
             continue;
         };
         let text = fs::read_to_string(&live).unwrap_or_default();
-        for line in text.split_terminator('\n') {
-            let Some(rest) = line.strip_prefix("Filed: [") else {
-                continue;
-            };
-            let Some((label, tail)) = rest.split_once("](") else {
-                continue;
-            };
-            let Some(rel) = tail.strip_suffix(')').filter(|r| {
-                !label.is_empty() && !label.contains(']') && !r.is_empty() && !r.contains(')')
-            }) else {
-                continue;
-            };
-            let dest = (!nightshift_domain::path_text::is_absolute(rel))
-                .then(|| {
-                    arc::normalize_path(&format!(
-                        "{}/{rel}",
-                        live.parent().map_or_default(|p| p.display().to_string())
-                    ))
-                })
-                .filter(|d| d.starts_with(&format!("{ns}/")));
-            if dest.as_deref().is_some_and(|d| is_plain_file(Path::new(d))) {
-                continue;
+        for rel in text.split_terminator('\n').filter_map(filed_pointer) {
+            if !pointer_resolves(&live, rel, &ns) {
+                log_broken_pointer(&snag, rel)?;
             }
-            let have = fs::read_to_string(&snag).unwrap_or_default();
-            if have.contains(&format!("broken archive pointer · {rel} ")) {
-                continue;
-            }
-            let mut text = if snag.is_file() {
-                have
-            } else {
-                "# Snag Log\n\n".to_owned()
-            };
-            if let Some(parent) = snag.parent() {
-                fs::create_dir_all(parent).map_err(|_| 2_u8)?;
-            }
-            for part in [
-                "- broken archive pointer · ",
-                rel,
-                " is not a readable file\n",
-            ] {
-                text.push_str(part);
-            }
-            fs::write(&snag, text).map_err(|_| 2_u8)?;
         }
     }
     Ok(())
+}
+
+/// The path a well-formed `Filed: [label](path)` line points at.
+fn filed_pointer(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("Filed: [")?;
+    let (label, tail) = rest.split_once("](")?;
+    tail.strip_suffix(')')
+        .filter(|r| !label.is_empty() && !label.contains(']') && !r.is_empty() && !r.contains(')'))
+}
+
+/// Whether the relative pointer `rel` in `live` names a plain file inside the state folder `ns`.
+fn pointer_resolves(live: &Path, rel: &str, ns: &str) -> bool {
+    let dest = (!nightshift_domain::path_text::is_absolute(rel))
+        .then(|| {
+            arc::normalize_path(&format!(
+                "{}/{rel}",
+                live.parent().map_or_default(|p| p.display().to_string())
+            ))
+        })
+        .filter(|d| d.starts_with(&format!("{ns}/")));
+    dest.as_deref().is_some_and(|d| is_plain_file(Path::new(d)))
+}
+
+/// A `broken archive pointer` snag for `rel`, once, in the snag log at `snag`.
+fn log_broken_pointer(snag: &Path, rel: &str) -> Result<(), Failure> {
+    let have = fs::read_to_string(snag).unwrap_or_default();
+    if have.contains(&format!("broken archive pointer · {rel} ")) {
+        return Ok(());
+    }
+    let mut text = if snag.is_file() {
+        have
+    } else {
+        "# Snag Log\n\n".to_owned()
+    };
+    if let Some(parent) = snag.parent() {
+        fs::create_dir_all(parent).map_err(|_| 2_u8)?;
+    }
+    for part in [
+        "- broken archive pointer · ",
+        rel,
+        " is not a readable file\n",
+    ] {
+        text.push_str(part);
+    }
+    fs::write(snag, text).map_err(|_| 2_u8)
 }
 
 /// Move each unanswered decision, unchanged, into the project inbox; a different file already
@@ -402,36 +454,46 @@ pub fn carry_decisions(site: &Site) -> Result<(), Failure> {
     }
     for f in md_files(&src) {
         let text = fs::read_to_string(&f).unwrap_or_default();
-        if nightshift_domain::decision::is_notice(&text) {
-            continue;
+        if is_open_decision(&text) {
+            carry_decision(&f, &text, &dest, ns)?;
         }
-        let status = record::get(&text, "status");
-        if !(status.is_empty() || status == "open") {
-            continue;
-        }
-        let name = f
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        let to = dest.join(&name);
-        let shown = f
-            .strip_prefix(ns)
-            .map_or_default(|p| p.display().to_string());
-        if is_link(&to) {
-            eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} is a symlink");
-            continue;
-        }
-        if to.exists() {
-            if to.is_file() && fs::read(&to).ok() == Some(text.clone().into_bytes()) {
-                fs::remove_file(&f).map_err(|_| 2_u8)?;
-            } else {
-                eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} already holds a different file");
-            }
-            continue;
-        }
-        fs::create_dir_all(&dest).map_err(|_| 2_u8)?;
-        fs::rename(&f, &to).map_err(|_| 2_u8)?;
     }
     Ok(())
+}
+
+/// Whether a parked file is a decision still open, not a notice.
+fn is_open_decision(text: &str) -> bool {
+    if nightshift_domain::decision::is_notice(text) {
+        return false;
+    }
+    let status = record::get(text, "status");
+    status.is_empty() || status == "open"
+}
+
+/// One open decision `f`, holding `text`, moved into `dest`: removed when `dest` already holds
+/// the same file, kept with a note when it holds a different one or a link.
+fn carry_decision(f: &Path, text: &str, dest: &Path, ns: &Path) -> Result<(), Failure> {
+    let name = f
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let to = dest.join(&name);
+    let shown = f
+        .strip_prefix(ns)
+        .map_or_default(|p| p.display().to_string());
+    if is_link(&to) {
+        eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} is a symlink");
+        return Ok(());
+    }
+    if to.exists() {
+        if to.is_file() && fs::read(&to).ok().as_deref() == Some(text.as_bytes()) {
+            fs::remove_file(f).map_err(|_| 2_u8)?;
+        } else {
+            eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} already holds a different file");
+        }
+        return Ok(());
+    }
+    fs::create_dir_all(dest).map_err(|_| 2_u8)?;
+    fs::rename(f, &to).map_err(|_| 2_u8)
 }
 
 /// Move each open snag onto the project snag log and take it out of the run's log.

@@ -125,60 +125,67 @@ impl Verb<'_> {
         }
         match self.mode {
             Mode::Paths => self.path_word(w),
-            Mode::Content => match w {
-                "-Value" | "--Value" | "-InputObject" | "--InputObject" => self.next = Next::Skip,
-                "-Path" | "--Path" | "-LiteralPath" | "--LiteralPath" | "-FilePath"
-                | "--FilePath" => self.next = Next::Take,
-                t if t.starts_with('-') => {}
-                _ => {
-                    if !self.seen {
-                        self.out.push(w.to_owned());
-                        self.seen = true;
-                    }
-                }
-            },
-            Mode::Sed => match w {
-                "-e" | "-f" | "--expression" | "--file" => self.next = Next::Skip,
-                t if t == "-i"
-                    || t == "--in-place"
-                    || t.starts_with("-i.")
-                    || t.starts_with("--in-place=") =>
-                {
-                    self.inplace = true;
-                }
-                t if t.starts_with('-') => {}
-                _ => {
-                    if self.inplace && !sed_program(w) {
-                        self.out.push(w.to_owned());
-                    }
-                }
-            },
-            Mode::Shell => match w {
-                "-c" | "-e" | "--command" | "-Command" | "--eval" => self.next = Next::Take,
-                // `-[a-zA-Z]*c*`: a letter after the dash, then a `c` somewhere after it.
-                t if t.starts_with('-')
-                    && t[1..]
-                        .chars()
-                        .next()
-                        .is_some_and(|c| c.is_ascii_alphabetic())
-                    && t.get(2..).is_some_and(|r| r.contains('c')) =>
-                {
-                    self.next = Next::Take;
-                }
-                t if t.starts_with('-') => {}
-                _ => {
-                    if self.base == "eval" {
-                        write_targets_at(w, self.depth + 1, self.out);
-                    } else {
-                        self.out.push(w.to_owned());
-                    }
-                }
-            },
+            Mode::Content => self.content_word(w),
+            Mode::Sed => self.sed_word(w),
+            Mode::Shell => self.shell_word(w),
             Mode::Other => match w {
                 "-c" | "-e" | "--command" | "-Command" | "--eval" => self.next = Next::Take,
                 t if t.starts_with('-') => {}
                 _ => self.out.push(w.to_owned()),
             },
+        }
+    }
+
+    /// A word of a content writer: the first plain word is the target.
+    fn content_word(&mut self, w: &str) {
+        match w {
+            "-Value" | "--Value" | "-InputObject" | "--InputObject" => self.next = Next::Skip,
+            "-Path" | "--Path" | "-LiteralPath" | "--LiteralPath" | "-FilePath" | "--FilePath" => {
+                self.next = Next::Take;
+            }
+            t if t.starts_with('-') => {}
+            _ => {
+                if !self.seen {
+                    self.out.push(w.to_owned());
+                    self.seen = true;
+                }
+            }
+        }
+    }
+
+    /// A word of `sed`: with in-place editing on, every word that is not the program is a target.
+    fn sed_word(&mut self, w: &str) {
+        match w {
+            "-e" | "-f" | "--expression" | "--file" => self.next = Next::Skip,
+            t if t == "-i"
+                || t == "--in-place"
+                || t.starts_with("-i.")
+                || t.starts_with("--in-place=") =>
+            {
+                self.inplace = true;
+            }
+            t if t.starts_with('-') => {}
+            _ => {
+                if self.inplace && !sed_program(w) {
+                    self.out.push(w.to_owned());
+                }
+            }
+        }
+    }
+
+    /// A word of a shell: a command option's value is read as a command, `eval`'s words too.
+    fn shell_word(&mut self, w: &str) {
+        match w {
+            "-c" | "-e" | "--command" | "-Command" | "--eval" => self.next = Next::Take,
+            t if is_command_flag_cluster(t) => self.next = Next::Take,
+            t if t.starts_with('-') => {}
+            _ => {
+                if self.base == "eval" {
+                    write_targets_at(w, self.depth + 1, self.out);
+                } else {
+                    self.out.push(w.to_owned());
+                }
+            }
         }
     }
 
@@ -215,6 +222,16 @@ impl Verb<'_> {
             _ => self.out.push(w.to_owned()),
         }
     }
+}
+
+/// Whether `t` matches `-[a-zA-Z]*c*`: a letter after the dash, then a `c` somewhere after it.
+fn is_command_flag_cluster(t: &str) -> bool {
+    t.starts_with('-')
+        && t[1..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+        && t.get(2..).is_some_and(|r| r.contains('c'))
 }
 
 /// The paths one simple command, given as its words, writes.
@@ -300,35 +317,21 @@ fn take_substitution(s: &[char], mut i: usize, depth: usize, out: &mut Vec<Strin
     while i < s.len() && nest > 0 {
         let c = s[i];
         if let Some(q) = quote {
-            inner.push(c);
-            if c == '\\' && q == '"' {
-                i += 1;
-                if i >= s.len() {
-                    break;
-                }
-                inner.push(s[i]);
-            } else if c == q {
+            let (at, closed) = quoted_in_substitution(s, i, q, &mut inner);
+            if closed {
                 quote = None;
             }
-            i += 1;
+            i = at;
             continue;
         }
         match c {
-            '\'' | '"' => {
-                quote = Some(c);
-                inner.push(c);
-            }
-            '(' => {
-                nest += 1;
-                inner.push(c);
-            }
-            ')' => {
-                nest -= 1;
-                if nest > 0 {
-                    inner.push(c);
-                }
-            }
-            _ => inner.push(c),
+            '\'' | '"' => quote = Some(c),
+            '(' => nest += 1,
+            ')' => nest -= 1,
+            _ => {}
+        }
+        if c != ')' || nest > 0 {
+            inner.push(c);
         }
         i += 1;
     }
@@ -336,6 +339,21 @@ fn take_substitution(s: &[char], mut i: usize, depth: usize, out: &mut Vec<Strin
         write_targets_at(&inner, depth + 1, out);
     }
     i
+}
+
+/// One character inside quotes `q` within a substitution body, kept in `inner`: where the scan
+/// resumes and whether the quote closed.
+fn quoted_in_substitution(s: &[char], i: usize, q: char, inner: &mut String) -> (usize, bool) {
+    let c = s[i];
+    inner.push(c);
+    if c == '\\' && q == '"' {
+        let Some(&next) = s.get(i + 1) else {
+            return (i + 1, false);
+        };
+        inner.push(next);
+        return (i + 2, false);
+    }
+    (i + 1, c == q)
 }
 
 /// From index `i`, read a backtick body whose opening was consumed, and read it as a command.

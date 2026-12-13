@@ -353,51 +353,16 @@ pub fn unavailable(site: &Site, label: &str, reason: &str) -> Option<String> {
     if !punch::items(&text).iter().any(|i| i.label == label) {
         return None;
     }
-    let reason = reason.replace(['\n', '\r', '\t'], " ");
-    let reason = reason
-        .split(' ')
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let reason = if reason.is_empty() {
-        "not produced".to_owned()
-    } else {
-        reason
-    };
+    let reason = one_line(reason);
     let line = punch::item_evidence(&text, label);
     let mode = effective(site, &line, "unavailable");
     if mode == "hold" || mode == "note" {
-        let receipt = crate::receipts::path(site, label, None);
-        if is_link(&receipt) {
-            return None;
-        }
-        if !receipt.is_file() {
-            fs::create_dir_all(receipt.parent()?).ok()?;
-            fs::write(&receipt, format!("# {label}\n")).ok()?;
-        }
-        write_block(
-            &receipt,
-            "evidence-unavailable",
-            &ev::unavailable_text(&line, &reason),
-        )
-        .ok()?;
+        record_unavailable(site, label, &ev::unavailable_text(&line, &reason))?;
     }
     match mode.as_str() {
         "hold" => {
             crate::write::replace(&punch_file, &punch::set_box(&text, label, '-')).ok()?;
-            let snag = site.path("snag-log")?;
-            fs::create_dir_all(snag.parent()?).ok()?;
-            let marker = format!(
-                "- {label} · {reason} · accepted-tradeoff · {}",
-                chrono::Utc::now().format("%Y-%m-%d")
-            );
-            if !snag.is_file() {
-                fs::write(&snag, "# Snag Log\n\n").ok()?;
-            }
-            if !is_link(&snag) && !fs::read_to_string(&snag).ok()?.lines().any(|l| l == marker) {
-                let mut f = fs::OpenOptions::new().append(true).open(&snag).ok()?;
-                std::io::Write::write_all(&mut f, format!("{marker}\n").as_bytes()).ok()?;
-            }
+            log_tradeoff(site, label, &reason)?;
         }
         "park" => {
             if !park(
@@ -412,4 +377,51 @@ pub fn unavailable(site: &Site, label: &str, reason: &str) -> Option<String> {
         _ => crate::write::replace(&punch_file, &punch::set_box(&text, label, 'x')).ok()?,
     }
     Some(mode)
+}
+
+/// A reason on one line with single spaces, `not produced` when it is blank.
+fn one_line(reason: &str) -> String {
+    let reason = reason.replace(['\n', '\r', '\t'], " ");
+    let reason = reason
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if reason.is_empty() {
+        "not produced".to_owned()
+    } else {
+        reason
+    }
+}
+
+/// The `evidence-unavailable` block written into the item's receipt, which is made when absent.
+/// `None` when the receipt is a link or a write failed.
+fn record_unavailable(site: &Site, label: &str, block: &str) -> Option<()> {
+    let receipt = crate::receipts::path(site, label, None);
+    if is_link(&receipt) {
+        return None;
+    }
+    if !receipt.is_file() {
+        fs::create_dir_all(receipt.parent()?).ok()?;
+        fs::write(&receipt, format!("# {label}\n")).ok()?;
+    }
+    write_block(&receipt, "evidence-unavailable", block).ok()
+}
+
+/// An `accepted-tradeoff` snag for the held item, once a day, in the snag log.
+fn log_tradeoff(site: &Site, label: &str, reason: &str) -> Option<()> {
+    let snag = site.path("snag-log")?;
+    fs::create_dir_all(snag.parent()?).ok()?;
+    let marker = format!(
+        "- {label} · {reason} · accepted-tradeoff · {}",
+        chrono::Utc::now().format("%Y-%m-%d")
+    );
+    if !snag.is_file() {
+        fs::write(&snag, "# Snag Log\n\n").ok()?;
+    }
+    if !is_link(&snag) && !fs::read_to_string(&snag).ok()?.lines().any(|l| l == marker) {
+        let mut f = fs::OpenOptions::new().append(true).open(&snag).ok()?;
+        std::io::Write::write_all(&mut f, format!("{marker}\n").as_bytes()).ok()?;
+    }
+    Some(())
 }

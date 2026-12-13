@@ -223,36 +223,7 @@ fn figures(
         work = "off".into();
         paused_out = "off".into();
     }
-    let (input, output, mut extras) = if records::receipts(site, "usage") == "off" {
-        (
-            "off".to_owned(),
-            "off".to_owned(),
-            "cw=off cr=off rea=off".to_owned(),
-        )
-    } else {
-        let get = |d: &str| {
-            field(&sp.fields, d).map_or_else(
-                || "-".to_owned(),
-                |v| {
-                    if v.is_empty() {
-                        "-".to_owned()
-                    } else {
-                        v.to_owned()
-                    }
-                },
-            )
-        };
-        (
-            get("input"),
-            get("output"),
-            format!(
-                "cw={} cr={} rea={}",
-                get("cache_write"),
-                get("cache_read"),
-                get("reasoning")
-            ),
-        )
-    };
+    let (input, output, mut extras) = token_figures(site, &sp.fields);
     put!(extras, " paused={paused_out}");
     if !why.is_empty() {
         put!(extras, " why={}", encode(&why));
@@ -266,11 +237,50 @@ fn figures(
     if !sp.hosts.is_empty() {
         put!(extras, " host={}", sp.hosts);
     }
+    context_extras(site, (label, sp.start, sp.end), receipt, &mut extras);
+    (work, input, output, extras)
+}
+
+/// Input, output and the cache and reasoning fields of a span's `fields`, `-` for each that is
+/// missing, or `off` for each when the receipts leave usage out.
+fn token_figures(site: &Site, fields: &str) -> (String, String, String) {
+    if records::receipts(site, "usage") == "off" {
+        return (
+            "off".to_owned(),
+            "off".to_owned(),
+            "cw=off cr=off rea=off".to_owned(),
+        );
+    }
+    let get = |d: &str| {
+        field(fields, d)
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| "-".to_owned(), str::to_owned)
+    };
+    (
+        get("input"),
+        get("output"),
+        format!(
+            "cw={} cr={} rea={}",
+            get("cache_write"),
+            get("cache_read"),
+            get("reasoning")
+        ),
+    )
+}
+
+/// The effort, commits, progress note and budgets reached for `label`'s span, each added to
+/// `extras` when there is one.
+fn context_extras(
+    site: &Site,
+    (label, start, end): (&str, i64, i64),
+    receipt: &Path,
+    extras: &mut String,
+) {
     let effort = records::launch_effort(site);
     if !effort.is_empty() {
         put!(extras, " effort={effort}");
     }
-    let commits = commits(site, sp.start, sp.end);
+    let commits = commits(site, start, end);
     if !commits.is_empty() {
         put!(extras, " commits={commits}");
     }
@@ -279,18 +289,18 @@ fn figures(
         put!(extras, " note={}", encode(&note));
     }
     for kind in ["soft", "hard"] {
-        if let Some(at) = records::budget_reached(site, label, kind) {
-            put!(extras, " {kind}={at}");
-            if !extras.contains(" limit=") {
-                put!(
-                    extras,
-                    " limit={}",
-                    encode(&records::budget_text(site, label))
-                );
-            }
+        let Some(at) = records::budget_reached(site, label, kind) else {
+            continue;
+        };
+        put!(extras, " {kind}={at}");
+        if !extras.contains(" limit=") {
+            put!(
+                extras,
+                " limit={}",
+                encode(&records::budget_text(site, label))
+            );
         }
     }
-    (work, input, output, extras)
 }
 
 /// The span the last mark just closed, recorded as one session in the item's receipt.
@@ -431,17 +441,7 @@ pub fn usage_tick(site: &Site, label: &str) {
         .and_then(|l| l.split('\t').next())
         .and_then(|e| e.parse().ok())
         .unwrap_or(0);
-    let (mut at, mut total, mut hosts) = (None, None, None);
-    if let Some(late) = usage::late_tick(site, label, since) {
-        let mut c = late.trim_end_matches('\n').split('\t');
-        at = c.next().and_then(|v| v.parse().ok());
-        total = c.next().map(str::to_owned);
-        hosts = c.next().map(str::to_owned);
-        let when = at
-            .and_then(|a| local_time(a, Precision::Second))
-            .unwrap_or_default();
-        log(site, &format!("gate: \"{label}\" was ticked at {when} and recorded late; its time and tokens come from the session transcript"));
-    }
+    let (at, total, hosts) = late_tick(site, label, since);
     if usage::mark(site, label, "tick", at, total.as_deref(), hosts.as_deref()).is_err() {
         return;
     }
@@ -463,17 +463,44 @@ pub fn usage_tick(site: &Site, label: &str) {
             eprintln!("ns: the {what} record of {label} was not updated: {e}");
         }
     }
-    for key in ["receipt-due", "report-due"] {
-        if let Some(f) = site.path(key) {
-            if let Err(e) = fs::remove_file(&f) {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    eprintln!("ns: could not remove {}: {e}", f.display());
-                }
-            }
-        }
-    }
+    clear_due(site);
     if let Err(e) = receipts_index::write_index(site, false) {
         eprintln!("ns: the receipts index was not rewritten: {e}");
+    }
+}
+
+/// When a tick of `label` after `since` was recorded late, its time, token total and hosts from
+/// the session transcript, logged; all `None` when it was not.
+fn late_tick(
+    site: &Site,
+    label: &str,
+    since: i64,
+) -> (Option<i64>, Option<String>, Option<String>) {
+    let Some(late) = usage::late_tick(site, label, since) else {
+        return (None, None, None);
+    };
+    let mut c = late.trim_end_matches('\n').split('\t');
+    let at: Option<i64> = c.next().and_then(|v| v.parse().ok());
+    let total = c.next().map(str::to_owned);
+    let hosts = c.next().map(str::to_owned);
+    let when = at
+        .and_then(|a| local_time(a, Precision::Second))
+        .unwrap_or_default();
+    log(site, &format!("gate: \"{label}\" was ticked at {when} and recorded late; its time and tokens come from the session transcript"));
+    (at, total, hosts)
+}
+
+/// The receipt-due and report-due markers removed; a failure other than absence is told.
+fn clear_due(site: &Site) {
+    for f in ["receipt-due", "report-due"]
+        .into_iter()
+        .filter_map(|k| site.path(k))
+    {
+        if let Err(e) = fs::remove_file(&f) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("ns: could not remove {}: {e}", f.display());
+            }
+        }
     }
 }
 
@@ -628,10 +655,11 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     if usage::mark_count(site) == 0 {
         mark_arm(site, transcripts)?;
     }
-    if let Some(run) = site.selected_run() {
-        if site.layout().helper_field(&run, "parent").is_some() {
-            return Ok(());
-        }
+    let helper = site
+        .selected_run()
+        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
+    if helper {
+        return Ok(());
     }
     let mut labels = uncharged_labels(site, true)?;
     if labels.is_empty() {
@@ -639,21 +667,27 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     }
     let owner = usage::active(site).unwrap_or_default();
     if !owner.is_empty() {
-        if labels.contains(&owner) {
-            let mut seen = false;
-            labels.retain(|l| *l != owner || std::mem::replace(&mut seen, true));
-            labels.insert(0, owner.clone());
-        } else if item_is_open(site, &owner)
-            && usage::mark(site, &owner, "switch", None, None, None).is_ok()
-        {
-            session_row(site, &owner, session_end(site, &owner));
-        }
+        owner_first(site, &owner, &mut labels);
     }
     for label in labels {
         usage_tick(site, &label);
     }
     set_active(site, None);
     Ok(())
+}
+
+/// The active item `owner` charged first when it is among `labels`; else, when it is still open,
+/// its span closed as a switch.
+fn owner_first(site: &Site, owner: &str, labels: &mut Vec<String>) {
+    if labels.iter().any(|l| l == owner) {
+        let mut seen = false;
+        labels.retain(|l| l != owner || std::mem::replace(&mut seen, true));
+        labels.insert(0, owner.to_owned());
+    } else if item_is_open(site, owner)
+        && usage::mark(site, owner, "switch", None, None, None).is_ok()
+    {
+        session_row(site, owner, session_end(site, owner));
+    }
 }
 
 /// The running totals the last mark at or before `end` holds: `(total, host totals)`.
@@ -780,37 +814,10 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
         if end <= start {
             continue;
         }
-        let marks = fs::read_to_string(&marks_file)?;
-        if nightshift_domain::usage::span_marked(&marks, start, end) {
-            totals = totals_at(&marks, end);
-            start = end;
-            continue;
-        }
-        if let Some(next) =
-            close_from_transcript(site, &label, "tick", "ticked", (start, end), &totals)
-        {
-            wrote = true;
-            if usage::active(site).as_deref() == Some(label.as_str()) {
-                set_active(site, None);
-            }
-            totals = next;
-        }
+        wrote |= tick_span(site, &marks_file, &label, (start, end), &mut totals)?;
         start = end;
     }
-    if let Some(active) = usage::active(site).filter(|a| item_is_open(site, a)) {
-        let end = paths.iter().filter_map(|p| usage::last_epoch(p)).max();
-        let marks = fs::read_to_string(&marks_file)?;
-        if let Some(end) =
-            end.filter(|e| *e > start && !nightshift_domain::usage::span_marked(&marks, start, *e))
-        {
-            if close_from_transcript(site, &active, "pause", "paused", (start, end), &totals)
-                .is_some()
-            {
-                wrote = true;
-                set_active(site, None);
-            }
-        }
-    }
+    wrote |= pause_active(site, &marks_file, &paths, start, &totals)?;
     if wrote {
         if let Err(e) = receipts_index::write_index(site, false) {
             eprintln!("ns: the receipts index was not rewritten: {e}");
@@ -818,4 +825,61 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
         crate::morning::redraw(site);
     }
     Ok(wrote)
+}
+
+/// The span of a tick of `label` closed from the transcript unless the marks already hold it;
+/// `totals` move to its end either way. Returns whether a span was written.
+///
+/// # Errors
+/// The marks could not be read.
+fn tick_span(
+    site: &Site,
+    marks_file: &Path,
+    label: &str,
+    (start, end): (i64, i64),
+    totals: &mut (String, String),
+) -> std::io::Result<bool> {
+    let marks = fs::read_to_string(marks_file)?;
+    if nightshift_domain::usage::span_marked(&marks, start, end) {
+        *totals = totals_at(&marks, end);
+        return Ok(false);
+    }
+    let Some(next) = close_from_transcript(site, label, "tick", "ticked", (start, end), totals)
+    else {
+        return Ok(false);
+    };
+    if usage::active(site).as_deref() == Some(label) {
+        set_active(site, None);
+    }
+    *totals = next;
+    Ok(true)
+}
+
+/// The open active item's span from `start` to the transcripts' last entry closed as a pause,
+/// unless the marks already hold it. Returns whether a span was written.
+///
+/// # Errors
+/// The marks could not be read.
+fn pause_active(
+    site: &Site,
+    marks_file: &Path,
+    paths: &[PathBuf],
+    start: i64,
+    totals: &(String, String),
+) -> std::io::Result<bool> {
+    let Some(active) = usage::active(site).filter(|a| item_is_open(site, a)) else {
+        return Ok(false);
+    };
+    let end = paths.iter().filter_map(|p| usage::last_epoch(p)).max();
+    let marks = fs::read_to_string(marks_file)?;
+    let Some(end) =
+        end.filter(|e| *e > start && !nightshift_domain::usage::span_marked(&marks, start, *e))
+    else {
+        return Ok(false);
+    };
+    if close_from_transcript(site, &active, "pause", "paused", (start, end), totals).is_none() {
+        return Ok(false);
+    }
+    set_active(site, None);
+    Ok(true)
 }

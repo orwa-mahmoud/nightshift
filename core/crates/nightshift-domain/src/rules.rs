@@ -694,10 +694,8 @@ impl Scanner<'_> {
     }
 
     fn custom_worker(&mut self, name: &str) -> Read<()> {
-        let start = self.i;
         let mut got = false;
-        let name = name.to_owned();
-        if self.src.get(start + 1..).is_some_and(|rest| {
+        if self.src.get(self.i + 1..).is_some_and(|rest| {
             rest.iter()
                 .find(|c| !matches!(c, b' ' | b'\t' | b'\n' | b'\r'))
                 == Some(&b'}')
@@ -706,52 +704,14 @@ impl Scanner<'_> {
         }
         self.object(
             |_| Ok(()),
-            |s, key| {
-                match key.as_str() {
-                    "command" => {
-                        if s.peek() != Some(b'"') {
-                            return Err("unexpected nesting");
-                        }
-                        let text = s.string()?;
-                        if text.is_empty() {
-                            return Err("unknown type");
-                        }
-                        let path = format!("custom.{name}.command");
-                        s.rows
-                            .push(Row::new("workers", &path, "", Kind::String, encode(&text)));
-                        got = true;
-                    }
-                    "usage" => {
-                        if s.peek() != Some(b'{') {
-                            return Err("unexpected nesting");
-                        }
-                        let name = name.clone();
-                        let usage_key = |key: &str| {
-                            if matches!(key, "format" | "inputTokens" | "outputTokens") {
-                                Ok(())
-                            } else {
-                                Err("unexpected nesting")
-                            }
-                        };
-                        s.object(usage_key, |s, key| {
-                            if s.peek() != Some(b'"') {
-                                return Err("unexpected nesting");
-                            }
-                            let text = s.string()?;
-                            let path = format!("custom.{name}.usage.{key}");
-                            s.rows.push(Row::new(
-                                "workers",
-                                &path,
-                                "",
-                                Kind::String,
-                                encode(&text),
-                            ));
-                            Ok(())
-                        })?;
-                    }
-                    _ => return Err("unexpected nesting"),
+            |s, key| match key.as_str() {
+                "command" => {
+                    s.custom_command(name)?;
+                    got = true;
+                    Ok(())
                 }
-                Ok(())
+                "usage" => s.custom_usage(name),
+                _ => Err("unexpected nesting"),
             },
         )?;
         if got {
@@ -759,6 +719,45 @@ impl Scanner<'_> {
         } else {
             Err("unknown type")
         }
+    }
+
+    /// A custom worker's `command`: a string that is not empty.
+    fn custom_command(&mut self, name: &str) -> Read<()> {
+        if self.peek() != Some(b'"') {
+            return Err("unexpected nesting");
+        }
+        let text = self.string()?;
+        if text.is_empty() {
+            return Err("unknown type");
+        }
+        let path = format!("custom.{name}.command");
+        self.rows
+            .push(Row::new("workers", &path, "", Kind::String, encode(&text)));
+        Ok(())
+    }
+
+    /// A custom worker's `usage`: an object of the string fields a usage reading names.
+    fn custom_usage(&mut self, name: &str) -> Read<()> {
+        if self.peek() != Some(b'{') {
+            return Err("unexpected nesting");
+        }
+        let usage_key = |key: &str| {
+            if matches!(key, "format" | "inputTokens" | "outputTokens") {
+                Ok(())
+            } else {
+                Err("unexpected nesting")
+            }
+        };
+        self.object(usage_key, |s, key| {
+            if s.peek() != Some(b'"') {
+                return Err("unexpected nesting");
+            }
+            let text = s.string()?;
+            let path = format!("custom.{name}.usage.{key}");
+            s.rows
+                .push(Row::new("workers", &path, "", Kind::String, encode(&text)));
+            Ok(())
+        })
     }
 }
 

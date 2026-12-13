@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::{
-    decision_file, file_id, is_notice_title, notice_file, parse, prose, title, Context,
+    decision_file, file_id, is_notice_title, notice_file, parse, prose, title, Bullet, Context,
 };
 use nightshift_domain::naming::{number, slug, title as words_of};
 use nightshift_domain::punch::items;
@@ -30,6 +30,25 @@ pub enum StoreError {
 
 fn failed(what: impl std::fmt::Display) -> StoreError {
     StoreError::Failed(what.to_string())
+}
+
+/// The open decision file `one` answered by `parsed`: its prose appended, then `by`, `answered`
+/// and `status` set in the header.
+fn answer(one: &Path, parsed: &Bullet) -> Result<(), StoreError> {
+    let mut text = fs::read_to_string(one).map_err(failed)?;
+    if !parsed.rest.is_empty() {
+        text.push('\n');
+        text.push_str(&parsed.rest);
+        text.push('\n');
+    }
+    if !parsed.by.is_empty() {
+        text = record::set(&text, "by", &parsed.by)
+            .ok_or_else(|| failed("the header cannot take by"))?;
+    }
+    text = record::set(&text, "answered", &local_now(Precision::Minute))
+        .ok_or_else(|| failed("no header"))?;
+    text = record::set(&text, "status", &parsed.status).ok_or_else(|| failed("no header"))?;
+    write::replace(one, &text).map_err(failed)
 }
 
 /// The run a decision file belongs to: a helper's parent, else the run itself.
@@ -172,20 +191,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
         let [one] = known.as_slice() else {
             return Err(StoreError::Kept);
         };
-        let mut text = fs::read_to_string(one).map_err(failed)?;
-        if !parsed.rest.is_empty() {
-            text.push('\n');
-            text.push_str(&parsed.rest);
-            text.push('\n');
-        }
-        if !parsed.by.is_empty() {
-            text = record::set(&text, "by", &parsed.by)
-                .ok_or_else(|| failed("the header cannot take by"))?;
-        }
-        text = record::set(&text, "answered", &local_now(Precision::Minute))
-            .ok_or_else(|| failed("no header"))?;
-        text = record::set(&text, "status", &parsed.status).ok_or_else(|| failed("no header"))?;
-        return write::replace(one, &text).map_err(failed);
+        return answer(one, &parsed);
     }
     fs::create_dir_all(&dir).map_err(failed)?;
     if !is_plain_folder(&dir) {

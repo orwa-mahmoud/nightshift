@@ -45,76 +45,98 @@ fn plain(line: &str) -> String {
 /// Read a file's text.
 #[must_use]
 pub fn read(text: &str) -> Inbox {
-    let mut inbox = Inbox::default();
-    let mut buf: Option<(usize, String)> = None;
-    let (mut blank, mut para) = (false, false);
-    let flush = |buf: &mut Option<(usize, String)>, inbox: &mut Inbox| {
-        if let Some((start, text)) = buf.take() {
-            inbox.pieces.push(Piece::Entry { start, text });
-        }
-    };
+    let mut reader = Reader::default();
     for (index, line) in text.split_terminator('\n').enumerate() {
-        let number = index + 1;
+        reader.line(index + 1, line);
+    }
+    reader.flush();
+    reader.inbox
+}
+
+/// A file being read line by line: the entry being gathered, whether a blank line just passed,
+/// and whether a paragraph is open.
+#[derive(Default)]
+struct Reader {
+    inbox: Inbox,
+    buf: Option<(usize, String)>,
+    blank: bool,
+    para: bool,
+}
+
+impl Reader {
+    fn line(&mut self, number: usize, line: &str) {
         let t = plain(line);
         if t.is_empty() {
-            if let Some((_, text)) = buf.as_mut() {
-                text.push('\n');
-                text.push_str(line);
-                blank = true;
-            } else {
-                inbox.pieces.push(Piece::Kept(line.to_owned()));
-            }
-            para = false;
-            continue;
+            self.blank_line(line);
+            return;
         }
         if RULE.is_match(&t) {
-            flush(&mut buf, &mut inbox);
-            blank = false;
-            para = false;
-            inbox.pieces.push(Piece::Kept(line.to_owned()));
-            inbox.rule.get_or_insert(number);
-            continue;
+            self.kept(line);
+            self.para = false;
+            self.inbox.rule.get_or_insert(number);
+            return;
         }
         if t.starts_with('#') || POINTER.is_match(&t) || t.starts_with("(empty") {
-            flush(&mut buf, &mut inbox);
-            blank = false;
-            para = false;
-            inbox.pieces.push(Piece::Kept(line.to_owned()));
-            continue;
+            self.kept(line);
+            self.para = false;
+            return;
         }
-        if buf.is_some() && MARKER.is_match(&t) {
-            if let Some((_, text)) = buf.as_mut() {
-                text.push('\n');
-                text.push_str(line);
-            }
-            blank = false;
-            continue;
+        if self.buf.is_some() && MARKER.is_match(&t) {
+            self.append(line);
+            return;
         }
         if t.starts_with("- ") {
-            flush(&mut buf, &mut inbox);
-            blank = false;
-            buf = Some((number, line.to_owned()));
-            para = false;
-            continue;
+            self.flush();
+            self.blank = false;
+            self.buf = Some((number, line.to_owned()));
+            self.para = false;
+            return;
         }
-        if buf.is_some() && (!blank || t.starts_with(' ')) {
-            if let Some((_, text)) = buf.as_mut() {
-                text.push('\n');
-                text.push_str(line);
-            }
-            blank = false;
-            continue;
+        if self.buf.is_some() && (!self.blank || t.starts_with(' ')) {
+            self.append(line);
+            return;
         }
-        flush(&mut buf, &mut inbox);
-        blank = false;
-        inbox.pieces.push(Piece::Kept(line.to_owned()));
-        if !para {
-            inbox.paragraphs.push((number, t));
+        self.kept(line);
+        if !self.para {
+            self.inbox.paragraphs.push((number, t));
         }
-        para = true;
+        self.para = true;
     }
-    flush(&mut buf, &mut inbox);
-    inbox
+
+    /// Ends the entry being gathered.
+    fn flush(&mut self) {
+        if let Some((start, text)) = self.buf.take() {
+            self.inbox.pieces.push(Piece::Entry { start, text });
+        }
+    }
+
+    /// A line outside every entry, kept as written.
+    fn kept(&mut self, line: &str) {
+        self.flush();
+        self.blank = false;
+        self.inbox.pieces.push(Piece::Kept(line.to_owned()));
+    }
+
+    /// A line of the entry being gathered.
+    fn append(&mut self, line: &str) {
+        if let Some((_, text)) = self.buf.as_mut() {
+            text.push('\n');
+            text.push_str(line);
+        }
+        self.blank = false;
+    }
+
+    /// A blank line: part of the entry being gathered, else kept; it ends a paragraph.
+    fn blank_line(&mut self, line: &str) {
+        if let Some((_, text)) = self.buf.as_mut() {
+            text.push('\n');
+            text.push_str(line);
+            self.blank = true;
+        } else {
+            self.inbox.pieces.push(Piece::Kept(line.to_owned()));
+        }
+        self.para = false;
+    }
 }
 
 /// Whether an entry carries one of the dispositions (a `|` alternation), after a ` · `; `*`

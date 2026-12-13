@@ -273,26 +273,8 @@ impl Main<'_> {
             v.repair("if the lease is still unowned after that, run Reset (\"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns\" reset-shift), which clears a lease no live process holds - a refusal there is not permission to delete the lease directly");
         }
         let paused = fence::site_paused(site);
-        if shift_records::session_present(site) {
-            let pid: String = shift_records::session_line(site, 3)
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
-            let start = shift_records::session_line(site, 4);
-            let host = shift_records::session_host(site);
-            let alive = (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
-                .then(|| recorded(&pid, &start));
-            if !paused && alive == Some(Alive::Yes) {
-                v.refuse(&format!(
-                    "session an agent is already working this punch list on {host}"
-                ));
-                v.repair("ask Nightshift for status, or pause it with ns stop-shift before starting a second shift");
-                v.repair("if that shift is already stopped, clear the leftover session with ns reset-shift");
-            } else if !paused && matches!(alive, Some(Alive::Unknown | Alive::Invalid)) {
-                v.refuse("session process-evidence-unavailable - a pid that kill -0 cannot classify is not a dead session");
-                v.repair("run Start from a shell that can see the recorded process, or pause the shift with ns stop-shift");
-                v.repair("if that shift is already stopped, clear the leftover session with ns reset-shift");
-            }
+        if !paused && shift_records::session_present(site) {
+            self.live_session(v);
         }
         if let Some(l) = lease
             .as_ref()
@@ -312,6 +294,45 @@ impl Main<'_> {
         {
             v.warn("lease terminal clock-out failed without releasing the shift - reopen the recorded conversation rather than resetting the lease");
         }
+        self.recovering_watchman(v);
+        if v.refused {
+            return Err(1);
+        }
+        Ok(lease_valid)
+    }
+
+    /// Refuses while the recorded session's process is alive, or cannot be classified.
+    fn live_session(&self, v: &mut Verdicts) {
+        let site = &self.site;
+        let pid: String = shift_records::session_line(site, 3)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        let start = shift_records::session_line(site, 4);
+        let host = shift_records::session_host(site);
+        let alive = (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| recorded(&pid, &start));
+        match alive {
+            Some(Alive::Yes) => {
+                v.refuse(&format!(
+                    "session an agent is already working this punch list on {host}"
+                ));
+                v.repair("ask Nightshift for status, or pause it with ns stop-shift before starting a second shift");
+            }
+            Some(Alive::Unknown | Alive::Invalid) => {
+                v.refuse("session process-evidence-unavailable - a pid that kill -0 cannot classify is not a dead session");
+                v.repair("run Start from a shell that can see the recorded process, or pause the shift with ns stop-shift");
+            }
+            _ => return,
+        }
+        v.repair(
+            "if that shift is already stopped, clear the leftover session with ns reset-shift",
+        );
+    }
+
+    /// Refuses while a live watchman recovers this armed shift with items still open.
+    fn recovering_watchman(&self, v: &mut Verdicts) {
+        let site = &self.site;
         let open = site
             .path("punch-list")
             .filter(|p| state_dir::is_plain_file(p))
@@ -334,10 +355,6 @@ impl Main<'_> {
                 site.path("stop").unwrap_or_default().display()
             ));
         }
-        if v.refused {
-            return Err(1);
-        }
-        Ok(lease_valid)
     }
 
     /// The cross-host handoff: a prior worker must be fenced before this one takes over.
@@ -562,18 +579,10 @@ impl Main<'_> {
         if self.accounting(v, &mut cleared, was_armed) {
             self.continue_shift(v, last_activity);
         }
-        if let Some(stop) = self.site.path("stop") {
-            if let Err(e) = nightshift_infra::write::drop_path(&stop) {
-                eprintln!("start-preflight: {} was not removed: {e}", stop.display());
-            }
-        }
+        self.drop_marker("stop");
         control::drop_runtime_markers(&self.site);
         if fence::deadline_passed(&self.site) {
-            if let Some(d) = self.site.path("deadline") {
-                if let Err(e) = nightshift_infra::write::drop_path(&d) {
-                    eprintln!("start-preflight: {} was not removed: {e}", d.display());
-                }
-            }
+            self.drop_marker("deadline");
             cleared.push("deadline".to_owned());
         }
         if let Some(parent) = self
@@ -593,6 +602,15 @@ impl Main<'_> {
         v.ok(&format!("markers {shown}"));
         v.ok("lease reset");
         Ok(())
+    }
+
+    /// Removes the marker the layout names `key`, naming one that stays.
+    fn drop_marker(&self, key: &str) {
+        if let Some(path) = self.site.path(key) {
+            if let Err(e) = nightshift_infra::write::drop_path(&path) {
+                eprintln!("start-preflight: {} was not removed: {e}", path.display());
+            }
+        }
     }
 }
 
@@ -705,11 +723,10 @@ impl Main<'_> {
 
     /// The watchman's cadence and prompts, the knobs a plugin update brought, the ask tools.
     fn watch_settings(&self, v: &mut Verdicts) {
-        let env = |name: &str| std::env::var(name).ok();
         let minutes = rules_check::rule(
             &self.site,
             "watchMinutes",
-            env("NIGHTSHIFT_WATCH").as_deref(),
+            std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
         );
         let minutes: u64 = if minutes.bytes().all(|b| b.is_ascii_digit()) {
             minutes.parse().unwrap_or(0)
@@ -718,33 +735,7 @@ impl Main<'_> {
         };
         if minutes > 0 {
             v.ok(&format!("watch-minutes {minutes}"));
-            let ws = self.site.workspace().display().to_string();
-            let run = self.site.selected_run().unwrap_or_default();
-            let expand = |text: String| {
-                nightshift_domain::layout::expand_injected(
-                    self.site.table(),
-                    &ws,
-                    nightshift_domain::layout::layout_version(self.site.state()),
-                    &run,
-                    &text,
-                )
-            };
-            for (key, var, injected) in [
-                ("watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY", false),
-                ("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT", true),
-                ("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT", true),
-            ] {
-                let value = rules_check::rule(&self.site, key, env(var).as_deref());
-                let value = if injected { expand(value) } else { value };
-                if value.is_empty() {
-                    v.refuse(&format!(
-                        "rules {key} is empty, so the watchman would refuse to arm"
-                    ));
-                    v.repair(&format!(
-                        "restore {key} from the shipped rules template with Setup"
-                    ));
-                }
-            }
+            self.watch_prompts(v);
         } else {
             v.ok("watch-minutes 0 (watchman disarmed)");
         }
@@ -766,6 +757,38 @@ impl Main<'_> {
                 "rules a plugin update brought knobs this file lacks: {} - review them with Setup; Start never adds them",
                 new_keys.join(" ")
             ));
+        }
+    }
+
+    /// Refuses when the retry cadence or a revival prompt the watchman arms with is empty, the
+    /// prompts read as the watchman injects them.
+    fn watch_prompts(&self, v: &mut Verdicts) {
+        let ws = self.site.workspace().display().to_string();
+        let run = self.site.selected_run().unwrap_or_default();
+        let expand = |text: String| {
+            nightshift_domain::layout::expand_injected(
+                self.site.table(),
+                &ws,
+                nightshift_domain::layout::layout_version(self.site.state()),
+                &run,
+                &text,
+            )
+        };
+        for (key, var, injected) in [
+            ("watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY", false),
+            ("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT", true),
+            ("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT", true),
+        ] {
+            let value = rules_check::rule(&self.site, key, std::env::var(var).ok().as_deref());
+            let value = if injected { expand(value) } else { value };
+            if value.is_empty() {
+                v.refuse(&format!(
+                    "rules {key} is empty, so the watchman would refuse to arm"
+                ));
+                v.repair(&format!(
+                    "restore {key} from the shipped rules template with Setup"
+                ));
+            }
         }
     }
 

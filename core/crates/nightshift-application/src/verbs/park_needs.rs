@@ -4,6 +4,7 @@
 //! entry cannot be written.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use nightshift_infra::decisions::{parking_add, StoreError};
 use nightshift_infra::run_page::parking_entries;
@@ -26,39 +27,13 @@ fn entry(category: &str, title: &str) -> String {
 
 /// `ns park-needs --project DIR`.
 pub fn run(args: &[String]) -> u8 {
-    let mut project = super::default_project();
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return usage();
-                };
-                project = v.into();
-                i += 2;
-            }
-            "-h" | "--help" => return usage(),
-            other => {
-                eprintln!("park-needs: unknown argument: {other}");
-                return usage();
-            }
-        }
-    }
-    let Ok(host) = fs::canonicalize(&project) else {
-        eprintln!("park-needs: cannot cd to {}", project.display());
-        return 1;
+    let project = match parse(args) {
+        Ok(project) => project,
+        Err(code) => return code,
     };
-    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
-    let workspace = if linked {
-        let Ok(w) = workspace_root(&host) else {
-            eprintln!(
-                "park-needs: invalid .nightshift-link — Nightshift will not guess a workspace"
-            );
-            return 1;
-        };
-        w
-    } else {
-        host
+    let workspace = match workspace(&project) {
+        Ok(workspace) => workspace,
+        Err(code) => return code,
     };
     if !workspace
         .join(nightshift_domain::layout::STATE_FOLDER)
@@ -83,17 +58,7 @@ pub fn run(args: &[String]) -> u8 {
         .filter(|l| l.is_file())
         .and_then(|l| fs::read_to_string(l).ok())
         .unwrap_or_default();
-    let mut added: Vec<(String, String)> = Vec::new();
-    let mut lines: Vec<String> = Vec::new();
-    for (category, title) in nightshift_infra::preflight_needs::assess(&site).gaps() {
-        let line = entry(&category, &title);
-        let bare = line.strip_prefix("- ").unwrap_or(&line);
-        if parked.lines().any(|l| l == line || l == bare) || lines.contains(&line) {
-            continue;
-        }
-        lines.push(line);
-        added.push((category, title));
-    }
+    let (added, lines) = unparked(&site, &parked);
     for line in &lines {
         if let Err(e) = parking_add(&site, line) {
             let why = match e {
@@ -110,4 +75,60 @@ pub fn run(args: &[String]) -> u8 {
     }
     println!("park-needs: added {}", added.len());
     0
+}
+
+/// The project the arguments name; the exit status when they ask for the usage or are not ones
+/// the verb takes.
+fn parse(args: &[String]) -> Result<PathBuf, u8> {
+    let mut project = super::default_project();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--project" => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(usage());
+                };
+                project = v.into();
+                i += 2;
+            }
+            "-h" | "--help" => return Err(usage()),
+            other => {
+                eprintln!("park-needs: unknown argument: {other}");
+                return Err(usage());
+            }
+        }
+    }
+    Ok(project)
+}
+
+/// The workspace of `project`: the folder itself, or the one its link names.
+fn workspace(project: &Path) -> Result<PathBuf, u8> {
+    let Ok(host) = fs::canonicalize(project) else {
+        eprintln!("park-needs: cannot cd to {}", project.display());
+        return Err(1);
+    };
+    if fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_err() {
+        return Ok(host);
+    }
+    workspace_root(&host).map_err(|_| {
+        eprintln!("park-needs: invalid .nightshift-link — Nightshift will not guess a workspace");
+        1
+    })
+}
+
+/// The gaps the preflight finds that the `parked` lot does not hold yet, each once: by category
+/// and title, and as the lines to add.
+fn unparked(site: &Site, parked: &str) -> (Vec<(String, String)>, Vec<String>) {
+    let mut added: Vec<(String, String)> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    for (category, title) in nightshift_infra::preflight_needs::assess(site).gaps() {
+        let line = entry(&category, &title);
+        let bare = line.strip_prefix("- ").unwrap_or(&line);
+        if parked.lines().any(|l| l == line || l == bare) || lines.contains(&line) {
+            continue;
+        }
+        lines.push(line);
+        added.push((category, title));
+    }
+    (added, lines)
 }

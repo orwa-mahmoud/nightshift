@@ -242,7 +242,7 @@ pub fn coordination(rows: &[Interval]) -> Vec<(String, i128)> {
         if me.role != "owner" || w <= 0 || e <= s {
             continue;
         }
-        let mut spans: Vec<(i128, i128)> = valid
+        let spans: Vec<(i128, i128)> = valid
             .iter()
             .filter(|o| o.role == "other" && o.label != me.label)
             .map(|o| (num(&o.start).max(s), num(&o.end).min(e)))
@@ -251,18 +251,7 @@ pub fn coordination(rows: &[Interval]) -> Vec<(String, i128)> {
         if spans.is_empty() {
             continue;
         }
-        spans.sort_by_key(|(a, _)| *a);
-        let (mut cs, mut ce, mut got) = (spans[0].0, spans[0].1, 0);
-        for &(a, b) in &spans[1..] {
-            if a <= ce {
-                ce = ce.max(b);
-            } else {
-                got += ce - cs;
-                cs = a;
-                ce = b;
-            }
-        }
-        got = (got + ce - cs).min(w);
+        let got = crate::spans::covered(&spans).min(w);
         if got <= 0 {
             continue;
         }
@@ -300,19 +289,36 @@ fn pretty(model: &str) -> String {
     out
 }
 
-/// What an item's sessions say about it: first start, last end, the models that did the work and
-/// who worked it.
-#[must_use]
-pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
-    struct S {
-        ended: String,
-        host: String,
-        run: String,
+/// One session line's facts that name who worked it.
+struct Session {
+    ended: String,
+    host: String,
+    run: String,
+}
+
+impl Session {
+    fn of(f: &[&str]) -> Self {
+        let mut one = Self {
+            ended: f.get(6).copied().unwrap_or("").to_owned(),
+            host: String::new(),
+            run: String::new(),
+        };
+        for x in f.iter().skip(7) {
+            if let Some(h) = x.strip_prefix("host=") {
+                h.clone_into(&mut one.host);
+            } else if let Some(r) = x.strip_prefix("run=") {
+                r.clone_into(&mut one.run);
+            }
+        }
+        one
     }
+}
+
+/// The earliest start and latest end of the sessions in `data`, as written, and the sessions.
+fn spans_of(data: &str) -> (String, String, Vec<Session>) {
     let (mut first, mut last): (Option<i128>, Option<i128>) = (None, None);
     let (mut first_s, mut last_s) = (String::new(), String::new());
-    let mut sessions: Vec<S> = Vec::new();
-    let mut other = false;
+    let mut sessions: Vec<Session> = Vec::new();
     for line in data.split('\n') {
         let f: Vec<&str> = line.split_whitespace().collect();
         let (Some(s), Some(e)) = (
@@ -333,73 +339,86 @@ pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
             last = Some(ev);
             (*e).clone_into(&mut last_s);
         }
-        let mut one = S {
-            ended: f.get(6).copied().unwrap_or("").to_owned(),
-            host: String::new(),
-            run: String::new(),
-        };
-        for x in f.iter().skip(7) {
-            if let Some(h) = x.strip_prefix("host=") {
-                h.clone_into(&mut one.host);
-            } else if let Some(r) = x.strip_prefix("run=") {
-                r.clone_into(&mut one.run);
-            }
-        }
-        other |= !one.run.is_empty() && one.run != owner;
-        sessions.push(one);
+        sessions.push(Session::of(&f));
     }
+    (first_s, last_s, sessions)
+}
+
+/// What an item's sessions say about it: first start, last end, the models that did the work and
+/// who worked it.
+#[must_use]
+pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
+    let (first_s, last_s, sessions) = spans_of(data);
+    let other = sessions
+        .iter()
+        .any(|one| !one.run.is_empty() && one.run != owner);
     let (mut models, mut workers): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for s in &sessions {
         let mine = s.run.is_empty() || s.run == owner;
         let booked = other && s.ended == "ticked" && mine;
-        let helper = !mine;
         if !booked && !s.host.is_empty() {
-            for part in s.host.split('+') {
-                // The host, then the model: the segment after the first slash, up to the next.
-                let mut seg = part.split('/');
-                let (h, m) = (seg.next().unwrap_or(""), seg.next().unwrap_or(""));
-                let h = if h == "-" || h == "unknown" { "" } else { h };
-                if !m.is_empty() && m != "-" && m != "unknown" {
-                    let m = pretty(m);
-                    if !models.contains(&m) {
-                        models.push(m);
-                    }
-                } else if helper && !h.is_empty() && !models.iter().any(|x| x == h) {
-                    models.push(h.to_owned());
-                }
-            }
+            add_models(&mut models, &s.host, !mine);
         }
-        let first_host = s
-            .host
-            .split('+')
-            .next()
-            .unwrap_or("")
-            .split('/')
-            .next()
-            .unwrap_or("");
-        let h = if s.host.is_empty() || matches!(first_host, "" | "-" | "unknown") {
-            ""
-        } else {
-            first_host
-        };
-        let w = if mine {
-            "main worker".to_owned()
-        } else if s.run.contains("-review-") {
-            if h.is_empty() {
-                "reviewer".to_owned()
-            } else {
-                format!("reviewer · {h}")
-            }
-        } else if h.is_empty() {
-            "helper".to_owned()
-        } else {
-            format!("helper · {h}")
-        };
+        let w = worker_name(s, mine);
         if !workers.contains(&w) {
             workers.push(w);
         }
     }
     [first_s, last_s, models.join(" + "), workers.join(", ")]
+}
+
+/// Adds the models a session's hosts name to `models`, once each; a helper's host stands in for
+/// a model it did not record.
+fn add_models(models: &mut Vec<String>, host: &str, helper: bool) {
+    for part in host.split('+') {
+        // The host, then the model: the segment after the first slash, up to the next.
+        let mut seg = part.split('/');
+        let (h, m) = (seg.next().unwrap_or(""), seg.next().unwrap_or(""));
+        let h = known(h);
+        if !known(m).is_empty() {
+            let m = pretty(m);
+            if !models.contains(&m) {
+                models.push(m);
+            }
+        } else if helper && !h.is_empty() && !models.iter().any(|x| x == h) {
+            models.push(h.to_owned());
+        }
+    }
+}
+
+/// `v`, or empty when it is `-` or `unknown`.
+fn known(v: &str) -> &str {
+    if v == "-" || v == "unknown" {
+        ""
+    } else {
+        v
+    }
+}
+
+/// Who worked a session: the main worker, or a reviewer or helper with its first host.
+fn worker_name(s: &Session, mine: bool) -> String {
+    if mine {
+        return "main worker".to_owned();
+    }
+    let first_host = s
+        .host
+        .split('+')
+        .next()
+        .unwrap_or("")
+        .split('/')
+        .next()
+        .unwrap_or("");
+    let h = known(first_host);
+    let role = if s.run.contains("-review-") {
+        "reviewer"
+    } else {
+        "helper"
+    };
+    if h.is_empty() {
+        role.to_owned()
+    } else {
+        format!("{role} · {h}")
+    }
 }
 
 /// An index row's Worker cell.

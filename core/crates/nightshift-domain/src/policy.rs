@@ -165,16 +165,7 @@ fn check_identity(doc: &Map<String, Value>) -> Result<String, String> {
     if doc.get("schemaVersion") != Some(&Value::from(1)) {
         return fail("schemaVersion", "must be 1");
     }
-    let shift_id = match doc.get("shiftId") {
-        Some(Value::String(s))
-            if (s.len() == 16 || s.len() == 36)
-                && s.bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-') =>
-        {
-            s.clone()
-        }
-        _ => return fail("shiftId", "must be 16 lowercase hex characters or a UUID"),
-    };
+    let shift_id = shift_id(doc)?;
     if !matches!(doc.get("createdAt"), Some(Value::String(s)) if !s.is_empty()) {
         return fail("createdAt", "must be a UTC timestamp");
     }
@@ -219,6 +210,26 @@ fn check_identity(doc: &Map<String, Value>) -> Result<String, String> {
     {
         return fail("deadlineEpoch", "must be a UNIX epoch or null");
     }
+    check_digests(doc)?;
+    Ok(shift_id)
+}
+
+/// The shift's id: 16 lowercase hex characters or a UUID.
+fn shift_id(doc: &Map<String, Value>) -> Result<String, String> {
+    match doc.get("shiftId") {
+        Some(Value::String(s))
+            if (s.len() == 16 || s.len() == 36)
+                && s.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-') =>
+        {
+            Ok(s.clone())
+        }
+        _ => fail("shiftId", "must be 16 lowercase hex characters or a UUID"),
+    }
+}
+
+/// The digests a snapshot records, each unset or 64 lowercase hex characters.
+fn check_digests(doc: &Map<String, Value>) -> Result<(), String> {
     for key in ["gatesDigest", "contractDigest", "itemsDigest"] {
         let value = doc.get(key);
         let unset = matches!(value, None | Some(Value::Null))
@@ -227,7 +238,7 @@ fn check_identity(doc: &Map<String, Value>) -> Result<String, String> {
             return fail(key, "must be 64 lowercase hex characters");
         }
     }
-    Ok(shift_id)
+    Ok(())
 }
 
 fn check_budgets(doc: &Map<String, Value>) -> Result<(), String> {

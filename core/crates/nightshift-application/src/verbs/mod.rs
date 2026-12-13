@@ -170,7 +170,30 @@ pub fn host_project() -> std::path::PathBuf {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
 }
 
+/// Whether `p` is itself a link, not followed.
+pub fn is_link(p: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
+}
+
 /// The run the caller names, as `NIGHTSHIFT_RUN`.
 pub fn named_run() -> Option<String> {
     std::env::var("NIGHTSHIFT_RUN").ok()
+}
+
+/// Checks that `named` is one of the runs `site` keeps; the error names it and lists the runs
+/// there are.
+pub fn known_run(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
+    let known = nightshift_domain::layout::run_name_ok(named)
+        && nightshift_domain::layout::run_dir(site.state(), named)
+            .is_some_and(|d| site.state().root().join(d).is_dir());
+    if known {
+        return Ok(());
+    }
+    let all = nightshift_domain::layout::runs(site.state());
+    let list = if all.is_empty() {
+        "none".to_owned()
+    } else {
+        all.join(" ")
+    };
+    Err(format!("no run named {named}; runs: {list}"))
 }

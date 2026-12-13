@@ -16,7 +16,7 @@ const OWNER: &str = "owner";
 
 fn failed(e: CouncilError) -> Answer {
     match e {
-        CouncilError::Unknown(_) => Answer::error(status("notFound"), error("notFound"), None),
+        CouncilError::Unknown(_) => Answer::not_found(),
         CouncilError::Invalid(why) => invalid(&why),
         CouncilError::Busy => Answer::error(
             status("conflict"),
@@ -184,63 +184,13 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
         };
     }
     let at = |key: &str| path_match(value("COUNCIL_PATHS", key), path).map(|h| h[0].clone());
-    let post = call.method == "POST";
-    if let Some(id) = at("messages").filter(|_| post) {
-        return Some(message(shared, &id, call));
-    }
-    if let Some(id) = at("decisions").filter(|_| post) {
-        let b = body(call);
-        let (Some(question), Some(text)) = (
-            b.get("question")
-                .and_then(Value::as_u64)
-                .and_then(|q| usize::try_from(q).ok()),
-            b.get("text")
-                .and_then(Value::as_str)
-                .filter(|t| !t.trim().is_empty()),
-        ) else {
-            return Some(invalid("a decision names its question and its text"));
-        };
-        return Some(
-            shared
-                .councils
-                .decide(&id, question, OWNER, text)
-                .map_or_else(failed, |()| Answer::no_content()),
-        );
-    }
-    if let Some(id) = at("stop").filter(|_| post) {
-        return Some(
-            shared
-                .councils
-                .stop(&id)
-                .map_or_else(failed, |()| Answer::no_content()),
-        );
-    }
-    if let Some(id) = at("participants").filter(|_| post) {
-        return Some(match joining(&body(call)) {
-            Ok(j) => shared.councils.join(&id, &j).map_or_else(failed, |p| {
-                Answer::json(status("created"), &json!({ "participant": p }))
-            }),
-            Err(a) => a,
-        });
+    if call.method == "POST" {
+        if let Some(answer) = council_action(shared, call, &at) {
+            return Some(answer);
+        }
     }
     if let Some(holes) = path_match(value("COUNCIL_PATHS", "participant"), path) {
-        let (id, participant) = (&holes[0], &holes[1]);
-        return match call.method {
-            "DELETE" => Some(
-                shared
-                    .councils
-                    .leave(id, participant)
-                    .map_or_else(failed, |()| Answer::no_content()),
-            ),
-            "PATCH" => Some(match participant_change(&body(call)) {
-                Ok(change) => shared
-                    .councils
-                    .rename(id, participant, &change)
-                    .map_or_else(failed, |()| Answer::no_content()),
-                Err(a) => a,
-            }),
-            _ => None,
-        };
+        return participant_route(shared, call, &holes[0], &holes[1]);
     }
     let id = at("council")?;
     match call.method {
@@ -256,6 +206,75 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
                 .change(&id, &body(call))
                 .map_or_else(failed, |()| Answer::no_content()),
         ),
+        _ => None,
+    }
+}
+
+/// The answer to a council's posted action, by the path `at` reads its id from: a message, a
+/// decision, a stop or a participant joining; `None` when it is none of them.
+fn council_action(
+    shared: &Shared,
+    call: &Call,
+    at: &dyn Fn(&str) -> Option<String>,
+) -> Option<Answer> {
+    if let Some(id) = at("messages") {
+        return Some(message(shared, &id, call));
+    }
+    if let Some(id) = at("decisions") {
+        return Some(decide(shared, &id, call));
+    }
+    if let Some(id) = at("stop") {
+        return Some(
+            shared
+                .councils
+                .stop(&id)
+                .map_or_else(failed, |()| Answer::no_content()),
+        );
+    }
+    let id = at("participants")?;
+    Some(match joining(&body(call)) {
+        Ok(j) => shared.councils.join(&id, &j).map_or_else(failed, |p| {
+            Answer::json(status("created"), &json!({ "participant": p }))
+        }),
+        Err(a) => a,
+    })
+}
+
+/// The owner's decision on one of the council's questions, by its number and text.
+fn decide(shared: &Shared, id: &str, call: &Call) -> Answer {
+    let b = body(call);
+    let (Some(question), Some(text)) = (
+        b.get("question")
+            .and_then(Value::as_u64)
+            .and_then(|q| usize::try_from(q).ok()),
+        b.get("text")
+            .and_then(Value::as_str)
+            .filter(|t| !t.trim().is_empty()),
+    ) else {
+        return invalid("a decision names its question and its text");
+    };
+    shared
+        .councils
+        .decide(id, question, OWNER, text)
+        .map_or_else(failed, |()| Answer::no_content())
+}
+
+/// A participant leaving the council, or a change to its name, groups or context.
+fn participant_route(shared: &Shared, call: &Call, id: &str, participant: &str) -> Option<Answer> {
+    match call.method {
+        "DELETE" => Some(
+            shared
+                .councils
+                .leave(id, participant)
+                .map_or_else(failed, |()| Answer::no_content()),
+        ),
+        "PATCH" => Some(match participant_change(&body(call)) {
+            Ok(change) => shared
+                .councils
+                .rename(id, participant, &change)
+                .map_or_else(failed, |()| Answer::no_content()),
+            Err(a) => a,
+        }),
         _ => None,
     }
 }

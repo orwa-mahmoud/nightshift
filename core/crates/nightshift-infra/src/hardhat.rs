@@ -143,40 +143,39 @@ fn objects<'v>(v: &'v Value, out: &mut Vec<&'v serde_json::Map<String, Value>>) 
 #[must_use]
 pub fn payload_targets(raw: &str, input_path: &str) -> Option<Vec<Target>> {
     let doc: Value = serde_json::from_str(raw).ok()?;
-    let mut at = &doc;
-    for key in input_path
+    let Some(at) = input_path
         .trim_start_matches('.')
         .split('.')
         .filter(|k| !k.is_empty())
-    {
-        match at.get(key) {
-            Some(v) => at = v,
-            None => return Some(Vec::new()),
-        }
-    }
+        .try_fold(&doc, |at, key| at.get(key))
+    else {
+        return Some(Vec::new());
+    };
     let mut objs = Vec::new();
     objects(at, &mut objs);
     let mut out = Vec::new();
     for o in objs {
-        let strings = |re: &Regex| {
-            let mut v = Vec::new();
-            for (k, val) in o {
-                if re.is_match(k) {
-                    all_strings(val, &mut v);
-                }
-            }
-            v
-        };
-        out.extend(strings(&PATH_KEY).into_iter().map(Target::Path));
-        out.extend(strings(&COMMAND_KEY).into_iter().map(Target::Command));
-        let (dirs, names) = (strings(&DIR_KEY), strings(&NAME_KEY));
+        out.extend(keyed_strings(o, &PATH_KEY).into_iter().map(Target::Path));
+        out.extend(
+            keyed_strings(o, &COMMAND_KEY)
+                .into_iter()
+                .map(Target::Command),
+        );
+        let (dirs, names) = (keyed_strings(o, &DIR_KEY), keyed_strings(o, &NAME_KEY));
         for d in &dirs {
-            for n in &names {
-                out.push(Target::Path(format!("{d}/{n}")));
-            }
+            out.extend(names.iter().map(|n| Target::Path(format!("{d}/{n}"))));
         }
     }
     Some(out)
+}
+
+/// Every string under the keys of `o` that `re` matches, in document order.
+fn keyed_strings(o: &serde_json::Map<String, Value>, re: &Regex) -> Vec<String> {
+    let mut v = Vec::new();
+    for (_, val) in o.iter().filter(|(k, _)| re.is_match(k)) {
+        all_strings(val, &mut v);
+    }
+    v
 }
 
 /// Why a check could not run on a call.
@@ -362,41 +361,48 @@ impl<'a> Guard<'a> {
         let mut c = Control::default();
         let ns = self.ns();
         for run in self.guarded_runs() {
-            let site = run
-                .as_deref()
-                .map_or_else(|| self.site.clone(), |r| self.site.for_run(r));
-            for key in CONTROL_KEYS.iter().chain(std::iter::once(&"item-sessions")) {
-                let Some(path) = site.path(key) else { continue };
-                let Some(canon) = self.canon(&path.display().to_string()) else {
-                    continue;
-                };
-                if *key == "item-sessions" {
-                    c.prefixes.push(canon);
-                } else {
-                    c.files.push(((*key).to_owned(), canon));
-                }
-            }
-            if let Some(run) = &run {
-                let dir = nightshift_domain::layout::run_dir(self.site.state(), run)
-                    .unwrap_or_else(|| format!("runs/{run}"));
-                for d in [ns.join(&dir), ns.join(&dir).join("run")] {
-                    if let Some(canon) = self.canon(&d.display().to_string()) {
-                        c.dirs.push(canon);
-                    }
-                }
-            }
+            self.run_control(run.as_deref(), &ns, &mut c);
         }
-        if let Some(rel) = self.run_rel() {
-            if let Some(canon) = self.canon(&ns.join(rel).display().to_string()) {
-                c.dirs.push(canon);
-            }
-        }
-        if self.site.keeps_runs() {
-            if let Some(canon) = self.canon(&ns.join("runs").display().to_string()) {
-                c.dirs.push(canon);
-            }
-        }
+        let shared = [
+            self.run_rel().map(|rel| ns.join(rel)),
+            self.site.keeps_runs().then(|| ns.join("runs")),
+        ];
+        c.dirs.extend(
+            shared
+                .into_iter()
+                .flatten()
+                .filter_map(|d| self.canon(&d.display().to_string())),
+        );
         c
+    }
+
+    /// The control files, session prefixes and run folders of one guarded run, `None` being the
+    /// site's own, added to `c`.
+    fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
+        let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_run(r));
+        for key in CONTROL_KEYS.iter().chain(std::iter::once(&"item-sessions")) {
+            let Some(canon) = site
+                .path(key)
+                .and_then(|path| self.canon(&path.display().to_string()))
+            else {
+                continue;
+            };
+            if *key == "item-sessions" {
+                c.prefixes.push(canon);
+            } else {
+                c.files.push(((*key).to_owned(), canon));
+            }
+        }
+        let Some(run) = run else {
+            return;
+        };
+        let dir = nightshift_domain::layout::run_dir(self.site.state(), run)
+            .unwrap_or_else(|| format!("runs/{run}"));
+        for d in [ns.join(&dir), ns.join(&dir).join("run")] {
+            if let Some(canon) = self.canon(&d.display().to_string()) {
+                c.dirs.push(canon);
+            }
+        }
     }
 
     fn control_matches(&self, canon: &Path, key: &str) -> bool {
@@ -544,19 +550,8 @@ impl<'a> Guard<'a> {
         if PLAN_ROOM.is_match(&normalized) || PLAN_EXIT.is_match(&normalized) {
             return true;
         }
-        if DELETE_VERB.is_match(&normalized) {
-            let root = self.canon(&self.ns_text());
-            let words: String = normalized
-                .chars()
-                .map(|c| if ";|&()<>".contains(c) { '\n' } else { c })
-                .collect();
-            for cand in words.split_whitespace() {
-                if let Some(canon) = self.canon(cand) {
-                    if Some(&canon) == root.as_ref() || self.control_dir_hit(&canon) {
-                        return true;
-                    }
-                }
-            }
+        if DELETE_VERB.is_match(&normalized) && self.deletes_state(&normalized) {
+            return true;
         }
         if !self.in_state_dir(&normalized) {
             return false;
@@ -577,6 +572,19 @@ impl<'a> Guard<'a> {
         self.run_rel().is_some_and(|rel| {
             normalized.contains(&format!("{rel}/*")) || normalized.contains(&format!("{rel}/?"))
         })
+    }
+
+    /// Whether a word of the normalized command names the state folder or a control folder.
+    fn deletes_state(&self, normalized: &str) -> bool {
+        let root = self.canon(&self.ns_text());
+        let words: String = normalized
+            .chars()
+            .map(|c| if ";|&()<>".contains(c) { '\n' } else { c })
+            .collect();
+        words
+            .split_whitespace()
+            .filter_map(|cand| self.canon(cand))
+            .any(|canon| Some(&canon) == root.as_ref() || self.control_dir_hit(&canon))
     }
 
     /// Run `pred` over a tool call's targets: the command itself for a shell tool, the patch's

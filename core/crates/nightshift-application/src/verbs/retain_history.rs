@@ -442,35 +442,41 @@ fn print_exported(e: &Exported) {
     }
 }
 
+/// Prints what an apply did, line by line, and how it went against the `approved` count.
+fn print_applied(done: &Applied, approved: usize) {
+    if let Some(e) = &done.exported {
+        print_exported(e);
+    }
+    for (rel, bytes, _, missing) in &done.removed {
+        if *missing {
+            println!(
+                "missing\t{rel}\talready gone before the apply; recorded as missing, not expired"
+            );
+        } else {
+            println!("expired\t{rel}\t{bytes}");
+        }
+    }
+    for (rel, reason) in &done.skipped {
+        println!("skipped\t{rel}\t{reason}");
+    }
+    for (rel, error) in &done.failed {
+        println!("failed\t{rel}\t{error}");
+    }
+    println!(
+        "removed {} of {approved} approved; skipped {}, failed {}; each is recorded in the retention log. Git history and other clones keep what they tracked.",
+        done.removed.iter().filter(|r| !r.3).count(),
+        done.skipped.len(),
+        done.failed.len()
+    );
+}
+
 fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
     match retention::apply(site, held, &asked.approved, asked.export.as_deref()) {
         Ok(done) => {
             if asked.json {
                 println!("{}", applied_json(site, &done));
             } else {
-                if let Some(e) = &done.exported {
-                    print_exported(e);
-                }
-                for (rel, bytes, _, missing) in &done.removed {
-                    if *missing {
-                        println!("missing\t{rel}\talready gone before the apply; recorded as missing, not expired");
-                    } else {
-                        println!("expired\t{rel}\t{bytes}");
-                    }
-                }
-                for (rel, reason) in &done.skipped {
-                    println!("skipped\t{rel}\t{reason}");
-                }
-                for (rel, error) in &done.failed {
-                    println!("failed\t{rel}\t{error}");
-                }
-                println!(
-                    "removed {} of {} approved; skipped {}, failed {}; each is recorded in the retention log. Git history and other clones keep what they tracked.",
-                    done.removed.iter().filter(|r| !r.3).count(),
-                    asked.approved.len(),
-                    done.skipped.len(),
-                    done.failed.len()
-                );
+                print_applied(&done, asked.approved.len());
             }
             u8::from(!done.failed.is_empty()) * 3
         }

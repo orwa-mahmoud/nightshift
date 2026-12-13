@@ -222,29 +222,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
         site.for_run(&j.run)
     };
     if !j.run.is_empty() && !run_dir.is_dir() {
-        // The run's folder is gone: every record had left before the note was cleared.
-        if !is_plain_folder(&dest) {
-            return Err(refuse(
-                format!(
-                    "archive of {named} names {} and neither it nor the run's folder is there",
-                    j.dest
-                ),
-                "look for the run's records by hand; nothing was changed",
-            ));
-        }
-        if check {
-            return Ok(format!(
-                "ok archive of {named} had finished; {} records are in {}; only its note is left\n",
-                files_under(&dest).len(),
-                j.dest
-            ));
-        }
-        archive_journal::close(site, &j.run);
-        return Ok(format!(
-            "ok archive of {named} had finished; {} records are in {}; its note is cleared\n",
-            files_under(&dest).len(),
-            j.dest
-        ));
+        return already_filed(site, j, (named, &dest), check);
     }
     if let Some(why) = live_writer(&own) {
         return Err(refuse(
@@ -285,6 +263,39 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
         j.dest
     );
     Ok(out)
+}
+
+/// The archive of a run whose folder is gone: every record left before the note was cleared, so
+/// only the note is left, and it is cleared unless this is a check. A run whose archive folder
+/// is gone as well is refused.
+fn already_filed(
+    site: &Site,
+    j: &Journal,
+    (named, dest): (&str, &Path),
+    check: bool,
+) -> Result<String, Stop> {
+    if !is_plain_folder(dest) {
+        return Err(refuse(
+            format!(
+                "archive of {named} names {} and neither it nor the run's folder is there",
+                j.dest
+            ),
+            "look for the run's records by hand; nothing was changed",
+        ));
+    }
+    if check {
+        return Ok(format!(
+            "ok archive of {named} had finished; {} records are in {}; only its note is left\n",
+            files_under(dest).len(),
+            j.dest
+        ));
+    }
+    archive_journal::close(site, &j.run);
+    Ok(format!(
+        "ok archive of {named} had finished; {} records are in {}; its note is cleared\n",
+        files_under(dest).len(),
+        j.dest
+    ))
 }
 
 fn archive(a: &Args) -> Result<String, Stop> {

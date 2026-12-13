@@ -111,23 +111,7 @@ fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String), Refusal> {
 /// file by, a folder or file that is not plain, or a write that failed.
 pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
     let dir = site.path("plans").ok_or_else(|| refused(2, "this workspace keeps plans in its drafting table; ns migrate-state moves it to the layout with plan files"))?;
-    let (origin, name) = match source {
-        Source::Run(run) => {
-            let (list, name) = from_run(site, run)?;
-            (Origin::List(list), name)
-        }
-        Source::Name(name) => {
-            let root = crate::plugin::root().unwrap_or_default();
-            let template = root.join(crate::plugin::PUNCH_LIST_TEMPLATE);
-            if !template.is_file() {
-                return Err(refused(
-                    1,
-                    &format!("no shipped punch-list template at {}", template.display()),
-                ));
-            }
-            (Origin::Template(template), (*name).to_owned())
-        }
-    };
+    let (origin, name) = origin_of(site, source)?;
     let key = slug(&name);
     if key.is_empty() {
         return Err(refused(
@@ -148,7 +132,43 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
         return Ok(Started::Kept(file));
     }
     fs::create_dir_all(&dir).map_err(|_| refused(1, &format!("could not create {folder}")))?;
-    let text = match &origin {
+    let wrote = plan_text(site, &origin, &name).is_ok_and(|t| write::replace(&file, &t).is_ok());
+    if !wrote {
+        return Err(refused(1, &format!("could not write {rel}")));
+    }
+    if let Origin::List(list) = origin {
+        take_items(site, &list, &file, &rel)?;
+    }
+    Ok(Started::Wrote(file))
+}
+
+/// Where a new plan comes from and the name it is filed by.
+///
+/// # Errors
+/// The run cannot give its list, or there is no shipped template.
+fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refusal> {
+    match source {
+        Source::Run(run) => {
+            let (list, name) = from_run(site, run)?;
+            Ok((Origin::List(list), name))
+        }
+        Source::Name(name) => {
+            let root = crate::plugin::root().unwrap_or_default();
+            let template = root.join(crate::plugin::PUNCH_LIST_TEMPLATE);
+            if !template.is_file() {
+                return Err(refused(
+                    1,
+                    &format!("no shipped punch-list template at {}", template.display()),
+                ));
+            }
+            Ok((Origin::Template(template), (*name).to_owned()))
+        }
+    }
+}
+
+/// The new plan `name`: a run list's contract and open items, or the template filled in.
+fn plan_text(site: &Site, origin: &Origin, name: &str) -> std::io::Result<String> {
+    match origin {
         Origin::List(list) => fs::read_to_string(list).map(|t| plan::split_items(&t, Split::Open)),
         Origin::Template(template) => fs::read_to_string(template).map(|t| {
             let ns = site.state().root().display().to_string();
@@ -158,30 +178,30 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
                 Some(ns.as_str())
             };
             plan::new_from_template(
-                &name,
+                name,
                 &plan::owner_template(&t, &site.workspace().display().to_string(), run),
             )
         }),
-    };
-    let wrote = text.is_ok_and(|t| write::replace(&file, &t).is_ok());
-    if !wrote {
-        return Err(refused(1, &format!("could not write {rel}")));
     }
-    // The plan exists: take its open items out of the run's list. If that fails, the plan goes
-    // too, so a retry is not a kept plan that leaves the items in both places.
-    if let Origin::List(list) = origin {
-        let rest = fs::read_to_string(&list).map(|t| plan::split_items(&t, Split::Rest));
-        if rest.ok().is_none_or(|t| write::replace(&list, &t).is_err()) {
-            if let Err(e) = fs::remove_file(&file) {
-                eprintln!("plan-new: could not remove {rel}: {e}");
-            }
-            return Err(refused(
-                1,
-                &format!("could not update {}", site.name("punch-list")),
-            ));
-        }
+}
+
+/// The plan at `file` exists: its open items taken out of the run's `list`. If that fails, the
+/// plan goes too, so a retry is not a kept plan that leaves the items in both places.
+///
+/// # Errors
+/// The run's list could not be updated.
+fn take_items(site: &Site, list: &Path, file: &Path, rel: &str) -> Result<(), Refusal> {
+    let rest = fs::read_to_string(list).map(|t| plan::split_items(&t, Split::Rest));
+    if rest.is_ok_and(|t| write::replace(list, &t).is_ok()) {
+        return Ok(());
     }
-    Ok(Started::Wrote(file))
+    if let Err(e) = fs::remove_file(file) {
+        eprintln!("plan-new: could not remove {rel}: {e}");
+    }
+    Err(refused(
+        1,
+        &format!("could not update {}", site.name("punch-list")),
+    ))
 }
 
 /// Start the plan `name` from the shipped template; one already under that name is kept.

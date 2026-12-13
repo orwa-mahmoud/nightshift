@@ -227,30 +227,36 @@ struct Watch {
 
 fn watchman(site: &Site) -> Watch {
     let mut warnings = Vec::new();
-    let mut state = "none".to_owned();
-    if let Some(file) = site.path("watchman") {
-        if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
-            "not a usable file".clone_into(&mut state);
-        } else if file.is_file() {
-            let pid: String = line_of(Some(file.clone()), 0)
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
-            if !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) {
-                if process::pid_alive(&pid) == process::Alive::Yes {
-                    if let Some(w) = removed_install(site, &file, &pid) {
-                        state = format!("running from a removed install (pid {pid})");
-                        warnings.push(w);
-                    } else {
-                        state = format!("alive (pid {pid})");
-                    }
-                } else {
-                    state = format!("stale (pid {pid})");
-                }
-            }
+    let state = match site.path("watchman") {
+        Some(file) if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) => {
+            "not a usable file".to_owned()
         }
-    }
+        Some(file) if file.is_file() => {
+            watchman_pid_state(site, &file, &mut warnings).unwrap_or_else(|| "none".to_owned())
+        }
+        _ => "none".to_owned(),
+    };
     Watch { state, warnings }
+}
+
+/// The state of the watchman whose pid the pidfile `file` names: alive, stale, or running from
+/// a removed install, which also warns. `None` when the file names no pid.
+fn watchman_pid_state(site: &Site, file: &Path, warnings: &mut Vec<String>) -> Option<String> {
+    let pid: String = line_of(Some(file.to_path_buf()), 0)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if process::pid_alive(&pid) != process::Alive::Yes {
+        return Some(format!("stale (pid {pid})"));
+    }
+    if let Some(w) = removed_install(site, file, &pid) {
+        warnings.push(w);
+        return Some(format!("running from a removed install (pid {pid})"));
+    }
+    Some(format!("alive (pid {pid})"))
 }
 
 /// The watch-reason fact: the code and what it means, noting a watchman no longer running.

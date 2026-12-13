@@ -36,6 +36,16 @@ impl Answer {
         Self::json(status, &body)
     }
 
+    /// The contract's answer for a route or a record that is not there.
+    #[must_use]
+    pub fn not_found() -> Self {
+        Self::error(
+            contract::status("notFound"),
+            contract::error("notFound"),
+            None,
+        )
+    }
+
     /// Nothing to say.
     #[must_use]
     pub fn no_content() -> Self {

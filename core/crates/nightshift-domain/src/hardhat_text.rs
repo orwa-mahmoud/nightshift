@@ -131,21 +131,24 @@ pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>
         } else {
             seg.to_owned()
         };
-        if lease_mentioned(&probe, cwd, ns, run_rel) {
-            let program = seg.split_whitespace().next().unwrap_or("");
-            let program = program.rsplit('/').next().unwrap_or("");
-            if !matches!(
-                program,
-                "ls" | "stat" | "test" | "[" | "Get-ChildItem" | "Get-Item" | "Test-Path"
-            ) {
-                return false;
-            }
+        if lease_mentioned(&probe, cwd, ns, run_rel) && !lists_or_tests(seg) {
+            return false;
         }
         if (seg.starts_with("cd ") || seg.starts_with("pushd ")) && in_state_dir(seg, cwd, ns) {
             in_ns = true;
         }
     }
     true
+}
+
+/// Whether the segment's program only lists or tests a path.
+fn lists_or_tests(seg: &str) -> bool {
+    let program = seg.split_whitespace().next().unwrap_or("");
+    let program = program.rsplit('/').next().unwrap_or("");
+    matches!(
+        program,
+        "ls" | "stat" | "test" | "[" | "Get-ChildItem" | "Get-Item" | "Test-Path"
+    )
 }
 
 /// What the operators of a would-be literal append counted.
@@ -203,92 +206,142 @@ pub fn literal_append_target(s: &str) -> Option<String> {
         return None;
     }
     let c: Vec<char> = s.chars().collect();
-    let n = c.len();
-    let (mut i, mut quote) = (0, None::<char>);
-    let mut ops = Operators::default();
-    let (mut target, mut word, mut collecting) = (String::new(), String::new(), false);
-    while i < n {
-        let ch = c[i];
-        if let Some(q) = quote {
-            if ch == '\\' && q == '"' {
-                i += 2;
-                continue;
-            }
-            if ch == q {
-                quote = None;
-                i += 1;
-                continue;
-            }
-            if q == '"' && matches!(ch, '$' | '`') {
-                return None;
-            }
-            i += 1;
-            continue;
+    let mut scan = AppendScan::new(&c);
+    while scan.i < c.len() {
+        scan.step()?;
+    }
+    scan.finish(s)
+}
+
+/// A left-to-right scan for a sole literal append. Each step returns `None` when the command
+/// holds something that keeps its refusal.
+struct AppendScan<'a> {
+    c: &'a [char],
+    i: usize,
+    quote: Option<char>,
+    ops: Operators,
+    target: String,
+    word: String,
+    /// The scan is inside the append's target word.
+    collecting: bool,
+}
+
+impl<'a> AppendScan<'a> {
+    fn new(c: &'a [char]) -> Self {
+        Self {
+            c,
+            i: 0,
+            quote: None,
+            ops: Operators::default(),
+            target: String::new(),
+            word: String::new(),
+            collecting: false,
+        }
+    }
+
+    /// One step from `i`: a quoted character, a quote, an operator or a plain character.
+    fn step(&mut self) -> Option<()> {
+        let ch = self.c[self.i];
+        if let Some(q) = self.quote {
+            return self.quoted(ch, q);
         }
         match ch {
-            '\'' | '"' => {
-                if collecting {
-                    i += 1;
-                    while i < n && c[i] != ch {
-                        if ch == '"' && matches!(c[i], '$' | '`') {
-                            return None;
-                        }
-                        word.push(c[i]);
-                        i += 1;
-                    }
-                    if i >= n {
-                        return None;
-                    }
-                    target = std::mem::take(&mut word);
-                    collecting = false;
-                    i += 1;
-                    continue;
-                }
-                quote = Some(ch);
-                i += 1;
-                continue;
-            }
+            '\'' | '"' => return self.open_quote(ch),
             '$' | '`' | '(' => return None,
             _ => {}
         }
-        if let Some(at) = append_operator(&mut ops, &c, i) {
-            if ops.opened {
-                ops.opened = false;
-                collecting = true;
-                word.clear();
-            }
-            if ops.closed {
-                ops.closed = false;
-                collecting = false;
-            }
-            i = at;
-            continue;
+        if let Some(at) = append_operator(&mut self.ops, self.c, self.i) {
+            self.after_operator(at);
+        } else {
+            self.plain(ch);
         }
-        if collecting {
-            if matches!(ch, ' ' | '\t' | '\n') {
-                if !word.is_empty() {
-                    target = std::mem::take(&mut word);
-                    collecting = false;
-                }
-                i += 1;
-                continue;
-            }
-            word.push(ch);
+        Some(())
+    }
+
+    /// A character inside a quote outside the target word: a `"` quote refuses substitutions.
+    fn quoted(&mut self, ch: char, q: char) -> Option<()> {
+        if ch == '\\' && q == '"' {
+            self.i += 2;
+            return Some(());
         }
-        i += 1;
+        if ch == q {
+            self.quote = None;
+        } else if q == '"' && matches!(ch, '$' | '`') {
+            return None;
+        }
+        self.i += 1;
+        Some(())
     }
-    if quote.is_some() || ops.appends != 1 || ops.extra_redir != 0 || ops.extras != 0 {
-        return None;
+
+    /// A quote: inside the target word it quotes the whole target, elsewhere it opens a span.
+    fn open_quote(&mut self, ch: char) -> Option<()> {
+        self.i += 1;
+        if !self.collecting {
+            self.quote = Some(ch);
+            return Some(());
+        }
+        while self.i < self.c.len() && self.c[self.i] != ch {
+            if ch == '"' && matches!(self.c[self.i], '$' | '`') {
+                return None;
+            }
+            self.word.push(self.c[self.i]);
+            self.i += 1;
+        }
+        if self.i >= self.c.len() {
+            return None;
+        }
+        self.target = std::mem::take(&mut self.word);
+        self.collecting = false;
+        self.i += 1;
+        Some(())
     }
-    if target.is_empty() {
-        target = word;
+
+    /// After an operator: a `>>` starts the target word, a separator or `<<` ends it.
+    fn after_operator(&mut self, at: usize) {
+        if self.ops.opened {
+            self.ops.opened = false;
+            self.collecting = true;
+            self.word.clear();
+        }
+        if self.ops.closed {
+            self.ops.closed = false;
+            self.collecting = false;
+        }
+        self.i = at;
     }
-    if target.is_empty() || target.contains(['*', '?', '[']) {
-        return None;
+
+    /// A plain character: part of the target word, or the blank that ends it.
+    fn plain(&mut self, ch: char) {
+        if self.collecting {
+            if !matches!(ch, ' ' | '\t' | '\n') {
+                self.word.push(ch);
+            } else if !self.word.is_empty() {
+                self.target = std::mem::take(&mut self.word);
+                self.collecting = false;
+            }
+        }
+        self.i += 1;
     }
-    let first = s.split_whitespace().next().unwrap_or("");
-    let quoted_first = first.starts_with('\'') || first.starts_with('"');
-    (matches!(first, "echo" | "printf" | "cat") || quoted_first).then_some(target)
+
+    /// The target once the scan ends: one append, no other operator, no glob, and a command
+    /// that prints a literal.
+    fn finish(self, s: &str) -> Option<String> {
+        let ops = &self.ops;
+        if self.quote.is_some() || ops.appends != 1 || ops.extra_redir != 0 || ops.extras != 0 {
+            return None;
+        }
+        let target = if self.target.is_empty() {
+            self.word
+        } else {
+            self.target
+        };
+        if target.is_empty() || target.contains(['*', '?', '[']) {
+            return None;
+        }
+        let first = s.split_whitespace().next().unwrap_or("");
+        let quoted_first = first.starts_with('\'') || first.starts_with('"');
+        (matches!(first, "echo" | "printf" | "cat") || quoted_first).then_some(target)
+    }
 }
 
 /// The command's words with quotes removed, as the guard splits them; `None` for an unclosed
@@ -354,74 +407,88 @@ pub fn command_allowed(cmd: &str, mode: &str) -> bool {
     if cmd.contains('>') {
         return false;
     }
-    let assignment = re(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
     let split = re(r"(\|\||&&|[;|&])").replace_all(&cmd, "\n").into_owned();
-    for seg in split.lines() {
-        let mut seg = seg.trim().to_owned();
-        if seg.is_empty() {
-            continue;
-        }
-        while let Some(m) = assignment.find(&seg) {
-            seg = seg[m.end()..].to_owned();
-        }
-        let (word, rest) = if seg.starts_with(['"', '\'']) {
-            let q = seg.chars().next().unwrap_or('"');
-            let inner = &seg[1..];
-            let w = inner.split(q).next().unwrap_or("").to_owned();
-            let rest = seg.get(w.len() + 2..).unwrap_or("").to_owned();
-            (w, rest)
-        } else {
-            match seg.split_once(char::is_whitespace) {
-                Some((w, r)) => (w.to_owned(), r.to_owned()),
-                None => (seg.clone(), String::new()),
-            }
-        };
-        let rest = rest.trim_start().to_owned();
-        let padded = format!(" {rest} ");
-        let base = word.rsplit('/').next().unwrap_or("");
-        let ok = match base {
-            "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "ag" | "ls" | "tree"
-            | "file" | "stat" | "du" | "df" | "pwd" | "cd" | "echo" | "printf" | "true"
-            | "false" | "test" | "[" | "which" | "type" | "basename" | "dirname" | "realpath"
-            | "readlink" | "cut" | "tr" | "nl" | "column" | "diff" | "cmp" | "comm" | "jq" => true,
-            "sort" => !padded.contains(" -o") && !padded.contains(" --output"),
-            "rg" => !rest.contains("--pre") && !rest.contains("--hostname-bin"),
-            "date" => !padded.contains(" -s") && !padded.contains(" --set"),
-            "find" => ![" -delete", " -exec", " -ok", " -fprint", " -fls"]
-                .iter()
-                .any(|o| padded.contains(o)),
-            "git" => match git_subcommand(&rest).as_deref() {
-                Some(
-                    "status" | "diff" | "log" | "show" | "rev-parse" | "ls-files" | "grep"
-                    | "blame" | "describe",
-                ) => ![
-                    "--output",
-                    "--ext-diff",
-                    "--textconv",
-                    "--no-index",
-                    "--exec-path",
-                    "--config-env",
-                    " -c ",
-                ]
-                .iter()
-                .any(|o| padded.contains(o)),
-                Some("add" | "commit") => mode == "wrapup",
-                _ => false,
-            },
-            "ns" => {
-                (word.ends_with("/runtime/ns") || word == "ns")
-                    && matches!(
-                        rest.split_whitespace().next().unwrap_or(""),
-                        "bind" | "path" | "punch-list" | "status" | "doctor" | "help"
-                    )
-            }
-            _ => false,
-        };
-        if !ok {
-            return false;
-        }
+    split
+        .lines()
+        .map(str::trim)
+        .filter(|seg| !seg.is_empty())
+        .all(|seg| segment_allowed(seg, mode))
+}
+
+/// Whether one list segment, leading assignments dropped, runs a command the mode allows.
+fn segment_allowed(seg: &str, mode: &str) -> bool {
+    let assignment = re(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
+    let mut seg = seg.to_owned();
+    while let Some(m) = assignment.find(&seg) {
+        seg = seg[m.end()..].to_owned();
     }
-    true
+    let (word, rest) = command_word(&seg);
+    let rest = rest.trim_start();
+    program_allowed(&word, rest, mode)
+}
+
+/// The segment's command word, unquoted, and the text after it.
+fn command_word(seg: &str) -> (String, String) {
+    if seg.starts_with(['"', '\'']) {
+        let q = seg.chars().next().unwrap_or('"');
+        let inner = &seg[1..];
+        let w = inner.split(q).next().unwrap_or("").to_owned();
+        let rest = seg.get(w.len() + 2..).unwrap_or("").to_owned();
+        return (w, rest);
+    }
+    match seg.split_once(char::is_whitespace) {
+        Some((w, r)) => (w.to_owned(), r.to_owned()),
+        None => (seg.to_owned(), String::new()),
+    }
+}
+
+/// Whether the program `word`, given the arguments `rest`, only reads.
+fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
+    let padded = format!(" {rest} ");
+    let base = word.rsplit('/').next().unwrap_or("");
+    match base {
+        "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "ag" | "ls" | "tree"
+        | "file" | "stat" | "du" | "df" | "pwd" | "cd" | "echo" | "printf" | "true" | "false"
+        | "test" | "[" | "which" | "type" | "basename" | "dirname" | "realpath" | "readlink"
+        | "cut" | "tr" | "nl" | "column" | "diff" | "cmp" | "comm" | "jq" => true,
+        "sort" => !padded.contains(" -o") && !padded.contains(" --output"),
+        "rg" => !rest.contains("--pre") && !rest.contains("--hostname-bin"),
+        "date" => !padded.contains(" -s") && !padded.contains(" --set"),
+        "find" => ![" -delete", " -exec", " -ok", " -fprint", " -fls"]
+            .iter()
+            .any(|o| padded.contains(o)),
+        "git" => git_allowed(rest, &padded, mode),
+        "ns" => {
+            (word.ends_with("/runtime/ns") || word == "ns")
+                && matches!(
+                    rest.split_whitespace().next().unwrap_or(""),
+                    "bind" | "path" | "punch-list" | "status" | "doctor" | "help"
+                )
+        }
+        _ => false,
+    }
+}
+
+/// Whether a git command only reads, or in wrap-up adds or commits.
+fn git_allowed(rest: &str, padded: &str, mode: &str) -> bool {
+    match git_subcommand(rest).as_deref() {
+        Some(
+            "status" | "diff" | "log" | "show" | "rev-parse" | "ls-files" | "grep" | "blame"
+            | "describe",
+        ) => ![
+            "--output",
+            "--ext-diff",
+            "--textconv",
+            "--no-index",
+            "--exec-path",
+            "--config-env",
+            " -c ",
+        ]
+        .iter()
+        .any(|o| padded.contains(o)),
+        Some("add" | "commit") => mode == "wrapup",
+        _ => false,
+    }
 }
 
 /// One line with the literal arguments of a command that prints or searches dropped:
@@ -430,44 +497,44 @@ fn mask_data_line(line: &str) -> String {
     let Some(tokens) = split_tokens(line).filter(|t| !t.is_empty()) else {
         return line.to_owned();
     };
-    let (mut out, mut data, mut redir) = (Vec::new(), false, false);
+    let mut mask = DataMask::default();
     for tok in tokens {
-        if matches!(tok.as_str(), "|" | "||" | ";" | "&&" | "&") {
-            data = false;
-            redir = false;
-            out.push(tok);
-            continue;
-        }
-        if redir {
-            out.push(tok);
-            redir = false;
-            continue;
-        }
-        if matches!(tok.as_str(), ">" | ">>" | "<" | "<<" | "<<-") {
-            out.push(tok);
-            redir = true;
-            continue;
-        }
-        if data {
-            if tok.contains("$(") || tok.contains('`') {
-                out.push(tok);
-            }
-            continue;
-        }
-        if tok.contains('=') {
-            out.push(tok);
-            continue;
-        }
-        let base = tok.rsplit('/').next().unwrap_or("").to_owned();
-        out.push(tok);
-        if matches!(
-            base.as_str(),
-            "echo" | "printf" | "grep" | "rg" | "egrep" | "fgrep"
-        ) {
-            data = true;
-        }
+        mask.push(tok);
     }
-    out.join(" ")
+    mask.out.join(" ")
+}
+
+/// The words a masked line keeps, and where the scan stands.
+#[derive(Default)]
+struct DataMask {
+    out: Vec<String>,
+    /// The words that follow are a printing or searching command's literal arguments.
+    data: bool,
+    /// The word that follows is a redirection's target.
+    redir: bool,
+}
+
+impl DataMask {
+    /// Keeps or drops one word.
+    fn push(&mut self, tok: String) {
+        if matches!(tok.as_str(), "|" | "||" | ";" | "&&" | "&") {
+            self.data = false;
+            self.redir = false;
+        } else if self.redir {
+            self.redir = false;
+        } else if matches!(tok.as_str(), ">" | ">>" | "<" | "<<" | "<<-") {
+            self.redir = true;
+        } else if self.data {
+            if tok.contains("$(") || tok.contains('`') {
+                self.out.push(tok);
+            }
+            return;
+        } else if !tok.contains('=') {
+            let base = tok.rsplit('/').next().unwrap_or("");
+            self.data = matches!(base, "echo" | "printf" | "grep" | "rg" | "egrep" | "fgrep");
+        }
+        self.out.push(tok);
+    }
 }
 
 fn mask_data_words(input: &str) -> String {

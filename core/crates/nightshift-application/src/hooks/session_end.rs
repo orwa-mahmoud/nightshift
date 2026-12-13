@@ -3,9 +3,12 @@
 //! owner's hand on the door, and only the shift's own session ending writes the marker the
 //! watchman stands down on. Inert outside an active shift.
 
+use std::path::Path;
+
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::clock::plain_now;
 use nightshift_infra::lease::{self, Allows, Claimant};
+use nightshift_infra::site::Site;
 use nightshift_infra::{hosts, process, punch_file, state_dir, usage};
 
 use super::Hook;
@@ -49,49 +52,12 @@ pub fn run(hook: &Hook) -> u8 {
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
         return 0;
     }
-    match hook.adapter.session_end_owner(&site, session) {
-        Some(false) => return 0,
-        Some(true) => {}
-        None => {
-            if state_dir::is_plain_file(&record) {
-                let first = std::fs::read_to_string(&record).unwrap_or_default();
-                let first = first.lines().next().unwrap_or("");
-                if !first.is_empty() && session != first {
-                    return 0;
-                }
-            }
-            if std::fs::symlink_metadata(&lease_file).is_ok() {
-                let pid = process::ancestor(hook.host, std::process::id()).unwrap_or_default();
-                let start = if pid.is_empty() {
-                    String::new()
-                } else {
-                    process::start_time(&pid)
-                };
-                let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
-                let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
-                let who = Claimant {
-                    session,
-                    host: hook.host,
-                    pid: &pid,
-                    start: &start,
-                    nonce: &nonce,
-                    generation: &generation,
-                };
-                if lease::allows(&site, &who) != Allows::Yes {
-                    return 0;
-                }
-            }
-        }
-    }
-    let reasons = hosts::field(hook.host, "OWNER_END_REASONS").unwrap_or_default();
-    let reason = if hook.input.end_reason.is_empty() {
-        hosts::field(hook.host, "END_REASON_DEFAULT").unwrap_or_default()
-    } else {
-        hook.input.end_reason.clone()
-    };
-    if reasons != "*" && !reasons.split_whitespace().any(|r| r == reason) {
+    if !owns_shift(hook, &site, session, (&record, &lease_file)) {
         return 0;
     }
+    let Some(reason) = owner_reason(hook) else {
+        return 0;
+    };
     if std::fs::symlink_metadata(&end_file).is_ok_and(|m| m.file_type().is_symlink()) {
         let _ = std::fs::remove_file(&end_file);
     }
@@ -108,4 +74,57 @@ pub fn run(hook: &Hook) -> u8 {
         eprintln!("nightshift: the pause was not recorded: {e}");
     }
     0
+}
+
+/// Whether `session` owns the shift: by the host's own word when it has one, otherwise by the
+/// session `record` and the process lease at `lease_file`.
+fn owns_shift(
+    hook: &Hook,
+    site: &Site,
+    session: &str,
+    (record, lease_file): (&Path, &Path),
+) -> bool {
+    if let Some(owner) = hook.adapter.session_end_owner(site, session) {
+        return owner;
+    }
+    if state_dir::is_plain_file(record) {
+        let first = std::fs::read_to_string(record).unwrap_or_default();
+        let first = first.lines().next().unwrap_or("");
+        if !first.is_empty() && session != first {
+            return false;
+        }
+    }
+    std::fs::symlink_metadata(lease_file).is_err() || lease_holder(hook, site, session)
+}
+
+/// Whether this conversation's process holds the process lease.
+fn lease_holder(hook: &Hook, site: &Site, session: &str) -> bool {
+    let pid = process::ancestor(hook.host, std::process::id()).unwrap_or_default();
+    let start = if pid.is_empty() {
+        String::new()
+    } else {
+        process::start_time(&pid)
+    };
+    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
+    let who = Claimant {
+        session,
+        host: hook.host,
+        pid: &pid,
+        start: &start,
+        nonce: &nonce,
+        generation: &generation,
+    };
+    lease::allows(site, &who) == Allows::Yes
+}
+
+/// The reason the session ended, when it is one the host counts as the owner's own.
+fn owner_reason(hook: &Hook) -> Option<String> {
+    let reasons = hosts::field(hook.host, "OWNER_END_REASONS").unwrap_or_default();
+    let reason = if hook.input.end_reason.is_empty() {
+        hosts::field(hook.host, "END_REASON_DEFAULT").unwrap_or_default()
+    } else {
+        hook.input.end_reason.clone()
+    };
+    (reasons == "*" || reasons.split_whitespace().any(|r| r == reason)).then_some(reason)
 }

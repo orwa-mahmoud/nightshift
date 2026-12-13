@@ -4,8 +4,9 @@
 //! Exit 0 report printed, 1 usage.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{run_dir, run_name_ok, runs};
+use nightshift_domain::layout::runs;
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -56,49 +57,17 @@ impl Output {
 
 /// `ns doctor [--project DIR] [--run NAME] [--json]`.
 pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut named) = (super::default_project(), String::new());
+    let (project, named, json) = match parse(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
     let mut out = Output {
-        json: false,
+        json,
         reports: Vec::new(),
     };
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a @ ("--project" | "--run") => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"));
-                };
-                if a == "--project" {
-                    project = v.into();
-                } else {
-                    v.clone_into(&mut named);
-                }
-                i += 2;
-            }
-            "--json" => {
-                out.json = true;
-                i += 1;
-            }
-            "-h" | "--help" => {
-                print!("{USAGE}");
-                return 1;
-            }
-            other => return fail(&format!("unknown argument: {other}")),
-        }
-    }
-    let Ok(host) = fs::canonicalize(&project) else {
-        return fail(&format!("cannot cd to {}", project.display()));
-    };
-    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
-    let (workspace, link) = if linked {
-        workspace_root(&host).map_or_else(|_| (host.clone(), "invalid"), |w| (w, "valid"))
-    } else {
-        (host.clone(), "absent")
-    };
-    let origin = Origin {
-        host,
-        workspace,
-        link,
+    let origin = match origin(&project) {
+        Ok(origin) => origin,
+        Err(code) => return code,
     };
     if !origin
         .workspace
@@ -116,31 +85,80 @@ pub fn run(args: &[String]) -> u8 {
         out.one(None, doctor::examine(&site, &origin));
         return out.done();
     }
-    if named.is_empty() {
-        named = super::named_run().unwrap_or_default();
-    }
-    let all = runs(site.state());
-    if !named.is_empty() {
-        let known = run_name_ok(&named)
-            && run_dir(site.state(), &named).is_some_and(|d| site.state().root().join(d).is_dir());
-        if !known {
-            let list = if all.is_empty() {
-                "none".to_owned()
-            } else {
-                all.join(" ")
-            };
-            return fail(&format!("no run named {named}; runs: {list}"));
+    let named = if named.is_empty() {
+        super::named_run().unwrap_or_default()
+    } else {
+        named
+    };
+    examine_runs(out, &site, &origin, &named)
+}
+
+/// The project, the run named and whether JSON is asked for, from the arguments; the exit
+/// status when they ask for the usage or are not ones the verb takes.
+fn parse(args: &[String]) -> Result<(PathBuf, String, bool), u8> {
+    let (mut project, mut named, mut json) = (super::default_project(), String::new(), false);
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            a @ ("--project" | "--run") => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(fail(&format!("{a} needs a value")));
+                };
+                if a == "--project" {
+                    project = v.into();
+                } else {
+                    v.clone_into(&mut named);
+                }
+                i += 2;
+            }
+            "--json" => {
+                json = true;
+                i += 1;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(1);
+            }
+            other => return Err(fail(&format!("unknown argument: {other}"))),
         }
-        out.one(
-            Some(&named),
-            doctor::examine(&site.for_run(&named), &origin),
-        );
+    }
+    Ok((project, named, json))
+}
+
+/// Where Doctor looks from `project`: the folder itself, the workspace its link names, and
+/// whether that link is absent, valid or invalid.
+fn origin(project: &Path) -> Result<Origin, u8> {
+    let Ok(host) = fs::canonicalize(project) else {
+        return Err(fail(&format!("cannot cd to {}", project.display())));
+    };
+    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
+    let (workspace, link) = if linked {
+        workspace_root(&host).map_or_else(|_| (host.clone(), "invalid"), |w| (w, "valid"))
+    } else {
+        (host.clone(), "absent")
+    };
+    Ok(Origin {
+        host,
+        workspace,
+        link,
+    })
+}
+
+/// Examines a workspace that keeps runs: the run `named`, the selected one, every run one report
+/// each, or the workspace as a whole when it has at most one run.
+fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
+    if !named.is_empty() {
+        if let Err(e) = super::known_run(site, named) {
+            return fail(&e);
+        }
+        out.one(Some(named), doctor::examine(&site.for_run(named), origin));
         return out.done();
     }
     if let Some(only) = site.selected_run() {
-        out.one(Some(&only), doctor::examine(&site.for_run(&only), &origin));
+        out.one(Some(&only), doctor::examine(&site.for_run(&only), origin));
         return out.done();
     }
+    let all = runs(site.state());
     if all.len() > 1 {
         if !out.json {
             println!("Nightshift Doctor: {} runs, one report each", all.len());
@@ -149,10 +167,10 @@ pub fn run(args: &[String]) -> u8 {
             if !out.json {
                 println!("\n== run {r}");
             }
-            out.one(Some(r), doctor::examine(&site.for_run(r), &origin));
+            out.one(Some(r), doctor::examine(&site.for_run(r), origin));
         }
         return out.done();
     }
-    out.one(None, doctor::examine(&site, &origin));
+    out.one(None, doctor::examine(site, origin));
     out.done()
 }

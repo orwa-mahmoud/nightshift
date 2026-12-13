@@ -273,22 +273,27 @@ pub fn archived_policy(site: &Site, id: &str) -> Option<PathBuf> {
         return None;
     }
     let root = root(site).filter(|r| r.is_dir() && !is_link(r))?;
-    for folder in [group_if_claimed(site, id), folder_of(site, id)]
+    let filed = [group_if_claimed(site, id), folder_of(site, id)]
         .into_iter()
         .flatten()
-    {
-        for f in [
-            "run/shift-policy.json",
-            "shift-policy.json",
-            &format!("shift-policy-{id}.json"),
-        ] {
-            let p = folder.join(f);
-            if crate::state_dir::is_plain_file(&p) {
-                return Some(p);
-            }
-        }
-    }
-    let name = format!("shift-policy-{id}.json");
+        .find_map(|folder| policy_in(&folder, id));
+    filed.or_else(|| first_named(root, &format!("shift-policy-{id}.json")))
+}
+
+/// The shift policy of shift `id` in its filed folder, under any name it has been filed by.
+fn policy_in(folder: &Path, id: &str) -> Option<PathBuf> {
+    [
+        "run/shift-policy.json",
+        "shift-policy.json",
+        &format!("shift-policy-{id}.json"),
+    ]
+    .into_iter()
+    .map(|f| folder.join(f))
+    .find(|p| crate::state_dir::is_plain_file(p))
+}
+
+/// The first file called `name` anywhere under `root`, in path order.
+fn first_named(root: PathBuf, name: &str) -> Option<PathBuf> {
     let mut found: Vec<PathBuf> = Vec::new();
     let mut stack = vec![root];
     while let Some(d) = stack.pop() {
@@ -305,8 +310,7 @@ pub fn archived_policy(site: &Site, id: &str) -> Option<PathBuf> {
             }
         }
     }
-    found.sort();
-    found.into_iter().next()
+    found.into_iter().min()
 }
 
 /// A record's text with its links repointed for where its copy `filed` sits inside `group`.

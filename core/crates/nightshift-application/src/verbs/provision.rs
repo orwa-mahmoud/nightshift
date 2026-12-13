@@ -2,10 +2,10 @@
 //! since and restores it; `ns provision-recover` settles a transaction an install left on disk,
 //! finishing its late stages or returning every path to its baseline and proving it.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::is_link;
 use nightshift_domain::punch::digest_bytes;
 use nightshift_infra::provision::{self, malformed_reply, Settled};
 use nightshift_infra::site::Site;
@@ -26,10 +26,6 @@ const LOCKED: [&str; 8] = [
     "shift-defaults.json",
     "rules.json",
 ];
-
-fn is_link(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
-}
 
 fn print(s: &Settled) -> u8 {
     if s.code == 1 {
@@ -139,6 +135,20 @@ pub fn run_recover(args: &[String]) -> u8 {
 /// A surface path inside the work target: relative, no traversal, not the owner's state or a
 /// repository's own folder, and no link along it that leaves the target. `None` refuses it.
 fn contain(target: &Path, rel: &str) -> Option<String> {
+    let rel = plain_surface(rel)?;
+    let mut cur = target.to_path_buf();
+    for part in rel.split('/').filter(|p| !p.is_empty() && *p != ".") {
+        cur.push(part);
+        if is_link(&cur) && !link_inside(target, &cur)? {
+            return None;
+        }
+    }
+    Some(rel.to_owned())
+}
+
+/// A surface path as written: relative, no traversal, `./` dropped, and not the owner's state, a
+/// locked path or a repository's own folder.
+fn plain_surface(rel: &str) -> Option<&str> {
     if rel.is_empty() || nightshift_domain::path_text::is_absolute(rel) || rel.contains("..") {
         return None;
     }
@@ -151,32 +161,25 @@ fn contain(target: &Path, rel: &str) -> Option<String> {
     if first == nightshift_domain::layout::STATE_FOLDER || first == ".git" {
         return None;
     }
+    Some(rel)
+}
+
+/// Whether the link at `link` stays inside `target`: an absolute link by the folder it resolves
+/// to, or by where it points when that is no folder; a relative link to a folder by where it
+/// resolves. `None` when the link cannot be read.
+fn link_inside(target: &Path, link: &Path) -> Option<bool> {
     let inside = |p: &Path| p == target || p.starts_with(target);
-    let mut cur = target.to_path_buf();
-    for part in rel.split('/').filter(|p| !p.is_empty() && *p != ".") {
-        cur.push(part);
-        if !is_link(&cur) {
-            continue;
-        }
-        let dest = fs::read_link(&cur).ok()?;
-        if dest.is_absolute() {
-            match fs::canonicalize(&cur) {
-                Ok(resolved) if resolved.is_dir() => {
-                    if !inside(&resolved) {
-                        return None;
-                    }
-                }
-                _ => {
-                    if !inside(&dest) {
-                        return None;
-                    }
-                }
-            }
-        } else if cur.is_dir() && !inside(&fs::canonicalize(&cur).ok()?) {
-            return None;
-        }
+    let dest = fs::read_link(link).ok()?;
+    if dest.is_absolute() {
+        return Some(match fs::canonicalize(link) {
+            Ok(resolved) if resolved.is_dir() => inside(&resolved),
+            _ => inside(&dest),
+        });
     }
-    Some(rel.to_owned())
+    if !link.is_dir() {
+        return Some(true);
+    }
+    Some(inside(&fs::canonicalize(link).ok()?))
 }
 
 fn refuse(reason: &str) -> u8 {
@@ -222,33 +225,10 @@ impl Seatbelt {
         }
         let mut manifest = String::new();
         for rel in surfaces {
-            let Some(contained) = contain(&self.target, rel) else {
-                self.discard();
-                return refuse(&format!("surface-escape:{rel}"));
-            };
-            let path = self.target.join(&contained);
-            if is_link(&path) {
-                self.discard();
-                return refuse(&format!("surface-symlink:{rel}"));
+            match self.baseline_entry(rel) {
+                Ok(line) => manifest.push_str(&line),
+                Err(code) => return code,
             }
-            let (existed, digest) = if path.is_file() {
-                let Ok(bytes) = fs::read(&path) else {
-                    self.discard();
-                    return die(&format!("cannot hash {contained}"));
-                };
-                let digest = digest_bytes(&bytes);
-                if fs::write(self.base.join(&digest), &bytes).is_err() {
-                    self.discard();
-                    return die("cannot store baseline blob");
-                }
-                (1, digest)
-            } else if fs::symlink_metadata(&path).is_ok() {
-                self.discard();
-                return refuse(&format!("surface-not-file:{rel}"));
-            } else {
-                (0, "-".to_owned())
-            };
-            nightshift_domain::put!(manifest, "{contained}\t{existed}\t{digest}\n");
         }
         if fs::write(&self.manifest, manifest).is_err() {
             return die(&format!("cannot write {}", self.manifest.display()));
@@ -269,6 +249,40 @@ impl Seatbelt {
         }
         println!("{{\"ok\":true,\"refused\":false,\"rolledBack\":false,\"command\":\"baseline\"}}");
         0
+    }
+
+    /// The manifest line of one surface: its path, whether it existed and its digest, its bytes
+    /// stored in the baseline. A surface that escapes the target, is a link or is no file is
+    /// refused, and the baseline so far discarded.
+    fn baseline_entry(&self, rel: &str) -> Result<String, u8> {
+        let Some(contained) = contain(&self.target, rel) else {
+            return Err(self.abandon(|| refuse(&format!("surface-escape:{rel}"))));
+        };
+        let path = self.target.join(&contained);
+        if is_link(&path) {
+            return Err(self.abandon(|| refuse(&format!("surface-symlink:{rel}"))));
+        }
+        let (existed, digest) = if path.is_file() {
+            let Ok(bytes) = fs::read(&path) else {
+                return Err(self.abandon(|| die(&format!("cannot hash {contained}"))));
+            };
+            let digest = digest_bytes(&bytes);
+            if fs::write(self.base.join(&digest), &bytes).is_err() {
+                return Err(self.abandon(|| die("cannot store baseline blob")));
+            }
+            (1, digest)
+        } else if fs::symlink_metadata(&path).is_ok() {
+            return Err(self.abandon(|| refuse(&format!("surface-not-file:{rel}"))));
+        } else {
+            (0, "-".to_owned())
+        };
+        Ok(format!("{contained}\t{existed}\t{digest}\n"))
+    }
+
+    /// Discards the baseline taken so far, then answers how the run ends.
+    fn abandon(&self, end: impl FnOnce() -> u8) -> u8 {
+        self.discard();
+        end()
     }
 
     fn rows(&self) -> Vec<(String, String, String)> {
@@ -347,34 +361,12 @@ impl Seatbelt {
             println!("{{\"detail\":\"no transaction\",\"ok\":true,\"recovered\":false}}");
             return 0;
         }
-        let fail = |reason: &str| {
-            println!(
-                "{{\"ok\":false,\"proven\":false,\"rolledBack\":false,\"reason\":\"{reason}\"}}"
-            );
-            3
-        };
         for (rel, existed, digest) in self.rows() {
-            let first = rel.split('/').next().unwrap_or_default();
-            if nightshift_domain::path_text::is_absolute(&rel)
-                || rel.contains("..")
-                || first == nightshift_domain::layout::STATE_FOLDER
-                || first == ".git"
-                || LOCKED.contains(&rel.as_str())
-            {
-                return fail("surface-escape");
-            }
-            let existed = existed == "1";
-            if !self.restore_one(&rel, existed, &digest) {
-                return fail("restore-failed");
-            }
-            let path = self.target.join(&rel);
-            let proven = if existed {
-                path.is_file() && fs::read(&path).is_ok_and(|b| digest_bytes(&b) == digest)
-            } else {
-                !path.exists()
-            };
-            if !proven {
-                return fail("unproven");
+            if let Err(reason) = self.restore_row(&rel, existed == "1", &digest) {
+                println!(
+                    "{{\"ok\":false,\"proven\":false,\"rolledBack\":false,\"reason\":\"{reason}\"}}"
+                );
+                return 3;
             }
         }
         for p in [&self.base, &self.manifest, &self.tx] {
@@ -384,6 +376,34 @@ impl Seatbelt {
         }
         println!("{{\"ok\":true,\"rolledBack\":true,\"recovered\":true}}");
         0
+    }
+
+    /// Puts one manifest row back and proves it: the bytes match its digest, or the path is gone
+    /// when it did not exist. The error names why the row was refused.
+    fn restore_row(&self, rel: &str, existed: bool, digest: &str) -> Result<(), &'static str> {
+        let first = rel.split('/').next().unwrap_or_default();
+        if nightshift_domain::path_text::is_absolute(rel)
+            || rel.contains("..")
+            || first == nightshift_domain::layout::STATE_FOLDER
+            || first == ".git"
+            || LOCKED.contains(&rel)
+        {
+            return Err("surface-escape");
+        }
+        if !self.restore_one(rel, existed, digest) {
+            return Err("restore-failed");
+        }
+        let path = self.target.join(rel);
+        let proven = if existed {
+            path.is_file() && fs::read(&path).is_ok_and(|b| digest_bytes(&b) == digest)
+        } else {
+            !path.exists()
+        };
+        if proven {
+            Ok(())
+        } else {
+            Err("unproven")
+        }
     }
 }
 
@@ -396,45 +416,9 @@ const VERBS: [&str; 4] = ["baseline", "diff", "rollback", "recover"];
 
 /// `ns provision --project DIR baseline --surface PATH... | diff | rollback | recover`.
 pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut verb, mut surfaces) = (String::new(), String::new(), Vec::new());
-    let mut i = 0;
-    while i < args.len() {
-        let a = args[i].as_str();
-        match a {
-            "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return provision_usage();
-                };
-                v.clone_into(&mut project);
-                i += 2;
-            }
-            "--surface" => {
-                i += 1;
-                let before = surfaces.len();
-                while let Some(w) = args.get(i) {
-                    if w.starts_with('-') || (VERBS.contains(&w.as_str()) && verb.is_empty()) {
-                        break;
-                    }
-                    surfaces.push(w.clone());
-                    i += 1;
-                }
-                if surfaces.len() == before {
-                    return provision_usage();
-                }
-            }
-            v if VERBS.contains(&v) => {
-                if !verb.is_empty() {
-                    return provision_usage();
-                }
-                v.clone_into(&mut verb);
-                i += 1;
-            }
-            _ => return provision_usage(),
-        }
-    }
-    if verb.is_empty() || project.is_empty() {
+    let Some((project, verb, surfaces)) = parse(args) else {
         return provision_usage();
-    }
+    };
     let Ok(host) = fs::canonicalize(&project) else {
         return die(&format!("cannot cd to {project}"));
     };
@@ -459,4 +443,44 @@ pub fn run(args: &[String]) -> u8 {
         "diff" => belt.diff(),
         _ => belt.restore(),
     }
+}
+
+/// The project, the verb and the surfaces the arguments name; `None` when they are not ones
+/// `ns provision` takes, or name no project or verb.
+fn parse(args: &[String]) -> Option<(String, String, Vec<String>)> {
+    let (mut project, mut verb, mut surfaces) = (String::new(), String::new(), Vec::new());
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--project" => {
+                args.get(i + 1)?.clone_into(&mut project);
+                i += 2;
+            }
+            "--surface" => {
+                let taken = surfaces_at(&args[i + 1..], verb.is_empty());
+                if taken.is_empty() {
+                    return None;
+                }
+                i += 1 + taken.len();
+                surfaces.extend(taken);
+            }
+            v if VERBS.contains(&v) && verb.is_empty() => {
+                v.clone_into(&mut verb);
+                i += 1;
+            }
+            _ => return None,
+        }
+    }
+    (!verb.is_empty() && !project.is_empty()).then_some((project, verb, surfaces))
+}
+
+/// The surfaces that follow `--surface`: every word up to the next flag, or up to a verb while
+/// none is named yet.
+fn surfaces_at(words: &[String], no_verb: bool) -> Vec<String> {
+    words
+        .iter()
+        .take_while(|w| !w.starts_with('-') && (!no_verb || !VERBS.contains(&w.as_str())))
+        .cloned()
+        .collect()
 }

@@ -10,91 +10,23 @@ fn fail(message: &str, code: u8) -> u8 {
 }
 
 pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut command, mut folder): (Option<String>, Option<String>, Option<String>) =
-        (None, None, None);
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        match arg {
-            "--project" => {
-                let Some(value) = args.get(i + 1) else {
-                    return fail("projects: --project needs a value", 1);
-                };
-                project = Some(value.clone());
-                i += 2;
-                continue;
-            }
-            "list" | "add" | "remove" | "found" | "import" => {
-                if command.is_some() {
-                    return fail(&format!("projects: unknown argument: {arg}"), 1);
-                }
-                command = Some(arg.to_owned());
-            }
-            "-h" | "--help" => {
-                print!("{USAGE}");
-                return 1;
-            }
-            other if other.starts_with('-') => {
-                return fail(&format!("projects: unknown argument: {other}"), 1)
-            }
-            other => {
-                if folder.is_some() {
-                    return fail(&format!("projects: unknown argument: {other}"), 1);
-                }
-                folder = Some(other.to_owned());
-            }
-        }
-        i += 1;
-    }
+    let Asked {
+        project,
+        command,
+        folder,
+    } = match parse(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
     let command = command.unwrap_or_else(|| "list".to_owned());
-    if matches!(command.as_str(), "list" | "found" | "import") && folder.is_some() {
-        return fail(&format!("projects: {command} takes no folder"), 1);
-    }
-    if command == "add" && folder.is_none() {
-        folder = project.or_else(|| {
-            std::env::current_dir()
-                .ok()
-                .and_then(|d| std::fs::canonicalize(d).ok())
-                .map(|d| d.to_string_lossy().into_owned())
-        });
-        if folder.is_none() {
-            return fail("projects: add needs a folder", 1);
-        }
-    }
-    if command == "remove" && folder.is_none() {
-        return fail("projects: remove needs a folder", 1);
-    }
-    let print_all = |lines: Vec<String>| {
-        for line in lines {
-            println!("{line}");
-        }
+    let folder = match folder_for(&command, folder, project) {
+        Ok(folder) => folder,
+        Err(code) => return code,
     };
     match command.as_str() {
-        "list" => match list() {
-            Ok(lines) => print_all(lines),
-            Err(e) => return fail(&format!("projects: {e}"), 2),
-        },
-        "found" => match found() {
-            Ok(lines) => print_all(lines),
-            Err(e) => return fail(&format!("projects: {e}"), 2),
-        },
-        "import" => {
-            let folders = match found() {
-                Ok(folders) => folders,
-                Err(e) => return fail(&format!("projects: {e}"), 2),
-            };
-            let mut code = 0;
-            for folder in folders {
-                match change(Change::Add, &folder) {
-                    Ok(line) => println!("{line}"),
-                    Err(e) => {
-                        eprintln!("{e}");
-                        code = 2;
-                    }
-                }
-            }
-            return code;
-        }
+        "list" => print_all(list()),
+        "found" => print_all(found()),
+        "import" => import(),
         op => {
             let op = if op == "add" {
                 Change::Add
@@ -102,10 +34,124 @@ pub fn run(args: &[String]) -> u8 {
                 Change::Remove
             };
             match change(op, folder.as_deref().unwrap_or_default()) {
-                Ok(line) => println!("{line}"),
-                Err(e) => return fail(&e, 2),
+                Ok(line) => {
+                    println!("{line}");
+                    0
+                }
+                Err(e) => fail(&e, 2),
             }
         }
     }
-    0
+}
+
+/// What `ns projects` is asked: the project, the command and the folder, each when named.
+struct Asked {
+    project: Option<String>,
+    command: Option<String>,
+    folder: Option<String>,
+}
+
+/// What the arguments ask; the exit status when they ask for the usage or are not ones the verb
+/// takes.
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let (mut project, mut command, mut folder) = (None, None, None);
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--project" => {
+                let Some(value) = args.get(i + 1) else {
+                    return Err(fail("projects: --project needs a value", 1));
+                };
+                project = Some(value.clone());
+                i += 1;
+            }
+            "list" | "add" | "remove" | "found" | "import" => {
+                once(&mut command, arg)?;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(1);
+            }
+            other if other.starts_with('-') => {
+                return Err(fail(&format!("projects: unknown argument: {other}"), 1))
+            }
+            other => once(&mut folder, other)?,
+        }
+        i += 1;
+    }
+    Ok(Asked {
+        project,
+        command,
+        folder,
+    })
+}
+
+/// Keeps `arg` in `slot`, which takes one argument only.
+fn once(slot: &mut Option<String>, arg: &str) -> Result<(), u8> {
+    if slot.is_some() {
+        return Err(fail(&format!("projects: unknown argument: {arg}"), 1));
+    }
+    *slot = Some(arg.to_owned());
+    Ok(())
+}
+
+/// The folder `command` acts on: none for the commands that take none, and for `add` the
+/// project, or the folder the verb runs in, when no folder is named.
+fn folder_for(
+    command: &str,
+    folder: Option<String>,
+    project: Option<String>,
+) -> Result<Option<String>, u8> {
+    if matches!(command, "list" | "found" | "import") && folder.is_some() {
+        return Err(fail(&format!("projects: {command} takes no folder"), 1));
+    }
+    if folder.is_some() {
+        return Ok(folder);
+    }
+    match command {
+        "add" => project
+            .or_else(|| {
+                std::env::current_dir()
+                    .ok()
+                    .and_then(|d| std::fs::canonicalize(d).ok())
+                    .map(|d| d.to_string_lossy().into_owned())
+            })
+            .map(Some)
+            .ok_or_else(|| fail("projects: add needs a folder", 1)),
+        "remove" => Err(fail("projects: remove needs a folder", 1)),
+        _ => Ok(None),
+    }
+}
+
+/// Prints each line, or names the failure.
+fn print_all(lines: Result<Vec<String>, String>) -> u8 {
+    match lines {
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
+            }
+            0
+        }
+        Err(e) => fail(&format!("projects: {e}"), 2),
+    }
+}
+
+/// Adds every project found, each on its own; one that is not added is named and fails the run.
+fn import() -> u8 {
+    let folders = match found() {
+        Ok(folders) => folders,
+        Err(e) => return fail(&format!("projects: {e}"), 2),
+    };
+    let mut code = 0;
+    for folder in folders {
+        match change(Change::Add, &folder) {
+            Ok(line) => println!("{line}"),
+            Err(e) => {
+                eprintln!("{e}");
+                code = 2;
+            }
+        }
+    }
+    code
 }

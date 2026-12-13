@@ -213,28 +213,36 @@ pub fn review(site: &Site) -> Vec<String> {
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
             .unwrap_or_default();
-        for line in item_lines(&text) {
-            let kind = if line.starts_with("- [ ]") {
-                "open"
-            } else if line.starts_with("- [-]") {
-                "stopped"
-            } else {
-                continue;
-            };
-            let rest = line[5..].trim_start_matches(|c: char| c.is_whitespace());
-            let rest = match (rest.find("<!--"), rest.rfind("-->")) {
-                (Some(a), Some(b)) if b > a && rest[b + 3..].chars().all(char::is_whitespace) => {
-                    rest[..a].trim_end_matches(char::is_whitespace)
-                }
-                _ => rest,
-            };
-            out.push(format!("review {kind} {rest}"));
-        }
+        out.extend(
+            item_lines(&text)
+                .iter()
+                .filter_map(|line| item_review(line)),
+        );
     }
     if out.is_empty() {
         out.push("review none".to_owned());
     }
     out
+}
+
+/// A `review open` or `review stopped` line for an open or stopped item, its trailing comment
+/// left out; `None` for any other item.
+fn item_review(line: &str) -> Option<String> {
+    let kind = if line.starts_with("- [ ]") {
+        "open"
+    } else if line.starts_with("- [-]") {
+        "stopped"
+    } else {
+        return None;
+    };
+    let rest = line[5..].trim_start_matches(|c: char| c.is_whitespace());
+    let rest = match (rest.find("<!--"), rest.rfind("-->")) {
+        (Some(a), Some(b)) if b > a && rest[b + 3..].chars().all(char::is_whitespace) => {
+            rest[..a].trim_end_matches(char::is_whitespace)
+        }
+        _ => rest,
+    };
+    Some(format!("review {kind} {rest}"))
 }
 
 #[cfg(test)]

@@ -218,40 +218,8 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
         ));
     }
     let mut doc = read_rules(&rules)?;
-    let workers = doc
-        .entry("workers")
-        .or_insert_with(|| Value::Object(Map::new()));
-    let workers = workers
-        .as_object_mut()
-        .ok_or_else(|| die(1, "could not read rules.json"))?;
-    let role = workers.entry(a.role.clone()).or_insert(Value::Null);
-    if role.is_null() {
-        *role = serde_json::json!({"effort": "", "fallback": [], "host": "", "model": ""});
-    }
-    let role = role
-        .as_object_mut()
-        .ok_or_else(|| die(1, "could not update rules.json"))?;
-    if let Some(host) = &a.host {
-        if !host.is_empty() && !known(host) {
-            return Err(Die(
-                2,
-                format!("unknown host {host}"),
-                Some("use a host ns hosts lists"),
-            ));
-        }
-        role.insert("host".into(), Value::String(host.clone()));
-    }
-    for (key, value) in [("model", &a.model), ("effort", &a.effort)] {
-        if let Some(value) = value {
-            if !value.is_empty() && !worker_name_ok(value) {
-                return Err(die(
-                    2,
-                    format!("{key} {value} is not a name a host accepts"),
-                ));
-            }
-            role.insert(key.into(), Value::String(value.clone()));
-        }
-    }
+    let role = role_entry(&mut doc, &a.role)?;
+    set_choices(role, a)?;
     let text = |key: &str| {
         role.get(key)
             .and_then(Value::as_str)
@@ -276,6 +244,53 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
         "ok role {} host {host} model {model} effort {effort}\n",
         a.role
     ))
+}
+
+/// The rules' entry for `role` under `workers`, made empty when it is not there yet.
+fn role_entry<'a>(
+    doc: &'a mut Map<String, Value>,
+    role: &str,
+) -> Result<&'a mut Map<String, Value>, Die> {
+    let workers = doc
+        .entry("workers")
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| die(1, "could not read rules.json"))?;
+    let entry = workers.entry(role.to_owned()).or_insert(Value::Null);
+    if entry.is_null() {
+        *entry = serde_json::json!({"effort": "", "fallback": [], "host": "", "model": ""});
+    }
+    entry
+        .as_object_mut()
+        .ok_or_else(|| die(1, "could not update rules.json"))
+}
+
+/// Sets the host, model and effort `a` names on the role; an empty one clears it. A host
+/// Nightshift does not know, or a name no host accepts, is refused.
+fn set_choices(role: &mut Map<String, Value>, a: &Args) -> Result<(), Die> {
+    if let Some(host) = &a.host {
+        if !host.is_empty() && !known(host) {
+            return Err(Die(
+                2,
+                format!("unknown host {host}"),
+                Some("use a host ns hosts lists"),
+            ));
+        }
+        role.insert("host".into(), Value::String(host.clone()));
+    }
+    for (key, value) in [("model", &a.model), ("effort", &a.effort)] {
+        let Some(value) = value else {
+            continue;
+        };
+        if !value.is_empty() && !worker_name_ok(value) {
+            return Err(die(
+                2,
+                format!("{key} {value} is not a name a host accepts"),
+            ));
+        }
+        role.insert(key.into(), Value::String(value.clone()));
+    }
+    Ok(())
 }
 
 /// The file that holds the item: the named plan, or the named run's punch list.

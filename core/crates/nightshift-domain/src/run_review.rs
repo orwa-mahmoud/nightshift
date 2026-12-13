@@ -135,7 +135,25 @@ pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> 
     let punch_text = punch_list.unwrap_or("");
     let punch_items = punch::items(punch_text);
     let gates = gate_commands(punch_text);
-    let mut recorded: Vec<(Option<String>, String, Vec<Attempt>)> = Vec::new();
+    let recorded = recorded_checks(events, &punch_items, items);
+    let mut out = Vec::new();
+    item_checks(None, &gates, &recorded, &mut out);
+    for item in items {
+        item_checks(Some(item), &gates, &recorded, &mut out);
+    }
+    out
+}
+
+/// One command's attempts the log recorded for an item, `None` for the shift's own.
+type Recorded = (Option<String>, String, Vec<Attempt>);
+
+/// The check events grouped by item and command, in the order the log first records each.
+fn recorded_checks(
+    events: &[Event],
+    punch_items: &[punch::Item],
+    items: &[RunItem],
+) -> Vec<Recorded> {
+    let mut recorded: Vec<Recorded> = Vec::new();
     for event in events.iter().filter(|e| e.kind == Kind::Check) {
         let Some(command) = event
             .data
@@ -144,7 +162,7 @@ pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> 
         else {
             continue;
         };
-        let item = item_of(&event.item, &punch_items, items);
+        let item = item_of(&event.item, punch_items, items);
         // A check that names an item the list does not hold stays with the shift.
         let slot = recorded
             .iter()
@@ -154,44 +172,47 @@ pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> 
             None => recorded.push((item, command.to_owned(), vec![attempt(event)])),
         }
     }
-    let mut out = Vec::new();
-    let take = |item: Option<&RunItem>, out: &mut Vec<Check>| {
-        let id = item.map(|i| i.id.clone());
-        let mut commands: Vec<String> = if item.is_some() {
-            gates.clone()
-        } else {
-            Vec::new()
-        };
-        for (i, c, _) in &recorded {
-            if *i == id && !commands.contains(c) {
-                commands.push(c.clone());
-            }
-        }
-        for command in commands {
-            let attempts = recorded
-                .iter()
-                .find(|(i, c, _)| *i == id && *c == command)
-                .map_or_else(Vec::new, |(_, _, a)| a.clone());
-            let result = attempts.last().map_or_else(
-                || match item.map(|i| i.state) {
-                    Some(ItemState::Open) => CheckResult::Pending,
-                    _ => CheckResult::NotVerified,
-                },
-                |a| a.result,
-            );
-            out.push(Check {
-                command,
-                item_id: id.clone(),
-                attempts,
-                result,
-            });
-        }
+    recorded
+}
+
+/// The checks of one item, or of the shift for `None`: an item's gate commands first, then the
+/// other commands the log recorded for it.
+fn item_checks(
+    item: Option<&RunItem>,
+    gates: &[String],
+    recorded: &[Recorded],
+    out: &mut Vec<Check>,
+) {
+    let id = item.map(|i| i.id.clone());
+    let mut commands: Vec<String> = if item.is_some() {
+        gates.to_vec()
+    } else {
+        Vec::new()
     };
-    take(None, &mut out);
-    for item in items {
-        take(Some(item), &mut out);
+    for (i, c, _) in recorded {
+        if *i == id && !commands.contains(c) {
+            commands.push(c.clone());
+        }
     }
-    out
+    for command in commands {
+        let attempts = recorded
+            .iter()
+            .find(|(i, c, _)| *i == id && *c == command)
+            .map_or_else(Vec::new, |(_, _, a)| a.clone());
+        let result = attempts.last().map_or_else(
+            || match item.map(|i| i.state) {
+                Some(ItemState::Open) => CheckResult::Pending,
+                _ => CheckResult::NotVerified,
+            },
+            |a| a.result,
+        );
+        out.push(Check {
+            command,
+            item_id: id.clone(),
+            attempts,
+            result,
+        });
+    }
 }
 
 /// What a finding says about its item.
@@ -256,20 +277,22 @@ fn recorded_order(mornings: &[String], receipt_ids: &[String]) -> Vec<String> {
         for line in page.lines() {
             if line.starts_with("## ") {
                 inside = line.trim_end() == REVIEW_HEADING;
-                continue;
-            }
-            if !inside {
-                continue;
-            }
-            for link in RECEIPT_LINK.captures_iter(line) {
-                let id = &link[1];
-                if receipt_ids.iter().any(|r| r == id) && !out.iter().any(|o| o == id) {
-                    out.push(id.to_owned());
-                }
+            } else if inside {
+                push_linked(line, receipt_ids, &mut out);
             }
         }
     }
     out
+}
+
+/// Adds the receipts `line` links that the run holds, each once.
+fn push_linked(line: &str, receipt_ids: &[String], out: &mut Vec<String>) {
+    for link in RECEIPT_LINK.captures_iter(line) {
+        let id = &link[1];
+        if receipt_ids.iter().any(|r| r == id) && !out.iter().any(|o| o == id) {
+            out.push(id.to_owned());
+        }
+    }
 }
 
 /// The first line a receipt writes under its not-verified heading, unless the section is absent,
@@ -286,6 +309,61 @@ pub fn not_verified(receipt: &str) -> Option<String> {
     (!first.to_lowercase().starts_with(ALL_COVERED)).then(|| first.to_owned())
 }
 
+/// A finding about `item`.
+fn of_item(item: &RunItem, kind: FindingKind, note: Option<String>) -> Finding {
+    Finding {
+        kind,
+        item_id: Some(item.id.clone()),
+        receipt_id: item.receipt_id.clone(),
+        decision_id: None,
+        title: item.title.clone(),
+        note,
+    }
+}
+
+/// What the summary says about one item: failed, finished, and unverified with what its receipt
+/// or its checks leave unverified.
+fn item_findings(
+    item: &RunItem,
+    receipts: &[(String, String)],
+    checks: &[Check],
+    findings: &mut Vec<Finding>,
+) {
+    let own: Vec<&Check> = checks
+        .iter()
+        .filter(|c| c.item_id.as_deref() == Some(item.id.as_str()))
+        .collect();
+    let commands = |want: CheckResult| -> Option<String> {
+        let named: Vec<&str> = own
+            .iter()
+            .filter(|c| c.result == want)
+            .map(|c| c.command.as_str())
+            .collect();
+        (!named.is_empty()).then(|| named.join(" · "))
+    };
+    let failed = commands(CheckResult::Failed);
+    if item.state == ItemState::Stopped || failed.is_some() {
+        findings.push(of_item(item, FindingKind::Failed, failed));
+    }
+    if item.state == ItemState::Ticked {
+        findings.push(of_item(item, FindingKind::Finished, None));
+    }
+    if item.state == ItemState::Open {
+        return;
+    }
+    let written = item
+        .receipt_id
+        .as_ref()
+        .and_then(|id| receipts.iter().find(|(r, _)| r == id))
+        .and_then(|(_, text)| not_verified(text));
+    let unrun = commands(CheckResult::NotVerified);
+    if let Some(note) = written.or(unrun) {
+        findings.push(of_item(item, FindingKind::Unverified, Some(note)));
+    } else if item.receipt_id.is_none() {
+        findings.push(of_item(item, FindingKind::Unverified, None));
+    }
+}
+
 /// The summary of a run from its items, its receipts `(id, text)`, its checks, its open
 /// decisions and its morning pages.
 #[must_use]
@@ -297,47 +375,8 @@ pub fn review(
     mornings: &[String],
 ) -> Review {
     let mut findings = Vec::new();
-    let of_item = |item: &RunItem, kind: FindingKind, note: Option<String>| Finding {
-        kind,
-        item_id: Some(item.id.clone()),
-        receipt_id: item.receipt_id.clone(),
-        decision_id: None,
-        title: item.title.clone(),
-        note,
-    };
     for item in items {
-        let own: Vec<&Check> = checks
-            .iter()
-            .filter(|c| c.item_id.as_deref() == Some(item.id.as_str()))
-            .collect();
-        let commands = |want: CheckResult| -> Option<String> {
-            let named: Vec<&str> = own
-                .iter()
-                .filter(|c| c.result == want)
-                .map(|c| c.command.as_str())
-                .collect();
-            (!named.is_empty()).then(|| named.join(" · "))
-        };
-        let failed = commands(CheckResult::Failed);
-        if item.state == ItemState::Stopped || failed.is_some() {
-            findings.push(of_item(item, FindingKind::Failed, failed));
-        }
-        if item.state == ItemState::Ticked {
-            findings.push(of_item(item, FindingKind::Finished, None));
-        }
-        if item.state != ItemState::Open {
-            let written = item
-                .receipt_id
-                .as_ref()
-                .and_then(|id| receipts.iter().find(|(r, _)| r == id))
-                .and_then(|(_, text)| not_verified(text));
-            let unrun = commands(CheckResult::NotVerified);
-            if let Some(note) = written.or(unrun) {
-                findings.push(of_item(item, FindingKind::Unverified, Some(note)));
-            } else if item.receipt_id.is_none() {
-                findings.push(of_item(item, FindingKind::Unverified, None));
-            }
-        }
+        item_findings(item, receipts, checks, &mut findings);
     }
     for decision in decisions {
         let item = items.iter().find(|i| i.id == decision.item);

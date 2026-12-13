@@ -33,6 +33,19 @@ fn joined(pairs: &[(&str, Option<i64>)]) -> String {
         .join(",")
 }
 
+/// The response a closed usage line belongs to: its request id, else its id; `None` for any
+/// other line.
+fn response_id(line: &str) -> Option<&str> {
+    if !line.contains("\"usage\"") || !line.ends_with('}') {
+        return None;
+    }
+    let id = match text(line, "requestId") {
+        "" => text(line, "id"),
+        id => id,
+    };
+    (!id.is_empty()).then_some(id)
+}
+
 /// One reading of the bytes a Claude Code transcript gained since the last read:
 /// `fields\toffset\tmodel\tresponses\tlast-identity`. A response is counted once whatever number
 /// of lines repeat its usage, and the response the last read ended inside (`carry`) is not
@@ -51,14 +64,10 @@ pub fn claude(appended: &str, size: &str, carry: &str) -> String {
         "thinking_tokens",
     ];
     for line in appended.split_terminator('\n') {
-        if !line.contains("\"usage\"") || !line.ends_with('}') {
+        let Some(id) = response_id(line) else {
             continue;
-        }
-        let id = match text(line, "requestId") {
-            "" => text(line, "id"),
-            id => id,
         };
-        if id.is_empty() || (!carry.is_empty() && id == carry && !changed) {
+        if !carry.is_empty() && id == carry && !changed {
             continue;
         }
         if id != carry {

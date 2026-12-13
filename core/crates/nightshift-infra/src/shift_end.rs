@@ -343,10 +343,11 @@ pub fn end(site: &Site, summary: &str) -> bool {
         return false;
     }
     let run = site.selected_run().unwrap_or_default();
-    if !run.is_empty() {
-        if let Some(parent) = site.layout().helper_field(&run, "parent") {
-            return helper_end(site, &parent, summary);
-        }
+    if let Some(parent) = (!run.is_empty())
+        .then(|| site.layout().helper_field(&run, "parent"))
+        .flatten()
+    {
+        return helper_end(site, &parent, summary);
     }
     // Whatever ends the shift ends its helpers.
     if let Err(e) = control::stop_run_helpers(site, &run, "stopped with its shift") {
@@ -362,6 +363,32 @@ pub fn end(site: &Site, summary: &str) -> bool {
         );
         return false;
     }
+    close_usage(site);
+    if armed.exists() {
+        if let Err(e) = fs::remove_file(&armed) {
+            log(site, &format!("the armed marker was not removed: {e}"));
+        }
+    }
+    release_lease(site);
+    let id = crate::work_target::policy_shift_id(site).unwrap_or_default();
+    // The morning page reads endedAt from this record, so it is written before the page.
+    record_ending(site, if id.is_empty() { "unknown" } else { &id });
+    file_records(site, &id);
+    receipts_commit(site, summary);
+    if site.path("pending-filing").is_some_and(|p| p.is_file()) {
+        log(
+            site,
+            "archive.automatic is on - filing is due for this shift",
+        );
+    }
+    end_watchman(site);
+    whistle(site, summary);
+    is_plain_file(&ended) && !armed.exists()
+}
+
+/// The shift's usage closed: the worker's own record, the items worked without hooks read back
+/// from the transcript, and the open item's session.
+fn close_usage(site: &Site) {
     crate::host_adapter::worker_usage_record(site);
     if gate_usage::rebuild_unhooked(site).is_err() {
         log(
@@ -375,15 +402,11 @@ pub fn end(site: &Site, summary: &str) -> bool {
             &format!("usage: the open item's session was not closed: {e}"),
         );
     }
-    if armed.exists() {
-        if let Err(e) = fs::remove_file(&armed) {
-            log(site, &format!("the armed marker was not removed: {e}"));
-        }
-    }
-    release_lease(site);
-    let id = crate::work_target::policy_shift_id(site).unwrap_or_default();
-    // The morning page reads endedAt from this record, so it is written before the page.
-    record_ending(site, if id.is_empty() { "unknown" } else { &id });
+}
+
+/// The pages and archives the ended shift `id` leaves: the decisions pages, the morning receipt
+/// unless the owner turned it off, the shift policy and the findings.
+fn file_records(site: &Site, id: &str) {
     if decision_pages::build(site).is_err() {
         log(site, "the decisions pages were not rebuilt");
     }
@@ -393,7 +416,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
             "morning receipt disabled by the owner (handoff.enabled) - every record stands",
         );
     } else {
-        morning_receipt(site, &id);
+        morning_receipt(site, id);
     }
     let project = project_arg(site);
     if site.path("shift-policy").is_some_and(|p| is_plain_file(&p)) {
@@ -401,11 +424,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
             log(site, &format!("shift policy archive failed: {e}"));
         }
     }
-    let shift = if id.is_empty() {
-        "unknown".to_owned()
-    } else {
-        id
-    };
+    let shift = if id.is_empty() { "unknown" } else { id };
     if let Err(e) = run_verb(
         site,
         &[
@@ -413,19 +432,9 @@ pub fn end(site: &Site, summary: &str) -> bool {
             "--project",
             &project,
             "--shift-id",
-            &shift,
+            shift,
         ],
     ) {
         log(site, &format!("findings archive failed: {e}"));
     }
-    receipts_commit(site, summary);
-    if site.path("pending-filing").is_some_and(|p| p.is_file()) {
-        log(
-            site,
-            "archive.automatic is on - filing is due for this shift",
-        );
-    }
-    end_watchman(site);
-    whistle(site, summary);
-    is_plain_file(&ended) && !armed.exists()
 }

@@ -108,94 +108,105 @@ pub fn substitutions(line: &str) -> String {
     out.join(" ")
 }
 
+/// What becomes of the lines of an open heredoc body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Body {
+    /// The body stays under inspection.
+    Keep,
+    /// The body was replaced by the placeholder.
+    Strip,
+    /// Only the body's substitutions stay.
+    Substitutions,
+}
+
+impl Body {
+    /// Adds what is kept of one body line to `out`.
+    fn emit(self, line: &str, out: &mut Vec<String>) {
+        match self {
+            Self::Keep => out.push(line.to_owned()),
+            Self::Strip => {}
+            Self::Substitutions => {
+                let kept = substitutions(line);
+                if !kept.is_empty() {
+                    out.push(kept);
+                }
+            }
+        }
+    }
+}
+
+/// An open heredoc: the line that closes it and what becomes of its body.
+struct Heredoc {
+    delim: String,
+    body: Body,
+}
+
+/// The heredoc a line opens with a quoted delimiter; a data write's body becomes the
+/// placeholder, pushed to `out`.
+fn open_quoted(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
+    let delim = quoted_delimiter(line)?;
+    let body = if is_data_write(line) {
+        out.push(BODY.to_owned());
+        Body::Strip
+    } else {
+        Body::Keep
+    };
+    Some(Heredoc { delim, body })
+}
+
+/// The heredoc a line opens, quoted or not; an unquoted one is followed only when it is a data
+/// write, and keeps its substitutions.
+fn open_data(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
+    if let Some(open) = open_quoted(line, out) {
+        return Some(open);
+    }
+    let delim = UNQUOTED.captures(line).map(|c| c[1].to_owned())?;
+    is_data_write(line).then_some(Heredoc {
+        delim,
+        body: Body::Substitutions,
+    })
+}
+
+/// The command with each heredoc `opener` recognizes reduced as its body says. An unterminated
+/// body leaves the whole command as it was.
+fn reduce_heredocs(input: &str, opener: fn(&str, &mut Vec<String>) -> Option<Heredoc>) -> String {
+    if !input.contains("<<") {
+        return input.to_owned();
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut open: Option<Heredoc> = None;
+    for line in lines(input) {
+        let Some(heredoc) = &open else {
+            out.push(line.to_owned());
+            open = opener(line, &mut out);
+            continue;
+        };
+        if closes(line, &heredoc.delim) {
+            out.push(line.to_owned());
+            open = None;
+        } else {
+            heredoc.body.emit(line, &mut out);
+        }
+    }
+    if open.is_some() {
+        return input.to_owned();
+    }
+    rejoin(&out, input)
+}
+
 /// The command with every data heredoc reduced: a quoted body written by `cat` or `tee` becomes
 /// the placeholder; an unquoted one keeps only its substitutions. An unterminated body leaves the
 /// whole command under inspection.
 #[must_use]
 pub fn reduce_data_heredocs(input: &str) -> String {
-    if !input.contains("<<") {
-        return input.to_owned();
-    }
-    let mut out: Vec<String> = Vec::new();
-    let (mut delim, mut open, mut strip, mut keep_subs) = (String::new(), false, false, false);
-    for line in lines(input) {
-        if open {
-            if closes(line, &delim) {
-                open = false;
-                out.push(line.to_owned());
-                continue;
-            }
-            if keep_subs {
-                let kept = substitutions(line);
-                if !kept.is_empty() {
-                    out.push(kept);
-                }
-            } else if !strip {
-                out.push(line.to_owned());
-            }
-            continue;
-        }
-        out.push(line.to_owned());
-        keep_subs = false;
-        strip = false;
-        if let Some(found) = quoted_delimiter(line) {
-            delim = found;
-            open = true;
-            if is_data_write(line) {
-                strip = true;
-                out.push(BODY.to_owned());
-            }
-            continue;
-        }
-        if let Some(found) = UNQUOTED.captures(line).map(|c| c[1].to_owned()) {
-            if is_data_write(line) {
-                delim = found;
-                open = true;
-                keep_subs = true;
-            }
-        }
-    }
-    if open {
-        return input.to_owned();
-    }
-    rejoin(&out, input)
+    reduce_heredocs(input, open_data)
 }
 
 /// The command with the body of every quoted heredoc that is written to a file replaced by the
 /// placeholder. An unquoted or unterminated body is left alone.
 #[must_use]
 pub fn strip_quoted_heredocs(input: &str) -> String {
-    if !input.contains("<<") {
-        return input.to_owned();
-    }
-    let mut out: Vec<String> = Vec::new();
-    let (mut delim, mut open, mut strip) = (String::new(), false, false);
-    for line in lines(input) {
-        if open {
-            if closes(line, &delim) {
-                open = false;
-                out.push(line.to_owned());
-                continue;
-            }
-            if !strip {
-                out.push(line.to_owned());
-            }
-            continue;
-        }
-        out.push(line.to_owned());
-        if let Some(found) = quoted_delimiter(line) {
-            delim = found;
-            open = true;
-            strip = is_data_write(line);
-            if strip {
-                out.push(BODY.to_owned());
-            }
-        }
-    }
-    if open {
-        return input.to_owned();
-    }
-    rejoin(&out, input)
+    reduce_heredocs(input, open_quoted)
 }
 
 /// Blank the message argument of `-m` and `--message` when it is a literal: a message cannot
@@ -206,79 +217,92 @@ pub fn scrub_options(input: &str) -> String {
         return input.to_owned();
     }
     let text: Vec<char> = input.chars().collect();
-    let len = text.len();
-    let at = |k: usize| text.get(k).copied();
-    let starts = |k: usize, w: &str| w.chars().enumerate().all(|(o, c)| at(k + o) == Some(c));
-    let bound = |c: Option<char>| matches!(c, None | Some('=' | ' ' | '\t' | '\n' | '\'' | '"'));
-    let mut out = String::with_capacity(len);
+    let mut out = String::with_capacity(text.len());
     let mut i = 0;
-    while i < len {
-        let after_space = i == 0 || matches!(text[i - 1], ' ' | '\t' | '\n');
-        let option = if !after_space {
-            0
-        } else if starts(i, "--message") && bound(at(i + 9)) {
-            9
-        } else if starts(i, "-m") && bound(at(i + 2)) {
-            2
+    while i < text.len() {
+        if let Some((end, kept)) = message_at(&text, i) {
+            out.push_str(&kept);
+            i = end;
         } else {
-            0
-        };
-        if option == 0 {
             out.push(text[i]);
             i += 1;
-            continue;
         }
-        let mut j = i + option;
-        if at(j) == Some('=') {
-            j += 1;
-        }
-        while matches!(at(j), Some(' ' | '\t' | '\n')) {
-            j += 1;
-        }
-        let head: String = text[i..j].iter().collect();
-        match at(j) {
-            Some('\'') => {
-                if let Some(k) = (j + 1..len).find(|&k| text[k] == '\'') {
-                    out.push_str(&head);
-                    out.push_str("MSG");
-                    i = k + 1;
-                    continue;
-                }
-            }
-            Some('"') => {
-                let (mut k, mut dynamic, mut closed) = (j + 1, false, false);
-                while k < len {
-                    let c = text[k];
-                    if c == '\\' {
-                        k += 2;
-                        continue;
-                    }
-                    if c == '"' {
-                        closed = true;
-                        break;
-                    }
-                    if c == '`' || (c == '$' && at(k + 1) == Some('(')) {
-                        dynamic = true;
-                    }
-                    k += 1;
-                }
-                if closed {
-                    if dynamic {
-                        out.extend(&text[i..=k]);
-                    } else {
-                        out.push_str(&head);
-                        out.push_str("MSG");
-                    }
-                    i = k + 1;
-                    continue;
-                }
-            }
-            _ => {}
-        }
-        out.push(text[i]);
-        i += 1;
     }
     out
+}
+
+/// Whether `text` holds `word` from `k`.
+fn starts_with_at(text: &[char], k: usize, word: &str) -> bool {
+    word.chars()
+        .enumerate()
+        .all(|(o, c)| text.get(k + o) == Some(&c))
+}
+
+/// Whether `c` ends an option name: the end of the text, `=`, a blank or a quote.
+fn ends_option(c: Option<&char>) -> bool {
+    matches!(c, None | Some('=' | ' ' | '\t' | '\n' | '\'' | '"'))
+}
+
+/// The length of the message option that starts a word at `i`, or `None`.
+fn message_option(text: &[char], i: usize) -> Option<usize> {
+    let after_space = i == 0 || matches!(text[i - 1], ' ' | '\t' | '\n');
+    if !after_space {
+        return None;
+    }
+    ["--message", "-m"]
+        .into_iter()
+        .find(|o| starts_with_at(text, i, o) && ends_option(text.get(i + o.len())))
+        .map(str::len)
+}
+
+/// A message option at `i` with a quoted argument: where the scan resumes and the text that
+/// replaces it. `None` when `i` starts no such option.
+fn message_at(text: &[char], i: usize) -> Option<(usize, String)> {
+    let mut j = i + message_option(text, i)?;
+    if text.get(j) == Some(&'=') {
+        j += 1;
+    }
+    while matches!(text.get(j), Some(' ' | '\t' | '\n')) {
+        j += 1;
+    }
+    let blanked = || format!("{}MSG", text[i..j].iter().collect::<String>());
+    match text.get(j) {
+        Some('\'') => {
+            let k = (j + 1..text.len()).find(|&k| text[k] == '\'')?;
+            Some((k + 1, blanked()))
+        }
+        Some('"') => {
+            let (k, dynamic) = double_quoted_end(text, j + 1)?;
+            let kept = if dynamic {
+                text[i..=k].iter().collect()
+            } else {
+                blanked()
+            };
+            Some((k + 1, kept))
+        }
+        _ => None,
+    }
+}
+
+/// The closing `"` of a double-quoted span whose content starts at `from`, and whether the span
+/// runs a substitution; `None` when it never closes.
+fn double_quoted_end(text: &[char], from: usize) -> Option<(usize, bool)> {
+    let (mut k, mut dynamic) = (from, false);
+    while k < text.len() {
+        let c = text[k];
+        if c == '\\' {
+            k += 2;
+            continue;
+        }
+        if c == '"' {
+            return Some((k, dynamic));
+        }
+        if c == '`' || (c == '$' && text.get(k + 1) == Some(&'(')) {
+            dynamic = true;
+        }
+        k += 1;
+    }
+    None
 }
 
 /// The command the guards match: quoted data heredocs and literal commit messages blanked.

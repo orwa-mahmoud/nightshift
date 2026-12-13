@@ -67,17 +67,7 @@ fn whole(text: &str) -> Option<u64> {
 #[must_use]
 pub fn settings(site: &Site) -> Settings {
     let mut s = Settings::default();
-    let rows: Vec<Row> = match site.path("rules").filter(|p| p.is_file()) {
-        None => Vec::new(),
-        Some(p) => crate::rules_loader::ingest(&p).unwrap_or_else(|why| {
-            s.unreadable = true;
-            s.problems.push(format!(
-                "{} cannot be read ({why}); retention keeps everything until it reads",
-                site.name("rules")
-            ));
-            Vec::new()
-        }),
-    };
+    let rows = retention_rows(site, &mut s);
     let block: Vec<&Row> = rows.iter().filter(|r| r.p1 == "retention").collect();
     for r in block.iter().filter(|r| !r.p2.is_empty() && r.p3.is_empty()) {
         if !BLOCK_KEYS.contains(&r.p2.as_str()) {
@@ -88,28 +78,7 @@ pub fn settings(site: &Site) -> Settings {
         }
     }
     for (name, category) in DAY_SETTINGS {
-        let env = env_of(name);
-        let days = if let Some(v) = std::env::var(env).ok().filter(|v| !v.is_empty()) {
-            whole(&v).unwrap_or_else(|| {
-                s.problems.push(format!(
-                    "{env} is {v:?}, not a whole number of days; {name} keeps everything"
-                ));
-                0
-            })
-        } else {
-            match block.iter().find(|r| r.p2 == name && r.p3.is_empty()) {
-                None => 0,
-                Some(r) => whole(&r.value)
-                    .filter(|_| r.kind == Kind::Number)
-                    .unwrap_or_else(|| {
-                        s.problems.push(format!(
-                            "retention.{name} is {}, not a whole number of days; it keeps everything",
-                            r.value
-                        ));
-                        0
-                    }),
-            }
-        };
+        let days = day_setting(&block, name, &mut s.problems);
         if name == "runtimeLogDays" {
             s.runtime_log_days = days;
         } else {
@@ -118,25 +87,73 @@ pub fn settings(site: &Site) -> Settings {
         s.policies.push(Policy::day_setting(name, category, days));
     }
     if let Some(r) = block.iter().find(|r| r.p2 == "policies" && r.p3.is_empty()) {
-        if r.kind == Kind::Json {
-            let (more, problems) = rules::read_policies(&r.value);
-            s.policies.extend(more);
-            s.problems.extend(problems);
-        } else {
-            s.problems
-                .push("retention.policies is not a list of policies; no policy applies".into());
-        }
+        add_policies(r, &mut s);
     }
-    let list = |key: &str| -> Vec<String> {
-        block
-            .iter()
-            .filter(|r| r.p2 == key && !r.p3.is_empty())
-            .map(|r| crate::rules_loader::json_text(&r.value))
-            .collect()
-    };
-    s.exclude = list("exclude");
-    s.pin = list("pin");
+    s.exclude = block_list(&block, "exclude");
+    s.pin = block_list(&block, "pin");
     s
+}
+
+/// The rows of `site`'s rules; none, with retention marked unreadable, when they cannot be read.
+fn retention_rows(site: &Site, s: &mut Settings) -> Vec<Row> {
+    let Some(p) = site.path("rules").filter(|p| p.is_file()) else {
+        return Vec::new();
+    };
+    crate::rules_loader::ingest(&p).unwrap_or_else(|why| {
+        s.unreadable = true;
+        s.problems.push(format!(
+            "{} cannot be read ({why}); retention keeps everything until it reads",
+            site.name("rules")
+        ));
+        Vec::new()
+    })
+}
+
+/// The days the setting `name` keeps: its environment variable, else the retention block's
+/// value, else 0. A value that is not a whole number keeps everything and is told.
+fn day_setting(block: &[&Row], name: &str, problems: &mut Vec<String>) -> u64 {
+    let env = env_of(name);
+    if let Some(v) = std::env::var(env).ok().filter(|v| !v.is_empty()) {
+        return whole(&v).unwrap_or_else(|| {
+            problems.push(format!(
+                "{env} is {v:?}, not a whole number of days; {name} keeps everything"
+            ));
+            0
+        });
+    }
+    let Some(r) = block.iter().find(|r| r.p2 == name && r.p3.is_empty()) else {
+        return 0;
+    };
+    whole(&r.value)
+        .filter(|_| r.kind == Kind::Number)
+        .unwrap_or_else(|| {
+            problems.push(format!(
+                "retention.{name} is {}, not a whole number of days; it keeps everything",
+                r.value
+            ));
+            0
+        })
+}
+
+/// The policies the retention block's `policies` row lists, with any problem in them.
+fn add_policies(r: &Row, s: &mut Settings) {
+    if r.kind != Kind::Json {
+        s.problems
+            .push("retention.policies is not a list of policies; no policy applies".into());
+        return;
+    }
+    let (more, problems) = rules::read_policies(&r.value);
+    s.policies.extend(more);
+    s.problems.extend(problems);
+}
+
+/// The entries of the retention block's list `key`.
+fn block_list(block: &[&Row], key: &str) -> Vec<String> {
+    block
+        .iter()
+        .filter(|r| r.p2 == key && !r.p3.is_empty())
+        .map(|r| crate::rules_loader::json_text(&r.value))
+        .collect()
 }
 
 /// The run that is armed, `workspace` for a single-shift layout, `None` when nothing is.
@@ -569,10 +586,36 @@ fn history_detail(ns: &Path, dir: &Path, out: &mut Vec<Unit>) {
 /// The evidence and receipts inside one filed shift, each its own item, as old as the shift.
 fn parts_of(site: &Site, dir: &Path, shift: &Unit, indexes: &BTreeSet<String>) -> Vec<Unit> {
     let ns = site.state().root();
-    let mut out = Vec::new();
-    let mut add = |path: PathBuf, category: Category| {
-        if out.iter().any(|u: &Unit| u.path == path) {
-            return;
+    let mut found: Vec<(PathBuf, Category)> = Vec::new();
+    for folder in filed_paths(site, dir, "receipts")
+        .into_iter()
+        .filter(|f| is_plain_folder(f))
+    {
+        found.extend(
+            sorted_entries(&folder)
+                .into_iter()
+                .filter_map(|path| receipt_part(&path, indexes).map(|c| (path, c))),
+        );
+    }
+    for folder in filed_paths(site, dir, "evidence")
+        .into_iter()
+        .filter(|f| is_plain_folder(f))
+    {
+        found.extend(
+            sorted_entries(&folder)
+                .into_iter()
+                .filter(|path| {
+                    !path
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+                })
+                .map(|path| (path, Category::Evidence)),
+        );
+    }
+    let mut out: Vec<Unit> = Vec::new();
+    for (path, category) in found {
+        if out.iter().any(|u| u.path == path) {
+            continue;
         }
         out.extend(measure(
             ns,
@@ -581,46 +624,32 @@ fn parts_of(site: &Site, dir: &Path, shift: &Unit, indexes: &BTreeSet<String>) -
             shift.age,
             Some(shift.rel.clone()),
         ));
-    };
-    let entries = |folder: &Path| -> Vec<PathBuf> {
-        let mut e: Vec<PathBuf> = fs::read_dir(folder)
-            .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
-        e.sort();
-        e
-    };
-    for folder in filed_paths(site, dir, "receipts")
-        .into_iter()
-        .filter(|f| is_plain_folder(f))
-    {
-        for path in entries(&folder) {
-            let name = path
-                .file_name()
-                .map_or_default(|n| n.to_string_lossy().into_owned());
-            if name.starts_with('.') || indexes.contains(&name) {
-                continue;
-            }
-            if is_plain_folder(&path) {
-                // An item's evidence, filed beside its receipt.
-                add(path, Category::Evidence);
-            } else if is_plain_file(&path) && has_extension(&name, "md") {
-                add(path, Category::Receipts);
-            }
-        }
-    }
-    for folder in filed_paths(site, dir, "evidence")
-        .into_iter()
-        .filter(|f| is_plain_folder(f))
-    {
-        for path in entries(&folder) {
-            if !path
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-            {
-                add(path, Category::Evidence);
-            }
-        }
     }
     out
+}
+
+/// The entries of `folder`, in path order.
+fn sorted_entries(folder: &Path) -> Vec<PathBuf> {
+    let mut e: Vec<PathBuf> = fs::read_dir(folder)
+        .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
+    e.sort();
+    e
+}
+
+/// What an entry of a filed receipts folder is: an item's evidence, filed beside its receipt, or
+/// a receipt; `None` for a hidden name, an index or anything else.
+fn receipt_part(path: &Path, indexes: &BTreeSet<String>) -> Option<Category> {
+    let name = path
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    if name.starts_with('.') || indexes.contains(&name) {
+        return None;
+    }
+    if is_plain_folder(path) {
+        Some(Category::Evidence)
+    } else {
+        (is_plain_file(path) && has_extension(&name, "md")).then_some(Category::Receipts)
+    }
 }
 
 /// Every link between records under the state folder, every attributed action in its event
@@ -682,20 +711,8 @@ fn records(site: &Site, indexes: &BTreeSet<String>) -> Records {
         }
         let name = rel.rsplit('/').next().unwrap_or_default();
         if has_extension(name, "md") {
-            let Ok(text) = fs::read_to_string(ns.join(&rel)) else {
-                continue;
-            };
-            let index = indexes.contains(name);
-            for target in nightshift_domain::archive::relative_links(&text) {
-                if let Some(to) = resolve(&rel, target) {
-                    out.links.push((rel.clone(), to, index));
-                }
-            }
-            for id in mark.captures_iter(&text).filter_map(|c| c.get(1)) {
-                out.marks
-                    .entry(id.as_str().to_owned())
-                    .or_default()
-                    .push(rel.clone());
+            if let Ok(text) = fs::read_to_string(ns.join(&rel)) {
+                read_record(&rel, &text, (indexes.contains(name), &mark), &mut out);
             }
         } else if has_extension(name, "jsonl")
             && rel.rsplit('/').nth(1) == Some(events_folder.as_str())
@@ -704,6 +721,22 @@ fn records(site: &Site, indexes: &BTreeSet<String>) -> Records {
         }
     }
     out
+}
+
+/// The links of the Markdown record at `rel` and the item ids it marks, into `out`; `index` says
+/// whether its name is an index's.
+fn read_record(rel: &str, text: &str, (index, mark): (bool, &regex::Regex), out: &mut Records) {
+    for target in nightshift_domain::archive::relative_links(text) {
+        if let Some(to) = resolve(rel, target) {
+            out.links.push((rel.to_owned(), to, index));
+        }
+    }
+    for id in mark.captures_iter(text).filter_map(|c| c.get(1)) {
+        out.marks
+            .entry(id.as_str().to_owned())
+            .or_default()
+            .push(rel.to_owned());
+    }
 }
 
 /// The attributed actions of one event stream: lines of kind `action` whose data holds a payload.
@@ -1120,52 +1153,77 @@ fn needed(
         ));
     }
     recs.actions.iter().find_map(|a| {
-        let kept_stream = !gone(&a.stream);
-        let in_here = u.holds(&a.stream);
         let records: Vec<String> = a
             .targets
             .iter()
             .flat_map(|t| target_records(t, recs))
             .collect();
-        let names_here = records.iter().any(|r| u.holds(r));
-        if in_here && disputed.contains(&a.id) {
-            return Some((Why::Disputed, format!("its action {} is disputed", a.id)));
-        }
-        let disputes_kept = a.verb == DISPUTE
-            && a.targets
-                .iter()
-                .filter_map(|t| t.strip_prefix(ACTION_TARGET))
-                .any(|id| recs.actions.iter().any(|b| b.id == id && !gone(&b.stream)));
-        if in_here && disputes_kept {
-            return Some((
-                Why::Disputed,
-                format!("it holds the dispute {} of a kept action", a.id),
-            ));
-        }
-        if kept_stream && names_here && disputed.contains(&a.id) {
-            return Some((
-                Why::Disputed,
-                format!("the disputed action {} names a record in it", a.id),
-            ));
-        }
-        if in_here && a.signed && records.iter().any(|r| !gone(r)) {
-            return Some((
-                Why::Signed,
-                format!(
-                    "it holds the signed {} {} on a kept record, which needs it to verify",
-                    a.verb, a.id
-                ),
-            ));
-        }
-        (kept_stream && a.signed && names_here).then(|| {
-            (
-                Why::Signed,
-                format!(
-                    "the kept signed {} {} acted on a record in it",
-                    a.verb, a.id
-                ),
-            )
-        })
+        dispute_need(u, a, (recs, disputed), &records, gone)
+            .or_else(|| signed_need(u, a, &records, gone))
+    })
+}
+
+/// Why a dispute keeps `u`: it holds a disputed action, or the dispute of a kept action, or a
+/// record a kept disputed action names. `records` are the records `a` acts on.
+fn dispute_need(
+    u: &Unit,
+    a: &Action,
+    (recs, disputed): (&Records, &BTreeSet<String>),
+    records: &[String],
+    gone: &dyn Fn(&str) -> bool,
+) -> Option<(Why, String)> {
+    let in_here = u.holds(&a.stream);
+    if in_here && disputed.contains(&a.id) {
+        return Some((Why::Disputed, format!("its action {} is disputed", a.id)));
+    }
+    let disputes_kept = a.verb == DISPUTE
+        && a.targets
+            .iter()
+            .filter_map(|t| t.strip_prefix(ACTION_TARGET))
+            .any(|id| recs.actions.iter().any(|b| b.id == id && !gone(&b.stream)));
+    if in_here && disputes_kept {
+        return Some((
+            Why::Disputed,
+            format!("it holds the dispute {} of a kept action", a.id),
+        ));
+    }
+    let names_here = records.iter().any(|r| u.holds(r));
+    (!gone(&a.stream) && names_here && disputed.contains(&a.id)).then(|| {
+        (
+            Why::Disputed,
+            format!("the disputed action {} names a record in it", a.id),
+        )
+    })
+}
+
+/// Why a signed action keeps `u`: it holds one on a kept record, which needs it to verify, or a
+/// kept one acted on a record in it. `records` are the records `a` acts on.
+fn signed_need(
+    u: &Unit,
+    a: &Action,
+    records: &[String],
+    gone: &dyn Fn(&str) -> bool,
+) -> Option<(Why, String)> {
+    if !a.signed {
+        return None;
+    }
+    if u.holds(&a.stream) && records.iter().any(|r| !gone(r)) {
+        return Some((
+            Why::Signed,
+            format!(
+                "it holds the signed {} {} on a kept record, which needs it to verify",
+                a.verb, a.id
+            ),
+        ));
+    }
+    (!gone(&a.stream) && records.iter().any(|r| u.holds(r))).then(|| {
+        (
+            Why::Signed,
+            format!(
+                "the kept signed {} {} acted on a record in it",
+                a.verb, a.id
+            ),
+        )
     })
 }
 
@@ -1189,6 +1247,41 @@ fn judge(
     let eligible: Vec<bool> = (0..units.len())
         .map(|i| expiry[i].is_some() && considered(&units[i]))
         .collect();
+    protect_needed(&units, &eligible, &recs, &mut protected);
+    let going: Vec<String> = (0..units.len())
+        .filter(|&i| eligible[i] && protected[i].is_none() && units[i].shift.is_none())
+        .map(|i| units[i].rel.clone())
+        .collect();
+    units
+        .into_iter()
+        .enumerate()
+        .map(|(i, unit)| {
+            let standing = if let Some(p) = &excluded[i] {
+                Standing::Excluded(p.clone())
+            } else if let Some(shift) = unit.shift.as_ref().filter(|s| going.contains(s)) {
+                Standing::GoesWith(shift.clone())
+            } else if !eligible[i] {
+                Standing::Kept
+            } else {
+                judged_standing(expiry[i].clone().unwrap_or_default(), protected[i].clone())
+            };
+            let dependencies = dependencies_of(&unit, &recs);
+            Judged {
+                unit,
+                standing,
+                dependencies,
+            }
+        })
+        .collect()
+}
+
+/// Each eligible unit a kept record still needs, protected, again until nothing moves.
+fn protect_needed(
+    units: &[Unit],
+    eligible: &[bool],
+    recs: &Records,
+    protected: &mut [Option<(Why, String)>],
+) {
     let disputed: BTreeSet<String> = recs
         .actions
         .iter()
@@ -1208,58 +1301,43 @@ fn judge(
         let gone = |rel: &str| going.iter().any(|g| g.holds(rel));
         let moved: Vec<(usize, (Why, String))> = (0..units.len())
             .filter(|&i| eligible[i] && protected[i].is_none())
-            .filter_map(|i| needed(&units[i], &recs, &disputed, &gone).map(|w| (i, w)))
+            .filter_map(|i| needed(&units[i], recs, &disputed, &gone).map(|w| (i, w)))
             .collect();
         if moved.is_empty() {
-            break;
+            return;
         }
         for (i, w) in moved {
             protected[i] = Some(w);
         }
     }
-    let going: Vec<String> = (0..units.len())
-        .filter(|&i| eligible[i] && protected[i].is_none() && units[i].shift.is_none())
-        .map(|i| units[i].rel.clone())
+}
+
+/// An eligible unit's standing: protected for the reason it is kept, else a candidate.
+fn judged_standing(e: rules::Expiry, protected: Option<(Why, String)>) -> Standing {
+    match protected {
+        Some((why, detail)) => Standing::Protected {
+            why,
+            detail,
+            rules: e.rules,
+        },
+        None => Standing::Candidate {
+            rules: e.rules,
+            reasons: e.reasons,
+        },
+    }
+}
+
+/// The records that link to `unit` from outside it, sorted, each once.
+fn dependencies_of(unit: &Unit, recs: &Records) -> Vec<String> {
+    let mut dependencies: Vec<String> = recs
+        .links
+        .iter()
+        .filter(|(from, to, _)| unit.holds(to) && !unit.holds(from))
+        .map(|(from, _, _)| from.clone())
         .collect();
-    units
-        .into_iter()
-        .enumerate()
-        .map(|(i, unit)| {
-            let standing = if let Some(p) = &excluded[i] {
-                Standing::Excluded(p.clone())
-            } else if let Some(shift) = unit.shift.as_ref().filter(|s| going.contains(s)) {
-                Standing::GoesWith(shift.clone())
-            } else if !eligible[i] {
-                Standing::Kept
-            } else {
-                let e = expiry[i].clone().unwrap_or_default();
-                match protected[i].clone() {
-                    Some((why, detail)) => Standing::Protected {
-                        why,
-                        detail,
-                        rules: e.rules,
-                    },
-                    None => Standing::Candidate {
-                        rules: e.rules,
-                        reasons: e.reasons,
-                    },
-                }
-            };
-            let mut dependencies: Vec<String> = recs
-                .links
-                .iter()
-                .filter(|(from, to, _)| unit.holds(to) && !unit.holds(from))
-                .map(|(from, _, _)| from.clone())
-                .collect();
-            dependencies.sort();
-            dependencies.dedup();
-            Judged {
-                unit,
-                standing,
-                dependencies,
-            }
-        })
-        .collect()
+    dependencies.sort();
+    dependencies.dedup();
+    dependencies
 }
 
 fn dangling(site: &Site, log: &[LogLine]) -> Vec<Missing> {
@@ -1864,44 +1942,9 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
         files: listed.len(),
         ..Restored::default()
     };
-    let result = (|| -> Result<(), String> {
-        for (digest, rel) in &listed {
-            let dest = ns.join(rel);
-            if let Ok(have) = fs::read(&dest) {
-                let why = if rules::sha256_hex(&have) == *digest {
-                    "already there, unchanged"
-                } else {
-                    "a different file is there; restore never overwrites one"
-                };
-                done.skipped.push((rel.clone(), why.into()));
-                continue;
-            }
-            if fs::symlink_metadata(&dest).is_ok() {
-                done.skipped
-                    .push((rel.clone(), "something other than a file is there".into()));
-                continue;
-            }
-            if let Some(parent) = dest.parent() {
-                crate::archive::state_path(ns, &rel_of(ns, parent).unwrap_or_default())
-                    .or_else(|| (parent == ns).then(|| ns.to_path_buf()))
-                    .ok_or_else(|| {
-                        format!("{rel} would be written through a link or outside .nightshift/")
-                    })?;
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("{} was not created: {e}", parent.display()))?;
-            }
-            let bytes =
-                fs::read(work.join(rel)).map_err(|e| format!("{rel} cannot be read: {e}"))?;
-            crate::write::replace_bytes(&dest, &bytes)
-                .map_err(|e| format!("{rel} was not written: {e}"))?;
-            let back = fs::read(&dest).map_err(|e| format!("{rel} cannot be read back: {e}"))?;
-            if rules::sha256_hex(&back) != *digest {
-                return Err(format!("{rel} does not match its digest once written"));
-            }
-            done.restored.push(rel.clone());
-        }
-        Ok(())
-    })();
+    let result = listed
+        .iter()
+        .try_for_each(|(digest, rel)| restore_file(ns, &work, (digest, rel), &mut done));
     cleanup(&work);
     result?;
     let archive_rel = crate::archive::root(site)
@@ -1916,4 +1959,53 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
         append_log(site, &archive_rel, &log)?;
     }
     Ok(done)
+}
+
+/// One extracted file at `rel` in `work` written back into the state folder `ns` and checked
+/// against its `digest`; skipped, with the reason, when anything is already there.
+///
+/// # Errors
+/// The file would be written through a link or outside the state folder, or could not be read,
+/// written or verified.
+fn restore_file(
+    ns: &Path,
+    work: &Path,
+    (digest, rel): (&str, &str),
+    done: &mut Restored,
+) -> Result<(), String> {
+    let dest = ns.join(rel);
+    if let Ok(have) = fs::read(&dest) {
+        let why = if rules::sha256_hex(&have) == digest {
+            "already there, unchanged"
+        } else {
+            "a different file is there; restore never overwrites one"
+        };
+        done.skipped.push((rel.to_owned(), why.into()));
+        return Ok(());
+    }
+    if fs::symlink_metadata(&dest).is_ok() {
+        done.skipped.push((
+            rel.to_owned(),
+            "something other than a file is there".into(),
+        ));
+        return Ok(());
+    }
+    if let Some(parent) = dest.parent() {
+        crate::archive::state_path(ns, &rel_of(ns, parent).unwrap_or_default())
+            .or_else(|| (parent == ns).then(|| ns.to_path_buf()))
+            .ok_or_else(|| {
+                format!("{rel} would be written through a link or outside .nightshift/")
+            })?;
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("{} was not created: {e}", parent.display()))?;
+    }
+    let bytes = fs::read(work.join(rel)).map_err(|e| format!("{rel} cannot be read: {e}"))?;
+    crate::write::replace_bytes(&dest, &bytes)
+        .map_err(|e| format!("{rel} was not written: {e}"))?;
+    let back = fs::read(&dest).map_err(|e| format!("{rel} cannot be read back: {e}"))?;
+    if rules::sha256_hex(&back) != digest {
+        return Err(format!("{rel} does not match its digest once written"));
+    }
+    done.restored.push(rel.to_owned());
+    Ok(())
 }

@@ -872,17 +872,16 @@ impl HostAdapter for Cursor {
 fn cursor_stream_usage(log: &str) -> Option<(String, String)> {
     let mut model = String::new();
     let mut last: Option<serde_json::Value> = None;
-    for line in log.lines() {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
-            continue;
-        };
-        let kind = v.get("type").and_then(serde_json::Value::as_str);
-        let sub = v.get("subtype").and_then(serde_json::Value::as_str);
-        if model.is_empty() && (kind == Some("init") || sub == Some("init")) {
-            if let Some(m) = v.get("model").and_then(serde_json::Value::as_str) {
+    for v in log
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+    {
+        if model.is_empty() {
+            if let Some(m) = init_model(&v) {
                 m.clone_into(&mut model);
             }
         }
+        let kind = v.get("type").and_then(serde_json::Value::as_str);
         if kind == Some("result") && v.get("usage").is_some() {
             last = Some(v);
         }
@@ -890,21 +889,38 @@ fn cursor_stream_usage(log: &str) -> Option<(String, String)> {
     if model.is_empty() && last.is_none() {
         return None;
     }
+    let fields = last
+        .as_ref()
+        .and_then(|v| v.get("usage"))
+        .map_or_default(cursor_usage_fields);
+    Some((model, fields))
+}
+
+/// The model an init event of a Cursor stream-json log names.
+fn init_model(v: &serde_json::Value) -> Option<&str> {
+    let kind = v.get("type").and_then(serde_json::Value::as_str);
+    let sub = v.get("subtype").and_then(serde_json::Value::as_str);
+    if kind != Some("init") && sub != Some("init") {
+        return None;
+    }
+    v.get("model").and_then(serde_json::Value::as_str)
+}
+
+/// A Cursor result's `usage` as `name=count` token fields, comma separated.
+fn cursor_usage_fields(usage: &serde_json::Value) -> String {
     let mut fields: Vec<String> = Vec::new();
-    if let Some(usage) = last.as_ref().and_then(|v| v.get("usage")) {
-        for (name, key) in [
-            ("input", "inputTokens"),
-            ("cache_write", "cacheWriteTokens"),
-            ("cache_read", "cacheReadTokens"),
-            ("output", "outputTokens"),
-            ("reasoning", "reasoningTokens"),
-        ] {
-            if let Some(n) = usage.get(key).and_then(serde_json::Value::as_u64) {
-                fields.push(format!("{name}={n}"));
-            }
+    for (name, key) in [
+        ("input", "inputTokens"),
+        ("cache_write", "cacheWriteTokens"),
+        ("cache_read", "cacheReadTokens"),
+        ("output", "outputTokens"),
+        ("reasoning", "reasoningTokens"),
+    ] {
+        if let Some(n) = usage.get(key).and_then(serde_json::Value::as_u64) {
+            fields.push(format!("{name}={n}"));
         }
     }
-    Some((model, fields.join(",")))
+    fields.join(",")
 }
 
 /// A model id Cursor accepts as `--model`.
@@ -937,8 +953,8 @@ fn cursor_args(line: &str) -> Option<CursorCli> {
     for w in words {
         if want {
             want = false;
-            if !w.starts_with('-') && cursor_model_safe(w) {
-                w.clone_into(&mut model);
+            if !w.starts_with('-') {
+                take_model(&mut model, w);
             }
             continue;
         }
@@ -953,9 +969,7 @@ fn cursor_args(line: &str) -> Option<CursorCli> {
             _ => {
                 if let Some(m) = w.strip_prefix("--model=") {
                     seen = true;
-                    if cursor_model_safe(m) {
-                        m.clone_into(&mut model);
-                    }
+                    take_model(&mut model, m);
                 }
             }
         }
@@ -966,6 +980,13 @@ fn cursor_args(line: &str) -> Option<CursorCli> {
         force,
         trust,
     })
+}
+
+/// `m` as the model, when it is a name Cursor's flag can safely carry.
+fn take_model(model: &mut String, m: &str) {
+    if cursor_model_safe(m) {
+        m.clone_into(model);
+    }
 }
 
 /// The nearest `agent` or `cursor-agent` ancestor's flags, climbing at most 16 parents.

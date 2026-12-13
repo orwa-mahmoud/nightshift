@@ -93,7 +93,56 @@ struct Flags {
     values: BTreeMap<String, String>,
 }
 
+/// What `f` sets `key` to: nothing when it is not given, an empty value to clear it, or the
+/// value `read` takes; `refused` when `read` refuses it.
+fn given(
+    f: &Flags,
+    key: &str,
+    read: impl Fn(&str) -> Option<String>,
+    refused: &str,
+) -> Out<Option<String>> {
+    if !f.seen(key) {
+        return Ok(None);
+    }
+    let raw = f.trimmed(key);
+    if raw.is_empty() {
+        return Ok(Some(raw));
+    }
+    read(&raw).map(Some).ok_or_else(|| refused.to_owned())
+}
+
 impl Flags {
+    /// Keeps the value of a valued flag: the project, or the record field the flag names.
+    fn take_value(&mut self, arg: &str, value: String) {
+        if arg == "--project" {
+            self.project = Some(PathBuf::from(value));
+            return;
+        }
+        let key = match arg {
+            "--timezone" => "timezone",
+            "--schedule" => "schedule",
+            other => &other[2..],
+        };
+        self.seen.insert(key.into());
+        self.values.insert(key.into(), value);
+    }
+
+    /// Keeps a bare word: the record command, one at a time, then the one id it acts on.
+    fn take_word(&mut self, arg: &str) -> Out<()> {
+        if COMMANDS.contains(&arg) {
+            if !self.cmd.is_empty() {
+                return Err("one record command at a time".into());
+            }
+            arg.clone_into(&mut self.cmd);
+            return Ok(());
+        }
+        if self.cmd.is_empty() || !self.pos.is_empty() {
+            return Err(format!("unknown argument: {arg}"));
+        }
+        arg.clone_into(&mut self.pos);
+        Ok(())
+    }
+
     fn seen(&self, key: &str) -> bool {
         self.seen.contains(key)
     }
@@ -149,33 +198,11 @@ fn parse(args: &[String]) -> Out<Flags> {
                     .get(i + 1)
                     .cloned()
                     .ok_or_else(|| format!("{arg} needs a value"))?;
-                if arg == "--project" {
-                    f.project = Some(PathBuf::from(value));
-                } else {
-                    let key = match arg {
-                        "--timezone" => "timezone",
-                        "--schedule" => "schedule",
-                        other => &other[2..],
-                    };
-                    f.seen.insert(key.into());
-                    f.values.insert(key.into(), value);
-                }
-                i += 2;
-                continue;
-            }
-            _ if COMMANDS.contains(&arg) => {
-                if !f.cmd.is_empty() {
-                    return Err("one record command at a time".into());
-                }
-                arg.clone_into(&mut f.cmd);
+                f.take_value(arg, value);
+                i += 1;
             }
             _ if arg.starts_with("--") => return Err(format!("unknown argument: {arg}")),
-            _ => {
-                if f.cmd.is_empty() || !f.pos.is_empty() {
-                    return Err(format!("unknown argument: {arg}"));
-                }
-                arg.clone_into(&mut f.pos);
-            }
+            _ => f.take_word(arg)?,
         }
         i += 1;
     }
@@ -525,51 +552,59 @@ impl Sched {
     }
 
     fn validate_kind(&self) -> Out<()> {
-        let die = |m: &str| Err(m.to_owned());
         match self.get("kind") {
-            "prompt" => {
-                if self.prompt.is_empty() {
-                    return die("a prompt schedule needs --prompt");
-                }
-                if !self.get("plan").is_empty() {
-                    return die("pass --prompt or --plan, not both");
-                }
-                if !rules::no_marker(&self.prompt) {
-                    return die("prompt cannot contain a record heading");
-                }
-                if !rules::no_marker(&self.context) {
-                    return die("context cannot contain a record heading");
-                }
-            }
-            "plan" => {
-                if self.get("plan").is_empty() {
-                    return die("a plan schedule needs --plan");
-                }
-                if !self.prompt.is_empty() {
-                    return die("pass --prompt or --plan, not both");
-                }
-                if !self.get("skill").is_empty() {
-                    return die("--skill is only for a prompt");
-                }
-                if !self.context.is_empty() {
-                    return die("--context is only for a prompt");
-                }
-            }
-            "clean" => {
-                if !matches!(self.get("clean"), "preview" | "apply") {
-                    return die("--clean is preview or apply");
-                }
-                if self.get("scope") != "project" {
-                    return die("a cleanup schedule belongs to a project");
-                }
-                if !self.prompt.is_empty()
-                    || !self.get("plan").is_empty()
-                    || !self.get("skill").is_empty()
-                {
-                    return die("a cleanup schedule starts no agent: pass --clean alone");
-                }
-            }
-            _ => return die("a schedule needs --prompt, --plan or --clean"),
+            "prompt" => self.validate_prompt(),
+            "plan" => self.validate_plan(),
+            "clean" => self.validate_clean(),
+            _ => Err("a schedule needs --prompt, --plan or --clean".to_owned()),
+        }
+    }
+
+    /// A prompt schedule: a prompt and no plan, neither it nor its context with a record heading.
+    fn validate_prompt(&self) -> Out<()> {
+        if self.prompt.is_empty() {
+            return Err("a prompt schedule needs --prompt".to_owned());
+        }
+        if !self.get("plan").is_empty() {
+            return Err("pass --prompt or --plan, not both".to_owned());
+        }
+        if !rules::no_marker(&self.prompt) {
+            return Err("prompt cannot contain a record heading".to_owned());
+        }
+        if !rules::no_marker(&self.context) {
+            return Err("context cannot contain a record heading".to_owned());
+        }
+        Ok(())
+    }
+
+    /// A plan schedule: a plan, and none of what only a prompt takes.
+    fn validate_plan(&self) -> Out<()> {
+        if self.get("plan").is_empty() {
+            return Err("a plan schedule needs --plan".to_owned());
+        }
+        if !self.prompt.is_empty() {
+            return Err("pass --prompt or --plan, not both".to_owned());
+        }
+        if !self.get("skill").is_empty() {
+            return Err("--skill is only for a prompt".to_owned());
+        }
+        if !self.context.is_empty() {
+            return Err("--context is only for a prompt".to_owned());
+        }
+        Ok(())
+    }
+
+    /// A cleanup schedule: a project's, previewing or applying, and starting no agent.
+    fn validate_clean(&self) -> Out<()> {
+        if !matches!(self.get("clean"), "preview" | "apply") {
+            return Err("--clean is preview or apply".to_owned());
+        }
+        if self.get("scope") != "project" {
+            return Err("a cleanup schedule belongs to a project".to_owned());
+        }
+        if !self.prompt.is_empty() || !self.get("plan").is_empty() || !self.get("skill").is_empty()
+        {
+            return Err("a cleanup schedule starts no agent: pass --clean alone".to_owned());
         }
         Ok(())
     }
@@ -681,14 +716,12 @@ impl Sched {
                 self.set(k, f.trimmed(k));
             }
         }
-        if f.seen("limit") {
-            let raw = f.trimmed("limit");
-            let v = if raw.is_empty() {
-                raw
-            } else {
-                whole(&raw, 1, 1_000_000)
-                    .ok_or("--limit needs a whole number of minutes, at least 1")?
-            };
+        if let Some(v) = given(
+            f,
+            "limit",
+            |raw| whole(raw, 1, 1_000_000),
+            "--limit needs a whole number of minutes, at least 1",
+        )? {
             self.set("limit", v);
         }
         if f.seen("until") {
@@ -698,13 +731,12 @@ impl Sched {
             }
             self.set("until", v);
         }
-        if f.seen("projects") {
-            let raw = f.trimmed("projects");
-            let v = if raw.is_empty() {
-                raw
-            } else {
-                rules::projects(&raw).ok_or("--projects needs a comma-separated list")?
-            };
+        if let Some(v) = given(
+            f,
+            "projects",
+            rules::projects,
+            "--projects needs a comma-separated list",
+        )? {
             self.set("projects", v);
         }
         if !self.get("plan").is_empty() && !plain(self.get("plan"), 200) {

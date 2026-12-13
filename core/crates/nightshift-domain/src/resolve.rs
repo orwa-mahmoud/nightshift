@@ -262,9 +262,7 @@ pub fn names() -> Vec<String> {
 pub fn freeze(rules: Option<&[Row]>, block: &str) -> Option<String> {
     let facts = rules.map(Facts::new);
     let prefix = format!("{block}.");
-    let mut out = String::new();
-    let (mut first, mut sub_first) = (true, true);
-    let mut open = String::new();
+    let mut frozen = Frozen::default();
     for name in GROUP_KEYS.iter().filter(|k| k.starts_with(&prefix)) {
         let stated = facts
             .as_ref()
@@ -277,40 +275,71 @@ pub fn freeze(rules: Option<&[Row]>, block: &str) -> Option<String> {
             .unwrap_or_else(|| "null".to_owned());
         let leaf = &name[prefix.len()..];
         let (sub, leaf) = leaf.split_once('.').unwrap_or(("", leaf));
-        if sub != open {
-            if !open.is_empty() {
-                out.push('}');
-            }
-            sub.clone_into(&mut open);
-            if !sub.is_empty() {
-                if !first {
-                    out.push(',');
-                }
-                first = false;
-                out.push('"');
-                out.push_str(sub);
-                out.push_str("\":{");
-                sub_first = true;
-            }
+        frozen.enter(sub);
+        frozen.field(sub, leaf, &val);
+    }
+    frozen.finish()
+}
+
+/// A frozen block being written as JSON: its fields, and the sub-block now open.
+#[derive(Default)]
+struct Frozen {
+    out: String,
+    /// A field or sub-block of the block is written.
+    written: bool,
+    /// A field of the open sub-block is written.
+    sub_written: bool,
+    open: String,
+}
+
+impl Frozen {
+    /// Closes the open sub-block and opens `sub` when it differs; `""` is the block itself.
+    fn enter(&mut self, sub: &str) {
+        if sub == self.open {
+            return;
         }
-        let fresh = if sub.is_empty() {
-            &mut first
+        if !self.open.is_empty() {
+            self.out.push('}');
+        }
+        sub.clone_into(&mut self.open);
+        if sub.is_empty() {
+            return;
+        }
+        if self.written {
+            self.out.push(',');
+        }
+        self.written = true;
+        self.out.push('"');
+        self.out.push_str(sub);
+        self.out.push_str("\":{");
+        self.sub_written = false;
+    }
+
+    /// Writes `leaf` with its value in sub-block `sub`, or in the block itself for `""`.
+    fn field(&mut self, sub: &str, leaf: &str, val: &str) {
+        let written = if sub.is_empty() {
+            &mut self.written
         } else {
-            &mut sub_first
+            &mut self.sub_written
         };
-        if !*fresh {
-            out.push(',');
+        let comma = *written;
+        *written = true;
+        if comma {
+            self.out.push(',');
         }
-        *fresh = false;
-        out.push('"');
-        out.push_str(leaf);
-        out.push_str("\":");
-        out.push_str(&val);
+        self.out.push('"');
+        self.out.push_str(leaf);
+        self.out.push_str("\":");
+        self.out.push_str(val);
     }
-    if !open.is_empty() {
-        out.push('}');
+
+    /// The block as JSON, `None` when it has no fields.
+    fn finish(mut self) -> Option<String> {
+        if !self.open.is_empty() {
+            self.out.push('}');
+        }
+        self.written.then(|| format!("{{{}}}", self.out))
     }
-    (!first).then(|| format!("{{{out}}}"))
 }
 
 /// One resolved setting.
@@ -453,67 +482,95 @@ pub fn frozen_field(name: &str) -> Option<&'static str> {
 /// One setting resolved.
 #[must_use]
 pub fn setting(name: &str, rules: Option<&[Row]>, snapshot: Option<&Snapshot>) -> Option<Setting> {
-    let mut value = builtin(name)?.to_owned();
-    let (source, expiry) = ("built-in", "-");
+    let value = builtin(name)?.to_owned();
     let facts = rules.map(Facts::new);
-    let done = |value: String, source: &str, expiry: &str| {
-        Some(Setting {
-            name: name.to_owned(),
-            value,
-            source: source.to_owned(),
-            expiry: expiry.to_owned(),
-        })
-    };
+    let (value, source, expiry) = resolved(name, value, facts.as_ref(), snapshot);
+    Some(Setting {
+        name: name.to_owned(),
+        value,
+        source,
+        expiry: expiry.to_owned(),
+    })
+}
+
+/// A setting's value, where it comes from and how long it holds, starting from its built-in
+/// `value`.
+fn resolved(
+    name: &str,
+    value: String,
+    facts: Option<&Facts<'_>>,
+    snapshot: Option<&Snapshot>,
+) -> (String, String, &'static str) {
     if matches!(
         name,
         "verificationLevel" | "toolingPolicy" | "deadlineEpoch"
     ) {
-        if let Some(snapshot) = snapshot {
-            return done(
+        return match snapshot {
+            Some(snapshot) => (
                 compact(&snapshot_value(snapshot, name)),
-                "one-shift",
+                "one-shift".to_owned(),
                 "shift",
-            );
-        }
-        return done(value, source, expiry);
+            ),
+            None => (value, "built-in".to_owned(), "-"),
+        };
     }
     if let Some(category) = name.strip_prefix("elevation.") {
-        if let Some(snapshot) = snapshot {
-            match allowance(snapshot, category) {
-                Some((true, provenance)) => {
-                    let expiry = if provenance == "rules" {
-                        "permanent"
-                    } else {
-                        "shift"
-                    };
-                    return done("\"allow\"".to_owned(), &provenance, expiry);
-                }
-                Some((false, _)) => {
-                    return done("\"exact-plan\"".to_owned(), "exact-plan", "shift")
-                }
-                None => {}
-            }
-        }
-        if let Some((true, policy)) = facts.as_ref().map(|f| f.elevation(category)) {
-            if policy == "allow" || policy == "deny" {
-                value = format!("\"{policy}\"");
-            }
-            return done(value, "rules", "permanent");
-        }
-        return done(value, source, expiry);
+        return elevation_setting(category, value, facts, snapshot);
     }
-    if let (Some(snapshot), Some(block)) = (snapshot, frozen_field(name)) {
-        if snapshot.document.get(block).is_some_and(Value::is_object) {
-            let frozen = snapshot_value(snapshot, name);
-            if !frozen.is_null() {
-                return done(compact(&frozen), "one-shift", "shift");
-            }
+    if let Some(frozen) = snapshot.and_then(|s| frozen_value(s, name)) {
+        return (frozen, "one-shift".to_owned(), "shift");
+    }
+    if let Some((true, stated)) = facts.and_then(|f| f.value(name)) {
+        return (stated, "rules".to_owned(), "permanent");
+    }
+    (value, "built-in".to_owned(), "-")
+}
+
+/// An elevation category's setting: what tonight's snapshot allows, else what the rules state,
+/// else the built-in `value`.
+fn elevation_setting(
+    category: &str,
+    value: String,
+    facts: Option<&Facts<'_>>,
+    snapshot: Option<&Snapshot>,
+) -> (String, String, &'static str) {
+    match snapshot.and_then(|s| allowance(s, category)) {
+        Some((true, provenance)) => {
+            let expiry = if provenance == "rules" {
+                "permanent"
+            } else {
+                "shift"
+            };
+            return ("\"allow\"".to_owned(), provenance, expiry);
         }
+        Some((false, _)) => {
+            return (
+                "\"exact-plan\"".to_owned(),
+                "exact-plan".to_owned(),
+                "shift",
+            )
+        }
+        None => {}
     }
-    if let Some((true, stated)) = facts.as_ref().and_then(|f| f.value(name)) {
-        return done(stated, "rules", "permanent");
+    if let Some((true, policy)) = facts.map(|f| f.elevation(category)) {
+        let value = if policy == "allow" || policy == "deny" {
+            format!("\"{policy}\"")
+        } else {
+            value
+        };
+        return (value, "rules".to_owned(), "permanent");
     }
-    done(value, source, expiry)
+    (value, "built-in".to_owned(), "-")
+}
+
+/// The value tonight's snapshot froze for a preference, when its block is frozen and holds it.
+fn frozen_value(snapshot: &Snapshot, name: &str) -> Option<String> {
+    let block = frozen_field(name)?;
+    if !snapshot.document.get(block).is_some_and(Value::is_object) {
+        return None;
+    }
+    let frozen = snapshot_value(snapshot, name);
+    (!frozen.is_null()).then(|| compact(&frozen))
 }
 
 /// Every setting resolved, in name order.

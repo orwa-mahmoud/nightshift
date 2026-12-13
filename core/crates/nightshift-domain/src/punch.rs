@@ -542,17 +542,22 @@ pub fn item_field(text: &str, label: &str, name: &str) -> String {
         if !inside {
             continue;
         }
-        let plain = line.strip_suffix('\r').unwrap_or(line);
-        let rest = plain.trim_start();
-        if let Some(rest) = rest.strip_prefix('-') {
-            if rest.starts_with(|c: char| c.is_whitespace()) {
-                if let Some(value) = rest.trim_start().strip_prefix(tag.as_str()) {
-                    return value.trim_start().to_owned();
-                }
-            }
+        if let Some(value) = bullet_value(line, &tag) {
+            return value;
         }
     }
     String::new()
+}
+
+/// The value of a `- <tag>` bullet line, at any indent.
+fn bullet_value(line: &str, tag: &str) -> Option<String> {
+    let plain = line.strip_suffix('\r').unwrap_or(line);
+    let rest = plain.trim_start().strip_prefix('-')?;
+    if !rest.starts_with(|c: char| c.is_whitespace()) {
+        return None;
+    }
+    let value = rest.trim_start().strip_prefix(tag)?;
+    Some(value.trim_start().to_owned())
 }
 
 /// The list with the box of the item called `label` set to `mark` (` `, `x` or `-`).
@@ -670,15 +675,10 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)
         let f = fields(l);
         match f.first().map(String::as_str) {
             Some("contract") => before_contract = f.get(1).cloned().unwrap_or_default(),
-            Some("item") => items.push((
-                f.get(1).cloned().unwrap_or_default(),
-                f.get(2).cloned().unwrap_or_default(),
-                f.get(3).cloned().unwrap_or_default(),
-            )),
+            Some("item") => items.push(view_item(&f)),
             _ => {}
         }
     }
-    let by_label = |label: &str| items.iter().find(|i| i.1 == label).map(|i| i.0.clone());
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for l in after {
@@ -690,27 +690,7 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)
                     out.push(("contract".to_owned(), String::new()));
                 }
             }
-            Some("item") => {
-                let (mut key, label, body) = (
-                    f.get(1).cloned().unwrap_or_default(),
-                    f.get(2).cloned().unwrap_or_default(),
-                    f.get(3).cloned().unwrap_or_default(),
-                );
-                let known = |k: &str| items.iter().any(|i| i.0 == k);
-                if !known(&key) {
-                    if let Some(k) = by_label(&label).filter(|k| !seen.contains(k)) {
-                        key = k;
-                    }
-                }
-                let Some(earlier) = items.iter().rev().find(|i| i.0 == key) else {
-                    out.push(("added".to_owned(), label));
-                    continue;
-                };
-                seen.push(key.clone());
-                if earlier.2 != body {
-                    out.push(("reworded".to_owned(), label));
-                }
-            }
+            Some("item") => out.extend(item_change(&items, &mut seen, view_item(&f))),
             _ => {}
         }
     }
@@ -720,6 +700,39 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)
         }
     }
     out
+}
+
+/// A view's item line as `(key, label, text)`.
+fn view_item(f: &[String]) -> (String, String, String) {
+    (
+        f.get(1).cloned().unwrap_or_default(),
+        f.get(2).cloned().unwrap_or_default(),
+        f.get(3).cloned().unwrap_or_default(),
+    )
+}
+
+/// What moved for one item of the later view against the earlier `items`: added or reworded.
+/// An item whose key the earlier view lacks is matched by label; `seen` gathers the keys found.
+fn item_change(
+    items: &[(String, String, String)],
+    seen: &mut Vec<String>,
+    (mut key, label, body): (String, String, String),
+) -> Option<(String, String)> {
+    if !items.iter().any(|i| i.0 == key) {
+        if let Some(k) = items
+            .iter()
+            .find(|i| i.1 == label)
+            .map(|i| i.0.clone())
+            .filter(|k| !seen.contains(k))
+        {
+            key = k;
+        }
+    }
+    let Some(earlier) = items.iter().rev().find(|i| i.0 == key) else {
+        return Some(("added".to_owned(), label));
+    };
+    seen.push(key);
+    (earlier.2 != body).then(|| ("reworded".to_owned(), label))
 }
 
 /// Whether a line is an open box, `- [ ]`, at any indent.

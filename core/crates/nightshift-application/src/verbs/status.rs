@@ -3,7 +3,8 @@
 //! one; with several runs and none named, the run lines are the report. Exit 0 report printed, 1
 //! usage.
 
-use nightshift_domain::layout::{run_dir, run_name_ok, runs};
+use std::path::PathBuf;
+
 use nightshift_infra::site::Site;
 use nightshift_infra::status;
 use nightshift_infra::workspace::workspace_root;
@@ -17,28 +18,10 @@ fn fail(message: &str) -> u8 {
 
 /// `ns status --project DIR [--run NAME]`.
 pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut named) = (super::default_project(), String::new());
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a @ ("--project" | "--run") => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"));
-                };
-                if a == "--project" {
-                    project = v.into();
-                } else {
-                    v.clone_into(&mut named);
-                }
-                i += 2;
-            }
-            "-h" | "--help" => {
-                print!("{USAGE}");
-                return 1;
-            }
-            other => return fail(&format!("unknown argument: {other}")),
-        }
-    }
+    let (project, named) = match parse(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
     let Ok(host) = std::fs::canonicalize(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
     };
@@ -58,20 +41,14 @@ pub fn run(args: &[String]) -> u8 {
         print!("{}", status::report(&site));
         return 0;
     }
-    if named.is_empty() {
-        named = super::named_run().unwrap_or_default();
-    }
-    let all = runs(site.state());
+    let named = if named.is_empty() {
+        super::named_run().unwrap_or_default()
+    } else {
+        named
+    };
     if !named.is_empty() {
-        let known = run_name_ok(&named)
-            && run_dir(site.state(), &named).is_some_and(|d| site.state().root().join(d).is_dir());
-        if !known {
-            let list = if all.is_empty() {
-                "none".to_owned()
-            } else {
-                all.join(" ")
-            };
-            return fail(&format!("no run named {named}; runs: {list}"));
+        if let Err(e) = super::known_run(&site, &named) {
+            return fail(&e);
         }
         print!("{}", status::report(&site.for_run(&named)));
         return 0;
@@ -81,4 +58,32 @@ pub fn run(args: &[String]) -> u8 {
         None => print!("{}", status::runs_only(&site)),
     }
     0
+}
+
+/// The project and the run the arguments name; the exit status when they ask for the usage or
+/// are not ones the verb takes.
+fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
+    let (mut project, mut named) = (super::default_project(), String::new());
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            a @ ("--project" | "--run") => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(fail(&format!("{a} needs a value")));
+                };
+                if a == "--project" {
+                    project = v.into();
+                } else {
+                    v.clone_into(&mut named);
+                }
+                i += 2;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(1);
+            }
+            other => return Err(fail(&format!("unknown argument: {other}"))),
+        }
+    }
+    Ok((project, named))
 }

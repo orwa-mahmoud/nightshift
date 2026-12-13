@@ -35,35 +35,13 @@ fn pref_as(site: &Site, block: &str, key: &str, load: Loader) -> String {
         .and_then(|p| fs::read_to_string(p).ok());
     match ShiftPolicy::read(text.as_deref()) {
         ShiftPolicy::Ok(snapshot) => {
-            if snapshot
-                .document
-                .get(block)
-                .is_some_and(serde_json::Value::is_object)
-            {
-                let name = format!("{block}.{key}");
-                if frozen_field(&name).is_none() {
-                    return String::new();
-                }
-                let mut value = serde_json::Value::Object(snapshot.document.clone());
-                for part in name.split('.') {
-                    value = value.get(part).cloned().unwrap_or(serde_json::Value::Null);
-                }
-                if value.is_null() {
-                    return String::new();
-                }
-                return json_text(&serde_json::to_string(&value).unwrap_or_default());
+            if let Some(frozen) = frozen_pref(&snapshot.document, block, key) {
+                return frozen;
             }
         }
         ShiftPolicy::Malformed(_) => return String::new(),
         ShiftPolicy::Absent => {
-            let field = match (block, key) {
-                ("archive", "root") => Some("archiveRoot"),
-                ("archive", "layout") => Some("archiveLayout"),
-                _ => None,
-            };
-            let ended = field
-                .and_then(|f| site.path("ended").and_then(|e| records::field(&e, f)))
-                .unwrap_or_default();
+            let ended = ended_pref(site, block, key);
             if !ended.is_empty() {
                 return ended;
             }
@@ -75,5 +53,46 @@ fn pref_as(site: &Site, block: &str, key: &str, load: Loader) -> String {
     load(site, Strictness::Lenient, &ParkNotice)
         .ok()
         .and_then(|r| r.get_in(block, key))
+        .unwrap_or_default()
+}
+
+/// The setting as the shift policy froze it, when the policy holds `block`: empty when the
+/// setting is not one a policy freezes or the policy leaves it out. `None` without the block.
+fn frozen_pref(
+    document: &serde_json::Map<String, serde_json::Value>,
+    block: &str,
+    key: &str,
+) -> Option<String> {
+    if !document
+        .get(block)
+        .is_some_and(serde_json::Value::is_object)
+    {
+        return None;
+    }
+    let name = format!("{block}.{key}");
+    if frozen_field(&name).is_none() {
+        return Some(String::new());
+    }
+    let mut value = serde_json::Value::Object(document.clone());
+    for part in name.split('.') {
+        value = value.get(part).cloned().unwrap_or(serde_json::Value::Null);
+    }
+    if value.is_null() {
+        return Some(String::new());
+    }
+    Some(json_text(
+        &serde_json::to_string(&value).unwrap_or_default(),
+    ))
+}
+
+/// The archive setting the end marker of a shift with no policy recorded; empty for any other.
+fn ended_pref(site: &Site, block: &str, key: &str) -> String {
+    let field = match (block, key) {
+        ("archive", "root") => Some("archiveRoot"),
+        ("archive", "layout") => Some("archiveLayout"),
+        _ => None,
+    };
+    field
+        .and_then(|f| site.path("ended").and_then(|e| records::field(&e, f)))
         .unwrap_or_default()
 }

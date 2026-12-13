@@ -99,21 +99,7 @@ pub fn track_label(text: &str, now: &str, day: &str) -> Option<String> {
         let plain = bare(line);
         if !headed && plain.starts_with("# ") {
             headed = true;
-            let heading = if plain == format!("# {was}") {
-                format!("# {now}")
-            } else {
-                line.to_owned()
-            };
-            for part in [
-                heading.as_str(),
-                "\n\nRenamed from ",
-                was.as_str(),
-                " on ",
-                day,
-                ".\n",
-            ] {
-                out.push_str(part);
-            }
+            push_renamed_heading(&mut out, line, &was, now, day);
         } else if tracked_label(plain).is_some() {
             for part in ["<!-- item: ", now, " -->\n"] {
                 out.push_str(part);
@@ -124,4 +110,24 @@ pub fn track_label(text: &str, now: &str, day: &str) -> Option<String> {
         }
     }
     Some(out)
+}
+
+/// The heading `line`, renamed to `now` when it named `was`, and the line under it that names
+/// the old label and the day.
+fn push_renamed_heading(out: &mut String, line: &str, was: &str, now: &str, day: &str) {
+    let heading = if bare(line) == format!("# {was}") {
+        format!("# {now}")
+    } else {
+        line.to_owned()
+    };
+    for part in [
+        heading.as_str(),
+        "\n\nRenamed from ",
+        was,
+        " on ",
+        day,
+        ".\n",
+    ] {
+        out.push_str(part);
+    }
 }

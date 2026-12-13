@@ -48,31 +48,15 @@ fn block(facts: &Value) -> String {
     let empty = Vec::new();
     let connections = facts["connections"].as_array().unwrap_or(&empty);
     for connection in connections {
-        let default = if connection["id"] == facts["defaultConnection"] {
-            " default"
-        } else {
-            ""
-        };
         put!(
             out,
-            "connection {} {}{default}\n",
+            "connection {} {}{}\n",
             connection["id"].as_str().unwrap_or_default(),
-            connection["kind"].as_str().unwrap_or_default()
+            connection["kind"].as_str().unwrap_or_default(),
+            marked_default(connection["id"] == facts["defaultConnection"])
         );
     }
-    let plugin = &facts["plugin"];
-    match plugin["version"].as_str() {
-        Some(version) => put!(
-            out,
-            "plugin {} {version}\n",
-            plugin["state"].as_str().unwrap_or_default()
-        ),
-        None => put!(
-            out,
-            "plugin {}\n",
-            plugin["state"].as_str().unwrap_or_default()
-        ),
-    }
+    push_plugin(&mut out, &facts["plugin"]);
     let offered: Vec<&str> = OFFERS
         .iter()
         .filter(|(key, _)| facts["capabilities"][key] == json!(true))
@@ -84,16 +68,37 @@ fn block(facts: &Value) -> String {
         .find(|c| c["id"] == facts["defaultConnection"])
         .and_then(|c| c["models"].as_array())
         .unwrap_or(&empty);
+    push_models(&mut out, models, installed);
+    out
+}
+
+/// The word that marks an entry as the default one, when it is.
+fn marked_default(is_default: bool) -> &'static str {
+    if is_default {
+        " default"
+    } else {
+        ""
+    }
+}
+
+/// Adds the plugin's line: its state, and its version when it has one.
+fn push_plugin(out: &mut String, plugin: &Value) {
+    let state = plugin["state"].as_str().unwrap_or_default();
+    match plugin["version"].as_str() {
+        Some(version) => put!(out, "plugin {state} {version}\n"),
+        None => put!(out, "plugin {state}\n"),
+    }
+}
+
+/// Adds a line for each model of the default connection; with none, the host's own default
+/// when it is installed.
+fn push_models(out: &mut String, models: &[Value], installed: bool) {
     for model in models {
-        let default = if model["default"] == json!(true) {
-            " default"
-        } else {
-            ""
-        };
         put!(
             out,
-            "model {}{default}\n",
-            model["id"].as_str().unwrap_or_default()
+            "model {}{}\n",
+            model["id"].as_str().unwrap_or_default(),
+            marked_default(model["default"] == json!(true))
         );
     }
     if models.is_empty() {
@@ -103,7 +108,6 @@ fn block(facts: &Value) -> String {
             "model\n"
         });
     }
-    out
 }
 
 /// The capabilities an `offers` line names, by their key in the facts.

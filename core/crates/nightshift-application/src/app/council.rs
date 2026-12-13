@@ -180,6 +180,38 @@ struct Member {
     spent: bool,
 }
 
+impl Member {
+    /// Applies a renaming: each part `change` names replaces the member's own, and the
+    /// character it alone acts as, when `character` names the change.
+    fn rename(&mut self, change: &Renaming, character: Option<&Option<Bound>>) {
+        if let Some(label) = &change.label {
+            label.trim().clone_into(&mut self.p.label);
+        }
+        if let Some(groups) = &change.groups {
+            self.p.groups.clone_from(groups);
+        }
+        if let Some(context) = change.context {
+            self.p.context = context;
+        }
+        if let Some(bound) = character {
+            self.character.clone_from(bound);
+        }
+    }
+}
+
+/// Checks that `label` is not empty and that no member but `participant` is called it.
+fn label_free(members: &[Member], participant: &str, label: &str) -> Result<(), CouncilError> {
+    let taken = members
+        .iter()
+        .any(|m| m.p.id != participant && m.p.label.eq_ignore_ascii_case(label));
+    if label.trim().is_empty() || taken {
+        return Err(CouncilError::Invalid(format!(
+            "another participant is called {label}, or the name is empty"
+        )));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Council {
     id: String,
@@ -919,16 +951,7 @@ impl Councils {
         };
         let session = self.with_council(id, |l| {
             if let Some(label) = &change.label {
-                let taken = l
-                    .council
-                    .members
-                    .iter()
-                    .any(|m| m.p.id != participant && m.p.label.eq_ignore_ascii_case(label));
-                if label.trim().is_empty() || taken {
-                    return Err(CouncilError::Invalid(format!(
-                        "another participant is called {label}, or the name is empty"
-                    )));
-                }
+                label_free(&l.council.members, participant, label)?;
             }
             let m = l
                 .council
@@ -936,18 +959,7 @@ impl Councils {
                 .iter_mut()
                 .find(|m| m.p.id == participant)
                 .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
-            if let Some(label) = &change.label {
-                label.trim().clone_into(&mut m.p.label);
-            }
-            if let Some(groups) = &change.groups {
-                m.p.groups.clone_from(groups);
-            }
-            if let Some(context) = change.context {
-                m.p.context = context;
-            }
-            if let Some(bound) = character.clone() {
-                m.character = bound;
-            }
+            m.rename(change, character.as_ref());
             Ok(m.session.clone())
         })?;
         if let Some(bound) = character {

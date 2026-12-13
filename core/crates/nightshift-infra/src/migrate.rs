@@ -6,6 +6,7 @@
 //! [`plan`] changes nothing; [`apply`] performs a plan. Nothing is deleted or overwritten, and the
 //! state-version marker is written last.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,9 @@ const RULES_TEMPLATE: &str =
     include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
 const SCHEMA_PREVIOUS: &str =
     include_str!("../../../../plugins/nightshift/lib/rules-schema-previous.txt");
+
+/// Moves of state paths, `(from, to)`, in the order they are made.
+type Moves = [(String, String)];
 
 /// Whether anything, even a dangling link, is at `path`.
 fn entry(path: &Path) -> bool {
@@ -203,7 +207,7 @@ impl Plan<'_> {
     }
 
     /// A Markdown file with every relative link written as the state path it names.
-    fn canon(&self, rel: &str, carry: &[(String, String)]) -> String {
+    fn canon(&self, rel: &str, carry: &Moves) -> String {
         let text = fs::read_to_string(self.abs(rel)).unwrap_or_default();
         let dir = rel.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         let none = |_: &str| false;
@@ -220,18 +224,10 @@ impl Plan<'_> {
     }
 
     /// How an earlier path meets its current one: `move`, `same`, `empty` or `conflict`.
-    fn judge(&self, from: &str, to: &str, carry: &[(String, String)]) -> &'static str {
+    fn judge(&self, from: &str, to: &str, carry: &Moves) -> &'static str {
         let (src, dst) = (self.abs(from), self.abs(to));
-        let mut parent = dst.parent();
-        while let Some(p) = parent {
-            if p == self.ns || p.as_os_str().is_empty() {
-                break;
-            }
-            let link = fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
-            if entry(p) && (!p.is_dir() || link) {
-                return "conflict";
-            }
-            parent = p.parent();
+        if self.parent_blocked(&dst) {
+            return "conflict";
         }
         if !entry(&dst) {
             return "move";
@@ -253,6 +249,17 @@ impl Plan<'_> {
         "conflict"
     }
 
+    /// Whether a folder above `dst`, inside the state directory, is a file or a link.
+    fn parent_blocked(&self, dst: &Path) -> bool {
+        dst.ancestors()
+            .skip(1)
+            .take_while(|p| *p != self.ns && !p.as_os_str().is_empty())
+            .any(|p| {
+                let link = fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+                entry(p) && (!p.is_dir() || link)
+            })
+    }
+
     /// The first file at an earlier path of a per-run key, outside `runs/`.
     fn leftover(&self, key: &str, cur: &str) -> Option<String> {
         for p in self.paths(key) {
@@ -260,28 +267,26 @@ impl Plan<'_> {
                 continue;
             }
             if p.contains('*') {
-                let (parent, pattern) =
-                    p.rsplit_once('/').map_or(("", p.as_str()), |(d, f)| (d, f));
-                for name in ls(&self.abs(parent)) {
-                    if !glob_match(pattern, &name)
-                        || (pattern.starts_with('*') && name.starts_with('.'))
-                    {
-                        continue;
-                    }
-                    let rel = if parent.is_empty() {
-                        name
-                    } else {
-                        format!("{parent}/{name}")
-                    };
-                    if !self.claimed(&rel, key) {
-                        return Some(rel);
-                    }
+                if let Some(rel) = self.unclaimed_match(&p, key) {
+                    return Some(rel);
                 }
             } else if entry(&self.abs(&p)) && !self.claimed(&p, key) {
                 return Some(p);
             }
         }
         None
+    }
+
+    /// The first entry matching the wildcard path `p` that no other key of this version claims.
+    fn unclaimed_match(&self, p: &str, key: &str) -> Option<String> {
+        let (parent, pattern) = p.rsplit_once('/').map_or(("", p), |(d, f)| (d, f));
+        ls(&self.abs(parent))
+            .into_iter()
+            .filter(|name| {
+                glob_match(pattern, name) && !(pattern.starts_with('*') && name.starts_with('.'))
+            })
+            .map(|name| under(parent, &name))
+            .find(|rel| !self.claimed(rel, key))
     }
 
     /// Where a file key sits now: its current path when it exists, else the first earlier one.
@@ -334,7 +339,7 @@ impl Plan<'_> {
         from: &str,
         to: &str,
         moves: &mut Vec<(String, String)>,
-        carry: &[(String, String)],
+        carry: &Moves,
         out: &mut Vec<Record>,
     ) {
         let land = landing(moves, to);
@@ -355,7 +360,7 @@ impl Plan<'_> {
     }
 
     /// Every file found at an earlier path of its key, bound for its current one.
-    fn moves(&self, carry: &[(String, String)], out: &mut Vec<Record>) -> Vec<(String, String)> {
+    fn moves(&self, carry: &Moves, out: &mut Vec<Record>) -> Vec<(String, String)> {
         let mut moves: Vec<(String, String)> = Vec::new();
         for key in self.keys() {
             let Some(cur) = self.cur(&key) else { continue };
@@ -367,138 +372,137 @@ impl Plan<'_> {
                 }
                 continue;
             }
-            for p in self.paths(&key) {
-                if p.is_empty() || p == cur {
-                    continue;
-                }
-                if let Some((prefix, suffix)) = p.split_once('*') {
-                    let (parent, lead) = prefix
-                        .rsplit_once('/')
-                        .map_or(("", prefix), |(d, l)| (d, l));
-                    let dir = if parent.is_empty() {
-                        self.ns.clone()
-                    } else {
-                        self.abs(parent)
-                    };
-                    for name in ls(&dir) {
-                        if !(name.starts_with(lead)
-                            && name.ends_with(suffix)
-                            && name.len() >= lead.len() + suffix.len())
-                        {
-                            continue;
-                        }
-                        if lead.is_empty() && name.starts_with('.') {
-                            continue;
-                        }
-                        let inst = &name[lead.len()..name.len() - suffix.len()];
-                        if inst.is_empty() {
-                            continue;
-                        }
-                        let rel = if parent.is_empty() {
-                            name.clone()
-                        } else {
-                            format!("{parent}/{name}")
-                        };
-                        let (cpre, cpost) = cur.split_once('*').unwrap_or((cur.as_str(), ""));
-                        let to = format!("{cpre}{inst}{cpost}");
-                        if self.claimed(&rel, &key) || carried_by(&moves, &rel, &to) {
-                            continue;
-                        }
-                        self.judged(&rel, &to, &mut moves, carry, out);
-                    }
-                    continue;
-                }
-                if !entry(&self.abs(&p)) || self.claimed(&p, &key) || carried_by(&moves, &p, &cur) {
-                    continue;
-                }
-                self.judged(&p, &cur, &mut moves, carry, out);
-            }
+            self.key_moves(&key, &cur, &mut moves, carry, out);
         }
         moves
+    }
+
+    /// The moves of one key's earlier paths to its current path `cur`.
+    fn key_moves(
+        &self,
+        key: &str,
+        cur: &str,
+        moves: &mut Vec<(String, String)>,
+        carry: &Moves,
+        out: &mut Vec<Record>,
+    ) {
+        for p in self.paths(key) {
+            if p.is_empty() || p == cur {
+                continue;
+            }
+            if p.contains('*') {
+                self.wildcard_moves(key, cur, &p, moves, carry, out);
+                continue;
+            }
+            if !entry(&self.abs(&p)) || self.claimed(&p, key) || carried_by(moves, &p, cur) {
+                continue;
+            }
+            self.judged(&p, cur, moves, carry, out);
+        }
+    }
+
+    /// The moves of every instance of the wildcard path `p` to the same instance of `cur`.
+    fn wildcard_moves(
+        &self,
+        key: &str,
+        cur: &str,
+        p: &str,
+        moves: &mut Vec<(String, String)>,
+        carry: &Moves,
+        out: &mut Vec<Record>,
+    ) {
+        let (prefix, suffix) = p.split_once('*').unwrap_or((p, ""));
+        let (parent, lead) = prefix
+            .rsplit_once('/')
+            .map_or(("", prefix), |(d, l)| (d, l));
+        let dir = if parent.is_empty() {
+            self.ns.clone()
+        } else {
+            self.abs(parent)
+        };
+        let (cpre, cpost) = cur.split_once('*').unwrap_or((cur, ""));
+        for name in ls(&dir) {
+            let Some(inst) = instance(&name, lead, suffix) else {
+                continue;
+            };
+            let rel = under(parent, &name);
+            let to = format!("{cpre}{inst}{cpost}");
+            if self.claimed(&rel, key) || carried_by(moves, &rel, &to) {
+                continue;
+            }
+            self.judged(&rel, &to, moves, carry, out);
+        }
     }
 
     /// Settings blocks under their current names, then settings no version reads.
     fn settings(&self, out: &mut Vec<Record>) {
         let mut docs: Vec<(String, Value)> = Vec::new();
+        self.renamed_settings(&mut docs, out);
+        self.retired_settings(&mut docs, out);
+    }
+
+    /// Each field key's earlier names: renamed, dropped as a duplicate, or a conflict.
+    fn renamed_settings(&self, docs: &mut Vec<(String, Value)>, out: &mut Vec<Record>) {
         for fkey in self.kind_keys(RowKind::Field) {
-            let paths = self.paths(&fkey);
-            let Some((last, earlier)) = paths.split_last() else {
-                continue;
-            };
-            let Some((file, newv)) = last.split_once('#') else {
-                continue;
-            };
-            let Some(rel) = self.live_file(file) else {
-                continue;
-            };
-            if !is_plain_file(&self.abs(&rel)) {
-                continue;
-            }
-            let to = self.cur(file).unwrap_or_default();
-            if !docs.iter().any(|(f, _)| f == file) {
-                let Ok(text) = fs::read_to_string(self.abs(&rel)) else {
-                    continue;
-                };
-                let Ok(doc) = serde_json::from_str::<Value>(&text) else {
-                    out.push(Record::Conflict(
-                        rel,
-                        to,
-                        "is not readable JSON, so its settings cannot be checked".into(),
-                    ));
-                    continue;
-                };
-                docs.push((file.to_owned(), doc));
-            }
-            let doc = &mut docs
-                .iter_mut()
-                .find(|(f, _)| f == file)
-                .expect("just added")
-                .1;
-            for old in earlier {
-                let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
-                let Some(was) = at(doc, oldv).cloned() else {
-                    continue;
-                };
-                match at(doc, newv).cloned() {
-                    None => {
-                        out.push(Record::Rename(to.clone(), oldv.to_owned(), newv.to_owned()));
-                        rename_key(doc, oldv, newv);
-                    }
-                    Some(now)
-                        if nightshift_domain::json::canonical(&now)
-                            == nightshift_domain::json::canonical(&was) =>
-                    {
-                        out.push(Record::Drop(to.clone(), oldv.to_owned(), newv.to_owned()));
-                        drop_key(doc, oldv);
-                    }
-                    Some(_) => out.push(Record::Conflict(
-                        rel.clone(),
-                        to.clone(),
-                        format!("holds both {oldv} and {newv} with different values"),
-                    )),
-                }
-            }
+            self.renamed_field(&fkey, docs, out);
         }
+    }
+
+    /// One field key's earlier names in the settings file it lives in.
+    fn renamed_field(&self, fkey: &str, docs: &mut Vec<(String, Value)>, out: &mut Vec<Record>) {
+        let paths = self.paths(fkey);
+        let Some((last, earlier)) = paths.split_last() else {
+            return;
+        };
+        let Some((file, newv)) = last.split_once('#') else {
+            return;
+        };
+        let Some(rel) = self.live_file(file).filter(|r| is_plain_file(&self.abs(r))) else {
+            return;
+        };
+        let to = self.cur(file).unwrap_or_default();
+        let Some(doc) = cached_doc(docs, file, || self.field_doc(&rel, &to, out)) else {
+            return;
+        };
+        for old in earlier {
+            let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
+            renamed_setting(doc, (&rel, &to), oldv, newv, out);
+        }
+    }
+
+    /// The settings file at `rel`, or a conflict for `to` when it is not readable JSON.
+    fn field_doc(&self, rel: &str, to: &str, out: &mut Vec<Record>) -> Option<Value> {
+        let text = fs::read_to_string(self.abs(rel)).ok()?;
+        let doc = serde_json::from_str::<Value>(&text).ok();
+        if doc.is_none() {
+            out.push(Record::Conflict(
+                rel.to_owned(),
+                to.to_owned(),
+                "is not readable JSON, so its settings cannot be checked".into(),
+            ));
+        }
+        doc
+    }
+
+    /// The settings file at `rel`, when it is readable JSON.
+    fn json_doc(&self, rel: &str) -> Option<Value> {
+        let text = fs::read_to_string(self.abs(rel)).ok()?;
+        serde_json::from_str::<Value>(&text).ok()
+    }
+
+    /// Each retired setting still present in its file.
+    fn retired_settings(&self, docs: &mut Vec<(String, Value)>, out: &mut Vec<Record>) {
         for key in self.kind_keys(RowKind::Retired) {
             for line in self.paths(&key) {
                 let Some((file, p)) = line.split_once('#') else {
                     continue;
                 };
-                if !docs.iter().any(|(f, _)| f == file) {
-                    let Some(rel) = self.live_file(file).filter(|r| is_plain_file(&self.abs(r)))
-                    else {
-                        continue;
-                    };
-                    let Ok(text) = fs::read_to_string(self.abs(&rel)) else {
-                        continue;
-                    };
-                    let Ok(doc) = serde_json::from_str::<Value>(&text) else {
-                        continue;
-                    };
-                    docs.push((file.to_owned(), doc));
-                }
-                let doc = &docs.iter().find(|(f, _)| f == file).expect("just added").1;
-                if at(doc, p).is_some() {
+                let load = || {
+                    self.live_file(file)
+                        .filter(|r| is_plain_file(&self.abs(r)))
+                        .and_then(|rel| self.json_doc(&rel))
+                };
+                if cached_doc(docs, file, load).is_some_and(|doc| at(doc, p).is_some()) {
                     out.push(Record::Retire(
                         self.cur(file).unwrap_or_default(),
                         p.to_owned(),
@@ -508,18 +512,10 @@ impl Plan<'_> {
         }
     }
 
-    /// The Markdown files with a link that would not resolve once the moves are made, and old
-    /// paths written as plain text in the punch list, the parking lot and the snag log: `link`
-    /// and `path` records, or with `rewrite` each file written again.
-    fn links(
-        &self,
-        moves: &[(String, String)],
-        rewrite: bool,
-        out: &mut Vec<Record>,
-    ) -> io::Result<()> {
-        let behind = kind(self.site.workspace()) != StateKind::Current;
-        let carry = self.carry();
-        let mut after: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    /// Every path in the state directory once `moves` are made, folders above each one included,
+    /// and the Markdown files whose links are checked.
+    fn landed(&self, moves: &Moves) -> (BTreeSet<String>, Vec<String>) {
+        let mut after: BTreeSet<String> = BTreeSet::new();
         let mut files: Vec<String> = Vec::new();
         walk(&self.ns, &self.ns, &mut |rel, is_file| {
             let now = carried_first(moves, rel);
@@ -534,6 +530,42 @@ impl Plan<'_> {
             }
         });
         files.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+        (after, files)
+    }
+
+    /// The folders a Markdown file now at `now`, found at `rel`, was ever read from: `dir` first,
+    /// then its own folder, then the folder of each earlier path of the key it lies in.
+    fn old_dirs(&self, rel: &str, now: &str, dir: &str) -> Vec<String> {
+        let mut olds = vec![dir.to_owned()];
+        let own = rel.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        if own != dir {
+            olds.push(own);
+        }
+        for key in self.keys() {
+            let Some(inside) = self.cur(&key).and_then(|cur| inside_of(now, &cur)) else {
+                continue;
+            };
+            for p in self.paths(&key) {
+                if p.is_empty() || p.contains('*') {
+                    continue;
+                }
+                let full = format!("{p}{inside}");
+                let d = full.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+                if !olds.contains(&d) {
+                    olds.push(d);
+                }
+            }
+        }
+        olds
+    }
+
+    /// The Markdown files with a link that would not resolve once the moves are made, and old
+    /// paths written as plain text in the punch list, the parking lot and the snag log: `link`
+    /// and `path` records, or with `rewrite` each file written again.
+    fn links(&self, moves: &Moves, rewrite: bool, out: &mut Vec<Record>) -> io::Result<()> {
+        let behind = kind(self.site.workspace()) != StateKind::Current;
+        let carry = self.carry();
+        let (after, files) = self.landed(moves);
         let root = self.ns.clone();
         let exists = |p: &str| {
             if p.is_empty() {
@@ -545,68 +577,57 @@ impl Plan<'_> {
             after.contains(p)
         };
         for rel in files {
-            let path = self.abs(&rel);
-            if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
-                continue;
-            }
-            let now = if rewrite {
-                rel.clone()
-            } else {
-                carried_first(moves, &rel)
-            };
-            let dir = now.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-            let mut olds = vec![dir.clone()];
-            let own = rel.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-            if own != dir {
-                olds.push(own);
-            }
-            for key in self.keys() {
-                let Some(cur) = self.cur(&key) else { continue };
-                let inside = if now == cur {
-                    String::new()
-                } else if let Some(rest) = now.strip_prefix(&format!("{cur}/")) {
-                    format!("/{rest}")
-                } else {
-                    continue;
-                };
-                for p in self.paths(&key) {
-                    if p.is_empty() || p.contains('*') {
-                        continue;
-                    }
-                    let full = format!("{p}{inside}");
-                    let d = full.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-                    if !olds.contains(&d) {
-                        olds.push(d);
-                    }
-                }
-            }
-            let textpaths = (behind || rel != now)
-                && ["punch-list", "parking-lot", "snag-log"]
-                    .iter()
-                    .any(|k| self.cur(k).as_deref() == Some(now.as_str()));
-            let text = fs::read_to_string(&path).unwrap_or_default();
-            let links = Links {
-                exists: &exists,
-                moves: &carry,
-                dir,
-                olds,
-                mode: if rewrite { Mode::Apply } else { Mode::Plan },
-                textpaths,
-            };
-            let (written, changes) = links.run(&text);
-            if rewrite {
-                if written != text {
-                    crate::write::replace(&path, &written)?;
-                }
-                continue;
-            }
-            for c in changes {
-                out.push(match c {
-                    Change::Plain(a, b) => Record::Path(now.clone(), a, b),
-                    Change::Link(a, b) => Record::Link(now.clone(), a, b),
-                });
-            }
+            self.file_links(&rel, (moves, &carry), (rewrite, behind), &exists, out)?;
         }
+        Ok(())
+    }
+
+    /// The links of one Markdown file at `rel`, checked as [`Plan::links`] says: its records
+    /// added to `out`, or with `rewrite` the file written again. `behind` says the workspace is
+    /// not yet in the current layout.
+    fn file_links(
+        &self,
+        rel: &str,
+        (moves, carry): (&Moves, &Moves),
+        (rewrite, behind): (bool, bool),
+        exists: &dyn Fn(&str) -> bool,
+        out: &mut Vec<Record>,
+    ) -> io::Result<()> {
+        let path = self.abs(rel);
+        if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Ok(());
+        }
+        let now = if rewrite {
+            rel.to_owned()
+        } else {
+            carried_first(moves, rel)
+        };
+        let dir = now.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        let olds = self.old_dirs(rel, &now, &dir);
+        let textpaths = (behind || rel != now)
+            && ["punch-list", "parking-lot", "snag-log"]
+                .iter()
+                .any(|k| self.cur(k).as_deref() == Some(now.as_str()));
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        let links = Links {
+            exists,
+            moves: carry,
+            dir,
+            olds,
+            mode: if rewrite { Mode::Apply } else { Mode::Plan },
+            textpaths,
+        };
+        let (written, changes) = links.run(&text);
+        if rewrite {
+            if written != text {
+                crate::write::replace(&path, &written)?;
+            }
+            return Ok(());
+        }
+        out.extend(changes.into_iter().map(|c| match c {
+            Change::Plain(a, b) => Record::Path(now.clone(), a, b),
+            Change::Link(a, b) => Record::Link(now.clone(), a, b),
+        }));
         Ok(())
     }
 
@@ -634,25 +655,35 @@ impl Plan<'_> {
             let placements =
                 crate::catalog::placements("migrate-state", plugin, Some(self.site), &name);
             for placement in placements {
-                match placement {
-                    crate::catalog::Placement::Move { from, to, .. } => {
-                        let ((a, a_inside), (b, b_inside)) =
-                            (self.written(&from), self.written(&to));
-                        if a_inside && carried_first(moves, &a) != a {
-                            continue;
-                        }
-                        if a_inside && b_inside {
-                            moves.push((a.clone(), b.clone()));
-                        }
-                        out.push(Record::Sort(a, b));
-                    }
-                    crate::catalog::Placement::Stays { file, why } => {
-                        out.push(Record::Note(format!(
-                            "{} stays at the top of the {name} catalog: {why}",
-                            self.written(&file).0
-                        )));
-                    }
+                self.placed(&name, placement, moves, out);
+            }
+        }
+    }
+
+    /// One catalog entry's placement as a `sort` record, or a note when it stays.
+    fn placed(
+        &self,
+        name: &str,
+        placement: crate::catalog::Placement,
+        moves: &mut Vec<(String, String)>,
+        out: &mut Vec<Record>,
+    ) {
+        match placement {
+            crate::catalog::Placement::Move { from, to, .. } => {
+                let ((a, a_inside), (b, b_inside)) = (self.written(&from), self.written(&to));
+                if a_inside && carried_first(moves, &a) != a {
+                    return;
                 }
+                if a_inside && b_inside {
+                    moves.push((a.clone(), b.clone()));
+                }
+                out.push(Record::Sort(a, b));
+            }
+            crate::catalog::Placement::Stays { file, why } => {
+                out.push(Record::Note(format!(
+                    "{} stays at the top of the {name} catalog: {why}",
+                    self.written(&file).0
+                )));
             }
         }
     }
@@ -671,76 +702,98 @@ impl Plan<'_> {
         if !is_plain_folder(&self.abs(dir)) {
             return;
         }
-        let root = self.archive_root();
-        let to_rest = to.strip_prefix("runs/*/").unwrap_or(to);
-        let page_rest = page_rel.strip_prefix("runs/*/").unwrap_or(page_rel);
+        let rests = (
+            to.strip_prefix("runs/*/").unwrap_or(to),
+            page_rel.strip_prefix("runs/*/").unwrap_or(page_rel),
+        );
         for name in ls(&self.abs(dir))
             .into_iter()
             .filter(|n| !n.starts_with('.'))
         {
-            let Some(key) = name.strip_suffix(".md") else {
-                continue;
-            };
-            let file = self.abs(&format!("{dir}/{name}"));
-            if !is_plain_file(&file) || entry(&self.abs(&format!("{plans}/{key}.md"))) {
-                continue;
+            self.plan_record(&name, (dir, plans), rests, out);
+        }
+    }
+
+    /// The record for one file `name` in the staging folder `dir`, whose plan is not in `plans`.
+    fn plan_record(
+        &self,
+        name: &str,
+        (dir, plans): (&str, &str),
+        rests: (&str, &str),
+        out: &mut Vec<Record>,
+    ) {
+        let Some(key) = name.strip_suffix(".md") else {
+            return;
+        };
+        let file = self.abs(&format!("{dir}/{name}"));
+        if !is_plain_file(&file) || entry(&self.abs(&format!("{plans}/{key}.md"))) {
+            return;
+        }
+        let Some(run) = record_run(&file).filter(|r| nightshift_domain::layout::run_name_ok(r))
+        else {
+            return;
+        };
+        let from = format!("{dir}/{key}.md");
+        let Some((dest, page)) = self.record_home(&run, rests) else {
+            out.push(Record::Note(format!(
+                "{from} stays: run {run} has no single live or filed folder to take it"
+            )));
+            return;
+        };
+        match self.judge(&from, &dest, &[]) {
+            "move" => {
+                out.push(Record::Move(from, dest.clone()));
+                self.relink_record(&file, &dest, page, out);
             }
-            let Some(run) = record_run(&file) else {
-                continue;
-            };
-            if !nightshift_domain::layout::run_name_ok(&run) {
-                continue;
-            }
-            let (dest, page) = if let Some(rdir) =
-                run_dir(self.site.state(), &run).filter(|d| self.abs(d).is_dir())
-            {
-                (format!("{rdir}/{to_rest}"), format!("{rdir}/{page_rest}"))
-            } else {
-                let outside = nightshift_domain::path_text::is_absolute(&root)
-                    || root.starts_with("../")
-                    || root.contains("/../")
-                    || root == "..";
-                let found: Vec<String> = if outside {
-                    Vec::new()
-                } else {
-                    ls(&self.abs(&root))
-                        .into_iter()
-                        .filter(|f| !f.starts_with('.'))
-                        .map(|f| format!("{root}/{f}/runs/{run}/{page_rest}"))
-                        .filter(|c| is_plain_file(&self.abs(c)))
-                        .collect()
-                };
-                let [one] = found.as_slice() else {
-                    out.push(Record::Note(format!(
-                        "{dir}/{key}.md stays: run {run} has no single live or filed folder to take it"
-                    )));
-                    continue;
-                };
-                let folder = one.rsplit_once('/').map_or("", |(d, _)| d);
-                (format!("{folder}/{to_rest}"), one.clone())
-            };
-            let from = format!("{dir}/{key}.md");
-            match self.judge(&from, &dest, &[]) {
-                "move" => out.push(Record::Move(from.clone(), dest.clone())),
-                "same" => {
-                    out.push(Record::Leave(from, dest, "same".into()));
-                    continue;
-                }
-                _ => {
-                    out.push(Record::Conflict(from, dest, String::new()));
-                    continue;
-                }
-            }
-            let page_abs = self.abs(&page);
-            if !is_plain_file(&page_abs) {
-                continue;
-            }
-            let page_dir = page_abs.parent().unwrap_or(&self.ns).display().to_string();
-            let old = crate::paths::relative(&page_dir, &file.display().to_string());
-            if fs::read_to_string(&page_abs).is_ok_and(|t| t.contains(&format!("]({old})"))) {
-                let new = crate::paths::relative(&page_dir, &self.abs(&dest).display().to_string());
-                out.push(Record::Relink(page, old, new));
-            }
+            "same" => out.push(Record::Leave(from, dest, "same".into())),
+            _ => out.push(Record::Conflict(from, dest, String::new())),
+        }
+    }
+
+    /// Where a plan record of `run` goes and the run page that links to it, `rests` being both
+    /// paths inside a run folder: the live run folder, else the one filed folder that holds the
+    /// run.
+    fn record_home(
+        &self,
+        run: &str,
+        (to_rest, page_rest): (&str, &str),
+    ) -> Option<(String, String)> {
+        if let Some(rdir) = run_dir(self.site.state(), run).filter(|d| self.abs(d).is_dir()) {
+            return Some((format!("{rdir}/{to_rest}"), format!("{rdir}/{page_rest}")));
+        }
+        let root = self.archive_root();
+        let outside = nightshift_domain::path_text::is_absolute(&root)
+            || root.starts_with("../")
+            || root.contains("/../")
+            || root == "..";
+        if outside {
+            return None;
+        }
+        let found: Vec<String> = ls(&self.abs(&root))
+            .into_iter()
+            .filter(|f| !f.starts_with('.'))
+            .map(|f| format!("{root}/{f}/runs/{run}/{page_rest}"))
+            .filter(|c| is_plain_file(&self.abs(c)))
+            .collect();
+        let [one] = found.as_slice() else {
+            return None;
+        };
+        let folder = one.rsplit_once('/').map_or("", |(d, _)| d);
+        Some((format!("{folder}/{to_rest}"), one.clone()))
+    }
+
+    /// A `relink` record when the run page `page` links to the plan record at `file`, bound for
+    /// `dest`.
+    fn relink_record(&self, file: &Path, dest: &str, page: String, out: &mut Vec<Record>) {
+        let page_abs = self.abs(&page);
+        if !is_plain_file(&page_abs) {
+            return;
+        }
+        let page_dir = page_abs.parent().unwrap_or(&self.ns).display().to_string();
+        let old = crate::paths::relative(&page_dir, &file.display().to_string());
+        if fs::read_to_string(&page_abs).is_ok_and(|t| t.contains(&format!("]({old})"))) {
+            let new = crate::paths::relative(&page_dir, &self.abs(dest).display().to_string());
+            out.push(Record::Relink(page, old, new));
         }
     }
 
@@ -795,15 +848,6 @@ impl Plan<'_> {
         let known = of(&|k| k.resolves());
         let strays = of(&|k| k == RowKind::Stray);
         let groups = of(&|k| k == RowKind::Group);
-        let named = |rel: &str, list: &[String]| {
-            list.iter().any(|p| {
-                if p.contains('*') {
-                    glob_match(p, rel)
-                } else {
-                    p == rel
-                }
-            })
-        };
         for rel in ls(&self.ns) {
             if rel == root {
                 continue;
@@ -817,19 +861,133 @@ impl Plan<'_> {
                 continue;
             }
             if is_plain_folder(&self.abs(&rel)) && named(&rel, &groups) {
-                for f in ls(&self.abs(&rel)) {
-                    let inner = format!("{rel}/{f}");
-                    if !named(&inner, &known) {
-                        out.push(Record::Unknown(inner));
-                    }
-                }
+                out.extend(
+                    ls(&self.abs(&rel))
+                        .into_iter()
+                        .map(|f| format!("{rel}/{f}"))
+                        .filter(|inner| !named(inner, &known))
+                        .map(Record::Unknown),
+                );
             }
+        }
+    }
+
+    /// An `ignore` record when the state `.gitignore` does not yet leave out the run folder.
+    fn ignore(&self, out: &mut Vec<Record>) {
+        let (Some(f), Some(d)) = (self.cur("gitignore"), self.cur("run")) else {
+            return;
+        };
+        let file = self.abs(&f);
+        let line = format!("/{d}/");
+        if is_plain_file(&file)
+            && !fs::read_to_string(&file)
+                .unwrap_or_default()
+                .lines()
+                .any(|l| l == line)
+        {
+            out.push(Record::Ignore(f, line));
         }
     }
 }
 
+/// The parsed settings file cached for `file`, loaded with `load` on first use.
+fn cached_doc<'d>(
+    docs: &'d mut Vec<(String, Value)>,
+    file: &str,
+    load: impl FnOnce() -> Option<Value>,
+) -> Option<&'d mut Value> {
+    let i = if let Some(i) = docs.iter().position(|(f, _)| f == file) {
+        i
+    } else {
+        docs.push((file.to_owned(), load()?));
+        docs.len() - 1
+    };
+    Some(&mut docs[i].1)
+}
+
+/// One earlier setting name `oldv` of `newv` in `doc`: renamed when `newv` is absent, dropped
+/// when it holds the same value, else a conflict naming `rel`, the file found, and `to`, its
+/// current path.
+fn renamed_setting(
+    doc: &mut Value,
+    (rel, to): (&str, &str),
+    oldv: &str,
+    newv: &str,
+    out: &mut Vec<Record>,
+) {
+    let Some(was) = at(doc, oldv).cloned() else {
+        return;
+    };
+    match at(doc, newv).cloned() {
+        None => {
+            out.push(Record::Rename(
+                to.to_owned(),
+                oldv.to_owned(),
+                newv.to_owned(),
+            ));
+            rename_key(doc, oldv, newv);
+        }
+        Some(now)
+            if nightshift_domain::json::canonical(&now)
+                == nightshift_domain::json::canonical(&was) =>
+        {
+            out.push(Record::Drop(
+                to.to_owned(),
+                oldv.to_owned(),
+                newv.to_owned(),
+            ));
+            drop_key(doc, oldv);
+        }
+        Some(_) => out.push(Record::Conflict(
+            rel.to_owned(),
+            to.to_owned(),
+            format!("holds both {oldv} and {newv} with different values"),
+        )),
+    }
+}
+
+/// What follows `cur` in `now`: empty when they are the same path, `/rest` when `now` lies
+/// inside `cur`, else `None`.
+fn inside_of(now: &str, cur: &str) -> Option<String> {
+    if now == cur {
+        return Some(String::new());
+    }
+    now.strip_prefix(&format!("{cur}/"))
+        .map(|rest| format!("/{rest}"))
+}
+
+/// `name` inside the state-relative folder `parent`, the state root when `parent` is empty.
+fn under(parent: &str, name: &str) -> String {
+    if parent.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{parent}/{name}")
+    }
+}
+
+/// The part of `name` the `*` of `lead*suffix` stands for: `None` when `name` does not match,
+/// matches with nothing, or is a dot name a pattern with no lead would pick up.
+fn instance<'n>(name: &'n str, lead: &str, suffix: &str) -> Option<&'n str> {
+    if lead.is_empty() && name.starts_with('.') {
+        return None;
+    }
+    let inst = name.strip_prefix(lead)?.strip_suffix(suffix)?;
+    (!inst.is_empty()).then_some(inst)
+}
+
+/// Whether `rel` is one of `list`'s paths, a `*` path matching as a pattern.
+fn named(rel: &str, list: &[String]) -> bool {
+    list.iter().any(|p| {
+        if p.contains('*') {
+            glob_match(p, rel)
+        } else {
+            p == rel
+        }
+    })
+}
+
 /// Where `p` is once this run's moves are made.
-fn carried_first(moves: &[(String, String)], p: &str) -> String {
+fn carried_first(moves: &Moves, p: &str) -> String {
     for (src, dst) in moves {
         if p == src {
             return dst.clone();
@@ -842,7 +1000,7 @@ fn carried_first(moves: &[(String, String)], p: &str) -> String {
 }
 
 /// Whether a folder move already planned takes `from` to `to`.
-fn carried_by(moves: &[(String, String)], from: &str, to: &str) -> bool {
+fn carried_by(moves: &Moves, from: &str, to: &str) -> bool {
     moves.iter().any(|(src, dst)| {
         from.strip_prefix(&format!("{src}/"))
             .is_some_and(|rest| to == format!("{dst}/{rest}"))
@@ -850,7 +1008,7 @@ fn carried_by(moves: &[(String, String)], from: &str, to: &str) -> bool {
 }
 
 /// The path whose planned move puts something at `to`.
-fn landing(moves: &[(String, String)], to: &str) -> Option<String> {
+fn landing(moves: &Moves, to: &str) -> Option<String> {
     moves.iter().find_map(|(src, dst)| {
         if to == dst {
             return Some(src.clone());
@@ -1008,18 +1166,7 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
     p.links(&moves, false, &mut out)
         .map_err(|e| e.to_string())?;
     p.plan_records(&mut out);
-    if let (Some(f), Some(d)) = (p.cur("gitignore"), p.cur("run")) {
-        let file = p.abs(&f);
-        let line = format!("/{d}/");
-        if is_plain_file(&file)
-            && !fs::read_to_string(&file)
-                .unwrap_or_default()
-                .lines()
-                .any(|l| l == line)
-        {
-            out.push(Record::Ignore(f, line));
-        }
-    }
+    p.ignore(&mut out);
     p.schema(&mut out);
     p.unknowns(&mut out);
     if let Some(log) = p.cur("scheduled-log") {
@@ -1042,12 +1189,34 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
 /// A move or write failed; whatever finished stands, and running it again completes it.
 pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
     let ns = site.state().root().to_path_buf();
-    let fail = |what: String| io::Error::other(what);
+    apply_moves(&ns, plan)?;
+    apply_relinks(&ns, plan)?;
+    apply_settings(&ns, plan)?;
+    if plan
+        .iter()
+        .any(|r| matches!(r, Record::Link(..) | Record::Path(..)))
+    {
+        let p = Plan::new(site);
+        p.links(&[], true, &mut Vec::new())?;
+    }
+    apply_ignores(&ns, plan)?;
+    apply_schemas(&ns, plan)?;
+    if let Some(Record::Marker(_, to)) = plan.iter().find(|r| matches!(r, Record::Marker(..))) {
+        let n: u32 = to
+            .parse()
+            .map_err(|_| io::Error::other(format!("{to} is not a version")))?;
+        crate::setup::write_state_version(site, n)?;
+    }
+    Ok(())
+}
+
+/// Every `move` and `sort` record, refusing to land on anything already there.
+fn apply_moves(ns: &Path, plan: &[Record]) -> io::Result<()> {
     for r in plan {
         if let Record::Move(a, b) | Record::Sort(a, b) = r {
             let to = ns.join(b);
             if entry(&to) {
-                return Err(fail(format!("{b} is already there")));
+                return Err(io::Error::other(format!("{b} is already there")));
             }
             if let Some(parent) = to.parent() {
                 fs::create_dir_all(parent)?;
@@ -1055,6 +1224,11 @@ pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
             fs::rename(ns.join(a), &to)?;
         }
     }
+    Ok(())
+}
+
+/// Every `relink` record: each link to the old path in the file points at the new one.
+fn apply_relinks(ns: &Path, plan: &[Record]) -> io::Result<()> {
     for r in plan {
         if let Record::Relink(file, old, new) = r {
             let path = ns.join(file);
@@ -1067,6 +1241,11 @@ pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
             crate::write::replace(&path, &text)?;
         }
     }
+    Ok(())
+}
+
+/// Every `rename`, `drop` and `retire` record, each written to its settings file.
+fn apply_settings(ns: &Path, plan: &[Record]) -> io::Result<()> {
     for r in plan {
         match r {
             Record::Rename(f, a, b) => edit_json(&ns.join(f), &|d| rename_key(d, a, b))?,
@@ -1076,13 +1255,11 @@ pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
             _ => {}
         }
     }
-    if plan
-        .iter()
-        .any(|r| matches!(r, Record::Link(..) | Record::Path(..)))
-    {
-        let p = Plan::new(site);
-        p.links(&[], true, &mut Vec::new())?;
-    }
+    Ok(())
+}
+
+/// Every `ignore` record, its line appended to the file.
+fn apply_ignores(ns: &Path, plan: &[Record]) -> io::Result<()> {
     for r in plan {
         if let Record::Ignore(file, line) = r {
             let path = ns.join(file);
@@ -1095,32 +1272,37 @@ pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
             fs::write(&path, text)?;
         }
     }
+    Ok(())
+}
+
+/// Every `schema` record, the rules file's `$schema` URL replaced where it is written.
+fn apply_schemas(ns: &Path, plan: &[Record]) -> io::Result<()> {
     for r in plan {
         if let Record::Schema(file, old, new) = r {
             let path = ns.join(file);
             let text = fs::read_to_string(&path)?;
-            let (o, n) = (format!("\"{old}\""), format!("\"{new}\""));
-            let mut done = false;
-            let lines: Vec<String> = text
-                .split('\n')
-                .map(|l| {
-                    if !done && l.contains("\"$schema\"") {
-                        if let Some(i) = l.find(&o) {
-                            done = true;
-                            return format!("{}{n}{}", &l[..i], &l[i + o.len()..]);
-                        }
-                    }
-                    l.to_owned()
-                })
-                .collect();
-            crate::write::replace(&path, &lines.join("\n"))?;
+            crate::write::replace(&path, &replace_schema(&text, old, new))?;
         }
     }
-    if let Some(Record::Marker(_, to)) = plan.iter().find(|r| matches!(r, Record::Marker(..))) {
-        let n: u32 = to
-            .parse()
-            .map_err(|_| fail(format!("{to} is not a version")))?;
-        crate::setup::write_state_version(site, n)?;
-    }
     Ok(())
+}
+
+/// `text` with the quoted `old` on its first `"$schema"` line written as `new`.
+fn replace_schema(text: &str, old: &str, new: &str) -> String {
+    let (o, n) = (format!("\"{old}\""), format!("\"{new}\""));
+    let mut done = false;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|l| {
+            if done || !l.contains("\"$schema\"") {
+                return l.to_owned();
+            }
+            let Some(i) = l.find(&o) else {
+                return l.to_owned();
+            };
+            done = true;
+            format!("{}{n}{}", &l[..i], &l[i + o.len()..])
+        })
+        .collect();
+    lines.join("\n")
 }

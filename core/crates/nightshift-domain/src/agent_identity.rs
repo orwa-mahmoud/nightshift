@@ -409,47 +409,10 @@ impl ConnectionNote {
         }
         let key_variable = short_text(o.get("keyVariable"), "a connection's key variable")?;
         if let Some(name) = key_variable.as_deref().filter(|n| !variable_ok(n)) {
-            return Err(format!(
-                "{name} is not a variable name: use capital letters, digits and _"
-            ));
+            return Err(not_a_variable(name));
         }
-        let mut environment = Vec::new();
-        match o.get("environment") {
-            None | Some(Value::Null) => {}
-            Some(Value::Object(vars)) => {
-                for (name, value) in vars {
-                    if !variable_ok(name) {
-                        return Err(format!(
-                            "{name} is not a variable name: use capital letters, digits and _"
-                        ));
-                    }
-                    if names_a_secret(name) {
-                        return Err(format!(
-                            "{name} looks like a credential: name it as the connection's key variable and save its value as the connection's key, which is kept in the keychain"
-                        ));
-                    }
-                    let value = value
-                        .as_str()
-                        .filter(|t| t.len() <= 2048 && !t.chars().any(char::is_control))
-                        .ok_or_else(|| format!("the value of {name} is one line of text"))?;
-                    environment.push((name.clone(), value.to_owned()));
-                }
-            }
-            Some(_) => return Err("a connection's environment is an object of variables".into()),
-        }
-        let mut models = Vec::new();
-        match o.get("models") {
-            None | Some(Value::Null) => {}
-            Some(Value::Object(by_id)) => {
-                for (id, note) in by_id {
-                    if !name_ok(id) {
-                        return Err(format!("{id} is not a model id: one word, no spaces"));
-                    }
-                    models.push((id.clone(), ModelNote::from_json(note)?));
-                }
-            }
-            Some(_) => return Err("a connection's models are an object by model id".into()),
-        }
+        let environment = environment_of(o.get("environment"))?;
+        let models = model_notes(o.get("models"))?;
         Ok(Self {
             provider: short_text(o.get("provider"), "a connection's provider")?,
             label: short_text(o.get("label"), "a connection's label")?,
@@ -491,6 +454,90 @@ impl ConnectionNote {
     }
 }
 
+/// Why `name` is no environment variable name.
+fn not_a_variable(name: &str) -> String {
+    format!("{name} is not a variable name: use capital letters, digits and _")
+}
+
+/// A connection's environment variables, each a variable name that names no credential, with one
+/// line of text.
+fn environment_of(v: Option<&Value>) -> Result<Vec<(String, String)>, String> {
+    let vars = match v {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Object(vars)) => vars,
+        Some(_) => return Err("a connection's environment is an object of variables".into()),
+    };
+    let mut environment = Vec::new();
+    for (name, value) in vars {
+        if !variable_ok(name) {
+            return Err(not_a_variable(name));
+        }
+        if names_a_secret(name) {
+            return Err(format!(
+                "{name} looks like a credential: name it as the connection's key variable and save its value as the connection's key, which is kept in the keychain"
+            ));
+        }
+        let value = value
+            .as_str()
+            .filter(|t| t.len() <= 2048 && !t.chars().any(char::is_control))
+            .ok_or_else(|| format!("the value of {name} is one line of text"))?;
+        environment.push((name.clone(), value.to_owned()));
+    }
+    Ok(environment)
+}
+
+/// A connection's notes by model id.
+fn model_notes(v: Option<&Value>) -> Result<Vec<(String, ModelNote)>, String> {
+    let by_id = match v {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Object(by_id)) => by_id,
+        Some(_) => return Err("a connection's models are an object by model id".into()),
+    };
+    let mut models = Vec::new();
+    for (id, note) in by_id {
+        if !name_ok(id) {
+            return Err(format!("{id} is not a model id: one word, no spaces"));
+        }
+        models.push((id.clone(), ModelNote::from_json(note)?));
+    }
+    Ok(models)
+}
+
+impl HostNote {
+    /// One host's settings: its default connection and its connections by id.
+    fn from_json(host: &str, note: &Value) -> Result<Self, String> {
+        let Some(o) = note.as_object() else {
+            return Err(format!("the settings of {host} are an object"));
+        };
+        let default_connection =
+            short_text(o.get("defaultConnection"), "a host's default connection")?;
+        if let Some(c) = default_connection
+            .as_deref()
+            .filter(|c| !connection_id_ok(c))
+        {
+            return Err(format!("{c} is not a connection id"));
+        }
+        let mut connections = Vec::new();
+        if let Some(by_id) = o.get("connections").filter(|c| !c.is_null()) {
+            let Some(by_id) = by_id.as_object() else {
+                return Err(format!("the connections of {host} are an object by id"));
+            };
+            for (id, c) in by_id {
+                if !connection_id_ok(id) {
+                    return Err(format!(
+                        "{id} is not a connection id: lower-case letters, digits, - _ and ."
+                    ));
+                }
+                connections.push((id.clone(), ConnectionNote::from_json(c)?));
+            }
+        }
+        Ok(Self {
+            default_connection,
+            connections,
+        })
+    }
+}
+
 impl Config {
     /// The configuration from its JSON document; an absent document is an empty configuration.
     ///
@@ -509,38 +556,9 @@ impl Config {
                 return Err("hosts is an object by host name".into());
             };
             for (host, note) in hosts {
-                let Some(o) = note.as_object() else {
-                    return Err(format!("the settings of {host} are an object"));
-                };
-                let default_connection =
-                    short_text(o.get("defaultConnection"), "a host's default connection")?;
-                if let Some(c) = default_connection
-                    .as_deref()
-                    .filter(|c| !connection_id_ok(c))
-                {
-                    return Err(format!("{c} is not a connection id"));
-                }
-                let mut connections = Vec::new();
-                if let Some(by_id) = o.get("connections").filter(|c| !c.is_null()) {
-                    let Some(by_id) = by_id.as_object() else {
-                        return Err(format!("the connections of {host} are an object by id"));
-                    };
-                    for (id, c) in by_id {
-                        if !connection_id_ok(id) {
-                            return Err(format!(
-                                "{id} is not a connection id: lower-case letters, digits, - _ and ."
-                            ));
-                        }
-                        connections.push((id.clone(), ConnectionNote::from_json(c)?));
-                    }
-                }
-                config.hosts.push((
-                    host.clone(),
-                    HostNote {
-                        default_connection,
-                        connections,
-                    },
-                ));
+                config
+                    .hosts
+                    .push((host.clone(), HostNote::from_json(host, note)?));
             }
         }
         if let Some(seat) = doc
@@ -672,6 +690,24 @@ pub fn merged(built_in: Vec<Connection>, note: Option<&HostNote>) -> Vec<Connect
     out
 }
 
+impl Model {
+    /// What a person wrote about this model, over what the host said about it.
+    fn take_written(&mut self, note: Model) {
+        if note.alias.is_some() {
+            self.alias = note.alias;
+        }
+        if note.context_window.is_some() {
+            self.context_window = note.context_window;
+        }
+        if !note.capabilities.is_empty() {
+            self.capabilities = note.capabilities;
+        }
+        if !note.efforts.is_empty() {
+            self.efforts = note.efforts;
+        }
+    }
+}
+
 impl Connection {
     /// Add what the host listed for this connection. The host's order comes first. What a person
     /// wrote about a listed model wins over what the host said about it, and a model the host
@@ -680,19 +716,7 @@ impl Connection {
         let mut written = std::mem::take(&mut self.models);
         for mut model in listed {
             if let Some(at) = written.iter().position(|w| w.id == model.id) {
-                let note = written.remove(at);
-                if note.alias.is_some() {
-                    model.alias = note.alias;
-                }
-                if note.context_window.is_some() {
-                    model.context_window = note.context_window;
-                }
-                if !note.capabilities.is_empty() {
-                    model.capabilities = note.capabilities;
-                }
-                if !note.efforts.is_empty() {
-                    model.efforts = note.efforts;
-                }
+                model.take_written(written.remove(at));
             }
             self.models.push(model);
         }

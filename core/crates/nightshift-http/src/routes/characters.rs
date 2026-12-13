@@ -12,7 +12,7 @@ use crate::{Answer, Shared};
 
 fn failed(e: CharacterError) -> Answer {
     match e {
-        CharacterError::Unknown(_) => Answer::error(status("notFound"), error("notFound"), None),
+        CharacterError::Unknown(_) => Answer::not_found(),
         CharacterError::Invalid(why) => invalid(&why),
         CharacterError::Store(why) => internal("keeping the characters", &why),
     }

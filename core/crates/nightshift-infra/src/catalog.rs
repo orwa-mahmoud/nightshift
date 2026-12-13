@@ -297,92 +297,133 @@ fn scan(
         if name.starts_with('.') {
             continue;
         }
-        if is_plain_folder(&path) {
-            if s.check && !cat::segment_valid(&name) {
-                say(Problem::about(&path, "malformed folder name"));
-                continue;
-            }
+        if !is_plain_folder(&path) {
+            scan_file(s, rule, path, above, held, say);
+        } else if s.check && !cat::segment_valid(&name) {
+            say(Problem::about(&path, "malformed folder name"));
+        } else {
             let key = below(above, &name);
             held.groups.push((key.clone(), None));
             scan(s, rule, &path, &key, held, say);
-            continue;
         }
-        if path.extension().is_none_or(|x| x != "md") || !is_plain_file(&path) {
-            continue;
+    }
+}
+
+/// Read one Markdown file of a source folder `above` into `held`: a group's `README.md`, or an
+/// entry.
+fn scan_file(
+    s: &Source,
+    rule: &str,
+    path: PathBuf,
+    above: &str,
+    held: &mut Held,
+    say: &mut dyn FnMut(Problem),
+) {
+    if path.extension().is_none_or(|x| x != "md") || !is_plain_file(&path) {
+        return;
+    }
+    let stem = path
+        .file_stem()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    if cat::is_group_name(&stem) {
+        if let Some(group) = held.groups.iter_mut().find(|g| g.0 == above) {
+            group.1 = Some(path);
         }
-        let stem = path
-            .file_stem()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        if cat::is_group_name(&stem) {
-            if let Some(group) = held.groups.iter_mut().find(|g| g.0 == above) {
-                group.1 = Some(path);
-            }
-            continue;
-        }
-        let general = stem == cat::GENERAL;
-        if general && above.is_empty() {
-            if s.check {
-                say(Problem::about(
-                    &path,
-                    "only a folder inside the catalog has a general file",
-                ));
-            }
-            continue;
-        }
-        if !general && s.check && !cat::segment_valid(&stem) {
-            say(Problem::about(&path, "malformed file name"));
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap_or_default();
-        let key = if general {
-            above.to_owned()
-        } else {
-            below(above, &stem)
-        };
+        return;
+    }
+    let general = stem == cat::GENERAL;
+    let Some(key) = entry_key(s, &path, &stem, above, say) else {
+        return;
+    };
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    if s.check && reported(s, rule, (&text, &path), &key, say) {
+        return;
+    }
+    let (title, description) = cat::heading(&text).unwrap_or_default();
+    let found = Found {
+        key,
+        title,
+        description,
+        file: path,
+    };
+    hold(held, found, general, say);
+}
+
+/// The key of the entry file `path` named `stem` in folder `above`, or `None` with the problem
+/// told when the name cannot be an entry.
+fn entry_key(
+    s: &Source,
+    path: &Path,
+    stem: &str,
+    above: &str,
+    say: &mut dyn FnMut(Problem),
+) -> Option<String> {
+    let general = stem == cat::GENERAL;
+    if general && above.is_empty() {
         if s.check {
-            let problems = cat::problems_at(&text, rule);
-            if !problems.is_empty() {
-                for (line, text) in problems {
-                    say(Problem {
-                        file: Some(path.clone()),
-                        entry: Some((key.clone(), s.label.clone())),
-                        line,
-                        text,
-                    });
-                }
-                continue;
-            }
+            say(Problem::about(
+                path,
+                "only a folder inside the catalog has a general file",
+            ));
         }
-        let (title, description) = cat::heading(&text).unwrap_or_default();
-        let found = Found {
-            key,
-            title,
-            description,
-            file: path,
-        };
-        // A folder's general file is its entry; a file of the same name beside the folder is not.
-        match held.entries.iter_mut().find(|e| e.key == found.key) {
-            Some(twin) if general => {
-                say(Problem::about(
-                    &twin.file,
-                    format!(
-                        "not read, {} is the entry {}",
-                        found.file.display(),
-                        found.key
-                    ),
-                ));
-                *twin = found;
-            }
-            Some(twin) => say(Problem::about(
-                &found.file,
+        return None;
+    }
+    if !general && s.check && !cat::segment_valid(stem) {
+        say(Problem::about(path, "malformed file name"));
+        return None;
+    }
+    Some(if general {
+        above.to_owned()
+    } else {
+        below(above, stem)
+    })
+}
+
+/// Whether the entry `key`, read as `text` from `path`, breaks `rule`; each problem is told.
+fn reported(
+    s: &Source,
+    rule: &str,
+    (text, path): (&str, &Path),
+    key: &str,
+    say: &mut dyn FnMut(Problem),
+) -> bool {
+    let problems = cat::problems_at(text, rule);
+    let any = !problems.is_empty();
+    for (line, text) in problems {
+        say(Problem {
+            file: Some(path.to_path_buf()),
+            entry: Some((key.to_owned(), s.label.clone())),
+            line,
+            text,
+        });
+    }
+    any
+}
+
+/// `found` held as its key's entry. A folder's general file is its entry; a file of the same
+/// name beside the folder is not.
+fn hold(held: &mut Held, found: Found, general: bool, say: &mut dyn FnMut(Problem)) {
+    match held.entries.iter_mut().find(|e| e.key == found.key) {
+        Some(twin) if general => {
+            say(Problem::about(
+                &twin.file,
                 format!(
                     "not read, {} is the entry {}",
-                    twin.file.display(),
+                    found.file.display(),
                     found.key
                 ),
-            )),
-            None => held.entries.push(found),
+            ));
+            *twin = found;
         }
+        Some(twin) => say(Problem::about(
+            &found.file,
+            format!(
+                "not read, {} is the entry {}",
+                twin.file.display(),
+                found.key
+            ),
+        )),
+        None => held.entries.push(found),
     }
 }
 
@@ -415,67 +456,78 @@ fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(Problem)) -> Vec<Hel
         .collect()
 }
 
+/// `found` from the source `label` as an entry of `entries`, replacing the same key from an
+/// earlier source.
+fn merge_entry(entries: &mut Vec<Entry>, label: &str, found: &Found) {
+    let title = if found.title.is_empty() {
+        found.key.clone()
+    } else {
+        found.title.clone()
+    };
+    match entries.iter_mut().find(|e| e.key == found.key) {
+        Some(e) => {
+            e.replaced = if e.replaced.is_empty() {
+                e.source.clone()
+            } else {
+                format!("{}, {}", e.source, e.replaced)
+            };
+            label.clone_into(&mut e.source);
+            e.title = title;
+            e.description.clone_from(&found.description);
+            e.file.clone_from(&found.file);
+        }
+        None => entries.push(Entry {
+            key: found.key.clone(),
+            title,
+            description: found.description.clone(),
+            source: label.to_owned(),
+            replaced: String::new(),
+            file: found.file.clone(),
+        }),
+    }
+}
+
+/// The group `key` from the source `label` in `groups`: named by its `README.md` heading when it
+/// has one, a later named source replacing an earlier one, else by its folder name.
+fn merge_group(groups: &mut Vec<Group>, label: &str, key: &str, readme: Option<&Path>) {
+    let named = readme
+        .and_then(|f| fs::read_to_string(f).ok())
+        .and_then(|text| cat::heading(&text))
+        .filter(|(title, _)| !title.is_empty());
+    let at = groups.iter().position(|g| g.key == key);
+    match (at, named) {
+        (Some(at), Some((title, description))) => {
+            groups[at] = Group {
+                key: key.to_owned(),
+                title,
+                description,
+                source: label.to_owned(),
+            };
+        }
+        (Some(_), None) => {}
+        (None, named) => {
+            let (title, description) =
+                named.unwrap_or_else(|| (cat::leaf(key).to_owned(), String::new()));
+            groups.push(Group {
+                key: key.to_owned(),
+                title,
+                description,
+                source: label.to_owned(),
+            });
+        }
+    }
+}
+
 /// The sources as one tree: a later source's entry replaces the same key from an earlier one, and
 /// the latest `README.md` names a folder's group.
 fn merged(sources: &[Source], held: &[Held], c: &Catalog) -> Tree {
     let mut tree = Tree::default();
     for (s, held) in sources.iter().zip(held) {
         for found in &held.entries {
-            let title = if found.title.is_empty() {
-                found.key.clone()
-            } else {
-                found.title.clone()
-            };
-            match tree.entries.iter_mut().find(|e| e.key == found.key) {
-                Some(e) => {
-                    e.replaced = if e.replaced.is_empty() {
-                        e.source.clone()
-                    } else {
-                        format!("{}, {}", e.source, e.replaced)
-                    };
-                    e.source.clone_from(&s.label);
-                    e.title = title;
-                    e.description.clone_from(&found.description);
-                    e.file.clone_from(&found.file);
-                }
-                None => tree.entries.push(Entry {
-                    key: found.key.clone(),
-                    title,
-                    description: found.description.clone(),
-                    source: s.label.clone(),
-                    replaced: String::new(),
-                    file: found.file.clone(),
-                }),
-            }
+            merge_entry(&mut tree.entries, &s.label, found);
         }
         for (key, readme) in &held.groups {
-            let named = readme
-                .as_ref()
-                .and_then(|f| fs::read_to_string(f).ok())
-                .and_then(|text| cat::heading(&text))
-                .filter(|(title, _)| !title.is_empty());
-            let at = tree.groups.iter().position(|g| g.key == *key);
-            match (at, named) {
-                (Some(at), Some((title, description))) => {
-                    tree.groups[at] = Group {
-                        key: key.clone(),
-                        title,
-                        description,
-                        source: s.label.clone(),
-                    };
-                }
-                (Some(_), None) => {}
-                (None, named) => {
-                    let (title, description) =
-                        named.unwrap_or_else(|| (cat::leaf(key).to_owned(), String::new()));
-                    tree.groups.push(Group {
-                        key: key.clone(),
-                        title,
-                        description,
-                        source: s.label.clone(),
-                    });
-                }
-            }
+            merge_group(&mut tree.groups, &s.label, key, readme.as_deref());
         }
     }
     let mut ranked: Vec<(u8, Entry)> = tree

@@ -339,6 +339,52 @@ fn resolve_link(p: &Project, record: &str, target: &str) -> Resolved {
     ))
 }
 
+/// One category's sharing as it stands: every path its patterns reach, each path the person
+/// chose that they cover, and the category's choice, or whether all of it is shared. `git` is
+/// what Git tracks and what it ignores.
+fn category_state(
+    p: &Project,
+    category: Category,
+    choices: &Choices,
+    (tracked, ignored): (&BTreeSet<String>, &BTreeSet<String>),
+) -> Value {
+    let mut paths: Vec<Value> = Vec::new();
+    let mut all_shared = true;
+    let mut patterns = Vec::new();
+    for key in category.keys() {
+        let Some((pattern, _)) = p.pattern(key) else {
+            continue;
+        };
+        for rel in p.probes(&pattern) {
+            let shared = !hidden(ignored, &rel);
+            all_shared &= shared;
+            if !rel.split('/').any(|s| s == PROBE) {
+                paths.push(json!({
+                    "path": rel, "key": key, "choice": choice_word(shared),
+                    "git": git_state(p, tracked, ignored, &rel),
+                    "ownChoice": choices.paths.contains_key(&rel),
+                }));
+            }
+        }
+        patterns.push(pattern);
+    }
+    for named in choices.paths.keys() {
+        let listed = paths.iter().any(|v| v["path"] == named.as_str());
+        if !listed && patterns.iter().any(|pat| sharing::covers(pat, named)) {
+            paths.push(json!({
+                "path": named, "key": p.key_of(named).unwrap_or_default(),
+                "choice": choice_word(!hidden(ignored, named)),
+                "git": git_state(p, tracked, ignored, named), "ownChoice": true,
+            }));
+        }
+    }
+    let choice = choices
+        .categories
+        .get(&category)
+        .map_or_else(|| choice_word(all_shared), |c| c.word());
+    json!({ "category": category.word(), "choice": choice, "paths": paths })
+}
+
 /// The project's sharing as it stands, as the contract's `SharingState`.
 ///
 /// # Errors
@@ -347,44 +393,11 @@ pub(super) fn state(p: &Project) -> Result<Value, String> {
     let (_, choices, _) = p.choices()?;
     let tracked = git_sharing::tracked(&p.repo)?;
     let ignored = p.ignored_now()?;
-    let mut categories = Vec::new();
-    for category in Category::ALL {
-        let mut paths: Vec<Value> = Vec::new();
-        let mut all_shared = true;
-        let mut patterns = Vec::new();
-        for key in category.keys() {
-            let Some((pattern, _)) = p.pattern(key) else {
-                continue;
-            };
-            patterns.push(pattern.clone());
-            for rel in p.probes(&pattern) {
-                let shared = !hidden(&ignored, &rel);
-                all_shared &= shared;
-                if !rel.split('/').any(|s| s == PROBE) {
-                    paths.push(json!({
-                        "path": rel, "key": key, "choice": choice_word(shared),
-                        "git": git_state(p, &tracked, &ignored, &rel),
-                        "ownChoice": choices.paths.contains_key(&rel),
-                    }));
-                }
-            }
-        }
-        for named in choices.paths.keys() {
-            let listed = paths.iter().any(|v| v["path"] == named.as_str());
-            if !listed && patterns.iter().any(|pat| sharing::covers(pat, named)) {
-                paths.push(json!({
-                    "path": named, "key": p.key_of(named).unwrap_or_default(),
-                    "choice": choice_word(!hidden(&ignored, named)),
-                    "git": git_state(p, &tracked, &ignored, named), "ownChoice": true,
-                }));
-            }
-        }
-        let choice = choices
-            .categories
-            .get(&category)
-            .map_or_else(|| choice_word(all_shared), |c| c.word());
-        categories.push(json!({ "category": category.word(), "choice": choice, "paths": paths }));
-    }
+    let git = (&tracked, &ignored);
+    let categories: Vec<Value> = Category::ALL
+        .into_iter()
+        .map(|category| category_state(p, category, &choices, git))
+        .collect();
     let visible: Vec<&String> = p
         .tree
         .files

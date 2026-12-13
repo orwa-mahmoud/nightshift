@@ -262,24 +262,17 @@ pub fn with_block(text: &str, block: &[String]) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut placed = false;
     let mut inside = false;
-    let push_block = |out: &mut Vec<String>| {
-        if !block.is_empty() {
-            out.push(BEGIN.to_owned());
-            out.extend(block.iter().cloned());
-            out.push(END.to_owned());
-        }
-    };
     for line in text.lines() {
         let line = line.strip_suffix('\r').unwrap_or(line);
-        if !inside && line == BEGIN {
+        if inside {
+            inside = line != END;
+        } else if line == BEGIN {
             inside = true;
             if !placed {
-                push_block(&mut out);
+                push_block(&mut out, block);
                 placed = true;
             }
-        } else if inside && line == END {
-            inside = false;
-        } else if !inside {
+        } else {
             out.push(line.to_owned());
         }
     }
@@ -287,12 +280,21 @@ pub fn with_block(text: &str, block: &[String]) -> String {
         if out.last().is_some_and(|l| !l.is_empty()) {
             out.push(String::new());
         }
-        push_block(&mut out);
+        push_block(&mut out, block);
     }
     if out.is_empty() {
         return String::new();
     }
     format!("{}\n", out.join("\n"))
+}
+
+/// Writes `block` between Nightshift's markers; nothing for an empty block.
+fn push_block(out: &mut Vec<String>, block: &[String]) {
+    if !block.is_empty() {
+        out.push(BEGIN.to_owned());
+        out.extend(block.iter().cloned());
+        out.push(END.to_owned());
+    }
 }
 
 /// One path a choice covers, relative to `.nightshift/`: a layout pattern, where `*` names one
@@ -356,12 +358,36 @@ pub fn block(choices: &Choices, targets: &[Target], closed: &dyn Fn(&str) -> boo
             personal.push(&t.path);
             continue;
         }
+        let folders = Folders {
+            personal: &personal,
+            shared: &shared,
+            closed,
+        };
+        folders.open_above(t, &mut opened, &mut lines);
+        lines.push(format!("!/{name}{slash}"));
+        shared.push(&t.path);
+    }
+    lines
+}
+
+/// What decides whether a folder above a shared target needs opening.
+struct Folders<'a> {
+    personal: &'a [&'a str],
+    shared: &'a [&'a str],
+    closed: &'a dyn Fn(&str) -> bool,
+}
+
+impl Folders<'_> {
+    /// Opens each folder above `t` that is closed, keeping its other contents ignored: a folder
+    /// a personal target hides, one the person's rules close, and every folder below one opened.
+    /// A folder a shared target already let in needs nothing.
+    fn open_above(&self, t: &Target, opened: &mut BTreeSet<String>, lines: &mut Vec<String>) {
         let segments: Vec<&str> = t.path.split('/').collect();
         let mut need = false;
         for depth in 1..segments.len() {
             let folder = segments[..depth].join("/");
-            let hidden = personal.iter().any(|p| covers(p, &folder));
-            if !hidden && shared.iter().any(|s| covers(s, &folder)) {
+            let hidden = self.personal.iter().any(|p| covers(p, &folder));
+            if !hidden && self.shared.iter().any(|s| covers(s, &folder)) {
                 need = false;
                 continue;
             }
@@ -369,7 +395,7 @@ pub fn block(choices: &Choices, targets: &[Target], closed: &dyn Fn(&str) -> boo
                 need = true;
                 continue;
             }
-            if hidden || need || closed(&folder) {
+            if hidden || need || (self.closed)(&folder) {
                 let at = escaped(&folder, t.literal);
                 lines.push(format!("!/{at}/"));
                 lines.push(format!("/{at}/*"));
@@ -377,10 +403,7 @@ pub fn block(choices: &Choices, targets: &[Target], closed: &dyn Fn(&str) -> boo
                 need = true;
             }
         }
-        lines.push(format!("!/{name}{slash}"));
-        shared.push(&t.path);
     }
-    lines
 }
 
 /// Why a file should not leave the person's machine.

@@ -177,10 +177,86 @@ fn line(c: &Checked) -> String {
     )
 }
 
+/// Whether the arguments ask for the verb's usage.
+fn asks_help(raw: &[String]) -> bool {
+    raw.iter().any(|a| a == "-h" || a == "--help")
+}
+
+/// Prints a verification report as lines: each action `only` keeps, each missing history entry,
+/// each action that breaks the signing rule, and what this clone cannot know.
+fn print_report(report: &ops::Report, only: Option<&dyn Fn(&Checked) -> bool>) {
+    for c in report
+        .actions
+        .iter()
+        .filter(|c| only.is_none_or(|keep| keep(c)))
+    {
+        println!("{}", line(c));
+    }
+    for m in &report.missing_history {
+        println!("missing\t{m}");
+    }
+    for c in report.actions.iter().filter(|c| c.breaks_rule()) {
+        println!(
+            "enforced\t{}\t{} must carry a verified signature with its authority (signing.require)",
+            c.payload.action_id, c.payload.action
+        );
+    }
+    println!("incomplete\tthis clone knows only the roster entries and revocations it has seen");
+}
+
+/// The person signs `req`, once present to confirm it.
+fn person_signer<'a>(verb: &str, req: &ActionRequest) -> Result<Signer<'a>, u8> {
+    let what = format!(
+        "Sign {} ({}) on {}",
+        req.action,
+        req.outcome,
+        req.targets.join(", ")
+    );
+    present(verb, &what).map(Signer::Person)
+}
+
+/// Prints what recording an action did, as JSON or as one line, after any warning the rules ask
+/// for.
+fn print_recorded(verb: &str, done: &ops::Recorded, json: bool) {
+    if let Some(w) = &done.warning {
+        eprintln!("{verb}: warn {w}");
+    }
+    let p = &done.signed.payload;
+    if json {
+        print_json(&p.to_json());
+        return;
+    }
+    let how = if done.signed.signature.is_some() {
+        "signed"
+    } else {
+        "unsigned"
+    };
+    let word = if done.new { "recorded" } else { "already" };
+    println!("{word}\t{}\t{how}\t{}", p.action_id, p.revision);
+}
+
+/// One listed key as a line: its id, person, kind, fingerprint and state.
+fn key_line(k: &Value) -> String {
+    let state = if !k["revokedAt"].is_null() {
+        "revoked"
+    } else if k["trustedByMe"].as_bool() == Some(true) {
+        "trusted-by-me"
+    } else {
+        "listed"
+    };
+    format!(
+        "{}\t{}\t{}\t{}\t{state}",
+        k["keyId"].as_str().unwrap_or_default(),
+        k["person"].as_str().unwrap_or_default(),
+        k["kind"].as_str().unwrap_or_default(),
+        k["fingerprint"].as_str().unwrap_or_default()
+    )
+}
+
 /// `ns verify [--project DIR] [--json] [--alerts]`.
 pub fn run_verify(raw: &[String]) -> u8 {
     const VERB: &str = "verify";
-    if raw.iter().any(|a| a == "-h" || a == "--help") {
+    if asks_help(raw) {
         print!("{VERIFY_USAGE}");
         return FAILED;
     }
@@ -205,22 +281,7 @@ pub fn run_verify(raw: &[String]) -> u8 {
         if args.flag("--json") {
             print_json(&report.to_json(only));
         } else {
-            for c in report
-                .actions
-                .iter()
-                .filter(|c| only.is_none_or(|keep| keep(c)))
-            {
-                println!("{}", line(c));
-            }
-            for m in &report.missing_history {
-                println!("missing\t{m}");
-            }
-            for c in report.actions.iter().filter(|c| c.breaks_rule()) {
-                println!("enforced\t{}\t{} must carry a verified signature with its authority (signing.require)", c.payload.action_id, c.payload.action);
-            }
-            println!(
-                "incomplete\tthis clone knows only the roster entries and revocations it has seen"
-            );
+            print_report(&report, only);
         }
         if report.actions.iter().any(Checked::breaks_rule) {
             RULE_UNMET
@@ -285,7 +346,7 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
 /// `ns sign --action KEY --target ID… --outcome TEXT [options]`.
 pub fn run_sign(raw: &[String]) -> u8 {
     const VERB: &str = "sign";
-    if raw.iter().any(|a| a == "-h" || a == "--help") {
+    if asks_help(raw) {
         print!("{SIGN_USAGE}");
         return FAILED;
     }
@@ -327,34 +388,14 @@ pub fn run_sign(raw: &[String]) -> u8 {
         } else if let Some(s) = &session {
             Signer::Agent(s)
         } else {
-            let what = format!(
-                "Sign {} ({}) on {}",
-                req.action,
-                req.outcome,
-                req.targets.join(", ")
-            );
-            match present(VERB, &what) {
-                Ok(p) => Signer::Person(p),
+            match person_signer(VERB, &req) {
+                Ok(signer) => signer,
                 Err(code) => return code,
             }
         };
         match ops::record(ctx, signer, &req) {
             Ok(done) => {
-                if let Some(w) = &done.warning {
-                    eprintln!("{VERB}: warn {w}");
-                }
-                let p = &done.signed.payload;
-                if args.flag("--json") {
-                    print_json(&p.to_json());
-                } else {
-                    let how = if done.signed.signature.is_some() {
-                        "signed"
-                    } else {
-                        "unsigned"
-                    };
-                    let word = if done.new { "recorded" } else { "already" };
-                    println!("{word}\t{}\t{how}\t{}", p.action_id, p.revision);
-                }
+                print_recorded(VERB, &done, args.flag("--json"));
                 DONE
             }
             Err(e) => refused(VERB, &e),
@@ -365,7 +406,7 @@ pub fn run_sign(raw: &[String]) -> u8 {
 /// `ns dispute <actionId> --reason TEXT`.
 pub fn run_dispute(raw: &[String]) -> u8 {
     const VERB: &str = "dispute";
-    if raw.iter().any(|a| a == "-h" || a == "--help") {
+    if asks_help(raw) {
         print!("{DISPUTE_USAGE}");
         return FAILED;
     }
@@ -462,7 +503,7 @@ fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> u8 
 /// `ns keys [--json]`, or `ns keys register|endorse|revoke|rotate|trust|grant …`.
 pub fn run_keys(raw: &[String]) -> u8 {
     const VERB: &str = "keys";
-    if raw.iter().any(|a| a == "-h" || a == "--help") {
+    if asks_help(raw) {
         print!("{KEYS_USAGE}");
         return FAILED;
     }
@@ -494,20 +535,7 @@ pub fn run_keys(raw: &[String]) -> u8 {
             return DONE;
         }
         for k in listed["keys"].as_array().into_iter().flatten() {
-            let state = if !k["revokedAt"].is_null() {
-                "revoked"
-            } else if k["trustedByMe"].as_bool() == Some(true) {
-                "trusted-by-me"
-            } else {
-                "listed"
-            };
-            println!(
-                "{}\t{}\t{}\t{}\t{state}",
-                k["keyId"].as_str().unwrap_or_default(),
-                k["person"].as_str().unwrap_or_default(),
-                k["kind"].as_str().unwrap_or_default(),
-                k["fingerprint"].as_str().unwrap_or_default()
-            );
+            println!("{}", key_line(k));
         }
         DONE
     })

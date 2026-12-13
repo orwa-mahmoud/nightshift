@@ -250,59 +250,12 @@ pub struct Expiry {
 pub fn expire(items: &[Item<'_>], policies: &[Policy]) -> Vec<Option<Expiry>> {
     let mut out: Vec<Option<Expiry>> = vec![None; items.len()];
     for policy in policies {
-        let mut scoped: Vec<usize> = (0..items.len())
-            .filter(|&i| {
-                items[i].category == policy.category
-                    && policy
-                        .scope
-                        .as_deref()
-                        .is_none_or(|s| names(s, items[i].rel))
-            })
-            .collect();
-        scoped.sort_by(|&a, &b| {
-            items[a]
-                .age_days
-                .unwrap_or(0)
-                .cmp(&items[b].age_days.unwrap_or(0))
-                .then_with(|| items[b].rel.cmp(items[a].rel))
-        });
         let mut total: u64 = 0;
-        for (rank, &i) in scoped.iter().enumerate() {
+        for (rank, i) in newest_first(items, policy).into_iter().enumerate() {
             let item = &items[i];
             total = total.saturating_add(item.bytes);
-            let mut hits: Vec<(String, String)> = Vec::new();
-            if let Some(age) = item
-                .age_days
-                .filter(|a| policy.max_age_days > 0 && *a >= policy.max_age_days)
-            {
-                hits.push((
-                    policy.label("maxAgeDays", policy.max_age_days),
-                    format!(
-                        "{age} days old; {} keeps {} days",
-                        policy.name, policy.max_age_days
-                    ),
-                ));
-            }
             let number = u64::try_from(rank).unwrap_or(u64::MAX).saturating_add(1);
-            if policy.max_count > 0 && number > policy.max_count {
-                hits.push((
-                    policy.label("maxCount", policy.max_count),
-                    format!(
-                        "number {number} from the newest; {} keeps the newest {}",
-                        policy.name, policy.max_count
-                    ),
-                ));
-            }
-            if policy.max_bytes > 0 && total > policy.max_bytes {
-                hits.push((
-                    policy.label("maxBytes", policy.max_bytes),
-                    format!(
-                        "{total} bytes with everything newer; {} keeps {} bytes",
-                        policy.name, policy.max_bytes
-                    ),
-                ));
-            }
-            for (rule, reason) in hits {
+            for (rule, reason) in policy.hits(item.age_days, number, total) {
                 let e = out[i].get_or_insert_with(Expiry::default);
                 e.rules.push(rule);
                 e.reasons.push(reason);
@@ -310,6 +263,64 @@ pub fn expire(items: &[Item<'_>], policies: &[Policy]) -> Vec<Option<Expiry>> {
         }
     }
     out
+}
+
+/// The items a policy covers, by index, newest first: an item of unknown age counts as the
+/// newest, and items of one age go by path.
+fn newest_first(items: &[Item<'_>], policy: &Policy) -> Vec<usize> {
+    let mut scoped: Vec<usize> = (0..items.len())
+        .filter(|&i| {
+            items[i].category == policy.category
+                && policy
+                    .scope
+                    .as_deref()
+                    .is_none_or(|s| names(s, items[i].rel))
+        })
+        .collect();
+    scoped.sort_by(|&a, &b| {
+        items[a]
+            .age_days
+            .unwrap_or(0)
+            .cmp(&items[b].age_days.unwrap_or(0))
+            .then_with(|| items[b].rel.cmp(items[a].rel))
+    });
+    scoped
+}
+
+impl Policy {
+    /// Each limit of this policy that expires an item `age` days old, `number` from the newest,
+    /// with `total` bytes counting everything newer: its rule and its words.
+    fn hits(&self, age: Option<u64>, number: u64, total: u64) -> Vec<(String, String)> {
+        let mut hits: Vec<(String, String)> = Vec::new();
+        if let Some(age) = age.filter(|a| self.max_age_days > 0 && *a >= self.max_age_days) {
+            hits.push((
+                self.label("maxAgeDays", self.max_age_days),
+                format!(
+                    "{age} days old; {} keeps {} days",
+                    self.name, self.max_age_days
+                ),
+            ));
+        }
+        if self.max_count > 0 && number > self.max_count {
+            hits.push((
+                self.label("maxCount", self.max_count),
+                format!(
+                    "number {number} from the newest; {} keeps the newest {}",
+                    self.name, self.max_count
+                ),
+            ));
+        }
+        if self.max_bytes > 0 && total > self.max_bytes {
+            hits.push((
+                self.label("maxBytes", self.max_bytes),
+                format!(
+                    "{total} bytes with everything newer; {} keeps {} bytes",
+                    self.name, self.max_bytes
+                ),
+            ));
+        }
+        hits
+    }
 }
 
 /// The file inside an export that lists every file it holds with its SHA-256 digest.

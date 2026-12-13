@@ -343,6 +343,14 @@ fn trim_dot(token: &str) -> &str {
     &token[..n]
 }
 
+/// The closing parenthesis of a link target that `](` at `i` opens.
+fn link_close(chars: &[char], i: usize) -> Option<usize> {
+    if chars[i] != ']' || chars.get(i + 1) != Some(&'(') {
+        return None;
+    }
+    close_paren(chars, i + 1)
+}
+
 /// The end of a `](...)` target that opens at `open` (the index of `(`), balancing parentheses.
 fn close_paren(chars: &[char], open: usize) -> Option<usize> {
     let mut depth = 1;
@@ -441,32 +449,45 @@ impl Links<'_> {
         let chars: Vec<char> = line.chars().collect();
         let (mut out, mut i) = (String::new(), 0);
         while i < chars.len() {
-            let ch = chars[i];
-            if ch == ']' && chars.get(i + 1) == Some(&'(') {
-                if let Some(stop) = close_paren(&chars, i + 1) {
-                    out.extend(&chars[i..=stop]);
-                    i = stop + 1;
-                    continue;
-                }
+            if let Some(stop) = link_close(&chars, i) {
+                out.extend(&chars[i..=stop]);
+                i = stop + 1;
+                continue;
             }
-            if (i == 0 || !path_char(chars[i - 1])) && path_char(ch) {
-                let mut stop = i;
-                while stop < chars.len() && path_char(chars[stop]) {
-                    stop += 1;
-                }
-                let raw: String = chars[i..stop].iter().collect();
-                let trimmed = trim_dot(&raw);
-                if self.is_path(trimmed) {
-                    out.push_str(&self.plain_repoint(trimmed, changes));
-                    out.push_str(&raw[trimmed.len()..]);
-                    i = stop;
-                    continue;
-                }
+            if let Some(stop) = self.plain_path(&chars, i, &mut out, changes) {
+                i = stop;
+                continue;
             }
-            out.push(ch);
+            out.push(chars[i]);
             i += 1;
         }
         out
+    }
+
+    /// A path word that starts at `i`, written repointed into `out`; where it ends, or `None`
+    /// when no path starts there.
+    fn plain_path(
+        &self,
+        chars: &[char],
+        i: usize,
+        out: &mut String,
+        changes: &mut Vec<Change>,
+    ) -> Option<usize> {
+        if (i > 0 && path_char(chars[i - 1])) || !path_char(chars[i]) {
+            return None;
+        }
+        let mut stop = i;
+        while stop < chars.len() && path_char(chars[stop]) {
+            stop += 1;
+        }
+        let raw: String = chars[i..stop].iter().collect();
+        let trimmed = trim_dot(&raw);
+        if !self.is_path(trimmed) {
+            return None;
+        }
+        out.push_str(&self.plain_repoint(trimmed, changes));
+        out.push_str(&raw[trimmed.len()..]);
+        Some(stop)
     }
 
     fn rewrite(&self, line: &str, changes: &mut Vec<Change>) -> String {
@@ -483,13 +504,11 @@ impl Links<'_> {
                 i = tick + 1;
                 continue;
             }
-            if ch == ']' && chars.get(i + 1) == Some(&'(') {
-                if let Some(stop) = close_paren(&chars, i + 1) {
-                    let target: String = chars[i + 2..stop].iter().collect();
-                    put!(out, "]({})", self.repoint(&target, changes));
-                    i = stop + 1;
-                    continue;
-                }
+            if let Some(stop) = link_close(&chars, i) {
+                let target: String = chars[i + 2..stop].iter().collect();
+                put!(out, "]({})", self.repoint(&target, changes));
+                i = stop + 1;
+                continue;
             }
             out.push(ch);
             i += 1;

@@ -188,6 +188,41 @@ struct Scan {
 }
 
 impl Scan {
+    /// Looks at every record of `run` the lifecycle names, and at its worktree once the run is
+    /// finished or filed.
+    fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Run) {
+        let s = standing(run);
+        for class in table {
+            if let Some(path) = run_path(site, run, &class.key) {
+                self.look(class, path, s, vec![run.run_name.clone()]);
+            }
+        }
+        if matches!(s, Standing::Finished | Standing::Filed) {
+            if let Some(tree) = worktree(site, run) {
+                self.pass.worktrees.push(tree);
+            }
+        }
+    }
+
+    /// Looks at every record the runs share, outside the runs folder, as settled as `settled`.
+    fn look_shared(
+        &mut self,
+        table: &[FileClass],
+        shared_site: &Site,
+        settled: Standing,
+        covered: &[String],
+    ) {
+        let runs_folder = shared_site.path("runs");
+        for class in table {
+            let Some(path) = shared_site.path(&class.key) else {
+                continue;
+            };
+            if !runs_folder.as_ref().is_some_and(|r| path.starts_with(r)) {
+                self.look(class, path, settled, covered.to_vec());
+            }
+        }
+    }
+
     /// Judge the file `class` names at `path`, when it is there and not judged yet.
     fn look(&mut self, class: &FileClass, path: PathBuf, standing: Standing, runs: Vec<String>) {
         let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -271,30 +306,12 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     };
     for run in &chosen {
         let site = Site::open(workspace, Some(run.run_name.clone())).map_err(|e| e.to_string())?;
-        let s = standing(run);
-        for class in &table {
-            if let Some(path) = run_path(&site, run, &class.key) {
-                scan.look(class, path, s, vec![run.run_name.clone()]);
-            }
-        }
-        if matches!(s, Standing::Finished | Standing::Filed) {
-            if let Some(tree) = worktree(&site, run) {
-                scan.pass.worktrees.push(tree);
-            }
-        }
+        scan.look_run(&table, &site, run);
     }
     // What every run shares is as settled as the least settled run.
     let every: Vec<Standing> = all.iter().map(standing).collect();
     let covered: Vec<String> = chosen.iter().map(|r| r.run_name.clone()).collect();
-    let runs_folder = shared_site.path("runs");
-    for class in &table {
-        let Some(path) = shared_site.path(&class.key) else {
-            continue;
-        };
-        if !runs_folder.as_ref().is_some_and(|r| path.starts_with(r)) {
-            scan.look(class, path, Standing::of_all(&every), covered.clone());
-        }
-    }
+    scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
     scan.pass.protected.1 = scan.protected_keys.len();
     Ok(scan.pass)
 }

@@ -191,47 +191,15 @@ impl Gathered {
         let mut cells = String::new();
         for (i, raw) in tokens.iter().enumerate() {
             let dim = session_dim(i);
-            let mut v = raw.clone();
-            if v != "off" {
-                if let Some(d) = field(&t.own, dim).filter(|d| !d.is_empty()) {
-                    v = if is_count(&v) {
-                        (number(&v) + number(d)).to_string()
-                    } else {
-                        d.to_owned()
-                    };
-                }
-            }
-            let totals = &mut self.totals;
-            if v != "off" && field(&t.shared_union, dim).is_some_and(|d| !d.is_empty()) {
-                totals.shared[i] = true;
-                if !is_count(&v) || v == "0" {
-                    cells.push_str(" | not attributable");
-                } else {
-                    totals.tot[i] += number(&v);
-                    totals.have[i] = true;
-                    put!(cells, " | {} + not attributable", scale(&v));
-                }
-                continue;
-            }
-            match v.as_str() {
-                "off" => {
-                    totals.off[i] = true;
-                    cells.push_str(" | off");
-                }
-                "" => {
-                    totals.miss[i] = true;
-                    cells.push_str(" | —");
-                }
-                _ if !is_count(&v) => {
-                    totals.miss[i] = true;
-                    cells.push_str(" | unavailable");
-                }
-                _ => {
-                    totals.tot[i] += number(&v);
-                    totals.have[i] = true;
-                    put!(cells, " | {}", scale(&v));
-                }
-            }
+            let v = with_own_turns(raw, field(&t.own, dim));
+            let shared = v != "off" && field(&t.shared_union, dim).is_some_and(|d| !d.is_empty());
+            let cell = if shared {
+                self.totals.add_shared_cell(i, &v)
+            } else {
+                self.totals.add_cell(i, &v)
+            };
+            cells.push_str(" | ");
+            cells.push_str(&cell);
         }
         cells
     }
@@ -358,6 +326,57 @@ impl Gathered {
         put!(self.rows, "{lead}{cells}{tail}\n");
         put!(self.rows_plain, "{lead}{tail}\n");
         self.handoff(&line, host, lt);
+    }
+}
+
+/// A session's figure with its own turns' figure `own` added; `off` stays off.
+fn with_own_turns(raw: &str, own: Option<&str>) -> String {
+    match own.filter(|d| !d.is_empty()) {
+        Some(d) if raw != "off" => {
+            if is_count(raw) {
+                (number(raw) + number(d)).to_string()
+            } else {
+                d.to_owned()
+            }
+        }
+        _ => raw.to_owned(),
+    }
+}
+
+impl Totals {
+    /// The cell of dimension `i` when shared turns touch it, adding a count to the totals.
+    fn add_shared_cell(&mut self, i: usize, v: &str) -> String {
+        self.shared[i] = true;
+        if !is_count(v) || v == "0" {
+            return "not attributable".to_owned();
+        }
+        self.tot[i] += number(v);
+        self.have[i] = true;
+        format!("{} + not attributable", scale(v))
+    }
+
+    /// The cell of dimension `i`, adding a count to the totals and noting a missing or turned
+    /// off figure.
+    fn add_cell(&mut self, i: usize, v: &str) -> String {
+        match v {
+            "off" => {
+                self.off[i] = true;
+                "off".to_owned()
+            }
+            "" => {
+                self.miss[i] = true;
+                "—".to_owned()
+            }
+            _ if !is_count(v) => {
+                self.miss[i] = true;
+                "unavailable".to_owned()
+            }
+            _ => {
+                self.tot[i] += number(v);
+                self.have[i] = true;
+                scale(v)
+            }
+        }
     }
 }
 

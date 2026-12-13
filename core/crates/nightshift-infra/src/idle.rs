@@ -289,15 +289,7 @@ pub fn mark_quiet(site: &Site, transcript: &str, fresh: bool) -> Idle {
             Idle::Quiet
         }
         Verdict::Pending | Verdict::Due => {
-            if r.since.is_empty() {
-                r.since = now.to_string();
-            }
-            if r.cpu.is_empty() {
-                r.cpu = "0".into();
-            }
-            if r.bytes.is_empty() {
-                r.bytes = bytes;
-            }
+            begin_quiet(&mut r, now, "0".into(), bytes);
             r.evidence = "pulse stale, transcript unchanged, no recorded process".into();
             if save(site, &r).is_err() {
                 return Idle::Unavailable;
@@ -305,21 +297,44 @@ pub fn mark_quiet(site: &Site, transcript: &str, fresh: bool) -> Idle {
             if v == Verdict::Pending {
                 return Idle::Quiet;
             }
-            let mins = ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1);
             log(
                 site,
                 &format!(
-                    "watchman: worker quiet for {mins} min — {} — reviving",
+                    "watchman: worker quiet for {} min — {} — reviving",
+                    quiet_minutes(&r, now),
                     r.evidence
                 ),
             );
-            r.episode = true;
-            if let Err(e) = save(site, &r) {
-                eprintln!("nightshift: the idle record was not saved: {e}");
-            }
+            start_episode(site, &mut r);
             Idle::Revive
         }
         Verdict::Unavailable => Idle::Unavailable,
+    }
+}
+
+/// The start, CPU reading and transcript size of a quiet spell, each kept from when it began.
+fn begin_quiet(r: &mut Record, now: i64, cpu: String, bytes: String) {
+    if r.since.is_empty() {
+        r.since = now.to_string();
+    }
+    if r.cpu.is_empty() {
+        r.cpu = cpu;
+    }
+    if r.bytes.is_empty() {
+        r.bytes = bytes;
+    }
+}
+
+/// How long the worker has been quiet, in whole minutes, at least one.
+fn quiet_minutes(r: &Record, now: i64) -> i64 {
+    ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1)
+}
+
+/// The idle record marked as a revival episode and saved; a failed save is told.
+fn start_episode(site: &Site, r: &mut Record) {
+    r.episode = true;
+    if let Err(e) = save(site, r) {
+        eprintln!("nightshift: the idle record was not saved: {e}");
     }
 }
 
@@ -384,15 +399,7 @@ fn examine(site: &Site, transcript: &str, fresh: bool, pids: &[u32], purpose: Pu
         }
         Verdict::Unavailable => Idle::Unavailable,
         Verdict::Pending | Verdict::Due => {
-            if r.since.is_empty() {
-                r.since = now.to_string();
-            }
-            if r.cpu.is_empty() {
-                r.cpu = cpu.to_string();
-            }
-            if r.bytes.is_empty() {
-                r.bytes = bytes;
-            }
+            begin_quiet(&mut r, now, cpu.to_string(), bytes);
             r.pids = pids
                 .iter()
                 .map(u32::to_string)
@@ -408,29 +415,38 @@ fn examine(site: &Site, transcript: &str, fresh: bool, pids: &[u32], purpose: Pu
             if v == Verdict::Pending {
                 return Idle::Quiet;
             }
-            if purpose == Purpose::ClockOut {
-                return if stop_tree(pids) {
-                    Idle::Revive
-                } else {
-                    Idle::Unstoppable
-                };
-            }
-            let mins = ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1);
-            log(site, &format!("watchman: worker alive but idle for {mins} min — {} — stopping it and reviving", r.evidence));
-            if stop_tree(pids) {
-                r.episode = true;
-                if let Err(e) = save(site, &r) {
-                    eprintln!("nightshift: the idle record was not saved: {e}");
-                }
-                return Idle::Revive;
-            }
-            log(
-                site,
-                "watchman: idle worker could not be stopped — not reviving beside it",
-            );
-            Idle::Unstoppable
+            stop_idle(site, &mut r, pids, purpose, now)
         }
     }
+}
+
+/// An idle worker that is due stopped: a clock-out only stops it, a revival logs it first and
+/// marks the episode. [`Idle::Unstoppable`] when it would not stop.
+fn stop_idle(site: &Site, r: &mut Record, pids: &[u32], purpose: Purpose, now: i64) -> Idle {
+    if purpose == Purpose::ClockOut {
+        return if stop_tree(pids) {
+            Idle::Revive
+        } else {
+            Idle::Unstoppable
+        };
+    }
+    log(
+        site,
+        &format!(
+            "watchman: worker alive but idle for {} min — {} — stopping it and reviving",
+            quiet_minutes(r, now),
+            r.evidence
+        ),
+    );
+    if stop_tree(pids) {
+        start_episode(site, r);
+        return Idle::Revive;
+    }
+    log(
+        site,
+        "watchman: idle worker could not be stopped — not reviving beside it",
+    );
+    Idle::Unstoppable
 }
 
 /// Whether `pid` is this process or one of its ancestors, which the watchman never stops.

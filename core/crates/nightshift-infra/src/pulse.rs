@@ -294,12 +294,7 @@ fn ask_owner_tick(seen: &Path, lot: &Path, wait: u64) -> String {
     if fs::symlink_metadata(seen).is_ok_and(|m| m.file_type().is_symlink()) {
         return String::new();
     }
-    let questions = if is_plain_file(lot) {
-        fs::read_to_string(lot)
-            .map_or_default(|t| inbox::read(&t).waiting(REVIEW_DISPOSITIONS, ASK_OWNER_WAITING))
-    } else {
-        Vec::new()
-    };
+    let questions = waiting_questions(lot);
     if questions.is_empty() {
         if fs::symlink_metadata(seen).is_ok() {
             if let Err(e) = fs::remove_file(seen) {
@@ -309,6 +304,17 @@ fn ask_owner_tick(seen: &Path, lot: &Path, wait: u64) -> String {
         return String::new();
     }
     let before = fs::read_to_string(seen).unwrap_or_default();
+    let (rows, out) = question_rows(&questions, &before, wait);
+    if write_seen(seen, &rows) {
+        out.join("\n")
+    } else {
+        String::new()
+    }
+}
+
+/// Each distinct waiting question's row for the record, and a reminder for each whose wait of
+/// `wait` minutes runs out on this tick; `before` is the record as the last tick left it.
+fn question_rows(questions: &[String], before: &str, wait: u64) -> (String, Vec<String>) {
     let now = epoch_now();
     let unit = if wait == 1 { "minute" } else { "minutes" };
     let wait_seconds = i64::try_from(wait.saturating_mul(60)).unwrap_or(i64::MAX);
@@ -323,44 +329,67 @@ fn ask_owner_tick(seen: &Path, lot: &Path, wait: u64) -> String {
             continue;
         }
         kept.push(q);
-        let mut found: Option<(String, String)> = None;
-        for line in before.lines() {
-            let mut parts = line.splitn(3, '\t');
-            let (Some(t), Some(s), Some(question)) = (parts.next(), parts.next(), parts.next())
-            else {
-                continue;
-            };
-            if question == q {
-                found = Some((t.to_owned(), s.to_owned()));
-                break;
-            }
-        }
-        let (mut t, mut s) = found.unwrap_or_default();
-        if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
-            t = now.to_string();
-            s = "waiting".into();
-        }
-        if s != "told" {
-            s = "waiting".into();
-        }
-        if s == "waiting" && now - t.parse::<i64>().unwrap_or(now) >= wait_seconds {
+        let (t, s, due) = question_state(before, q, now, wait_seconds);
+        if due {
             out.push(format!(
                 "No reply from the owner on '{q}' after {wait} {unit}. Apply your default and close the entry with the no-reply note."
             ));
-            s = "told".into();
         }
         writeln!(rows, "{t}\t{s}\t{q}").expect("a String takes any text");
     }
+    (rows, out)
+}
+
+/// The questions in the parking lot at `lot` still waiting on the owner.
+fn waiting_questions(lot: &Path) -> Vec<String> {
+    if !is_plain_file(lot) {
+        return Vec::new();
+    }
+    fs::read_to_string(lot)
+        .map_or_default(|t| inbox::read(&t).waiting(REVIEW_DISPOSITIONS, ASK_OWNER_WAITING))
+}
+
+/// When question `q` was first seen waiting and whether the owner was told of it, from the
+/// record `before`; a question new to it waits from `now`. The flag is set when its wait of
+/// `wait_seconds` runs out on this tick, which tells it.
+fn question_state(before: &str, q: &str, now: i64, wait_seconds: i64) -> (String, String, bool) {
+    let (mut t, mut s) = before
+        .lines()
+        .find_map(|line| {
+            let mut parts = line.splitn(3, '\t');
+            let (Some(t), Some(s), Some(question)) = (parts.next(), parts.next(), parts.next())
+            else {
+                return None;
+            };
+            (question == q).then(|| (t.to_owned(), s.to_owned()))
+        })
+        .unwrap_or_default();
+    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
+        t = now.to_string();
+        s = "waiting".into();
+    }
+    if s != "told" {
+        s = "waiting".into();
+    }
+    let due = s == "waiting" && now - t.parse::<i64>().unwrap_or(now) >= wait_seconds;
+    if due {
+        s = "told".into();
+    }
+    (t, s, due)
+}
+
+/// The record of waiting questions written to `seen`; whether it was.
+fn write_seen(seen: &Path, rows: &str) -> bool {
     if let Some(dir) = seen.parent() {
         if fs::create_dir_all(dir).is_err() {
-            return String::new();
+            return false;
         }
     }
-    if let Err(e) = crate::write::replace(seen, &rows) {
+    if let Err(e) = crate::write::replace(seen, rows) {
         eprintln!("nightshift: {} was not written: {e}", seen.display());
-        return String::new();
+        return false;
     }
-    out.join("\n")
+    true
 }
 
 /// Whether the contract, outside HTML comments, names helpers.
@@ -612,8 +641,8 @@ fn cadence_window(site: &Site, receipt: &Path) -> Option<(i64, String)> {
     let marks = fs::read_to_string(dir.join(nightshift_domain::layout::MARKS_FILE)).ok()?;
     let last = marks.lines().last().unwrap_or("");
     let cells: Vec<&str> = last.split('\t').collect();
-    let mut epoch: i64 = cells.first().and_then(|e| e.parse().ok()).unwrap_or(0);
-    let mut total = cells.get(2).copied().unwrap_or("").to_owned();
+    let epoch: i64 = cells.first().and_then(|e| e.parse().ok()).unwrap_or(0);
+    let total = cells.get(2).copied().unwrap_or("").to_owned();
     let stamp = dir.join("window");
     if let Some(hash) = receipt_hash(receipt) {
         if !is_plain_file(&stamp) {
@@ -622,42 +651,56 @@ fn cadence_window(site: &Site, receipt: &Path) -> Option<(i64, String)> {
             if let Err(e) = fs::write(&stamp, format!("{epoch}\t{hash}\t{total}\n")) {
                 eprintln!("nightshift: {} was not written: {e}", stamp.display());
             }
-        } else if fs::read_to_string(&stamp)
-            .ok()
-            .and_then(|t| {
-                t.lines()
-                    .next()
-                    .and_then(|l| l.split('\t').nth(1).map(str::to_owned))
-            })
-            .unwrap_or_default()
-            != hash
-        {
-            let now_total = usage::total(site).unwrap_or_default();
-            if let Err(e) = fs::write(&stamp, format!("{}\t{hash}\t{now_total}\n", epoch_now())) {
-                eprintln!("nightshift: {} was not written: {e}", stamp.display());
-            }
-            for key in ["receipt-due", "report-due"] {
-                if let Some(p) = site.path(key) {
-                    if fs::symlink_metadata(&p).is_ok() {
-                        if let Err(e) = fs::remove_file(&p) {
-                            eprintln!("nightshift: {} was not removed: {e}", p.display());
-                        }
-                    }
-                }
-            }
+        } else if stamp_hash(&stamp) != hash {
+            restart_window(site, &stamp, &hash);
         }
     }
-    if is_plain_file(&stamp) {
-        let line = fs::read_to_string(&stamp).unwrap_or_default();
-        let cells: Vec<&str> = line.lines().next().unwrap_or("").split('\t').collect();
-        if let Some(at) = cells.first().and_then(|e| e.parse::<i64>().ok()) {
-            if at > epoch {
-                epoch = at;
-                cells.get(2).copied().unwrap_or("").clone_into(&mut total);
-            }
+    Some(
+        window_stamp(&stamp)
+            .filter(|(at, _)| *at > epoch)
+            .unwrap_or((epoch, total)),
+    )
+}
+
+/// The receipt hash the window stamp at `stamp` was written for.
+fn stamp_hash(stamp: &Path) -> String {
+    fs::read_to_string(stamp)
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .next()
+                .and_then(|l| l.split('\t').nth(1).map(str::to_owned))
+        })
+        .unwrap_or_default()
+}
+
+/// The window restarted now for a receipt that changed to `hash`, and the receipt and report
+/// reminders cleared.
+fn restart_window(site: &Site, stamp: &Path, hash: &str) {
+    let now_total = usage::total(site).unwrap_or_default();
+    if let Err(e) = fs::write(stamp, format!("{}\t{hash}\t{now_total}\n", epoch_now())) {
+        eprintln!("nightshift: {} was not written: {e}", stamp.display());
+    }
+    for p in ["receipt-due", "report-due"]
+        .into_iter()
+        .filter_map(|key| site.path(key))
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+    {
+        if let Err(e) = fs::remove_file(&p) {
+            eprintln!("nightshift: {} was not removed: {e}", p.display());
         }
     }
-    Some((epoch, total))
+}
+
+/// The start and total fields the window stamp at `stamp` records.
+fn window_stamp(stamp: &Path) -> Option<(i64, String)> {
+    if !is_plain_file(stamp) {
+        return None;
+    }
+    let line = fs::read_to_string(stamp).unwrap_or_default();
+    let cells: Vec<&str> = line.lines().next().unwrap_or("").split('\t').collect();
+    let at = cells.first().and_then(|e| e.parse::<i64>().ok())?;
+    Some((at, cells.get(2).copied().unwrap_or("").to_owned()))
 }
 
 fn whole_setting(site: &Site, key: &str, default: i64) -> i64 {
@@ -794,33 +837,54 @@ fn receipts_notice(site: &Site) -> Option<String> {
     best(fs::write(&now_file, &now_text), &now_file);
     let mut lines: Vec<String> = Vec::new();
     if ticked > prev_ticked {
-        let before = if is_plain_file(&labels_file) {
-            fs::read_to_string(&labels_file).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        for label in now_labels.iter().filter(|l| !l.is_empty()) {
-            if before.lines().any(|b| b == label) {
-                continue;
-            }
-            lines.push(tick_line(site, label));
-        }
+        lines.extend(new_tick_lines(site, &labels_file, &now_labels));
     }
     if !active.is_empty() && active != prev_active {
-        // An item carried from an earlier shift may have been renumbered or retitled since.
-        if let Err(e) =
-            receipt_files::track_label(&receipt_paths::path(site, &active, None), &active, &today())
-        {
-            eprintln!("nightshift: the receipt label was not tracked: {e}");
-        }
-        lines.push(start_line(site, &active));
+        lines.push(started_line(site, &active));
     }
     // An attempt and a judge keep no receipt of their own to report progress in.
     let lane = crate::attempts::role_of(site).is_some_and(|(role, _, _)| role.lane().is_some());
     if let Some(due) = report_due(site).filter(|_| !lane) {
         lines.push(due);
     }
-    if !dir.is_symlink() && fs::create_dir_all(&dir).is_ok() {
+    remember_pulse(&dir, (&active, ticked), &now_file, &labels_file);
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// A tick line for each ticked label that the last pulse's list at `labels_file` did not hold.
+fn new_tick_lines(site: &Site, labels_file: &Path, now_labels: &[String]) -> Vec<String> {
+    let before = if is_plain_file(labels_file) {
+        fs::read_to_string(labels_file).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    now_labels
+        .iter()
+        .filter(|l| !l.is_empty() && !before.lines().any(|b| b == l.as_str()))
+        .map(|label| tick_line(site, label))
+        .collect()
+}
+
+/// The start line for the item now `active`, its receipt label tracked first: an item carried
+/// from an earlier shift may have been renumbered or retitled since.
+fn started_line(site: &Site, active: &str) -> String {
+    if let Err(e) =
+        receipt_files::track_label(&receipt_paths::path(site, active, None), active, &today())
+    {
+        eprintln!("nightshift: the receipt label was not tracked: {e}");
+    }
+    start_line(site, active)
+}
+
+/// What this pulse saw, kept in `dir` for the next one: the active item and ticked count, and
+/// the ticked labels at `now_file` moved to `labels_file`.
+fn remember_pulse(
+    dir: &Path,
+    (active, ticked): (&str, usize),
+    now_file: &Path,
+    labels_file: &Path,
+) {
+    if !dir.is_symlink() && fs::create_dir_all(dir).is_ok() {
         let previous = dir.join("previous-pulse");
         if previous.is_symlink() {
             best(fs::remove_file(&previous), &previous);
@@ -831,12 +895,11 @@ fn receipts_notice(site: &Site) -> Option<String> {
         );
     }
     if labels_file.is_symlink() {
-        best(fs::remove_file(&labels_file), &labels_file);
+        best(fs::remove_file(labels_file), labels_file);
     }
     if dir.is_dir() && !dir.is_symlink() {
-        best(fs::rename(&now_file, &labels_file), &labels_file);
+        best(fs::rename(now_file, labels_file), labels_file);
     }
-    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// Seconds and tokens an item has spent: its receipt's finished sessions, plus the running span

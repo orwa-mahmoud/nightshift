@@ -132,7 +132,24 @@ pub fn parse(bullet: &str) -> Bullet {
         Some(at) => (&prose[..at], &prose[at + SEPARATOR.len()..]),
         None => (prose, ""),
     };
-    let low = prose.to_ascii_lowercase();
+    let mut parsed = Bullet {
+        title: title.trim_matches(' ').to_owned(),
+        status: "open".to_owned(),
+        by: String::new(),
+        rest: rest.trim_matches(' ').to_owned(),
+        markers,
+    };
+    if let Some((at, name, status)) = last_disposition(&prose.to_ascii_lowercase()) {
+        status.clone_into(&mut parsed.status);
+        if name == "answered" {
+            parsed.by = answered_by(&prose[at + SEPARATOR.len() + name.len()..]);
+        }
+    }
+    parsed
+}
+
+/// The last disposition the lowercased prose names: where, its name and the status it sets.
+fn last_disposition(low: &str) -> Option<(usize, &'static str, &'static str)> {
     let mut best: Option<(usize, &str, &str)> = None;
     for (name, status) in DISPOSITIONS {
         let needle = format!("{SEPARATOR}{name}");
@@ -142,28 +159,20 @@ pub fn parse(bullet: &str) -> Bullet {
             }
         }
     }
-    let mut parsed = Bullet {
-        title: title.trim_matches(' ').to_owned(),
-        status: "open".to_owned(),
-        by: String::new(),
-        rest: rest.trim_matches(' ').to_owned(),
-        markers,
-    };
-    if let Some((at, name, status)) = best {
-        status.clone_into(&mut parsed.status);
-        if name == "answered" {
-            let after = &prose[at + SEPARATOR.len() + name.len()..];
-            if after.to_ascii_lowercase().starts_with(" by ") {
-                let who = &after[4..];
-                let who = match who.find(':') {
-                    Some(colon) if colon > 0 => &who[..colon],
-                    _ => who,
-                };
-                who.trim_matches(' ').clone_into(&mut parsed.by);
-            }
-        }
+    best
+}
+
+/// Who answered, from the text after `answered`: ` by <who>`, up to a colon; empty for none.
+fn answered_by(after: &str) -> String {
+    if !after.to_ascii_lowercase().starts_with(" by ") {
+        return String::new();
     }
-    parsed
+    let who = &after[4..];
+    let who = match who.find(':') {
+        Some(colon) if colon > 0 => &who[..colon],
+        _ => who,
+    };
+    who.trim_matches(' ').to_owned()
 }
 
 /// Whether a title is a watchman revival or a stop at a usage limit: information, not a question.
@@ -289,59 +298,22 @@ pub fn bullet(text: &str) -> String {
     if body.is_empty() {
         return String::new();
     }
-    let (mut title, mut prose, mut markers) = (String::new(), String::new(), Vec::new());
-    for (index, line) in body.split_terminator('\n').enumerate() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if index == 0 {
-            line.strip_prefix("# ")
-                .unwrap_or(line)
-                .trim_matches(' ')
-                .clone_into(&mut title);
-            continue;
-        }
-        if is_marker(line) {
-            markers.push(line.to_owned());
-        } else if !line.is_empty() {
-            if !prose.is_empty() {
-                prose.push(' ');
-            }
-            prose.push_str(line);
-        }
-    }
+    let (title, prose, markers) = split_body(&body);
     if title.is_empty() {
         return String::new();
     }
-    let status = record::get(text, "status");
-    let (by, answered) = (record::get(text, "by"), record::get(text, "answered"));
     let low = prose.to_lowercase();
     let disposed = DISPOSITIONS
         .iter()
         .any(|(name, _)| low.contains(&format!("{SEPARATOR}{name}")));
-    let suffix = match status.as_str() {
-        _ if disposed => String::new(),
-        "approved" | "follow-up" => {
-            let mut s = format!("{SEPARATOR}answered by");
-            if !by.is_empty() {
-                s.push(' ');
-                s.push_str(&by);
-            }
-            s.push(':');
-            if !answered.is_empty() {
-                s.push(' ');
-                s.push_str(&answered);
-            }
-            s
-        }
-        "rejected" => {
-            let mut s = format!("{SEPARATOR}rejected-because");
-            if !answered.is_empty() {
-                s.push(' ');
-                s.push_str(&answered);
-            }
-            s
-        }
-        "ignored" => format!("{SEPARATOR}ignored"),
-        _ => String::new(),
+    let suffix = if disposed {
+        String::new()
+    } else {
+        disposition_suffix(
+            &record::get(text, "status"),
+            &record::get(text, "by"),
+            &record::get(text, "answered"),
+        )
     };
     let mut out = format!("- {title}");
     if !prose.is_empty() {
@@ -355,6 +327,53 @@ pub fn bullet(text: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+/// A decision body's title, its prose as one line, and its marker lines.
+fn split_body(body: &str) -> (String, String, Vec<String>) {
+    let (mut title, mut prose, mut markers) = (String::new(), String::new(), Vec::new());
+    for (index, line) in body.split_terminator('\n').enumerate() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if index == 0 {
+            line.strip_prefix("# ")
+                .unwrap_or(line)
+                .trim_matches(' ')
+                .clone_into(&mut title);
+        } else if is_marker(line) {
+            markers.push(line.to_owned());
+        } else if !line.is_empty() {
+            if !prose.is_empty() {
+                prose.push(' ');
+            }
+            prose.push_str(line);
+        }
+    }
+    (title, prose, markers)
+}
+
+/// The disposition an answered decision's bullet ends with, from its record's fields.
+fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
+    let with_answer = |mut s: String| {
+        if !answered.is_empty() {
+            s.push(' ');
+            s.push_str(answered);
+        }
+        s
+    };
+    match status {
+        "approved" | "follow-up" => {
+            let mut s = format!("{SEPARATOR}answered by");
+            if !by.is_empty() {
+                s.push(' ');
+                s.push_str(by);
+            }
+            s.push(':');
+            with_answer(s)
+        }
+        "rejected" => with_answer(format!("{SEPARATOR}rejected-because")),
+        "ignored" => format!("{SEPARATOR}ignored"),
+        _ => String::new(),
+    }
 }
 
 #[cfg(test)]

@@ -306,20 +306,7 @@ fn scored<T>(q: &Query, c: Candidate<T>) -> Option<Found<T>> {
     }
     let mut best = (0, Vec::new());
     for f in &c.facets {
-        let mut s = 0;
-        let mut words = Vec::new();
-        for (word, o) in &q.outcomes {
-            if f.outcomes.contains(o) {
-                s += 4;
-                words.push(word.clone());
-            }
-        }
-        for (word, day) in &q.days {
-            if f.day.as_ref() == Some(day) {
-                s += 4;
-                words.push(word.clone());
-            }
-        }
+        let (s, words) = facet_score(q, f);
         if s > best.0 {
             best = (s, words);
         }
@@ -337,6 +324,25 @@ fn scored<T>(q: &Query, c: Candidate<T>) -> Option<Found<T>> {
         matched,
         score,
     })
+}
+
+/// How well one facet answers the request's outcomes and days, and the words it matched.
+fn facet_score(q: &Query, f: &Facet) -> (u32, Vec<String>) {
+    let mut s = 0;
+    let mut words = Vec::new();
+    for (word, o) in &q.outcomes {
+        if f.outcomes.contains(o) {
+            s += 4;
+            words.push(word.clone());
+        }
+    }
+    for (word, day) in &q.days {
+        if f.day.as_ref() == Some(day) {
+            s += 4;
+            words.push(word.clone());
+        }
+    }
+    (s, words)
 }
 
 /// Every candidate the request `q` matches, best first: the most words matched, then the kind in

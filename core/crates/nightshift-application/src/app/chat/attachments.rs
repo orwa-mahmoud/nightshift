@@ -111,6 +111,42 @@ fn record_path(project: &Path, given: &str) -> Option<PathBuf> {
     real.starts_with(&root).then_some(real)
 }
 
+/// The media type an upload is kept under: the one the request named, in lower case, or the type
+/// of a file whose type nothing names.
+fn upload_media_type(given: &str) -> String {
+    let given = given.trim();
+    if given.is_empty() {
+        ANY_TYPE.to_owned()
+    } else {
+        given.to_ascii_lowercase()
+    }
+}
+
+/// Writes `body` to `arriving` a piece at a time. Answers the bytes written, or, as soon as they
+/// pass `limit`, the bytes read so far as the refusal.
+fn write_arriving(
+    arriving: &Path,
+    body: &mut dyn Read,
+    limit: Option<u64>,
+) -> Result<Result<u64, u64>, std::io::Error> {
+    let mut file = std::fs::File::create(arriving)?;
+    let mut piece = vec![0_u8; PIECE];
+    let mut total: u64 = 0;
+    loop {
+        let n = body.read(&mut piece)?;
+        if n == 0 {
+            break;
+        }
+        total += u64::try_from(n).unwrap_or(u64::MAX);
+        if limit.is_some_and(|max| total > max) {
+            return Ok(Err(total));
+        }
+        file.write_all(&piece[..n])?;
+    }
+    file.flush()?;
+    Ok(Ok(total))
+}
+
 impl Chat {
     /// Where a conversation's uploads are kept: a folder of the app's own, one per conversation,
     /// which its agent is given to read.
@@ -189,11 +225,7 @@ impl Chat {
         self.session(id)?;
         let limit = self.person_limit()?;
         let named = domain::file_name(name);
-        let media = if media_type.trim().is_empty() {
-            ANY_TYPE.to_owned()
-        } else {
-            media_type.trim().to_ascii_lowercase()
-        };
+        let media = upload_media_type(media_type);
         let refused = |bytes: u64, limit: u64| {
             let a = Attachment {
                 id: String::new(),
@@ -218,25 +250,7 @@ impl Chat {
         };
         std::fs::create_dir_all(&dir).map_err(|e| write_failed("making", e))?;
         let arriving = dir.join(ARRIVING);
-        let written = (|| -> Result<Result<u64, u64>, std::io::Error> {
-            let mut file = std::fs::File::create(&arriving)?;
-            let mut piece = vec![0_u8; PIECE];
-            let mut total: u64 = 0;
-            loop {
-                let n = body.read(&mut piece)?;
-                if n == 0 {
-                    break;
-                }
-                total += u64::try_from(n).unwrap_or(u64::MAX);
-                if limit.is_some_and(|max| total > max) {
-                    return Ok(Err(total));
-                }
-                file.write_all(&piece[..n])?;
-            }
-            file.flush()?;
-            Ok(Ok(total))
-        })();
-        let total = match written {
+        let total = match write_arriving(&arriving, body, limit) {
             Ok(Ok(total)) => total,
             Ok(Err(total)) => {
                 std::fs::remove_dir_all(&dir).map_err(|e| write_failed("removing", e))?;

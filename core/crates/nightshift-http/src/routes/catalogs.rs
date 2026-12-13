@@ -12,7 +12,7 @@ use crate::Answer;
 
 fn failure(what: &str, e: CatalogsError) -> Answer {
     match e {
-        CatalogsError::NotFound => Answer::error(status("notFound"), error("notFound"), None),
+        CatalogsError::NotFound => Answer::not_found(),
         CatalogsError::Invalid(why) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }

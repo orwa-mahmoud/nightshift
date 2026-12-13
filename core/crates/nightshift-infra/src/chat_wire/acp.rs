@@ -199,21 +199,10 @@ pub fn update_events(host: Host, params: &Value) -> Vec<Event> {
         .get("sessionUpdate")
         .and_then(Value::as_str)
         .unwrap_or("");
-    if kind == "agent_thought_chunk" {
-        let text = text_block(update.get("content"));
-        return if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![Event::ThinkingDelta(text)]
-        };
-    }
-    if kind == "agent_message_chunk" {
-        let text = text_block(update.get("content"));
-        return if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![Event::TextDelta(text)]
-        };
+    match kind {
+        "agent_thought_chunk" => return text_event(update, Event::ThinkingDelta),
+        "agent_message_chunk" => return text_event(update, Event::TextDelta),
+        _ => {}
     }
     let Some(id) = update
         .get("toolCallId")
@@ -223,44 +212,57 @@ pub fn update_events(host: Host, params: &Value) -> Vec<Event> {
     else {
         return Vec::new();
     };
-    let status = update.get("status").and_then(Value::as_str).unwrap_or("");
     match kind {
-        "tool_call" => match tool_name(host, update) {
-            Some(name) => vec![Event::ToolCall {
-                id,
-                name,
-                input: match host {
-                    Host::Cursor => update.get("rawInput").cloned().unwrap_or_else(|| json!({})),
-                    Host::Antigravity => tool_input(update),
-                },
-            }],
-            None => Vec::new(),
-        },
-        "tool_call_update" => {
-            let finished = match host {
-                Host::Cursor => matches!(status, "completed" | "failed"),
-                Host::Antigravity => {
-                    matches!(status, "completed" | "failed" | "error" | "cancelled")
-                        && tool_name(host, update).is_some()
-                }
-            };
-            if !finished {
-                return Vec::new();
-            }
-            let text = tool_text(host, update.get("content"));
-            let text = if host == Host::Antigravity && text.is_empty() {
-                status.to_owned()
-            } else {
-                text
-            };
-            vec![Event::ToolResult {
-                id,
-                is_error: status != "completed",
-                text,
-            }]
-        }
+        "tool_call" => tool_call_event(host, update, id).into_iter().collect(),
+        "tool_call_update" => tool_result_event(host, update, id).into_iter().collect(),
         _ => Vec::new(),
     }
+}
+
+/// A chunk's text as the event `make` builds, nothing when it is empty.
+fn text_event(update: &Value, make: fn(String) -> Event) -> Vec<Event> {
+    let text = text_block(update.get("content"));
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        vec![make(text)]
+    }
+}
+
+/// A `tool_call` update as the call it starts, when the host names the tool.
+fn tool_call_event(host: Host, update: &Value, id: String) -> Option<Event> {
+    let name = tool_name(host, update)?;
+    let input = match host {
+        Host::Cursor => update.get("rawInput").cloned().unwrap_or_else(|| json!({})),
+        Host::Antigravity => tool_input(update),
+    };
+    Some(Event::ToolCall { id, name, input })
+}
+
+/// A `tool_call_update` as the call's result, once the call has finished.
+fn tool_result_event(host: Host, update: &Value, id: String) -> Option<Event> {
+    let status = update.get("status").and_then(Value::as_str).unwrap_or("");
+    let finished = match host {
+        Host::Cursor => matches!(status, "completed" | "failed"),
+        Host::Antigravity => {
+            matches!(status, "completed" | "failed" | "error" | "cancelled")
+                && tool_name(host, update).is_some()
+        }
+    };
+    if !finished {
+        return None;
+    }
+    let text = tool_text(host, update.get("content"));
+    let text = if host == Host::Antigravity && text.is_empty() {
+        status.to_owned()
+    } else {
+        text
+    };
+    Some(Event::ToolResult {
+        id,
+        is_error: status != "completed",
+        text,
+    })
 }
 
 /// How a prompt's reply ends the turn, by its stop reason.

@@ -27,13 +27,9 @@ const IMAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-s
 /// A record's file is sent as the text it is.
 const RECORD_FILE_TYPE: &str = "text/plain; charset=utf-8";
 
-fn not_found() -> Answer {
-    Answer::error(status("notFound"), error("notFound"), None)
-}
-
 pub(super) fn run_error(what: &str, e: RunError) -> Answer {
     match e {
-        RunError::NotFound => not_found(),
+        RunError::NotFound => Answer::not_found(),
         RunError::Unreadable(why) => internal(what, &why),
     }
 }
@@ -58,7 +54,7 @@ fn invalid_action() -> Answer {
 pub(super) fn ready_project(id: &str) -> Result<PathBuf, Answer> {
     match projects::by_id(id) {
         Ok(Some(p)) if p.state == projects::State::Ready => Ok(PathBuf::from(p.path)),
-        Ok(_) => Err(not_found()),
+        Ok(_) => Err(Answer::not_found()),
         Err(e) => Err(internal("reading the project list", &e)),
     }
 }
@@ -186,7 +182,7 @@ fn choose_attempt(project_id: &str, run_id: &str, item: &str, body: &[u8]) -> An
         .iter()
         .any(|i| i.id == item && i.attempts.is_some())
     {
-        return not_found();
+        return Answer::not_found();
     }
     match run_actions::choose_attempt(&project, &run.run_name, item, &choice) {
         Ok(()) => match runs::attempts(&project, &run) {
@@ -342,7 +338,7 @@ fn review(project_id: &str, run_id: &str, receipt_id: &str, body: &[u8]) -> Answ
         .find(|r| r.id == receipt_id)
         .and_then(|r| r.item_id.clone())
     else {
-        return not_found();
+        return Answer::not_found();
     };
     match run_actions::review(&project, &run.run_name, &item, &action) {
         Ok(()) => match runs::reviews(&run) {
@@ -579,53 +575,61 @@ fn message(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
     let path = crate::path_of(call.url);
-    let at = |key: &str| path_match(value("RUN_PATHS", key), path);
-    let get = call.method == "GET";
-    let post = call.method == "POST";
-    if let Some(h) = at("runs") {
-        return Some(if get {
-            list(&h[0])
-        } else if post {
-            start(&h[0], call.body)
-        } else {
-            not_found()
+    if let Some(h) = path_match(value("RUN_PATHS", "runs"), path) {
+        return Some(match call.method {
+            "GET" => list(&h[0]),
+            "POST" => start(&h[0], call.body),
+            _ => Answer::not_found(),
         });
     }
-    if let (true, Some(h)) = (get, at("run")) {
+    match call.method {
+        "GET" => read_route(call, path),
+        "POST" => change_route(call, path),
+        _ => None,
+    }
+}
+
+/// The answer when `call` reads one of a run's records; `None` when it is not one.
+fn read_route(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("RUN_PATHS", key), path);
+    if let Some(h) = at("run") {
         return Some(one(&h[0], &h[1]));
     }
-    if let (true, Some(h)) = (get, path_match(text("TIMELINE_PATH"), path)) {
+    if let Some(h) = path_match(text("TIMELINE_PATH"), path) {
         return Some(super::timeline::answer(&h[0], &h[1]));
     }
-    if let (true, Some(h)) = (get, at("diff")) {
+    if let Some(h) = at("diff") {
         return Some(diff(&h[0], &h[1]));
     }
-    if let (true, Some(h)) = (post, at("receiptReview")) {
-        return Some(review(&h[0], &h[1], &h[2], call.body));
-    }
-    if let (true, Some(h)) = (post, at("itemAttempts")) {
-        return Some(choose_attempt(&h[0], &h[1], &h[2], call.body));
-    }
-    if let (true, Some(h)) = (get, at("receiptCommands")) {
+    if let Some(h) = at("receiptCommands") {
         return Some(receipt_commands(&h[0], &h[1], &h[2]));
     }
-    if let (true, Some(h)) = (get, at("commandOutput")) {
+    if let Some(h) = at("commandOutput") {
         return Some(command_output(&h[0], &h[1], &h[2], call.url));
     }
-    if let (true, Some(h)) = (get, at("receipt")) {
+    if let Some(h) = at("receipt") {
         return Some(receipt(&h[0], &h[1], &h[2]));
     }
-    if let (true, Some(h)) = (get, at("image")) {
+    if let Some(h) = at("image") {
         return Some(image(&h[0], &h[1], &h[2]));
     }
-    if let (true, Some(h)) = (get, at("recordFile")) {
-        return Some(record_file(&h[0], &h[1]));
+    let h = at("recordFile")?;
+    Some(record_file(&h[0], &h[1]))
+}
+
+/// The answer when `call` changes a run: a receipt's review, an item's chosen attempt, a stop
+/// or a message; `None` when it is not one.
+fn change_route(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("RUN_PATHS", key), path);
+    if let Some(h) = at("receiptReview") {
+        return Some(review(&h[0], &h[1], &h[2], call.body));
     }
-    if let (true, Some(h)) = (post, at("stop")) {
+    if let Some(h) = at("itemAttempts") {
+        return Some(choose_attempt(&h[0], &h[1], &h[2], call.body));
+    }
+    if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
     }
-    if let (true, Some(h)) = (post, at("message")) {
-        return Some(message(&h[0], &h[1], call.body));
-    }
-    None
+    let h = at("message")?;
+    Some(message(&h[0], &h[1], call.body))
 }

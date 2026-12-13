@@ -218,44 +218,52 @@ pub fn change(op: Change, raw: &str) -> Result<String, String> {
     let dir = file.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(|_| format!("projects: cannot create {}", dir.display()))?;
     let _lock = PidLock::acquire(&dir.join(".projects.md.lock.d"), 10);
-    let target = match_key(&stored);
-    let (mut keep, mut seen) = (Vec::new(), Vec::<String>::new());
-    let mut found = false;
-    let mut result = stored.clone();
-    for line in read_lines(&file) {
-        if let Some(path) = line_path(&line) {
-            let k = match_key(&path);
-            let dup = seen.contains(&k);
-            if k == target {
-                found = true;
-                if op == Change::Remove || dup {
-                    continue;
-                }
-                result = path;
-                keep.push(line);
-                seen.push(k);
-                continue;
-            }
-            if dup {
-                continue;
-            }
-            seen.push(k);
+    let (mut keep, found, listed) = deduplicated(read_lines(&file), &match_key(&stored), op);
+    let result = match (op, found) {
+        (Change::Add, false) => {
+            keep.push(stored.clone());
+            stored
         }
-        keep.push(line);
-    }
-    if op == Change::Add && !found {
-        keep.push(stored.clone());
-        result = stored;
-    }
-    if op == Change::Remove && !found {
-        return Err(format!("projects: not listed: {raw}"));
-    }
+        (Change::Remove, false) => return Err(format!("projects: not listed: {raw}")),
+        _ => listed.unwrap_or(stored),
+    };
     write(&file, &keep).map_err(|_| format!("projects: cannot write {}", file.display()))?;
     Ok(match (op, found) {
         (Change::Add, true) => format!("already\t{result}"),
         (Change::Add, false) => format!("added\t{result}"),
         (Change::Remove, _) => format!("removed\t{result}"),
     })
+}
+
+/// The list's lines with each folder listed once, and the folder `target` names dropped for a
+/// removal; whether `target` was listed, and the path its kept line gives.
+fn deduplicated(
+    lines: Vec<String>,
+    target: &str,
+    op: Change,
+) -> (Vec<String>, bool, Option<String>) {
+    let (mut keep, mut seen) = (Vec::new(), Vec::<String>::new());
+    let (mut found, mut listed) = (false, None);
+    for line in lines {
+        let Some(path) = line_path(&line) else {
+            keep.push(line);
+            continue;
+        };
+        let k = match_key(&path);
+        let dup = seen.contains(&k);
+        if k == target {
+            found = true;
+            if op == Change::Remove || dup {
+                continue;
+            }
+            listed = Some(path);
+        } else if dup {
+            continue;
+        }
+        seen.push(k);
+        keep.push(line);
+    }
+    (keep, found, listed)
 }
 
 fn home() -> String {
@@ -320,21 +328,23 @@ pub(crate) fn codex_folders() -> Vec<String> {
                 let path = entry.path();
                 if entry.file_type().is_ok_and(|t| t.is_dir()) {
                     stack.push(path);
-                } else if path.file_name().is_some_and(|n| {
-                    let n = n.to_string_lossy();
-                    n.starts_with("rollout-") && n.ends_with(".jsonl")
-                }) {
-                    let first = fs::read_to_string(&path)
-                        .ok()
-                        .and_then(|t| t.lines().next().map(str::to_owned));
-                    if let Some(cwd) = first.as_deref().and_then(cwd_in) {
-                        out.push(cwd);
-                    }
+                } else if let Some(cwd) = rollout_cwd(&path) {
+                    out.push(cwd);
                 }
             }
         }
     }
     out
+}
+
+/// The folder a Codex rollout file ran in, from its first line; `None` for any other file.
+fn rollout_cwd(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_string_lossy();
+    if !(name.starts_with("rollout-") && name.ends_with(".jsonl")) {
+        return None;
+    }
+    let text = fs::read_to_string(path).ok()?;
+    cwd_in(text.lines().next()?)
 }
 
 fn percent_decode(text: &str) -> String {

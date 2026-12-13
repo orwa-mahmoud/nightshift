@@ -32,6 +32,16 @@ pub fn alive(pid: u32) -> bool {
     crate::process::pid_alive(&pid.to_string()) == crate::process::Alive::Yes
 }
 
+/// Whether the lock at `dir` names a holder process that is gone. A holder written with a line
+/// end, as a shell writes it, names its process the same.
+fn holder_gone(dir: &Path) -> bool {
+    let holder = fs::read_to_string(dir.join("pid")).unwrap_or_default();
+    let holder = holder.trim();
+    !holder.is_empty()
+        && holder.bytes().all(|b| b.is_ascii_digit())
+        && holder.parse::<u32>().is_ok_and(|pid| !alive(pid))
+}
+
 impl PidLock {
     /// Claim the lock at `dir`, breaking one whose holder is gone; each of `tries` waits 0.2s.
     #[must_use]
@@ -53,16 +63,11 @@ impl PidLock {
                     dir: dir.to_path_buf(),
                 });
             }
-            let holder = fs::read_to_string(dir.join("pid")).unwrap_or_default();
-            // A holder written with a line end, as a shell writes it, names its process the same.
-            let holder = holder.trim();
-            if let Ok(pid) = holder.parse::<u32>() {
-                if !holder.is_empty() && holder.bytes().all(|b| b.is_ascii_digit()) && !alive(pid) {
-                    if let Err(e) = crate::write::drop_path(dir) {
-                        eprintln!("ns: the stale lock {} was not removed: {e}", dir.display());
-                    }
-                    continue;
+            if holder_gone(dir) {
+                if let Err(e) = crate::write::drop_path(dir) {
+                    eprintln!("ns: the stale lock {} was not removed: {e}", dir.display());
                 }
+                continue;
             }
             std::thread::sleep(Duration::from_millis(200));
         }

@@ -828,19 +828,8 @@ impl Scheduler {
     fn fire(self: &Arc<Self>, s: &Schedule) {
         let k = key(s);
         let started = now();
-        {
-            let mut inner = self.lock();
-            if inner.running.contains_key(&k) {
-                if s.queue {
-                    inner.queued.insert(k);
-                    return;
-                }
-                drop(inner);
-                if let Err(e) = add_run(s, started, Some("skipped"), None, None) {
-                    eprintln!("ns ui: recording a skipped run of {} failed: {e:?}", s.id);
-                }
-                return;
-            }
+        if self.held_back(s, &k, started) {
+            return;
         }
         if s.kind == "plan" {
             Self::fire_plan(s, started);
@@ -850,29 +839,8 @@ impl Scheduler {
             Self::fire_clean(s, started);
             return;
         }
-        let prompt = match self.launcher.start_prompt(s) {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("ns ui: the scheduled prompt {} did not start: {e}", s.id);
-                if let Err(e) = add_run(s, started, Some("failed"), None, None) {
-                    eprintln!(
-                        "ns ui: recording the failed start of {} failed: {e:?}",
-                        s.id
-                    );
-                }
-                return;
-            }
-        };
-        let run_id = match add_run(s, started, None, Some(&prompt.session_id), None) {
-            Ok(id) => id,
-            Err(e) => {
-                eprintln!(
-                    "ns ui: recording the run of {} failed, so the prompt is stopped: {e:?}",
-                    s.id
-                );
-                (prompt.stop)();
-                return;
-            }
+        let Some((run_id, prompt)) = self.start_prompt(s, started) else {
+            return;
         };
         let PromptRun { finished, stop, .. } = prompt;
         self.lock().running.insert(
@@ -885,34 +853,91 @@ impl Scheduler {
         );
         let me = Arc::clone(self);
         let s = s.clone();
-        std::thread::spawn(move || {
-            let limit = s
-                .limit_minutes
-                .and_then(|m| u64::try_from(m).ok())
-                .map(|m| Duration::from_secs(m * 60));
-            let ended = match limit {
-                Some(l) => finished.recv_timeout(l).unwrap_or_else(|_| {
-                    // The stop runs after the lock is let go: it waits for the agent to exit.
-                    let stop = me.lock().running.get(&k).map(|r| Arc::clone(&r.stop));
-                    if let Some(stop) = stop {
-                        stop();
-                    }
-                    "stopped"
-                }),
-                None => finished.recv().unwrap_or("stopped"),
-            };
-            // A run that `stop` already recorded has left the running list.
-            if me.lock().running.remove(&k).is_none() {
-                return;
+        std::thread::spawn(move || me.see_through(&s, &k, &run_id, &finished));
+    }
+
+    /// Whether a schedule that comes due while its last run still runs waits: queued when it
+    /// queues, otherwise recorded as skipped.
+    fn held_back(&self, s: &Schedule, k: &str, started: i64) -> bool {
+        let mut inner = self.lock();
+        if !inner.running.contains_key(k) {
+            return false;
+        }
+        if s.queue {
+            inner.queued.insert(k.to_owned());
+            return true;
+        }
+        drop(inner);
+        if let Err(e) = add_run(s, started, Some("skipped"), None, None) {
+            eprintln!("ns ui: recording a skipped run of {} failed: {e:?}", s.id);
+        }
+        true
+    }
+
+    /// Starts the schedule's prompt and records its run. A prompt that does not start is
+    /// recorded as failed; one whose run cannot be recorded is stopped.
+    fn start_prompt(&self, s: &Schedule, started: i64) -> Option<(String, PromptRun)> {
+        let prompt = match self.launcher.start_prompt(s) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("ns ui: the scheduled prompt {} did not start: {e}", s.id);
+                if let Err(e) = add_run(s, started, Some("failed"), None, None) {
+                    eprintln!(
+                        "ns ui: recording the failed start of {} failed: {e:?}",
+                        s.id
+                    );
+                }
+                return None;
             }
-            if let Err(e) = finish_run(&s, &run_id, now(), ended) {
-                eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
+        };
+        match add_run(s, started, None, Some(&prompt.session_id), None) {
+            Ok(id) => Some((id, prompt)),
+            Err(e) => {
+                eprintln!(
+                    "ns ui: recording the run of {} failed, so the prompt is stopped: {e:?}",
+                    s.id
+                );
+                (prompt.stop)();
+                None
             }
-            let again = me.lock().queued.remove(&k);
-            if again {
-                me.fire(&s);
-            }
-        });
+        }
+    }
+
+    /// Waits for a prompt run to end, within the schedule's limit when it has one, records the
+    /// end, and fires the schedule again when it came due meanwhile.
+    fn see_through(
+        self: &Arc<Self>,
+        s: &Schedule,
+        k: &str,
+        run_id: &str,
+        finished: &std::sync::mpsc::Receiver<&'static str>,
+    ) {
+        let limit = s
+            .limit_minutes
+            .and_then(|m| u64::try_from(m).ok())
+            .map(|m| Duration::from_secs(m * 60));
+        let ended = match limit {
+            Some(l) => finished.recv_timeout(l).unwrap_or_else(|_| {
+                // The stop runs after the lock is let go: it waits for the agent to exit.
+                let stop = self.lock().running.get(k).map(|r| Arc::clone(&r.stop));
+                if let Some(stop) = stop {
+                    stop();
+                }
+                "stopped"
+            }),
+            None => finished.recv().unwrap_or("stopped"),
+        };
+        // A run that `stop` already recorded has left the running list.
+        if self.lock().running.remove(k).is_none() {
+            return;
+        }
+        if let Err(e) = finish_run(s, run_id, now(), ended) {
+            eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
+        }
+        let again = self.lock().queued.remove(k);
+        if again {
+            self.fire(s);
+        }
     }
 
     /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no

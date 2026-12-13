@@ -20,7 +20,7 @@ fn refused(code: &str, mut body: Value) -> Answer {
 
 fn failed(e: BoardError) -> Answer {
     match e {
-        BoardError::Unknown(_) => Answer::error(status("notFound"), error("notFound"), None),
+        BoardError::Unknown(_) => Answer::not_found(),
         BoardError::Invalid(why) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }

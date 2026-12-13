@@ -417,30 +417,14 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     let o = r.o;
     let branch_file = r.site.path("run-branch").unwrap_or_default();
     if let (Some(pid), false) = (live, o.branch.is_empty()) {
-        let recorded = first_line(&branch_file);
-        if recorded != o.branch {
-            let shown = if recorded.is_empty() {
-                "the current checkout branch".to_owned()
-            } else {
-                recorded
-            };
-            return Err(refuse(
-                &format!(
-                    "branch run {} already works on {shown} (worker pid {pid})",
-                    r.name
-                ),
-                Some("start it again without --branch, or stop that worker first"),
-            ));
-        }
+        same_branch(r, &branch_file, pid)?;
     }
-    if o.background {
-        if let Some(pid) = live {
-            ok(&format!(
-                "worker already running for {} (pid {pid})",
-                r.name
-            ));
-            return Err(0);
-        }
+    if let Some(pid) = live.filter(|_| o.background) {
+        ok(&format!(
+            "worker already running for {} (pid {pid})",
+            r.name
+        ));
+        return Err(0);
     }
     if !o.branch.is_empty() {
         if write_line(&branch_file, &o.branch).is_err() {
@@ -451,26 +435,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
         }
         ok(&format!("branch {}", o.branch));
     }
-    let selection = r.site.path("member-settings").unwrap_or_default();
-    let mut selected = first_line(&selection);
-    if !o.settings.is_empty() {
-        if !selected.is_empty() && selected != o.settings {
-            return Err(refuse(
-                &format!(
-                    "settings run {} already uses settings/{selected}.json",
-                    r.name
-                ),
-                Some("start it again without --settings, or file that run with Archive first"),
-            ));
-        }
-        if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
-            return Err(refuse(
-                &format!("settings could not write {}", selection.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
-            ));
-        }
-        o.settings.clone_into(&mut selected);
-    }
+    let selected = member_settings(r)?;
     if !selected.is_empty() {
         ok(&format!(
             "settings settings/{selected}.json over the team's rules.json, for this run"
@@ -479,8 +444,79 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     Ok(())
 }
 
+/// Checks that the branch asked for is the one the run's live worker (`pid`) already works on,
+/// as `branch_file` records it.
+fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
+    let recorded = first_line(branch_file);
+    if recorded == r.o.branch {
+        return Ok(());
+    }
+    let shown = if recorded.is_empty() {
+        "the current checkout branch".to_owned()
+    } else {
+        recorded
+    };
+    Err(refuse(
+        &format!(
+            "branch run {} already works on {shown} (worker pid {pid})",
+            r.name
+        ),
+        Some("start it again without --branch, or stop that worker first"),
+    ))
+}
+
+/// The member settings the run uses: the ones it recorded, or the ones asked for, recorded now.
+/// Asking for others than the run already uses is refused.
+fn member_settings(r: &Run) -> Result<String, u8> {
+    let o = r.o;
+    let selection = r.site.path("member-settings").unwrap_or_default();
+    let selected = first_line(&selection);
+    if o.settings.is_empty() {
+        return Ok(selected);
+    }
+    if !selected.is_empty() && selected != o.settings {
+        return Err(refuse(
+            &format!(
+                "settings run {} already uses settings/{selected}.json",
+                r.name
+            ),
+            Some("start it again without --settings, or file that run with Archive first"),
+        ));
+    }
+    if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
+        return Err(refuse(
+            &format!("settings could not write {}", selection.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    Ok(o.settings.clone())
+}
+
 /// The plan's punch list in the run, the scaffold, and the run's own worktree rule.
 fn place(r: &Run) -> Result<(), u8> {
+    place_punch_list(r)?;
+    if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
+        let last = message.lines().last().unwrap_or("").to_owned();
+        return Err(refuse(
+            &format!("scaffold {last}"),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
+        isolate_run(r)?;
+    }
+    Ok(())
+}
+
+/// The run's folder inside the records, as the layout names it.
+fn run_rel(r: &Run) -> String {
+    nightshift_domain::layout::run_dir(r.site.state(), &r.name)
+        .unwrap_or_else(|| format!("runs/{}", r.name))
+}
+
+/// Writes the plan's punch list into the run, or keeps the one already there when it holds the
+/// same plan; another plan's punch list is refused.
+fn place_punch_list(r: &Run) -> Result<(), u8> {
     let punch = r.site.path("punch-list").unwrap_or_default();
     let name = r.site.name("punch-list");
     if fs::symlink_metadata(&punch).is_ok() {
@@ -493,63 +529,56 @@ fn place(r: &Run) -> Result<(), u8> {
             ));
         }
         ok(&format!("punch-list {name} holds the plan"));
-    } else {
-        let shared = archive::site_shares(&r.site, "receipts");
-        let ws = if shared {
-            ".".to_owned()
-        } else {
-            r.site.workspace().display().to_string()
-        };
-        let rel = nightshift_domain::layout::run_dir(r.site.state(), &r.name)
-            .unwrap_or_else(|| format!("runs/{}", r.name));
-        let source = if r.staged {
-            r.snapshot.clone()
-        } else {
-            fs::read_to_string(&r.plan_file).unwrap_or_default()
-        };
-        let text = owner_template(&source, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
-        if nightshift_infra::write::replace(&punch, &text).is_err() {
-            return Err(refuse(
-                &format!("punch-list could not write {name}"),
-                Some("check that .nightshift/ is writable, then run this again"),
-            ));
-        }
-        ok(&format!("punch-list the plan is written to {name}"));
+        return Ok(());
     }
-    if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
-        let last = message.lines().last().unwrap_or("").to_owned();
+    let shared = archive::site_shares(&r.site, "receipts");
+    let ws = if shared {
+        ".".to_owned()
+    } else {
+        r.site.workspace().display().to_string()
+    };
+    let rel = run_rel(r);
+    let source = if r.staged {
+        r.snapshot.clone()
+    } else {
+        fs::read_to_string(&r.plan_file).unwrap_or_default()
+    };
+    let text = owner_template(&source, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
+    if nightshift_infra::write::replace(&punch, &text).is_err() {
         return Err(refuse(
-            &format!("scaffold {last}"),
+            &format!("punch-list could not write {name}"),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
-    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
-        let rules_rel = r
-            .site
-            .table()
-            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "rules")
-            .map(str::to_owned);
-        let Some(rules_rel) = rules_rel else {
-            return Err(refuse(
-                "rules this layout names no rules file",
-                Some("run ns doctor, then run this again"),
-            ));
-        };
-        let rel = nightshift_domain::layout::run_dir(r.site.state(), &r.name)
-            .unwrap_or_else(|| format!("runs/{}", r.name));
-        let run_rules = r.ns().join(rel).join(rules_rel);
-        if fs::symlink_metadata(&run_rules).is_err()
-            && fs::write(
-                &run_rules,
-                "{\n  \"shift\": {\n    \"isolation\": \"worktree\"\n  }\n}\n",
-            )
-            .is_err()
-        {
-            return Err(refuse(
-                &format!("rules could not write {}", run_rules.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
-            ));
-        }
+    ok(&format!("punch-list the plan is written to {name}"));
+    Ok(())
+}
+
+/// Gives the run its own rules file that works in a worktree, unless it has one.
+fn isolate_run(r: &Run) -> Result<(), u8> {
+    let rules_rel = r
+        .site
+        .table()
+        .path_at(nightshift_domain::layout::LAYOUT_VERSION, "rules")
+        .map(str::to_owned);
+    let Some(rules_rel) = rules_rel else {
+        return Err(refuse(
+            "rules this layout names no rules file",
+            Some("run ns doctor, then run this again"),
+        ));
+    };
+    let run_rules = r.ns().join(run_rel(r)).join(rules_rel);
+    if fs::symlink_metadata(&run_rules).is_err()
+        && fs::write(
+            &run_rules,
+            "{\n  \"shift\": {\n    \"isolation\": \"worktree\"\n  }\n}\n",
+        )
+        .is_err()
+    {
+        return Err(refuse(
+            &format!("rules could not write {}", run_rules.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
     }
     Ok(())
 }

@@ -152,15 +152,11 @@ pub fn in_body(body: &[&str]) -> Option<Plan> {
         if text.is_empty() {
             continue;
         }
-        if let Some(opened) = within {
-            if depth > opened {
-                if let Some(found) = LANE.captures(text) {
-                    lanes.push(found[1].trim().to_owned());
-                }
-                continue;
-            }
-            within = None;
+        if within.is_some_and(|opened| depth > opened) {
+            lanes.extend(LANE.captures(text).map(|found| found[1].trim().to_owned()));
+            continue;
         }
+        within = None;
         if let Some(found) = ATTEMPTS.captures(text).filter(|_| !seen) {
             seen = true;
             let value = found[1].trim();
@@ -393,45 +389,58 @@ pub fn parse(text: &str) -> Record {
             continue;
         }
         let Some(v) = verdict.as_mut() else {
-            let cells: Vec<&str> = line.split('|').collect();
-            if cells.len() == 9 {
-                if let Ok(number) = cells[1].trim().parse::<usize>() {
-                    record.lanes.push(Lane {
-                        number,
-                        seat: plain(cells[2]),
-                        run: plain(cells[3]),
-                        branch: plain(cells[4]),
-                        commits: plain(cells[5]),
-                        state: plain(cells[6]),
-                        account: plain(cells[7]),
-                    });
-                }
-            }
+            record.lanes.extend(lane_row(line));
             continue;
         };
-        let field = |name: &str| line.strip_prefix(&format!("- {name}:")).map(str::trim);
         // The fields come first; the first line of prose opens the reason, which runs on.
         if why.is_empty() && line.trim().is_empty() {
             continue;
         }
-        if !why.is_empty() {
-            why.push(line);
-        } else if let Some(value) = field("take") {
-            v.take = value.parse().unwrap_or(0);
-        } else if let Some(value) = field("with") {
-            v.with = numbers(value);
-        } else if let Some(value) = field("by") {
-            value.clone_into(&mut v.by);
-        } else if let Some(value) = field("standing") {
-            v.standing = Standing::parse(value).unwrap_or(Standing::Recommended);
-        } else if let Some(value) = field("at") {
-            value.clone_into(&mut v.at);
-        } else {
+        if !why.is_empty() || !v.field(line) {
             why.push(line);
         }
     }
     close(&mut verdict, &mut why, &mut record);
     record
+}
+
+/// A row of the lanes table, `| number | seat | run | branch | commits | state | account |`.
+fn lane_row(line: &str) -> Option<Lane> {
+    let cells: Vec<&str> = line.split('|').collect();
+    if cells.len() != 9 {
+        return None;
+    }
+    let number = cells[1].trim().parse::<usize>().ok()?;
+    Some(Lane {
+        number,
+        seat: plain(cells[2]),
+        run: plain(cells[3]),
+        branch: plain(cells[4]),
+        commits: plain(cells[5]),
+        state: plain(cells[6]),
+        account: plain(cells[7]),
+    })
+}
+
+impl Verdict {
+    /// Reads a `- name: value` field line into the verdict; whether the line was one.
+    fn field(&mut self, line: &str) -> bool {
+        let field = |name: &str| line.strip_prefix(&format!("- {name}:")).map(str::trim);
+        if let Some(value) = field("take") {
+            self.take = value.parse().unwrap_or(0);
+        } else if let Some(value) = field("with") {
+            self.with = numbers(value);
+        } else if let Some(value) = field("by") {
+            value.clone_into(&mut self.by);
+        } else if let Some(value) = field("standing") {
+            self.standing = Standing::parse(value).unwrap_or(Standing::Recommended);
+        } else if let Some(value) = field("at") {
+            value.clone_into(&mut self.at);
+        } else {
+            return false;
+        }
+        true
+    }
 }
 
 /// The heading of the section a receipt keeps for its item's attempts.

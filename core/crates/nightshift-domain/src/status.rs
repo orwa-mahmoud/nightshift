@@ -145,17 +145,22 @@ pub fn building(text: &str) -> Vec<(String, String)> {
         if !on {
             continue;
         }
-        for key in ["Phase", "Next", "Verify remaining"] {
-            if let Some(rest) = trimmed.strip_prefix(key).and_then(|r| r.strip_prefix(':')) {
-                out.push((
-                    key.to_lowercase(),
-                    rest.trim_start_matches(space).to_owned(),
-                ));
-                break;
-            }
-        }
+        out.extend(step_field(trimmed));
     }
     out
+}
+
+/// The phase, next step or what is left to verify a line of the entry names, key lowercased.
+fn step_field(trimmed: &str) -> Option<(String, String)> {
+    ["Phase", "Next", "Verify remaining"]
+        .into_iter()
+        .find_map(|key| {
+            let rest = trimmed.strip_prefix(key)?.strip_prefix(':')?;
+            Some((
+                key.to_lowercase(),
+                rest.trim_start_matches(space).to_owned(),
+            ))
+        })
 }
 
 const HANDS: [&str; 7] = [

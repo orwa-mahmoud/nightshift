@@ -599,67 +599,9 @@ impl Board {
                 p.position = self.next_position();
                 self.proposals.push(p);
             }
-            Change::Revise { id, text } => {
-                let at = self.find(id)?;
-                let p = &mut self.proposals[at];
-                if p.state == State::Accepted {
-                    return Err(Refusal::Invalid(format!(
-                        "{} is in the plan already; put a new proposal on the board to change it",
-                        p.title
-                    )));
-                }
-                let last = p.latest().map_or(0, |r| r.number);
-                if p.latest().is_some_and(|r| r.text == *text) {
-                    return Err(Refusal::Invalid(format!(
-                        "the text is revision {last} as it stands"
-                    )));
-                }
-                p.revisions.push(Revision {
-                    number: last + 1,
-                    text: text.clone(),
-                    by: made.by.clone(),
-                    plan_revision: made.plan_revision.clone(),
-                    at: made.at.clone(),
-                });
-                if p.state != State::Open {
-                    p.state = State::Open;
-                }
-            }
-            Change::State { id, state } => {
-                let at = self.find(id)?;
-                let p = &mut self.proposals[at];
-                if *state == State::Accepted {
-                    return Err(Refusal::Invalid(
-                        "a proposal is accepted by writing it into the plan".to_owned(),
-                    ));
-                }
-                if p.state == State::Accepted {
-                    return Err(Refusal::Invalid(format!(
-                        "{} is in the plan already",
-                        p.title
-                    )));
-                }
-                p.state = *state;
-            }
-            Change::Move { id, to } => {
-                self.find(id)?;
-                if *to >= self.proposals.len() {
-                    return Err(Refusal::Invalid(format!(
-                        "the board holds {} proposals; place {to} is past them",
-                        self.proposals.len()
-                    )));
-                }
-                let mut order: Vec<String> = {
-                    let mut all: Vec<&Proposal> = self.proposals.iter().collect();
-                    all.sort_by_key(|p| p.position);
-                    all.into_iter().map(|p| p.id.clone()).collect()
-                };
-                order.retain(|p| p != id);
-                order.insert(*to, id.clone());
-                for p in &mut self.proposals {
-                    p.position = order.iter().position(|o| *o == p.id).unwrap_or(p.position);
-                }
-            }
+            Change::Revise { id, text } => self.revise(id, text, made)?,
+            Change::State { id, state } => self.set_state(id, *state)?,
+            Change::Move { id, to } => self.move_to(id, *to)?,
             Change::Workflow { id, stages } => match id {
                 Some(id) => {
                     let at = self.find(id)?;
@@ -682,6 +624,77 @@ impl Board {
         }
         self.renumber();
         self.revision += 1;
+        Ok(())
+    }
+
+    /// A new revision of an open or set-aside proposal; one in the plan is changed by a new
+    /// proposal instead.
+    fn revise(&mut self, id: &str, text: &str, made: &Made) -> Result<(), Refusal> {
+        let at = self.find(id)?;
+        let p = &mut self.proposals[at];
+        if p.state == State::Accepted {
+            return Err(Refusal::Invalid(format!(
+                "{} is in the plan already; put a new proposal on the board to change it",
+                p.title
+            )));
+        }
+        let last = p.latest().map_or(0, |r| r.number);
+        if p.latest().is_some_and(|r| r.text == text) {
+            return Err(Refusal::Invalid(format!(
+                "the text is revision {last} as it stands"
+            )));
+        }
+        p.revisions.push(Revision {
+            number: last + 1,
+            text: text.to_owned(),
+            by: made.by.clone(),
+            plan_revision: made.plan_revision.clone(),
+            at: made.at.clone(),
+        });
+        if p.state != State::Open {
+            p.state = State::Open;
+        }
+        Ok(())
+    }
+
+    /// A proposal set open, aside or for later; one is accepted only by writing it into the plan.
+    fn set_state(&mut self, id: &str, state: State) -> Result<(), Refusal> {
+        let at = self.find(id)?;
+        let p = &mut self.proposals[at];
+        if state == State::Accepted {
+            return Err(Refusal::Invalid(
+                "a proposal is accepted by writing it into the plan".to_owned(),
+            ));
+        }
+        if p.state == State::Accepted {
+            return Err(Refusal::Invalid(format!(
+                "{} is in the plan already",
+                p.title
+            )));
+        }
+        p.state = state;
+        Ok(())
+    }
+
+    /// The proposal moved to place `to` among the board's proposals.
+    fn move_to(&mut self, id: &str, to: usize) -> Result<(), Refusal> {
+        self.find(id)?;
+        if to >= self.proposals.len() {
+            return Err(Refusal::Invalid(format!(
+                "the board holds {} proposals; place {to} is past them",
+                self.proposals.len()
+            )));
+        }
+        let mut order: Vec<String> = {
+            let mut all: Vec<&Proposal> = self.proposals.iter().collect();
+            all.sort_by_key(|p| p.position);
+            all.into_iter().map(|p| p.id.clone()).collect()
+        };
+        order.retain(|p| p != id);
+        order.insert(to, id.to_owned());
+        for p in &mut self.proposals {
+            p.position = order.iter().position(|o| *o == p.id).unwrap_or(p.position);
+        }
         Ok(())
     }
 
@@ -1355,21 +1368,7 @@ pub fn sequence(plan: &str) -> Sequence {
     let mut named: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut waits: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
     for (n, item) in &open {
-        let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
-        let mut held = Vec::new();
-        for after in crate::item_order::in_body(&body) {
-            match resolve(after) {
-                // Written before an open item it comes after, the plan's own order breaks it.
-                Some(a) if a > *n && open.contains_key(&a) => {
-                    out.unmet.push((item_key(item), after.to_string()));
-                    held.push(a);
-                }
-                Some(a) => held.push(a),
-                None => out.unmet.push((item_key(item), after.to_string())),
-            }
-        }
-        held.sort_unstable();
-        held.dedup();
+        let held = held_after(item, *n, &open, &resolve, &mut out.unmet);
         waits.insert(
             *n,
             held.iter()
@@ -1419,6 +1418,33 @@ pub fn sequence(plan: &str) -> Sequence {
         .map(|c| c.iter().map(|n| item_key(open[n])).collect())
         .collect();
     out
+}
+
+/// The places an open item at place `n` names in its `After item N` lines, sorted and once each.
+/// A name the plan does not hold, or an open item placed after this one, is unmet.
+fn held_after(
+    item: &PlanItem,
+    n: usize,
+    open: &BTreeMap<usize, &PlanItem>,
+    resolve: &dyn Fn(u64) -> Option<usize>,
+    unmet: &mut Vec<(String, String)>,
+) -> Vec<usize> {
+    let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
+    let mut held = Vec::new();
+    for after in crate::item_order::in_body(&body) {
+        match resolve(after) {
+            // Written before an open item it comes after, the plan's own order breaks it.
+            Some(a) if a > n && open.contains_key(&a) => {
+                unmet.push((item_key(item), after.to_string()));
+                held.push(a);
+            }
+            Some(a) => held.push(a),
+            None => unmet.push((item_key(item), after.to_string())),
+        }
+    }
+    held.sort_unstable();
+    held.dedup();
+    held
 }
 
 /// The circles among `left`: each set of items that wait on one another, by number, in plan

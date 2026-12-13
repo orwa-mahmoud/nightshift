@@ -184,64 +184,93 @@ fn read_form<'c>(cmd: &'c str, verb: &str) -> Option<(Form, Vec<&'c str>)> {
             }
             continue;
         }
-        match w {
-            "--" => rest = true,
-            "--all" | "-A" => {
-                form = if verb == "add" {
-                    Form::All
-                } else {
-                    Form::Tracked
-                }
-            }
-            "--update" | "-u" => form = Form::Tracked,
-            "--include" | "-i" if verb == "commit" => form = Form::Include,
-            "--only" | "-o" if verb == "commit" => form = Form::Only,
-            "-m" | "--message" | "--file" | "--author" | "--date" | "--cleanup" => skip = true,
-            // An add takes these as no form of its own.
-            "--include"
-            | "-i"
-            | "--only"
-            | "-o"
-            | "MSG"
-            | "--allow-empty"
-            | "--allow-empty-message"
-            | "--no-verify"
-            | "--no-edit"
-            | "--quiet"
-            | "--signoff"
-            | "-q"
-            | "-s"
-            | "-n"
-            | "--no-gpg-sign"
-            | "--porcelain"
-            | "--verbose"
-            | "-v"
-            | "--force"
-            | "-f"
-            | "--ignore-missing"
-            | "--refresh" => {}
-            w if ["--message=", "--file=", "--author=", "--date="]
-                .iter()
-                .any(|o| w.starts_with(o)) => {}
-            "--amend" | "--patch" | "-p" | "--interactive" | "--edit" | "-e" | "--fixup"
-            | "--squash" | "--reuse-message" | "--reedit-message" => return None,
-            w if w.starts_with("--chmod=") => return None,
-            w if w.starts_with('-') => {
-                let letters = &w[1..];
-                let alpha = !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic());
-                form = match (verb, alpha) {
-                    ("commit", true) if letters.contains('a') => Form::Tracked,
-                    ("commit", true) if letters.contains('i') => Form::Include,
-                    ("commit", true) if letters.contains('o') => Form::Only,
-                    ("add", true) if letters.contains('A') => Form::All,
-                    ("add", true) if letters.contains('u') => Form::Tracked,
-                    _ => return None,
-                };
-            }
-            w => paths.push(w),
+        match read_word(w, verb)? {
+            Word::Rest => rest = true,
+            Word::Value => skip = true,
+            Word::Form(f) => form = f,
+            Word::Inert => {}
+            Word::Path => paths.push(w),
         }
     }
     Some((form, paths))
+}
+
+/// What one word of a git add or commit is to the guard.
+enum Word {
+    /// `--`: every word after it is a path.
+    Rest,
+    /// An option whose value is the next word.
+    Value,
+    /// An option that sets how the command stages.
+    Form(Form),
+    /// An option that changes nothing the guard follows.
+    Inert,
+    /// A path.
+    Path,
+}
+
+/// One word after the verb of a git add or commit. `None` for a form the guard cannot follow.
+fn read_word(w: &str, verb: &str) -> Option<Word> {
+    Some(match w {
+        "--" => Word::Rest,
+        "--all" | "-A" => Word::Form(if verb == "add" {
+            Form::All
+        } else {
+            Form::Tracked
+        }),
+        "--update" | "-u" => Word::Form(Form::Tracked),
+        "--include" | "-i" if verb == "commit" => Word::Form(Form::Include),
+        "--only" | "-o" if verb == "commit" => Word::Form(Form::Only),
+        "-m" | "--message" | "--file" | "--author" | "--date" | "--cleanup" => Word::Value,
+        // An add takes these as no form of its own.
+        "--include"
+        | "-i"
+        | "--only"
+        | "-o"
+        | "MSG"
+        | "--allow-empty"
+        | "--allow-empty-message"
+        | "--no-verify"
+        | "--no-edit"
+        | "--quiet"
+        | "--signoff"
+        | "-q"
+        | "-s"
+        | "-n"
+        | "--no-gpg-sign"
+        | "--porcelain"
+        | "--verbose"
+        | "-v"
+        | "--force"
+        | "-f"
+        | "--ignore-missing"
+        | "--refresh" => Word::Inert,
+        w if ["--message=", "--file=", "--author=", "--date="]
+            .iter()
+            .any(|o| w.starts_with(o)) =>
+        {
+            Word::Inert
+        }
+        "--amend" | "--patch" | "-p" | "--interactive" | "--edit" | "-e" | "--fixup"
+        | "--squash" | "--reuse-message" | "--reedit-message" => return None,
+        w if w.starts_with("--chmod=") => return None,
+        w if w.starts_with('-') => Word::Form(short_form(&w[1..], verb)?),
+        _ => Word::Path,
+    })
+}
+
+/// The form a bundle of short options after `-` sets. `None` for a bundle the guard cannot
+/// follow.
+fn short_form(letters: &str, verb: &str) -> Option<Form> {
+    let alpha = !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic());
+    match (verb, alpha) {
+        ("commit", true) if letters.contains('a') => Some(Form::Tracked),
+        ("commit", true) if letters.contains('i') => Some(Form::Include),
+        ("commit", true) if letters.contains('o') => Some(Form::Only),
+        ("add", true) if letters.contains('A') => Some(Form::All),
+        ("add", true) if letters.contains('u') => Some(Form::Tracked),
+        _ => None,
+    }
 }
 
 /// A throwaway index the prospective add or commit is staged into, removed when dropped.

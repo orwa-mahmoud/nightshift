@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::{Answer, Shared};
-use nightshift_application::app::contract::{error, status};
+use nightshift_application::app::contract::status;
 use nightshift_application::app::plugin;
 use nightshift_domain::screens::{choose, Origin, Pin, Screens};
 use nightshift_infra::screens_store::{self, Installed, INDEX};
@@ -300,9 +300,8 @@ fn file_under(root: &Path, path: &str) -> Option<PathBuf> {
 /// request that is not a page read gets the contract's not-found answer.
 #[must_use]
 pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
-    let not_found = || Answer::error(status("notFound"), error("notFound"), None);
     if method != "GET" && method != "HEAD" {
-        return not_found();
+        return Answer::not_found();
     }
     let Some(root) = shared
         .ui_root
@@ -321,7 +320,7 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
         Ok(bytes) => Answer::bytes(status("ok"), content_type(&file), bytes),
         Err(e) => {
             eprintln!("ns ui: {} could not be read: {e}", file.display());
-            not_found()
+            Answer::not_found()
         }
     }
 }

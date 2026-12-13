@@ -61,33 +61,18 @@ pub enum Kind {
 /// `--effort`, and under the host's own spelling of them.
 #[must_use]
 pub fn extra_value(kind: Kind, spelling: &Spelling, args: &[String]) -> Option<String> {
-    #[derive(PartialEq)]
-    enum Want {
-        Nothing,
-        Value(Kind),
-        Config,
-    }
-    let (config_flag, config_prefix) = match &spelling.effort {
-        EffortSpelling::Config { flag, prefix } => (flag.as_str(), prefix.as_str()),
-        _ => ("", ""),
-    };
-    let effort_flag = match &spelling.effort {
-        EffortSpelling::Flag(flag) => flag.as_str(),
-        _ => "",
-    };
+    let flags = Flags::of(kind, spelling);
     let mut want = Want::Nothing;
     for tok in args {
-        match want {
+        match std::mem::replace(&mut want, Want::Nothing) {
             Want::Value(k) => {
                 if k == kind {
                     return Some(tok.clone());
                 }
-                want = Want::Nothing;
                 continue;
             }
             Want::Config => {
-                want = Want::Nothing;
-                if let Some(v) = tok.strip_prefix(config_prefix) {
+                if let Some(v) = tok.strip_prefix(flags.config_prefix) {
                     if kind == Kind::Effort {
                         return Some(v.to_owned());
                     }
@@ -95,31 +80,89 @@ pub fn extra_value(kind: Kind, spelling: &Spelling, args: &[String]) -> Option<S
             }
             Want::Nothing => {}
         }
-        match tok.as_str() {
-            "--" => return None,
-            "--model" => want = Want::Value(Kind::Model),
-            "--effort" => want = Want::Value(Kind::Effort),
-            t if t == spelling.model_flag && kind == Kind::Model => want = Want::Value(Kind::Model),
-            t if !effort_flag.is_empty() && t == effort_flag && kind == Kind::Effort => {
-                want = Want::Value(Kind::Effort);
-            }
-            t if !config_flag.is_empty() && t == config_flag && kind == Kind::Effort => {
-                want = Want::Config;
-            }
-            t => {
-                if let Some(v) = t.strip_prefix("--model=") {
-                    if kind == Kind::Model {
-                        return Some(v.to_owned());
-                    }
-                } else if let Some(v) = t.strip_prefix("--effort=") {
-                    if kind == Kind::Effort {
-                        return Some(v.to_owned());
-                    }
-                }
-            }
+        match flags.read(tok) {
+            Read::End => return None,
+            Read::Want(w) => want = w,
+            Read::Found(v) => return Some(v),
+            Read::Nothing => {}
         }
     }
     None
+}
+
+/// What the word after an option holds.
+#[derive(PartialEq)]
+enum Want {
+    Nothing,
+    Value(Kind),
+    Config,
+}
+
+/// What one passthrough word says.
+enum Read {
+    /// `--`: the passthrough options end.
+    End,
+    /// An option whose value is the next word.
+    Want(Want),
+    /// An option with its value in the same word.
+    Found(String),
+    /// Any other word.
+    Nothing,
+}
+
+/// The options a host spells for `kind`.
+struct Flags<'a> {
+    kind: Kind,
+    model_flag: &'a str,
+    effort_flag: &'a str,
+    config_flag: &'a str,
+    config_prefix: &'a str,
+}
+
+impl<'a> Flags<'a> {
+    fn of(kind: Kind, spelling: &'a Spelling) -> Self {
+        let (config_flag, config_prefix) = match &spelling.effort {
+            EffortSpelling::Config { flag, prefix } => (flag.as_str(), prefix.as_str()),
+            _ => ("", ""),
+        };
+        let effort_flag = match &spelling.effort {
+            EffortSpelling::Flag(flag) => flag.as_str(),
+            _ => "",
+        };
+        Self {
+            kind,
+            model_flag: &spelling.model_flag,
+            effort_flag,
+            config_flag,
+            config_prefix,
+        }
+    }
+
+    fn read(&self, tok: &str) -> Read {
+        let effort = self.kind == Kind::Effort;
+        match tok {
+            "--" => Read::End,
+            "--model" => Read::Want(Want::Value(Kind::Model)),
+            "--effort" => Read::Want(Want::Value(Kind::Effort)),
+            t if t == self.model_flag && self.kind == Kind::Model => {
+                Read::Want(Want::Value(Kind::Model))
+            }
+            t if effort && !self.effort_flag.is_empty() && t == self.effort_flag => {
+                Read::Want(Want::Value(Kind::Effort))
+            }
+            t if effort && !self.config_flag.is_empty() && t == self.config_flag => {
+                Read::Want(Want::Config)
+            }
+            t => {
+                let prefix = match self.kind {
+                    Kind::Model => "--model=",
+                    Kind::Effort => "--effort=",
+                };
+                t.strip_prefix(prefix)
+                    .map_or(Read::Nothing, |v| Read::Found(v.to_owned()))
+            }
+        }
+    }
 }
 
 /// The effort a model id already names: a bracket override, else the longest known suffix.
@@ -169,18 +212,7 @@ pub fn launch_choice(
     passthrough: &[String],
 ) -> Result<Choice, String> {
     let host = spelling.host.as_str();
-    let (mut model, mut effort) = (model.to_owned(), effort.to_owned());
-    if !passthrough.is_empty() {
-        if extra_value(Kind::Model, spelling, passthrough).is_some() {
-            model.clear();
-            if spelling.effort_in_model() {
-                effort.clear();
-            }
-        }
-        if extra_value(Kind::Effort, spelling, passthrough).is_some() {
-            effort.clear();
-        }
-    }
+    let (model, effort) = not_passed(spelling, model, effort, passthrough);
     if model.is_empty() && effort.is_empty() {
         return Ok(Choice::default());
     }
@@ -197,42 +229,82 @@ pub fn launch_choice(
     };
     match &spelling.effort {
         EffortSpelling::InModel => {
-            if model.is_empty() {
-                return Err(format!("{host} needs a model to carry --effort {effort}"));
-            }
-            if !effort.is_empty() {
-                let carried = carried_effort(&model);
-                if !carried.is_empty() && carried != effort {
-                    return Err(format!(
-                        "{host} model {model} already carries {carried}, and --effort is {effort}"
-                    ));
-                }
-                if carried.is_empty() {
-                    let joined = format!("{model}-{effort}");
-                    if !name_ok(&joined) {
-                        return Err(format!("{host} model {joined} is not a model name"));
-                    }
-                    c.model = joined;
-                }
-            }
+            c.model = effort_in_model(host, &model, &effort)?;
             c.flags = vec![spelling.model_flag.clone(), c.model.clone()];
         }
         EffortSpelling::Config { flag, prefix } => {
-            if !model.is_empty() {
-                c.flags.extend([spelling.model_flag.clone(), model]);
-            }
-            if !effort.is_empty() {
-                c.flags.extend([flag.clone(), format!("{prefix}{effort}")]);
-            }
+            let effort = (!effort.is_empty()).then(|| format!("{prefix}{effort}"));
+            c.flags = separate_flags(&spelling.model_flag, model, flag, effort);
         }
         EffortSpelling::Flag(flag) => {
-            if !model.is_empty() {
-                c.flags.extend([spelling.model_flag.clone(), model]);
-            }
-            if !effort.is_empty() {
-                c.flags.extend([flag.clone(), effort]);
-            }
+            let effort = (!effort.is_empty()).then_some(effort);
+            c.flags = separate_flags(&spelling.model_flag, model, flag, effort);
         }
     }
     Ok(c)
+}
+
+/// The model and effort left once the passthrough options that name them are taken out; a
+/// passed model also takes an effort that rides inside it.
+fn not_passed(
+    spelling: &Spelling,
+    model: &str,
+    effort: &str,
+    passthrough: &[String],
+) -> (String, String) {
+    let (mut model, mut effort) = (model.to_owned(), effort.to_owned());
+    if passthrough.is_empty() {
+        return (model, effort);
+    }
+    if extra_value(Kind::Model, spelling, passthrough).is_some() {
+        model.clear();
+        if spelling.effort_in_model() {
+            effort.clear();
+        }
+    }
+    if extra_value(Kind::Effort, spelling, passthrough).is_some() {
+        effort.clear();
+    }
+    (model, effort)
+}
+
+/// The model id that carries `effort`, for a host whose ids carry it.
+fn effort_in_model(host: &str, model: &str, effort: &str) -> Result<String, String> {
+    if model.is_empty() {
+        return Err(format!("{host} needs a model to carry --effort {effort}"));
+    }
+    if effort.is_empty() {
+        return Ok(model.to_owned());
+    }
+    let carried = carried_effort(model);
+    if !carried.is_empty() && carried != effort {
+        return Err(format!(
+            "{host} model {model} already carries {carried}, and --effort is {effort}"
+        ));
+    }
+    if !carried.is_empty() {
+        return Ok(model.to_owned());
+    }
+    let joined = format!("{model}-{effort}");
+    if !name_ok(&joined) {
+        return Err(format!("{host} model {joined} is not a model name"));
+    }
+    Ok(joined)
+}
+
+/// The model flag and the effort flag, each with its value, for those that are set.
+fn separate_flags(
+    model_flag: &str,
+    model: String,
+    effort_flag: &str,
+    effort: Option<String>,
+) -> Vec<String> {
+    let mut flags = Vec::new();
+    if !model.is_empty() {
+        flags.extend([model_flag.to_owned(), model]);
+    }
+    if let Some(effort) = effort {
+        flags.extend([effort_flag.to_owned(), effort]);
+    }
+    flags
 }

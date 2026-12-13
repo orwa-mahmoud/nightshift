@@ -220,20 +220,7 @@ pub fn timeline(
     let mut pieces: Vec<Piece> = Vec::new();
     for r in &valid {
         let (s, e) = (count(&r.start).unwrap_or(0), count(&r.end).unwrap_or(0));
-        let ix = if let Some(ix) = items.iter().position(|it| it.label == r.label) {
-            items[ix].s = items[ix].s.min(s);
-            items[ix].e = items[ix].e.max(e);
-            ix
-        } else {
-            items.push(Item {
-                label: r.label.clone(),
-                s,
-                e,
-                pieces: Vec::new(),
-                lanes: Vec::new(),
-            });
-            items.len() - 1
-        };
+        let ix = item_index(&mut items, &r.label, s, e);
         let book =
             has_other.contains(&r.label.as_str()) && r.role == "owner" && r.ended == "ticked";
         let mut name = model_name(&r.host, r.role == "other");
@@ -241,26 +228,7 @@ pub fn timeline(
             "unknown".clone_into(&mut name);
         }
         let (tin, tout) = tokens(r);
-        let at = models
-            .iter()
-            .position(|(n, _)| *n == name)
-            .unwrap_or_else(|| {
-                models.push((name.clone(), Model::default()));
-                models.len() - 1
-            });
-        let m = &mut models[at].1;
-        if !book || tin.unwrap_or(0) + tout.unwrap_or(0) > 0 {
-            m.listed = true;
-        }
-        m.work += count(&r.work).unwrap_or(0);
-        if let Some(t) = tin {
-            m.tin += t;
-            m.tin_ok = true;
-        }
-        if let Some(t) = tout {
-            m.tout += t;
-            m.tout_ok = true;
-        }
+        model_slot(&mut models, &name).add(r, book, tin, tout);
         if book {
             continue;
         }
@@ -302,6 +270,54 @@ pub fn timeline(
     Some((Some(chart.draw()), summary))
 }
 
+/// The index of the item `label`, widened to take in `s`..`e`, added when it is new.
+fn item_index(items: &mut Vec<Item>, label: &str, s: i64, e: i64) -> usize {
+    if let Some(ix) = items.iter().position(|it| it.label == label) {
+        items[ix].s = items[ix].s.min(s);
+        items[ix].e = items[ix].e.max(e);
+        return ix;
+    }
+    items.push(Item {
+        label: label.to_owned(),
+        s,
+        e,
+        pieces: Vec::new(),
+        lanes: Vec::new(),
+    });
+    items.len() - 1
+}
+
+/// The legend entry of model `name`, added when it is new.
+fn model_slot<'a>(models: &'a mut Vec<(String, Model)>, name: &str) -> &'a mut Model {
+    let at = models
+        .iter()
+        .position(|(n, _)| n == name)
+        .unwrap_or_else(|| {
+            models.push((name.to_owned(), Model::default()));
+            models.len() - 1
+        });
+    &mut models[at].1
+}
+
+impl Model {
+    /// Adds one session's working time and tokens; a booked closing tick with no tokens stays
+    /// out of the legend.
+    fn add(&mut self, r: &Interval, book: bool, tin: Option<i64>, tout: Option<i64>) {
+        if !book || tin.unwrap_or(0) + tout.unwrap_or(0) > 0 {
+            self.listed = true;
+        }
+        self.work += count(&r.work).unwrap_or(0);
+        if let Some(t) = tin {
+            self.tin += t;
+            self.tin_ok = true;
+        }
+        if let Some(t) = tout {
+            self.tout += t;
+            self.tout_ok = true;
+        }
+    }
+}
+
 fn summary(items: &mut [Item]) -> String {
     for it in items.iter_mut() {
         if it.e <= it.s {
@@ -309,19 +325,8 @@ fn summary(items: &mut [Item]) -> String {
         }
     }
     let total: i64 = items.iter().map(|it| it.e - it.s).sum();
-    let mut spans: Vec<(i64, i64)> = items.iter().map(|it| (it.s, it.e)).collect();
-    spans.sort_by_key(|(s, _)| *s);
-    let (mut cs, mut ce, mut took) = (spans[0].0, spans[0].1, 0);
-    for &(s, e) in &spans[1..] {
-        if s <= ce {
-            ce = ce.max(e);
-        } else {
-            took += ce - cs;
-            cs = s;
-            ce = e;
-        }
-    }
-    took += ce - cs;
+    let spans: Vec<(i64, i64)> = items.iter().map(|it| (it.s, it.e)).collect();
+    let took = crate::spans::covered(&spans);
     let peak = items
         .iter()
         .map(|a| items.iter().filter(|b| b.s <= a.s && b.e > a.s).count())
@@ -350,22 +355,32 @@ fn lay_out(items: &mut [Item], pieces: &mut [Piece]) {
                 .then_with(|| pa.name.cmp(&pb.name))
                 .then(a.cmp(&b))
         });
-        let mut ends: Vec<i64> = Vec::new();
-        for i in order {
-            if let Some(l) = ends.iter().position(|end| pieces[i].s >= *end) {
-                it.lanes[l].push(i);
-                ends[l] = pieces[i].d;
-            } else {
-                it.lanes.push(vec![i]);
-                ends.push(pieces[i].d);
-            }
-        }
+        place_in_lanes(&mut it.lanes, &order, pieces);
         for lane in &it.lanes {
-            for w in lane.windows(2) {
-                if pieces[w[0]].d < pieces[w[1]].s {
-                    pieces[w[0]].d = pieces[w[1]].s;
-                }
-            }
+            stretch_to_next(lane, pieces);
+        }
+    }
+}
+
+/// Puts each piece, in `order`, in the first lane free by its start, or a new lane.
+fn place_in_lanes(lanes: &mut Vec<Vec<usize>>, order: &[usize], pieces: &[Piece]) {
+    let mut ends: Vec<i64> = Vec::new();
+    for &i in order {
+        if let Some(l) = ends.iter().position(|end| pieces[i].s >= *end) {
+            lanes[l].push(i);
+            ends[l] = pieces[i].d;
+        } else {
+            lanes.push(vec![i]);
+            ends.push(pieces[i].d);
+        }
+    }
+}
+
+/// Draws each piece of a lane up to the start of the next, so a lane shows no gap.
+fn stretch_to_next(lane: &[usize], pieces: &mut [Piece]) {
+    for w in lane.windows(2) {
+        if pieces[w[0]].d < pieces[w[1]].s {
+            pieces[w[0]].d = pieces[w[1]].s;
         }
     }
 }
@@ -579,59 +594,88 @@ impl Chart<'_> {
                 px(row + nl * 600 + 400),
                 xml(&it.label)
             );
-            let (mut minx, mut maxx) = (i64::MAX, i64::MIN);
-            if let Some(lanes) = self.lanes {
-                for (l, stretches) in lanes[ix].iter().enumerate() {
-                    for st in stretches {
-                        let x = xat(g, st.from);
-                        let w = (xat(g, st.to) - x).max(0);
-                        minx = minx.min(x);
-                        maxx = maxx.max(x + w);
-                        let model = if st.state == State::Working {
-                            st.reason.as_str()
-                        } else {
-                            ""
-                        };
-                        let tip = format!(
-                            "{} · {} · {}–{} · {}",
-                            it.label,
-                            st.state.label(),
-                            hhmm(st.from, self.tzoff),
-                            hhmm(st.to, self.tzoff),
-                            st.reason
-                        );
-                        put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), xml(&tip));
-                    }
-                }
-                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n", px(minx), px(row), px(maxx - minx), px(nl * LANE_H));
-                continue;
+            let mut extent = (i64::MAX, i64::MIN);
+            match self.lanes {
+                Some(lanes) => self.state_bars(&mut out, g, it, &lanes[ix], row, &mut extent),
+                None => self.piece_bars(&mut out, g, it, row, &mut extent),
             }
-            for (l, lane) in it.lanes.iter().enumerate() {
-                for &i in lane {
-                    let p = &self.pieces[i];
-                    let x = xat(g, p.s);
-                    let w = (xat(g, p.d) - x).max(0);
-                    minx = minx.min(x);
-                    maxx = maxx.max(x + w);
-                    let mut tip = format!(
-                        "{} · {} · {}–{}",
-                        it.label,
-                        p.name,
-                        hhmm(p.s, self.tzoff),
-                        hhmm(p.e.max(p.s), self.tzoff)
-                    );
-                    if let Some(t) = p.tin {
-                        put!(tip, " · {} in", scale(t));
-                    }
-                    if let Some(t) = p.tout {
-                        put!(tip, " · {} out", scale(t));
-                    }
-                    put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), xml(&tip));
-                }
-            }
+            let (minx, maxx) = extent;
             put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n", px(minx), px(row), px(maxx - minx), px(nl * LANE_H));
         }
         out
+    }
+
+    /// An item's lanes drawn as stretches by state, widening `extent` to the bars drawn.
+    fn state_bars(
+        &self,
+        out: &mut String,
+        g: &Geometry,
+        it: &Item,
+        lanes: &[Vec<Stretch>],
+        row: i64,
+        extent: &mut (i64, i64),
+    ) {
+        for (l, stretches) in lanes.iter().enumerate() {
+            for st in stretches {
+                let x = xat(g, st.from);
+                let w = (xat(g, st.to) - x).max(0);
+                widen(extent, x, w);
+                let model = if st.state == State::Working {
+                    st.reason.as_str()
+                } else {
+                    ""
+                };
+                let tip = format!(
+                    "{} · {} · {}–{} · {}",
+                    it.label,
+                    st.state.label(),
+                    hhmm(st.from, self.tzoff),
+                    hhmm(st.to, self.tzoff),
+                    st.reason
+                );
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), xml(&tip));
+            }
+        }
+    }
+
+    /// An item's lanes drawn as its sessions, coloured by model, widening `extent` to the bars
+    /// drawn.
+    fn piece_bars(
+        &self,
+        out: &mut String,
+        g: &Geometry,
+        it: &Item,
+        row: i64,
+        extent: &mut (i64, i64),
+    ) {
+        for (l, lane) in it.lanes.iter().enumerate() {
+            for &i in lane {
+                let p = &self.pieces[i];
+                let x = xat(g, p.s);
+                let w = (xat(g, p.d) - x).max(0);
+                widen(extent, x, w);
+                let tip = self.piece_tip(it, p);
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), xml(&tip));
+            }
+        }
+    }
+
+    /// A session bar's tooltip: the item, the model, the clock span and the tokens.
+    fn piece_tip(&self, it: &Item, p: &Piece) -> String {
+        let mut tip = format!(
+            "{} · {} · {}–{}",
+            it.label,
+            p.name,
+            hhmm(p.s, self.tzoff),
+            hhmm(p.e.max(p.s), self.tzoff)
+        );
+        if let Some(t) = p.tin {
+            put!(tip, " · {} in", scale(t));
+        }
+        if let Some(t) = p.tout {
+            put!(tip, " · {} out", scale(t));
+        }
+        tip
     }
 
     fn key(&self, g: &Geometry) -> String {
@@ -669,6 +713,12 @@ impl Chart<'_> {
 }
 
 /// Where a moment sits on the plot.
+/// Widens `(min, max)` to take in a bar at `x`, `w` wide.
+fn widen(extent: &mut (i64, i64), x: i64, w: i64) {
+    extent.0 = extent.0.min(x);
+    extent.1 = extent.1.max(x + w);
+}
+
 fn xat(g: &Geometry, t: i64) -> i64 {
     g.plot_left + (t - g.tmin) * PLOT_W / g.span
 }

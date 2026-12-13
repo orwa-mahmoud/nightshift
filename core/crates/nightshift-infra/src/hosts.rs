@@ -359,37 +359,9 @@ pub fn probe_with(bin: &str, args: &str, merge: bool, env: &[(String, String)]) 
         .stdout(Stdio::from(out))
         .stderr(err);
     if let Ok(mut child) = command.spawn() {
-        let started = Instant::now();
-        let limit = probe_limit();
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if started.elapsed() < limit => {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-                _ => {
-                    if let Err(e) = child.kill() {
-                        if e.kind() != std::io::ErrorKind::InvalidInput {
-                            eprintln!("ns: the probe {bin} was not stopped: {e}");
-                        }
-                    }
-                    if let Err(e) = child.wait() {
-                        eprintln!("ns: the probe {bin} was not reaped: {e}");
-                    }
-                    break;
-                }
-            }
-        }
+        await_probe(&mut child, bin);
     }
-    let mut text = Vec::new();
-    if let Ok(mut f) = std::fs::File::open(&file) {
-        if let Err(e) = f.read_to_end(&mut text) {
-            eprintln!(
-                "ns: the output of {bin} was not read from {}: {e}",
-                file.display()
-            );
-        }
-    }
+    let text = probe_output(&file, bin);
     if let Err(e) = crate::write::drop_path(&file) {
         eprintln!(
             "ns: the probe output {} was not removed: {e}",
@@ -397,6 +369,47 @@ pub fn probe_with(bin: &str, args: &str, merge: bool, env: &[(String, String)]) 
         );
     }
     String::from_utf8_lossy(&text).into_owned()
+}
+
+/// A probe waited for until it exits, or ended once the probe's time is up.
+fn await_probe(child: &mut std::process::Child, bin: &str) {
+    let started = Instant::now();
+    let limit = probe_limit();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) if started.elapsed() < limit => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            _ => return end_probe(child, bin),
+        }
+    }
+}
+
+/// A probe killed and reaped; a failure other than its having exited already is told.
+fn end_probe(child: &mut std::process::Child, name: &str) {
+    if let Err(e) = child.kill() {
+        if e.kind() != std::io::ErrorKind::InvalidInput {
+            eprintln!("ns: the probe {name} was not stopped: {e}");
+        }
+    }
+    if let Err(e) = child.wait() {
+        eprintln!("ns: the probe {name} was not reaped: {e}");
+    }
+}
+
+/// What the probe `bin` wrote to `file`; a read that failed is told.
+fn probe_output(file: &Path, bin: &str) -> Vec<u8> {
+    let mut text = Vec::new();
+    if let Ok(mut f) = std::fs::File::open(file) {
+        if let Err(e) = f.read_to_end(&mut text) {
+            eprintln!(
+                "ns: the output of {bin} was not read from {}: {e}",
+                file.display()
+            );
+        }
+    }
+    text
 }
 
 /// Start the CLI at `cli` with `args` and `env`, write `input` to it, and read what it prints a
@@ -410,7 +423,6 @@ pub fn exchange(
     input: &str,
     done: impl Fn(&str) -> bool,
 ) -> Vec<String> {
-    use std::io::{BufRead as _, Write as _};
     let mut command = Command::new(cli);
     command
         .args(args)
@@ -423,25 +435,11 @@ pub fn exchange(
     };
     let mut stdin = child.stdin.take();
     if let Some(pipe) = stdin.as_mut() {
-        // A CLI that exits before reading has closed the pipe; it then prints nothing to read.
-        if let Err(e) = pipe.write_all(input.as_bytes()).and_then(|()| pipe.flush()) {
-            if e.kind() != std::io::ErrorKind::BrokenPipe {
-                eprintln!("ns: writing to {} failed: {e}", cli.display());
-            }
-        }
+        feed(pipe, input, cli);
     }
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     if let Some(stdout) = child.stdout.take() {
-        std::thread::spawn(move || {
-            for line in std::io::BufReader::new(stdout)
-                .lines()
-                .map_while(Result::ok)
-            {
-                if tx.send(line).is_err() {
-                    break;
-                }
-            }
-        });
+        std::thread::spawn(move || forward_lines(stdout, &tx));
     }
     let (started, limit) = (Instant::now(), probe_limit());
     let mut lines = Vec::new();
@@ -456,15 +454,32 @@ pub fn exchange(
         }
     }
     drop(stdin);
-    if let Err(e) = child.kill() {
-        if e.kind() != std::io::ErrorKind::InvalidInput {
-            eprintln!("ns: the probe {} was not stopped: {e}", cli.display());
+    end_probe(&mut child, &cli.display().to_string());
+    lines
+}
+
+/// `input` written to a CLI's stdin. A CLI that exits before reading has closed the pipe; it then
+/// prints nothing to read, so only another failure is told.
+fn feed(pipe: &mut std::process::ChildStdin, input: &str, cli: &Path) {
+    use std::io::Write as _;
+    if let Err(e) = pipe.write_all(input.as_bytes()).and_then(|()| pipe.flush()) {
+        if e.kind() != std::io::ErrorKind::BrokenPipe {
+            eprintln!("ns: writing to {} failed: {e}", cli.display());
         }
     }
-    if let Err(e) = child.wait() {
-        eprintln!("ns: the probe {} was not reaped: {e}", cli.display());
+}
+
+/// Each line a CLI prints sent on `tx`, until it closes its output or nobody listens.
+fn forward_lines(stdout: std::process::ChildStdout, tx: &std::sync::mpsc::Sender<String>) {
+    use std::io::BufRead as _;
+    for line in std::io::BufReader::new(stdout)
+        .lines()
+        .map_while(Result::ok)
+    {
+        if tx.send(line).is_err() {
+            break;
+        }
     }
-    lines
 }
 
 static PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

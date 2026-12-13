@@ -161,29 +161,7 @@ impl Claude {
         }
         let id = w.session();
         if !id.is_empty() {
-            let (pid, start) = w.recorded_pid();
-            let ps = if pid.is_empty() {
-                Alive::Invalid
-            } else {
-                process::recorded(&pid, &start)
-            };
-            if ps == Alive::Yes {
-                return Self::stopped_turn(w, t);
-            }
-            let reg = Self::registry_state(&id);
-            if reg == Some(true) {
-                return Self::stopped_turn(w, t);
-            }
-            if ps == Alive::No || reg == Some(false) {
-                return Self::dead_limit_verdict(w, t);
-            }
-            match Self::project_has_claude(w) {
-                Some(true) => return "tabs".into(),
-                None => return "unavailable".into(),
-                Some(false) if ps == Alive::Unknown => return "unavailable".into(),
-                Some(false) => {}
-            }
-            return Self::dead_limit_verdict(w, t);
+            return Self::session_verdict(w, t, &id);
         }
         if !t.is_empty() && limits::claude_errored_tail(Path::new(t)) {
             return "wedge".into();
@@ -192,6 +170,33 @@ impl Claude {
             Some(true) => "tabs".into(),
             None => "unavailable".into(),
             Some(false) => "dead".into(),
+        }
+    }
+
+    /// The verdict on the recorded session `id`: by its process, then by the host's registry of
+    /// sessions, then by whether the project has Claude open at all.
+    fn session_verdict(w: &Watch, t: &str, id: &str) -> String {
+        let (pid, start) = w.recorded_pid();
+        let ps = if pid.is_empty() {
+            Alive::Invalid
+        } else {
+            process::recorded(&pid, &start)
+        };
+        if ps == Alive::Yes {
+            return Self::stopped_turn(w, t);
+        }
+        let reg = Self::registry_state(id);
+        if reg == Some(true) {
+            return Self::stopped_turn(w, t);
+        }
+        if ps == Alive::No || reg == Some(false) {
+            return Self::dead_limit_verdict(w, t);
+        }
+        match Self::project_has_claude(w) {
+            Some(true) => "tabs".into(),
+            None => "unavailable".into(),
+            Some(false) if ps == Alive::Unknown => "unavailable".into(),
+            Some(false) => Self::dead_limit_verdict(w, t),
         }
     }
 

@@ -360,22 +360,11 @@ impl Scan {
 
     fn line(&mut self, line: &str, rule: &str, fence: &str) {
         if rule == "shift" && !self.seen_h1 && line.starts_with("# ") {
-            self.seen_h1 = true;
-            let parts: Vec<&str> = line[2..].split(" — ").collect();
-            if parts.len() < 2 || (parts[1] != "finite" && parts[1] != "open-ended") {
-                self.fail("H1 must name the ending: finite or open-ended");
-            }
+            self.heading(line);
             return;
         }
         match self.inside {
-            Inside::Check if fence_line(line, "") => {
-                for k in ["files", "min", "type"] {
-                    if !self.keys.iter().any(|s| s == k) {
-                        self.fail("missing key");
-                    }
-                }
-                self.inside = Inside::Prose;
-            }
+            Inside::Check if fence_line(line, "") => self.close_check(),
             Inside::Check => check_line(line, &mut self.keys, &mut self.out),
             _ if line.starts_with("```") => self.fence(line, fence),
             Inside::Text { boxed, verify } => {
@@ -391,6 +380,25 @@ impl Scan {
                 }
             }
         }
+    }
+
+    /// A shift entry's H1, which must name its ending.
+    fn heading(&mut self, line: &str) {
+        self.seen_h1 = true;
+        let parts: Vec<&str> = line[2..].split(" — ").collect();
+        if parts.len() < 2 || (parts[1] != "finite" && parts[1] != "open-ended") {
+            self.fail("H1 must name the ending: finite or open-ended");
+        }
+    }
+
+    /// The end of a check block, which must name every key.
+    fn close_check(&mut self) {
+        for k in ["files", "min", "type"] {
+            if !self.keys.iter().any(|s| s == k) {
+                self.fail("missing key");
+            }
+        }
+        self.inside = Inside::Prose;
     }
 
     fn matched(&mut self, line: &str) {
@@ -471,18 +479,8 @@ pub fn problems_at(text: &str, rule: &str) -> Vec<(Option<usize>, String)> {
 /// is for, as every shipped template opens. Empty when the entry has no section.
 #[must_use]
 pub fn opening(text: &str) -> String {
-    let mut t = Text::new();
-    let (mut under, mut fenced, mut words) = (false, false, Vec::new());
-    for raw in text.split_terminator('\n') {
-        let Some(line) = t.line(raw) else { continue };
-        let line = line.trim();
-        if line.starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            continue;
-        }
+    let (mut under, mut words) = (false, Vec::new());
+    for line in unfenced(text) {
         if line.starts_with("## ") {
             if under {
                 break;
@@ -493,10 +491,27 @@ pub fn opening(text: &str) -> String {
                 break;
             }
         } else if under {
-            words.push(line.to_owned());
+            words.push(line);
         }
     }
     words.join(" ")
+}
+
+/// An entry's lines, trimmed, outside its fenced blocks and the fences themselves.
+fn unfenced(text: &str) -> Vec<String> {
+    let mut t = Text::new();
+    let mut fenced = false;
+    let mut out = Vec::new();
+    for raw in text.split_terminator('\n') {
+        let Some(line) = t.line(raw) else { continue };
+        let line = line.trim();
+        if line.starts_with("```") {
+            fenced = !fenced;
+        } else if !fenced {
+            out.push(line.to_owned());
+        }
+    }
+    out
 }
 
 /// What the code reads from an entry beyond its heading, by name: a shift's `ending`, an evidence

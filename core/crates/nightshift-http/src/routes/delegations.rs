@@ -20,7 +20,7 @@ const NOT_BY_PERSON: &str =
 
 fn failed(e: DelegationError) -> Answer {
     match e {
-        DelegationError::Unknown(_) => Answer::error(status("notFound"), error("notFound"), None),
+        DelegationError::Unknown(_) => Answer::not_found(),
         DelegationError::Invalid(why) => invalid(&why),
         DelegationError::Store(why) => internal("keeping the delegations", &why),
     }

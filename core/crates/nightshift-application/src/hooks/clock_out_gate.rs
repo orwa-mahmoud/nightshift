@@ -407,6 +407,31 @@ impl Gate<'_> {
             .replace("{total}", &self.total().to_string())
     }
 
+    /// Ends a shift that made no progress over `attempts` stop attempts, the order written for
+    /// the watchman.
+    fn end_stalled(&self, attempts: u64) -> Answer {
+        self.log(&format!(
+            "stalled — auto-ended, {attempts} attempts no progress, {}/{} done, items left open",
+            self.ticked,
+            self.total()
+        ));
+        self.write_stop("stalled");
+        self.end_and_stop(&format!(
+            "stalled: {}/{} done, {attempts} attempts no progress",
+            self.ticked,
+            self.total()
+        ))
+    }
+
+    /// Writes the stop-work order with `reason` as its text.
+    fn write_stop(&self, reason: &str) {
+        if let Some(stop) = self.path("stop") {
+            if let Err(e) = fs::write(&stop, format!("{reason}\n")) {
+                eprintln!("nightshift: {} was not written: {e}", stop.display());
+            }
+        }
+    }
+
     /// The stall guard: consecutive stop attempts with no progress (a tick, a commit, or an
     /// artifact receipt). Held by default and warned about every `stallWarnEvery` stuck attempts;
     /// ended only on the owner's `stallMax`. `Some` answers the stop; `None` carries on, with
@@ -421,34 +446,11 @@ impl Gate<'_> {
         };
         let fingerprint = worker::progress_mark(&self.site);
         let stall = self.path("stall")?;
-        let (prev, n) = if is_plain_file(&stall) {
-            let t = fs::read_to_string(&stall).unwrap_or_default();
-            let mut l = t.lines();
-            (
-                l.next().unwrap_or("").to_owned(),
-                l.next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0),
-            )
-        } else {
-            (String::new(), 0)
-        };
+        let (prev, n) = read_stall(&stall);
         let mut attempts = if prev == fingerprint { n + 1 } else { 1 };
         if max > 0 {
             if attempts >= max {
-                self.log(&format!(
-                    "stalled — auto-ended, {attempts} attempts no progress, {}/{} done, items left open",
-                    self.ticked,
-                    self.total()
-                ));
-                if let Some(stop) = self.path("stop") {
-                    if let Err(e) = fs::write(&stop, "stalled\n") {
-                        eprintln!("nightshift: {} was not written: {e}", stop.display());
-                    }
-                }
-                return Some(self.end_and_stop(&format!(
-                    "stalled: {}/{} done, {attempts} attempts no progress",
-                    self.ticked,
-                    self.total()
-                )));
+                return Some(self.end_stalled(attempts));
             }
         } else if attempts >= warn {
             self.log(&format!("stall warning — session active, no durable checkpoint since the last {attempts} stop attempts, {}/{} done; keeping shift open", self.ticked, self.total()));
@@ -491,25 +493,62 @@ pub fn run(hook: &Hook) -> u8 {
     0
 }
 
-/// What the ownership protocol knows about this stop: the host, the conversation, its process
-/// where the host vouches for its ancestry, and a revival's nonce and generation.
-fn caller(hook: &Hook, site: &Site) -> Caller {
-    let vouches = hosts::field(hook.host, "VOUCHES_ANCESTRY").as_deref() == Some("1");
-    let (pid, start) = if vouches {
-        ownership::host_process(site, hook.host, super::revival())
-    } else {
-        (String::new(), String::new())
-    };
-    Caller {
-        host: hook.host.to_owned(),
-        session: hook.input.session_id.clone(),
-        transcript: hook.input.transcript.clone(),
-        pid,
-        start,
-        nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
-        generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
-        revival: super::revival(),
+/// The fingerprint and the attempt count the stall marker holds; an empty fingerprint and no
+/// attempts when there is no marker.
+fn read_stall(stall: &Path) -> (String, u64) {
+    if !is_plain_file(stall) {
+        return (String::new(), 0);
     }
+    let t = fs::read_to_string(stall).unwrap_or_default();
+    let mut l = t.lines();
+    (
+        l.next().unwrap_or("").to_owned(),
+        l.next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0),
+    )
+}
+
+/// The answer for a conversation that does not own the shift, or for a helper run, which is let
+/// go at its first stop; `None` for the owner, whose stop the gate decides.
+fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
+    let hook = gate.hook;
+    match ownership::unbound(&gate.site, caller, Mode::Gate, false) {
+        Verdict::Pass => return Some(Answer::Release),
+        Verdict::Refuse(m) => return Some(Answer::Hold(m)),
+        Verdict::Owner => {}
+    }
+    if !ownership::session_present(&gate.site) && !caller.session.is_empty() {
+        let session_host = hook.adapter.session_host(&hook.input.transcript);
+        // A second first-writer losing the claim is not an error: the record already stands.
+        let _ = ownership::session_claim(&gate.site, caller, session_host);
+    }
+    // A conversation the shift has moved away from stops freely.
+    if hook.adapter.stale_origin(&gate.site, &caller.session) {
+        return Some(Answer::Release);
+    }
+    match ownership::ownership(&gate.site, caller, Mode::Gate) {
+        Verdict::Pass => return Some(Answer::Release),
+        Verdict::Refuse(m) => return Some(Answer::Hold(m)),
+        Verdict::Owner => {}
+    }
+    // A helper run is let go at its first stop; its coordinator ticks the item.
+    let run = gate.site.selected_run()?;
+    if gate.site.layout().helper_field(&run, "parent").is_some() {
+        let _ = shift_end::end(&gate.site, "helper stopped");
+        return Some(Answer::Release);
+    }
+    None
+}
+
+/// The open and ticked boxes of the punch list, none of either when there is no list; `None`
+/// when the list cannot be read.
+fn punch_counts(punch_file: Option<&Path>) -> Option<(usize, usize)> {
+    let Some(p) = punch_file.filter(|p| p.is_file()) else {
+        return Some((0, 0));
+    };
+    Some((
+        nightshift_infra::punch_file::count(p, ' ')?,
+        nightshift_infra::punch_file::count(p, 'x')?,
+    ))
 }
 
 fn decide(hook: &Hook) -> Answer {
@@ -530,15 +569,7 @@ fn decide(hook: &Hook) -> Answer {
     }
     let site = base;
     let punch_file = site.path("punch-list");
-    let counts = punch_file.as_deref().map_or(Some((0, 0)), |p| {
-        if !p.is_file() {
-            return Some((0, 0));
-        }
-        Some((
-            nightshift_infra::punch_file::count(p, ' ')?,
-            nightshift_infra::punch_file::count(p, 'x')?,
-        ))
-    });
+    let counts = punch_counts(punch_file.as_deref());
     let unreadable = counts.is_none();
     let (open, ticked) = counts.unwrap_or((0, 0));
     let knob = |key: &str, env: &str| rule(&site, key, env);
@@ -560,7 +591,7 @@ fn decide(hook: &Hook) -> Answer {
         message: String::new(),
     };
     gate.message = gate.expand(&raw_message);
-    let caller = caller(hook, &gate.site);
+    let caller = super::caller(hook, &gate.site);
     // An ended shift the owner asked to have filed is held once so the model can file it.
     if gate.filing_due() {
         gate.log("archive.automatic is on - holding once so this shift can be filed before the session ends");
@@ -588,31 +619,8 @@ fn decide(hook: &Hook) -> Answer {
     if stands_down {
         return Answer::Release;
     }
-    match ownership::unbound(&gate.site, &caller, Mode::Gate, false) {
-        Verdict::Pass => return Answer::Release,
-        Verdict::Refuse(m) => return Answer::Hold(m),
-        Verdict::Owner => {}
-    }
-    if !ownership::session_present(&gate.site) && !caller.session.is_empty() {
-        let session_host = hook.adapter.session_host(&hook.input.transcript);
-        // A second first-writer losing the claim is not an error: the record already stands.
-        let _ = ownership::session_claim(&gate.site, &caller, session_host);
-    }
-    // A conversation the shift has moved away from stops freely.
-    if hook.adapter.stale_origin(&gate.site, &caller.session) {
-        return Answer::Release;
-    }
-    match ownership::ownership(&gate.site, &caller, Mode::Gate) {
-        Verdict::Pass => return Answer::Release,
-        Verdict::Refuse(m) => return Answer::Hold(m),
-        Verdict::Owner => {}
-    }
-    // A helper run is let go at its first stop; its coordinator ticks the item.
-    if let Some(run) = gate.site.selected_run() {
-        if gate.site.layout().helper_field(&run, "parent").is_some() {
-            let _ = shift_end::end(&gate.site, "helper stopped");
-            return Answer::Release;
-        }
+    if let Some(answer) = not_owned(&gate, &caller) {
+        return answer;
     }
     owned(
         &gate,
@@ -638,17 +646,7 @@ fn owned(
         .filter(|_| gate.site.state().root().is_dir())
         .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
     if !unreadable {
-        let from_transcript =
-            hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
-        let transcript = Path::new(&hook.input.transcript);
-        let list: Vec<&Path> = if from_transcript && !hook.input.transcript.is_empty() {
-            vec![transcript]
-        } else {
-            Vec::new()
-        };
-        if let Err(e) = gate_usage::sync(&gate.site, &list) {
-            eprintln!("nightshift: the usage marks were not caught up: {e}");
-        }
+        catch_up_usage(gate);
     }
     // 1. Stop-work order.
     if stop_present() {
@@ -656,18 +654,7 @@ fn owned(
     }
     // 2. Done: no punch list, or every box ticked. An unreadable list is not zero open.
     if !unreadable && (!punch_file.is_some_and(Path::is_file) || gate.open == 0) {
-        // Whether the list moved only decides the shift-log line the note writes itself.
-        let _ = list_history::note(&gate.site);
-        match evidence::park_unreadable(&gate.site) {
-            Ok(note) if !note.is_empty() => gate.log(&note),
-            Ok(_) => {}
-            Err(e) => gate.log(&e),
-        }
-        if let Some(hold) = evidence::hold(&gate.site) {
-            gate.log("evidence missing — the done clock-out stays blocked until the named files are present");
-            return Answer::Hold(hold);
-        }
-        return gate.end_and_stop(&format!("shift done: {}/{}", gate.ticked, gate.total()));
+        return clock_out_done(gate);
     }
     // 3. Quitting time.
     if gate.deadline_passed() {
@@ -676,11 +663,7 @@ fn owned(
             gate.ticked,
             gate.total()
         ));
-        if let Some(stop) = gate.path("stop") {
-            if let Err(e) = fs::write(&stop, "deadline\n") {
-                eprintln!("nightshift: {} was not written: {e}", stop.display());
-            }
-        }
+        gate.write_stop("deadline");
         return gate.end_and_stop(&format!(
             "quitting time: {}/{} done, items left open",
             gate.ticked,
@@ -688,56 +671,107 @@ fn owned(
         ));
     }
     let transcript = Path::new(&hook.input.transcript);
-    // A headless worker told to park what blocks it is let go at its next stop, unless its turn
-    // ended at a usage limit: then the hold is dropped so the watchman can retry after the reset.
-    if gate.worker_release_due() {
-        if hook.adapter.limit_turn_ended(transcript, false) {
-            if let Some(f) = gate.path("worker-blocked") {
-                if let Err(e) = fs::remove_file(&f) {
-                    eprintln!("nightshift: {} was not removed: {e}", f.display());
-                }
+    release_blocked_worker(gate, transcript)
+        .or_else(|| release_at_limit(gate, transcript))
+        .or_else(|| release_for_subagents(gate, transcript))
+        .unwrap_or_else(|| keep_working(gate))
+}
+
+/// Catches the usage marks up, from the transcript when the host keeps its usage there.
+fn catch_up_usage(gate: &Gate<'_>) {
+    let hook = gate.hook;
+    let from_transcript = hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
+    let transcript = Path::new(&hook.input.transcript);
+    let list: Vec<&Path> = if from_transcript && !hook.input.transcript.is_empty() {
+        vec![transcript]
+    } else {
+        Vec::new()
+    };
+    if let Err(e) = gate_usage::sync(&gate.site, &list) {
+        eprintln!("nightshift: the usage marks were not caught up: {e}");
+    }
+}
+
+/// The done clock-out: notes the list, parks unreadable evidence, and ends the shift unless named
+/// evidence is missing.
+fn clock_out_done(gate: &Gate<'_>) -> Answer {
+    // Whether the list moved only decides the shift-log line the note writes itself.
+    let _ = list_history::note(&gate.site);
+    match evidence::park_unreadable(&gate.site) {
+        Ok(note) if !note.is_empty() => gate.log(&note),
+        Ok(_) => {}
+        Err(e) => gate.log(&e),
+    }
+    if let Some(hold) = evidence::hold(&gate.site) {
+        gate.log(
+            "evidence missing — the done clock-out stays blocked until the named files are present",
+        );
+        return Answer::Hold(hold);
+    }
+    gate.end_and_stop(&format!("shift done: {}/{}", gate.ticked, gate.total()))
+}
+
+/// A headless worker told to park what blocks it is let go at its next stop, unless its turn
+/// ended at a usage limit: then the hold is dropped so the watchman can retry after the reset.
+fn release_blocked_worker(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
+    if !gate.worker_release_due() {
+        return None;
+    }
+    let hook = gate.hook;
+    if hook.adapter.limit_turn_ended(transcript, false) {
+        if let Some(f) = gate.path("worker-blocked") {
+            if let Err(e) = fs::remove_file(&f) {
+                eprintln!("nightshift: {} was not removed: {e}", f.display());
             }
-        } else {
-            gate.log("blocked worker released — it moved nothing since its launch; no revival until Start is run again");
-            nightshift_infra::events::record(
-                &gate.site,
-                &nightshift_infra::events::writer(&format!("session-{}", hook.input.session_id)),
-                nightshift_infra::events::note(
-                    nightshift_domain::events::Kind::Blocked,
-                    hook.host,
-                    "",
-                    "a headless worker moved nothing and parked what blocks it",
-                ),
-            );
-            return Answer::Release;
         }
+        return None;
     }
-    // A usage limit ends the turn whatever the gate answers: release with the shift still armed,
-    // and the watchman resumes the conversation once the limit lets it.
-    if !hook.input.transcript.is_empty() && hook.adapter.limit_turn_ended(transcript, false) {
-        if let Err(e) = usage::pause(&gate.site, "usage limit", None) {
-            eprintln!("nightshift: the usage-limit pause was not recorded: {e}");
-        }
-        gate.log(&format!("usage limit — stop released with {} open; the shift stays armed and the watchman resumes it after the reset", gate.open));
-        return Answer::Release;
+    gate.log("blocked worker released — it moved nothing since its launch; no revival until Start is run again");
+    nightshift_infra::events::record(
+        &gate.site,
+        &nightshift_infra::events::writer(&format!("session-{}", hook.input.session_id)),
+        nightshift_infra::events::note(
+            nightshift_domain::events::Kind::Blocked,
+            hook.host,
+            "",
+            "a headless worker moved nothing and parked what blocks it",
+        ),
+    );
+    Some(Answer::Release)
+}
+
+/// A usage limit ends the turn whatever the gate answers: release with the shift still armed,
+/// and the watchman resumes the conversation once the limit lets it.
+fn release_at_limit(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
+    let hook = gate.hook;
+    if hook.input.transcript.is_empty() || !hook.adapter.limit_turn_ended(transcript, false) {
+        return None;
     }
-    // A coordinator waiting on its own subagents has not stopped: the host wakes it when they
-    // report, and the watchman counts their work as the session's. One that stopped writing for
-    // the idle window no longer counts, so a hung subagent falls back to the usual hold.
+    if let Err(e) = usage::pause(&gate.site, "usage limit", None) {
+        eprintln!("nightshift: the usage-limit pause was not recorded: {e}");
+    }
+    gate.log(&format!("usage limit — stop released with {} open; the shift stays armed and the watchman resumes it after the reset", gate.open));
+    Some(Answer::Release)
+}
+
+/// A coordinator waiting on its own subagents has not stopped: the host wakes it when they
+/// report, and the watchman counts their work as the session's. One that stopped writing for the
+/// idle window no longer counts, so a hung subagent falls back to the usual hold.
+fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
+    let hook = gate.hook;
+    if hook.input.transcript.is_empty() {
+        return None;
+    }
     let window = u64::try_from(nightshift_infra::idle::window(&gate.site)).unwrap_or(0) * 60;
     let since = std::time::SystemTime::now()
         .checked_sub(std::time::Duration::from_secs(window))
         .unwrap_or(std::time::UNIX_EPOCH);
-    let live = if hook.input.transcript.is_empty() {
-        0
-    } else {
-        hook.adapter.live_subagents(transcript, since)
-    };
-    if live > 0 {
-        gate.log(&format!("waiting on {live} subagent(s) still at work — stop released with {} open; the host wakes the session when they report", gate.open));
-        return Answer::Release;
+    let live = hook.adapter.live_subagents(transcript, since);
+    if live == 0 {
+        return None;
     }
-    keep_working(gate)
+    gate.log(&format!("waiting on {live} subagent(s) still at work — stop released with {} open; the host wakes the session when they report", gate.open));
+    Some(Answer::Release)
 }
 
 /// Nothing released the stop: the stall and long-unit checks, then the hold that re-injects the

@@ -150,27 +150,13 @@ impl ParkScan<'_> {
         }
         if let Some(rest) = t.strip_prefix("###").filter(|r| r.starts_with(' ')) {
             self.begin('h', rest.trim_start_matches(' '));
-        } else if t.starts_with('#')
-            || t.starts_with("Filed:")
-            || t.starts_with("- Filed:")
-            || t.starts_with("(empty")
-        {
+        } else if ends_entry(t) {
             self.flush();
         } else if let Some(m) = DEF_RB.find(t).filter(|_| self.open) {
-            if m.as_str().contains("Default") {
-                self.field = 'd';
-                self.cur.default.clear();
-            } else {
-                self.field = 'r';
-                self.cur.rollback.clear();
-            }
+            self.start_field(m.as_str().contains("Default"));
             self.add(&t[m.end()..]);
         } else if let Some(rest) = t.strip_prefix("- ") {
-            if self.open && self.mode == 'h' {
-                self.add(rest);
-            } else {
-                self.begin('b', rest);
-            }
+            self.bullet(rest);
         } else if !self.open || (self.mode == 'b' && self.blank && !t.starts_with(' ')) {
             self.begin('p', t);
         } else {
@@ -178,6 +164,35 @@ impl ParkScan<'_> {
         }
         self.blank = false;
     }
+
+    /// A `Default:` or `Rollback:` label: what follows fills that field afresh.
+    fn start_field(&mut self, default: bool) {
+        if default {
+            self.field = 'd';
+            self.cur.default.clear();
+        } else {
+            self.field = 'r';
+            self.cur.rollback.clear();
+        }
+    }
+
+    /// A bullet: a line of the open heading's entry, or an entry of its own.
+    fn bullet(&mut self, rest: &str) {
+        if self.open && self.mode == 'h' {
+            self.add(rest);
+        } else {
+            self.begin('b', rest);
+        }
+    }
+}
+
+/// Whether a line ends the entry before it without starting one: a heading, a filed pointer or
+/// an empty-section notice.
+fn ends_entry(t: &str) -> bool {
+    t.starts_with('#')
+        || t.starts_with("Filed:")
+        || t.starts_with("- Filed:")
+        || t.starts_with("(empty")
 }
 
 /// Every decision below the parking lot's rule that still waits for the owner: a `### ` heading
@@ -237,12 +252,7 @@ pub fn snags(log: &str, day: &str) -> Vec<(String, String)> {
             continue;
         }
         let t = raw.trim_end_matches(' ');
-        if t.is_empty()
-            || t.starts_with('#')
-            || t.starts_with("Filed:")
-            || t.starts_with("- Filed:")
-            || t.starts_with("(empty")
-        {
+        if t.is_empty() || ends_entry(t) {
             flush(&mut entry);
         } else if let Some(rest) = t.strip_prefix("- ") {
             flush(&mut entry);
@@ -291,67 +301,9 @@ pub fn review(marks: &[(i64, String)], log: &str) -> History {
     let mut current: Option<usize> = None;
     for raw in log.split_terminator('\n') {
         if let Some(rest) = raw.strip_prefix("@@\t") {
-            let mut fields = rest.splitn(3, '\t');
-            let (hash, at, subject) = (
-                fields.next().unwrap_or(""),
-                fields.next().unwrap_or(""),
-                fields.next().unwrap_or(""),
-            );
-            let at: i64 = at.trim().parse().unwrap_or(0);
-            if hist.first.is_empty() {
-                hash.clone_into(&mut hist.first);
-            }
-            hash.clone_into(&mut hist.last);
-            let owner = marks
-                .iter()
-                .find(|(stamp, _)| *stamp >= at)
-                .filter(|(_, label)| label != "arm" && !label.is_empty())
-                .map_or_else(
-                    || Owner::Commit {
-                        hash: hash.to_owned(),
-                        subject: subject.to_owned(),
-                    },
-                    |(_, label)| Owner::Item(label.clone()),
-                );
-            let at = hist
-                .groups
-                .iter()
-                .position(|existing| existing.owner == owner)
-                .unwrap_or_else(|| {
-                    hist.groups.push(Group {
-                        lines: 0,
-                        files: 0,
-                        added: 0,
-                        removed: 0,
-                        commits: 0,
-                        owner,
-                    });
-                    files.push(Vec::new());
-                    hist.groups.len() - 1
-                });
-            hist.groups[at].commits += 1;
-            current = Some(at);
-            continue;
-        }
-        let Some(at) = current else { continue };
-        let mut fields = raw.splitn(3, '\t');
-        let (added, removed, path) = (fields.next().unwrap_or(""), fields.next(), fields.next());
-        let (Some(removed), Some(path)) = (removed, path) else {
-            continue;
-        };
-        let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit() || b == b'-');
-        if !numeric(added) || !numeric(removed) {
-            continue;
-        }
-        if !files[at].iter().any(|p| p == path) {
-            files[at].push(path.to_owned());
-            hist.groups[at].files += 1;
-        }
-        if let Ok(n) = added.parse::<u64>() {
-            hist.groups[at].added += n;
-        }
-        if let Ok(n) = removed.parse::<u64>() {
-            hist.groups[at].removed += n;
+            current = Some(commit_group(&mut hist, &mut files, marks, rest));
+        } else if let Some(at) = current {
+            add_numstat(&mut hist.groups[at], &mut files[at], raw);
         }
     }
     for group in &mut hist.groups {
@@ -360,46 +312,141 @@ pub fn review(marks: &[(i64, String)], log: &str) -> History {
     hist
 }
 
+/// A commit line's group, by the item whose mark came first at or after it, added when new; the
+/// commit counted in it.
+fn commit_group(
+    hist: &mut History,
+    files: &mut Vec<Vec<String>>,
+    marks: &[(i64, String)],
+    rest: &str,
+) -> usize {
+    let mut fields = rest.splitn(3, '\t');
+    let (hash, at, subject) = (
+        fields.next().unwrap_or(""),
+        fields.next().unwrap_or(""),
+        fields.next().unwrap_or(""),
+    );
+    let at: i64 = at.trim().parse().unwrap_or(0);
+    if hist.first.is_empty() {
+        hash.clone_into(&mut hist.first);
+    }
+    hash.clone_into(&mut hist.last);
+    let owner = marks
+        .iter()
+        .find(|(stamp, _)| *stamp >= at)
+        .filter(|(_, label)| label != "arm" && !label.is_empty())
+        .map_or_else(
+            || Owner::Commit {
+                hash: hash.to_owned(),
+                subject: subject.to_owned(),
+            },
+            |(_, label)| Owner::Item(label.clone()),
+        );
+    let at = hist
+        .groups
+        .iter()
+        .position(|existing| existing.owner == owner)
+        .unwrap_or_else(|| {
+            hist.groups.push(Group {
+                lines: 0,
+                files: 0,
+                added: 0,
+                removed: 0,
+                commits: 0,
+                owner,
+            });
+            files.push(Vec::new());
+            hist.groups.len() - 1
+        });
+    hist.groups[at].commits += 1;
+    at
+}
+
+/// One `--numstat` line added to its group: a file counted once, its lines added and removed.
+fn add_numstat(group: &mut Group, files: &mut Vec<String>, raw: &str) {
+    let mut fields = raw.splitn(3, '\t');
+    let (added, removed, path) = (fields.next().unwrap_or(""), fields.next(), fields.next());
+    let (Some(removed), Some(path)) = (removed, path) else {
+        return;
+    };
+    let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit() || b == b'-');
+    if !numeric(added) || !numeric(removed) {
+        return;
+    }
+    if !files.iter().any(|p| p == path) {
+        files.push(path.to_owned());
+        group.files += 1;
+    }
+    if let Ok(n) = added.parse::<u64>() {
+        group.added += n;
+    }
+    if let Ok(n) = removed.parse::<u64>() {
+        group.removed += n;
+    }
+}
+
 /// Consecutive `<stamp> · <message>` lines with the same message as one line, `<first> to <last>
 /// · <message> (<n> times)`, the last stamp without its date when the day is the same.
 #[must_use]
 pub fn collapse_repeats(lines: &[String]) -> Vec<String> {
     let sep = format!(" {DOT} ");
     let mut out = Vec::new();
-    let mut run: Option<(String, String, String, String, usize)> = None;
-    let flush = |run: &mut Option<(String, String, String, String, usize)>,
-                 out: &mut Vec<String>| {
-        if let Some((msg, first, last, line, n)) = run.take() {
-            if n == 1 {
-                out.push(line);
-            } else {
-                let shown = if first.get(..10) == last.get(..10) {
-                    last.get(11..).unwrap_or("").to_owned()
-                } else {
-                    last
-                };
-                out.push(format!("{first} to {shown}{sep}{msg} ({n} times)"));
-            }
-        }
-    };
+    let mut run: Option<Run> = None;
     for line in lines {
         let (stamp, msg) = line
             .split_once(&sep)
             .map_or((String::new(), line.clone()), |(s, m)| {
                 (s.to_owned(), m.to_owned())
             });
-        if let Some(r) = run.as_mut() {
-            if !stamp.is_empty() && !r.1.is_empty() && msg == r.0 {
-                r.4 += 1;
-                r.2 = stamp;
-                continue;
-            }
+        if let Some(r) = run.as_mut().filter(|r| r.repeats(&stamp, &msg)) {
+            r.n += 1;
+            r.last = stamp;
+            continue;
         }
-        flush(&mut run, &mut out);
-        run = Some((msg, stamp.clone(), stamp, line.clone(), 1));
+        out.extend(run.take().map(|r| r.line(&sep)));
+        run = Some(Run {
+            msg,
+            first: stamp.clone(),
+            last: stamp,
+            line: line.clone(),
+            n: 1,
+        });
     }
-    flush(&mut run, &mut out);
+    out.extend(run.map(|r| r.line(&sep)));
     out
+}
+
+/// Consecutive lines with one message: the message, the first and last stamps, the first line
+/// as written, and how many.
+struct Run {
+    msg: String,
+    first: String,
+    last: String,
+    line: String,
+    n: usize,
+}
+
+impl Run {
+    /// Whether a stamped line with `msg` continues the run.
+    fn repeats(&self, stamp: &str, msg: &str) -> bool {
+        !stamp.is_empty() && !self.first.is_empty() && msg == self.msg
+    }
+
+    /// The run as one line: the line itself when it ran once.
+    fn line(self, sep: &str) -> String {
+        if self.n == 1 {
+            return self.line;
+        }
+        let shown = if self.first.get(..10) == self.last.get(..10) {
+            self.last.get(11..).unwrap_or("").to_owned()
+        } else {
+            self.last
+        };
+        format!(
+            "{} to {shown}{sep}{} ({} times)",
+            self.first, self.msg, self.n
+        )
+    }
 }
 
 /// Take `value` unless an earlier entry already gave a non-empty one.
@@ -466,24 +513,28 @@ pub fn gate_commands(punch: &str) -> Vec<String> {
             }
             continue;
         }
-        if !inside {
-            continue;
-        }
-        let mut rest = line;
-        while let Some((_, after)) = rest.split_once('`') {
-            let (cmd, tail) = after.split_once('`').unwrap_or((after, ""));
-            rest = tail;
-            if is_command(cmd) {
-                out.push(cmd.to_owned());
-            }
-            if tail.is_empty() && !after.contains('`') {
-                break;
-            }
+        if inside {
+            push_commands(line, &mut out);
         }
     }
     out.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     out.dedup();
     out
+}
+
+/// Adds each backtick span of `line` that is a command.
+fn push_commands(line: &str, out: &mut Vec<String>) {
+    let mut rest = line;
+    while let Some((_, after)) = rest.split_once('`') {
+        let (cmd, tail) = after.split_once('`').unwrap_or((after, ""));
+        rest = tail;
+        if is_command(cmd) {
+            out.push(cmd.to_owned());
+        }
+        if tail.is_empty() && !after.contains('`') {
+            break;
+        }
+    }
 }
 
 fn is_command(cmd: &str) -> bool {

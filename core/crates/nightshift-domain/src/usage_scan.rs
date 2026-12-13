@@ -80,65 +80,100 @@ fn limit_reply(line: &str) -> bool {
 /// task; a Claude Code transcript fails on its limit note and resumes at the next real user turn.
 #[must_use]
 pub fn intervals(text: &str, kind: &str) -> String {
-    let mut pauses: Vec<(String, String)> = Vec::new();
-    let mut failed: Option<String> = None;
-    let mut tried: Option<String> = None;
+    let mut scan = PauseScan::default();
     for line in text.split_terminator('\n') {
-        let mut at = line_epoch(line).map(|e| e.to_string());
+        let at = line_epoch(line).map(|e| e.to_string());
         if kind == "rollout" {
-            if failed.is_some() && line.contains("\"type\":\"task_started\"") {
-                if let (Some(f), Some(a)) = (&failed, &at) {
-                    pauses.push((f.clone(), a.clone()));
-                }
-                failed = None;
-                continue;
-            }
-            if line.contains("usage_limit_exceeded") {
-                if at.is_none() {
-                    at = COMPLETED.captures(line).map(|c| c[1].to_owned());
-                }
-                let Some(a) = at else { continue };
-                if let Some(f) = failed.replace(a) {
-                    pauses.push((f, String::new()));
-                }
-            }
-            continue;
+            scan.rollout_line(line, at);
+        } else {
+            scan.transcript_line(line, at);
         }
-        let user_turn = line.contains("\"type\":\"user\"")
-            && !line.contains("\"isMeta\":true")
-            && !line.contains("\"tool_use_id\"")
-            && !line.contains("Usage limit reached");
+    }
+    if let Some(f) = scan.failed {
+        scan.pauses.push((f, String::new()));
+    }
+    scan.pauses
+        .iter()
+        .fold(String::new(), |out, (f, a)| out + f + "\t" + a + "\n")
+}
+
+/// The pauses found so far, the failure still open, and the turn that tried to resume it.
+#[derive(Default)]
+struct PauseScan {
+    pauses: Vec<(String, String)>,
+    failed: Option<String>,
+    tried: Option<String>,
+}
+
+impl PauseScan {
+    /// A failure at `at`; one already open is a pause that never resumed.
+    fn fail(&mut self, at: String) {
+        if let Some(f) = self.failed.replace(at) {
+            self.pauses.push((f, String::new()));
+        }
+    }
+
+    /// A Codex rollout line: the limit error fails, the next task resumes.
+    fn rollout_line(&mut self, line: &str, at: Option<String>) {
+        if self.failed.is_some() && line.contains("\"type\":\"task_started\"") {
+            if let (Some(f), Some(a)) = (self.failed.take(), at) {
+                self.pauses.push((f, a));
+            }
+            return;
+        }
+        if !line.contains("usage_limit_exceeded") {
+            return;
+        }
+        if let Some(a) = at.or_else(|| COMPLETED.captures(line).map(|c| c[1].to_owned())) {
+            self.fail(a);
+        }
+    }
+
+    /// A Claude Code transcript line: the limit note fails, a real user turn that gets a reply
+    /// resumes.
+    fn transcript_line(&mut self, line: &str, at: Option<String>) {
         // A turn ends the pause only once it gets a real reply: a revival the limit answers
         // leaves the pause open.
-        if user_turn && failed.is_some() {
+        if self.failed.is_some() && user_turn(line) {
             if let Some(a) = &at {
-                tried.get_or_insert_with(|| a.clone());
+                self.tried.get_or_insert_with(|| a.clone());
             }
         }
-        if line.contains("\"type\":\"assistant\"") {
-            if let Some(t) = tried.take() {
-                if limit_reply(line) {
-                    continue;
-                }
-                if let Some(f) = failed.take() {
-                    pauses.push((f, t));
-                }
-            }
+        if self.limit_answers(line) {
+            return;
         }
         if line.contains("Usage limit reached") && line.contains("\"isMeta\":true") {
             if let Some(a) = at {
-                if let Some(f) = failed.replace(a) {
-                    pauses.push((f, String::new()));
-                }
+                self.fail(a);
             }
         }
     }
-    if let Some(f) = failed {
-        pauses.push((f, String::new()));
+
+    /// An assistant reply to a resuming turn: a real reply closes the pause; whether it was the
+    /// limit error instead, which leaves the pause open.
+    fn limit_answers(&mut self, line: &str) -> bool {
+        if !line.contains("\"type\":\"assistant\"") {
+            return false;
+        }
+        let Some(t) = self.tried.take() else {
+            return false;
+        };
+        if limit_reply(line) {
+            return true;
+        }
+        if let Some(f) = self.failed.take() {
+            self.pauses.push((f, t));
+        }
+        false
     }
-    pauses
-        .iter()
-        .fold(String::new(), |out, (f, a)| out + f + "\t" + a + "\n")
+}
+
+/// Whether a transcript line is a real user turn, not a meta note, a tool result or the limit.
+fn user_turn(line: &str) -> bool {
+    line.contains("\"type\":\"user\"")
+        && !line.contains("\"isMeta\":true")
+        && !line.contains("\"tool_use_id\"")
+        && !line.contains("Usage limit reached")
 }
 
 #[cfg(test)]

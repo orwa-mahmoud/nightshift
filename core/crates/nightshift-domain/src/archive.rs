@@ -84,35 +84,17 @@ impl Relocation<'_> {
         let mut i = 0;
         while i < b.len() {
             if b[i] == b'`' {
-                let close = b[i + 1..]
-                    .iter()
-                    .position(|c| *c == b'`')
-                    .map_or(b.len(), |p| i + 1 + p + 1);
-                out.push_str(&line[i..close.min(b.len())]);
+                let close = code_span_end(b, i);
+                out.push_str(&line[i..close]);
                 i = close;
                 continue;
             }
-            if b[i] == b']' && b.get(i + 1) == Some(&b'(') {
-                let mut depth = 1;
-                let mut stop = i + 2;
-                while stop < b.len() {
-                    match b[stop] {
-                        b'(' => depth += 1,
-                        b')' => depth -= 1,
-                        _ => {}
-                    }
-                    if depth == 0 {
-                        break;
-                    }
-                    stop += 1;
-                }
-                if depth == 0 {
-                    out.push_str("](");
-                    out.push_str(&self.repoint(&line[i + 2..stop]));
-                    out.push(')');
-                    i = stop + 1;
-                    continue;
-                }
+            if let Some(stop) = link_target_end(b, i) {
+                out.push_str("](");
+                out.push_str(&self.repoint(&line[i + 2..stop]));
+                out.push(')');
+                i = stop + 1;
+                continue;
             }
             let ch = line[i..].chars().next().unwrap_or(' ');
             out.push(ch);
@@ -419,34 +401,42 @@ fn inline_targets(line: &str) -> Vec<&str> {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'`' {
-            let mut t = i + 1;
-            while t < b.len() && b[t] != b'`' {
-                t += 1;
-            }
-            i = t + 1;
-            continue;
+            i = code_span_end(b, i);
+        } else if let Some(stop) = link_target_end(b, i) {
+            out.push(&line[i + 2..stop]);
+            i = stop + 1;
+        } else {
+            i += 1;
         }
-        if b[i] == b']' && b.get(i + 1) == Some(&b'(') {
-            let mut depth = 1;
-            let mut stop = i + 2;
-            while stop < b.len() {
-                match b[stop] {
-                    b'(' => depth += 1,
-                    b')' => depth -= 1,
-                    _ => {}
-                }
-                if depth == 0 {
-                    break;
-                }
-                stop += 1;
-            }
-            if depth == 0 {
-                out.push(&line[i + 2..stop]);
-                i = stop + 1;
-                continue;
-            }
-        }
-        i += 1;
     }
     out
+}
+
+/// Where the code span a backtick at `i` opens ends: past its closing backtick, or the end of
+/// the line.
+fn code_span_end(b: &[u8], i: usize) -> usize {
+    b[i + 1..]
+        .iter()
+        .position(|c| *c == b'`')
+        .map_or(b.len(), |p| i + 1 + p + 1)
+}
+
+/// The closing parenthesis of the link target a `](` at `i` opens, nested parentheses
+/// balanced; `None` when `i` opens none or it never closes.
+fn link_target_end(b: &[u8], i: usize) -> Option<usize> {
+    if b[i] != b']' || b.get(i + 1) != Some(&b'(') {
+        return None;
+    }
+    let mut depth = 1;
+    for (stop, c) in b.iter().enumerate().skip(i + 2) {
+        match c {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return Some(stop);
+        }
+    }
+    None
 }

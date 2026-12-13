@@ -157,60 +157,11 @@ fn os_for(target: &str) -> Result<Os, u8> {
 fn entry(a: &Args) -> Result<Entry, u8> {
     let host = fs::canonicalize(&a.project)
         .map_err(|_| fail(&format!("cannot cd to {}", a.project.display())))?;
-    let link = host.join(nightshift_domain::layout::LINK_FILE);
-    let project = if link.exists() || link.is_symlink() {
-        workspace_root(&host).map_err(|_| {
-            fail(&format!(
-                "invalid .nightshift-link at {} — Nightshift will not guess a workspace",
-                host.display()
-            ))
-        })?
-    } else {
-        host.clone()
-    };
-    if !project
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
-        return Err(fail(&format!(
-            "no .nightshift at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)",
-            project.display()
-        )));
-    }
-    let kind = nightshift_infra::state_dir::kind(&project);
-    if matches!(kind, StateKind::Malformed | StateKind::Future) {
-        return Err(fail(&refuse_message(kind)));
-    }
+    let project = workspace_of(&host)?;
     let site = Site::open(&project, super::named_run())
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}")))?;
-    let name = project
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned());
-    let slug: String = name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    let id = format!(
-        "{}-{}",
-        slug.trim_end_matches('-'),
-        nightshift_domain::cksum::cksum(project.display().to_string().as_bytes())
-    );
-    let mut run_env = String::new();
-    let mut run_name = String::new();
-    if site.keeps_runs() {
-        if let Some(run) = site.selected_run() {
-            run_env = format!("NIGHTSHIFT_RUN={} ", shell_quote(&run));
-            run_name = run;
-        } else {
-            let runs = nightshift_domain::layout::runs(site.state());
-            if a.mode == Mode::Generate && !runs.is_empty() {
-                let list: String = runs.iter().fold(String::new(), |l, r| l + r + " ");
-                return Err(fail(&format!(
-                    "several runs and none named - set NIGHTSHIFT_RUN to one of: {list}"
-                )));
-            }
-        }
-    }
+    let id = schedule_id(&project);
+    let (run_env, run_name) = run_of(&site, a.mode)?;
     let log = site
         .path("scheduled-log")
         .map_or_default(|p| p.display().to_string());
@@ -248,6 +199,70 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         systemd_dir,
         log,
     })
+}
+
+/// The workspace `host` names, itself or through its link, once it holds readable records.
+fn workspace_of(host: &Path) -> Result<PathBuf, u8> {
+    let link = host.join(nightshift_domain::layout::LINK_FILE);
+    let project = if link.exists() || link.is_symlink() {
+        workspace_root(host).map_err(|_| {
+            fail(&format!(
+                "invalid .nightshift-link at {} — Nightshift will not guess a workspace",
+                host.display()
+            ))
+        })?
+    } else {
+        host.to_path_buf()
+    };
+    if !project
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
+        return Err(fail(&format!(
+            "no .nightshift at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)",
+            project.display()
+        )));
+    }
+    let kind = nightshift_infra::state_dir::kind(&project);
+    if matches!(kind, StateKind::Malformed | StateKind::Future) {
+        return Err(fail(&refuse_message(kind)));
+    }
+    Ok(project)
+}
+
+/// The entry's id: the project folder's name as a slug, then the checksum of its path.
+fn schedule_id(project: &Path) -> String {
+    let name = project
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let slug: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    format!(
+        "{}-{}",
+        slug.trim_end_matches('-'),
+        nightshift_domain::cksum::cksum(project.display().to_string().as_bytes())
+    )
+}
+
+/// The run the entry starts, as the environment its command sets and by name; none for a
+/// workspace without runs. Generating an entry with several runs and none named is refused.
+fn run_of(site: &Site, mode: Mode) -> Result<(String, String), u8> {
+    if !site.keeps_runs() {
+        return Ok((String::new(), String::new()));
+    }
+    if let Some(run) = site.selected_run() {
+        return Ok((format!("NIGHTSHIFT_RUN={} ", shell_quote(&run)), run));
+    }
+    let runs = nightshift_domain::layout::runs(site.state());
+    if mode == Mode::Generate && !runs.is_empty() {
+        let list: String = runs.iter().fold(String::new(), |l, r| l + r + " ");
+        return Err(fail(&format!(
+            "several runs and none named - set NIGHTSHIFT_RUN to one of: {list}"
+        )));
+    }
+    Ok((String::new(), String::new()))
 }
 
 fn output(program: &str, args: &[&str]) -> Option<String> {
@@ -302,44 +317,46 @@ impl Entry {
     }
 
     fn show_registered(&self) -> String {
-        let mut out = String::new();
-        let mut line = |label: &str, value: &str| {
-            for part in ["  ", label, value, "\n"] {
-                out.push_str(part);
-            }
-        };
+        self.registered_lines()
+            .into_iter()
+            .fold(String::new(), |mut out, (label, value)| {
+                for part in ["  ", label, &value, "\n"] {
+                    out.push_str(part);
+                }
+                out
+            })
+    }
+
+    /// What the scheduler holds of this entry, as labelled values: the files it was written to,
+    /// the scheduler's own lines for it, or the task and its state.
+    fn registered_lines(&self) -> Vec<(&'static str, String)> {
+        let mut found = Vec::new();
         match self.os {
             Os::Launchd => {
                 if self.plist.is_file() {
-                    line("plist:    ", &self.plist.display().to_string());
+                    found.push(("plist:    ", self.plist.display().to_string()));
                 }
-                for l in self.os_lines() {
-                    line("launchd:  ", &l);
-                }
+                found.extend(self.os_lines().into_iter().map(|l| ("launchd:  ", l)));
             }
             Os::Systemd => {
                 for (label, f) in [("service:  ", &self.service), ("timer:    ", &self.timer)] {
                     if f.is_file() {
-                        line(label, &f.display().to_string());
+                        found.push((label, f.display().to_string()));
                     }
                 }
             }
-            Os::Cron => {
-                for l in self.os_lines() {
-                    line("crontab:  ", &l);
-                }
-            }
+            Os::Cron => found.extend(self.os_lines().into_iter().map(|l| ("crontab:  ", l))),
             Os::TaskScheduler => {
-                line(
+                found.push((
                     "task: ",
-                    &format!("{}{}", super::schedule_tasks::TASK_PATH, self.task),
-                );
+                    format!("{}{}", super::schedule_tasks::TASK_PATH, self.task),
+                ));
                 if let Some(state) = super::schedule_tasks::state(&self.task) {
-                    line("state: ", &state);
+                    found.push(("state: ", state));
                 }
             }
         }
-        out
+        found
     }
 
     fn open(&self, key: &str, counter: fn(&str) -> usize) -> usize {

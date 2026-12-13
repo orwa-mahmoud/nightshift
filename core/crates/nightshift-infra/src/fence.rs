@@ -134,34 +134,13 @@ pub fn read(site: &Site) -> Reading {
     let Some(lease) = lease::load(site) else {
         return Reading::unavailable();
     };
-    let record = site.path("session").unwrap_or_default();
-    let mut session: Option<(String, String)> = None;
-    if fs::symlink_metadata(&record).is_ok() {
-        if !session_present(site) {
-            return Reading::unavailable();
-        }
-        let sid = session_line(site, 1);
-        let pid: String = session_line(site, 3)
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        let start = session_line(site, 4);
-        let mut host: String = session_line(site, 5)
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        if host.is_empty() {
-            hosts::legacy_default().clone_into(&mut host);
-        }
-        if !hosts::known(&host) || sid.is_empty() {
-            return Reading::unavailable();
-        }
-        session = Some((pid, start));
-    }
-    let (mut fenced, mut active, mut duplicate) = (false, false, false);
-    if lease.pid.is_empty() {
-        fenced = true;
-    } else {
+    let session = match recorded_session(site) {
+        SessionRecord::Unusable => return Reading::unavailable(),
+        SessionRecord::Absent => None,
+        SessionRecord::Process(pid, start) => Some((pid, start)),
+    };
+    let (mut fenced, mut active, mut duplicate) = (lease.pid.is_empty(), false, false);
+    if !fenced {
         match recorded(&lease.pid, &lease.start) {
             Alive::Yes => active = true,
             Alive::No => fenced = true,
@@ -190,4 +169,42 @@ pub fn read(site: &Site) -> Reading {
         fenced,
         active,
     }
+}
+
+/// What the conversation record tells the fence.
+enum SessionRecord {
+    /// There is no record.
+    Absent,
+    /// The record cannot be read, or names an unknown host or no session.
+    Unusable,
+    /// The recorded process: its pid, empty when none is recorded, and its start.
+    Process(String, String),
+}
+
+/// The conversation record, read for the fence.
+fn recorded_session(site: &Site) -> SessionRecord {
+    let record = site.path("session").unwrap_or_default();
+    if fs::symlink_metadata(&record).is_err() {
+        return SessionRecord::Absent;
+    }
+    if !session_present(site) {
+        return SessionRecord::Unusable;
+    }
+    let sid = session_line(site, 1);
+    let pid: String = session_line(site, 3)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let start = session_line(site, 4);
+    let mut host: String = session_line(site, 5)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if host.is_empty() {
+        hosts::legacy_default().clone_into(&mut host);
+    }
+    if !hosts::known(&host) || sid.is_empty() {
+        return SessionRecord::Unusable;
+    }
+    SessionRecord::Process(pid, start)
 }

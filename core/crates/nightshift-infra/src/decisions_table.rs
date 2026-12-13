@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -50,6 +50,47 @@ fn raw_id(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
+/// The files a table reads in `dir`, as paths relative to `root`, into `out`; its folders go on
+/// `stack`.
+fn scan_dir(root: &Path, dir: &Path, stack: &mut Vec<PathBuf>, out: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            stack.push(path);
+            continue;
+        }
+        if !kind.is_file() {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if is_read(&rel, &entry.file_name().to_string_lossy()) {
+            out.push(rel);
+        }
+    }
+}
+
+/// Whether a table reads the file at `rel`, called `name`: a receipt named by an id, a decision
+/// file or a parking lot.
+fn is_read(rel: &str, name: &str) -> bool {
+    let md = Path::new(name).extension().is_some_and(|e| e == "md");
+    let receipt = rel.contains("receipts/")
+        && md
+        && name.len() >= 8
+        && name[..name.len() - 3].chars().rev().nth(4) == Some('-');
+    let decision = rel.contains("inbox/decisions/") && md;
+    receipt || decision || name == "parking-lot.md"
+}
+
 /// The relative paths a table reads under `root`, in byte order: receipts named by an id,
 /// decision files and parking lots, under each of `under`.
 #[must_use]
@@ -58,37 +99,7 @@ pub fn paths(root: &Path, under: &[&str]) -> Vec<String> {
     for start in under {
         let mut stack = vec![root.join(start)];
         while let Some(dir) = stack.pop() {
-            let Ok(entries) = fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                let Ok(kind) = entry.file_type() else {
-                    continue;
-                };
-                if kind.is_dir() {
-                    stack.push(path);
-                    continue;
-                }
-                if !kind.is_file() {
-                    continue;
-                }
-                let rel = path
-                    .strip_prefix(root)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                let name = entry.file_name().to_string_lossy().into_owned();
-                let md = Path::new(&name).extension().is_some_and(|e| e == "md");
-                let receipt = rel.contains("receipts/")
-                    && md
-                    && name.len() >= 8
-                    && name[..name.len() - 3].chars().rev().nth(4) == Some('-');
-                let decision = rel.contains("inbox/decisions/") && md;
-                if receipt || decision || name == "parking-lot.md" {
-                    out.push(rel);
-                }
-            }
+            scan_dir(root, &dir, &mut stack, &mut out);
         }
     }
     out.sort();

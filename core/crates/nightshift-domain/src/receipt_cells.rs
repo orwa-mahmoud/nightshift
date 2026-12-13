@@ -85,38 +85,59 @@ pub fn legacy_cells(blocks: &[[String; 7]]) -> Cells {
     for [_, _, w, p, tok, off, _] in blocks {
         if tok == "off" {
             tokoff += 1;
-        } else if !tok.is_empty() && tok != "-" {
-            for (sum, v) in c.tokens.iter_mut().zip(tok.split_whitespace()) {
-                *sum += v.parse::<i128>().unwrap_or(0);
-            }
+        } else if add_tokens(&mut c, tok) {
             tokens += 1;
         }
         if off == "1" {
             timeoff += 1;
-        } else if !w.is_empty() && w != "-" {
-            c.work += i128::from(parse_seconds(w));
-            if !p.is_empty() && p != "-" {
-                c.pause += i128::from(parse_seconds(p));
-            }
+        } else if add_time(&mut c, w, p) {
             times += 1;
         }
     }
-    c.usage = if tokens > 0 {
-        named_usage(&c.tokens)
-    } else if tokoff > 0 {
-        "off".to_owned()
-    } else {
-        "—".to_owned()
-    };
-    c.time = if times > 0 {
-        time_cell(c.work, c.pause)
-    } else if timeoff > 0 {
-        "off".to_owned()
-    } else {
-        "—".to_owned()
-    };
+    c.usage = summed_cell(tokens, tokoff, || named_usage(&c.tokens));
+    c.time = summed_cell(times, timeoff, || time_cell(c.work, c.pause));
     if tokens > 0 { "11111" } else { "00000" }.clone_into(&mut c.measured);
     c
+}
+
+/// Whether `v` is a written figure, neither empty nor `-`.
+fn written(v: &str) -> bool {
+    !v.is_empty() && v != "-"
+}
+
+/// Adds a block's token figures to the sums; whether the block had any.
+fn add_tokens(c: &mut Cells, tok: &str) -> bool {
+    if !written(tok) {
+        return false;
+    }
+    for (sum, v) in c.tokens.iter_mut().zip(tok.split_whitespace()) {
+        *sum += v.parse::<i128>().unwrap_or(0);
+    }
+    true
+}
+
+/// Adds a block's working and paused time to the sums; whether the block had a working figure.
+fn add_time(c: &mut Cells, w: &str, p: &str) -> bool {
+    if !written(w) {
+        return false;
+    }
+    c.work += i128::from(parse_seconds(w));
+    if written(p) {
+        c.pause += i128::from(parse_seconds(p));
+    }
+    true
+}
+
+/// A summed measure's cell: the sum when any block measured it, `off` when blocks turned it
+/// off, `—` otherwise.
+fn summed_cell(measured: usize, off: usize, sum: impl FnOnce() -> String) -> String {
+    if measured > 0 {
+        sum()
+    } else if off > 0 {
+        "off".to_owned()
+    } else {
+        "—".to_owned()
+    }
 }
 
 /// The shared Cursor turns a runtime section lists, one `identity dims…` line each.
@@ -229,16 +250,21 @@ pub fn usage_cells(text: Option<&str>, exact: Option<(i128, i128)>) -> Cells {
     }
     tokens(&f, &mut c);
     time(&f, &mut c);
+    settle(&f, exact, &mut c);
+    c
+}
+
+/// The cells once the section's own notes have their say: an unavailable reading, the exact
+/// session time, and a measure turned off.
+fn settle(f: &str, exact: Option<(i128, i128)>, c: &mut Cells) {
     if f.lines().any(|l| UNAVAILABLE.is_match(l)) && c.measured == "11111" {
         "unavailable".clone_into(&mut c.usage);
         "00000".clone_into(&mut c.measured);
     }
-    if c.time != "—" {
-        if let Some((work, pause)) = exact {
-            c.work = work;
-            c.pause = pause;
-            c.time = time_cell(work, pause);
-        }
+    if let Some((work, pause)) = exact.filter(|_| c.time != "—") {
+        c.work = work;
+        c.pause = pause;
+        c.time = time_cell(work, pause);
     }
     if f.lines().any(|l| l == "**Tokens:** off") {
         "off".clone_into(&mut c.usage);
@@ -249,7 +275,6 @@ pub fn usage_cells(text: Option<&str>, exact: Option<(i128, i128)>) -> Cells {
     if c.usage == "off" {
         "00000".clone_into(&mut c.measured);
     }
-    c
 }
 
 fn tokens(f: &str, c: &mut Cells) {
@@ -260,25 +285,7 @@ fn tokens(f: &str, c: &mut Cells) {
     });
     let comment = comment.map_or_default(|s| s.trim_end().to_owned());
     if !comment.is_empty() {
-        let mut v: Vec<&str> = comment.split_whitespace().take(5).collect();
-        v.resize(5, "");
-        let mut flags = [false; 5];
-        for reading in shared_readings(f) {
-            for (i, d) in reading.iter().skip(1).take(5).enumerate() {
-                flags[i] |= is_count(d);
-            }
-        }
-        let flags: String = flags.iter().map(|b| if *b { '1' } else { '0' }).collect();
-        let (usage, measured) = usage_words(&[v[0], v[1], v[2], v[3], v[4]], &flags);
-        c.usage = usage;
-        c.measured = measured;
-        for (sum, s) in c.tokens.iter_mut().zip(&v) {
-            *sum = if is_count(s) {
-                s.parse().unwrap_or(0)
-            } else {
-                0
-            };
-        }
+        comment_tokens(f, &comment, c);
         return;
     }
     if let Some(m) = f.lines().find_map(|l| EXACT.captures(l)) {
@@ -288,6 +295,35 @@ fn tokens(f: &str, c: &mut Cells) {
         "11111".clone_into(&mut c.measured);
         c.usage = named_usage(&c.tokens);
     }
+}
+
+/// Fills the token cells from the receipt's usage comment, with each of the five counts marked
+/// measured when any shared reading recorded it.
+fn comment_tokens(f: &str, comment: &str, c: &mut Cells) {
+    let mut v: Vec<&str> = comment.split_whitespace().take(5).collect();
+    v.resize(5, "");
+    let flags = measured_flags(f);
+    let (usage, measured) = usage_words(&[v[0], v[1], v[2], v[3], v[4]], &flags);
+    c.usage = usage;
+    c.measured = measured;
+    for (sum, s) in c.tokens.iter_mut().zip(&v) {
+        *sum = if is_count(s) {
+            s.parse().unwrap_or(0)
+        } else {
+            0
+        };
+    }
+}
+
+/// One `1` or `0` per token count: `1` when some shared reading recorded that count.
+fn measured_flags(f: &str) -> String {
+    let mut flags = [false; 5];
+    for reading in shared_readings(f) {
+        for (i, d) in reading.iter().skip(1).take(5).enumerate() {
+            flags[i] |= is_count(d);
+        }
+    }
+    flags.iter().map(|b| if *b { '1' } else { '0' }).collect()
 }
 
 fn time(f: &str, c: &mut Cells) {

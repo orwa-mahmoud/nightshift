@@ -131,91 +131,149 @@ pub fn carries(line: &str, id: &str) -> bool {
 /// each with its indented lines.
 #[must_use]
 pub fn split_items(text: &str, split: Split<'_>) -> String {
-    let head = matches!(
+    let mut splitter = Splitter {
         split,
-        Split::Closed | Split::Open | Split::Rest | Split::Without(_)
-    );
-    let (mut out, mut blanks) = (String::new(), String::new());
-    let (mut items, mut done, mut take, mut got) = (false, false, false, false);
-    let push = |out: &mut String, raw: &str| {
-        out.push_str(raw);
-        out.push('\n');
+        head: matches!(
+            split,
+            Split::Closed | Split::Open | Split::Rest | Split::Without(_)
+        ),
+        out: String::new(),
+        blanks: String::new(),
+        part: Part::Contract,
+        take: false,
+        got: false,
     };
     for raw in text.split_terminator('\n') {
+        splitter.line(raw);
+    }
+    if splitter.head {
+        splitter.out.push_str(&splitter.blanks);
+    }
+    splitter.out
+}
+
+/// Which part of a punch list a line is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// The contract, above `## Items`.
+    Contract,
+    Items,
+    /// The sections after the items.
+    After,
+}
+
+/// A punch list being split line by line, and where the split stands.
+struct Splitter<'a> {
+    split: Split<'a>,
+    /// The split keeps the contract and the sections after the items.
+    head: bool,
+    out: String,
+    /// Blank lines held until the next kept line.
+    blanks: String,
+    part: Part,
+    /// The current item is kept, and with it its indented lines.
+    take: bool,
+    /// The one item a `One` split keeps was found.
+    got: bool,
+}
+
+impl Splitter<'_> {
+    fn push(&mut self, raw: &str) {
+        self.out.push_str(raw);
+        self.out.push('\n');
+    }
+
+    /// Writes the held blank lines, then `raw`.
+    fn push_after_blanks(&mut self, raw: &str) {
+        self.out.push_str(&self.blanks);
+        self.push(raw);
+    }
+
+    fn line(&mut self, raw: &str) {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
-        if !items {
-            if head {
-                push(&mut out, raw);
-            }
-            items = line
-                .strip_prefix("## Items")
-                .is_some_and(|r| r.chars().all(char::is_whitespace));
-            continue;
-        }
-        if done {
-            if head {
-                push(&mut out, raw);
-            }
-            continue;
+        if self.outside_items(raw, line) {
+            return;
         }
         if line.starts_with("## ") {
-            if head {
-                out.push_str(&blanks);
-                push(&mut out, raw);
+            if self.head {
+                self.push_after_blanks(raw);
             }
-            blanks.clear();
-            done = true;
-            continue;
+            self.blanks.clear();
+            self.part = Part::After;
+            return;
         }
         if line.is_empty() {
-            blanks.push_str(raw);
-            blanks.push('\n');
-            continue;
+            self.blanks.push_str(raw);
+            self.blanks.push('\n');
+            return;
         }
-        let b = line.as_bytes();
-        if b.len() >= 5
-            && line.starts_with("- [")
-            && b[4] == b']'
-            && matches!(b[3], b' ' | b'x' | b'X' | b'-')
+        if let Some(mark) = item_mark(line) {
+            self.item(raw, line, mark);
+        } else if line.starts_with(|c: char| c.is_whitespace()) {
+            if self.take {
+                self.push_after_blanks(raw);
+            }
+        } else {
+            self.take = false;
+            if self.head {
+                self.push_after_blanks(raw);
+            }
+        }
+        self.blanks.clear();
+    }
+
+    /// Whether `line` lies above the items or in the sections after them, which only the
+    /// splits that keep the contract keep.
+    fn outside_items(&mut self, raw: &str, line: &str) -> bool {
+        if self.part == Part::Items {
+            return false;
+        }
+        if self.head {
+            self.push(raw);
+        }
+        if self.part == Part::Contract
+            && line
+                .strip_prefix("## Items")
+                .is_some_and(|r| r.chars().all(char::is_whitespace))
         {
-            let mark = b[3];
-            take = match split {
-                Split::Open => mark == b' ',
-                Split::Rest => mark != b' ',
-                Split::One(id) => {
-                    let t = !got && carries(line, id);
-                    got |= t;
-                    t
-                }
-                Split::Without(id) => !carries(line, id),
-                Split::Closed | Split::Ticked => mark == b'x' || mark == b'X',
-            };
-            if take {
-                if head {
-                    out.push_str(&blanks);
-                }
-                push(&mut out, raw);
-            }
-            blanks.clear();
-            continue;
+            self.part = Part::Items;
         }
-        if line.starts_with(|c: char| c.is_whitespace()) {
-            if take {
-                out.push_str(&blanks);
-                push(&mut out, raw);
-            }
-            blanks.clear();
-            continue;
-        }
-        take = false;
-        if head {
-            out.push_str(&blanks);
-            push(&mut out, raw);
-        }
-        blanks.clear();
+        true
     }
-    if head {
-        out.push_str(&blanks);
+
+    /// An item line with its checkbox `mark`, kept when the split keeps the item.
+    fn item(&mut self, raw: &str, line: &str, mark: u8) {
+        self.take = self.keeps(line, mark);
+        if !self.take {
+            return;
+        }
+        if self.head {
+            self.out.push_str(&self.blanks);
+        }
+        self.push(raw);
     }
-    out
+
+    fn keeps(&mut self, line: &str, mark: u8) -> bool {
+        match self.split {
+            Split::Open => mark == b' ',
+            Split::Rest => mark != b' ',
+            Split::One(id) => {
+                let t = !self.got && carries(line, id);
+                self.got |= t;
+                t
+            }
+            Split::Without(id) => !carries(line, id),
+            Split::Closed | Split::Ticked => mark == b'x' || mark == b'X',
+        }
+    }
+}
+
+/// The checkbox mark of an item line (`- [ ]`, `- [x]`, `- [-]`), or `None` for any other line.
+fn item_mark(line: &str) -> Option<u8> {
+    let b = line.as_bytes();
+    (b.len() >= 5
+        && line.starts_with("- [")
+        && b[4] == b']'
+        && matches!(b[3], b' ' | b'x' | b'X' | b'-'))
+    .then(|| b[3])
 }

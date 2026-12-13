@@ -85,49 +85,85 @@ fn sessions(site: &Site) -> BTreeSet<String> {
 
 /// `ns recall [--project DIR] [--run NAME] --find TEXT [--max N]`.
 pub fn run(args: &[String]) -> u8 {
-    let mut project: PathBuf = super::host_project();
-    let (mut run, mut find, mut max) = (String::new(), String::new(), DEFAULT_MAX);
-    let mut around = DEFAULT_AROUND;
+    let asked = match parse(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
+    if asked.find.trim().is_empty() {
+        return usage("--find is required");
+    }
+    let Ok(workspace) = workspace_root(&asked.project) else {
+        return usage(&format!("no workspace at {}", asked.project.display()));
+    };
+    let named = (!asked.run.is_empty())
+        .then_some(asked.run.clone())
+        .or_else(super::named_run);
+    let site = match Site::choose(&workspace, named) {
+        Ok(site) => site,
+        Err(e) => return usage(&e),
+    };
+    match search(&site, &asked) {
+        None => println!("unavailable: this computer keeps no earlier session of this run; carry on from the run's records"),
+        Some(0) => println!("nothing found: the run's earlier session on this computer does not mention it"),
+        Some(_) => {}
+    }
+    0
+}
+
+/// What `ns recall` is asked: where to look, what to find, and how much of it to show.
+struct Asked {
+    project: PathBuf,
+    run: String,
+    find: String,
+    max: usize,
+    around: usize,
+}
+
+/// What the arguments ask; the exit status when they ask for the usage or are not ones the verb
+/// takes.
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::host_project(),
+        run: String::new(),
+        find: String::new(),
+        max: DEFAULT_MAX,
+        around: DEFAULT_AROUND,
+    };
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
         if matches!(arg, "-h" | "--help") {
             print!("{USAGE}");
-            return 2;
+            return Err(2);
         }
         let Some(value) = args.get(i + 1) else {
-            return usage(&format!("{arg} needs a value"));
+            return Err(usage(&format!("{arg} needs a value")));
         };
         match arg {
-            "--project" => project = value.into(),
-            "--run" => value.clone_into(&mut run),
-            "--find" => value.clone_into(&mut find),
+            "--project" => asked.project = value.into(),
+            "--run" => value.clone_into(&mut asked.run),
+            "--find" => value.clone_into(&mut asked.find),
             "--max" => match value.parse::<usize>() {
-                Ok(n) if n > 0 => max = n,
-                _ => return usage("--max counts from 1"),
+                Ok(n) if n > 0 => asked.max = n,
+                _ => return Err(usage("--max counts from 1")),
             },
             "--around" => match value.parse::<usize>() {
-                Ok(n) => around = n,
-                Err(_) => return usage("--around is a whole number of characters"),
+                Ok(n) => asked.around = n,
+                Err(_) => return Err(usage("--around is a whole number of characters")),
             },
-            other => return usage(&format!("unknown argument: {other}")),
+            other => return Err(usage(&format!("unknown argument: {other}"))),
         }
         i += 2;
     }
-    if find.trim().is_empty() {
-        return usage("--find is required");
-    }
-    let Ok(workspace) = workspace_root(&project) else {
-        return usage(&format!("no workspace at {}", project.display()));
-    };
-    let named = (!run.is_empty()).then_some(run).or_else(super::named_run);
-    let site = match Site::choose(&workspace, named) {
-        Ok(site) => site,
-        Err(e) => return usage(&e),
-    };
+    Ok(asked)
+}
+
+/// Prints the excerpts of the run's earlier sessions that mention what is asked, up to the
+/// most asked for. Answers how many were shown, or `None` when no earlier session is kept.
+fn search(site: &Site, asked: &Asked) -> Option<usize> {
     let mut shown = 0;
     let mut kept_here = false;
-    'sessions: for session in sessions(&site) {
+    for session in sessions(site) {
         let Some(transcript) = nightshift_infra::observed::transcript_of(&session)
             .filter(|t| nightshift_infra::state_dir::is_plain_file(t))
         else {
@@ -137,30 +173,31 @@ pub fn run(args: &[String]) -> u8 {
         let Ok(text) = fs::read_to_string(&transcript) else {
             continue;
         };
-        for line in text
-            .lines()
-            .filter(|l| l.to_lowercase().contains(&find.to_lowercase()))
-        {
+        for piece in mentions(&text, asked) {
+            shown += 1;
+            println!("excerpt {shown}: {piece}");
+            if shown >= asked.max {
+                return Some(shown);
+            }
+        }
+    }
+    kept_here.then_some(shown)
+}
+
+/// The excerpts of a transcript's lines that mention what is asked, in the order they were said.
+fn mentions<'a>(text: &'a str, asked: &'a Asked) -> impl Iterator<Item = String> + 'a {
+    let find = asked.find.to_lowercase();
+    text.lines()
+        .filter(move |l| l.to_lowercase().contains(&find))
+        .flat_map(|line| {
             let mut said = Vec::new();
             match serde_json::from_str::<Value>(line) {
                 Ok(value) => texts(&value, &mut said),
                 Err(_) => said.push(line.to_owned()),
             }
-            for piece in said.iter().filter_map(|s| excerpt(s, &find, around)) {
-                shown += 1;
-                println!("excerpt {shown}: {piece}");
-                if shown >= max {
-                    break 'sessions;
-                }
-            }
-        }
-    }
-    if !kept_here {
-        println!("unavailable: this computer keeps no earlier session of this run; carry on from the run's records");
-    } else if shown == 0 {
-        println!("nothing found: the run's earlier session on this computer does not mention it");
-    }
-    0
+            said.into_iter()
+                .filter_map(|s| excerpt(&s, &asked.find, asked.around))
+        })
 }
 
 #[cfg(test)]

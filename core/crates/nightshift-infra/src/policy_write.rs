@@ -130,8 +130,7 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
             "invalid shift-policy.json: the document is not JSON".to_owned(),
         ));
     };
-    let text = |doc: &Map<String, Value>| serde_json::to_string(doc).unwrap_or_default();
-    if !text(&doc).contains("\"launchScope\"") {
+    if !holds(&doc, "launchScope") {
         let (scope, provenance) = launch_observed(&hosts::env_host());
         doc.insert("launchScope".into(), Value::String(scope));
         doc.insert(
@@ -139,7 +138,7 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
             Value::String(provenance.to_owned()),
         );
     }
-    if !text(&doc).contains("\"itemsDigest\"") {
+    if !holds(&doc, "itemsDigest") {
         if let Err(e) = assign_ids(site) {
             eprintln!(
                 "shift-policy: the items in {} could not be given ids; receipts stay named by label ({e})",
@@ -153,33 +152,8 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
             crate::receipts::dir(site).display()
         );
     }
-    let list = site
-        .path("punch-list")
-        .filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok());
-    for key in ["contractDigest", "itemsDigest"] {
-        if text(&doc).contains(&format!("\"{key}\"")) {
-            continue;
-        }
-        let Some(list) = &list else { continue };
-        let value = if key == "contractDigest" {
-            punch::digest(&punch::contract_lines(list))
-        } else {
-            punch::digest(&punch::items_normalised(list))
-        };
-        doc.insert(key.into(), Value::String(value));
-    }
-    let rows = rules_rows(site);
-    for block in FROZEN_BLOCKS {
-        if text(&doc).contains(&format!("\"{block}\"")) {
-            continue;
-        }
-        if let Some(frozen) =
-            freeze(rows.as_deref(), block).and_then(|f| serde_json::from_str::<Value>(&f).ok())
-        {
-            doc.insert(block.into(), frozen);
-        }
-    }
+    add_digests(site, &mut doc);
+    add_frozen(site, &mut doc);
     let policy = site
         .path("shift-policy")
         .ok_or_else(|| (2, "no shift policy in this layout".to_owned()))?;
@@ -191,6 +165,50 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
     write::replace(&policy, &format!("{pretty}\n"))
         .map_err(|e| (2, format!("cannot write {}: {e}", policy.display())))?;
     Ok(policy)
+}
+
+/// Whether the policy document names `key` anywhere, at any depth.
+fn holds(doc: &Map<String, Value>, key: &str) -> bool {
+    serde_json::to_string(doc)
+        .unwrap_or_default()
+        .contains(&format!("\"{key}\""))
+}
+
+/// The punch list's contract and items digests, each the document does not name yet.
+fn add_digests(site: &Site, doc: &mut Map<String, Value>) {
+    let Some(list) = site
+        .path("punch-list")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+    else {
+        return;
+    };
+    for key in ["contractDigest", "itemsDigest"] {
+        if holds(doc, key) {
+            continue;
+        }
+        let value = if key == "contractDigest" {
+            punch::digest(&punch::contract_lines(&list))
+        } else {
+            punch::digest(&punch::items_normalised(&list))
+        };
+        doc.insert(key.into(), Value::String(value));
+    }
+}
+
+/// Each block the policy freezes from the rules, the document does not name yet.
+fn add_frozen(site: &Site, doc: &mut Map<String, Value>) {
+    let rows = rules_rows(site);
+    for block in FROZEN_BLOCKS {
+        if holds(doc, block) {
+            continue;
+        }
+        if let Some(frozen) =
+            freeze(rows.as_deref(), block).and_then(|f| serde_json::from_str::<Value>(&f).ok())
+        {
+            doc.insert(block.into(), frozen);
+        }
+    }
 }
 
 /// A lowercase 16-hex shift id that appears nowhere under the archive yet.

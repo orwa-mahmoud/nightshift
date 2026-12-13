@@ -193,6 +193,38 @@ struct Thread {
     context_unsettled: bool,
 }
 
+impl Thread {
+    /// Moves the thread on by one published event: a person's message begins a turn, deltas
+    /// grow the partial reply and thinking, an end or an interruption closes the turn, and a
+    /// room report lays over the one before.
+    fn advance(&mut self, event: &Event) {
+        match event {
+            Event::Message {
+                assistant: false, ..
+            } => {
+                self.turn += 1;
+                self.in_turn = true;
+                self.partial.clear();
+            }
+            Event::TextDelta(text) => self.partial.push_str(text),
+            Event::ThinkingDelta(text) => self.thinking.push_str(text),
+            Event::Message {
+                assistant: true, ..
+            } => self.partial.clear(),
+            Event::TurnEnd { .. } | Event::Interrupted { .. } => {
+                self.in_turn = false;
+                self.partial.clear();
+            }
+            Event::Context { report, settled } => {
+                self.context = std::mem::take(&mut self.context).with(report);
+                self.context_unsettled = !settled;
+            }
+            _ => {}
+        }
+        self.seq += 1;
+    }
+}
+
 /// Every chat session of the app.
 pub struct Chat {
     me: Weak<Chat>,
@@ -1520,21 +1552,8 @@ impl Chat {
     }
 
     fn take(&self, id: &str, event: &Event) {
-        // A turn that ends keeps the last report of the room it took, when one arrived while it
-        // ran and was not kept yet.
         if matches!(event, Event::TurnEnd { .. }) {
-            let pending = self.lock().get_mut(id).and_then(|l| {
-                std::mem::take(&mut l.thread.context_unsettled).then(|| l.thread.context.clone())
-            });
-            if let Some(report) = pending {
-                self.take(
-                    id,
-                    &Event::Context {
-                        report,
-                        settled: true,
-                    },
-                );
-            }
+            self.keep_unsettled_context(id);
         }
         match event {
             Event::State(State::Ended) => self.settle(id, "stopped"),
@@ -1544,68 +1563,79 @@ impl Chat {
             _ => {}
         }
         if let Event::State(s) = event {
-            // An agent says it is idle after its turn ends; by then the next message of the line
-            // may already have begun the next turn, which that late word must not end.
-            let began_again =
-                *s == State::Idle && self.lock().get(id).is_some_and(|l| l.thread.in_turn);
-            if !began_again {
-                self.set_state(id, *s);
-            }
+            self.take_state(id, *s);
             return;
         }
         let at = now();
         let (summary, seq, turn) = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
-            let thread = &mut l.thread;
-            match event {
-                Event::Message {
-                    assistant: false, ..
-                } => {
-                    thread.turn += 1;
-                    thread.in_turn = true;
-                    thread.partial.clear();
-                }
-                Event::TextDelta(text) => thread.partial.push_str(text),
-                Event::ThinkingDelta(text) => thread.thinking.push_str(text),
-                Event::Message {
-                    assistant: true, ..
-                } => thread.partial.clear(),
-                Event::TurnEnd { .. } | Event::Interrupted { .. } => {
-                    thread.in_turn = false;
-                    thread.partial.clear();
-                }
-                Event::Context { report, settled } => {
-                    thread.context = std::mem::take(&mut thread.context).with(report);
-                    thread.context_unsettled = !settled;
-                }
-                _ => {}
-            }
-            thread.seq += 1;
-            (l.stored.summary.clone(), thread.seq, thread.turn)
+            l.thread.advance(event);
+            (l.stored.summary.clone(), l.thread.seq, l.thread.turn)
         };
         self.publish(&summary, event, Some((seq, turn)), &at);
         if event.passes_by() {
             return;
         }
+        self.keep_event(id, event, &summary, seq, turn, &at);
+        // The turn is over: what waits in the line goes next.
+        if matches!(event, Event::TurnEnd { .. }) {
+            self.send_waiting(id);
+        }
+    }
+
+    /// A turn that ends keeps the last report of the room it took, when one arrived while it ran
+    /// and was not kept yet.
+    fn keep_unsettled_context(&self, id: &str) {
+        let pending = self.lock().get_mut(id).and_then(|l| {
+            std::mem::take(&mut l.thread.context_unsettled).then(|| l.thread.context.clone())
+        });
+        if let Some(report) = pending {
+            self.take(
+                id,
+                &Event::Context {
+                    report,
+                    settled: true,
+                },
+            );
+        }
+    }
+
+    /// Takes the state an agent reports. An agent says it is idle after its turn ends; by then
+    /// the next message of the line may already have begun the next turn, which that late word
+    /// must not end.
+    fn take_state(&self, id: &str, state: State) {
+        let began_again =
+            state == State::Idle && self.lock().get(id).is_some_and(|l| l.thread.in_turn);
+        if !began_again {
+            self.set_state(id, state);
+        }
+    }
+
+    /// Keeps an event that does not pass by: in the store, numbered, and as transcript lines.
+    fn keep_event(
+        &self,
+        id: &str,
+        event: &Event,
+        summary: &Summary,
+        seq: i64,
+        turn: i64,
+        at: &str,
+    ) {
         let kept = nightshift_infra::app_store::KeptEvent {
             seq,
             turn,
-            at: at.clone(),
+            at: at.to_owned(),
             json: Self::event_json(event).to_string(),
         };
         if let Err(e) = self.with_store(|store| store.append_event(id, &kept)) {
             eprintln!("ns ui: keeping a chat event of {id} failed: {e:?}");
         }
-        let lines = domain::transcript_lines(event, &at, &summary.host);
+        let lines = domain::transcript_lines(event, at, &summary.host);
         if !lines.is_empty() {
             if let Err(e) = self.append(id, &lines) {
                 eprintln!("ns ui: recording a chat event of {id} failed: {e:?}");
             }
-        }
-        // The turn is over: what waits in the line goes next.
-        if matches!(event, Event::TurnEnd { .. }) {
-            self.send_waiting(id);
         }
     }
 

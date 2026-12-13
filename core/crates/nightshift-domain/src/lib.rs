@@ -84,6 +84,7 @@ pub mod session_spend;
 pub mod session_words;
 pub mod sharing;
 pub mod shift_estimate;
+pub mod spans;
 pub mod state_kind;
 pub mod status;
 pub mod support_bundle;

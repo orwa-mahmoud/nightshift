@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use super::is_link;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_domain::support_bundle::{policy_line, tokenize};
@@ -27,10 +28,6 @@ fn fail(message: &str, code: u8) -> u8 {
 
 fn canonical(p: &Path) -> String {
     fs::canonicalize(p).map_or_else(|_| String::new(), |c| c.display().to_string())
-}
-
-fn is_link(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 /// `armed: yes`, `no`, or `unusable` for a link, as each marker reads.

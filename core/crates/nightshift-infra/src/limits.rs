@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 
 use chrono::{Datelike as _, TimeZone as _};
 use regex::Regex;
+use serde_json::Value;
 
 use crate::state_dir::is_plain_file;
 
@@ -74,28 +75,35 @@ pub fn claude_limit_turn(transcript: &Path, override_too: bool) -> bool {
     let mut mark = 0;
     for line in &lines {
         if USER.is_match(line) {
-            if META.is_match(line) {
-                if line.contains("Usage limit reached") {
-                    mark = 2;
-                } else if !line.contains("Stop hook feedback") {
-                    mark = 0;
-                }
-                continue;
-            }
-            if TOOL_USE.is_match(line) {
-                continue;
-            }
-            mark = 0;
-            continue;
-        }
-        if SYSTEM.is_match(line)
+            mark = user_mark(line, mark);
+        } else if mark == 0
+            && SYSTEM.is_match(line)
             && line.contains("A hook blocked the turn from ending")
-            && mark == 0
         {
             mark = 1;
         }
     }
     mark == 2 || (override_too && mark == 1)
+}
+
+/// The limit mark after a user line: 2 for the usage-limit note, unchanged for a Stop hook's
+/// feedback or a tool result, 0 for anything else.
+fn user_mark(line: &str, mark: u8) -> u8 {
+    if META.is_match(line) {
+        if line.contains("Usage limit reached") {
+            return 2;
+        }
+        return if line.contains("Stop hook feedback") {
+            mark
+        } else {
+            0
+        };
+    }
+    if TOOL_USE.is_match(line) {
+        mark
+    } else {
+        0
+    }
 }
 
 /// Whether the last API error a Claude transcript records names a usage limit.
@@ -357,99 +365,142 @@ pub fn codex_message_reset(text: &str, failed: i64) -> Option<i64> {
 /// latest reset of a rate window the failed turn had used up, else the limit message's time.
 #[must_use]
 pub fn codex_limit_reset(rollout: &Path) -> i64 {
-    use serde_json::Value;
     let Some(text) = tail_bytes(rollout, CODEX_TAIL_BYTES) else {
         return 0;
     };
-    let epoch_ok = |v: i64| v > 0 && v <= 253_402_300_799;
-    let at = |v: &Value, path: &[&str]| path.iter().try_fold(v, |acc, k| acc.get(*k)).cloned();
-    let num = |v: Option<Value>| v.and_then(|x| x.as_i64());
-    let (mut resets, mut started, mut turn) = (
-        std::collections::BTreeMap::<String, i64>::new(),
-        false,
-        String::new(),
-    );
-    let (mut result, mut note) = (0_i64, String::new());
-    for line in text.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if v.get("type").and_then(Value::as_str) != Some("event_msg") {
-            continue;
-        }
-        let kind = at(&v, &["payload", "type"])
-            .and_then(|t| t.as_str().map(str::to_owned))
-            .unwrap_or_default();
-        let turn_id = at(&v, &["payload", "turn_id"])
-            .and_then(|t| t.as_str().map(str::to_owned))
-            .unwrap_or_default();
-        let same_turn = started && (turn.is_empty() || turn_id.is_empty() || turn_id == turn);
+    let mut limit = CodexLimit::default();
+    for v in text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|v| v.get("type").and_then(Value::as_str) == Some("event_msg"))
+    {
+        limit.read(&v);
+    }
+    if limit.result > 0 {
+        return limit.result;
+    }
+    if limit.note.trim().is_empty() {
+        return 0;
+    }
+    let failed = codex_turn_error_at(rollout).unwrap_or(0);
+    codex_message_reset(&limit.note, failed).unwrap_or(0)
+}
+
+/// The last second a reset time may name: 9999-12-31T23:59:59Z.
+const LAST_EPOCH: i64 = 253_402_300_799;
+
+/// Whether `v` is a usable epoch second.
+fn epoch_ok(v: i64) -> bool {
+    v > 0 && v <= LAST_EPOCH
+}
+
+/// The value at `path` inside `v`.
+fn json_at<'v>(v: &'v Value, path: &[&str]) -> Option<&'v Value> {
+    path.iter().try_fold(v, |acc, k| acc.get(*k))
+}
+
+/// The text at `path` inside `v`, empty when it is absent or not text.
+fn text_at(v: &Value, path: &[&str]) -> String {
+    json_at(v, path)
+        .and_then(Value::as_str)
+        .map_or_else(String::new, str::to_owned)
+}
+
+/// What a Codex rollout's events, read in order, say about the usage limit of its last turn.
+#[derive(Default)]
+struct CodexLimit {
+    /// The reset of each rate window the current turn used up, `-1` when it names none.
+    resets: std::collections::BTreeMap<String, i64>,
+    started: bool,
+    turn: String,
+    /// The reset the last completed turn's limit gives, 0 when it gives none.
+    result: i64,
+    /// The last completed turn's limit message, when no reset came of it.
+    note: String,
+}
+
+impl CodexLimit {
+    /// One `event_msg` event.
+    fn read(&mut self, v: &Value) {
+        let kind = text_at(v, &["payload", "type"]);
+        let turn_id = text_at(v, &["payload", "turn_id"]);
+        let same_turn =
+            self.started && (self.turn.is_empty() || turn_id.is_empty() || turn_id == self.turn);
         match kind.as_str() {
             "task_started" => {
-                resets.clear();
-                started = true;
-                turn = turn_id;
-                result = 0;
-                note.clear();
+                *self = Self {
+                    started: true,
+                    turn: turn_id,
+                    ..Self::default()
+                };
             }
-            "token_count" if same_turn => {
-                let bucket = at(&v, &["payload", "rate_limits", "limit_id"])
-                    .and_then(|t| t.as_str().map(str::to_owned))
-                    .filter(|b| !b.is_empty())
-                    .unwrap_or_else(|| "codex".into());
-                for slot in ["primary", "secondary"] {
-                    let used = at(&v, &["payload", "rate_limits", slot, "used_percent"])
-                        .and_then(|u| u.as_f64());
-                    let reset = num(at(&v, &["payload", "rate_limits", slot, "resets_at"]));
-                    if used.is_some_and(|u| u >= 100.0) {
-                        resets.insert(format!("{bucket}/{slot}"), reset.unwrap_or(-1));
-                    }
-                }
-            }
+            "token_count" if same_turn => self.used_up(v),
             "task_complete" => {
-                result = 0;
-                note.clear();
-                let info = at(&v, &["payload", "error", "codex_error_info"])
-                    .and_then(|t| t.as_str().map(str::to_owned));
-                if info.as_deref() == Some("usage_limit_exceeded") {
-                    let own =
-                        num(at(&v, &["payload", "error", "resets_at"])).filter(|r| epoch_ok(*r));
-                    if let Some(r) = own {
-                        result = r;
-                    } else if same_turn {
-                        let failed =
-                            num(at(&v, &["payload", "completed_at"])).filter(|f| epoch_ok(*f));
-                        if let Some(failed) = failed {
-                            if resets.values().all(|r| epoch_ok(*r)) {
-                                result = resets
-                                    .values()
-                                    .copied()
-                                    .filter(|r| *r >= failed)
-                                    .max()
-                                    .unwrap_or(0);
-                            }
-                        }
-                    }
-                    if result <= 0 {
-                        note = at(&v, &["payload", "error", "message"])
-                            .and_then(|m| m.as_str().map(str::to_owned))
-                            .unwrap_or_default()
-                            .replace(['\n', '\t', '\r'], " ");
-                    }
-                }
-                started = false;
+                self.complete(v, same_turn);
+                self.started = false;
             }
             _ => {}
         }
     }
-    if result > 0 {
-        return result;
+
+    /// The rate windows a token count shows used up, each with its reset.
+    fn used_up(&mut self, v: &Value) {
+        let bucket = Some(text_at(v, &["payload", "rate_limits", "limit_id"]))
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(|| "codex".into());
+        for slot in ["primary", "secondary"] {
+            let used = json_at(v, &["payload", "rate_limits", slot, "used_percent"])
+                .and_then(Value::as_f64);
+            let reset =
+                json_at(v, &["payload", "rate_limits", slot, "resets_at"]).and_then(Value::as_i64);
+            if used.is_some_and(|u| u >= 100.0) {
+                self.resets
+                    .insert(format!("{bucket}/{slot}"), reset.unwrap_or(-1));
+            }
+        }
     }
-    if note.trim().is_empty() {
-        return 0;
+
+    /// A completed turn: when it failed on the usage limit, the error's own reset, else the
+    /// latest reset of a window the same turn used up, else its message.
+    fn complete(&mut self, v: &Value, same_turn: bool) {
+        self.result = 0;
+        self.note.clear();
+        if text_at(v, &["payload", "error", "codex_error_info"]) != "usage_limit_exceeded" {
+            return;
+        }
+        let own = json_at(v, &["payload", "error", "resets_at"])
+            .and_then(Value::as_i64)
+            .filter(|r| epoch_ok(*r));
+        self.result = match own {
+            Some(r) => r,
+            None if same_turn => self.window_reset(v),
+            None => 0,
+        };
+        if self.result <= 0 {
+            self.note =
+                text_at(v, &["payload", "error", "message"]).replace(['\n', '\t', '\r'], " ");
+        }
     }
-    let failed = codex_turn_error_at(rollout).unwrap_or(0);
-    codex_message_reset(&note, failed).unwrap_or(0)
+
+    /// The latest reset of a used-up window at or after the turn failed; 0 when the failure time
+    /// or any window's reset is unknown.
+    fn window_reset(&self, v: &Value) -> i64 {
+        let Some(failed) = json_at(v, &["payload", "completed_at"])
+            .and_then(Value::as_i64)
+            .filter(|f| epoch_ok(*f))
+        else {
+            return 0;
+        };
+        if !self.resets.values().all(|r| epoch_ok(*r)) {
+            return 0;
+        }
+        self.resets
+            .values()
+            .copied()
+            .filter(|r| *r >= failed)
+            .max()
+            .unwrap_or(0)
+    }
 }
 
 /// When the rollout's errored turn completed.

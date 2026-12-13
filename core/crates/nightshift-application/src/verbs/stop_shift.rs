@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::is_link;
 use nightshift_domain::punch;
 use nightshift_infra::control::{self, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
@@ -403,60 +404,93 @@ pub fn run_purge(argv: &[String]) -> u8 {
             Err(_) => fail("purge-workspace", "--confirm-path is required", 1),
         };
     };
-    let Ok(host) = fs::canonicalize(&project) else {
-        return 1;
-    };
-    let link = host.join(nightshift_domain::layout::LINK_FILE);
-    let workspace = if link.exists() || fs::symlink_metadata(&link).is_ok() {
-        let Some(w) = read_link(&host) else { return 1 };
-        w
-    } else {
-        host.clone()
-    };
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
-    let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(&confirm))
-    else {
-        return 1;
-    };
-    if confirm != ns_canon {
-        return fail(
-            "purge-workspace",
-            &format!("--confirm-path must be exactly {}", ns_canon.display()),
-            1,
-        );
+    match Purge::confirmed(&project, &confirm) {
+        Ok(purge) => purge.run(),
+        Err(code) => code,
     }
-    let allowed = !broad(&workspace)
-        && !fs::symlink_metadata(&ns_canon).is_ok_and(|m| m.file_type().is_symlink())
-        && (!ns_canon.is_dir() || fs::canonicalize(&ns_canon).is_ok_and(|r| r == ns_canon));
-    if !allowed {
-        return fail(
-            "purge-workspace",
-            &format!("refusing to delete {}", ns_canon.display()),
-            1,
-        );
-    }
-    let mut rc = 0;
-    if ns.is_dir() && !fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
-        let (code, _) = reset(&host);
-        if code != 0 && code != 2 {
-            return code;
+}
+
+/// A workspace's records the owner confirmed for deletion.
+struct Purge {
+    /// The project folder, and the link in it that names the workspace.
+    host: PathBuf,
+    link: PathBuf,
+    /// The workspace's records folder, as named and resolved.
+    ns: PathBuf,
+    ns_canon: PathBuf,
+}
+
+impl Purge {
+    /// The records `project` names, when `confirm` is exactly their path and they are safe to
+    /// delete: not a broad folder, and not reached through a link.
+    fn confirmed(project: &str, confirm: &str) -> Result<Self, u8> {
+        let Ok(host) = fs::canonicalize(project) else {
+            return Err(1);
+        };
+        let link = host.join(nightshift_domain::layout::LINK_FILE);
+        let workspace = if link.exists() || fs::symlink_metadata(&link).is_ok() {
+            read_link(&host).ok_or(1_u8)?
+        } else {
+            host.clone()
+        };
+        let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+        let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(confirm))
+        else {
+            return Err(1);
+        };
+        if confirm != ns_canon {
+            return Err(fail(
+                "purge-workspace",
+                &format!("--confirm-path must be exactly {}", ns_canon.display()),
+                1,
+            ));
         }
-        rc = code;
-    }
-    if fs::symlink_metadata(&ns_canon).is_ok_and(|m| m.file_type().is_symlink()) {
-        return fail("purge-workspace", ".nightshift path is a symlink", 1);
-    }
-    if ns_canon.exists() && fs::remove_dir_all(&ns_canon).is_err() {
-        return 1;
-    }
-    if link.is_file() || fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()) {
-        if let Err(e) = fs::remove_file(&link) {
-            eprintln!("purge-workspace: could not remove {}: {e}", link.display());
+        let allowed = !broad(&workspace)
+            && !is_link(&ns_canon)
+            && (!ns_canon.is_dir() || fs::canonicalize(&ns_canon).is_ok_and(|r| r == ns_canon));
+        if !allowed {
+            return Err(fail(
+                "purge-workspace",
+                &format!("refusing to delete {}", ns_canon.display()),
+                1,
+            ));
         }
+        Ok(Self {
+            host,
+            link,
+            ns,
+            ns_canon,
+        })
     }
-    println!(
-        "purged {}\nplugin install was not touched",
-        ns_canon.display()
-    );
-    rc
+
+    /// Resets the shift, deletes the records and the link, and says what was purged.
+    fn run(&self) -> u8 {
+        let mut rc = 0;
+        if self.ns.is_dir() && !is_link(&self.ns) {
+            let (code, _) = reset(&self.host);
+            if code != 0 && code != 2 {
+                return code;
+            }
+            rc = code;
+        }
+        if is_link(&self.ns_canon) {
+            return fail("purge-workspace", ".nightshift path is a symlink", 1);
+        }
+        if self.ns_canon.exists() && fs::remove_dir_all(&self.ns_canon).is_err() {
+            return 1;
+        }
+        if self.link.is_file() || is_link(&self.link) {
+            if let Err(e) = fs::remove_file(&self.link) {
+                eprintln!(
+                    "purge-workspace: could not remove {}: {e}",
+                    self.link.display()
+                );
+            }
+        }
+        println!(
+            "purged {}\nplugin install was not touched",
+            self.ns_canon.display()
+        );
+        rc
+    }
 }

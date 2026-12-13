@@ -225,40 +225,46 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
             .iter()
             .any(|l| Role::of(l.strip_suffix('\r').unwrap_or(l)).is_some_and(|(r, _)| r == role))
     };
-    let wanted = |role: Role| set.iter().find(|(r, _)| *r == role).map(|(_, l)| l.clone());
     let mut out = String::new();
     for (i, raw) in lines.iter().enumerate() {
         if i == start {
-            out.push_str(raw);
-            if !raw.ends_with('\n') {
-                out.push('\n');
-            }
-            for role in Role::ALL {
-                if let Some(Some(line)) = wanted(role).filter(|_| !has(role)) {
-                    out.push_str(&line);
+            push_line(&mut out, raw);
+            for role in Role::ALL.into_iter().filter(|role| !has(*role)) {
+                if let Some(Some(line)) = wanted(set, role) {
+                    out.push_str(line);
                     out.push('\n');
                 }
             }
             continue;
         }
-        if i > start && i <= end {
-            let t = bare[i].strip_suffix('\r').unwrap_or(bare[i]);
-            if let Some((role, _)) = Role::of(t) {
-                if let Some(next) = wanted(role) {
-                    if let Some(line) = next {
-                        out.push_str(&line);
-                        out.push('\n');
-                    }
-                    continue;
-                }
+        let t = bare[i].strip_suffix('\r').unwrap_or(bare[i]);
+        let next = (i > start && i <= end)
+            .then(|| Role::of(t))
+            .flatten()
+            .and_then(|(role, _)| wanted(set, role));
+        match next {
+            Some(Some(line)) => {
+                out.push_str(line);
+                out.push('\n');
             }
-        }
-        out.push_str(raw);
-        if !raw.ends_with('\n') {
-            out.push('\n');
+            Some(None) => {}
+            None => push_line(&mut out, raw),
         }
     }
     Some(out)
+}
+
+/// The line `set` gives `role`: `Some(None)` to remove it, `None` when `set` leaves it alone.
+fn wanted(set: &[(Role, Option<String>)], role: Role) -> Option<&Option<String>> {
+    set.iter().find(|(r, _)| *r == role).map(|(_, l)| l)
+}
+
+/// Writes `raw`, ending it with a line feed when it has none.
+fn push_line(out: &mut String, raw: &str) {
+    out.push_str(raw);
+    if !raw.ends_with('\n') {
+        out.push('\n');
+    }
 }
 
 #[cfg(test)]

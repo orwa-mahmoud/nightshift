@@ -123,6 +123,28 @@ struct Phase<'a> {
 }
 
 impl Phase<'_> {
+    /// How the worktree is made: a helper's for its item, the branch the run chose, or the one
+    /// named after the shift. `None` when the run works its chosen branch in the checkout.
+    fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
+        let site = self.site;
+        let run = super::super::named_run().unwrap_or_default();
+        let helper_item = (!run.is_empty())
+            .then(|| site.layout().helper_field(&run, "item"))
+            .flatten();
+        if let Some(item) = helper_item {
+            return self.helper(v, &run, &item, wt).map(Some);
+        }
+        let chosen = site
+            .path("run-branch")
+            .filter(|p| p.is_file())
+            .and_then(|p| records::first_line(&p))
+            .filter(|b| !b.is_empty());
+        match chosen {
+            Some(branch) => self.chosen(v, &branch, wt),
+            None => self.named(v, wt).map(Some),
+        }
+    }
+
     fn taken(&self, v: &Verdicts, detail: &str) {
         v.warn(&format!("worktree {detail}"));
         if !self.dry_run {
@@ -624,15 +646,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if let Some(code) = kept(site, o, v, &shift_id) {
         return code;
     }
-    let mut root = prefs::pref(site, "shift", "worktreeRoot");
-    if root.is_empty() {
-        ".nightshift/worktrees".clone_into(&mut root);
-    }
-    let root = if nightshift_domain::path_text::is_absolute(&root) {
-        PathBuf::from(root)
-    } else {
-        site.workspace().join(root)
-    };
+    let root = worktree_root(site);
     let wt = root.join(&shift_id);
     let phase = Phase {
         site,
@@ -640,28 +654,9 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         checkout,
         shift_id,
     };
-    let run = super::super::named_run().unwrap_or_default();
-    let helper_item = (!run.is_empty())
-        .then(|| site.layout().helper_field(&run, "item"))
-        .flatten();
-    let chosen = site
-        .path("run-branch")
-        .filter(|p| p.is_file())
-        .and_then(|p| records::first_line(&p))
-        .filter(|b| !b.is_empty());
-    let plan = if let Some(item) = helper_item {
-        phase.helper(v, &run, &item, &wt)
-    } else if let Some(branch) = chosen {
-        match phase.chosen(v, &branch, &wt) {
-            Ok(Some(p)) => Ok(p),
-            Ok(None) => return 0,
-            Err(code) => Err(code),
-        }
-    } else {
-        phase.named(v, &wt)
-    };
-    let plan = match plan {
-        Ok(p) => p,
+    let plan = match phase.plan(v, &wt) {
+        Ok(Some(p)) => p,
+        Ok(None) => return 0,
         Err(code) => return code,
     };
     if o.dry_run {
@@ -683,4 +678,18 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         plan.branch
     ));
     0
+}
+
+/// The folder shift worktrees go in: the owner's `shift.worktreeRoot`, from the workspace when
+/// it is relative, or the records' own worktrees folder.
+fn worktree_root(site: &Site) -> PathBuf {
+    let mut root = prefs::pref(site, "shift", "worktreeRoot");
+    if root.is_empty() {
+        ".nightshift/worktrees".clone_into(&mut root);
+    }
+    if nightshift_domain::path_text::is_absolute(&root) {
+        PathBuf::from(root)
+    } else {
+        site.workspace().join(root)
+    }
 }

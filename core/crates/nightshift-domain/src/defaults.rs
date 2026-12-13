@@ -49,70 +49,77 @@ fn text_in(value: &Value, allowed: &[&str]) -> Option<String> {
 #[must_use]
 pub fn read(legacy: Option<&str>, rules: Option<&dyn ShiftBlock>) -> (Defaults, bool) {
     let mut d = Defaults::default();
-    let mut bad = false;
-    if let Some(text) = legacy {
-        match serde_json::from_str::<Value>(text) {
-            Ok(Value::Object(doc)) => {
-                for (key, value) in &doc {
-                    let ok = match key.as_str() {
-                        "schemaVersion" => value == &Value::from(1),
-                        "verificationProfile" => {
-                            text_in(value, &PROFILES).map(|v| d.profile = v).is_some()
-                        }
-                        "hours" => {
-                            if value.is_null() {
-                                d.hours = "null".into();
-                                true
-                            } else {
-                                value.as_u64().map(|h| d.hours = h.to_string()).is_some()
-                            }
-                        }
-                        "toolingPolicy" => {
-                            text_in(value, &TOOLING).map(|v| d.tooling = v).is_some()
-                        }
-                        "execution" => text_in(value, &EXECUTIONS)
-                            .map(|v| d.execution = v)
-                            .is_some(),
-                        "updatedAt" => value
-                            .as_str()
-                            .map(|_| d.updated = canonical(value))
-                            .is_some(),
-                        _ => true,
-                    };
-                    bad |= !ok;
-                }
-            }
-            _ => bad = true,
-        }
-    }
+    let bad = legacy.is_some_and(|text| !read_legacy(text, &mut d));
     if bad {
         d = Defaults::default();
     }
     if let Some(rules) = rules {
-        let pick = |key: &str, allowed: &[&str]| {
-            rules
-                .get(key)
-                .filter(|v| allowed.contains(&v.as_str()))
-                .map(|v| format!("\"{v}\""))
-        };
-        if let Some(v) = pick("verificationProfile", &PROFILES) {
-            d.profile = v;
-        }
-        match rules.get("hours").as_deref() {
-            Some("null") => d.hours = "null".into(),
-            Some(h) if !h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()) => {
-                h.clone_into(&mut d.hours);
-            }
-            _ => {}
-        }
-        if let Some(v) = pick("toolingPolicy", &TOOLING) {
-            d.tooling = v;
-        }
-        if let Some(v) = pick("execution", &EXECUTIONS) {
-            d.execution = v;
-        }
+        apply_rules(&mut d, rules);
     }
     (d, bad)
+}
+
+/// The older file's choices into `d`; whether every field was usable.
+fn read_legacy(text: &str, d: &mut Defaults) -> bool {
+    let Ok(Value::Object(doc)) = serde_json::from_str::<Value>(text) else {
+        return false;
+    };
+    let mut ok = true;
+    for (key, value) in &doc {
+        ok &= legacy_field(d, key, value);
+    }
+    ok
+}
+
+/// One field of the older file into `d`; whether it was usable.
+fn legacy_field(d: &mut Defaults, key: &str, value: &Value) -> bool {
+    match key {
+        "schemaVersion" => value == &Value::from(1),
+        "verificationProfile" => text_in(value, &PROFILES).map(|v| d.profile = v).is_some(),
+        "hours" => {
+            if value.is_null() {
+                d.hours = "null".into();
+                true
+            } else {
+                value.as_u64().map(|h| d.hours = h.to_string()).is_some()
+            }
+        }
+        "toolingPolicy" => text_in(value, &TOOLING).map(|v| d.tooling = v).is_some(),
+        "execution" => text_in(value, &EXECUTIONS)
+            .map(|v| d.execution = v)
+            .is_some(),
+        "updatedAt" => value
+            .as_str()
+            .map(|_| d.updated = canonical(value))
+            .is_some(),
+        _ => true,
+    }
+}
+
+/// The choices the rules state, over what `d` holds.
+fn apply_rules(d: &mut Defaults, rules: &dyn ShiftBlock) {
+    let pick = |key: &str, allowed: &[&str]| {
+        rules
+            .get(key)
+            .filter(|v| allowed.contains(&v.as_str()))
+            .map(|v| format!("\"{v}\""))
+    };
+    if let Some(v) = pick("verificationProfile", &PROFILES) {
+        d.profile = v;
+    }
+    match rules.get("hours").as_deref() {
+        Some("null") => d.hours = "null".into(),
+        Some(h) if !h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()) => {
+            h.clone_into(&mut d.hours);
+        }
+        _ => {}
+    }
+    if let Some(v) = pick("toolingPolicy", &TOOLING) {
+        d.tooling = v;
+    }
+    if let Some(v) = pick("execution", &EXECUTIONS) {
+        d.execution = v;
+    }
 }
 
 impl Defaults {

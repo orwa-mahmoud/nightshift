@@ -111,45 +111,64 @@ impl Filing {
             );
             return Ok(false);
         }
-        if to.exists() {
-            if !same(f, &to, Some((&self.group, &self.ns))) {
-                self.keep(&base, "a different record is already filed under that name");
-                return Ok(false);
-            }
-        } else {
-            if fs::copy(f, &to).is_err() {
-                return Err((2, format!("archive-receipts: failed to copy {base}")));
-            }
-            self.copied += 1;
-            if fs::read(f).ok() != fs::read(&to).ok() {
-                self.keep(&base, "the archived copy does not match the source");
-                return Ok(false);
-            }
+        if !self.copy_to(f, &to, &base)? {
+            return Ok(false);
         }
         self.filed.push(base.clone());
-        if !self.rotate {
+        if self.rotate && self.leaves_live(leaves, &base) {
+            self.remove_live(f, &base, is_receipt);
+        }
+        Ok(true)
+    }
+
+    /// Whether the archived copy `to` of `f` holds the same record, copying it there first when
+    /// absent; a mismatch keeps `base` live.
+    ///
+    /// # Errors
+    /// The copy failed.
+    fn copy_to(&mut self, f: &Path, to: &Path, base: &str) -> Result<bool, Fatal> {
+        if to.exists() {
+            if !same(f, to, Some((&self.group, &self.ns))) {
+                self.keep(base, "a different record is already filed under that name");
+                return Ok(false);
+            }
             return Ok(true);
         }
-        let goes = match leaves {
+        if fs::copy(f, to).is_err() {
+            return Err((2, format!("archive-receipts: failed to copy {base}")));
+        }
+        self.copied += 1;
+        if fs::read(f).ok() != fs::read(to).ok() {
+            self.keep(base, "the archived copy does not match the source");
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Whether a filed record `base` leaves live storage under `leaves`.
+    fn leaves_live(&self, leaves: Leaves, base: &str) -> bool {
+        match leaves {
             Leaves::Own => true,
-            Leaves::Closed => self.retire.contains(&base) || self.ticked.contains(&base),
+            Leaves::Closed => {
+                self.retire.iter().any(|r| r == base) || self.ticked.iter().any(|t| t == base)
+            }
             Leaves::Keep => false,
-        };
-        if !goes {
-            return Ok(true);
         }
+    }
+
+    /// A filed record removed from live storage, a receipt's pending sessions with it.
+    fn remove_live(&mut self, f: &Path, base: &str, is_receipt: bool) {
         if fs::remove_file(f).is_err() {
-            self.keep(&base, "could not be removed from live storage");
-            return Ok(true);
+            self.keep(base, "could not be removed from live storage");
+            return;
         }
         if is_receipt {
             if let Err(e) = forget_sessions(f) {
                 eprintln!("archive-receipts: the sessions of {base} were not forgotten: {e}");
-                return Ok(true);
+                return;
             }
         }
         self.removed += 1;
-        Ok(true)
     }
 
     /// One folder of readings filed as one record under `name`: only when every record in it was,
@@ -399,19 +418,17 @@ fn sweep(dir: &Path) {
             let p = e.path();
             let link = e.file_type().is_ok_and(|t| t.is_symlink());
             if link || hidden_or_staging(&name_of(&p)) {
-                let gone = if !link && p.is_dir() {
-                    fs::remove_dir_all(&p)
-                } else {
-                    fs::remove_file(&p)
-                };
-                if let Err(e) = gone {
-                    eprintln!("archive-receipts: could not remove {}: {e}", p.display());
-                }
+                remove_entry(&p, link);
             } else if e.file_type().is_ok_and(|t| t.is_dir()) {
                 stack.push(p);
             }
         }
     }
+    remove_empty(folders);
+}
+
+/// Every folder of `folders` that is empty removed, deepest first.
+fn remove_empty(mut folders: Vec<PathBuf>) {
     folders.sort_by_key(|f| std::cmp::Reverse(f.components().count()));
     for f in folders {
         // A folder that still holds a record stays; the caller names it.
@@ -420,6 +437,19 @@ fn sweep(dir: &Path) {
                 eprintln!("archive-receipts: could not remove {}: {e}", f.display());
             }
         }
+    }
+}
+
+/// One swept entry removed, a folder with all it holds; a failure is reported and the sweep goes
+/// on.
+fn remove_entry(p: &Path, link: bool) {
+    let gone = if !link && p.is_dir() {
+        fs::remove_dir_all(p)
+    } else {
+        fs::remove_file(p)
+    };
+    if let Err(e) = gone {
+        eprintln!("archive-receipts: could not remove {}: {e}", p.display());
     }
 }
 

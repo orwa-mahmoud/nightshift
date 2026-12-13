@@ -880,53 +880,61 @@ impl AcpAgent {
             .filter(|i| i.is_number() || i.is_string())
             .cloned();
         let method = data.get("method").and_then(Value::as_str);
-        if let (Some(method), Some(id)) = (method, id.clone()) {
-            let (me, method, params) = (
-                Arc::clone(self),
-                method.to_owned(),
-                data.get("params").cloned().unwrap_or(Value::Null),
-            );
-            std::thread::spawn(move || me.answer_request(&id, &method, &params));
+        match (method, id) {
+            (Some(method), Some(id)) => {
+                let (me, method, params) = (
+                    Arc::clone(self),
+                    method.to_owned(),
+                    data.get("params").cloned().unwrap_or(Value::Null),
+                );
+                std::thread::spawn(move || me.answer_request(&id, &method, &params));
+            }
+            (_, Some(id)) => self.on_reply(&id, &data),
+            (Some("session/update"), None) => self.on_update(&data),
+            _ => {}
+        }
+    }
+
+    /// Hands a reply to the request that waits on it; a reply nothing waits on goes to the
+    /// host's own handling, where it has one.
+    fn on_reply(self: &Arc<Self>, id: &Value, data: &Value) {
+        let number = id
+            .as_u64()
+            .or_else(|| id.as_str().and_then(|s| s.parse().ok()));
+        let waiter = number.and_then(|n| lock(&self.state).pending.remove(&n));
+        let outcome = match data.get("error") {
+            Some(e) => Err(e
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("the agent rejected the request")
+                .to_owned()),
+            None => Ok(data.get("result").cloned().unwrap_or(Value::Null)),
+        };
+        if let Some(w) = waiter {
+            // The waiter may have given up on a reply that came too late.
+            if w.send(outcome).is_err() {
+                eprintln!(
+                    "ns ui: a reply from {} came after its request gave up",
+                    self.name()
+                );
+            }
             return;
         }
-        if let Some(id) = id {
-            let number = id
-                .as_u64()
-                .or_else(|| id.as_str().and_then(|s| s.parse().ok()));
-            let waiter = number.and_then(|n| lock(&self.state).pending.remove(&n));
-            let outcome = match data.get("error") {
-                Some(e) => Err(e
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("the agent rejected the request")
-                    .to_owned()),
-                None => Ok(data.get("result").cloned().unwrap_or(Value::Null)),
-            };
-            if let Some(w) = waiter {
-                // The waiter may have given up on a reply that came too late.
-                if w.send(outcome).is_err() {
-                    eprintln!(
-                        "ns ui: a reply from {} came after its request gave up",
-                        self.name()
-                    );
-                }
-                return;
-            }
-            if self.host == Host::Antigravity {
-                self.antigravity_reply(&data, outcome);
-            }
+        if self.host == Host::Antigravity {
+            self.antigravity_reply(data, outcome);
+        }
+    }
+
+    /// Publishes the events of a session update, keeping the text of the turn as it grows.
+    fn on_update(&self, data: &Value) {
+        if self.host == Host::Cursor && !lock(&self.state).open {
             return;
         }
-        if method == Some("session/update") {
-            if self.host == Host::Cursor && !lock(&self.state).open {
-                return;
+        for e in acp::update_events(self.host, data.get("params").unwrap_or(&Value::Null)) {
+            if let Event::TextDelta(t) = &e {
+                lock(&self.state).turn_text.push_str(t);
             }
-            for e in acp::update_events(self.host, data.get("params").unwrap_or(&Value::Null)) {
-                if let Event::TextDelta(t) = &e {
-                    lock(&self.state).turn_text.push_str(t);
-                }
-                (self.hooks.event)(e);
-            }
+            (self.hooks.event)(e);
         }
     }
 

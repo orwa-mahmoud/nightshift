@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::is_link;
 use nightshift_domain::archive::review_label;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
@@ -138,10 +139,6 @@ fn rebuild(site: &Site) {
 
 fn exists_or_link(p: &Path) -> bool {
     p.exists() || fs::symlink_metadata(p).is_ok()
-}
-
-fn is_link(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 fn ended_field(site: &Site, key: &str) -> String {
@@ -433,29 +430,34 @@ fn repoint(f: &mut Filing, site: &Site, prefiled: &[String], repointed: &[String
     let journal = rel(site, "shift-log");
     let index = format!("{}/README.md", rel(site, "receipts"));
     for page_rel in pages_under(&f.group, false) {
-        if Path::new(&page_rel).extension().is_none_or(|x| x != "md")
+        let left_alone = Path::new(&page_rel).extension().is_none_or(|x| x != "md")
             || page_rel.ends_with(".original.md")
             || page_rel == journal
             || page_rel == index
             || prefiled.contains(&page_rel)
-            || repointed.contains(&page_rel)
-        {
-            continue;
+            || repointed.contains(&page_rel);
+        if !left_alone {
+            repoint_page(f, &page_rel);
         }
-        let page = f.group.join(&page_rel);
-        if !is_plain_file(&page) {
-            continue;
-        }
-        if let Some(text) = archive::relocate(&page, &page, &f.group, &f.ns) {
-            if fs::read_to_string(&page).ok().as_deref() != Some(text.as_str()) {
-                if let Err(e) = nightshift_infra::write::replace(&page, &text) {
-                    eprintln!("{VERB}: {} was not repointed: {e}", page.display());
-                }
-            }
-        } else {
-            let base = page_rel.rsplit('/').next().unwrap_or(&page_rel).to_owned();
-            f.kept
-                .push(format!("{base} (its links were left as written)"));
+    }
+}
+
+/// Rewrites the links of the filed page at `page_rel` to work from where it now sits; a page
+/// whose links cannot be worked out is named as left as written.
+fn repoint_page(f: &mut Filing, page_rel: &str) {
+    let page = f.group.join(page_rel);
+    if !is_plain_file(&page) {
+        return;
+    }
+    let Some(text) = archive::relocate(&page, &page, &f.group, &f.ns) else {
+        let base = page_rel.rsplit('/').next().unwrap_or(page_rel).to_owned();
+        f.kept
+            .push(format!("{base} (its links were left as written)"));
+        return;
+    };
+    if fs::read_to_string(&page).ok().as_deref() != Some(text.as_str()) {
+        if let Err(e) = nightshift_infra::write::replace(&page, &text) {
+            eprintln!("{VERB}: {} was not repointed: {e}", page.display());
         }
     }
 }
@@ -666,38 +668,12 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         return Err(refuse_retire(armed));
     }
     let t = target(site, &date, rotate)?;
-    if let Err(e) = files::anchor_run_ignore(site) {
-        eprintln!(
-            "{VERB}: could not anchor run/ in {}; filed run records stay out of the receipts repository ({e})",
-            site.name("gitignore")
-        );
-    }
-    if rotate && !resumed_page(site, &run, &t) {
-        if let Err(e) = run_page::write_page(site) {
-            eprintln!("{VERB}: the run page was not written: {e}");
-        }
-    }
-    if rotate {
-        note_started(site, &run, &t, &date, o);
-    }
+    prepare(site, &run, &t, (&date, o), rotate);
     let open = receipts::item_names(site, false);
     let mut f = filing(site, &t, rotate, &o.retire);
     let prefiled = pages_under(&t.group, true);
     let mut lines: Vec<String> = Vec::new();
-    file_receipts(&mut f, &open).map_err(fatal)?;
-    if rotate {
-        file_own(site, &mut f, &t, &mut lines).map_err(fatal)?;
-    }
-    file_set_aside(site, &mut f, &t.group).map_err(fatal)?;
-    if let Some(report) = site
-        .table()
-        .path_at(0, "previous-report")
-        .map(|r| f.ns.join(r))
-        .filter(|r| is_plain_file(r))
-    {
-        f.file_one(&report, &t.group, Leaves::Closed)
-            .map_err(fatal)?;
-    }
+    file_records(site, &mut f, &t, (rotate, &open), &mut lines).map_err(fatal)?;
     let label = label(site, &t);
     let repointed: Vec<String> = ["punch-list", "snag-log", "parking-lot", "plan-record"]
         .iter()
@@ -705,27 +681,8 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         .collect();
     review_sources(site, &t.group, &label, false)?;
     files::check_pointers(site).map_err(|_| fail("could not check the filed pointers", 2))?;
-    let per_run = site.keeps_runs() && !run.is_empty();
-    let pending = site
-        .path("pending-filing")
-        .is_some_and(|p| is_plain_file(&p));
-    if rotate && (o.carry || pending) && per_run {
-        carry(site, &run, &mut lines)?;
-    }
-    let run_dir = nightshift_domain::layout::run_dir(site.state(), &run)
-        .map_or_else(|| f.ns.join(format!("runs/{run}")), |r| f.ns.join(r));
-    let mut finished = rotate && per_run && run_finished(site, &run_dir);
     if rotate {
-        file_punch_list(site, &t.group, &mut lines);
-    }
-    if finished && site.path("punch-list").is_some_and(|p| p.exists()) {
-        finished = false;
-    }
-    if rotate {
-        release_shift_worktree(site);
-    }
-    if finished {
-        finish(site, &mut f, &run, &run_dir, &label)?;
+        close_run(site, &mut f, (&run, &t.group, &label), o.carry, &mut lines)?;
     }
     if f.dest.is_dir() {
         if let Err(e) =
@@ -742,6 +699,82 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     // name, leaves the note for a later resume.
     if rotate && f.kept.is_empty() && !f.blocked {
         archive_journal::close(site, &run);
+    }
+    Ok(())
+}
+
+/// Readies the filing: keeps filed run records out of the receipts repository and, for a shift
+/// that rotates, writes its run page unless a resumed filing has it, and notes the filing began.
+fn prepare(site: &Site, run: &str, t: &Target, (date, o): (&str, &Opts), rotate: bool) {
+    if let Err(e) = files::anchor_run_ignore(site) {
+        eprintln!(
+            "{VERB}: could not anchor run/ in {}; filed run records stay out of the receipts repository ({e})",
+            site.name("gitignore")
+        );
+    }
+    if !rotate {
+        return;
+    }
+    if !resumed_page(site, run, t) {
+        if let Err(e) = run_page::write_page(site) {
+            eprintln!("{VERB}: the run page was not written: {e}");
+        }
+    }
+    note_started(site, run, t, date, o);
+}
+
+/// Files the receipts of the `open` items, the shift's own records when it rotates, what was set
+/// aside, and the previous report.
+fn file_records(
+    site: &Site,
+    f: &mut Filing,
+    t: &Target,
+    (rotate, open): (bool, &[String]),
+    lines: &mut Vec<String>,
+) -> Result<(), Fatal> {
+    file_receipts(f, open)?;
+    if rotate {
+        file_own(site, f, t, lines)?;
+    }
+    file_set_aside(site, f, &t.group)?;
+    if let Some(report) = site
+        .table()
+        .path_at(0, "previous-report")
+        .map(|r| f.ns.join(r))
+        .filter(|r| is_plain_file(r))
+    {
+        f.file_one(&report, &t.group, Leaves::Closed)?;
+    }
+    Ok(())
+}
+
+/// Closes the run of a shift that rotates: carries its open decisions when asked or pending,
+/// files the punch list, lets the shift's worktree go, and finishes a run folder nothing is left
+/// in.
+fn close_run(
+    site: &Site,
+    f: &mut Filing,
+    (run, group, label): (&str, &Path, &str),
+    carry_asked: bool,
+    lines: &mut Vec<String>,
+) -> Result<(), u8> {
+    let per_run = site.keeps_runs() && !run.is_empty();
+    let pending = site
+        .path("pending-filing")
+        .is_some_and(|p| is_plain_file(&p));
+    if (carry_asked || pending) && per_run {
+        carry(site, run, lines)?;
+    }
+    let run_dir = nightshift_domain::layout::run_dir(site.state(), run)
+        .map_or_else(|| f.ns.join(format!("runs/{run}")), |r| f.ns.join(r));
+    let mut finished = per_run && run_finished(site, &run_dir);
+    file_punch_list(site, group, lines);
+    if finished && site.path("punch-list").is_some_and(|p| p.exists()) {
+        finished = false;
+    }
+    release_shift_worktree(site);
+    if finished {
+        finish(site, f, run, &run_dir, label)?;
     }
     Ok(())
 }

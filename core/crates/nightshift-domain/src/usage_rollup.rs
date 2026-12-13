@@ -151,54 +151,14 @@ pub fn roll_up(sessions: &[Placed]) -> Overview {
     let mut teammates: Vec<(String, Totals)> = Vec::new();
     for s in sessions {
         o.total = o.total.plus(&s.totals);
-        match o
-            .by_project
-            .iter_mut()
-            .find(|(id, _, _)| *id == s.project_id)
-        {
-            Some(p) => {
-                p.1.clone_from(&s.project_name);
-                p.2 = p.2.plus(&s.totals);
-            }
-            None => o.by_project.push((
-                s.project_id.clone(),
-                s.project_name.clone(),
-                s.totals.clone(),
-            )),
-        }
-        match o
-            .by_run
-            .iter_mut()
-            .find(|r| r.project_id == s.project_id && r.run == s.run)
-        {
-            Some(r) => r.totals = r.totals.plus(&s.totals),
-            None => o.by_run.push(RunTotals {
-                project_id: s.project_id.clone(),
-                run: s.run.clone(),
-                filed: s.filed,
-                teammate: s.teammate.clone(),
-                totals: s.totals.clone(),
-            }),
-        }
+        add_project(&mut o, s);
+        add_run(&mut o, s);
         if let Some(model) = &s.model {
-            match o.by_model.iter_mut().find(|(m, _, _)| m == model) {
-                Some(m) => {
-                    if m.1 != s.host {
-                        m.1 = None;
-                    }
-                    m.2 = m.2.plus(&s.totals);
-                }
-                None => o
-                    .by_model
-                    .push((model.clone(), s.host.clone(), s.totals.clone())),
-            }
+            add_model(&mut o, model, s);
         }
         match &s.teammate {
             None => unassigned = Some(unassigned.unwrap_or_default().plus(&s.totals)),
-            Some(t) => match teammates.iter_mut().find(|(n, _)| n == t) {
-                Some(slot) => slot.1 = slot.1.plus(&s.totals),
-                None => teammates.push((t.clone(), s.totals.clone())),
-            },
+            Some(t) => add_teammate(&mut teammates, t, s),
         }
     }
     o.by_project
@@ -215,6 +175,66 @@ pub fn roll_up(sessions: &[Placed]) -> Overview {
     o.by_teammate
         .extend(unassigned.map(|totals| (None, totals)));
     o
+}
+
+/// Adds a session to its project's totals; the project takes the session's name for it.
+fn add_project(o: &mut Overview, s: &Placed) {
+    match o
+        .by_project
+        .iter_mut()
+        .find(|(id, _, _)| *id == s.project_id)
+    {
+        Some(p) => {
+            p.1.clone_from(&s.project_name);
+            p.2 = p.2.plus(&s.totals);
+        }
+        None => o.by_project.push((
+            s.project_id.clone(),
+            s.project_name.clone(),
+            s.totals.clone(),
+        )),
+    }
+}
+
+/// Adds a session to its run's totals.
+fn add_run(o: &mut Overview, s: &Placed) {
+    match o
+        .by_run
+        .iter_mut()
+        .find(|r| r.project_id == s.project_id && r.run == s.run)
+    {
+        Some(r) => r.totals = r.totals.plus(&s.totals),
+        None => o.by_run.push(RunTotals {
+            project_id: s.project_id.clone(),
+            run: s.run.clone(),
+            filed: s.filed,
+            teammate: s.teammate.clone(),
+            totals: s.totals.clone(),
+        }),
+    }
+}
+
+/// Adds a session to its model's totals; the host stays only while every session names it.
+fn add_model(o: &mut Overview, model: &str, s: &Placed) {
+    match o.by_model.iter_mut().find(|(m, _, _)| m == model) {
+        Some(m) => {
+            if m.1 != s.host {
+                m.1 = None;
+            }
+            m.2 = m.2.plus(&s.totals);
+        }
+        None => o
+            .by_model
+            .push((model.to_owned(), s.host.clone(), s.totals.clone())),
+    }
+}
+
+/// Adds a session to its teammate's totals.
+fn add_teammate(teammates: &mut Vec<(String, Totals)>, t: &str, s: &Placed) {
+    match teammates.iter_mut().find(|(n, _)| n == t) {
+        Some(slot) => slot.1 = slot.1.plus(&s.totals),
+        None => teammates.push((t.to_owned(), s.totals.clone())),
+    }
 }
 
 /// The models the sessions name, once each, in name order.

@@ -147,6 +147,73 @@ pub struct AppStore {
     file: PathBuf,
 }
 
+/// An earlier version's file, read whole.
+fn read_earlier(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("reading {} failed: {e}", path.display()))
+}
+
+/// The files in `dir` with `extension`, each with its stem, sorted; none when `dir` is absent.
+fn listed(dir: &Path, extension: &str) -> Result<Vec<(String, PathBuf)>, String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("listing {} failed: {e}", dir.display())),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("listing {} failed: {e}", dir.display()))?
+            .path();
+        if path.extension().is_none_or(|x| x != extension) {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            found.push((stem.to_owned(), path));
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// One conversation's history from an earlier file, unless the store already holds one for it.
+fn import_transcript(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    path: &Path,
+    write: &impl Fn(rusqlite::Error) -> String,
+) -> Result<(), String> {
+    let held: i64 = tx
+        .query_row(
+            "SELECT count(*) FROM transcripts WHERE session = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(write)?;
+    if held == 0 {
+        tx.execute(
+            "INSERT INTO transcripts (session, text) VALUES (?1, ?2)",
+            params![id, read_earlier(path)?],
+        )
+        .map_err(write)?;
+    }
+    Ok(())
+}
+
+/// Each brought-in file or folder that exists, moved under its name into `kept`.
+fn keep_imported<const N: usize>(kept: &Path, files: [(PathBuf, &str); N]) -> Result<(), String> {
+    std::fs::create_dir_all(kept)
+        .map_err(|e| format!("creating {} failed: {e}", kept.display()))?;
+    for (from, name) in files {
+        if from.exists() {
+            let to = kept.join(name);
+            std::fs::rename(&from, &to).map_err(|e| {
+                format!("moving {} to {} failed: {e}", from.display(), to.display())
+            })?;
+        }
+    }
+    Ok(())
+}
+
 fn failed<'a>(file: &'a Path, what: &'a str) -> impl Fn(rusqlite::Error) -> String + 'a {
     move |e| {
         format!(
@@ -769,30 +836,6 @@ impl AppStore {
         if !settings.is_file() && !sessions.is_dir() && !transcripts.is_dir() {
             return Ok(());
         }
-        let read = |path: &Path| {
-            std::fs::read_to_string(path)
-                .map_err(|e| format!("reading {} failed: {e}", path.display()))
-        };
-        let listed = |dir: &Path, extension: &str| -> Result<Vec<(String, PathBuf)>, String> {
-            let entries = match std::fs::read_dir(dir) {
-                Ok(e) => e,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-                Err(e) => return Err(format!("listing {} failed: {e}", dir.display())),
-            };
-            let mut found = Vec::new();
-            for entry in entries {
-                let path = entry
-                    .map_err(|e| format!("listing {} failed: {e}", dir.display()))?
-                    .path();
-                if path.extension().is_some_and(|x| x == extension) {
-                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                        found.push((stem.to_owned(), path));
-                    }
-                }
-            }
-            found.sort();
-            Ok(found)
-        };
         let file = self.file.clone();
         let tx = self
             .conn
@@ -802,50 +845,29 @@ impl AppStore {
         if settings.is_file() {
             tx.execute(
                 "INSERT OR IGNORE INTO preferences (key, value) VALUES (?1, ?2)",
-                params![SETTINGS, read(&settings)?],
+                params![SETTINGS, read_earlier(&settings)?],
             )
             .map_err(&write)?;
         }
         for (id, path) in listed(&sessions, "json")? {
             tx.execute(
                 "INSERT OR IGNORE INTO sessions (id, record) VALUES (?1, ?2)",
-                params![id, read(&path)?],
+                params![id, read_earlier(&path)?],
             )
             .map_err(&write)?;
         }
         for (id, path) in listed(&transcripts, "md")? {
-            let held: i64 = tx
-                .query_row(
-                    "SELECT count(*) FROM transcripts WHERE session = ?1",
-                    [&id],
-                    |r| r.get(0),
-                )
-                .map_err(&write)?;
-            if held == 0 {
-                tx.execute(
-                    "INSERT INTO transcripts (session, text) VALUES (?1, ?2)",
-                    params![id, read(&path)?],
-                )
-                .map_err(&write)?;
-            }
+            import_transcript(&tx, &id, &path, &write)?;
         }
         tx.commit().map_err(&write)?;
-        let kept = folder.join(IMPORTED);
-        std::fs::create_dir_all(&kept)
-            .map_err(|e| format!("creating {} failed: {e}", kept.display()))?;
-        for (from, name) in [
-            (settings, SETTINGS_FILE),
-            (sessions, SESSIONS_FOLDER),
-            (transcripts, TRANSCRIPTS_FOLDER),
-        ] {
-            if from.exists() {
-                let to = kept.join(name);
-                std::fs::rename(&from, &to).map_err(|e| {
-                    format!("moving {} to {} failed: {e}", from.display(), to.display())
-                })?;
-            }
-        }
-        Ok(())
+        keep_imported(
+            &folder.join(IMPORTED),
+            [
+                (settings, SETTINGS_FILE),
+                (sessions, SESSIONS_FOLDER),
+                (transcripts, TRANSCRIPTS_FOLDER),
+            ],
+        )
     }
 }
 

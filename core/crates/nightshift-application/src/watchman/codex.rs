@@ -45,39 +45,52 @@ impl Codex {
             .then(|| limits::codex_limit_reset(Path::new(&path)))
             .filter(|r| *r > 0);
         if !peek {
-            let failed = limits::codex_turn_error_at(Path::new(&path));
-            if failed != self.wedge_seen {
-                self.wedge_seen = failed;
-                if let Err(e) = nightshift_infra::usage::pause(
-                    &w.site,
-                    &format!("the session stopped on an API error ({error})"),
-                    failed,
-                ) {
-                    eprintln!("nightshift: the pause was not recorded: {e}");
-                }
-                w.log(&format!("watchman: the last turn ended on an API error ({error}) — the session is wedged, not working"));
-                if limit && reset.is_none() {
-                    w.log("watchman: Codex usage limit reset time is unknown");
-                }
-            }
+            self.note_failed_turn(w, &path, &error, limit && reset.is_none());
         }
         if limit {
-            if reset.is_some_and(|r| nightshift_infra::clock::epoch_now() < r) {
-                return Some(("wait".into(), reset));
-            }
-            if nightshift_infra::shift_end::rule(
-                &w.site,
-                "watchAfterUsageLimit",
-                "NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT",
-            ) == "false"
-            {
-                return Some(("usage-limited".into(), reset));
+            if let Some(verdict) = Self::limit_verdict(w, reset) {
+                return Some((verdict.into(), reset));
             }
         }
         if !peek {
             w.note("api-error", &error);
         }
         Some(("wedge".into(), reset))
+    }
+
+    /// Records a failed turn once: the pause it began, and the log lines that say the session is
+    /// wedged on `error`, and whether a usage limit's reset is `reset_unknown`.
+    fn note_failed_turn(&mut self, w: &Watch, path: &str, error: &str, reset_unknown: bool) {
+        let failed = limits::codex_turn_error_at(Path::new(path));
+        if failed == self.wedge_seen {
+            return;
+        }
+        self.wedge_seen = failed;
+        if let Err(e) = nightshift_infra::usage::pause(
+            &w.site,
+            &format!("the session stopped on an API error ({error})"),
+            failed,
+        ) {
+            eprintln!("nightshift: the pause was not recorded: {e}");
+        }
+        w.log(&format!("watchman: the last turn ended on an API error ({error}) — the session is wedged, not working"));
+        if reset_unknown {
+            w.log("watchman: Codex usage limit reset time is unknown");
+        }
+    }
+
+    /// The verdict a usage limit gives: wait for a reset still ahead, or stay usage-limited when
+    /// the owner turned off watching after one; `None` to treat it as any failed turn.
+    fn limit_verdict(w: &Watch, reset: Option<i64>) -> Option<&'static str> {
+        if reset.is_some_and(|r| nightshift_infra::clock::epoch_now() < r) {
+            return Some("wait");
+        }
+        (nightshift_infra::shift_end::rule(
+            &w.site,
+            "watchAfterUsageLimit",
+            "NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT",
+        ) == "false")
+            .then_some("usage-limited")
     }
 
     fn spawn_rung(w: &mut Watch, rung: usize) -> Spawned {
@@ -89,65 +102,24 @@ impl Codex {
             return Spawned::Failed;
         }
         let sid = w.session();
-        let project = w.project.display().to_string();
-        let sandbox = scope.strip_prefix("recorded:").map(str::to_owned);
-        let argv: Vec<String> = if !w.agent_is_default {
+        let argv = if w.agent_is_default {
+            Self::codex_argv(w, rung, &scope, &sid)
+        } else {
             let prompt = if rung == 1 {
                 &w.prompt_resume
             } else {
                 &w.prompt_fresh
             };
-            w.agent
-                .split_whitespace()
-                .map(str::to_owned)
-                .chain(std::iter::once(prompt.clone()))
-                .collect()
-        } else if rung == 1 && codex_identity_kind(&sid) == "resumable" {
-            w.log(&format!("watchman: reviving under launch scope {scope}"));
-            match (&*scope, &sandbox) {
-                ("host-default", _) => vec![
-                    "codex".into(),
-                    "exec".into(),
-                    "resume".into(),
-                    sid.clone(),
-                    w.prompt_resume.clone(),
-                ],
-                (_, Some(mode)) => vec![
-                    "codex".into(),
-                    "exec".into(),
-                    "resume".into(),
-                    "-c".into(),
-                    format!("sandbox_mode=\"{mode}\""),
-                    sid.clone(),
-                    w.prompt_resume.clone(),
-                ],
-                _ => return Spawned::Failed,
-            }
-        } else {
-            let kind = codex_identity_kind(&sid);
-            if kind != "resumable" && kind != "missing" {
-                w.log(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
-            }
-            w.log(&format!("watchman: reviving under launch scope {scope}"));
-            match (&*scope, &sandbox) {
-                ("host-default", _) => vec![
-                    "codex".into(),
-                    "exec".into(),
-                    "--add-dir".into(),
-                    project,
-                    w.prompt_fresh.clone(),
-                ],
-                (_, Some(mode)) => vec![
-                    "codex".into(),
-                    "exec".into(),
-                    "-s".into(),
-                    mode.clone(),
-                    "--add-dir".into(),
-                    project,
-                    w.prompt_fresh.clone(),
-                ],
-                _ => return Spawned::Failed,
-            }
+            Some(
+                w.agent
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .chain(std::iter::once(prompt.clone()))
+                    .collect(),
+            )
+        };
+        let Some(argv) = argv else {
+            return Spawned::Failed;
         };
         let child = revival::run_child(
             &w.site,
@@ -172,6 +144,42 @@ impl Codex {
         }
         w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
+    }
+
+    /// The `codex exec` command for a revival under `scope`: the first rung resumes the
+    /// recorded thread `sid` when it is resumable, any other starts a fresh session on the
+    /// project. `None` for a scope that names no sandbox to launch in.
+    fn codex_argv(w: &Watch, rung: usize, scope: &str, sid: &str) -> Option<Vec<String>> {
+        let sandbox = scope.strip_prefix("recorded:");
+        let kind = codex_identity_kind(sid);
+        let resume = rung == 1 && kind == "resumable";
+        if !resume && kind != "resumable" && kind != "missing" {
+            w.log(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
+        }
+        w.log(&format!("watchman: reviving under launch scope {scope}"));
+        let mode = match (scope, sandbox) {
+            ("host-default", _) => None,
+            (_, Some(mode)) => Some(mode),
+            _ => return None,
+        };
+        let mut argv: Vec<String> = vec!["codex".into(), "exec".into()];
+        if resume {
+            argv.push("resume".into());
+            if let Some(mode) = mode {
+                argv.extend(["-c".into(), format!("sandbox_mode=\"{mode}\"")]);
+            }
+            argv.extend([sid.to_owned(), w.prompt_resume.clone()]);
+        } else {
+            if let Some(mode) = mode {
+                argv.extend(["-s".into(), mode.to_owned()]);
+            }
+            argv.extend([
+                "--add-dir".into(),
+                w.project.display().to_string(),
+                w.prompt_fresh.clone(),
+            ]);
+        }
+        Some(argv)
     }
 }
 

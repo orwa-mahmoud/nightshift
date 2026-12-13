@@ -5,6 +5,8 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::iter::Peekable;
+use std::str::Chars;
 
 use serde_json::{Map, Value};
 
@@ -159,37 +161,40 @@ fn as_number(text: &str) -> f64 {
 pub fn awk_number(text: &str) -> f64 {
     let t = text.trim_start_matches([' ', '\t', '\n', '\r']);
     let b = t.as_bytes();
-    let mut end = 0;
-    if end < b.len() && matches!(b[end], b'+' | b'-') {
-        end += 1;
-    }
-    let digits_from = end;
-    while end < b.len() && b[end].is_ascii_digit() {
-        end += 1;
-    }
-    if end < b.len() && b[end] == b'.' {
-        end += 1;
-        while end < b.len() && b[end].is_ascii_digit() {
-            end += 1;
-        }
+    let digits_from = usize::from(b.first().is_some_and(|c| matches!(c, b'+' | b'-')));
+    let mut end = digits_end(b, digits_from);
+    if b.get(end) == Some(&b'.') {
+        end = digits_end(b, end + 1);
     }
     if end == digits_from || (end == digits_from + 1 && b[digits_from] == b'.') {
         return 0.0;
     }
-    if end < b.len() && matches!(b[end], b'e' | b'E') {
-        let mut e = end + 1;
-        if e < b.len() && matches!(b[e], b'+' | b'-') {
-            e += 1;
-        }
-        let first = e;
-        while e < b.len() && b[e].is_ascii_digit() {
-            e += 1;
-        }
-        if e > first {
-            end = e;
-        }
+    t[..exponent_end(b, end)].parse().unwrap_or(0.0)
+}
+
+/// Where the run of digits from `i` ends.
+fn digits_end(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
     }
-    t[..end].parse().unwrap_or(0.0)
+    i
+}
+
+/// Where a number ending at `end` ends once an exponent with digits is taken in.
+fn exponent_end(b: &[u8], end: usize) -> usize {
+    if !b.get(end).is_some_and(|c| matches!(c, b'e' | b'E')) {
+        return end;
+    }
+    let mut e = end + 1;
+    if b.get(e).is_some_and(|c| matches!(c, b'+' | b'-')) {
+        e += 1;
+    }
+    let last = digits_end(b, e);
+    if last > e {
+        last
+    } else {
+        end
+    }
 }
 
 fn row(severity: &str, file: String, line: f64, code: String, detail: String) -> Row {
@@ -204,6 +209,23 @@ fn row(severity: &str, file: String, line: f64, code: String, detail: String) ->
 
 // ---------------------------------------------------------------- eslint
 
+/// An eslint message's severity number, `-1` when it names none.
+fn eslint_severity(m: &Value) -> Result<f64, String> {
+    Ok(match field(m, "severity")? {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(-1.0),
+        Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(-1.0),
+        _ => -1.0,
+    })
+}
+
+/// An eslint message's line, `0` when it names none.
+fn eslint_line(m: &Value) -> Result<f64, String> {
+    Ok(match or(field(m, "line")?, &NULL) {
+        Value::Null => 0.0,
+        v => as_number(&number_text(v)),
+    })
+}
+
 fn eslint(doc: &Value) -> Result<Stream, String> {
     let Value::Array(files) = doc else {
         return Err("the report is not a JSON array".to_owned());
@@ -216,13 +238,6 @@ fn eslint(doc: &Value) -> Result<Stream, String> {
     if !ok {
         return Err("the report is not eslint file results".to_owned());
     }
-    let sevnum = |m: &Value| -> Result<f64, String> {
-        Ok(match field(m, "severity")? {
-            Some(Value::Number(n)) => n.as_f64().unwrap_or(-1.0),
-            Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(-1.0),
-            _ => -1.0,
-        })
-    };
     let (mut errors, mut warnings, mut paths) = (0u32, 0u32, BTreeSet::new());
     let mut rows = Vec::new();
     for f in files {
@@ -231,7 +246,7 @@ fn eslint(doc: &Value) -> Result<Stream, String> {
             paths.insert(cl(f.get("filePath")));
         }
         for m in messages {
-            let n = sevnum(m)?;
+            let n = eslint_severity(m)?;
             let severity = if (n - 2.0).abs() < f64::EPSILON {
                 errors += 1;
                 "error"
@@ -241,14 +256,10 @@ fn eslint(doc: &Value) -> Result<Stream, String> {
             } else {
                 "note"
             };
-            let line = match or(field(m, "line")?, &NULL) {
-                Value::Null => 0.0,
-                v => as_number(&number_text(v)),
-            };
             rows.push(row(
                 severity,
                 cl(f.get("filePath")),
-                line,
+                eslint_line(m)?,
                 cl(field(m, "ruleId")?),
                 cl(field(m, "message")?),
             ));
@@ -588,22 +599,8 @@ fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '\u{1b}' && chars.peek() == Some(&'[') {
-            let mut rest = chars.clone();
-            rest.next();
-            let mut ok = false;
-            while let Some(&n) = rest.peek() {
-                if n.is_ascii_digit() || n == ';' {
-                    rest.next();
-                } else {
-                    ok = n.is_ascii_alphabetic();
-                    if ok {
-                        rest.next();
-                    }
-                    break;
-                }
-            }
-            if ok {
+        if c == '\u{1b}' {
+            if let Some(rest) = after_csi(&chars) {
                 chars = rest;
                 continue;
             }
@@ -611,6 +608,27 @@ fn strip_ansi(line: &str) -> String {
         out.push(c);
     }
     out
+}
+
+/// The characters after a whole `[digits;…letter` control sequence that `chars` opens, or
+/// `None` when it opens none.
+fn after_csi<'a>(chars: &Peekable<Chars<'a>>) -> Option<Peekable<Chars<'a>>> {
+    let mut rest = chars.clone();
+    if rest.next() != Some('[') {
+        return None;
+    }
+    while let Some(&n) = rest.peek() {
+        if n.is_ascii_digit() || n == ';' {
+            rest.next();
+            continue;
+        }
+        if !n.is_ascii_alphabetic() {
+            return None;
+        }
+        rest.next();
+        return Some(rest);
+    }
+    None
 }
 
 /// Whether `rest` opens with `error TS123: ` or `warning TS123: `.
@@ -668,66 +686,102 @@ fn located(line: &str) -> Option<(String, String, f64)> {
     })
 }
 
-fn tsc(text: &str) -> Result<Stream, String> {
-    let (mut errors, mut warnings, mut summaries, mut counted, mut noise) = (0u32, 0u32, 0, 0.0, 0);
-    let (mut rows, mut seen) = (Vec::new(), BTreeSet::new());
-    let mut emit = |rest: &str, file: &str, line: f64, rows: &mut Vec<Row>| {
+/// The error count a `Found N errors` summary line gives.
+fn found_summary(line: &str) -> Option<f64> {
+    let rest = line.strip_prefix("Found ")?;
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    (digits > 0 && rest[digits..].starts_with(" error"))
+        .then(|| awk_number(line.split_whitespace().nth(1).unwrap_or("")))
+}
+
+/// A tsc report being read line by line.
+#[derive(Default)]
+struct TscRead {
+    errors: u32,
+    warnings: u32,
+    summaries: u32,
+    /// The error count the summary line gives.
+    counted: f64,
+    /// Lines that are neither a diagnostic nor a summary.
+    noise: u32,
+    rows: Vec<Row>,
+    seen: BTreeSet<String>,
+}
+
+impl TscRead {
+    fn line(&mut self, line: &str) {
+        if line.chars().all(|c| c == ' ' || c == '\t') {
+            return;
+        }
+        if let Some((rest, file, ln)) = located(line) {
+            self.emit(&rest, &file, ln);
+        } else if diagnostic(line) {
+            self.emit(line, "-", 0.0);
+        } else if let Some(found) = found_summary(line) {
+            self.summaries += 1;
+            self.counted = found;
+        } else {
+            self.noise += 1;
+        }
+    }
+
+    /// One diagnostic, `rest` reading `error TS1: message`, at `file` and `line`.
+    fn emit(&mut self, rest: &str, file: &str, line: f64) {
         let (sev, r2) = rest.split_once(' ').unwrap_or((rest, ""));
         let (code, msg) = r2.split_once(' ').unwrap_or((r2, ""));
         let code = code.strip_suffix(':').unwrap_or(code);
         if sev == "error" {
-            errors += 1;
+            self.errors += 1;
         } else {
-            warnings += 1;
+            self.warnings += 1;
         }
-        rows.push(row(sev, nt(file), line.trunc(), nt(code), nt(msg)));
+        self.rows
+            .push(row(sev, nt(file), line.trunc(), nt(code), nt(msg)));
         if file != "-" {
-            seen.insert(file.to_owned());
+            self.seen.insert(file.to_owned());
         }
-    };
-    for raw in text.strip_suffix('\n').unwrap_or(text).split('\n') {
-        if text.is_empty() {
-            break;
-        }
-        let line = strip_ansi(raw.strip_suffix('\r').unwrap_or(raw));
-        if line.chars().all(|c| c == ' ' || c == '\t') {
-            continue;
-        }
-        if let Some((rest, file, ln)) = located(&line) {
-            emit(&rest, &file, ln, &mut rows);
-            continue;
-        }
-        if diagnostic(&line) {
-            emit(&line, "-", 0.0, &mut rows);
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("Found ") {
-            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-            if digits > 0 && rest[digits..].starts_with(" error") {
-                summaries += 1;
-                counted = awk_number(line.split_whitespace().nth(1).unwrap_or(""));
-                continue;
-            }
-        }
-        noise += 1;
     }
-    if summaries > 1 {
-        return Err("the input holds more than one TypeScript report".to_owned());
+
+    /// Whether the reading holds together: one report at most, some diagnostics when there is
+    /// other output, and the summary's count matching the errors read.
+    fn agrees(&self) -> Result<(), String> {
+        if self.summaries > 1 {
+            return Err("the input holds more than one TypeScript report".to_owned());
+        }
+        if self.rows.is_empty() && self.summaries == 0 && self.noise > 0 {
+            return Err("the input holds no TypeScript diagnostics".to_owned());
+        }
+        let (counted, errors) = (self.counted, self.errors);
+        if self.summaries == 1 && (counted - f64::from(errors)).abs() > f64::EPSILON {
+            return Err(format!(
+                "the report counts {} error{} and this parser read {errors}",
+                whole_text(counted),
+                if (counted - 1.0).abs() < f64::EPSILON {
+                    ""
+                } else {
+                    "s"
+                }
+            ));
+        }
+        Ok(())
     }
-    if rows.is_empty() && summaries == 0 && noise > 0 {
-        return Err("the input holds no TypeScript diagnostics".to_owned());
+}
+
+fn tsc(text: &str) -> Result<Stream, String> {
+    let mut read = TscRead::default();
+    if !text.is_empty() {
+        for raw in text.strip_suffix('\n').unwrap_or(text).split('\n') {
+            read.line(&strip_ansi(raw.strip_suffix('\r').unwrap_or(raw)));
+        }
     }
-    if summaries == 1 && (counted - f64::from(errors)).abs() > f64::EPSILON {
-        return Err(format!(
-            "the report counts {} error{} and this parser read {errors}",
-            whole_text(counted),
-            if (counted - 1.0).abs() < f64::EPSILON {
-                ""
-            } else {
-                "s"
-            }
-        ));
-    }
+    read.agrees()?;
+    let TscRead {
+        errors,
+        warnings,
+        rows,
+        seen,
+        ..
+    } = read;
     let files = u32::try_from(seen.len()).unwrap_or(u32::MAX);
     Ok(Stream {
         headline: format!(

@@ -217,6 +217,27 @@ pub fn note_copy(hook: &Hook, site: &Site) {
     }
 }
 
+/// What the ownership protocol knows about this hook call: the host, the conversation, its
+/// process where the host vouches for its ancestry, and a revival's nonce and generation.
+pub fn caller(hook: &Hook, site: &Site) -> nightshift_infra::ownership::Caller {
+    let vouches = hosts::field(hook.host, "VOUCHES_ANCESTRY").as_deref() == Some("1");
+    let (pid, start) = if vouches {
+        nightshift_infra::ownership::host_process(site, hook.host, revival())
+    } else {
+        (String::new(), String::new())
+    };
+    nightshift_infra::ownership::Caller {
+        host: hook.host.to_owned(),
+        session: hook.input.session_id.clone(),
+        transcript: hook.input.transcript.clone(),
+        pid,
+        start,
+        nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
+        generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
+        revival: revival(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

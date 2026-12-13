@@ -201,6 +201,17 @@ pub enum Allows {
     Missing,
 }
 
+impl Allows {
+    /// [`Allows::Yes`] when `ok`, else [`Allows::No`].
+    fn when(ok: bool) -> Self {
+        if ok {
+            Self::Yes
+        } else {
+            Self::No
+        }
+    }
+}
+
 /// The process evidence a hook carries: the conversation, its host, its ancestor process and that
 /// process's start time, and the revival nonce and generation a watchman handed it.
 #[derive(Debug, Clone, Default)]
@@ -225,11 +236,9 @@ pub fn allows(site: &Site, who: &Claimant<'_>) -> Allows {
         return Allows::No;
     }
     if !lease.nonce.is_empty() {
-        return if who.nonce == lease.nonce && who.generation == lease.generation.to_string() {
-            Allows::Yes
-        } else {
-            Allows::No
-        };
+        return Allows::when(
+            who.nonce == lease.nonce && who.generation == lease.generation.to_string(),
+        );
     }
     if lease.session != who.session || !who.nonce.is_empty() || !who.generation.is_empty() {
         return Allows::No;
@@ -240,20 +249,12 @@ pub fn allows(site: &Site, who: &Claimant<'_>) -> Allows {
     }
     let recorded = crate::process::recorded(&lease.pid, &lease.start);
     if !who.pid.is_empty() && who.pid == lease.pid {
-        return if recorded == crate::process::Alive::Yes {
-            Allows::Yes
-        } else {
-            Allows::No
-        };
+        return Allows::when(recorded == crate::process::Alive::Yes);
     }
     if who.pid.is_empty() || recorded != crate::process::Alive::No {
         return Allows::No;
     }
-    if reclaim_interactive(site, who, lease.generation).is_ok() {
-        Allows::Yes
-    } else {
-        Allows::No
-    }
+    Allows::when(reclaim_interactive(site, who, lease.generation).is_ok())
 }
 
 /// Take the lease back for the original conversation's new process when the recorded one is

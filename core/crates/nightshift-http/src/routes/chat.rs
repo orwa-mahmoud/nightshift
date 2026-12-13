@@ -18,7 +18,7 @@ const BEARER: &str = "Bearer ";
 
 fn failed(e: ChatError) -> Answer {
     match e {
-        ChatError::Unknown(_) => Answer::error(status("notFound"), error("notFound"), None),
+        ChatError::Unknown(_) => Answer::not_found(),
         ChatError::Invalid(why) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
@@ -77,7 +77,7 @@ pub fn upload(
     let Some(id) = path_match(value("CHAT_PATHS", "attachments"), crate::path_of(url))
         .and_then(|mut holes| holes.pop())
     else {
-        return Answer::error(status("notFound"), error("notFound"), None);
+        return Answer::not_found();
     };
     let param = text("ATTACHMENT_NAME_PARAM");
     let Some(name) =

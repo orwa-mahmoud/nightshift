@@ -50,6 +50,33 @@ fn receipt_of(dir: &Path, label: &str, id: &str) -> Option<PathBuf> {
     })
 }
 
+/// When the current item started, from the `item-start` marker in `usage`, and the item the
+/// `active` marker names; neither without the start marker.
+fn item_start(usage: &Path) -> (Option<SystemTime>, String) {
+    let reference = usage.join("item-start");
+    if !is_plain_file(&reference) {
+        return (None, String::new());
+    }
+    let active = usage.join("active");
+    let active = if is_plain_file(&active) {
+        records::first_line(&active).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    (modified(&reference), active)
+}
+
+/// When an item's receipt was last written, if after `reference`.
+fn receipt_touched(
+    dir: &Path,
+    label: &str,
+    id: &str,
+    reference: Option<SystemTime>,
+) -> Option<SystemTime> {
+    let file = receipt_of(dir, label, id).filter(|f| is_plain_file(f))?;
+    modified(&file).filter(|when| reference.is_none_or(|r| *when > r))
+}
+
 /// The label of the item being worked, or `None` without a punch list.
 #[must_use]
 pub fn item(site: &Site) -> Option<String> {
@@ -72,19 +99,7 @@ pub fn item(site: &Site) -> Option<String> {
     }
     let held = held_items(site, &named);
     let dir = receipts::dir(site);
-    let usage = site.path("usage").unwrap_or_default();
-    let reference = usage.join("item-start");
-    let (reference, active) = if is_plain_file(&reference) {
-        let active = usage.join("active");
-        let active = if is_plain_file(&active) {
-            records::first_line(&active).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        (modified(&reference), active)
-    } else {
-        (None, String::new())
-    };
+    let (reference, active) = item_start(&site.path("usage").unwrap_or_default());
     let (mut first, mut current, mut best): (
         Option<&str>,
         Option<&str>,
@@ -98,18 +113,9 @@ pub fn item(site: &Site) -> Option<String> {
         if item.label == active {
             current = Some(&item.label);
         }
-        let Some(file) = receipt_of(&dir, &item.label, &item.id) else {
+        let Some(when) = receipt_touched(&dir, &item.label, &item.id, reference) else {
             continue;
         };
-        if !is_plain_file(&file) {
-            continue;
-        }
-        let Some(when) = modified(&file) else {
-            continue;
-        };
-        if reference.is_some_and(|r| when <= r) {
-            continue;
-        }
         if best.is_none_or(|(_, b)| when > b) {
             best = Some((&item.label, when));
         }

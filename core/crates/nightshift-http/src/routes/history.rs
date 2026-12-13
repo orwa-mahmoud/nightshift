@@ -131,7 +131,7 @@ pub fn route(call: &Call) -> Option<Answer> {
                 "usage": overview_json(&found.usage),
             }),
         ),
-        Ok(None) => Answer::error(status("notFound"), error("notFound"), None),
+        Ok(None) => Answer::not_found(),
         Err(e) => internal("reading a history", &e),
     })
 }

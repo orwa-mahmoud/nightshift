@@ -348,6 +348,73 @@ struct Signals {
     evidence: u64,
 }
 
+/// When the shift started, in local time, and the `git log --since` it reads from: the first
+/// usage mark, else the policy's creation time.
+fn shift_start(created: &str, marks: &[(i64, String)]) -> (String, String) {
+    if let Some(at) = marks
+        .first()
+        .and_then(|(first, _)| local(*first).map(|at| (*first, at)))
+    {
+        return (at.1, format!("@{}", at.0));
+    }
+    let started = chrono::NaiveDateTime::parse_from_str(created, "%Y-%m-%dT%H:%M:%SZ")
+        .ok()
+        .and_then(|t| local(t.and_utc().timestamp()))
+        .unwrap_or_else(|| created.to_owned());
+    (started, created.to_owned())
+}
+
+/// The `YYYY-MM-DD` a local time starts with, empty when it starts with none.
+fn date_of(started: &str) -> String {
+    let dated = started.len() >= 10
+        && started.as_bytes()[..10].iter().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                *b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if dated {
+        started[..10].to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// When the shift ended, in local time and as an epoch second, from the end marker's `endedAt`
+/// or else its modification time; empty while it has not ended.
+fn ended_at(site: &Site) -> (String, Option<i64>) {
+    let Some(marker) = site.path("ended").filter(|p| is_plain_file(p)) else {
+        return (String::new(), None);
+    };
+    let at = records::field(&marker, "endedAt")
+        .filter(|v| v.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|v| v.parse().ok())
+        .or_else(|| mtime(&marker));
+    at.and_then(|a| local(a).map(|stamp| (stamp, Some(a))))
+        .unwrap_or_default()
+}
+
+/// The reader the owner configured for the handoff, `owner` when it names none known.
+fn configured_view(site: &Site) -> String {
+    let v = prefs::pref(site, "handoff", "view");
+    if VIEWS.contains(&v.as_str()) {
+        v
+    } else {
+        "owner".to_owned()
+    }
+}
+
+/// A Markdown page's lines from the first that is neither its title nor blank, line ends
+/// dropped.
+fn page_body(page: &str) -> Vec<String> {
+    page.split_terminator('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .skip_while(|line| line.starts_with("# ") || line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 impl<'a> Page<'a> {
     /// Gather the records of the site's shift for `view` (empty: the owner's configured reader).
     #[must_use]
@@ -356,54 +423,13 @@ impl<'a> Page<'a> {
         let policy = policy(site);
         let settings = policy_view::settings(site).0;
         let marks = marks(site);
-        let mut started = policy.created.clone();
-        let mut since = policy.created.clone();
-        if let Some(at) =
-            chrono::NaiveDateTime::parse_from_str(&policy.created, "%Y-%m-%dT%H:%M:%SZ")
-                .ok()
-                .and_then(|t| local(t.and_utc().timestamp()))
-        {
-            started = at;
-        }
-        if let Some((first, _)) = marks.first() {
-            if let Some(at) = local(*first) {
-                started = at;
-                since = format!("@{first}");
-            }
-        }
-        let dated = started.len() >= 10
-            && started.as_bytes()[..10].iter().enumerate().all(|(i, b)| {
-                if i == 4 || i == 7 {
-                    *b == b'-'
-                } else {
-                    b.is_ascii_digit()
-                }
-            });
-        let day = if dated {
-            started[..10].to_owned()
-        } else {
-            String::new()
-        };
-        let (mut ended, mut ended_epoch) = (String::new(), None);
-        if let Some(marker) = site.path("ended").filter(|p| is_plain_file(p)) {
-            let at = records::field(&marker, "endedAt")
-                .filter(|v| v.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|v| v.parse().ok())
-                .or_else(|| mtime(&marker));
-            if let Some((at, stamp)) = at.and_then(|a| local(a).map(|s| (a, s))) {
-                ended = stamp;
-                ended_epoch = Some(at);
-            }
-        }
+        let (started, since) = shift_start(&policy.created, &marks);
+        let day = date_of(&started);
+        let (ended, ended_epoch) = ended_at(site);
         let punch = read(site.path("punch-list"));
         let ending = ending(site, punch.as_deref());
         let view = if view.is_empty() {
-            let v = prefs::pref(site, "handoff", "view");
-            if VIEWS.contains(&v.as_str()) {
-                v
-            } else {
-                "owner".to_owned()
-            }
+            configured_view(site)
         } else {
             view.to_owned()
         };
@@ -756,57 +782,67 @@ impl Page<'_> {
         if shift_records::receipts(self.site, "duration") == "off" {
             sec.push("- Time: off".to_owned());
         } else {
-            let wall = end - start;
-            let reasons: Vec<(String, i64)> = usage::pauses_by_reason(self.site, start, end)
-                .unwrap_or_default()
-                .split('\n')
-                .filter_map(|l| {
-                    let (r, s) = l.split_once('\t')?;
-                    (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-                        .then(|| (r.to_owned(), s.parse().unwrap_or(0)))
-                })
-                .collect();
-            let paused: i64 = reasons.iter().map(|(_, s)| s).sum();
-            let work = (wall - paused).max(0);
-            sec.push(format!(
-                "- Span: {} → {}",
-                local(start).unwrap_or_default(),
-                local(end).unwrap_or_default()
-            ));
-            sec.push(format!("- Working: {}", duration(&work.to_string())));
-            if paused > 0 {
-                sec.push(format!("- Paused: {}", duration(&paused.to_string())));
-                for (reason, secs) in &reasons {
-                    sec.push(format!("  - {reason}: {}", duration(&secs.to_string())));
-                }
-            } else {
-                sec.push(format!("- Paused: {NONE}"));
-            }
-            sec.push(format!("- Wall: {}", duration(&wall.to_string())));
+            self.time_lines((start, end), &mut sec);
         }
         if shift_records::receipts(self.site, "usage") == "off" {
             sec.push("- Tokens: off".to_owned());
         } else {
-            let fields = usage::total(self.site).unwrap_or_default();
-            let host = usage::hosts(self.site)
-                .filter(|h| !h.is_empty())
-                .unwrap_or_else(|| "unknown".to_owned());
-            let segs = usage::segments(self.site);
-            sec.push(String::new());
-            sec.push("| Tokens | Amount |".to_owned());
-            sec.push("| --- | ---: |".to_owned());
-            for dim in DIMENSIONS {
-                let v = usage_field(&fields, dim)
-                    .filter(|v| !v.is_empty())
-                    .map_or_else(|| "unavailable".to_owned(), scale);
-                sec.push(format!("| {} | {v} |", dim_label(dim)));
-            }
-            sec.push(String::new());
-            let word = if segs == 1 { "segment" } else { "segments" };
-            let first = host.split(' ').next().unwrap_or("");
-            sec.push(format!("{host} {MIDDOT} {segs} {word}. {}", overlap(first)));
+            self.token_lines(&mut sec);
         }
         some(sec)
+    }
+
+    /// The span, working, paused (by reason) and wall time from `start` to `end`.
+    fn time_lines(&self, (start, end): (i64, i64), sec: &mut Vec<String>) {
+        let wall = end - start;
+        let reasons: Vec<(String, i64)> = usage::pauses_by_reason(self.site, start, end)
+            .unwrap_or_default()
+            .split('\n')
+            .filter_map(|l| {
+                let (r, s) = l.split_once('\t')?;
+                (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| (r.to_owned(), s.parse().unwrap_or(0)))
+            })
+            .collect();
+        let paused: i64 = reasons.iter().map(|(_, s)| s).sum();
+        let work = (wall - paused).max(0);
+        sec.push(format!(
+            "- Span: {} → {}",
+            local(start).unwrap_or_default(),
+            local(end).unwrap_or_default()
+        ));
+        sec.push(format!("- Working: {}", duration(&work.to_string())));
+        if paused > 0 {
+            sec.push(format!("- Paused: {}", duration(&paused.to_string())));
+            for (reason, secs) in &reasons {
+                sec.push(format!("  - {reason}: {}", duration(&secs.to_string())));
+            }
+        } else {
+            sec.push(format!("- Paused: {NONE}"));
+        }
+        sec.push(format!("- Wall: {}", duration(&wall.to_string())));
+    }
+
+    /// The token table, then the hosts and segments the shift ran on.
+    fn token_lines(&self, sec: &mut Vec<String>) {
+        let fields = usage::total(self.site).unwrap_or_default();
+        let host = usage::hosts(self.site)
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| "unknown".to_owned());
+        let segs = usage::segments(self.site);
+        sec.push(String::new());
+        sec.push("| Tokens | Amount |".to_owned());
+        sec.push("| --- | ---: |".to_owned());
+        for dim in DIMENSIONS {
+            let v = usage_field(&fields, dim)
+                .filter(|v| !v.is_empty())
+                .map_or_else(|| "unavailable".to_owned(), scale);
+            sec.push(format!("| {} | {v} |", dim_label(dim)));
+        }
+        sec.push(String::new());
+        let word = if segs == 1 { "segment" } else { "segments" };
+        let first = host.split(' ').next().unwrap_or("");
+        sec.push(format!("{host} {MIDDOT} {segs} {word}. {}", overlap(first)));
     }
 
     fn trouble(&self, label: &str) -> String {
@@ -978,37 +1014,11 @@ impl Page<'_> {
             return None;
         }
         order_review(&mut rows);
-        let mut sec = Vec::new();
-        for row in rows.iter().take(3) {
-            let g = &row.group;
-            let (display, signals) = match &g.owner {
-                Owner::Item(label) => {
-                    let id = item_id_for(self.punch_text(), label);
-                    (
-                        self.link(label, &id),
-                        Self::review_signals(&self.signals(label)),
-                    )
-                }
-                Owner::Commit { hash, subject } => (format!("`{hash}` {subject}"), String::new()),
-            };
-            let ending = if matches!(g.owner, Owner::Item(_)) && g.commits == 0 {
-                "no commits".to_owned()
-            } else {
-                format!(
-                    "{}, {} (+{}/-{}), {}",
-                    plural(g.files, "file"),
-                    plural(g.lines, "line"),
-                    g.added,
-                    g.removed,
-                    plural(g.commits, "commit")
-                )
-            };
-            sec.push(if signals.is_empty() {
-                format!("- {display} {DASH} {ending}")
-            } else {
-                format!("- {display} {DASH} {signals}, {ending}")
-            });
-        }
+        let mut sec: Vec<String> = rows
+            .iter()
+            .take(3)
+            .map(|row| self.review_line(row))
+            .collect();
         if !history.first.is_empty() {
             let parent = format!("{}^", history.first);
             let range = if git(&target, &["rev-parse", "--verify", "--quiet", &parent]).is_some() {
@@ -1019,6 +1029,38 @@ impl Page<'_> {
             sec.push(format!("- Whole range: `git log --stat {range}`"));
         }
         some(sec)
+    }
+
+    /// One review row: who owns the change, its signals, and its files, lines and commits.
+    fn review_line(&self, row: &Signaled) -> String {
+        let g = &row.group;
+        let (display, signals) = match &g.owner {
+            Owner::Item(label) => {
+                let id = item_id_for(self.punch_text(), label);
+                (
+                    self.link(label, &id),
+                    Self::review_signals(&self.signals(label)),
+                )
+            }
+            Owner::Commit { hash, subject } => (format!("`{hash}` {subject}"), String::new()),
+        };
+        let ending = if matches!(g.owner, Owner::Item(_)) && g.commits == 0 {
+            "no commits".to_owned()
+        } else {
+            format!(
+                "{}, {} (+{}/-{}), {}",
+                plural(g.files, "file"),
+                plural(g.lines, "line"),
+                g.added,
+                g.removed,
+                plural(g.commits, "commit")
+            )
+        };
+        if signals.is_empty() {
+            format!("- {display} {DASH} {ending}")
+        } else {
+            format!("- {display} {DASH} {signals}, {ending}")
+        }
     }
 
     fn interruptions(&self) -> Section {
@@ -1317,17 +1359,7 @@ impl Page<'_> {
             "[architecture.md](./architecture.md), as the shift left it:".to_owned(),
             String::new(),
         ];
-        let mut started = false;
-        for line in page.split_terminator('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
-            if !started {
-                if line.starts_with("# ") || line.is_empty() {
-                    continue;
-                }
-                started = true;
-            }
-            sec.push(line.to_owned());
-        }
+        sec.extend(page_body(&page));
         while sec.last().is_some_and(String::is_empty) {
             sec.pop();
         }
@@ -1337,11 +1369,12 @@ impl Page<'_> {
             sec.push("Changed by: no item this shift.".to_owned());
         } else {
             sec.push("Changed by:".to_owned());
-            for (label, what) in changes {
-                if !label.is_empty() {
-                    sec.push(format!("- {label} {DASH} {what}"));
-                }
-            }
+            sec.extend(
+                changes
+                    .into_iter()
+                    .filter(|(label, _)| !label.is_empty())
+                    .map(|(label, what)| format!("- {label} {DASH} {what}")),
+            );
         }
         some(sec)
     }

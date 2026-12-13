@@ -581,37 +581,56 @@ fn tracked(r: &mut Report, ns: &Path) {
 /// The work mode, artifact receipts, plugin copies and work target. Returns whether the artifact
 /// receipts path is unusable.
 fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
-    let mut unusable = false;
-    if let Some(mode) = work_target::work_mode(site) {
-        r.fact(format!("work mode {}", mode.as_str()));
-        let unset = site
-            .path("work-mode")
-            .and_then(|p| fs::metadata(p).ok())
-            .is_none_or(|m| m.len() == 0);
-        if unset && crate::work_mode::propose(site.workspace()).ok() == Some(WorkMode::Artifact) {
-            r.warn("work mode is unset; Setup would propose artifact");
-            r.act(
-                Act::Confirm,
-                "persist the proposed artifact mode with Setup; Doctor does not write work-mode",
-            );
-        }
-        if mode == WorkMode::Artifact {
-            let dir = receipts::dir(site);
-            let usable = is_plain_folder(&dir);
-            r.fact(format!("artifact receipts {}", status::receipt_count(site)));
-            if let Some(latest) = usable.then(|| status::latest_receipt_path(&dir)).flatten() {
-                let name = latest.rsplit('/').next().unwrap_or_default().to_owned();
-                r.fact(format!("latest artifact receipt {name}"));
-            }
-            if fs::symlink_metadata(&dir).is_ok() && !usable {
-                unusable = true;
-                r.broken("artifact receipts path is not a usable directory");
-                r.act(Act::Confirm, "replace the unusable receipts path with a real directory so receipts can land; Doctor does not rewrite it");
-            }
-        }
+    let unusable = if let Some(mode) = work_target::work_mode(site) {
+        work_mode_lines(r, site, mode)
     } else {
         r.broken("work mode is malformed; treating the site as unusable until Setup rewrites it");
+        false
+    };
+    duplicate_copies(r, site);
+    target_lines(r, site, seen);
+    project_hooks(r, origin, site, &seen.target);
+    unusable
+}
+
+/// The work mode, whether Setup would propose another, and an artifact run's receipts. Returns
+/// whether the artifact receipts path is unusable.
+fn work_mode_lines(r: &mut Report, site: &Site, mode: WorkMode) -> bool {
+    r.fact(format!("work mode {}", mode.as_str()));
+    let unset = site
+        .path("work-mode")
+        .and_then(|p| fs::metadata(p).ok())
+        .is_none_or(|m| m.len() == 0);
+    if unset && crate::work_mode::propose(site.workspace()).ok() == Some(WorkMode::Artifact) {
+        r.warn("work mode is unset; Setup would propose artifact");
+        r.act(
+            Act::Confirm,
+            "persist the proposed artifact mode with Setup; Doctor does not write work-mode",
+        );
     }
+    mode == WorkMode::Artifact && artifact_receipts(r, site)
+}
+
+/// An artifact run's receipt count and latest receipt. Returns whether the receipts path is
+/// unusable.
+fn artifact_receipts(r: &mut Report, site: &Site) -> bool {
+    let dir = receipts::dir(site);
+    let usable = is_plain_folder(&dir);
+    r.fact(format!("artifact receipts {}", status::receipt_count(site)));
+    if let Some(latest) = usable.then(|| status::latest_receipt_path(&dir)).flatten() {
+        let name = latest.rsplit('/').next().unwrap_or_default().to_owned();
+        r.fact(format!("latest artifact receipt {name}"));
+    }
+    if fs::symlink_metadata(&dir).is_err() || usable {
+        return false;
+    }
+    r.broken("artifact receipts path is not a usable directory");
+    r.act(Act::Confirm, "replace the unusable receipts path with a real directory so receipts can land; Doctor does not rewrite it");
+    true
+}
+
+/// A warning for each host where more than one Nightshift copy answered one session.
+fn duplicate_copies(r: &mut Report, site: &Site) {
     for host in crate::hosts::names() {
         let copies = shift_records::hook_copies(site, host, 86400);
         if copies.len() > 1 {
@@ -626,6 +645,10 @@ fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
             ));
         }
     }
+}
+
+/// The work target, the workspace standing in when it cannot be resolved.
+fn target_lines(r: &mut Report, site: &Site, seen: &mut Seen) {
     match work_target::work_target(site) {
         Ok(t) => {
             seen.target = t.display().to_string();
@@ -640,50 +663,63 @@ fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
             }
         }
     }
-    project_hooks(r, origin, site, &seen.target);
-    unusable
 }
 
 /// A project hooks file that runs Nightshift's own hook scripts on top of a host's installed copy.
 fn project_hooks(r: &mut Report, origin: &Origin, site: &Site, target: &str) {
+    let roots = [origin.host.as_path(), site.workspace(), Path::new(target)];
     for host in crate::hosts::names() {
-        let Some((rel, scripts)) =
-            crate::hosts::adapter(host).and_then(crate::host_adapter::HostAdapter::project_hooks)
-        else {
+        host_project_hooks(r, host, &roots);
+    }
+}
+
+/// The project hooks files of one installed host, under each of `roots`, that run Nightshift's
+/// hook scripts.
+fn host_project_hooks(r: &mut Report, host: &str, roots: &[&Path]) {
+    let Some((rel, scripts)) =
+        crate::hosts::adapter(host).and_then(crate::host_adapter::HostAdapter::project_hooks)
+    else {
+        return;
+    };
+    if installs::current(host).is_none() {
+        return;
+    }
+    let title = crate::hosts::field(host, "TITLE")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| host.to_owned());
+    let pattern = regex::Regex::new(scripts).expect("a host's hooks pattern compiles");
+    let mut seen: Vec<String> = Vec::new();
+    for root in roots {
+        let Some((file, key)) = hooks_file(root, rel) else {
             continue;
         };
-        if installs::current(host).is_none() {
+        if seen.contains(&key) {
             continue;
         }
-        let title = crate::hosts::field(host, "TITLE")
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| host.to_owned());
-        let pattern = regex::Regex::new(scripts).expect("a host's hooks pattern compiles");
-        let folder = Path::new(rel).parent().unwrap_or(Path::new(""));
-        let name = Path::new(rel).file_name().unwrap_or_default();
-        let mut seen: Vec<String> = Vec::new();
-        for root in [origin.host.as_path(), site.workspace(), Path::new(target)] {
-            if root.as_os_str().is_empty() {
-                continue;
-            }
-            let file = root.join(rel);
-            if !file.is_file() {
-                continue;
-            }
-            let key = fs::canonicalize(root.join(folder)).map_or_else(
-                |_| file.display().to_string(),
-                |d| d.join(name).display().to_string(),
-            );
-            if seen.contains(&key) {
-                continue;
-            }
-            seen.push(key.clone());
-            if fs::read_to_string(&file).is_ok_and(|t| pattern.is_match(&t)) {
-                r.warn(format!("project hooks file {key} points at Nightshift's hook scripts while the {title} plugin is installed; remove {key}"));
-                r.act(Act::Confirm, format!("remove {key}; the installed {title} plugin already runs these hooks, and Doctor does not delete the file"));
-            }
+        seen.push(key.clone());
+        if fs::read_to_string(&file).is_ok_and(|t| pattern.is_match(&t)) {
+            r.warn(format!("project hooks file {key} points at Nightshift's hook scripts while the {title} plugin is installed; remove {key}"));
+            r.act(Act::Confirm, format!("remove {key}; the installed {title} plugin already runs these hooks, and Doctor does not delete the file"));
         }
     }
+}
+
+/// The hooks file at `rel` under `root`, when it is a file, with the resolved path it is told by.
+fn hooks_file(root: &Path, rel: &str) -> Option<(PathBuf, String)> {
+    if root.as_os_str().is_empty() {
+        return None;
+    }
+    let file = root.join(rel);
+    if !file.is_file() {
+        return None;
+    }
+    let folder = Path::new(rel).parent().unwrap_or(Path::new(""));
+    let name = Path::new(rel).file_name().unwrap_or_default();
+    let key = fs::canonicalize(root.join(folder)).map_or_else(
+        |_| file.display().to_string(),
+        |d| d.join(name).display().to_string(),
+    );
+    Some((file, key))
 }
 
 /// The resolved policy lines, after the snapshot's own check.
@@ -741,26 +777,7 @@ fn punch(
     seen: &mut Seen,
     unusable: bool,
 ) -> (usize, usize, usize) {
-    let path = site.path("punch-list");
-    if path.as_ref().is_some_and(|p| p.is_file()) {
-        let text = plain(path);
-        seen.open = count_boxes(&text, ' ');
-        seen.ticked = count_boxes(&text, 'x');
-        let stopped = count_boxes(&text, '-');
-        if stopped > 0 {
-            r.fact(format!(
-                "punch list open={} ticked={} stopped={stopped}",
-                seen.open, seen.ticked
-            ));
-        } else {
-            r.fact(format!(
-                "punch list open={} ticked={}",
-                seen.open, seen.ticked
-            ));
-        }
-    } else {
-        r.broken("punch-list.md is missing");
-    }
+    punch_counts(r, site, seen);
     if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
         let bound = first_line(&room).unwrap_or_default().replace('\r', "");
         if bound.is_empty() {
@@ -777,19 +794,60 @@ fn punch(
             r.fact(*last);
         }
     }
-    if shift_records::receipts_enabled(site) {
-        r.fact("completion record per-item receipt");
-        if !unusable {
-            let missing = status::missing_model_text(site);
-            if missing > 0 {
-                r.fact(format!("receipts missing model text {missing}"));
-                r.warn(format!("{missing} ticked items have no receipt text; each item completes through its receipt file"));
-                r.act(Act::Confirm, format!("write the missing receipts under {}/; Doctor does not rewrite the punch list", site.name("receipts")));
-            }
-        }
-    } else {
-        r.fact("completion record none; the owner disabled receipts");
+    receipt_lines(r, site, unusable);
+    staged_counts(r, site)
+}
+
+/// The punch list's open, ticked and stopped boxes, or that it is missing.
+fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
+    let path = site.path("punch-list");
+    if !path.as_ref().is_some_and(|p| p.is_file()) {
+        r.broken("punch-list.md is missing");
+        return;
     }
+    let text = plain(path);
+    seen.open = count_boxes(&text, ' ');
+    seen.ticked = count_boxes(&text, 'x');
+    let stopped = count_boxes(&text, '-');
+    if stopped > 0 {
+        r.fact(format!(
+            "punch list open={} ticked={} stopped={stopped}",
+            seen.open, seen.ticked
+        ));
+    } else {
+        r.fact(format!(
+            "punch list open={} ticked={}",
+            seen.open, seen.ticked
+        ));
+    }
+}
+
+/// The completion record, and the ticked items whose receipt has no text.
+fn receipt_lines(r: &mut Report, site: &Site, unusable: bool) {
+    if !shift_records::receipts_enabled(site) {
+        r.fact("completion record none; the owner disabled receipts");
+        return;
+    }
+    r.fact("completion record per-item receipt");
+    if unusable {
+        return;
+    }
+    let missing = status::missing_model_text(site);
+    if missing > 0 {
+        r.fact(format!("receipts missing model text {missing}"));
+        r.warn(format!("{missing} ticked items have no receipt text; each item completes through its receipt file"));
+        r.act(
+            Act::Confirm,
+            format!(
+                "write the missing receipts under {}/; Doctor does not rewrite the punch list",
+                site.name("receipts")
+            ),
+        );
+    }
+}
+
+/// The staged Hunt orders, drafting-table items and waiting plans, each told when there are any.
+fn staged_counts(r: &mut Report, site: &Site) -> (usize, usize, usize) {
     let orders = open_boxes_anywhere(&plain(site.path("work-orders")));
     if orders > 0 {
         r.fact(format!("pending Hunt work orders={orders}"));
@@ -897,17 +955,7 @@ fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
 fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
     match seen.kind {
         StateKind::Current | StateKind::Legacy => {
-            if seen.kind == StateKind::Current {
-                r.fact(format!("state version {} (current)", seen.version));
-            } else if seen.version.is_empty() || seen.version == "0" {
-                r.fact("state version 0 (legacy — no state-version marker; every state file sits at the top of .nightshift/)");
-            } else {
-                r.fact(format!(
-                    "state version {} ({})",
-                    seen.version,
-                    layout_note(&seen.version)
-                ));
-            }
+            version_fact(r, seen);
             if let Ok(plan) = migrate::plan(site) {
                 migrate_offer(r, &plan);
             }
@@ -938,6 +986,26 @@ fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
         }
         StateKind::Absent => {}
     }
+    marker_facts(r, seen, m);
+}
+
+/// The state version of a current or legacy workspace.
+fn version_fact(r: &mut Report, seen: &Seen) {
+    if seen.kind == StateKind::Current {
+        r.fact(format!("state version {} (current)", seen.version));
+    } else if seen.version.is_empty() || seen.version == "0" {
+        r.fact("state version 0 (legacy — no state-version marker; every state file sits at the top of .nightshift/)");
+    } else {
+        r.fact(format!(
+            "state version {} ({})",
+            seen.version,
+            layout_note(&seen.version)
+        ));
+    }
+}
+
+/// The markers that are present.
+fn marker_facts(r: &mut Report, seen: &Seen, m: &Markers) {
     if seen.ended {
         r.fact("gate has clocked the shift out (.ended)");
     }
@@ -1041,7 +1109,6 @@ fn shift_state(
     seen: &Seen,
     staged: (usize, usize, usize),
 ) {
-    let (orders, drafts, plans) = staged;
     if seen.armed && seen.open == 0 && !seen.ended {
         r.warn("armed with no open boxes and no .ended — clock-out may still be due");
         r.act(
@@ -1049,17 +1116,7 @@ fn shift_state(
             "ask Nightshift for status, or start so the watchman can spawn the clock-out",
         );
     }
-    if seen.stop && seen.armed {
-        r.warn("stop-work order is pending until the next stop attempt");
-        r.act(Act::Confirm, format!("run {} --project {} to disarm immediately; a bare STOP file waits for the next Stop event; do not delete STOP by hand", command("stop-shift"), origin.host.display()));
-    }
-    if seen.stop && !seen.armed {
-        r.warn("STOP leftover while no shift is armed — start will clear it");
-        r.act(
-            Act::Confirm,
-            "run start when you want a new shift, which clears stale STOP",
-        );
-    }
+    stop_lines(r, origin, seen);
     if site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0 {
         r.fact("punch list has no open items — leftover Shift contract and Gates still bind the next Hunt or Start cut");
         if !seen.armed {
@@ -1067,6 +1124,28 @@ fn shift_state(
             r.act(Act::Confirm, "review punch-list.md contract and Gates before composing a new campaign; Archive files ticked items but never resets them");
         }
     }
+    staged_lines(r, seen, staged);
+}
+
+/// What a STOP file means while a shift is armed, or left over while none is.
+fn stop_lines(r: &mut Report, origin: &Origin, seen: &Seen) {
+    if !seen.stop {
+        return;
+    }
+    if seen.armed {
+        r.warn("stop-work order is pending until the next stop attempt");
+        r.act(Act::Confirm, format!("run {} --project {} to disarm immediately; a bare STOP file waits for the next Stop event; do not delete STOP by hand", command("stop-shift"), origin.host.display()));
+    } else {
+        r.warn("STOP leftover while no shift is armed — start will clear it");
+        r.act(
+            Act::Confirm,
+            "run start when you want a new shift, which clears stale STOP",
+        );
+    }
+}
+
+/// The next step for staged Hunt orders, drafts and plans.
+fn staged_lines(r: &mut Report, seen: &Seen, (orders, drafts, plans): (usize, usize, usize)) {
     let idle = !seen.armed && seen.open == 0;
     if orders > 0 && idle {
         r.act(
@@ -1434,26 +1513,40 @@ fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
         );
     } else {
         r.fact("session id is present (not printed)");
-        let identity = crate::hosts::adapter(&seen.host_rec)
-            .and_then(|adapter| adapter.identity_kind(&seen.sid));
-        if let Some(kind) = identity {
-            let title = crate::hosts::field(&seen.host_rec, "TITLE").unwrap_or_default();
-            r.fact(format!("{title} identity kind {kind}"));
-            if kind != "resumable" {
-                r.warn(format!("recorded {title} identity is {kind} — watchman must not claim it resumed that thread"));
-                r.act(
-                    Act::Blocked,
-                    format!("capture a resumable {title} session id before relying on overnight revival"),
-                );
-            }
-        }
+        identity_lines(r, seen);
     }
-    if !spid.is_empty() && spid.bytes().all(|b| b.is_ascii_digit()) {
+    if is_pid(&spid) {
         if pid_alive(&spid) == Alive::Yes {
             r.fact(format!("recorded pid {spid} is alive"));
         } else {
             r.fact(format!("recorded pid {spid} is dead"));
         }
+    }
+}
+
+/// Whether `pid` is written as a process id: digits only, at least one.
+fn is_pid(pid: &str) -> bool {
+    !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The kind of identity the recorded host gives the session id, and a block when it cannot be
+/// resumed.
+fn identity_lines(r: &mut Report, seen: &Seen) {
+    let Some(kind) =
+        crate::hosts::adapter(&seen.host_rec).and_then(|adapter| adapter.identity_kind(&seen.sid))
+    else {
+        return;
+    };
+    let title = crate::hosts::field(&seen.host_rec, "TITLE").unwrap_or_default();
+    r.fact(format!("{title} identity kind {kind}"));
+    if kind != "resumable" {
+        r.warn(format!(
+            "recorded {title} identity is {kind} — watchman must not claim it resumed that thread"
+        ));
+        r.act(
+            Act::Blocked,
+            format!("capture a resumable {title} session id before relying on overnight revival"),
+        );
     }
 }
 
@@ -1482,6 +1575,24 @@ fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) {
     };
     seen.lease_state = "valid";
     seen.generation = l.generation.to_string();
+    lease_holder(r, &l, seen, &stop);
+    let state = if l.pid.is_empty() {
+        Alive::Invalid
+    } else {
+        recorded(&l.pid, &l.start)
+    };
+    if !l.pid.is_empty() {
+        if state == Alive::Yes {
+            r.fact(format!("lease holder pid {} is alive", l.pid));
+        } else {
+            r.fact(format!("lease holder pid {} is not confirmed alive", l.pid));
+        }
+    }
+    recovery_lines(r, site, (&l, state), seen, &stop);
+}
+
+/// Who the lease belongs to, and a block when its host disagrees with the recorded session's.
+fn lease_holder(r: &mut Report, l: &lease::Lease, seen: &Seen, stop: &str) {
     r.fact(format!(
         "process lease host {} generation {}",
         l.host, l.generation
@@ -1501,19 +1612,17 @@ fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) {
             format!("run {stop}, then Start again; do not rewrite the lease by hand"),
         );
     }
-    let state = if l.pid.is_empty() {
-        Alive::Invalid
-    } else {
-        recorded(&l.pid, &l.start)
-    };
+}
+
+/// What a failed clock-out or a recovery worker, alive as `state` says, means for the lease.
+fn recovery_lines(
+    r: &mut Report,
+    site: &Site,
+    (l, state): (&lease::Lease, Alive),
+    seen: &Seen,
+    stop: &str,
+) {
     let alive = state == Alive::Yes;
-    if !l.pid.is_empty() {
-        if alive {
-            r.fact(format!("lease holder pid {} is alive", l.pid));
-        } else {
-            r.fact(format!("lease holder pid {} is not confirmed alive", l.pid));
-        }
-    }
     let wait = format!("wait until the recovery worker exits, or run {stop}; reopening the recorded conversation stays blocked while that worker holds the lease");
     if reason_code(site) == "clock-out-failed" {
         r.warn("terminal clock-out failed without releasing the shift");
@@ -1553,39 +1662,16 @@ fn reason_code(site: &Site) -> String {
 /// The watchman: alive, stale, from a removed install, or missing while it is needed.
 fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
     let file = site.path("watchman").unwrap_or_default();
-    let (mut alive, mut unusable, mut removed) = (false, false, false);
-    let mut pid = String::new();
-    if is_link(&file) {
+    let unusable = is_link(&file);
+    let (mut alive, mut removed) = (false, false);
+    let pid = if unusable {
         r.warn("watchman pidfile path is not a usable file");
-        unusable = true;
-    } else if file.is_file() {
-        pid = fs::read_to_string(&file)
-            .unwrap_or_default()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-    }
-    if !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) {
-        if pid_alive(&pid) == Alive::Yes {
-            if let Some(sentence) = status::removed_install(site, &file, &pid) {
-                r.warn(sentence);
-                removed = true;
-            } else {
-                r.fact(format!("watchman pid {pid} is alive"));
-                alive = true;
-            }
-        } else {
-            r.fact(format!("watchman pid {pid} is stale"));
-            if !seen.armed {
-                r.act(
-                    Act::Safe,
-                    "remove leftover .watchman — the recorded process is gone and no shift is armed",
-                );
-            }
-        }
+        String::new()
+    } else {
+        pidfile_pid(&file)
+    };
+    if is_pid(&pid) {
+        (alive, removed) = watchman_pid(r, site, (&file, &pid), seen.armed);
     } else if !unusable {
         r.fact("no live watchman pid file");
     }
@@ -1608,6 +1694,47 @@ fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
         r.warn("shift is armed with open boxes and no watchman — a crash or usage limit will not be revived");
         r.act(Act::Confirm, format!("arm it again with ns start-watchman --host <this host>: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", site.name("watchman-log")));
     }
+}
+
+/// The pid on the first line of the watchman pidfile, blanks removed; empty when it is no file.
+fn pidfile_pid(file: &Path) -> String {
+    if !file.is_file() {
+        return String::new();
+    }
+    fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+/// Whether the watchman `pid` recorded in `file` is alive, and whether it runs from a removed
+/// install; a stale one is told, and is safe to remove when no shift is `armed`.
+fn watchman_pid(
+    r: &mut Report,
+    site: &Site,
+    (file, pid): (&Path, &str),
+    armed: bool,
+) -> (bool, bool) {
+    if pid_alive(pid) != Alive::Yes {
+        r.fact(format!("watchman pid {pid} is stale"));
+        if !armed {
+            r.act(
+                Act::Safe,
+                "remove leftover .watchman — the recorded process is gone and no shift is armed",
+            );
+        }
+        return (false, false);
+    }
+    if let Some(sentence) = status::removed_install(site, file, pid) {
+        r.warn(sentence);
+        return (false, true);
+    }
+    r.fact(format!("watchman pid {pid} is alive"));
+    (true, false)
 }
 
 /// Evidence, liveness, activity, the checkpoint, stalls and the tooling cache.

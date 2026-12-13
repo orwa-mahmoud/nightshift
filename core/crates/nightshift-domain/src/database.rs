@@ -201,46 +201,19 @@ impl Model {
             (&fact[4], &fact[3], &fact[5], &fact[6], &fact[7], &fact[0]);
         let (di, ti) = self.table(db, name);
         let w = lowerword(change);
-        let net_note = |model: &Self, text: &str| model.note(text, item);
-        let renamed = w.starts_with("renamed from ");
-        let (old_note, added_note) = if renamed {
-            let old = renamed_from(change);
-            (
-                net_note(self, ""),
-                (old.clone(), net_note(self, &format!("was {old}"))),
-            )
-        } else {
-            (String::new(), (String::new(), String::new()))
-        };
-        let detail_note = net_note(self, detail);
+        let rename = w.starts_with("renamed from ").then(|| {
+            let from = renamed_from(change);
+            Rename {
+                old_note: self.note("", item),
+                added_note: self.note(&format!("was {from}"), item),
+                from,
+            }
+        });
+        let detail_note = self.note(detail, item);
         let table = &mut self.dbs[di].tables[ti];
-        if table.state.is_empty() || table.state == "gone" {
-            let next = if w.is_empty() || w == "kept" {
-                "context"
-            } else {
-                "changed"
-            };
-            next.clone_into(&mut table.state);
-        }
-        if table.state == "context" && !w.is_empty() && w != "kept" {
-            "changed".clone_into(&mut table.state);
-        }
-        if renamed {
-            let ock = table.column(&added_note.0);
-            if table.columns[ock].state == "added" || table.state == "new" {
-                "gone".clone_into(&mut table.columns[ock].state);
-            } else {
-                "removed".clone_into(&mut table.columns[ock].state);
-                table.columns[ock].detail = old_note;
-            }
-            let ck = table.column(column);
-            let c = &mut table.columns[ck];
-            "added".clone_into(&mut c.state);
-            kind.clone_into(&mut c.kind);
-            c.detail = added_note.1;
-            if !refers.is_empty() {
-                c.refers = Some(refers.clone());
-            }
+        table.touch(&w);
+        if let Some(rename) = rename {
+            table.rename(column, kind, refers, rename);
             return;
         }
         let table_new = table.state == "new";
@@ -252,26 +225,76 @@ impl Model {
         if !refers.is_empty() {
             c.refers = Some(refers.clone());
         }
-        match w.as_str() {
+        c.change(&w, table_new, detail, detail_note);
+    }
+}
+
+/// A column renamed: the name it had, and the notes for the old and the new column.
+struct Rename {
+    from: String,
+    old_note: String,
+    added_note: String,
+}
+
+impl Table {
+    /// The table's state once a column change `w` is read: a table seen only through kept
+    /// columns is context, any other change makes it changed.
+    fn touch(&mut self, w: &str) {
+        let changes = !w.is_empty() && w != "kept";
+        if self.state.is_empty() || self.state == "gone" {
+            let next = if changes { "changed" } else { "context" };
+            next.clone_into(&mut self.state);
+        }
+        if self.state == "context" && changes {
+            "changed".clone_into(&mut self.state);
+        }
+    }
+
+    /// The old column removed, or gone when it was only just added, and `column` added in its
+    /// place.
+    fn rename(&mut self, column: &str, kind: &str, refers: &str, r: Rename) {
+        let ock = self.column(&r.from);
+        if self.columns[ock].state == "added" || self.state == "new" {
+            "gone".clone_into(&mut self.columns[ock].state);
+        } else {
+            "removed".clone_into(&mut self.columns[ock].state);
+            self.columns[ock].detail = r.old_note;
+        }
+        let ck = self.column(column);
+        let c = &mut self.columns[ck];
+        "added".clone_into(&mut c.state);
+        kind.clone_into(&mut c.kind);
+        c.detail = r.added_note;
+        if !refers.is_empty() {
+            c.refers = Some(refers.to_owned());
+        }
+    }
+}
+
+impl Column {
+    /// The column's state once change `w` is read; a removal of a column the shift added, or in
+    /// a new table, leaves nothing to draw.
+    fn change(&mut self, w: &str, table_new: bool, detail: &str, detail_note: String) {
+        match w {
             "added" => {
-                "added".clone_into(&mut c.state);
-                c.detail = detail_note;
+                "added".clone_into(&mut self.state);
+                self.detail = detail_note;
             }
-            "removed" if c.state == "added" || table_new => "gone".clone_into(&mut c.state),
+            "removed" if self.state == "added" || table_new => "gone".clone_into(&mut self.state),
             "removed" => {
-                "removed".clone_into(&mut c.state);
-                c.detail = detail_note;
+                "removed".clone_into(&mut self.state);
+                self.detail = detail_note;
             }
             "changed" => {
-                if c.state != "added" {
-                    "changed".clone_into(&mut c.state);
+                if self.state != "added" {
+                    "changed".clone_into(&mut self.state);
                 }
-                c.detail = detail_note;
+                self.detail = detail_note;
             }
-            _ if c.state.is_empty() => {
-                "kept".clone_into(&mut c.state);
+            _ if self.state.is_empty() => {
+                "kept".clone_into(&mut self.state);
                 if !detail.is_empty() {
-                    detail.clone_into(&mut c.detail);
+                    detail.clone_into(&mut self.detail);
                 }
             }
             _ => {}
@@ -340,43 +363,45 @@ fn style(state: &str) -> Style {
     }
 }
 
+/// The text attribute that strikes a removed name through.
+const STRIKE: &str = " text-decoration=\"line-through\"";
+
 /// A column row's background, left and right text, and strike-through.
 fn cells(table_state: &str, c: &Column) -> (&'static str, String, String, &'static str) {
-    let (mut bg, mut left, mut right, mut strike) = ("", c.name.clone(), c.kind.clone(), "");
     if table_state == "changed" || table_state == "context" {
-        match c.state.as_str() {
-            "added" => {
-                bg = "#dafbe1";
-                left = format!("＋ {left}");
-                if !c.detail.is_empty() {
-                    right = if c.kind.is_empty() {
-                        c.detail.clone()
-                    } else {
-                        format!("{}  {}", c.detail, c.kind)
-                    };
-                }
-            }
-            "removed" => {
-                bg = "#ffebe9";
-                left = format!("－ {left}");
-                strike = " text-decoration=\"line-through\"";
-                if !c.detail.is_empty() {
-                    right.clone_from(&c.detail);
-                }
-            }
-            "changed" => {
-                bg = "#fff8c5";
-                left = format!("～ {left}");
-                if !c.detail.is_empty() {
-                    right.clone_from(&c.detail);
-                }
-            }
-            _ => {}
-        }
-    } else if table_state == "removed" {
-        strike = " text-decoration=\"line-through\"";
+        return changed_cells(c);
     }
-    (bg, left, right, strike)
+    let strike = if table_state == "removed" { STRIKE } else { "" };
+    ("", c.name.clone(), c.kind.clone(), strike)
+}
+
+/// A column row of a changed table, marked by how the column changed.
+fn changed_cells(c: &Column) -> (&'static str, String, String, &'static str) {
+    let detail_or_kind = || {
+        if c.detail.is_empty() {
+            c.kind.clone()
+        } else {
+            c.detail.clone()
+        }
+    };
+    match c.state.as_str() {
+        "added" => {
+            let right = if c.detail.is_empty() || c.kind.is_empty() {
+                detail_or_kind()
+            } else {
+                format!("{}  {}", c.detail, c.kind)
+            };
+            ("#dafbe1", format!("＋ {}", c.name), right, "")
+        }
+        "removed" => (
+            "#ffebe9",
+            format!("－ {}", c.name),
+            detail_or_kind(),
+            STRIKE,
+        ),
+        "changed" => ("#fff8c5", format!("～ {}", c.name), detail_or_kind(), ""),
+        _ => ("", c.name.clone(), c.kind.clone(), ""),
+    }
 }
 
 fn draw_box(out: &mut String, t: &mut Table, x: i64, y: i64) {
@@ -403,11 +428,7 @@ fn draw_box(out: &mut String, t: &mut Table, x: i64, y: i64) {
         y + HEAD,
         st.border
     );
-    let strike = if t.state == "removed" {
-        " text-decoration=\"line-through\""
-    } else {
-        ""
-    };
+    let strike = if t.state == "removed" { STRIKE } else { "" };
     let note = if t.note.is_empty() {
         String::new()
     } else {
@@ -471,35 +492,37 @@ fn levels(db: &mut Database) {
     }
     for _ in 0..db.tables.len() {
         for k in 0..db.tables.len() {
-            if !db.tables[k].shown() {
-                continue;
+            if db.tables[k].shown() {
+                db.tables[k].level = level_of(db, k, n);
             }
-            let mut level = db.tables[k].level;
-            for c in db.tables[k].columns.iter().filter(|c| c.state != "gone") {
-                let Some(r) = &c.refers else { continue };
-                let Some(rk) = db.tables.iter().position(|t| t.name == base_table(r)) else {
-                    continue;
-                };
-                if rk == k || !db.tables[rk].shown() {
-                    continue;
-                }
-                let up = db.tables[rk].level + 1;
-                if level < up && up < n {
-                    level = up;
-                }
-            }
-            if let Some(ok) = db.tables[k]
-                .renamed
-                .filter(|ok| db.tables[*ok].state != "gone")
-            {
-                let up = db.tables[ok].level + 1;
-                if level < up && up < n {
-                    level = up;
-                }
-            }
-            db.tables[k].level = level;
         }
     }
+}
+
+/// Table `k`'s level: one past each shown table it refers to or was renamed from, below `n`.
+fn level_of(db: &Database, k: usize, n: i64) -> i64 {
+    let t = &db.tables[k];
+    let mut level = t.level;
+    let mut raise = |up: i64| {
+        if level < up && up < n {
+            level = up;
+        }
+    };
+    for c in t.columns.iter().filter(|c| c.state != "gone") {
+        if let Some(rk) = referenced(db, c).filter(|rk| *rk != k && db.tables[*rk].shown()) {
+            raise(db.tables[rk].level + 1);
+        }
+    }
+    if let Some(ok) = t.renamed.filter(|ok| db.tables[*ok].state != "gone") {
+        raise(db.tables[ok].level + 1);
+    }
+    level
+}
+
+/// The table a column refers to, by index.
+fn referenced(db: &Database, c: &Column) -> Option<usize> {
+    let r = c.refers.as_ref()?;
+    db.tables.iter().position(|t| t.name == base_table(r))
 }
 
 /// The diagram for fact rows in item order; `net` draws the shift's net change and names items.
@@ -603,49 +626,58 @@ fn links(out: &mut String, db: &Database) {
             );
         }
         for c in t.columns.iter().filter(|c| c.state != "gone") {
-            let Some(r) = &c.refers else { continue };
-            let Some(rk) = db.tables.iter().position(|o| o.name == base_table(r)) else {
-                continue;
-            };
-            let Some((rx, ryy)) = db.tables[rk].at else {
-                continue;
-            };
-            if rk == k {
-                continue;
+            if let Some(rk) = referenced(db, c).filter(|rk| *rk != k) {
+                column_link(out, t, c, x, &db.tables[rk]);
             }
-            let rc = r.split_once('.').map_or("", |(_, rest)| rest);
-            let sy = if rc.is_empty() {
-                ryy + HEAD / 2
-            } else {
-                db.tables[rk]
-                    .columns
-                    .iter()
-                    .find(|o| o.name == rc)
-                    .and_then(|o| o.y)
-                    .unwrap_or(ryy + HEAD / 2)
-            };
-            let ey = c.y.unwrap_or(0);
-            let (mut sx, mut ex) = (rx + BOX, x);
-            if sx > ex {
-                sx = rx;
-                ex = x + BOX;
-            }
-            let (mut colour, mut dash) = ("#8c959f", "");
-            if c.state == "added" || t.state == "new" {
-                colour = "#1a7f37";
-            }
-            if c.state == "removed" || t.state == "removed" || db.tables[rk].state == "removed" {
-                colour = "#cf222e";
-                dash = " stroke-dasharray=\"6 4\"";
-            }
-            let dir: i64 = if ex >= sx { 1 } else { -1 };
-            // Half the distance, as awk divides it: a half pixel is cut off when printed.
-            let doubled = ((ex - sx) * dir).max(60);
-            let bend = |base: i64, sign: i64| i64::midpoint(2 * base, sign * dir * doubled);
-            put!(out, "<path d=\"M{sx} {sy} C{} {sy} {} {ey} {ex} {ey}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"{dash}/>\n", bend(sx, 1), bend(ex, -1));
-            put!(out, "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{colour}\" stroke-width=\"1.5\"/>\n", sx + dir * 6, sy - 6, sx + dir * 6, sy + 6);
-            let foot = ex - dir * 10;
-            put!(out, "<path d=\"M{foot} {ey} L{ex} {} M{foot} {ey} L{ex} {ey} M{foot} {ey} L{ex} {}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"/>\n", ey - 6, ey + 6);
         }
     }
+}
+
+/// The relationship from column `c` of table `t`, its box at `x`, to the table it refers to.
+fn column_link(out: &mut String, t: &Table, c: &Column, x: i64, target: &Table) {
+    let Some((rx, ryy)) = target.at else {
+        return;
+    };
+    let rc = c
+        .refers
+        .as_deref()
+        .and_then(|r| r.split_once('.'))
+        .map_or("", |(_, rest)| rest);
+    let sy = if rc.is_empty() {
+        ryy + HEAD / 2
+    } else {
+        target
+            .columns
+            .iter()
+            .find(|o| o.name == rc)
+            .and_then(|o| o.y)
+            .unwrap_or(ryy + HEAD / 2)
+    };
+    let ey = c.y.unwrap_or(0);
+    let (mut sx, mut ex) = (rx + BOX, x);
+    if sx > ex {
+        sx = rx;
+        ex = x + BOX;
+    }
+    let (colour, dash) = link_style(t, c, target);
+    let dir: i64 = if ex >= sx { 1 } else { -1 };
+    // Half the distance, as awk divides it: a half pixel is cut off when printed.
+    let doubled = ((ex - sx) * dir).max(60);
+    let bend = |base: i64, sign: i64| i64::midpoint(2 * base, sign * dir * doubled);
+    put!(out, "<path d=\"M{sx} {sy} C{} {sy} {} {ey} {ex} {ey}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"{dash}/>\n", bend(sx, 1), bend(ex, -1));
+    put!(out, "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{colour}\" stroke-width=\"1.5\"/>\n", sx + dir * 6, sy - 6, sx + dir * 6, sy + 6);
+    let foot = ex - dir * 10;
+    put!(out, "<path d=\"M{foot} {ey} L{ex} {} M{foot} {ey} L{ex} {ey} M{foot} {ey} L{ex} {}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"/>\n", ey - 6, ey + 6);
+}
+
+/// A relationship's colour and dash: green when it is new, red and dashed when either end is
+/// removed, grey otherwise.
+fn link_style(t: &Table, c: &Column, target: &Table) -> (&'static str, &'static str) {
+    if c.state == "removed" || t.state == "removed" || target.state == "removed" {
+        return ("#cf222e", " stroke-dasharray=\"6 4\"");
+    }
+    if c.state == "added" || t.state == "new" {
+        return ("#1a7f37", "");
+    }
+    ("#8c959f", "")
 }

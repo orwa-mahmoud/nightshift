@@ -507,6 +507,17 @@ fn file_id(name: &str) -> Option<String> {
     FILE_ID.is_match(suffix).then(|| suffix.to_owned())
 }
 
+/// The event a notice record marks, by its title: a revival or a usage limit.
+fn notice_kind(title: &str) -> Option<Kind> {
+    if REVIVED.is_match(title) {
+        Some(Kind::Revival)
+    } else if USAGE_LIMIT.is_match(title) {
+        Some(Kind::UsageLimit)
+    } else {
+        None
+    }
+}
+
 fn from_decisions(decisions: &[(String, String)], idx: &Index, into: &mut Vec<Draft>) {
     for (name, markdown) in decisions {
         let (fields, body) = front_matter(markdown);
@@ -515,14 +526,7 @@ fn from_decisions(decisions: &[(String, String)], idx: &Index, into: &mut Vec<Dr
         let when = stamp(field("created"));
         let item = idx.named_by(field("item")).map(|i| i.id.clone());
         if crate::decision::is_notice_record(field("kind"), &title) {
-            let kind = if REVIVED.is_match(&title) {
-                Some(Kind::Revival)
-            } else if USAGE_LIMIT.is_match(&title) {
-                Some(Kind::UsageLimit)
-            } else {
-                None
-            };
-            if let (Some(kind), Some((at, offset))) = (kind, when) {
+            if let (Some(kind), Some((at, offset))) = (notice_kind(&title), when) {
                 let mut d = Draft::at(kind, at, Some(offset));
                 d.item_id = item;
                 into.push(d);

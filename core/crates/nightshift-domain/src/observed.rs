@@ -509,13 +509,7 @@ pub fn discrepancies(receipt: &str, groups: &[Group]) -> Vec<Discrepancy> {
             continue;
         }
         for line in body.lines().filter(|l| l.contains(&quoted)) {
-            let rest = line.replace(&quoted, "");
-            let (says_pass, says_fail) = (CLAIMS_PASS.is_match(&rest), CLAIMS_FAIL.is_match(&rest));
-            let contradicted = match observed {
-                Outcome::Failed => says_pass && !says_fail,
-                _ => says_fail && !says_pass,
-            };
-            if contradicted {
+            if contradicts(&line.replace(&quoted, ""), observed) {
                 found.push(Discrepancy {
                     shown: group.shown.clone(),
                     claim: line.trim().trim_start_matches(['-', '*', ' ']).to_owned(),
@@ -525,6 +519,16 @@ pub fn discrepancies(receipt: &str, groups: &[Group]) -> Vec<Discrepancy> {
         }
     }
     found
+}
+
+/// Whether a line's words, the command taken out, claim the opposite of how it was observed:
+/// only one of a pass and a fail claim, against the outcome.
+fn contradicts(rest: &str, observed: Outcome) -> bool {
+    let (says_pass, says_fail) = (CLAIMS_PASS.is_match(rest), CLAIMS_FAIL.is_match(rest));
+    match observed {
+        Outcome::Failed => says_pass && !says_fail,
+        _ => says_fail && !says_pass,
+    }
 }
 
 /// The section a receipt carries at its foot for these groups; empty when nothing was observed.
@@ -561,51 +565,7 @@ pub fn section(
     if !repeated.is_empty() {
         out.push_str("\nEach attempt of a command that ran more than once:\n");
         for group in repeated {
-            let _ = writeln!(
-                out,
-                "\n- `{}`{}",
-                group.shown,
-                if group.scope.is_empty() {
-                    String::new()
-                } else {
-                    format!(" in {}", group.scope)
-                }
-            );
-            for (index, attempt) in group.attempts.iter().enumerate() {
-                let mut line = format!(
-                    "  - {} {}",
-                    clock(attempt.at, local_time),
-                    attempt.outcome.word()
-                );
-                if let Some(exit) = attempt.exit.filter(|e| *e != 0) {
-                    let _ = write!(line, " (exit {exit})");
-                }
-                if !attempt.result.is_empty() {
-                    let _ = write!(line, ": {}", attempt.result);
-                }
-                let change = index
-                    .checked_sub(1)
-                    .and_then(|before| test_change(&group.attempts[before], attempt));
-                match (change, &attempt.failed_tests) {
-                    (Some(change), _) => {
-                        for (word, list) in [
-                            ("appeared", &change.appeared),
-                            ("cleared", &change.cleared),
-                            ("still failing", &change.persisted),
-                        ] {
-                            if !list.is_empty() {
-                                let _ = write!(line, "; {word}: {}", names(list));
-                            }
-                        }
-                    }
-                    (None, Some(failed)) if !failed.is_empty() => {
-                        let _ = write!(line, "; failing: {}", names(failed));
-                    }
-                    _ => {}
-                }
-                out.push_str(&line);
-                out.push('\n');
-            }
+            push_attempts(&mut out, group, local_time);
         }
     }
     if !found.is_empty() {
@@ -623,6 +583,65 @@ pub fn section(
     out.push_str(CLOSE);
     out.push('\n');
     out
+}
+
+/// A repeated command's line and one line for each of its attempts.
+fn push_attempts(out: &mut String, group: &Group, local_time: &dyn Fn(i64) -> String) {
+    let _ = writeln!(
+        out,
+        "\n- `{}`{}",
+        group.shown,
+        if group.scope.is_empty() {
+            String::new()
+        } else {
+            format!(" in {}", group.scope)
+        }
+    );
+    for (index, attempt) in group.attempts.iter().enumerate() {
+        let change = index
+            .checked_sub(1)
+            .and_then(|before| test_change(&group.attempts[before], attempt));
+        out.push_str(&attempt_line(attempt, change.as_ref(), local_time));
+        out.push('\n');
+    }
+}
+
+/// One attempt: when it ran, how it ended, and which tests failed or changed since the attempt
+/// before.
+fn attempt_line(
+    attempt: &Observation,
+    change: Option<&TestChange>,
+    local_time: &dyn Fn(i64) -> String,
+) -> String {
+    let mut line = format!(
+        "  - {} {}",
+        clock(attempt.at, local_time),
+        attempt.outcome.word()
+    );
+    if let Some(exit) = attempt.exit.filter(|e| *e != 0) {
+        let _ = write!(line, " (exit {exit})");
+    }
+    if !attempt.result.is_empty() {
+        let _ = write!(line, ": {}", attempt.result);
+    }
+    match (change, &attempt.failed_tests) {
+        (Some(change), _) => {
+            for (word, list) in [
+                ("appeared", &change.appeared),
+                ("cleared", &change.cleared),
+                ("still failing", &change.persisted),
+            ] {
+                if !list.is_empty() {
+                    let _ = write!(line, "; {word}: {}", names(list));
+                }
+            }
+        }
+        (None, Some(failed)) if !failed.is_empty() => {
+            let _ = write!(line, "; failing: {}", names(failed));
+        }
+        _ => {}
+    }
+    line
 }
 
 /// `receipt` with its commands section replaced by `section`, or given one at its foot, above the

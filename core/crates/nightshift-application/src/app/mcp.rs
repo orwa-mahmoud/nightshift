@@ -102,94 +102,115 @@ fn call_tool(
     name: &str,
     args: &Map<String, Value>,
 ) -> Result<Value, (i64, String)> {
-    let field = |k: &str| args.get(k).and_then(Value::as_str);
     if let Some(ran) = door.own_call(name, args) {
         return Ok(ran.map_or_else(|e| text(&json!(e), true), |answer| text(&answer, false)));
     }
     if permission && name == super::contract::text("PERMISSION_TOOL") {
-        let Some(tool) = field("tool_name") else {
-            return Ok(invalid(name, "tool_name must be text"));
-        };
-        let input = args.get("input").cloned().unwrap_or(Value::Null);
-        return Ok(door.ask(tool, &input).map_or_else(
-            || invalid(name, "this server has no permission tool"),
-            |a| text(&a, false),
-        ));
+        return Ok(ask_permission(door, name, args));
     }
     if name == value("CATALOG_TOOLS", "catalog") {
-        return Ok(if door.has_screen() {
-            text(
-                &json!({ "screenOpen": true, "actions": entries(&door.tools()) }),
-                false,
-            )
-        } else {
-            text(
-                &json!({ "screenOpen": false, "actions": [], "detail": NO_SCREEN }),
-                false,
-            )
-        });
+        return Ok(catalog(door));
     }
     if name == value("CATALOG_TOOLS", "describe") {
-        let Some(key) = field("key") else {
-            return Ok(invalid(name, "key must be text"));
-        };
-        if !door.has_screen() {
-            return Ok(text(&json!(NO_SCREEN), true));
-        }
-        return Ok(
-            match door
-                .tools()
-                .into_iter()
-                .find(|t| t.descriptor["key"] == key)
-            {
-                Some(t) => {
-                    let mut d = t.descriptor.clone();
-                    d["arguments"] = t.schema;
-                    text(&d, false)
-                }
-                None => text(
-                    &json!(format!(
-                        "no action {key} is on the open screen; read catalog again"
-                    )),
-                    true,
-                ),
-            },
-        );
+        return Ok(describe(door, name, args));
     }
     if name == value("CATALOG_TOOLS", "execute") {
-        let (Some(key), Some(idem)) = (field("key"), field("idempotencyKey")) else {
-            return Ok(invalid(name, "key and idempotencyKey must be text"));
-        };
-        let expected = match args.get("expectedRevision") {
-            None => None,
-            Some(v) if v.is_i64() || v.is_u64() => Some(v.clone()),
-            Some(_) => return Ok(invalid(name, "expectedRevision must be a whole number")),
-        };
-        if !door.has_screen() {
-            return Ok(text(&json!(NO_SCREEN), true));
-        }
-        // An action the screen does not offer still reaches it, so the answer is its receipt.
-        let bound = door
-            .tools()
-            .into_iter()
-            .find(|t| t.descriptor["key"] == key)
-            .map_or_default(|t| t.bound);
-        let mut sent = args
-            .get("args")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        // Bound arguments, such as a project session's own project, always win.
-        sent.extend(bound);
-        let mut call = json!({ "key": key, "args": sent, "idempotencyKey": idem });
-        if let Some(r) = expected {
-            call["expectedRevision"] = r;
-        }
-        return Ok(door
-            .call(call)
-            .map_or_else(|e| text(&json!(e), true), |receipt| text(&receipt, false)));
+        return Ok(execute(door, name, args));
     }
     Err((INVALID_PARAMS, format!("Tool {name} not found")))
+}
+
+/// The text argument `key` of a tool call, when it is text.
+fn text_arg<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+/// Asks the person whether a tool may run, through the door's permission tool.
+fn ask_permission(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
+    let Some(tool) = text_arg(args, "tool_name") else {
+        return invalid(name, "tool_name must be text");
+    };
+    let input = args.get("input").cloned().unwrap_or(Value::Null);
+    door.ask(tool, &input).map_or_else(
+        || invalid(name, "this server has no permission tool"),
+        |a| text(&a, false),
+    )
+}
+
+/// The actions the open screen offers, or none when no screen is open.
+fn catalog(door: &dyn Door) -> Value {
+    if door.has_screen() {
+        text(
+            &json!({ "screenOpen": true, "actions": entries(&door.tools()) }),
+            false,
+        )
+    } else {
+        text(
+            &json!({ "screenOpen": false, "actions": [], "detail": NO_SCREEN }),
+            false,
+        )
+    }
+}
+
+/// One action of the open screen with the arguments it takes.
+fn describe(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
+    let Some(key) = text_arg(args, "key") else {
+        return invalid(name, "key must be text");
+    };
+    if !door.has_screen() {
+        return text(&json!(NO_SCREEN), true);
+    }
+    match door
+        .tools()
+        .into_iter()
+        .find(|t| t.descriptor["key"] == key)
+    {
+        Some(t) => {
+            let mut d = t.descriptor.clone();
+            d["arguments"] = t.schema;
+            text(&d, false)
+        }
+        None => text(
+            &json!(format!(
+                "no action {key} is on the open screen; read catalog again"
+            )),
+            true,
+        ),
+    }
+}
+
+/// Runs an action on the open screen and answers its receipt.
+fn execute(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
+    let (Some(key), Some(idem)) = (text_arg(args, "key"), text_arg(args, "idempotencyKey")) else {
+        return invalid(name, "key and idempotencyKey must be text");
+    };
+    let expected = match args.get("expectedRevision") {
+        None => None,
+        Some(v) if v.is_i64() || v.is_u64() => Some(v.clone()),
+        Some(_) => return invalid(name, "expectedRevision must be a whole number"),
+    };
+    if !door.has_screen() {
+        return text(&json!(NO_SCREEN), true);
+    }
+    // An action the screen does not offer still reaches it, so the answer is its receipt.
+    let bound = door
+        .tools()
+        .into_iter()
+        .find(|t| t.descriptor["key"] == key)
+        .map_or_default(|t| t.bound);
+    let mut sent = args
+        .get("args")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    // Bound arguments, such as a project session's own project, always win.
+    sent.extend(bound);
+    let mut call = json!({ "key": key, "args": sent, "idempotencyKey": idem });
+    if let Some(r) = expected {
+        call["expectedRevision"] = r;
+    }
+    door.call(call)
+        .map_or_else(|e| text(&json!(e), true), |receipt| text(&receipt, false))
 }
 
 fn respond(door: &dyn Door, permission: bool, message: &Value) -> Option<Value> {

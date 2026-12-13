@@ -900,30 +900,9 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
     if h.hold(w) {
         return Wake::Next;
     }
-    let why = if w.exists("stop") {
-        Some("stop")
-    } else if w.all_done() {
-        Some("ticked")
-    } else if w.deadline_passed() {
-        Some("deadline")
-    } else {
-        None
-    };
-    if let Some(why) = why {
-        if !h.stop_clocks_out() {
-            let (v, reset) = h.verdict(w, true);
-            if v == "alive" {
-                if !pace.clock_wait_said {
-                    w.log("watchman: clock-out waits — session still working");
-                }
-                pace.clock_wait_said = true;
-                return Wake::Next;
-            }
-            if v == "wait" {
-                let detail = reset.map_or_default(|r| r.to_string());
-                pace.standby(w, "wait", "usage-limit", "the session stopped on a usage limit that has not reset — the clock-out waits for the reset", &detail);
-                return Wake::Next;
-            }
+    if let Some(why) = shift_over(w) {
+        if !h.stop_clocks_out() && clock_out_waits(w, h, pace) {
+            return Wake::Next;
         }
         return clock_out(w, h, why, pace);
     }
@@ -933,6 +912,38 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
         return Wake::Exit(0);
     }
     revive_or_stand_by(w, h, pace)
+}
+
+/// Why the shift is over, when it is: an order to stop, every item ticked, or the deadline.
+fn shift_over(w: &Watch) -> Option<&'static str> {
+    if w.exists("stop") {
+        Some("stop")
+    } else if w.all_done() {
+        Some("ticked")
+    } else if w.deadline_passed() {
+        Some("deadline")
+    } else {
+        None
+    }
+}
+
+/// Whether the clock-out waits: while the session is still working, or stopped on a usage limit
+/// that has not reset.
+fn clock_out_waits(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> bool {
+    let (v, reset) = h.verdict(w, true);
+    if v == "alive" {
+        if !pace.clock_wait_said {
+            w.log("watchman: clock-out waits — session still working");
+        }
+        pace.clock_wait_said = true;
+        return true;
+    }
+    if v == "wait" {
+        let detail = reset.map_or_default(|r| r.to_string());
+        pace.standby(w, "wait", "usage-limit", "the session stopped on a usage limit that has not reset — the clock-out waits for the reset", &detail);
+        return true;
+    }
+    false
 }
 
 fn verdict_after_limits(w: &Watch, verdict: String) -> String {
@@ -1240,72 +1251,7 @@ fn climb(w: &mut Watch, h: &mut dyn WatchHost, verdict: &str) -> Result<Ladder, 
     };
     for gap in &spacing {
         l.attempt += 1;
-        if let Some(code) = disarmed_or_blocked(w, h) {
-            return Err(code);
-        }
-        if l.attempt > 1 {
-            if let Some(why) = hold_reason(w, h) {
-                w.log(&format!(
-                    "watchman: {why} during retries — holding the remaining attempts"
-                ));
-                l.aborted = true;
-                break;
-            }
-        }
-        let label = h.rung_label(w, l.attempt, l.total);
-        if verdict == "idle" {
-            w.log(&format!(
-                "watchman: idle-after-limit — resume attempt {} ({label})",
-                l.attempt
-            ));
-        } else {
-            w.log(&format!(
-                "watchman: site quiet {}m+ with open boxes — resume attempt {} ({label})",
-                w.interval_min, l.attempt
-            ));
-        }
-        match h.spawn(w, l.attempt, l.total) {
-            Spawned::Revived => {
-                l.revived = true;
-                coordinator::clear(&w.site);
-                break;
-            }
-            Spawned::Aborted => {
-                w.log("watchman: session activity while the revival was prepared — holding the remaining attempts");
-                l.aborted = true;
-                break;
-            }
-            Spawned::Failed => {}
-        }
-        // A launch the host reports as failed for good, or launches that keep failing at once,
-        // move the coordinator without waiting out a limit that is not there.
-        let output = w
-            .path("worker-output")
-            .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
-        if let Some(coordinator::Decision::Switch { dest, why, reset }) =
-            coordinator::launch_failed(&w.site, &output)
-        {
-            if let Some(code) = switch_coordinator(w, &dest, why, reset) {
-                return Err(code);
-            }
-        }
-        if matches!(verdict, "idle" | "limited") {
-            let host = shift_records::session_host(&w.site);
-            if nightshift_infra::host_adapter::for_host(&host)
-                .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false))
-            {
-                l.limit_held = true;
-                break;
-            }
-        }
-        if let Some(coordinator::Decision::Switch { dest, why, reset }) =
-            coordinator::refuse(&w.site, &w.limit_record(h))
-        {
-            if let Some(code) = switch_coordinator(w, &dest, why, reset) {
-                return Err(code);
-            }
-        }
-        if w.recovery_refused {
+        if !rung(w, h, verdict, &mut l)? {
             break;
         }
         h.rebaseline(w);
@@ -1315,6 +1261,88 @@ fn climb(w: &mut Watch, h: &mut dyn WatchHost, verdict: &str) -> Result<Ladder, 
         std::thread::sleep(std::time::Duration::from_secs(seconds));
     }
     Ok(l)
+}
+
+/// One attempt of the ladder. Answers whether the climb goes on: not once the session is
+/// revived, the attempts are held, or a usage limit or a refused recovery ends them. `Err` ends
+/// the watch.
+fn rung(w: &mut Watch, h: &mut dyn WatchHost, verdict: &str, l: &mut Ladder) -> Result<bool, u8> {
+    if let Some(code) = disarmed_or_blocked(w, h) {
+        return Err(code);
+    }
+    if l.attempt > 1 {
+        if let Some(why) = hold_reason(w, h) {
+            w.log(&format!(
+                "watchman: {why} during retries — holding the remaining attempts"
+            ));
+            l.aborted = true;
+            return Ok(false);
+        }
+    }
+    let label = h.rung_label(w, l.attempt, l.total);
+    if verdict == "idle" {
+        w.log(&format!(
+            "watchman: idle-after-limit — resume attempt {} ({label})",
+            l.attempt
+        ));
+    } else {
+        w.log(&format!(
+            "watchman: site quiet {}m+ with open boxes — resume attempt {} ({label})",
+            w.interval_min, l.attempt
+        ));
+    }
+    match h.spawn(w, l.attempt, l.total) {
+        Spawned::Revived => {
+            l.revived = true;
+            coordinator::clear(&w.site);
+            return Ok(false);
+        }
+        Spawned::Aborted => {
+            w.log("watchman: session activity while the revival was prepared — holding the remaining attempts");
+            l.aborted = true;
+            return Ok(false);
+        }
+        Spawned::Failed => {}
+    }
+    after_failed_rung(w, h, verdict, l)
+}
+
+/// After a failed attempt: a launch the host reports as failed for good, or launches that keep
+/// failing at once, move the coordinator without waiting out a limit that is not there; a turn
+/// that ended at a usage limit holds the rest. Answers whether the climb goes on.
+fn after_failed_rung(
+    w: &mut Watch,
+    h: &mut dyn WatchHost,
+    verdict: &str,
+    l: &mut Ladder,
+) -> Result<bool, u8> {
+    let output = w
+        .path("worker-output")
+        .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
+    if let Some(coordinator::Decision::Switch { dest, why, reset }) =
+        coordinator::launch_failed(&w.site, &output)
+    {
+        if let Some(code) = switch_coordinator(w, &dest, why, reset) {
+            return Err(code);
+        }
+    }
+    if matches!(verdict, "idle" | "limited") {
+        let host = shift_records::session_host(&w.site);
+        if nightshift_infra::host_adapter::for_host(&host)
+            .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false))
+        {
+            l.limit_held = true;
+            return Ok(false);
+        }
+    }
+    if let Some(coordinator::Decision::Switch { dest, why, reset }) =
+        coordinator::refuse(&w.site, &w.limit_record(h))
+    {
+        if let Some(code) = switch_coordinator(w, &dest, why, reset) {
+            return Err(code);
+        }
+    }
+    Ok(!w.recovery_refused)
 }
 
 fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verdict: &str) -> Wake {
@@ -1456,26 +1484,30 @@ fn failed_revival(
     }
     if !limit_held && !w.notify.is_empty() && !pace.down_notified {
         pace.down_notified = true;
-        let resume = h.resume_command(w);
-        let summary = if resume.is_empty() {
-            "nightshift: the shift session is down and revival failed — it needs you".to_owned()
-        } else {
-            format!(
-                "nightshift: the shift session is down and revival failed — it needs you: {resume}"
-            )
-        };
-        let status = process::owner_command(&w.notify, &[&summary])
-            .env("NIGHTSHIFT_SUMMARY", &summary)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-        match status {
-            Ok(s) if s.success() => {}
-            Ok(s) => w.log(&format!(
-                "watchman: notifyCommand exited {}",
-                s.code().unwrap_or(-1)
-            )),
-            Err(e) => w.log(&format!("watchman: notifyCommand did not run: {e}")),
-        }
+        notify_down(w, h);
+    }
+}
+
+/// Runs the owner's notify command once the session is down and revival failed, with how to
+/// resume it when the host has a way.
+fn notify_down(w: &Watch, h: &dyn WatchHost) {
+    let resume = h.resume_command(w);
+    let summary = if resume.is_empty() {
+        "nightshift: the shift session is down and revival failed — it needs you".to_owned()
+    } else {
+        format!("nightshift: the shift session is down and revival failed — it needs you: {resume}")
+    };
+    let status = process::owner_command(&w.notify, &[&summary])
+        .env("NIGHTSHIFT_SUMMARY", &summary)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    match status {
+        Ok(s) if s.success() => {}
+        Ok(s) => w.log(&format!(
+            "watchman: notifyCommand exited {}",
+            s.code().unwrap_or(-1)
+        )),
+        Err(e) => w.log(&format!("watchman: notifyCommand did not run: {e}")),
     }
 }

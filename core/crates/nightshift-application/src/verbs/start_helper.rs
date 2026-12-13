@@ -35,7 +35,58 @@ struct Opts {
     extra: Vec<String>,
 }
 
+/// Removes the helper's worktree at `wt`, through the checkout `co` when it is there.
+fn remove_worktree(co: &Path, wt: &str) {
+    if co.as_os_str().is_empty() || !co.is_dir() {
+        remove(Path::new(wt));
+        return;
+    }
+    git(co, &["worktree", "remove", "--force", wt]);
+    if Path::new(wt).exists() {
+        remove(Path::new(wt));
+    }
+    git(co, &["worktree", "prune"]);
+}
+
+/// Deletes the helper's `branch` in the checkout `co` when it has no commit past `base` and is
+/// not checked out; answers the branch when it is kept because it has one.
+fn drop_branch(co: &Path, branch: String, base: &str) -> String {
+    let tip = git(
+        co,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .unwrap_or_default();
+    let current = git(co, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
+    if !tip.is_empty() && tip == base && branch != current {
+        git(co, &["branch", "-D", &branch]);
+        return String::new();
+    }
+    if tip.is_empty() {
+        String::new()
+    } else {
+        branch
+    }
+}
+
 impl Opts {
+    /// Keeps the value of a valued flag in the option it names.
+    fn set(&mut self, flag: &str, v: String) {
+        match flag {
+            "--project" => self.project = PathBuf::from(v),
+            "--item" => self.item = v,
+            "--host" => self.host = v,
+            "--run" => self.parent = v,
+            "--model" => self.model = v,
+            "--effort" => self.effort = v,
+            _ => self.worker = v,
+        }
+    }
+
     /// The role this helper runs as, as its folder and run name spell it.
     fn role(&self) -> String {
         if self.review {
@@ -74,6 +125,29 @@ fn usage_error(message: &str) -> u8 {
 }
 
 fn parse(args: &[String]) -> Result<Opts, u8> {
+    let o = parse_flags(args)?;
+    if o.item.is_empty()
+        || !o
+            .item
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        return Err(usage_error(
+            "--item needs the item id, the letters and digits of its <!-- id: --> comment",
+        ));
+    }
+    if u8::from(o.review) + u8::from(o.attempt > 0) + u8::from(o.judge > 0) > 1 {
+        return Err(usage_error(
+            "--review, --attempt and --judge name three different roles; pass one",
+        ));
+    }
+    check_worker(&o)?;
+    Ok(o)
+}
+
+/// The options the arguments set, as given; the exit status when they ask for the usage or are
+/// not ones the verb takes.
+fn parse_flags(args: &[String]) -> Result<Opts, u8> {
     let mut o = Opts {
         project: super::host_project(),
         ..Opts::default()
@@ -101,15 +175,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 let Some(v) = args.get(i + 1).cloned() else {
                     return Err(usage_error(&format!("{a} needs a value")));
                 };
-                match a {
-                    "--project" => o.project = PathBuf::from(v),
-                    "--item" => o.item = v,
-                    "--host" => o.host = v,
-                    "--run" => o.parent = v,
-                    "--model" => o.model = v,
-                    "--effort" => o.effort = v,
-                    _ => o.worker = v,
-                }
+                o.set(a, v);
                 i += 2;
             }
             "--review" => {
@@ -127,42 +193,33 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             _ => return Err(usage_error(&format!("unknown argument: {a}"))),
         }
     }
-    if o.item.is_empty()
-        || !o
-            .item
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-    {
-        return Err(usage_error(
-            "--item needs the item id, the letters and digits of its <!-- id: --> comment",
-        ));
-    }
-    if u8::from(o.review) + u8::from(o.attempt > 0) + u8::from(o.judge > 0) > 1 {
-        return Err(usage_error(
-            "--review, --attempt and --judge name three different roles; pass one",
-        ));
-    }
-    if o.worker.is_empty() {
-        if !hosts::known(&o.host) {
-            let names = hosts::names()
-                .iter()
-                .fold(String::new(), |s, n| s + n + " ");
-            return Err(usage_error(&format!(
-                "--host must name a host in hosts/: {names}"
-            )));
-        }
-    } else {
-        if !o.host.is_empty() {
-            return Err(usage_error("--worker and --host cannot both be set"));
-        }
-        if !worker::custom_name_ok(&o.worker) {
-            return Err(usage_error("--worker needs the name from workers.custom"));
-        }
-        if !o.model.is_empty() || !o.effort.is_empty() || !o.extra.is_empty() {
-            return Err(usage_error("a custom worker runs the command in rules.json; --model, --effort and extra arguments are not added"));
-        }
-    }
     Ok(o)
+}
+
+/// Checks who runs the helper: a host Nightshift knows, or a custom worker, which takes no host,
+/// model, effort or extra arguments.
+fn check_worker(o: &Opts) -> Result<(), u8> {
+    if o.worker.is_empty() {
+        if hosts::known(&o.host) {
+            return Ok(());
+        }
+        let names = hosts::names()
+            .iter()
+            .fold(String::new(), |s, n| s + n + " ");
+        return Err(usage_error(&format!(
+            "--host must name a host in hosts/: {names}"
+        )));
+    }
+    if !o.host.is_empty() {
+        return Err(usage_error("--worker and --host cannot both be set"));
+    }
+    if !worker::custom_name_ok(&o.worker) {
+        return Err(usage_error("--worker needs the name from workers.custom"));
+    }
+    if !o.model.is_empty() || !o.effort.is_empty() || !o.extra.is_empty() {
+        return Err(usage_error("a custom worker runs the command in rules.json; --model, --effort and extra arguments are not added"));
+    }
+    Ok(())
 }
 
 fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
@@ -256,36 +313,13 @@ impl Helper<'_> {
         let ws = self.site.workspace().display().to_string();
         let co = Path::new(&checkout);
         if !wt.is_empty() && wt != ws && wt != checkout && Path::new(&wt).exists() {
-            if !checkout.is_empty() && co.is_dir() {
-                git(co, &["worktree", "remove", "--force", &wt]);
-                if Path::new(&wt).exists() {
-                    remove(Path::new(&wt));
-                }
-                git(co, &["worktree", "prune"]);
-            } else {
-                remove(Path::new(&wt));
-            }
+            remove_worktree(co, &wt);
         }
-        let mut kept = String::new();
-        if co.is_dir() && !branch.is_empty() && !base.is_empty() {
-            let tip = git(
-                co,
-                &[
-                    "rev-parse",
-                    "--verify",
-                    "--quiet",
-                    &format!("refs/heads/{branch}"),
-                ],
-            )
-            .unwrap_or_default();
-            let current =
-                git(co, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
-            if !tip.is_empty() && tip == base && branch != current {
-                git(co, &["branch", "-D", &branch]);
-            } else if !tip.is_empty() {
-                kept = branch;
-            }
-        }
+        let kept = if co.is_dir() && !branch.is_empty() && !base.is_empty() {
+            drop_branch(co, branch, &base)
+        } else {
+            String::new()
+        };
         remove(&self.dir);
         if let Some(up) = self.dir.parent() {
             if fs::read_dir(up).is_ok_and(|mut e| e.next().is_none()) {
@@ -521,28 +555,55 @@ fn claim(h: &mut Helper, legacy: &Path) -> Result<(), u8> {
         resume(h, running)?;
     }
     if !h.resume {
-        if let Some(up) = h.dir.parent() {
-            if fs::create_dir_all(up).is_err() {
-                return Err(refuse(
-                    &format!("helper could not make {}", up.display()),
-                    Some("check that .nightshift/ is writable, then run this again"),
-                ));
-            }
-        }
-        if let Err(e) = fs::create_dir(&h.dir) {
-            if exists(&h.dir) {
-                return Err(refuse(
-                    &format!("helper {} already exists", h.name),
-                    Some(running),
-                ));
-            }
+        make_run_dir(h, running)?;
+    }
+    let record = h.site.path("helper").unwrap_or_default();
+    let text = record_text(h);
+    let written = record
+        .parent()
+        .is_some_and(|d| fs::create_dir_all(d).is_ok())
+        && nightshift_infra::write::replace(&record, &text).is_ok();
+    if !written {
+        h.undo();
+        return Err(refuse(
+            &format!(
+                "helper could not write its record {}",
+                h.site.name("helper")
+            ),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    Ok(())
+}
+
+/// Makes the helper's new run folder; one another start made first is refused as `running`.
+fn make_run_dir(h: &Helper, running: &str) -> Result<(), u8> {
+    if let Some(up) = h.dir.parent() {
+        if fs::create_dir_all(up).is_err() {
             return Err(refuse(
-                &format!("helper could not make {}: {e}", h.dir.display()),
+                &format!("helper could not make {}", up.display()),
                 Some("check that .nightshift/ is writable, then run this again"),
             ));
         }
     }
-    let record = h.site.path("helper").unwrap_or_default();
+    let Err(e) = fs::create_dir(&h.dir) else {
+        return Ok(());
+    };
+    if fs::symlink_metadata(&h.dir).is_ok() {
+        return Err(refuse(
+            &format!("helper {} already exists", h.name),
+            Some(running),
+        ));
+    }
+    Err(refuse(
+        &format!("helper could not make {}: {e}", h.dir.display()),
+        Some("check that .nightshift/ is writable, then run this again"),
+    ))
+}
+
+/// The helper's record: its parent run and item, its role when it is not a plain helper, the
+/// seat that works its lane, and its custom worker.
+fn record_text(h: &Helper) -> String {
     let mut text = format!(
         "parent={}\nitem={}\n",
         h.parent.selected_run().unwrap_or_default(),
@@ -574,21 +635,7 @@ fn claim(h: &mut Helper, legacy: &Path) -> Result<(), u8> {
         text.push_str(&h.o.worker);
         text.push('\n');
     }
-    let written = record
-        .parent()
-        .is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && nightshift_infra::write::replace(&record, &text).is_ok();
-    if !written {
-        h.undo();
-        return Err(refuse(
-            &format!(
-                "helper could not write its record {}",
-                h.site.name("helper")
-            ),
-            Some("check that .nightshift/ is writable, then run this again"),
-        ));
-    }
-    Ok(())
+    text
 }
 
 /// The helper's worktree, made by the Start worktree phase from the parent's current commit.

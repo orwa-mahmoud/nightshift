@@ -55,20 +55,7 @@ pub fn read_stdin_bounded(bound: Duration) -> String {
         return String::new();
     }
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
-    thread::spawn(move || {
-        let mut stdin = std::io::stdin();
-        let mut buf = vec![0_u8; READ_CHUNK];
-        loop {
-            match stdin.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if tx.send(buf[..n].to_vec()).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-    });
+    thread::spawn(move || forward_stdin(&tx));
     let deadline = std::time::Instant::now() + bound;
     let mut bytes = Vec::new();
     loop {
@@ -76,24 +63,43 @@ pub fn read_stdin_bounded(bound: Duration) -> String {
         if left.is_zero() {
             break;
         }
-        match rx.recv_timeout(left) {
-            Ok(chunk) => {
-                bytes.extend_from_slice(&chunk);
-                // Only a text that ends as a document ends can be whole, so a large payload is
-                // parsed once and not again for every piece of it that arrives.
-                let closed = bytes
-                    .iter()
-                    .rev()
-                    .find(|b| !b.is_ascii_whitespace())
-                    .is_some_and(|b| matches!(b, b'}' | b']'));
-                if closed && json_complete(&String::from_utf8_lossy(&bytes)) {
-                    break;
-                }
-            }
-            Err(_) => break,
+        let Ok(chunk) = rx.recv_timeout(left) else {
+            break;
+        };
+        bytes.extend_from_slice(&chunk);
+        if document_whole(&bytes) {
+            break;
         }
     }
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Each piece read from stdin sent on `tx`, until stdin closes, fails or nobody listens.
+fn forward_stdin(tx: &mpsc::Sender<Vec<u8>>) {
+    let mut stdin = std::io::stdin();
+    let mut buf = vec![0_u8; READ_CHUNK];
+    loop {
+        match stdin.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// Whether the bytes so far are a whole JSON document. Only a text that ends as a document ends
+/// can be whole, so a large payload is parsed once and not again for every piece of it that
+/// arrives.
+fn document_whole(bytes: &[u8]) -> bool {
+    let closed = bytes
+        .iter()
+        .rev()
+        .find(|b| !b.is_ascii_whitespace())
+        .is_some_and(|b| matches!(b, b'}' | b']'));
+    closed && json_complete(&String::from_utf8_lossy(bytes))
 }
 
 /// One step of a field path: a key or an array index.
