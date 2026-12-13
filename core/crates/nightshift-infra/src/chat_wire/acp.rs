@@ -183,6 +183,14 @@ pub fn update_events(host: Host, params: &Value) -> Vec<Event> {
         .get("sessionUpdate")
         .and_then(Value::as_str)
         .unwrap_or("");
+    if kind == "agent_thought_chunk" {
+        let text = text_block(update.get("content"));
+        return if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![Event::ThinkingDelta(text)]
+        };
+    }
     if kind == "agent_message_chunk" {
         let text = text_block(update.get("content"));
         return if text.is_empty() {
@@ -531,6 +539,15 @@ mod tests {
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn a_thought_streams_as_thinking_and_not_as_the_reply() {
+        let thought = json!({ "update": { "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "Which fruit?" } } });
+        assert_eq!(
+            update_events(Host::Cursor, &thought),
+            [Event::ThinkingDelta("Which fruit?".into())]
+        );
     }
 
     #[test]

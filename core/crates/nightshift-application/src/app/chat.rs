@@ -136,6 +136,26 @@ struct Live {
     idle_since: Option<Instant>,
     /// The agent is ending because it sat idle; the conversation stays ready.
     stopping_idle: bool,
+    /// Where the conversation's events stand.
+    thread: Thread,
+}
+
+/// Where a conversation's events stand: every event it publishes is numbered, so a page that
+/// lost its connection knows what it missed, and belongs to a turn.
+#[derive(Debug, Clone, Default)]
+struct Thread {
+    /// The number of the last event published.
+    seq: i64,
+    /// The turn in hand; one starts with each message the person sends.
+    turn: i64,
+    /// Whether the agent is in the middle of that turn.
+    in_turn: bool,
+    /// The reply and the thinking of the turn in hand, as far as they have arrived.
+    partial: String,
+    thinking: String,
+    /// Which launch of the agent is the current one. An event or an exit from an earlier launch
+    /// is dropped, so nothing late can finish a later turn.
+    launch: u64,
 }
 
 /// Every chat session of the app.
@@ -312,8 +332,19 @@ impl Chat {
                     handoff: None,
                     idle_since: None,
                     stopping_idle: false,
+                    thread: Thread::default(),
                 },
             );
+        }
+        let ids: Vec<String> = sessions.keys().cloned().collect();
+        drop(sessions);
+        // Each conversation carries on from the last event it kept.
+        for id in ids {
+            let (seq, turn) = self.with_store(|store| store.last_event(&id))?;
+            if let Some(l) = self.lock().get_mut(&id) {
+                l.thread.seq = seq;
+                l.thread.turn = turn;
+            }
         }
         Ok(())
     }
@@ -427,6 +458,7 @@ impl Chat {
                 handoff: None,
                 idle_since: None,
                 stopping_idle: false,
+                thread: Thread::default(),
             },
         );
         Ok(summary)
@@ -554,7 +586,16 @@ impl Chat {
             instructions,
             env,
         };
-        let hooks = self.hooks(id);
+        // This launch becomes the current one before its agent can say anything.
+        let launched = {
+            let mut s = self.lock();
+            let l = s
+                .get_mut(id)
+                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+            l.thread.launch += 1;
+            l.thread.launch
+        };
+        let hooks = self.hooks(id, launched);
         let agent =
             connectors::launch(&summary.host, &self.spawner, launch, &hooks).map_err(fail)?;
         if let Some(l) = self.lock().get_mut(id) {
@@ -563,14 +604,14 @@ impl Chat {
         Ok(agent)
     }
 
-    fn hooks(&self, id: &str) -> Arc<Hooks> {
+    fn hooks(&self, id: &str, launched: u64) -> Arc<Hooks> {
         let me = || self.me.clone();
         let (on_event, on_host, on_exit, on_ask) = (me(), me(), me(), me());
         let (ia, ib, ic, id_) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
         Arc::new(Hooks {
             event: Box::new(move |e| {
                 if let Some(chat) = on_event.upgrade() {
-                    chat.record(&ia, &e);
+                    chat.record_from(&ia, Some(launched), &e);
                 }
             }),
             host_session: Box::new(move |host| {
@@ -592,7 +633,7 @@ impl Chat {
             }),
             exit: Box::new(move |code, detail| {
                 if let Some(chat) = on_exit.upgrade() {
-                    chat.exited(&ic, code, &detail);
+                    chat.exited(&ic, launched, code, &detail);
                 }
             }),
             ask: Box::new(move |tool, input| {
@@ -604,10 +645,20 @@ impl Chat {
         })
     }
 
-    fn exited(&self, id: &str, code: Option<i32>, detail: &str) {
-        let (host, idle) = {
+    fn exited(&self, id: &str, launched: u64, code: Option<i32>, detail: &str) {
+        let (host, idle, cut_short) = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
+            // An agent that was already replaced has nothing left to end.
+            if l.thread.launch != launched {
+                return;
+            }
+            // Whatever this agent still says after it exited belongs to no turn.
+            l.thread.launch += 1;
+            let cut_short = l
+                .thread
+                .in_turn
+                .then(|| std::mem::take(&mut l.thread.partial));
             l.agent = None;
             for (_, p) in std::mem::take(&mut l.pending) {
                 // The ask's waiter may already be gone; the agent that asked has stopped.
@@ -615,7 +666,7 @@ impl Chat {
             }
             let idle = l.stopping_idle;
             l.stopping_idle = false;
-            (l.stored.summary.host.clone(), idle)
+            (l.stored.summary.host.clone(), idle, cut_short)
         };
         if let Some(c) = code.filter(|c| *c != 0) {
             eprintln!("ns ui: the chat agent of {id} on {host} exited with {c}: {detail}");
@@ -623,6 +674,10 @@ impl Chat {
                 id,
                 &Event::Error(format!("{host} stopped (exit {c}): {detail}")),
             );
+        }
+        // The reply as far as it got is kept, and the thread says where it broke off.
+        if let Some(text) = cut_short {
+            self.record(id, &Event::Interrupted { text });
         }
         self.set_state(id, if idle { State::Idle } else { State::Ended });
     }
@@ -724,20 +779,44 @@ impl Chat {
     /// # Errors
     /// No such session, or its transcript cannot be read.
     pub fn detail(&self, id: &str) -> Result<Value, ChatError> {
-        let (summary, pending) = {
+        let (summary, pending, thread) = {
             let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             let pending: Vec<Value> = l.pending.iter().map(|(rid, p)| {
                 let questions = domain::questions_in(&p.input).filter(|_| p.tool == QUESTION_TOOL).map(|qs| json!(qs.iter().map(|q| json!({ "question": q.question, "options": q.options })).collect::<Vec<_>>()));
                 json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions })
             }).collect();
-            (l.stored.summary.clone(), pending)
+            (l.stored.summary.clone(), pending, l.thread.clone())
         };
         let entries: Vec<Value> = domain::parse_transcript(&self.read_transcript(id)?)
             .iter()
             .map(domain::Entry::to_json)
             .collect();
-        Ok(json!({ "session": summary.to_json(), "entries": entries, "pending": pending }))
+        // The events kept so far, then where the turn in hand stands: the page carries on from
+        // `lastSeq`, and `partial` is the reply whose pieces it may have missed.
+        let events: Vec<Value> = self
+            .with_store(|store| store.events(id, 0))?
+            .into_iter()
+            .filter(|kept| kept.seq <= thread.seq)
+            .map(|kept| {
+                json!({
+                    "seq": kept.seq,
+                    "turn": kept.turn,
+                    "at": kept.at,
+                    "event": serde_json::from_str::<Value>(&kept.json).unwrap_or(Value::Null),
+                })
+            })
+            .collect();
+        Ok(json!({
+            "session": summary.to_json(),
+            "entries": entries,
+            "pending": pending,
+            "events": events,
+            "lastSeq": thread.seq,
+            "turn": thread.turn,
+            "partial": thread.partial,
+            "thinking": thread.thinking,
+        }))
     }
 
     /// Move the conversation to another host, connection, model or effort. The running agent
@@ -796,7 +875,24 @@ impl Chat {
             l.stored.clone()
         };
         self.save(&stored)?;
-        self.publish(&stored.summary, &Event::State(State::Idle));
+        self.publish(&stored.summary, &Event::State(State::Idle), None, &now());
+        // The thread says what moved, each part on its own line.
+        let was = |v: &Option<String>| v.clone().unwrap_or_default();
+        let parts = [
+            ("host", current.host.clone(), stored.summary.host.clone()),
+            (
+                "connection",
+                was(&current.connection),
+                was(&stored.summary.connection),
+            ),
+            ("model", was(&current.model), was(&stored.summary.model)),
+            ("effort", was(&current.effort), was(&stored.summary.effort)),
+        ];
+        for (what, from, to) in parts {
+            if from != to {
+                self.record(id, &Event::Switch { what, from, to });
+            }
+        }
         Ok(stored.summary)
     }
 
@@ -862,13 +958,21 @@ impl Chat {
         }
     }
 
-    fn publish(&self, summary: &Summary, event: &Event) {
+    fn event_json(event: &Event) -> Value {
+        event.to_json(|s| value("SESSION_STATES", s.key()).to_owned())
+    }
+
+    /// Publish an event to the screens. `place` is its number in the conversation and its turn;
+    /// a state has none, since it is where the session stands and not part of what was said.
+    fn publish(&self, summary: &Summary, event: &Event, place: Option<(i64, i64)>, at: &str) {
         self.sink.publish(&json!({
             "type": value("EVENT_TYPES", "chat"),
             "sessionId": summary.id,
             "session": summary.to_json(),
-            "event": event.to_json(|s| value("SESSION_STATES", s.key()).to_owned()),
-            "at": now(),
+            "event": Self::event_json(event),
+            "seq": place.map(|(seq, _)| seq),
+            "turn": place.map(|(_, turn)| turn),
+            "at": at,
         }));
     }
 
@@ -900,6 +1004,34 @@ impl Chat {
     }
 
     fn record(&self, id: &str, event: &Event) {
+        self.record_from(id, None, event);
+    }
+
+    /// Take one event into the conversation: number it, publish it, and keep it unless it only
+    /// passes by. `launched` names the agent launch it came from; one from a launch that is no
+    /// longer the current one is dropped.
+    fn record_from(&self, id: &str, launched: Option<u64>, event: &Event) {
+        if let Some(from) = launched {
+            let current = self.lock().get(id).map(|l| l.thread.launch);
+            if current != Some(from) {
+                eprintln!("ns ui: an event from an agent of {id} that already ended was dropped");
+                return;
+            }
+        }
+        // Thinking that arrived in pieces is whole once anything else follows it.
+        if !matches!(event, Event::ThinkingDelta(_) | Event::State(_)) {
+            let whole = self
+                .lock()
+                .get_mut(id)
+                .map_or_default(|l| std::mem::take(&mut l.thread.thinking));
+            if !whole.is_empty() && !matches!(event, Event::Thinking(_)) {
+                self.take(id, &Event::Thinking(whole));
+            }
+        }
+        self.take(id, event);
+    }
+
+    fn take(&self, id: &str, event: &Event) {
         match event {
             Event::State(State::Ended) => self.settle(id, "stopped"),
             Event::TurnEnd { is_error, .. } => {
@@ -911,11 +1043,47 @@ impl Chat {
             self.set_state(id, *s);
             return;
         }
-        let Some(summary) = self.lock().get(id).map(|l| l.stored.summary.clone()) else {
-            return;
+        let at = now();
+        let (summary, seq, turn) = {
+            let mut s = self.lock();
+            let Some(l) = s.get_mut(id) else { return };
+            let thread = &mut l.thread;
+            match event {
+                Event::Message {
+                    assistant: false, ..
+                } => {
+                    thread.turn += 1;
+                    thread.in_turn = true;
+                    thread.partial.clear();
+                }
+                Event::TextDelta(text) => thread.partial.push_str(text),
+                Event::ThinkingDelta(text) => thread.thinking.push_str(text),
+                Event::Message {
+                    assistant: true, ..
+                } => thread.partial.clear(),
+                Event::TurnEnd { .. } | Event::Interrupted { .. } => {
+                    thread.in_turn = false;
+                    thread.partial.clear();
+                }
+                _ => {}
+            }
+            thread.seq += 1;
+            (l.stored.summary.clone(), thread.seq, thread.turn)
         };
-        self.publish(&summary, event);
-        let lines = domain::transcript_lines(event, &now(), &summary.host);
+        self.publish(&summary, event, Some((seq, turn)), &at);
+        if event.passes_by() {
+            return;
+        }
+        let kept = nightshift_infra::app_store::KeptEvent {
+            seq,
+            turn,
+            at: at.clone(),
+            json: Self::event_json(event).to_string(),
+        };
+        if let Err(e) = self.with_store(|store| store.append_event(id, &kept)) {
+            eprintln!("ns ui: keeping a chat event of {id} failed: {e:?}");
+        }
+        let lines = domain::transcript_lines(event, &at, &summary.host);
         if !lines.is_empty() {
             if let Err(e) = self.append(id, &lines) {
                 eprintln!("ns ui: recording a chat event of {id} failed: {e:?}");
@@ -937,7 +1105,7 @@ impl Chat {
             l.stored.summary.state = state;
             l.stored.clone()
         };
-        self.publish(&changed.summary, &Event::State(state));
+        self.publish(&changed.summary, &Event::State(state), None, &now());
         if let Err(e) = self.save(&changed) {
             eprintln!("ns ui: saving the chat session {id} failed: {e:?}");
         }

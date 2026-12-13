@@ -20,6 +20,16 @@ const SETTINGS_FILE: &str = "settings.json";
 const SESSIONS_FOLDER: &str = "sessions";
 const TRANSCRIPTS_FOLDER: &str = "transcripts";
 
+/// One event of a conversation as the store keeps it: its number in the conversation, the turn
+/// it belongs to, when it happened and the event itself as JSON.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptEvent {
+    pub seq: i64,
+    pub turn: i64,
+    pub at: String,
+    pub json: String,
+}
+
 /// The app's store, open.
 pub struct AppStore {
     conn: Connection,
@@ -51,7 +61,11 @@ impl AppStore {
              CREATE TABLE IF NOT EXISTS transcripts (
                  seq INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT NOT NULL, text TEXT NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS transcripts_by_session ON transcripts (session, seq);",
+             CREATE INDEX IF NOT EXISTS transcripts_by_session ON transcripts (session, seq);
+             CREATE TABLE IF NOT EXISTS chat_events (
+                 session TEXT NOT NULL, seq INTEGER NOT NULL, turn INTEGER NOT NULL,
+                 at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (session, seq)
+             );",
         )
         .map_err(failed(&file, "create its tables"))?;
         let mut store = Self { conn, file };
@@ -165,6 +179,61 @@ impl AppStore {
             )
             .map(|_| ())
             .map_err(failed(&self.file, "keep a conversation's history"))
+    }
+
+    /// Keep one event of a conversation under its number. An event already kept under that
+    /// number stays as it is, so the same event written twice is kept once.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn append_event(&self, session: &str, event: &KeptEvent) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO chat_events (session, seq, turn, at, event) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session, event.seq, event.turn, event.at, event.json],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a conversation's event"))
+    }
+
+    /// A conversation's events after number `after`, in order; all of them from zero.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn events(&self, session: &str, after: i64) -> Result<Vec<KeptEvent>, String> {
+        let read = failed(&self.file, "read a conversation's events");
+        let mut rows = self
+            .conn
+            .prepare("SELECT seq, turn, at, event FROM chat_events WHERE session = ?1 AND seq > ?2 ORDER BY seq")
+            .map_err(&read)?;
+        let found = rows
+            .query_map(params![session, after], |r| {
+                Ok(KeptEvent {
+                    seq: r.get(0)?,
+                    turn: r.get(1)?,
+                    at: r.get(2)?,
+                    json: r.get(3)?,
+                })
+            })
+            .map_err(&read)?;
+        found.collect::<Result<Vec<_>, _>>().map_err(&read)
+    }
+
+    /// The number and the turn of the last event a conversation keeps; zeros for one with none.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn last_event(&self, session: &str) -> Result<(i64, i64), String> {
+        self.conn
+            .query_row(
+                "SELECT seq, turn FROM chat_events WHERE session = ?1 ORDER BY seq DESC LIMIT 1",
+                [session],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map(Option::unwrap_or_default)
+            .map_err(failed(&self.file, "read a conversation's last event"))
     }
 
     /// A conversation's whole history, in the order it was written; empty for one with none.

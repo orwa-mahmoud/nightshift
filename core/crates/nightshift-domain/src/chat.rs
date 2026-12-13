@@ -74,6 +74,26 @@ pub enum Event {
         text: String,
     },
     Error(String),
+    /// A piece of the agent's thinking as it arrives; the whole follows as [`Event::Thinking`].
+    ThinkingDelta(String),
+    /// One whole stretch of the agent's thinking, as plain text.
+    Thinking(String),
+    /// The host cut the conversation down to a summary and carries on from it; the summary is
+    /// empty until the host gives it.
+    Compaction {
+        summary: String,
+    },
+    /// The conversation moved: `what` is `host`, `connection`, `model` or `effort`, and an empty
+    /// `from` or `to` is the host's own default.
+    Switch {
+        what: &'static str,
+        from: String,
+        to: String,
+    },
+    /// The agent stopped in the middle of a turn; `text` is the reply as far as it got.
+    Interrupted {
+        text: String,
+    },
 }
 
 fn questions_json(questions: &[Question]) -> Value {
@@ -121,7 +141,24 @@ impl Event {
                 json!({ "kind": "turn-end", "isError": is_error, "text": text })
             }
             Self::Error(message) => json!({ "kind": "error", "message": message }),
+            Self::ThinkingDelta(text) => json!({ "kind": "thinking-delta", "text": text }),
+            Self::Thinking(text) => json!({ "kind": "thinking", "text": text }),
+            Self::Compaction { summary } => json!({ "kind": "compaction", "summary": summary }),
+            Self::Switch { what, from, to } => {
+                json!({ "kind": "switch", "what": what, "from": from, "to": to })
+            }
+            Self::Interrupted { text } => json!({ "kind": "interrupted", "text": text }),
         }
+    }
+
+    /// Whether the event only passes by: a piece of something whose whole follows, or a state.
+    /// Everything else is part of the conversation and is kept.
+    #[must_use]
+    pub fn passes_by(&self) -> bool {
+        matches!(
+            self,
+            Self::TextDelta(_) | Self::ThinkingDelta(_) | Self::State(_)
+        )
     }
 }
 
@@ -308,6 +345,23 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
             text,
         } => format!("- the turn failed · {at}: {text}\n\n"),
         Event::Error(message) => format!("- error · {at}: {message}\n\n"),
+        Event::Compaction { .. } => format!("- compacted · {at}\n"),
+        Event::Switch { what, from, to } if *what != "host" => {
+            let named = |v: &str| if v.is_empty() { "the default" } else { v }.to_owned();
+            format!(
+                "- {what} changed · {at}: {} to {}\n",
+                named(from),
+                named(to)
+            )
+        }
+        Event::Interrupted { text } => {
+            let partial = if text.trim().is_empty() {
+                String::new()
+            } else {
+                format!("\n## Agent · {host} · {at}\n\n{text}\n\n")
+            };
+            format!("{partial}- interrupted · {at}\n\n")
+        }
         _ => String::new(),
     }
 }
@@ -321,7 +375,7 @@ pub fn host_change_line(from: &str, to: &str, at: &str) -> String {
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$").expect("compiles"));
 static NOTE_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
+    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|compacted|interrupted|(?:connection|model|effort) changed) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
 });
 static HOST_CHANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_Moved from (\S+) to (\S+) · (\S+)_$").expect("compiles"));

@@ -94,6 +94,66 @@ fn from_subagent(data: &Value) -> bool {
     data.get("parent_tool_use_id").is_some_and(|p| !p.is_null())
 }
 
+/// A piece of the reply or of the thinking, as it streams.
+fn stream_events(data: &Value) -> Vec<Event> {
+    let event = data.get("event");
+    let delta = event.and_then(|e| e.get("delta"));
+    let is_delta =
+        event.and_then(|e| e.get("type")).and_then(Value::as_str) == Some("content_block_delta");
+    let piece = |kind: &str, field: &str| {
+        delta
+            .filter(|d| is_delta && d.get("type").and_then(Value::as_str) == Some(kind))
+            .and_then(|d| d.get(field))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    piece("text_delta", "text")
+        .map(Event::TextDelta)
+        .or_else(|| piece("thinking_delta", "thinking").map(Event::ThinkingDelta))
+        .into_iter()
+        .collect()
+}
+
+/// The agent's whole message: its thinking, then its text, then the tools it calls.
+fn assistant_events(data: &Value) -> Vec<Event> {
+    let content = content_of(data);
+    let mut out = Vec::new();
+    // Thinking comes before what it led to, as plain text.
+    for item in &content {
+        if item.get("type").and_then(Value::as_str) == Some("thinking") {
+            if let Some(thought) = item
+                .get("thinking")
+                .and_then(Value::as_str)
+                .filter(|t| !t.trim().is_empty())
+            {
+                out.push(Event::Thinking(thought.to_owned()));
+            }
+        }
+    }
+    let text = text_of(&Value::Array(content.clone()));
+    if !text.is_empty() {
+        out.push(Event::Message {
+            assistant: true,
+            text,
+        });
+    }
+    for item in &content {
+        if item.get("type").and_then(Value::as_str) == Some("tool_use") {
+            if let (Some(id), Some(name)) = (
+                item.get("id").and_then(Value::as_str),
+                item.get("name").and_then(Value::as_str),
+            ) {
+                out.push(Event::ToolCall {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    input: item.get("input").cloned().unwrap_or(Value::Null),
+                });
+            }
+        }
+    }
+    out
+}
+
 /// What one line means: the host's session id when it names one, and the events it gives. A line
 /// that is not JSON is an error event, never dropped.
 #[must_use]
@@ -117,43 +177,24 @@ pub fn parse_line(line: &str) -> (Option<String>, Vec<Event>) {
         Some("system") if data.get("subtype").and_then(Value::as_str) == Some("init") => {
             vec![Event::State(State::Working)]
         }
-        Some("stream_event") if !from_subagent(&data) => {
-            let event = data.get("event");
-            let delta = event.and_then(|e| e.get("delta"));
-            let is_text = event.and_then(|e| e.get("type")).and_then(Value::as_str)
-                == Some("content_block_delta")
-                && delta.and_then(|d| d.get("type")).and_then(Value::as_str) == Some("text_delta");
-            delta
-                .and_then(|d| d.get("text"))
-                .and_then(Value::as_str)
-                .filter(|_| is_text)
-                .map_or_default(|t| vec![Event::TextDelta(t.to_owned())])
+        // The host cut the conversation down; the summary it carries on from follows.
+        Some("system")
+            if data.get("subtype").and_then(Value::as_str) == Some("compact_boundary") =>
+        {
+            vec![Event::Compaction {
+                summary: String::new(),
+            }]
         }
-        Some("assistant") if !from_subagent(&data) => {
-            let content = content_of(&data);
-            let mut out = Vec::new();
-            let text = text_of(&Value::Array(content.clone()));
-            if !text.is_empty() {
-                out.push(Event::Message {
-                    assistant: true,
-                    text,
-                });
-            }
-            for item in &content {
-                if item.get("type").and_then(Value::as_str) == Some("tool_use") {
-                    if let (Some(id), Some(name)) = (
-                        item.get("id").and_then(Value::as_str),
-                        item.get("name").and_then(Value::as_str),
-                    ) {
-                        out.push(Event::ToolCall {
-                            id: id.to_owned(),
-                            name: name.to_owned(),
-                            input: item.get("input").cloned().unwrap_or(Value::Null),
-                        });
-                    }
-                }
-            }
-            out
+        Some("stream_event") if !from_subagent(&data) => stream_events(&data),
+        Some("assistant") if !from_subagent(&data) => assistant_events(&data),
+        // The summary the host carries on from after a compaction.
+        Some("user")
+            if !from_subagent(&data)
+                && data.get("isCompactSummary").and_then(Value::as_bool) == Some(true) =>
+        {
+            vec![Event::Compaction {
+                summary: text_of(&Value::Array(content_of(&data))),
+            }]
         }
         Some("user") if !from_subagent(&data) => content_of(&data)
             .iter()
@@ -256,5 +297,38 @@ mod tests {
             ]
         );
         assert!(matches!(parse_line("not json").1[0], Event::Error(_)));
+    }
+
+    #[test]
+    fn thinking_and_a_compaction_are_events_of_their_own() {
+        let piece = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Which file"}}}"#;
+        assert_eq!(
+            parse_line(piece).1,
+            [Event::ThinkingDelta("Which file".into())]
+        );
+        let whole = r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Which file holds it?"},{"type":"text","text":"Found it."},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"a.rs"}}]}}"#;
+        let events = parse_line(whole).1;
+        assert_eq!(events[0], Event::Thinking("Which file holds it?".into()));
+        assert!(
+            matches!(&events[1], Event::Message { assistant: true, text } if text == "Found it.")
+        );
+        assert!(matches!(&events[2], Event::ToolCall { name, .. } if name == "Read"));
+        // A subagent's thinking stays with the subagent.
+        let inner = r#"{"type":"assistant","parent_tool_use_id":"t9","message":{"content":[{"type":"thinking","thinking":"inner"}]}}"#;
+        assert_eq!(parse_line(inner).1, []);
+        let boundary = r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto"}}"#;
+        assert_eq!(
+            parse_line(boundary).1,
+            [Event::Compaction {
+                summary: String::new()
+            }]
+        );
+        let summary = r#"{"type":"user","isCompactSummary":true,"message":{"content":[{"type":"text","text":"So far: the export keeps its heading."}]}}"#;
+        assert_eq!(
+            parse_line(summary).1,
+            [Event::Compaction {
+                summary: "So far: the export keeps its heading.".into()
+            }]
+        );
     }
 }

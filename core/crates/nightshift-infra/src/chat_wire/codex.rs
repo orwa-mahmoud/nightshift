@@ -415,6 +415,37 @@ fn item_events(item: &Value, completed: bool) -> Vec<Event> {
                 }]
             });
     }
+    if kind == "reasoning" {
+        // The host gives its reasoning as a summary, as the full text, or both, each in parts.
+        let parts = |key: &str| -> Vec<String> {
+            item.get(key)
+                .and_then(Value::as_array)
+                .map_or_default(|parts| {
+                    parts
+                        .iter()
+                        .filter_map(|p| {
+                            p.as_str().or_else(|| p.get("text").and_then(Value::as_str))
+                        })
+                        .map(str::to_owned)
+                        .collect()
+                })
+        };
+        let mut thought = parts("content");
+        if thought.is_empty() {
+            thought = parts("summary");
+        }
+        let thought = thought.join("\n\n");
+        return if thought.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![Event::Thinking(thought)]
+        };
+    }
+    if kind == "contextCompaction" {
+        return vec![Event::Compaction {
+            summary: String::new(),
+        }];
+    }
     if !tool_like {
         return Vec::new();
     }
@@ -587,6 +618,33 @@ mod tests {
 
     use super::{parse_line, thread, Thread};
     use nightshift_domain::chat::Answer;
+
+    #[test]
+    fn reasoning_and_a_compaction_are_events_of_their_own() {
+        use nightshift_domain::chat::Event;
+        let reasoning = json!({ "id": "r1", "type": "reasoning", "summary": ["Look at the export."], "content": [] });
+        assert_eq!(
+            super::item_events(&reasoning, true),
+            [Event::Thinking("Look at the export.".into())]
+        );
+        let full = json!({ "id": "r2", "type": "reasoning", "summary": ["short"], "content": [{ "text": "The long form." }, "And more."] });
+        assert_eq!(
+            super::item_events(&full, true),
+            [Event::Thinking("The long form.\n\nAnd more.".into())]
+        );
+        assert_eq!(
+            super::item_events(&reasoning, false),
+            [],
+            "nothing until it is whole"
+        );
+        let compacted = json!({ "id": "c1", "type": "contextCompaction" });
+        assert_eq!(
+            super::item_events(&compacted, true),
+            [Event::Compaction {
+                summary: String::new()
+            }]
+        );
+    }
 
     #[test]
     fn a_turn_carries_the_effort_chosen_for_the_conversation_and_none_when_none_was() {
