@@ -63,7 +63,7 @@ describe("summary cards", () => {
     expect([...entry.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"))).toEqual(["outcome", "work", "place"]);
     const outcome = within(screen.getByRole("region", { name: "How it ended" }));
     expect(outcome.getByText("Outcome").nextElementSibling).toHaveTextContent("2/2 ticked");
-    expect(outcome.getByText("Took").nextElementSibling?.textContent).toMatch(/Nov 18, 2026.*→.*Nov 18, 2026/);
+    expect(outcome.getByText("Took").nextElementSibling?.textContent).toMatch(/^Nov 18, 2026, [^,]+–[^,]+$/);
     expect(within(screen.getByRole("region", { name: "What it set out to do" })).queryByText("Sources")).toBeNull();
     expect(entry).toHaveTextContent("Version 0.53.0");
   });

@@ -45,7 +45,7 @@ export const RunMeta = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
         <Group gap={6}>
           <IconCalendarTime size={14} />
           <Text size="sm">
-            {format.dateTime(pace.startAt)} → {format.dateTime(pace.endAt)}
+            {format.range(pace.startAt, pace.endAt)}
           </Text>
         </Group>
       )}

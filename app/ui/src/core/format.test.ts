@@ -22,10 +22,12 @@ describe("formats", () => {
     expect(parseRecordTime("2026-11-18T02:00:00Z").toISOString()).toBe("2026-11-18T02:00:00.000Z");
   });
 
-  it("formats each time of a span and leaves other text as written", () => {
-    const start = formatDateTime("en", "2026-11-18T02:00:00Z");
-    const end = formatDateTime("en", "2026-11-18T04:20:00Z");
-    expect(formatSpan("en", "2026-11-18T02:00:00Z → 2026-11-18T04:20:00Z")).toBe(`${start} → ${end}`);
+  it("formats a span as one range, naming a shared day once, and leaves other text as written", () => {
+    const sameDay = formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-18T12:20:00Z");
+    expect(sameDay.match(/2026/g)).toHaveLength(1);
+    expect(sameDay).toContain(formatDateTime("en", "2026-11-18T12:00:00Z").split(",")[0]);
+    const twoDays = formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-20T12:00:00Z");
+    expect(twoDays.match(/Nov \d+/g)).toHaveLength(2);
     expect(formatSpan("en", "about two hours")).toBe("about two hours");
   });
 });

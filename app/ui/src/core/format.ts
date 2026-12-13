@@ -36,10 +36,17 @@ export const dayKey = (value: Date | string): string => {
 const SPAN_ARROW = " → ";
 const isTime = (text: string) => !Number.isNaN(parseRecordTime(text).getTime()) && /^\d{4}-\d{2}-\d{2}[T ]/.test(text);
 
-/** A record's `start → end` span with each time in the language; any other text as written. */
+/** From one instant to another, the day said once when both fall on it, as the language writes a range. */
+export const formatDateRange = (language: string, start: Date | string, end: Date | string): string =>
+  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).formatRange(
+    typeof start === "string" ? parseRecordTime(start) : start,
+    typeof end === "string" ? parseRecordTime(end) : end,
+  );
+
+/** A record's `start → end` span as a range in the language; any other text as written. */
 export const formatSpan = (language: string, value: string): string => {
-  const parts = value.split(SPAN_ARROW);
-  return parts.length === 2 && parts.every(isTime) ? parts.map((part) => formatDateTime(language, part)).join(SPAN_ARROW) : value;
+  const [start, end, ...rest] = value.split(SPAN_ARROW);
+  return start !== undefined && end !== undefined && rest.length === 0 && isTime(start) && isTime(end) ? formatDateRange(language, start, end) : value;
 };
 
 const MINUTE_MS = 60_000;
