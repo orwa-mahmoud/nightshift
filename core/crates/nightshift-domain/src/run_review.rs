@@ -295,18 +295,40 @@ fn push_linked(line: &str, receipt_ids: &[String], out: &mut Vec<String>) {
     }
 }
 
-/// The first line a receipt writes under its not-verified heading, unless the section is absent,
-/// empty, or says every change is covered.
+/// True when `line` opens a new list entry: a bullet or a numbered step.
+fn opens_entry(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("- ")
+        || line.starts_with("* ")
+        || line.split_once(". ").is_some_and(|(number, _)| {
+            !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// The first entry of a section's lines: its first line without a list mark, joined with the
+/// lines that wrap it, up to a blank line or the next entry.
+fn first_entry<'a>(mut lines: impl Iterator<Item = &'a str>) -> Option<String> {
+    let first = lines.by_ref().map(str::trim).find(|l| !l.is_empty())?;
+    let mut entry = first
+        .trim_start_matches(['-', '*', ' ', '\t'])
+        .trim()
+        .to_owned();
+    for line in lines.take_while(|l| !l.trim().is_empty() && !opens_entry(l)) {
+        entry.push(' ');
+        entry.push_str(line.trim());
+    }
+    (!entry.is_empty()).then_some(entry)
+}
+
+/// The first entry a receipt writes under its not-verified heading, wrapped lines joined, unless
+/// the section is absent, empty, or says every change is covered.
 #[must_use]
 pub fn not_verified(receipt: &str) -> Option<String> {
     let visible = COMMENT.replace_all(receipt, "");
     let mut lines = visible.lines().map(str::trim_end);
     lines.find(|l| *l == NOT_VERIFIED_HEADING)?;
-    let first = lines
-        .take_while(|l| !l.starts_with("## "))
-        .map(|l| l.trim_start_matches(['-', '*', ' ', '\t']).trim())
-        .find(|l| !l.is_empty())?;
-    (!first.to_lowercase().starts_with(ALL_COVERED)).then(|| first.to_owned())
+    let first = first_entry(lines.take_while(|l| !l.starts_with("## ")))?;
+    (!first.to_lowercase().starts_with(ALL_COVERED)).then_some(first)
 }
 
 /// A finding about `item`.
@@ -529,6 +551,20 @@ mod tests {
         );
         assert_eq!(not_verified("## Not verified\n\n## Evidence\nshot\n"), None);
         assert_eq!(not_verified("## Evidence\nshot\n"), None);
+    }
+
+    #[test]
+    fn a_not_verified_entry_wrapped_over_lines_is_read_whole() {
+        assert_eq!(
+            not_verified("## Not verified\n\n- The screen did not cover the\n  remaining kits.\n- Native Windows.\n"),
+            Some("The screen did not cover the remaining kits.".to_owned())
+        );
+        assert_eq!(
+            not_verified(
+                "## Not verified\n\nThe full suite has not run\non these changes.\n\nMore later.\n"
+            ),
+            Some("The full suite has not run on these changes.".to_owned())
+        );
     }
 
     #[test]
