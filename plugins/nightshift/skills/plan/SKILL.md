@@ -221,6 +221,12 @@ was written. When the discussion changes an item already
 written, edit it in place and say what changed. Agreement with the item itself is the yes; agreement
 with an idea is not. Nothing reaches the plan that the owner has not agreed to.
 
+The ready shifts are items this room can offer, from the same index Hunt uses. Run
+`ns catalog-index` and offer each entry that fits, one line with its ending. An entry in that
+index is offered with the rest; there is no second list. Read an entry in full only when the
+owner might take it. On a yes, paste its item under `## Items`, and write into `## Gates` what
+the entry says to write there. A closing item is pasted last, so the plan shows it.
+
 Keep the plan's notes in a `## Plan` section just above `## Items`, written with its first item and
 kept current as the plan grows. Keep the contract and gates above it as the planning
 conversation settled them, and never touch another plan's file. The contract's history line says how

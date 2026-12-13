@@ -183,7 +183,9 @@ it; the owner's words become their own sub-bullet:
 
 The entry's rules stay above it untouched. They enforce the shift contract — assert behaviour
 rather than counts, gate green at every commit or artifact receipt, never silence instead of
-fixing — and owner text adds constraints rather than replacing them.
+fixing — and owner text adds constraints rather than replacing them. When an entry says what
+`## Gates` contains, write that into the plan. When its item closes the plan, paste that item
+last under `## Items`, so the plan shows it.
 
 ## 6. Review or cut
 
