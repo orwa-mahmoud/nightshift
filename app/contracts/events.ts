@@ -27,6 +27,9 @@ export type AppEvent =
       readonly sessionId: string;
       readonly session: ChatSessionSummary;
       readonly event: ChatEvent;
+      /** The event's number in its conversation and its turn; null for a state, which is where the session stands and no part of what was said. */
+      readonly seq: number | null;
+      readonly turn: number | null;
       readonly at: string;
     }
   /** The server asks the open screen to run a catalog call for an agent and report its receipt. */

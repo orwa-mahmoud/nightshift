@@ -151,5 +151,30 @@
         "on": "Read each answer as it arrives"
       }
     }
+  },
+  "thread": {
+    "thinking": "Thinking",
+    "thinkingNow": "Thinking…",
+    "compacted": "The conversation was compacted. The agent carries on from a summary.",
+    "interrupted": "The agent stopped before it finished this reply.",
+    "failed": "The turn failed: {{text}}",
+    "theDefault": "the default",
+    "switch": {
+      "host": "Moved from {{from}} to {{to}}.",
+      "connection": "Connection changed from {{from}} to {{to}}.",
+      "model": "Model changed from {{from}} to {{to}}.",
+      "effort": "Effort changed from {{from}} to {{to}}."
+    }
+  },
+  "tools": {
+    "running": "running {{time}}",
+    "failed": "Failed",
+    "searched": "Searched for",
+    "density": {
+      "label": "How much of each tool call to show",
+      "icons": "Icons",
+      "list": "List",
+      "open": "Open"
+    }
   }
 }

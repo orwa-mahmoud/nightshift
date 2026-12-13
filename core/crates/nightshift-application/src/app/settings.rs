@@ -51,6 +51,7 @@ pub fn defaults() -> Value {
         "density": value("DENSITIES", "comfortable"),
         "contrast": value("CONTRASTS", "standard"),
         "motion": value("MOTIONS", "system"),
+        "toolDensity": value("TOOL_DENSITIES", "list"),
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -163,6 +164,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "density" => one_of("DENSITIES", v).then(|| v.clone()).ok_or_else(fail),
         "contrast" => one_of("CONTRASTS", v).then(|| v.clone()).ok_or_else(fail),
         "motion" => one_of("MOTIONS", v).then(|| v.clone()).ok_or_else(fail),
+        "toolDensity" => one_of("TOOL_DENSITIES", v)
+            .then(|| v.clone())
+            .ok_or_else(fail),
         "language" => {
             let code = regex::Regex::new(LANGUAGE_CODE).expect("compiles");
             (v.is_null() || v.as_str().is_some_and(|s| code.is_match(s)))

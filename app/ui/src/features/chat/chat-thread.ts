@@ -1,0 +1,222 @@
+import type { ChatEvent, KeptEvent, SwitchPart } from "@contracts/chat";
+
+/** One tool call and, once it has ended, how. */
+export interface ToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly input: unknown;
+  /** When it was called. */
+  readonly at: string;
+  /** Null while it runs. */
+  readonly result: { readonly isError: boolean; readonly text: string; readonly at: string } | null;
+}
+
+/** One stretch of the agent's work: what it thought, what it said, and the tools it then called. */
+export interface AgentBlock {
+  readonly kind: "agent";
+  readonly key: string;
+  readonly at: string;
+  readonly thinking: readonly string[];
+  readonly text: string;
+  readonly tools: readonly ToolCall[];
+  /** Still being written: its text and thinking may grow. */
+  readonly live: boolean;
+}
+
+export type ThreadNote =
+  | { readonly note: "compaction"; readonly summary: string }
+  | { readonly note: "switch"; readonly what: SwitchPart; readonly from: string; readonly to: string }
+  | { readonly note: "interrupted" }
+  | { readonly note: "failed"; readonly text: string }
+  | { readonly note: "error"; readonly text: string }
+  | { readonly note: "asked"; readonly text: string };
+
+export type ThreadItem =
+  | { readonly kind: "person"; readonly key: string; readonly at: string; readonly text: string }
+  | AgentBlock
+  | ({ readonly kind: "note"; readonly key: string; readonly at: string } & ThreadNote);
+
+interface OpenBlock {
+  key: string;
+  at: string;
+  thinking: string[];
+  text: string;
+  tools: ToolCall[];
+}
+
+/**
+ * A conversation's kept events as the thread a person reads: their own messages, the agent's work
+ * in stretches, and quiet notes. `partial` and `thinking` are the reply and the thought still
+ * arriving, which join the stretch in hand.
+ */
+export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = ""): ThreadItem[] => {
+  const items: ThreadItem[] = [];
+  let block: OpenBlock | null = null;
+  /** Where each tool call sits, so its result finds it whichever stretch it is in. */
+  const calls = new Map<string, { block: OpenBlock; index: number }>();
+  const close = (): void => {
+    if (block !== null) items.push({ kind: "agent", key: block.key, at: block.at, thinking: block.thinking, text: block.text, tools: block.tools, live: false });
+    block = null;
+  };
+  const open = (kept: Pick<KeptEvent, "seq" | "at">): OpenBlock => {
+    block ??= { key: `a${String(kept.seq)}`, at: kept.at, thinking: [], text: "", tools: [] };
+    return block;
+  };
+  const note = (kept: KeptEvent, what: ThreadNote): void => {
+    close();
+    items.push({ kind: "note", key: `n${String(kept.seq)}`, at: kept.at, ...what });
+  };
+  const take = (kept: KeptEvent, event: ChatEvent): void => {
+    switch (event.kind) {
+      case "message":
+        if (event.role === "user") {
+          close();
+          items.push({ kind: "person", key: `p${String(kept.seq)}`, at: kept.at, text: event.text });
+          return;
+        }
+        // A reply after text or tools is the next stretch; thinking alone leads into this one.
+        if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
+        open(kept).text = event.text;
+        return;
+      case "thinking":
+        if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
+        open(kept).thinking.push(event.text);
+        return;
+      case "tool-call": {
+        const into = open(kept);
+        calls.set(event.id, { block: into, index: into.tools.length });
+        into.tools.push({ id: event.id, name: event.name, input: event.input, at: kept.at, result: null });
+        return;
+      }
+      case "tool-result": {
+        const found = calls.get(event.id);
+        const call = found?.block.tools[found.index];
+        if (found !== undefined && call !== undefined) found.block.tools[found.index] = { ...call, result: { isError: event.isError, text: event.text, at: kept.at } };
+        return;
+      }
+      case "compaction": {
+        // The host says it compacted, then gives the summary: one line for both.
+        const last = items.at(-1);
+        if (block === null && last?.kind === "note" && last.note === "compaction" && last.summary === "" && event.summary !== "") {
+          items[items.length - 1] = { ...last, summary: event.summary };
+          return;
+        }
+        note(kept, { note: "compaction", summary: event.summary });
+        return;
+      }
+      case "switch":
+        note(kept, { note: "switch", what: event.what, from: event.from, to: event.to });
+        return;
+      case "interrupted":
+        if (event.text.trim() !== "") {
+          if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
+          open(kept).text = event.text;
+        }
+        note(kept, { note: "interrupted" });
+        return;
+      case "turn-end":
+        if (event.isError) note(kept, { note: "failed", text: event.text });
+        else close();
+        return;
+      case "error":
+        note(kept, { note: "error", text: event.message });
+        return;
+      case "permission-request":
+      case "question":
+      case "ask-closed":
+      case "state":
+      case "text-delta":
+      case "thinking-delta":
+        return;
+    }
+  };
+  for (const kept of events) take(kept, kept.event);
+  const open_ = block as OpenBlock | null;
+  if (partial !== "" || thinking !== "") {
+    const at = events.at(-1)?.at ?? "";
+    const startsAnother = open_ !== null && (open_.text !== "" || (open_.tools.length > 0 && thinking !== ""));
+    if (startsAnother) close();
+    const live = (block as OpenBlock | null) ?? { key: `live${String(events.length)}`, at, thinking: [], text: "", tools: [] };
+    items.push({ kind: "agent", key: live.key, at: live.at, thinking: thinking === "" ? live.thinking : [...live.thinking, thinking], text: partial, tools: live.tools, live: true });
+    return items;
+  }
+  close();
+  return items;
+};
+
+/** What a tool call is, by how it is best shown. */
+export type ToolKind = "edit" | "command" | "search" | "read" | "other";
+
+const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+
+const field = (input: unknown, ...names: readonly string[]): string | null => {
+  if (typeof input !== "object" || input === null) return null;
+  const record = input as Readonly<Record<string, unknown>>;
+  for (const name of names) {
+    const found = text(record[name]);
+    if (found !== null) return found;
+  }
+  return null;
+};
+
+const EDIT_NAMES = /^(edit|write|multiedit|notebookedit|apply_patch|file change|edit_file|write_file|str_replace)/i;
+const COMMAND_NAMES = /^(bash|shell|powershell|command|run_command|terminal)/i;
+const SEARCH_NAMES = /^(grep|glob|search|websearch|web search|codebase_search|file_search|grep_search|list_dir|ls)/i;
+const READ_NAMES = /^(read|read_file|notebookread|webfetch|fetch)/i;
+
+/** A tool call's kind, from its name and, where the name says little, the shape of its input. */
+export const toolKind = (call: Pick<ToolCall, "name" | "input">): ToolKind => {
+  if (EDIT_NAMES.test(call.name) || field(call.input, "old_string", "new_string", "changes") !== null) return "edit";
+  if (COMMAND_NAMES.test(call.name) || field(call.input, "command") !== null) return "command";
+  if (SEARCH_NAMES.test(call.name) || field(call.input, "pattern", "query") !== null) return "search";
+  if (READ_NAMES.test(call.name)) return "read";
+  return "other";
+};
+
+/** One line that says what a call is about: its command, its file, or what it searched for. */
+export const toolSummary = (call: Pick<ToolCall, "name" | "input">): string => {
+  const said = field(call.input, "command", "file_path", "path", "pattern", "query", "url", "description");
+  const firstLine = (said ?? "").split("\n")[0] ?? "";
+  return firstLine;
+};
+
+/** The whole command a call runs, every line of it; empty for a call that runs none. */
+export const commandOf = (input: unknown): string => field(input, "command") ?? "";
+
+/** The file an edit changes, the text it takes out and the text it puts in. */
+export const editOf = (input: unknown): { readonly file: string; readonly before: string; readonly after: string } => ({
+  file: field(input, "file_path", "path", "notebook_path") ?? "",
+  before: field(input, "old_string") ?? "",
+  after: field(input, "new_string", "content", "new_source") ?? "",
+});
+
+export interface DiffLine {
+  readonly sign: "+" | "-" | " ";
+  readonly text: string;
+}
+
+/** The lines an edit takes out and puts in, with the lines both share at either end kept as context. */
+export const diffLines = (before: string, after: string): DiffLine[] => {
+  const was = before === "" ? [] : before.split("\n");
+  const now = after === "" ? [] : after.split("\n");
+  let head = 0;
+  while (head < was.length && head < now.length && was[head] === now[head]) head += 1;
+  let tail = 0;
+  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail += 1;
+  return [
+    ...was.slice(0, head).map((line): DiffLine => ({ sign: " ", text: line })),
+    ...was.slice(head, was.length - tail).map((line): DiffLine => ({ sign: "-", text: line })),
+    ...now.slice(head, now.length - tail).map((line): DiffLine => ({ sign: "+", text: line })),
+    ...was.slice(was.length - tail).map((line): DiffLine => ({ sign: " ", text: line })),
+  ];
+};
+
+/** The files a search found: each line of its result that reads as a path. */
+export const filesFound = (result: string): string[] => {
+  const seen = new Set<string>();
+  for (const line of result.split("\n")) {
+    const path = /^([\w@.~/\\-][^\s:]*\.[A-Za-z0-9]+)(?::\d+)?(?::|$)/.exec(line.trim())?.[1];
+    if (path !== undefined) seen.add(path);
+  }
+  return [...seen];
+};

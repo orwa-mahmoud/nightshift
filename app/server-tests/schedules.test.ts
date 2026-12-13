@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "../contracts/schedules.js";
 import { SCHEDULE_PATHS } from "../contracts/schedules.js";
-import { projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { projectIdOf, type RunningServer, startServer, nsChildEnv } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -100,7 +100,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
     expect(none.runs).toEqual([]);
     await run(join(plugin, "runtime", "ns"), ["schedule", "add", "--schedule", schedule.id, "--outcome", "done", "--started", "2026-12-01T07:30:00Z", "--ended", "2026-12-01T07:42:00Z", "--tokens", "1200"], {
       cwd: project,
-      env: { ...process.env, ...env },
+      env: { ...nsChildEnv(), ...env },
     });
     const recorded = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
     expect(recorded.runs).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);

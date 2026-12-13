@@ -54,6 +54,8 @@ impl HostAdapter for ProbeAdapter {
 
 /// What the probe host's connector was last started with.
 static PROBE_LAUNCHES: Mutex<Vec<Launch>> = Mutex::new(Vec::new());
+/// The hooks each start of the probe host's connector was given, so a test can speak as the agent.
+static PROBE_HOOKS: Mutex<Vec<Arc<Hooks>>> = Mutex::new(Vec::new());
 
 struct Quiet;
 
@@ -65,8 +67,9 @@ impl Agent for Quiet {
 fn register_probe() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let chat = Arc::new(|_: &Spawner, launch: Launch, _: &Arc<Hooks>| {
+        let chat = Arc::new(|_: &Spawner, launch: Launch, hooks: &Arc<Hooks>| {
             PROBE_LAUNCHES.lock().unwrap().push(launch);
+            PROBE_HOOKS.lock().unwrap().push(Arc::clone(hooks));
             Ok(Arc::new(Quiet) as Arc<dyn Agent>)
         });
         host_registry::register(
@@ -1085,4 +1088,108 @@ fn a_probe_that_fails_leaves_the_other_hosts_answering() {
     .expect("a model is written for a host that is not installed");
     assert_eq!(added["installed"], json!(false));
     assert_eq!(ids(&models_of(&added, "sign-in")), ["by-hand"]);
+}
+
+/// The kinds of a conversation's kept events with the turn each belongs to.
+fn kept(chat: &Chat, id: &str) -> Vec<(i64, String)> {
+    chat.detail(id).expect("the session reads")["events"]
+        .as_array()
+        .expect("its events")
+        .iter()
+        .map(|e| {
+            (
+                e["turn"].as_i64().expect("a turn"),
+                e["event"]["kind"].as_str().expect("a kind").to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_late_event_from_an_agent_that_ended_cannot_finish_a_later_turn() {
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("late");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let session = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    let from = PROBE_HOOKS.lock().unwrap().len();
+    chat.send(&session.id, "one").expect("the message is sent");
+    let first = Arc::clone(&PROBE_HOOKS.lock().unwrap()[from]);
+    (first.event)(Event::TextDelta("Half an ".into()));
+    (first.event)(Event::TextDelta("answ".into()));
+    assert_eq!(
+        chat.detail(&session.id).expect("the session reads")["partial"],
+        "Half an answ"
+    );
+    // The agent dies in the middle of the turn: the reply so far is kept and the turn is closed.
+    (first.exit)(Some(3), "killed".into());
+    assert_eq!(
+        kept(&chat, &session.id),
+        [(1, "message"), (1, "error"), (1, "interrupted")]
+            .map(|(turn, kind)| (turn, kind.to_owned()))
+    );
+
+    chat.send(&session.id, "two").expect("the message is sent");
+    let second = Arc::clone(PROBE_HOOKS.lock().unwrap().last().expect("a second start"));
+    // What the dead agent still had to say arrives now. It belongs to no turn.
+    (first.event)(Event::Message {
+        assistant: true,
+        text: "a reply nobody is waiting for".into(),
+    });
+    (first.event)(Event::TurnEnd {
+        is_error: false,
+        text: String::new(),
+    });
+    (first.exit)(Some(3), "again".into());
+    assert_eq!(
+        kept(&chat, &session.id).last(),
+        Some(&(2, "message".to_owned()))
+    );
+
+    // The agent in hand thinks in pieces, answers, and ends its own turn, once.
+    (second.event)(Event::ThinkingDelta("First ".into()));
+    (second.event)(Event::ThinkingDelta("this.".into()));
+    (second.event)(Event::Message {
+        assistant: true,
+        text: "Done.".into(),
+    });
+    (second.event)(Event::TurnEnd {
+        is_error: false,
+        text: String::new(),
+    });
+    let all = kept(&chat, &session.id);
+    assert_eq!(
+        all[3..],
+        [
+            (2, "message"),
+            (2, "thinking"),
+            (2, "message"),
+            (2, "turn-end")
+        ]
+        .map(|(turn, kind)| (turn, kind.to_owned()))
+    );
+    let detail = chat.detail(&session.id).expect("the session reads");
+    assert_eq!(detail["events"][4]["event"]["text"], "First this.");
+    // Every event has its own number, in order, and a new start of the app carries on from it.
+    let numbers: Vec<i64> = detail["events"]
+        .as_array()
+        .expect("its events")
+        .iter()
+        .map(|e| e["seq"].as_i64().expect("a number"))
+        .collect();
+    assert!(
+        numbers.windows(2).all(|pair| pair[0] < pair[1]),
+        "{numbers:?}"
+    );
+    let (again_spawner, _) = recording_spawner();
+    let again = chat_with(again_spawner, &computer);
+    again.load().expect("the sessions load");
+    let reloaded = again.detail(&session.id).expect("the session reads");
+    assert_eq!(reloaded["events"], detail["events"]);
+    assert_eq!(reloaded["lastSeq"], *numbers.last().expect("a last number"));
+    assert_eq!(reloaded["turn"], 2);
 }

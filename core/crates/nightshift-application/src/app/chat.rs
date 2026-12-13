@@ -74,6 +74,8 @@ pub struct Summary {
     pub effort: Option<String>,
     pub purpose: Purpose,
     pub project_id: Option<String>,
+    /// The run a run session is bound to: a project alone does not say which run.
+    pub run_id: Option<String>,
     pub title: String,
     pub state: State,
     pub created_at: String,
@@ -86,7 +88,7 @@ impl Summary {
         json!({
             "id": self.id, "host": self.host, "connection": self.connection, "model": self.model,
             "effort": self.effort, "purpose": self.purpose.key(),
-            "projectId": self.project_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
+            "projectId": self.project_id, "runId": self.run_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
         })
     }
 
@@ -100,6 +102,7 @@ impl Summary {
             effort: s("effort"),
             purpose: Purpose::from_key(&s("purpose")?)?,
             project_id: s("projectId"),
+            run_id: s("runId"),
             title: s("title")?,
             state: State::Ended,
             created_at: s("createdAt")?,
@@ -401,6 +404,57 @@ impl Chat {
         purpose: Purpose,
         project: Option<String>,
     ) -> Result<Summary, ChatError> {
+        self.start_on(seat, purpose, project, None)
+    }
+
+    /// The run a run session is for: the one named, when the project has it, else the project's
+    /// only run that is still going. Several going and none named is refused, since a project
+    /// alone does not say which run is meant.
+    fn run_for(folder: &str, named: Option<String>) -> Result<String, ChatError> {
+        let runs = super::runs::all(std::path::Path::new(folder)).map_err(|e| {
+            ChatError::Invalid(format!("the project's runs could not be read: {e:?}"))
+        })?;
+        if let Some(id) = named {
+            return runs
+                .iter()
+                .any(|r| r.id == id)
+                .then_some(id.clone())
+                .ok_or_else(|| ChatError::Invalid(format!("the project has no run {id}")));
+        }
+        let going: Vec<&str> = runs
+            .iter()
+            .filter(|r| {
+                r.role == super::runs::Role::Shift
+                    && r.archive.is_none()
+                    && r.state != nightshift_domain::run_records::RunState::Ended
+            })
+            .map(|r| r.id.as_str())
+            .collect();
+        match going.as_slice() {
+            [only] => Ok((*only).to_owned()),
+            [] => Err(ChatError::Invalid(
+                "a run session needs a run, and the project has none going: name it with runId"
+                    .into(),
+            )),
+            several => Err(ChatError::Invalid(format!(
+                "a run session needs its run named with runId: the project has {} going ({})",
+                several.len(),
+                several.join(", ")
+            ))),
+        }
+    }
+
+    /// [`Chat::start`], for a session bound to one run of its project.
+    ///
+    /// # Errors
+    /// As [`Chat::start`], and a run session whose run cannot be told.
+    pub fn start_on(
+        &self,
+        seat: &Seat,
+        purpose: Purpose,
+        project: Option<String>,
+        run: Option<String>,
+    ) -> Result<Summary, ChatError> {
         Self::check_seat(seat).map_err(ChatError::Invalid)?;
         let project = if purpose == Purpose::Assistant {
             None
@@ -419,7 +473,13 @@ impl Chat {
                 project.clone().unwrap_or_default()
             ))
         })?;
+        let run_id = if purpose == Purpose::Run {
+            Some(Self::run_for(&cwd, run)?)
+        } else {
+            None
+        };
         let summary = Summary {
+            run_id,
             id: nightshift_infra::ids::uuid().map_err(ChatError::Store)?,
             host: seat.host.clone(),
             connection: seat.connection.clone(),

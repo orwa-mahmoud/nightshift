@@ -10,13 +10,19 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z" },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z" },
   entries: [
     { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which runs ended?" },
     { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two runs ended." },
     { kind: "note", at: "2026-12-06T05:01:00Z", text: "moved from codex to claude" },
   ],
   pending: [{ requestId: "r1", tool: "Write", input: { file_path: "note.txt" }, questions: null }],
+  // A conversation from before events were kept: its transcript is all it has.
+  events: [],
+  lastSeq: 0,
+  turn: 0,
+  partial: "",
+  thinking: "",
 };
 
 const OVERVIEW = overviewOf(["claude", "codex"], { titles: { claude: "Claude Code", codex: "Codex" } });

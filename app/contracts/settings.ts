@@ -85,6 +85,11 @@ export type Corners = (typeof CORNERS)[keyof typeof CORNERS];
 export const DENSITIES = { compact: "compact", comfortable: "comfortable", spacious: "spacious" } as const;
 export type Density = (typeof DENSITIES)[keyof typeof DENSITIES];
 
+/** How much of each tool call a conversation shows: an icon, one line, or its input and result. */
+export const TOOL_DENSITIES = { icons: "icons", list: "list", open: "open" } as const;
+export type ToolDensity = (typeof TOOL_DENSITIES)[keyof typeof TOOL_DENSITIES];
+export const DEFAULT_TOOL_DENSITY: ToolDensity = TOOL_DENSITIES.list;
+
 /** Standard contrast, or high: solid panels, stronger edges and brighter secondary text. */
 export const CONTRASTS = { standard: "standard", high: "high" } as const;
 export type Contrast = (typeof CONTRASTS)[keyof typeof CONTRASTS];
@@ -181,6 +186,7 @@ export interface AppSettings extends AppAppearance {
   readonly background: BackgroundChoice;
   readonly assistantPlace: AssistantPlace;
   readonly voice: VoiceSettings;
+  readonly toolDensity: ToolDensity;
 }
 
 export interface SettingsResponse {
@@ -194,6 +200,7 @@ export interface SettingsPatch {
   readonly dock?: Partial<AppSettings["dock"]>;
   readonly background?: BackgroundChoice;
   readonly assistantPlace?: AssistantPlace;
+  readonly toolDensity?: ToolDensity;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

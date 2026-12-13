@@ -120,8 +120,20 @@ export const nextEvent = (server: RunningServer, matches: (event: AppEvent) => b
 /** A project's id as the server gives it: the first characters of its path's SHA-256. */
 export const projectIdOf = (path: string): string => createHash("sha256").update(path).digest("base64url").slice(0, 12);
 
-/** Bindings of a conversation that would steer `ns` at another project or run. */
-const SESSION_BINDINGS = ["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_RUN", "CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR", "CURSOR_PROJECT_DIR"];
+/** Bindings of a conversation that would steer `ns` at another project or run, and the marks of a shift's own worker, which a test run from inside a shift would otherwise hand on. */
+const SESSION_BINDINGS = [
+  "NIGHTSHIFT_WORKSPACE",
+  "NIGHTSHIFT_RUN",
+  "CLAUDE_PROJECT_DIR",
+  "CODEX_PROJECT_DIR",
+  "CURSOR_PROJECT_DIR",
+  "NIGHTSHIFT_REVIVAL",
+  "NIGHTSHIFT_LEASE_NONCE",
+  "NIGHTSHIFT_LEASE_GENERATION",
+  "NIGHTSHIFT_WORKER_MARK",
+  "NIGHTSHIFT_WORKER_MODEL",
+  "NIGHTSHIFT_WORKER_EFFORT",
+];
 
 /** The environment a direct `ns` gets: this process's, without a conversation's bindings. */
 export const nsChildEnv = (): Record<string, string> =>

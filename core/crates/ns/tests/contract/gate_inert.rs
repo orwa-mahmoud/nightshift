@@ -23,13 +23,15 @@ fn armed(name: &str, list: Option<&str>) -> Fixture {
 
 /// The gate's reply to conversation `s1` stopping in `f`.
 fn stop(f: &Fixture) -> String {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .args(["hook", "claude", "clock-out-gate"])
+    let mut gate = Command::new(env!("CARGO_BIN_EXE_ns"));
+    gate.args(["hook", "claude", "clock-out-gate"])
         .env("CLAUDE_PROJECT_DIR", &f.project)
         .env("NIGHTSHIFT_PLUGIN_ROOT", plugin())
         .env("HOME", f.project.join(".home"))
         .env_remove("NIGHTSHIFT_RUN")
-        .current_dir(&f.project)
+        .current_dir(&f.project);
+    crate::support::without_worker_marks(&mut gate);
+    let mut child = gate
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

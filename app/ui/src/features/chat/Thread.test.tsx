@@ -1,0 +1,198 @@
+import type { ChatEvent, KeptEvent, SessionDetail } from "@contracts/chat";
+import { DEFAULT_VOICE, TOOL_DENSITIES } from "@contracts/settings";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { overviewOf } from "../../../test/agents";
+import { stubFetch } from "../../../test/fetch-stub";
+import { renderWithProviders } from "../../../test/render";
+import { ChatView } from "./ChatView";
+import { diffLines, filesFound, threadOf } from "./chat-thread";
+import { Thread } from "./Thread";
+
+const AT = "2026-12-13T02:00:00Z";
+const kept = (seq: number, event: ChatEvent, turn = 1): KeptEvent => ({ seq, turn, at: AT, event });
+
+/** One recorded turn: thinking, an edit, a command that failed, a search, a compaction, the reply, then a change of model. */
+const TURN: readonly KeptEvent[] = [
+  kept(1, { kind: "message", role: "user", text: "Fix the heading." }),
+  kept(2, { kind: "thinking", text: "The heading lives in <b>the exporter</b>." }),
+  kept(3, { kind: "message", role: "assistant", text: "I will fix the heading." }),
+  kept(4, { kind: "tool-call", id: "t1", name: "Edit", input: { file_path: "src/export.ts", old_string: "const a = 1;\nTitel\nconst z = 9;", new_string: "const a = 1;\nTitle\nconst z = 9;" } }),
+  kept(5, { kind: "tool-result", id: "t1", isError: false, text: "edited" }),
+  kept(6, { kind: "tool-call", id: "t2", name: "Bash", input: { command: "npm test" } }),
+  kept(7, { kind: "tool-result", id: "t2", isError: true, text: "1 failed" }),
+  kept(8, { kind: "tool-call", id: "t3", name: "Grep", input: { pattern: "Titel" } }),
+  kept(9, { kind: "tool-result", id: "t3", isError: false, text: "src/export.ts:4:Titel\nsrc/import.ts:9:Titel" }),
+  kept(10, { kind: "compaction", summary: "" }),
+  kept(11, { kind: "compaction", summary: "So far: the heading is fixed in one file." }),
+  kept(14, { kind: "message", role: "assistant", text: "Both files are fixed." }),
+  kept(15, { kind: "turn-end", isError: false, text: "" }),
+  kept(16, { kind: "switch", what: "model", from: "", to: "opus" }),
+];
+
+const turnAt = (index: number): KeptEvent => {
+  const found = TURN[index];
+  if (found === undefined) throw new Error(`the recorded turn has no event ${String(index)}`);
+  return found;
+};
+
+const order = (): string[] =>
+  [...document.querySelectorAll('[data-testid="chat-person"], [data-testid="chat-thinking"], [data-testid="chat-agent"] > div > p, [data-testid="tool-call"], [data-testid="chat-note"]')].map(
+    (node) => node.getAttribute("data-kind") ?? node.getAttribute("data-note") ?? (node.getAttribute("data-testid") === "chat-thinking" ? "thinking" : node.getAttribute("data-testid") === "chat-person" ? "person" : "text"),
+  );
+
+describe("a conversation as it happened", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("draws thinking, an edit, a command, a search, a compaction and a switch in order, in every density", async () => {
+    for (const density of Object.values(TOOL_DENSITIES)) {
+      const view = renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density={density} />);
+      await screen.findByTestId("chat-person");
+      expect(order(), density).toEqual(["person", "thinking", "text", "edit", "command", "search", "compaction", "text", "switch"]);
+      const calls = screen.getAllByTestId("tool-call");
+      expect(calls.map((call) => call.getAttribute("data-state")), density).toEqual(["done", "failed", "done"]);
+      view.unmount();
+    }
+  });
+
+  it("folds thinking as plain text, and a compaction's summary under its line", async () => {
+    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density="list" />);
+    const thinking = await screen.findByTestId("chat-thinking");
+    expect(thinking).not.toHaveAttribute("open");
+    // The thought is shown as the characters it holds: nothing in it becomes markup.
+    expect(thinking).toHaveTextContent("The heading lives in <b>the exporter</b>.");
+    expect(thinking.querySelector("b")).toBeNull();
+    const notes = screen.getAllByTestId("chat-note");
+    expect(notes.map((note) => note.getAttribute("data-note"))).toEqual(["compaction", "switch"]);
+    expect(notes[0]?.tagName).toBe("DETAILS");
+    expect(notes[0]).toHaveTextContent("So far: the heading is fixed in one file.");
+    expect(notes[1]).toHaveTextContent("Model changed from the default to opus.");
+  });
+
+  it("shows a line for each call, and opens each with what it is: a diff, a command's output, a search's files", async () => {
+    const list = renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density="list" />);
+    const lines = await screen.findAllByTestId("tool-call");
+    expect(lines[0]).toHaveTextContent("Editsrc/export.ts");
+    expect(lines[1]).toHaveTextContent("Bashnpm test");
+    expect(within(lines[1] ?? document.body).getByTestId("tool-failed")).toBeInTheDocument();
+    expect(screen.queryByTestId("tool-diff")).toBeNull();
+    list.unmount();
+
+    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density="open" />);
+    const signs = [...(await screen.findByTestId("tool-diff")).children].map((line) => `${line.getAttribute("data-sign") ?? ""}${line.textContent.slice(2)}`);
+    expect(signs).toEqual([" const a = 1;", "-Titel", "+Title", " const z = 9;"]);
+    expect(screen.getByTestId("tool-command")).toHaveTextContent("$ npm test");
+    expect(screen.getAllByTestId("tool-output")[0]).toHaveTextContent("1 failed");
+    expect(screen.getByTestId("tool-query")).toHaveTextContent("Searched for Titel");
+    expect(screen.getByTestId("tool-files")).toHaveTextContent("src/export.tssrc/import.ts");
+  });
+
+  it("shows a running call with its time, and a turn cut short with the reply as far as it got", async () => {
+    const started = new Date(Date.now() - 65_000).toISOString();
+    const running: KeptEvent[] = [
+      { seq: 1, turn: 1, at: started, event: { kind: "message", role: "user", text: "Go." } },
+      { seq: 2, turn: 1, at: started, event: { kind: "tool-call", id: "t1", name: "Bash", input: { command: "sleep 90" } } },
+    ];
+    const view = renderWithProviders(<Thread items={threadOf(running)} host="claude" density="list" />);
+    const shown = (await screen.findByTestId("tool-running")).textContent;
+    expect(shown).toMatch(/^running 1:0[5-6]$/);
+    // The time keeps counting while the call runs.
+    await waitFor(() => { expect(screen.getByTestId("tool-running").textContent).not.toBe(shown); }, { timeout: 3000 });
+    view.unmount();
+
+    const cut = [kept(1, { kind: "message", role: "user", text: "Go." }), kept(2, { kind: "error", message: "claude stopped (exit 3): " }), kept(3, { kind: "interrupted", text: "Half an answ" })];
+    renderWithProviders(<Thread items={threadOf(cut)} host="claude" density="list" />);
+    expect(await screen.findByTestId("chat-agent")).toHaveTextContent("Half an answ");
+    expect(screen.getAllByTestId("chat-note").map((note) => note.getAttribute("data-note"))).toEqual(["error", "interrupted"]);
+    expect(screen.getByText("The agent stopped before it finished this reply.")).toBeInTheDocument();
+  });
+
+  it("reads an edit's changed lines and a search's files", () => {
+    expect(diffLines("", "new")).toEqual([{ sign: "+", text: "new" }]);
+    expect(diffLines("a\nb", "a\nb")).toEqual([{ sign: " ", text: "a" }, { sign: " ", text: "b" }]);
+    expect(filesFound("src/a.ts:3:x\nno match here\nsrc/a.ts:9:y\ndocs/b.md")).toEqual(["src/a.ts", "docs/b.md"]);
+  });
+});
+
+/** A stand-in live stream the test speaks through. */
+class SpokenEventSource extends EventTarget {
+  static last: SpokenEventSource | null = null;
+  readyState = 1;
+  constructor() {
+    super();
+    SpokenEventSource.last = this;
+  }
+  close(): void {
+    this.readyState = 2;
+  }
+}
+
+describe("a conversation that loses its connection", () => {
+  const quiet = window.EventSource;
+  afterEach(() => {
+    window.EventSource = quiet;
+    vi.unstubAllGlobals();
+  });
+
+  it("adds what follows on, drops what it has seen, and asks again after a gap or a break", async () => {
+    window.EventSource = SpokenEventSource as unknown as typeof EventSource;
+    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Fix it", state: "working", createdAt: AT };
+    const first = TURN.slice(0, 6);
+    let detail: SessionDetail = { session, entries: [], pending: [], events: first, lastSeq: 6, turn: 1, partial: "", thinking: "" };
+    let asked = 0;
+    stubFetch(({ url }) => {
+      if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [session] });
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
+      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, toolDensity: "list" }, hasOwnBackground: false });
+      if (url.startsWith("/api/agents/")) return new Response(null, { status: 404 });
+      asked += 1;
+      return Response.json(detail);
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId="s1" place="page" />
+      </MemoryRouter>,
+    );
+    await waitFor(() => { expect(screen.getAllByTestId("tool-call")).toHaveLength(2); });
+    const say = (event: KeptEvent | { seq: number; event: ChatEvent }) => {
+      act(() => {
+        SpokenEventSource.last?.dispatchEvent(new MessageEvent("chat", { data: JSON.stringify({ type: "chat", sessionId: "s1", session, turn: 1, at: AT, ...event }) }));
+      });
+    };
+    const loads = asked;
+
+    // The next event follows on, and the same one again changes nothing.
+    say(turnAt(6));
+    say(turnAt(6));
+    expect(screen.getAllByTestId("tool-call")[1]).toHaveAttribute("data-state", "failed");
+    say(turnAt(7));
+    expect(screen.getAllByTestId("tool-call")).toHaveLength(3);
+    expect(asked).toBe(loads);
+
+    // Pieces of the reply arrive and show as it is written.
+    say({ seq: 9, event: turnAt(8).event });
+    say({ seq: 10, event: { kind: "text-delta", text: "Both fi" } });
+    expect(screen.getAllByTestId("chat-agent").at(-1)).toHaveTextContent("Both fi");
+
+    // The connection breaks; the rest of the turn happens unheard. When the stream opens again the
+    // server is asked, and its answer shows everything once.
+    detail = { ...detail, events: TURN, lastSeq: 16, session: { ...session, state: "idle" } };
+    act(() => { SpokenEventSource.last?.dispatchEvent(new Event("open")); });
+    act(() => { SpokenEventSource.last?.dispatchEvent(new Event("open")); });
+    await waitFor(() => { expect(screen.getByText("Both files are fixed.")).toBeInTheDocument(); });
+    expect(asked).toBeGreaterThan(loads);
+    expect(screen.getAllByTestId("tool-call")).toHaveLength(3);
+    expect(screen.getAllByText("Both files are fixed.")).toHaveLength(1);
+    expect(screen.queryByText("Both fi")).toBeNull();
+
+    // An event that skips a number is not guessed at: the server is asked again.
+    const before = asked;
+    say({ seq: 19, event: { kind: "message", role: "assistant", text: "Out of order." } });
+    await waitFor(() => { expect(asked).toBeGreaterThan(before); });
+    expect(screen.queryByText("Out of order.")).toBeNull();
+
+    // The person picks how much of each call to see, and the choice is kept.
+    fireEvent.click(screen.getByRole("radio", { name: "Open" }));
+  });
+});

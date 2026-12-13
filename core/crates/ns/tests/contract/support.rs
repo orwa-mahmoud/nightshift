@@ -354,8 +354,32 @@ fn isolate(command: &mut Command, fixture: &Fixture) {
 
 /// Run a command and give its output and status. The core runs live; anything else is the shell
 /// runtime, answered from its recorded fixture (see `recorded`).
+/// What marks a process as a shift's own worker. A test run from inside a shift would hand them
+/// to every command it starts, which would then answer as that shift's worker and not as the
+/// test's.
+pub const WORKER_MARKS: [&str; 6] = [
+    "NIGHTSHIFT_REVIVAL",
+    "NIGHTSHIFT_LEASE_NONCE",
+    "NIGHTSHIFT_LEASE_GENERATION",
+    "NIGHTSHIFT_WORKER_MARK",
+    "NIGHTSHIFT_WORKER_MODEL",
+    "NIGHTSHIFT_WORKER_EFFORT",
+];
+
+/// Leave the marks of the shift a test may be running inside out of `command`, except those the
+/// test set for itself.
+pub fn without_worker_marks(command: &mut Command) {
+    let own: Vec<std::ffi::OsString> = command.get_envs().map(|(k, _)| k.to_owned()).collect();
+    for mark in WORKER_MARKS {
+        if !own.iter().any(|k| k == std::ffi::OsStr::new(mark)) {
+            command.env_remove(mark);
+        }
+    }
+}
+
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
+    without_worker_marks(&mut command);
     let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
         use std::io::Write as _;
         // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,

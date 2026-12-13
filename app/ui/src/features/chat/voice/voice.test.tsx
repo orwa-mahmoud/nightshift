@@ -28,9 +28,14 @@ let refuseSave: boolean;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const detail = (): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, title: "Which runs ended?", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Which runs ended?", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
   entries,
   pending: [],
+  events: [],
+  lastSeq: 0,
+  turn: 0,
+  partial: "",
+  thinking: "",
 });
 
 type Fake = ReturnType<typeof fakeVoiceEngine>;

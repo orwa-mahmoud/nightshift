@@ -11,3 +11,37 @@ if (process.env.NIGHTSHIFT_FAKE_AGENT_ENV !== undefined) {
 }
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
+
+// With NIGHTSHIFT_FAKE_AGENT_SCRIPT naming a JSON file, the stand-in also answers: the file holds
+// one list of steps for each message it is sent, in order, counted across restarts in a file
+// beside the script. A step is a line to print as the agent would, or one of two directions:
+// {"fake":"wait","file":PATH} holds the turn until that file exists, and {"fake":"exit","code":N}
+// ends the process there, in the middle of the turn.
+const script = process.env.NIGHTSHIFT_FAKE_AGENT_SCRIPT;
+if (script !== undefined) {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const turns = JSON.parse(readFileSync(script, "utf8"));
+  const counter = `${script}.count`;
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let queue = Promise.resolve();
+  const play = async () => {
+    const done = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
+    writeFileSync(counter, String(done + 1));
+    for (const step of turns[done] ?? []) {
+      if (step.fake === "wait") {
+        while (!existsSync(step.file)) await pause(10);
+      } else if (step.fake === "exit") {
+        process.exit(step.code);
+      } else {
+        process.stdout.write(`${JSON.stringify(step)}\n`);
+      }
+    }
+  };
+  let buffered = "";
+  process.stdin.setEncoding("utf8").on("data", (chunk) => {
+    buffered += chunk;
+    const lines = buffered.split("\n");
+    buffered = lines.pop() ?? "";
+    for (const line of lines) if (line.trim() !== "") queue = queue.then(play);
+  });
+}

@@ -9,7 +9,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { Frame } from "./Frame";
 
 const settings = (theme: "light" | "dark"): SettingsResponse => ({
-  settings: { theme, language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE },
+  settings: { theme, language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE },
   hasOwnBackground: false,
 });
 

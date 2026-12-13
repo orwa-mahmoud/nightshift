@@ -1,17 +1,21 @@
 import { EFFORT_SUPPORT } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { ActionIcon, Badge, Button, Code, Group, Loader, Paper, Radio, ScrollArea, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Code, Group, Loader, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { useFormat } from "@shared/format";
+import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
+import { Thread } from "./Thread";
+import { threadOf } from "./chat-thread";
 import { useLiveSession } from "./use-live-session";
 import { SESSION_STATE_COLORS } from "./session-state";
 import { withKeys } from "@shared/ui/keys";
@@ -230,7 +234,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const failure = useFailure();
   const queryClient = useQueryClient();
   const sessions = useSessions();
-  const { detail, streaming } = useLiveSession(sessionId);
+  const { detail, events, partial, thinking } = useLiveSession(sessionId);
+  const settings = useSettings();
+  const updateSettings = useUpdateSettings();
+  const density = settings.data?.settings.toolDensity ?? DEFAULT_TOOL_DENSITY;
+  const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
+  /** What is still arriving, for the scroll to follow. */
+  const streaming = partial + thinking;
   /** What a conversation not started yet will start on. */
   const [chosen, setChosen] = useState<{ host: ChatHost | null; connection: string | null; model: string | null; effort: string | null }>({ host: null, connection: null, model: null, effort: null });
   const [busy, setBusy] = useState(false);
@@ -238,7 +248,17 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
   const host = session?.host ?? chosen.host ?? sessions.data?.hosts[0] ?? null;
-  const entries = withKeys(detail.data?.entries ?? [], entryText);
+  // A conversation that keeps its events is drawn from them; one from before is drawn from its transcript.
+  const fromEvents = events.length > 0 || streaming !== "";
+  const legacy = withKeys(detail.data?.entries ?? [], entryText);
+  const spoken = useMemo(
+    () =>
+      thread.flatMap((item) =>
+        item.kind === "agent" && !item.live && item.text !== "" ? [{ key: item.key, item: { kind: "message", role: "agent", host: null, at: item.at, text: item.text } as const }] : [],
+      ),
+    [thread],
+  );
+  const entries = fromEvents ? spoken : legacy;
   const pending = detail.data?.pending ?? [];
   const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
 
@@ -246,7 +266,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [entries.length, streaming, pending.length]);
+  }, [entries.length, thread.length, streaming, pending.length]);
 
   /** Runs one request, shows its failure in place, and says whether it went through. */
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {
@@ -346,6 +366,16 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         )}
       </Group>
       )}
+      {fromEvents && (
+        <SegmentedControl
+          size="xs"
+          aria-label={t("tools.density.label")}
+          value={density}
+          onChange={(value) => { updateSettings.mutate({ toolDensity: Object.values(TOOL_DENSITIES).find((candidate) => candidate === value) ?? DEFAULT_TOOL_DENSITY }); }}
+          data={Object.values(TOOL_DENSITIES).map((value) => ({ value, label: t(`tools.density.${value}`) }))}
+          data-testid="tool-density"
+        />
+      )}
       {host !== null && (
         <SeatPicker
           seat={session === null ? { host, connection: chosen.connection, model: chosen.model, effort: chosen.effort } : { host, connection: session.connection, model: session.model, effort: session.effort }}
@@ -354,15 +384,16 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       )}
       <ScrollArea style={{ flex: 1, minHeight: 0 }} type="auto">
         <Stack gap="xs" pr="xs">
-          {entries.length === 0 && streaming === "" && (
+          {entries.length === 0 && thread.length === 0 && streaming === "" && (
             <Text size="sm" c="dimmed">
               {t("empty")}
             </Text>
           )}
-          {entries.map(({ key, item }) => (
-            <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />
-          ))}
-          {streaming !== "" && <Entry entry={{ kind: "message", role: "agent", host: session?.host ?? null, at: new Date().toISOString(), text: streaming }} host={session?.host ?? ""} />}
+          {fromEvents ? (
+            <Thread items={thread} host={session?.host ?? ""} density={density} {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })} />
+          ) : (
+            legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)
+          )}
           {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}
           {working && streaming === "" && pending.length === 0 && (
             <Group gap="xs">

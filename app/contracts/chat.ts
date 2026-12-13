@@ -18,6 +18,8 @@ export interface ChatSessionSummary {
   readonly purpose: SessionPurpose;
   /** The project a project session belongs to; null for the assistant. */
   readonly projectId: string | null;
+  /** The run a run session is bound to; null for any other session. A project alone does not say which run. */
+  readonly runId: string | null;
   readonly title: string;
   readonly state: SessionState;
   readonly createdAt: string;
@@ -30,6 +32,8 @@ export interface StartSessionRequest {
   readonly effort?: string;
   readonly purpose: SessionPurpose;
   readonly projectId?: string;
+  /** For a run session: the run it is for. Left out, the project's only run still going is meant; with several, the start is refused. */
+  readonly runId?: string;
 }
 
 /** A change to a running conversation: another host, connection, model or effort. A part left out stays. */
@@ -63,11 +67,32 @@ export interface PendingAsk {
   readonly questions: readonly { readonly question: string; readonly options: readonly string[] }[] | null;
 }
 
+/** One event of a conversation as it is kept: its number in the conversation, the turn it belongs to and when it happened. */
+export interface KeptEvent {
+  readonly seq: number;
+  readonly turn: number;
+  readonly at: string;
+  readonly event: ChatEvent;
+}
+
 export interface SessionDetail {
   readonly session: ChatSessionSummary;
+  /** The transcript read as turns and notes: all a conversation from before events were kept has. */
   readonly entries: readonly TranscriptEntry[];
   readonly pending: readonly PendingAsk[];
+  /** Every event kept so far, in order. Pieces of a reply still being written are not kept; `partial` is where it stands. */
+  readonly events: readonly KeptEvent[];
+  /** The number of the last event published, kept or not: a live event numbered one more follows on without a gap. */
+  readonly lastSeq: number;
+  readonly turn: number;
+  /** The reply and the thinking of the turn in hand, as far as they have arrived. */
+  readonly partial: string;
+  readonly thinking: string;
 }
+
+/** What moved when a conversation changed where it runs. */
+export const SWITCH_PARTS = ["host", "connection", "model", "effort"] as const;
+export type SwitchPart = (typeof SWITCH_PARTS)[number];
 
 export const PERMISSION_DECISIONS = { allow: "allow", deny: "deny" } as const;
 export type PermissionDecision = (typeof PERMISSION_DECISIONS)[keyof typeof PERMISSION_DECISIONS];
@@ -96,7 +121,17 @@ export type ChatEvent =
   /** The agent stopped waiting for this permission or question, so it no longer needs an answer. */
   | { readonly kind: "ask-closed"; readonly requestId: string }
   | { readonly kind: "turn-end"; readonly isError: boolean; readonly text: string }
-  | { readonly kind: "error"; readonly message: string };
+  | { readonly kind: "error"; readonly message: string }
+  /** A piece of the agent's thinking as it arrives; the whole follows as `thinking`. */
+  | { readonly kind: "thinking-delta"; readonly text: string }
+  /** One whole stretch of the agent's thinking. Plain text, never markup. */
+  | { readonly kind: "thinking"; readonly text: string }
+  /** The host cut the conversation down to a summary and carries on from it; empty until the host gives it. */
+  | { readonly kind: "compaction"; readonly summary: string }
+  /** The conversation moved; an empty `from` or `to` is the host's own default. */
+  | { readonly kind: "switch"; readonly what: SwitchPart; readonly from: string; readonly to: string }
+  /** The agent stopped in the middle of a turn; `text` is the reply as far as it got. */
+  | { readonly kind: "interrupted"; readonly text: string };
 
 export const CHAT_PATHS = {
   sessions: "/api/chat/sessions",
