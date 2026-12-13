@@ -40,12 +40,13 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
   const press = useRef<Press | null>(null);
   /** Whether the press that just ended moved the button, so the click it also makes does not open it. */
   const dragged = useRef(false);
-  const [drag, setDragState] = useState<Drag | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
   /** The drag as it stands right now; a release can arrive before the last move's render. */
   const live = useRef<Drag | null>(null);
-  const setDrag = (next: Drag | null): void => {
+  /** Moves the drag on screen and in `live` together. */
+  const trackDrag = (next: Drag | null): void => {
     live.current = next;
-    setDragState(next);
+    setDrag(next);
   };
   const dragging = drag !== null;
 
@@ -54,7 +55,7 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
       press.current = null;
-      setDrag(null);
+      trackDrag(null);
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); };
@@ -69,19 +70,19 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
     const start = press.current;
     if (start === null) return;
     if (live.current === null && Math.hypot(event.clientX - start.x, event.clientY - start.y) < LAYOUT.dragStartPx) return;
-    setDrag({ x: event.clientX, y: event.clientY });
+    trackDrag({ x: event.clientX, y: event.clientY });
   };
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>): void => {
     const moved = live.current !== null || (press.current !== null && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) >= LAYOUT.dragStartPx);
     press.current = null;
     if (!moved) return;
     dragged.current = true;
-    setDrag(null);
+    trackDrag(null);
     onMove(placeOf(event.clientX, event.clientY, window.innerWidth, window.innerHeight, dir));
   };
   const cancel = (): void => {
     press.current = null;
-    setDrag(null);
+    trackDrag(null);
   };
 
   const label = opened ? t("closePanel") : t("openAssistant");

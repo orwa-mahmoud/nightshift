@@ -1,5 +1,6 @@
 import type { Cadence, ScheduleFields, ScheduleRunSummary, ScheduleSummary, ScheduleTarget } from "@contracts/schedules";
 import { CADENCES, RUN_OUTCOMES, SCHEDULE_SCOPES, WEEKDAYS } from "@contracts/schedules";
+import type { AgentInfo, EffortSupport } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { PROJECT_STATES } from "@contracts/projects";
@@ -36,6 +37,8 @@ const OVERLAPS = ["skip", "queue"] as const;
 const CLEAN_MODES = ["preview", "apply"] as const;
 type CleanMode = (typeof CLEAN_MODES)[number];
 type Kind = ScheduleSummary["kind"];
+type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
+type Format = ReturnType<typeof useFormat>;
 const MISSED = ["run", "skip"] as const;
 const PERSON = "";
 const OUTCOME_COLORS: Readonly<Record<string, string>> = {
@@ -127,6 +130,15 @@ const PlanChoice = ({ plans, plan, onChange }: Readonly<{ plans: readonly string
   return <Select label={t("form.planLabel")} data={[...plans]} value={plan} onChange={onChange} searchable />;
 };
 
+/** The note under the effort field where the agent takes no level of its own: it has none, or it reads it from the model. */
+const EFFORT_NOTES: Readonly<Partial<Record<EffortSupport, "form.effortNone" | "form.effortInModel">>> = {
+  [EFFORT_SUPPORT.none]: "form.effortNone",
+  [EFFORT_SUPPORT.model]: "form.effortInModel",
+};
+
+/** How the agent takes an effort level for this kind of schedule: a plan's workers or a prompt's conversation. */
+const effortSupportOf = (agent: AgentInfo, plan: boolean): EffortSupport => (plan ? agent.capabilities.workerEffort : agent.capabilities.chatEffort);
+
 /**
  * The agent a schedule runs on, with its model and effort. Each takes what the agents list and
  * anything typed: an agent as `host` or `host/connection`, a model the agent did not list, a level
@@ -144,15 +156,16 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
   // A scheduled plan picks for the coordinator, a scheduled prompt for a conversation: each in the person's order.
   const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: plan ? MODEL_ROLES.coordinator : MODEL_ROLES.chat }, [seat.model]);
   const efforts = [...new Set((models.find((model) => model.id === seat.model)?.efforts ?? models.flatMap((model) => model.efforts)))];
-  const support = agent === undefined ? null : plan ? agent.capabilities.workerEffort : agent.capabilities.chatEffort;
+  const noteKey = agent === undefined ? undefined : EFFORT_NOTES[effortSupportOf(agent, plan)];
   const cannot = agent !== undefined && !(plan ? agent.capabilities.worker : agent.capabilities.chat);
-  const effortNote = support === EFFORT_SUPPORT.none ? t("form.effortNone", { agent: agent?.title ?? "" }) : support === EFFORT_SUPPORT.model ? t("form.effortInModel", { agent: agent?.title ?? "" }) : undefined;
+  const effortNote = noteKey === undefined ? undefined : t(noteKey, { agent: agent?.title ?? "" });
+  const noSeatKey = plan ? "form.hostNoWorker" : "form.hostNoChat";
   return (
     <>
       <Autocomplete
         label={t("form.host")}
         description={overview.data?.scheduleDefault == null ? t("form.hostDefaultInstalled") : t("form.hostDefault", { seat: overview.data.scheduleDefault })}
-        error={cannot ? t(plan ? "form.hostNoWorker" : "form.hostNoChat", { agent: agent.title }) : undefined}
+        error={cannot ? t(noSeatKey, { agent: agent.title }) : undefined}
         data={fits.flatMap((candidate) => candidate.connections.map((entry) => seatText(entry.id === candidate.defaultConnection ? { host: candidate.host } : { host: candidate.host, connection: entry.id })))}
         value={seat.host}
         onChange={(host) => { onChange({ host }); }}
@@ -165,11 +178,27 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
   );
 };
 
+/** What an agent's schedule does each time: the prompt it is given, or the plan it starts. */
+const PromptOrPlan = ({ kind, prompt, onPrompt, plans, plan, onPlan }: Readonly<{ kind: Kind; prompt: string; onPrompt: (prompt: string) => void; plans: readonly string[] | null; plan: string | null; onPlan: (plan: string | null) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  if (kind === "prompt") {
+    return <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => { onPrompt(event.currentTarget.value); }} autosize minRows={3} />;
+  }
+  return <PlanChoice plans={plans} plan={plan} onChange={onPlan} />;
+};
+
 /** A new schedule already set to start one project's plan. */
 interface PlanPreset {
   readonly projectId: string;
   readonly plan: string;
 }
+
+/** Whether the schedule still lacks what it does: a prompt's words, or a plan on a project. A cleanup needs nothing more. */
+const whatIsMissing = ({ cleaning, kind, prompt, onProject, plan }: Readonly<{ cleaning: boolean; kind: Kind; prompt: string; onProject: boolean; plan: string | null }>): boolean => {
+  if (cleaning) return false;
+  if (kind === "prompt") return prompt.trim() === "";
+  return !onProject || plan === null;
+};
 
 const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
@@ -288,10 +317,8 @@ const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened
               {t(`form.cleanHint.${cleanMode}`)}
             </Text>
           </Field>
-        ) : kind === "prompt" ? (
-          <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => { setPrompt(event.currentTarget.value); }} autosize minRows={3} />
         ) : (
-          <PlanChoice plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onChange={setPlan} />
+          <PromptOrPlan kind={kind} prompt={prompt} onPrompt={setPrompt} plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onPlan={setPlan} />
         )}
         <Anchor component="button" type="button" size="sm" onClick={() => { setMore((value) => !value); }}>
           {more ? t("form.less") : t("form.more")}
@@ -312,7 +339,7 @@ const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened
           </Stack>
         </Collapse>
         <Group justify="flex-end">
-          <Button onClick={save} loading={busy} disabled={name.trim() === "" || (!cleaning && (kind === "prompt" ? prompt.trim() === "" : !onProject || plan === null))}>
+          <Button onClick={save} loading={busy} disabled={name.trim() === "" || whatIsMissing({ cleaning, kind, prompt, onProject, plan })}>
             {t("form.save")}
           </Button>
         </Group>
@@ -321,9 +348,6 @@ const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened
     </Drawer>
   );
 };
-
-type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
-type Format = ReturnType<typeof useFormat>;
 
 const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / MS_PER_SECOND)));
 
@@ -503,8 +527,10 @@ const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary;
 };
 
 /** What a schedule does each time, with a cleanup's mode. */
-const kindText = (t: SchedulesT, schedule: ScheduleSummary): string =>
-  schedule.kind === "clean" ? t(schedule.clean === "apply" ? "kind.cleanApply" : "kind.cleanPreview") : t(`kind.${schedule.kind}`);
+const kindText = (t: SchedulesT, schedule: ScheduleSummary): string => {
+  if (schedule.kind !== "clean") return t(`kind.${schedule.kind}`);
+  return t(schedule.clean === "apply" ? "kind.cleanApply" : "kind.cleanPreview");
+};
 
 const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true },

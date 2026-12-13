@@ -9,6 +9,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
+import { withKeys } from "@shared/ui/keys";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconClipboardPlus, IconCopy, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconSparkles, IconTrash } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
@@ -188,8 +189,8 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
             <Alert color="orange" variant="light" role="alert" data-testid="entry-problems">
               <Text size="sm">{t("problems.inEntry")}</Text>
               <List size="sm" mt="xs">
-                {detail.data.problems.map((problem, index) => (
-                  <List.Item key={index}>
+                {withKeys(detail.data.problems, (problem) => `${String(problem.line)} ${problem.text}`).map(({ key, item: problem }) => (
+                  <List.Item key={key}>
                     {problem.line === null ? t("problems.whole") : t("problems.line", { line: problem.line })}: {problem.text}
                   </List.Item>
                 ))}
@@ -221,7 +222,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
                   <Menu.Dropdown>
                     {Object.values(CATALOG_SCOPES).map((scope) => (
                       <Menu.Item key={scope} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
-                        {entry.hiddenFor.includes(scope) ? `${t("entry.show")}: ${t(`scopes.${scope}`)}` : `${t("entry.hide")}: ${t(`scopes.${scope}`)}`}
+                        {t(entry.hiddenFor.includes(scope) ? "entry.show" : "entry.hide")}: {t(`scopes.${scope}`)}
                       </Menu.Item>
                     ))}
                   </Menu.Dropdown>

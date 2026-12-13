@@ -45,6 +45,6 @@ const BYTE_UNITS = (Object.entries(BYTES_IN) as [keyof typeof BYTES_IN, number][
 
 /** A size in bytes in the largest unit it fills, such as 2.4 MB, in the language's own unit words. */
 export const formatBytes = (language: string, bytes: number): string => {
-  const fitting = BYTE_UNITS.filter((entry) => entry.bytes <= Math.abs(bytes)).at(-1) ?? { unit: "byte", bytes: BYTES_IN.byte };
+  const fitting = BYTE_UNITS.findLast((entry) => entry.bytes <= Math.abs(bytes)) ?? { unit: "byte", bytes: BYTES_IN.byte };
   return formatNumber(language, bytes / fitting.bytes, { style: "unit", unit: fitting.unit, unitDisplay: "short", maximumFractionDigits: 1 });
 };

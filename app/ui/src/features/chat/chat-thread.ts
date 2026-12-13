@@ -79,9 +79,35 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
     block ??= { key: `a${String(kept.seq)}`, seq: kept.seq, at: kept.at, thinking: [], text: "", tools: [] };
     return block;
   };
+  /** The stretch a reply or a thought goes into: a new one after text or tools, the open one when it holds only thinking. */
+  const next = (kept: KeptEvent): OpenBlock => {
+    if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
+    return open(kept);
+  };
   const note = (kept: KeptEvent, what: ThreadNote): void => {
     close();
     items.push({ kind: "note", key: `n${String(kept.seq)}`, at: kept.at, ...what });
+  };
+  /** A tool's result joins the call it answers, whichever stretch that call is in. */
+  const answer = (kept: KeptEvent, event: Extract<ChatEvent, { kind: "tool-result" }>): void => {
+    const found = calls.get(event.id);
+    const call = found?.block.tools[found.index];
+    if (found !== undefined && call !== undefined) found.block.tools[found.index] = { ...call, result: { isError: event.isError, text: event.text, at: kept.at } };
+  };
+  /** The host says it compacted, then gives the summary: one line for both. */
+  const compacted = (kept: KeptEvent, event: Extract<ChatEvent, { kind: "compaction" }>): void => {
+    const last = items.at(-1);
+    if (block === null && last?.kind === "note" && last.note === "compaction" && last.summary === "" && event.summary !== "") {
+      items[items.length - 1] = { ...last, summary: event.summary };
+      return;
+    }
+    note(kept, { note: "compaction", summary: event.summary });
+  };
+  /** The files a turn carried join the person's message that opened it. */
+  const attach = (kept: KeptEvent, event: Extract<ChatEvent, { kind: "attachments" }>): void => {
+    if (person?.turn !== kept.turn) return;
+    const said = items[person.index];
+    if (said?.kind === "person") items[person.index] = { ...said, attachments: event.items };
   };
   const take = (kept: KeptEvent, event: ChatEvent): void => {
     switch (event.kind) {
@@ -92,13 +118,10 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
           items.push({ kind: "person", key: `p${String(kept.seq)}`, seq: kept.seq, at: kept.at, text: event.text, attachments: [] });
           return;
         }
-        // A reply after text or tools is the next stretch; thinking alone leads into this one.
-        if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
-        open(kept).text = event.text;
+        next(kept).text = event.text;
         return;
       case "thinking":
-        if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
-        open(kept).thinking.push(event.text);
+        next(kept).thinking.push(event.text);
         return;
       case "tool-call": {
         const into = open(kept);
@@ -106,30 +129,17 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
         into.tools.push({ id: event.id, name: event.name, input: event.input, at: kept.at, result: null });
         return;
       }
-      case "tool-result": {
-        const found = calls.get(event.id);
-        const call = found?.block.tools[found.index];
-        if (found !== undefined && call !== undefined) found.block.tools[found.index] = { ...call, result: { isError: event.isError, text: event.text, at: kept.at } };
+      case "tool-result":
+        answer(kept, event);
         return;
-      }
-      case "compaction": {
-        // The host says it compacted, then gives the summary: one line for both.
-        const last = items.at(-1);
-        if (block === null && last?.kind === "note" && last.note === "compaction" && last.summary === "" && event.summary !== "") {
-          items[items.length - 1] = { ...last, summary: event.summary };
-          return;
-        }
-        note(kept, { note: "compaction", summary: event.summary });
+      case "compaction":
+        compacted(kept, event);
         return;
-      }
       case "switch":
         note(kept, { note: "switch", what: event.what, from: event.from, to: event.to });
         return;
       case "interrupted":
-        if (event.text.trim() !== "") {
-          if (block !== null && (block.text !== "" || block.tools.length > 0)) close();
-          open(kept).text = event.text;
-        }
+        if (event.text.trim() !== "") next(kept).text = event.text;
         note(kept, { note: "interrupted" });
         return;
       case "turn-end":
@@ -145,12 +155,9 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "character":
         note(kept, { note: "character", character: event.character, name: event.name, host: event.host, model: event.model });
         return;
-      case "attachments": {
-        if (person?.turn !== kept.turn) return;
-        const said = items[person.index];
-        if (said?.kind === "person") items[person.index] = { ...said, attachments: event.items };
+      case "attachments":
+        attach(kept, event);
         return;
-      }
       case "permission-request":
       case "question":
       case "ask-closed":

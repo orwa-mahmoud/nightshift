@@ -182,13 +182,8 @@ const stationOf = (item: RunItem): MutableStation => ({
   since: null,
 });
 
-/**
- * The floor as the shift stood at one moment: each moment up to `at` applied in order. Items no moment
- * names stay waiting, or blocked while an item they come after is not done; once the timeline has run
- * out, an item the punch list marks stopped shows stopped.
- */
-export const floorAt = (items: readonly RunItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}): FloorState => {
-  const floor: Floor = { stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], paused: false, ended: false };
+/** Applies each moment up to `at` in time order, and gives the last one applied. */
+const replayTo = (floor: Floor, events: readonly TimelineEvent[], at: number): TimelineEvent | null => {
   let last: TimelineEvent | null = null;
   const ordered = [...events].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
   for (const event of ordered) {
@@ -198,20 +193,38 @@ export const floorAt = (items: readonly RunItem[], events: readonly TimelineEven
     APPLY[event.kind](floor, event, station);
     if (station !== undefined) station.since = event.at;
   }
+  return last;
+};
 
-  const span = spanOf(events);
-  if (span !== null && at >= span.to) {
-    for (const item of items) {
-      const station = floor.stations.get(item.id);
-      if (station !== undefined && item.state === ITEM_STATES.stopped && station.state !== STATION_STATES.stopped) {
-        station.state = STATION_STATES.stopped;
-        station.failed = true;
-      }
+/** Once the timeline has run out, an item the punch list marks stopped shows stopped. */
+const stopLeftovers = (floor: Floor, items: readonly RunItem[]): void => {
+  for (const item of items) {
+    const station = floor.stations.get(item.id);
+    if (station !== undefined && item.state === ITEM_STATES.stopped && station.state !== STATION_STATES.stopped) {
+      station.state = STATION_STATES.stopped;
+      station.failed = true;
     }
   }
+};
+
+/** Each station's items it still waits on; a waiting station with any is blocked. */
+const markWaits = (floor: Floor, order: ItemOrder): void => {
   for (const station of floor.stations.values()) {
     station.waitingOn = (order[station.itemId] ?? []).filter((id) => floor.stations.get(id)?.state !== STATION_STATES.done);
     if (station.state === STATION_STATES.waiting && station.waitingOn.length > 0) station.state = STATION_STATES.blocked;
   }
+};
+
+/**
+ * The floor as the shift stood at one moment: each moment up to `at` applied in order. Items no moment
+ * names stay waiting, or blocked while an item they come after is not done; once the timeline has run
+ * out, an item the punch list marks stopped shows stopped.
+ */
+export const floorAt = (items: readonly RunItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}): FloorState => {
+  const floor: Floor = { stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], paused: false, ended: false };
+  const last = replayTo(floor, events, at);
+  const span = spanOf(events);
+  if (span !== null && at >= span.to) stopLeftovers(floor, items);
+  markWaits(floor, order);
   return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, paused: floor.paused, ended: floor.ended, last };
 };

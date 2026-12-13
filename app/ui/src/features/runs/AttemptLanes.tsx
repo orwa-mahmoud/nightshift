@@ -2,12 +2,19 @@ import type { AttemptChoiceResponse, AttemptLane, AttemptVerdict, ItemAttempts, 
 import { LANE_STATES, RUN_PATHS, RUN_PLACES, VERDICT_STANDINGS } from "@contracts/runs";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Code, Group, MultiSelect, Paper, Select, Stack, Table, Text, Textarea } from "@mantine/core";
-import { ApiError, sendJson } from "@shared/api/client";
+import { errorCodeOf, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { recordFileUrl } from "@shared/records/paths";
+import { withKeys } from "@shared/ui/keys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+
+/** The line each verdict reads as, by whether it was taken or only recommended and whether it combines others. */
+const VERDICT_KEYS = {
+  chosen: { alone: "attempts.taken", combined: "attempts.takenWith" },
+  recommended: { alone: "attempts.recommended", combined: "attempts.recommendedWith" },
+} as const;
 
 const STATE_COLOURS = { [LANE_STATES.waiting]: "gray", [LANE_STATES.running]: "blue", [LANE_STATES.ended]: "teal", [LANE_STATES.stopped]: "orange" } as const;
 
@@ -16,7 +23,7 @@ const VerdictLine = ({ verdict }: Readonly<{ verdict: AttemptVerdict }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const combined = verdict.with.length > 0;
   const chosen = verdict.standing === VERDICT_STANDINGS.chosen;
-  const key = chosen ? (combined ? "attempts.takenWith" : "attempts.taken") : combined ? "attempts.recommendedWith" : "attempts.recommended";
+  const key = VERDICT_KEYS[chosen ? "chosen" : "recommended"][combined ? "combined" : "alone"];
   return (
     <Stack gap={2} data-testid="attempt-verdict" data-standing={verdict.standing}>
       <Text size="sm" fw={600}>
@@ -122,7 +129,7 @@ const Choice = ({ projectId, run, attempts }: Readonly<{ projectId: string; run:
           <Textarea label={t("attempts.why")} description={t("attempts.whyHelp")} value={why} onChange={(event) => { setWhy(event.currentTarget.value); }} autosize minRows={2} />
           {send.error !== null && (
             <Alert color="red" variant="light" role="alert">
-              {t("attempts.failed")} {tCommon(`errors.${send.error instanceof ApiError ? send.error.code : "internal"}`)}
+              {t("attempts.failed")} {tCommon(`errors.${errorCodeOf(send.error)}`)}
             </Alert>
           )}
           <Group justify="flex-end" gap="xs">
@@ -213,8 +220,8 @@ const ItemLanes = ({ projectId, run, attempts }: Readonly<{ projectId: string; r
             <Text size="xs" c="dimmed">
               {t("attempts.earlier")}
             </Text>
-            {earlier.map((verdict, index) => (
-              <VerdictLine key={index} verdict={verdict} />
+            {withKeys(earlier, (verdict) => `${verdict.at} ${verdict.by} ${String(verdict.take)}`).map(({ key, item: verdict }) => (
+              <VerdictLine key={key} verdict={verdict} />
             ))}
           </Stack>
         )}

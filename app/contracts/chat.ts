@@ -1,8 +1,5 @@
 import type { EffectiveCharacter } from "./characters.js";
 
-/** An agent a chat runs on, by its name. The server says which agents there are. */
-export type ChatHost = string;
-
 /** What a session is for: the assistant is about the app; the rest are about one project. */
 export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", run: "run", review: "review", setup: "setup" } as const;
 export type SessionPurpose = (typeof SESSION_PURPOSES)[keyof typeof SESSION_PURPOSES];
@@ -12,7 +9,8 @@ export type SessionState = (typeof SESSION_STATES)[keyof typeof SESSION_STATES];
 
 export interface ChatSessionSummary {
   readonly id: string;
-  readonly host: ChatHost;
+  /** The agent the chat runs on, by its name. The server says which agents there are. */
+  readonly host: string;
   /** The provider connection; null is the host's default one. */
   readonly connection: string | null;
   readonly model: string | null;
@@ -30,7 +28,7 @@ export interface ChatSessionSummary {
 }
 
 export interface StartSessionRequest {
-  readonly host: ChatHost;
+  readonly host: string;
   readonly connection?: string;
   readonly model?: string;
   readonly effort?: string;
@@ -42,7 +40,7 @@ export interface StartSessionRequest {
 
 /** A change to a running conversation: another host, connection, model or effort. A part left out stays. */
 export interface ChangeSessionRequest {
-  readonly host?: ChatHost;
+  readonly host?: string;
   /** A connection of the session's host; null goes back to the host's default one. */
   readonly connection?: string | null;
   /** A model of the session's connection; null goes back to the host's own default. */

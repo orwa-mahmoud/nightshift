@@ -7,6 +7,7 @@ import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconKey, IconPlus, IconRobot } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { refreshAttestation, sendKeyChange, useKeys } from "./api";
@@ -23,13 +24,28 @@ const usePersonKeyChange = (projectId: string) => {
   });
 };
 
+type AttestationT = TFunction<typeof NAMESPACES.attestation>;
+
+/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. */
+const authorizationOf = (t: AttestationT, authorizedBy: RosterKey["authorizedBy"]): string => {
+  if (authorizedBy === null) return t("keys.unauthorized");
+  if (authorizedBy === "recovery") return t("keys.recovery");
+  return t("keys.authorizedBy", { keyId: authorizedBy });
+};
+
+/** How the key is trusted: by the person directly, through another trusted key, or not at all. */
+const trustOf = (t: AttestationT, rosterKey: RosterKey): string => {
+  if (rosterKey.trustedByMe) return t("keys.trusted");
+  if (rosterKey.trusted) return t("keys.trustedThrough");
+  return t("keys.untrusted");
+};
+
 const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit: (editing: KeyEditing) => void }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const format = useFormat();
   const live = isLive(rosterKey);
   const { grant, authorizedBy } = rosterKey;
-  // Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody.
-  const authorization = authorizedBy === null ? t("keys.unauthorized") : authorizedBy === "recovery" ? t("keys.recovery") : t("keys.authorizedBy", { keyId: authorizedBy });
+  const authorization = authorizationOf(t, authorizedBy);
   return (
     <Paper
       p="sm"
@@ -49,7 +65,7 @@ const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit:
           </Text>
           <Badge variant="light">{t(`keys.kinds.${rosterKey.kind}`)}</Badge>
           <Badge variant="light" color={rosterKey.trusted ? "teal" : "gray"}>
-            {rosterKey.trustedByMe ? t("keys.trusted") : rosterKey.trusted ? t("keys.trustedThrough") : t("keys.untrusted")}
+            {trustOf(t, rosterKey)}
           </Badge>
           {!live && (
             <Badge variant="light" color="grape">

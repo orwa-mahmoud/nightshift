@@ -33,7 +33,7 @@ const LISTEN_PROBLEM_OF: Readonly<Partial<Record<SpeechRecognitionErrorCode, Lis
 };
 
 /** Silence and a stop asked for by the page are how a listening ends, never a failure. */
-const QUIET_ENDS: readonly SpeechRecognitionErrorCode[] = ["no-speech", "aborted"];
+const QUIET_ENDS: ReadonlySet<SpeechRecognitionErrorCode> = new Set(["no-speech", "aborted"]);
 
 const SPEAK_PROBLEM_OF: Readonly<Partial<Record<SpeechSynthesisErrorCode, SpeakProblem>>> = {
   "not-allowed": SPEAK_PROBLEMS.blocked,
@@ -43,7 +43,7 @@ const SPEAK_PROBLEM_OF: Readonly<Partial<Record<SpeechSynthesisErrorCode, SpeakP
 };
 
 /** A cancel asked for by the page, or by another utterance taking over, ends a reading quietly. */
-const QUIET_SPEAK_ENDS: readonly SpeechSynthesisErrorCode[] = ["canceled", "interrupted"];
+const QUIET_SPEAK_ENDS: ReadonlySet<SpeechSynthesisErrorCode> = new Set(["canceled", "interrupted"]);
 
 const recognizerOf = (Recognition: new () => BrowserRecognition): SpeechRecognizer => ({
   listen: (request: ListenRequest): Listening => {
@@ -68,7 +68,7 @@ const recognizerOf = (Recognition: new () => BrowserRecognition): SpeechRecogniz
       request.onHearing(hearing.trim());
     };
     recognition.onerror = (event) => {
-      if (QUIET_ENDS.includes(event.error)) return;
+      if (QUIET_ENDS.has(event.error)) return;
       problem = LISTEN_PROBLEM_OF[event.error] ?? LISTEN_PROBLEMS.failed;
     };
     recognition.onend = () => {
@@ -131,7 +131,7 @@ const synthesizerOf = (synthesis: SpeechSynthesis, Utterance: typeof SpeechSynth
       if (voice !== undefined) utterance.voice = voice;
       utterance.onend = () => { if (!over) speakFrom(index + 1); };
       utterance.onerror = (event) => {
-        if (QUIET_SPEAK_ENDS.includes(event.error)) return;
+        if (QUIET_SPEAK_ENDS.has(event.error)) return;
         end(SPEAK_PROBLEM_OF[event.error] ?? SPEAK_PROBLEMS.failed);
       };
       synthesis.speak(utterance);

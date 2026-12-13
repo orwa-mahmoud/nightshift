@@ -29,6 +29,18 @@ const fromDetail = (sessionId: string, loadedAt: number, detail: SessionDetail):
   thinking: detail.thinking,
 });
 
+/**
+ * What the screen holds once the server's latest answer is weighed: that answer when it is for
+ * another session or newer than the screen and not behind it, the screen's own state for the same
+ * session, or nothing for a session not loaded yet.
+ */
+const settled = (live: Live, sessionId: string | null, loaded: SessionDetail | undefined, loadedAt: number): Live => {
+  if (sessionId !== null && loaded !== undefined && (live.sessionId !== sessionId || (loadedAt > live.loadedAt && loaded.lastSeq >= live.lastSeq))) {
+    return fromDetail(sessionId, loadedAt, loaded);
+  }
+  return live.sessionId === sessionId ? live : EMPTY;
+};
+
 type ChatMessage = Extract<AppEvent, { type: typeof EVENT_TYPES.chat }>;
 
 /** The conversation after one more event, or null when the event does not follow on and the server has to be asked again. */
@@ -59,13 +71,7 @@ export const useLiveSession = (sessionId: string | null) => {
   const queryClient = useQueryClient();
   const [live, setLive] = useState<Live>(EMPTY);
   // The server's newer answer replaces what the screen holds, unless the screen is already past it.
-  const loaded = detail.data;
-  const current =
-    sessionId !== null && loaded !== undefined && (live.sessionId !== sessionId || (detail.dataUpdatedAt > live.loadedAt && loaded.lastSeq >= live.lastSeq))
-      ? fromDetail(sessionId, detail.dataUpdatedAt, loaded)
-      : live.sessionId === sessionId
-        ? live
-        : EMPTY;
+  const current = settled(live, sessionId, detail.data, detail.dataUpdatedAt);
   if (current !== live) setLive(current);
 
   const reload = useCallback(() => {

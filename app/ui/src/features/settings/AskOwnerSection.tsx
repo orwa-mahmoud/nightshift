@@ -3,7 +3,7 @@ import { ASK_MODES, ASK_TIMEOUTS } from "@contracts/plans";
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, NumberInput, SegmentedControl, Select, Stack, Text } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
 import { useAskOwner, useProjectRuns, useSetAskOwner } from "@shared/decisions/ask-owner";
 import { useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
@@ -26,7 +26,11 @@ const AskOwnerRows = ({ projectId, runId, scope }: Readonly<{ projectId: string;
         {t("askOwner.useProject")}
       </Button>
     ) : null;
-  const from = (key: AskKey, current: AskOwnerSettings) => (runId === null ? "" : ` ${t(`askOwner.source.${current[key].source}`)}`);
+  const from = (key: AskKey, current: AskOwnerSettings) => {
+    if (runId === null) return "";
+    const source = t(`askOwner.source.${current[key].source}`);
+    return ` ${source}`;
+  };
 
   return (
     <QueryState isPending={settings.isPending} error={settings.error} hasData={settings.data !== undefined} onRetry={() => void settings.refetch()}>
@@ -81,7 +85,7 @@ const AskOwnerRows = ({ projectId, runId, scope }: Readonly<{ projectId: string;
           </SettingRow>
           {change.error !== null && (
             <Text size="sm" c="red" role="alert">
-              {tCommon(`errors.${change.error instanceof ApiError ? change.error.code : "internal"}`)}
+              {tCommon(`errors.${errorCodeOf(change.error)}`)}
             </Text>
           )}
         </div>

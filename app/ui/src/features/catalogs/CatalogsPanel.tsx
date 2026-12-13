@@ -10,6 +10,7 @@ import { useAction } from "@shared/catalog/context";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { withKeys } from "@shared/ui/keys";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -189,8 +190,8 @@ const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly CatalogPro
   return (
     <Alert color="orange" variant="light" title={brokenKeys.length > 0 ? t("problems.title", { count: brokenKeys.length }) : undefined} data-testid="catalog-problems">
       <Stack gap={6}>
-        {problems.map((problem, index) => (
-          <Group key={index} gap="xs" wrap="wrap" data-testid="catalog-problem-row">
+        {withKeys(problems, (problem) => `${problem.location ?? problem.key ?? ""} ${String(problem.line)} ${problem.text}`).map(({ key, item: problem }) => (
+          <Group key={key} gap="xs" wrap="wrap" data-testid="catalog-problem-row">
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
               <span dir="ltr">{problem.location ?? problem.key ?? ""}</span>
               {problem.line === null ? "" : ` · ${t("problems.line", { line: problem.line })}`}: {problem.text}

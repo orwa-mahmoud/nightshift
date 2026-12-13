@@ -16,6 +16,12 @@ import { useTranslation } from "react-i18next";
 export const HISTORY_SKILLS = { organize: "organize-history", cleanup: "history-cleanup" } as const;
 export type HistorySkill = (typeof HISTORY_SKILLS)[keyof typeof HISTORY_SKILLS];
 
+/** Why the session did not start: the server's reason in the person's words, or the error's own message; null when nothing failed. */
+const failureOf = (error: Error | null, reason: (code: ApiError["code"]) => string): string | null => {
+  if (error === null) return null;
+  return error instanceof ApiError ? reason(error.code) : error.message;
+};
+
 /** Starts a conversation about the project that follows one history skill, and opens it in the panel. */
 const useHistorySession = (projectId: string) => {
   const { t } = useTranslation(NAMESPACES.history);
@@ -64,7 +70,7 @@ export const OrganizeHistory = ({ projectId }: Readonly<{ projectId: string }>) 
     }),
     [projectId, start.mutateAsync],
   );
-  const failure = start.error === null ? null : start.error instanceof ApiError ? tCommon(`errors.${start.error.code}`) : start.error.message;
+  const failure = failureOf(start.error, (code) => tCommon(`errors.${code}`));
   return (
     <Paper p="md" radius="lg" className={surfaces.solid} data-testid="organize-history">
       <Stack gap="sm">

@@ -3,7 +3,7 @@ import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Modal, Paper, Stack, Text } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
@@ -63,7 +63,7 @@ const useCall = (place: string) => {
         return true;
       } catch (cause) {
         reportError(cause, place);
-        setError(t(`errors.${cause instanceof ApiError ? cause.code : "internal"}`));
+        setError(t(`errors.${errorCodeOf(cause)}`));
         return false;
       } finally {
         setPending(false);

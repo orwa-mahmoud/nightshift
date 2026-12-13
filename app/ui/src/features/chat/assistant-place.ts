@@ -24,7 +24,7 @@ export const placeOf = (x: number, y: number, width: number, height: number, dir
     inline: end ? INLINE_EDGES.end : INLINE_EDGES.start,
     inlineOffset: clampOffset(nearRight ? fromRight : fromLeft),
     block: fromBottom <= fromTop ? BLOCK_EDGES.bottom : BLOCK_EDGES.top,
-    blockOffset: clampOffset(fromBottom <= fromTop ? fromBottom : fromTop),
+    blockOffset: clampOffset(Math.min(fromBottom, fromTop)),
   };
 };
 

@@ -1,7 +1,7 @@
-import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { HTTP_STATUS } from "@contracts/api";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, NETWORK_ERROR } from "../api/client";
+import { ApiError, errorCodeOf, NETWORK_ERROR } from "../api/client";
 import { StateView } from "./StateView";
 
 interface Props {
@@ -24,7 +24,7 @@ export const QueryState = ({ isPending, error, hasData, onRetry, skeleton, failu
   if (error instanceof ApiError && error.status === HTTP_STATUS.unauthorized) {
     return <StateView state={{ kind: "failed", message: t("errors.unauthorized") }} />;
   }
-  const code = error instanceof ApiError ? error.code : ERROR_CODES.internal;
+  const code = errorCodeOf(error);
   const failure = error === null ? null : <StateView state={{ kind: "failed", message: failureMessage ?? t(`errors.${code}`), onRetry }} />;
   if (error !== null && (!hasData || !isTemporary(error))) return failure;
   return <>{failure}{children}</>;

@@ -13,6 +13,7 @@ import type { ReaderSurface, RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
+import { withKeys } from "@shared/ui/keys";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconAlertTriangle, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers } from "@tabler/icons-react";
@@ -100,8 +101,8 @@ export const Snags = ({ run }: Readonly<{ run: RunDetail }>) => {
   if (entries.length === 0) return <Text c="dimmed">{t("none")}</Text>;
   return (
     <Stack gap="xs" data-testid="run-snags">
-      {entries.map((entry, index) => (
-        <Paper key={index} withBorder radius="md" p="sm" data-testid="snag-card">
+      {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
+        <Paper key={key} withBorder radius="md" p="sm" data-testid="snag-card">
           <Blocks blocks={parseBlocks(entry.text)} />
         </Paper>
       ))}
@@ -139,16 +140,18 @@ interface ReviewProps {
   readonly onOpenDecision?: ((decisionId: string) => void) | undefined;
 }
 
+/** What clicking a finding opens: its decision where the page can open one, else its receipt; null when it names neither. */
+const openerOf = ({ finding, onOpenReceipt, onOpenDecision }: Readonly<Omit<ReviewProps, "run"> & { finding: RunFinding }>): (() => void) | null => {
+  const { decisionId, receiptId } = finding;
+  if (decisionId !== null && onOpenDecision !== undefined) return () => { onOpenDecision(decisionId); };
+  return receiptId === null ? null : () => { onOpenReceipt(receiptId); };
+};
+
 /** One line of the summary, as a link to its record when it has one the page can open. */
 const FindingLine = ({ run, finding, onOpenReceipt, onOpenDecision }: Readonly<ReviewProps & { finding: RunFinding }>) => {
   const item = run.items.find((candidate) => candidate.id === finding.itemId);
   const label = finding.decisionId === null && item !== undefined ? `${String(item.number)}. ${finding.title}` : finding.title;
-  const open =
-    finding.decisionId !== null && onOpenDecision !== undefined
-      ? () => { onOpenDecision(finding.decisionId ?? ""); }
-      : finding.receiptId === null
-        ? null
-        : () => { onOpenReceipt(finding.receiptId ?? ""); };
+  const open = openerOf({ finding, onOpenReceipt, onOpenDecision });
   return (
     <Stack gap={0} data-testid="run-finding" data-kind={finding.kind} data-record={finding.decisionId ?? finding.receiptId ?? ""}>
       {open === null ? (

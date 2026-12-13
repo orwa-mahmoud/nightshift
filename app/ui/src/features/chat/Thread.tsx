@@ -9,6 +9,7 @@ import { useFormat } from "@shared/format";
 import { withKeys } from "@shared/ui/keys";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip } from "./attachments";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
@@ -202,16 +203,38 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
   );
 };
 
+type ChatT = TFunction<typeof NAMESPACES.chat>;
+type NoteItem = Extract<ThreadItem, { kind: "note" }>;
+
+/** The character the agent acts as from here, or that it acts as none. */
+const characterText = (t: ChatT, item: Extract<NoteItem, { note: "character" }>): string =>
+  item.character === null ? t("thread.character.none") : t("thread.character.now", { name: item.name ?? item.character });
+
+/** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" }>): string => {
+  const named = (value: string) => (value === "" ? t("thread.theDefault") : value);
+  switch (item.note) {
+    case "switch":
+      return t(`thread.switch.${item.what}`, { from: named(item.from), to: named(item.to) });
+    case "interrupted":
+      return t("thread.interrupted");
+    case "failed":
+      return t("thread.failed", { text: item.text });
+    default:
+      return item.text;
+  }
+};
+
 /**
  * The agent began acting as a character, or as none, under the name the character had then. In
  * plain view the line names the agent and model instead, and nothing of the character.
  */
-const CharacterNote = ({ item }: Readonly<{ item: Extract<ThreadItem, { kind: "note"; note: "character" }> }>) => {
+const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "character" }> }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const plain = usePlainView();
   const title = useAgentTitle();
   const seat = [title(item.host), item.model].filter((part): part is string => part !== null && part !== "").join(" · ");
-  const said = plain ? t("thread.character.plain", { seat }) : item.character === null ? t("thread.character.none") : t("thread.character.now", { name: item.name ?? item.character });
+  const said = plain ? t("thread.character.plain", { seat }) : characterText(t, item);
   return (
     <Text size="xs" c="dimmed" data-testid="chat-note" data-note="character" data-character={plain ? undefined : (item.character ?? "")} style={{ overflowWrap: "anywhere" }}>
       {said}
@@ -220,9 +243,8 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<ThreadItem, { kind: "n
 };
 
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
-const Note = ({ item, onOpenSession }: Readonly<{ item: Extract<ThreadItem, { kind: "note" }>; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
+const Note = ({ item, onOpenSession }: Readonly<{ item: NoteItem; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const named = (value: string) => (value === "" ? t("thread.theDefault") : value);
   if (item.note === "compaction") {
     return item.summary === "" ? (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="compaction">
@@ -252,14 +274,7 @@ const Note = ({ item, onOpenSession }: Readonly<{ item: Extract<ThreadItem, { ki
       </Text>
     );
   }
-  const said =
-    item.note === "switch"
-      ? t(`thread.switch.${item.what}`, { from: named(item.from), to: named(item.to) })
-      : item.note === "interrupted"
-        ? t("thread.interrupted")
-        : item.note === "failed"
-          ? t("thread.failed", { text: item.text })
-          : item.text;
+  const said = noteText(t, item);
   return (
     <Text size="xs" c={item.note === "error" || item.note === "failed" ? "red" : "dimmed"} data-testid="chat-note" data-note={item.note} style={{ overflowWrap: "anywhere" }}>
       {said}
@@ -290,6 +305,18 @@ export const Thread = ({ items, sessionId = null, host, density, readKeyOf, onQu
   };
   const readSelection = useCallback(() => { setSelected(selectedIn(root.current)); }, []);
 
+  // A selection ends with the mouse or the keyboard anywhere in the thread; neither makes the thread a control.
+  useEffect(() => {
+    const node = root.current;
+    if (node === null) return undefined;
+    node.addEventListener("mouseup", readSelection);
+    node.addEventListener("keyup", readSelection);
+    return () => {
+      node.removeEventListener("mouseup", readSelection);
+      node.removeEventListener("keyup", readSelection);
+    };
+  }, [readSelection]);
+
   useEffect(() => {
     if (highlighted === null) return undefined;
     const timer = window.setTimeout(() => { setHighlighted(null); }, HIGHLIGHT_MS);
@@ -306,7 +333,7 @@ export const Thread = ({ items, sessionId = null, host, density, readKeyOf, onQu
   const shared = { actions, selected, highlighted, onQuoted: () => { setSelected(null); } };
 
   return (
-    <div ref={root} onMouseUp={readSelection} onKeyUp={readSelection} style={{ display: "contents" }} data-testid="chat-thread">
+    <div ref={root} style={{ display: "contents" }} data-testid="chat-thread">
       {items.map((item) => {
         if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
         if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} density={density} readKey={readKeyOf?.(item.key)} {...shared} />;

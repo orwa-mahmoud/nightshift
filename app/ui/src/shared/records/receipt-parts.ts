@@ -1,7 +1,7 @@
 import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/runs";
 import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_IMAGE_TYPES } from "@contracts/runs";
 import type { Block, Inline, ListItem, RecordSection } from "@shared/markdown/parse";
-import { plainText, recordParts } from "@shared/markdown/parse";
+import { lineRest, plainText, recordParts } from "@shared/markdown/parse";
 
 /** One working session an item's receipt records. */
 export interface ReceiptSession {
@@ -38,9 +38,18 @@ const COMMANDS_BLOCK = /<!-- commands -->([\s\S]*?)<!-- \/commands -->/;
 const NAV_BLOCK = /<!-- nightshift:nav -->[\s\S]*?<!-- \/nightshift:nav -->/;
 const TOKENS = /<!-- tokens (\d+) (\d+) (\d+) (\d+) (\d+) -->/;
 const SESSION_DATA = /<!-- session-data\n([\s\S]*?)-->/;
-const NUMBERED = /^(\d+)\.\s+(.*)$/;
+/** The number a title opens with: digits, a dot and a space. */
+const NUMBER_MARK = /^(\d+)\.\s/;
 /** The fields a session line carries before its `key=value` extras. */
 const SESSION_FIELDS = 7;
+
+/** A title that opens with its item's number: the number, and the words after it; null for any other title. */
+const numberedTitle = (title: string): { readonly number: string; readonly title: string } | null => {
+  const mark = NUMBER_MARK.exec(title);
+  if (mark?.[1] === undefined) return null;
+  const words = lineRest(title.slice(mark[0].length));
+  return words === null ? null : { number: mark[1], title: words };
+};
 
 const sessionOf = (line: string): ReceiptSession | null => {
   const fields = line.trim().split(/\s+/);
@@ -77,10 +86,10 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     .filter((session) => session !== null);
   const ran = COMMANDS_BLOCK.exec(markdown)?.[1] ?? "";
   const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, ""));
-  const numbered = NUMBERED.exec(parts.title ?? "");
+  const numbered = numberedTitle(parts.title ?? "");
   return {
-    number: numbered?.[1] ?? null,
-    title: numbered?.[2] ?? parts.title ?? "",
+    number: numbered?.number ?? null,
+    title: numbered?.title ?? parts.title ?? "",
     tokens: tokens === null ? null : { input: Number(tokens[1]), cacheWrite: Number(tokens[2]), cacheRead: Number(tokens[3]), output: Number(tokens[4]), reasoning: Number(tokens[5]) },
     sessions,
     lead: parts.lead,
@@ -128,7 +137,18 @@ const STATED: readonly (readonly [RegExp, CheckResult])[] = [
   [/^pending\b/i, CHECK_RESULTS.pending],
 ];
 const SEPARATORS = /^[\s—–\-:·→=>,(]+/;
-const DURATION = /\b\d+(?:\.\d+)?\s?(?:ms|s|sec|seconds?|m|min|minutes?|h)\b(?:\s\d+(?:\.\d+)?\s?(?:s|m)\b)?/i;
+/** A time a check took, such as `40s` or `2.5 min`. */
+const DURATION = /\b\d+(?:\.\d+)?\s?(?:ms|s|sec|seconds?|m|min|minutes?|h)\b/i;
+/** The seconds or minutes that may follow it, as in `1m 20s`. */
+const DURATION_REST = /\s\d+(?:\.\d+)?\s?[sm]\b/iy;
+
+/** The first time a check took that some words name, with the seconds or minutes after it; null when they name none. */
+const durationOf = (words: string): string | null => {
+  const first = DURATION.exec(words);
+  if (first === null) return null;
+  DURATION_REST.lastIndex = first.index + first[0].length;
+  return `${first[0]}${DURATION_REST.exec(words)?.[0] ?? ""}`;
+};
 
 const statedOf = (words: string): CheckResult | null => {
   const text = words.replace(SEPARATORS, "");
@@ -144,7 +164,7 @@ const checkOf = (item: ListItem): StatedCheck => {
     command: code?.kind === "code" ? code.text : null,
     said: item.inline,
     stated: statedOf(after) ?? statedOf(before),
-    duration: DURATION.exec(after)?.[0] ?? null,
+    duration: durationOf(after),
     output: item.children,
   };
 };
@@ -265,6 +285,30 @@ const measuresOf = (block: Block): Measure[] | null => {
   });
 };
 
+/** Whether some words say a piece of evidence could not be produced. */
+const saysUnavailable = (inline: readonly Inline[]): boolean => UNAVAILABLE.test(plainText(inline));
+
+/**
+ * What an evidence section says besides its files: the figures its tables measure, each line saying
+ * evidence could not be produced, and the rest of its blocks. Its pictures are drawn from their files.
+ */
+const evidenceText = (blocks: readonly Block[]): Pick<EvidenceParts, "measures" | "unavailable" | "rest"> => {
+  const unavailable: (readonly Inline[])[] = [];
+  const measures: Measure[] = [];
+  const rest: Block[] = [];
+  for (const block of blocks) {
+    const measured = measuresOf(block);
+    if (measured !== null) measures.push(...measured);
+    else if (block.kind === "paragraph" && saysUnavailable(block.inline)) unavailable.push(block.inline);
+    else if (block.kind === "list") {
+      unavailable.push(...block.items.filter((item) => saysUnavailable(item.inline)).map((item) => item.inline));
+      const kept = block.items.filter((item) => !saysUnavailable(item.inline));
+      if (kept.length > 0) rest.push({ ...block, items: kept });
+    } else if (block.kind !== "image") rest.push(block);
+  }
+  return { measures, unavailable, rest };
+};
+
 /** An evidence section by kind: pictures paired before and after, clips, files, measured figures, and what could not be produced. */
 export const evidenceParts = (blocks: readonly Block[]): EvidenceParts => {
   const all = filesOf(blocks);
@@ -278,23 +322,7 @@ export const evidenceParts = (blocks: readonly Block[]): EvidenceParts => {
     if (after !== undefined) pairs.push({ before, after });
   }
   const paired = new Set(pairs.flatMap((pair) => [pair.before.path, pair.after.path]));
-  const unavailable: (readonly Inline[])[] = [];
-  const measures: Measure[] = [];
-  const rest: Block[] = [];
-  for (const block of blocks) {
-    const measured = measuresOf(block);
-    if (measured !== null) measures.push(...measured);
-    else if (block.kind === "image") continue;
-    else if (block.kind === "paragraph" && UNAVAILABLE.test(plainText(block.inline))) unavailable.push(block.inline);
-    else if (block.kind === "list") {
-      const kept = block.items.filter((item) => {
-        const gone = UNAVAILABLE.test(plainText(item.inline));
-        if (gone) unavailable.push(item.inline);
-        return !gone;
-      });
-      if (kept.length > 0) rest.push({ ...block, items: kept });
-    } else rest.push(block);
-  }
+  const { measures, unavailable, rest } = evidenceText(blocks);
   return {
     pairs,
     images: pictures.filter((file) => !paired.has(file.path)),
@@ -322,6 +350,10 @@ export interface AnsweredCriterion {
 }
 
 const ANSWER_WORDS = /^(met|not met|not checked)\b[\s:.—–-]*/i;
+const ANSWERS_BY_WORD: ReadonlyMap<string, CriterionAnswer> = new Map([
+  ["met", CRITERION_ANSWERS.met],
+  ["not met", CRITERION_ANSWERS.notMet],
+]);
 
 const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer; readonly proof: readonly Inline[] } => {
   const first = inline[0];
@@ -329,8 +361,7 @@ const answerOf = (inline: readonly Inline[]): { readonly answer: CriterionAnswer
   if (first?.kind !== "text" || said === null) return { answer: CRITERION_ANSWERS.notChecked, proof: inline };
   const rest = first.text.slice(said[0].length);
   const proof = [...(rest === "" ? [] : [{ ...first, text: rest }]), ...inline.slice(1)];
-  const word = (said[1] ?? "").toLowerCase();
-  const answer = word === "met" ? CRITERION_ANSWERS.met : word === "not met" ? CRITERION_ANSWERS.notMet : CRITERION_ANSWERS.notChecked;
+  const answer = ANSWERS_BY_WORD.get((said[1] ?? "").toLowerCase()) ?? CRITERION_ANSWERS.notChecked;
   // "Met" with nothing to show for it is a claim, not an answer.
   const proven = plainText(proof).trim() !== "";
   return { answer: answer === CRITERION_ANSWERS.met && !proven ? CRITERION_ANSWERS.notChecked : answer, proof };

@@ -1,12 +1,12 @@
-import type { Decision, DecisionResponse } from "@contracts/plans";
-import { DECISION_STATES, type DecisionState, PLAN_PATHS } from "@contracts/plans";
+import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans";
+import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Select, Stack, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, sendJson } from "../api/client";
+import { errorCodeOf, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { reportError } from "../api/report-error";
 import { clickCall, useAction, useCatalog } from "../catalog/context";
@@ -60,11 +60,13 @@ export const AnswerForm = ({ decision, onAnswered }: Readonly<{ decision: Projec
     mutationFn: () => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: selectedPlan ?? "" })),
     onError: (error) => { reportError(error, "decision.answer"); },
   });
-  const error = submission.error !== null
-    ? tCommon(`errors.${submission.error instanceof ApiError ? submission.error.code : "internal"}`)
-    : submission.data !== undefined && submission.data.status !== RECEIPT_STATUSES.executed
-      ? problemOf(submission.data)
-      : null;
+  /** Why the answer did not go through: the request failed, or the catalog refused it. Null when it did, or is not sent yet. */
+  const answerError = (): string | null => {
+    if (submission.error !== null) return tCommon(`errors.${errorCodeOf(submission.error)}`);
+    if (submission.data !== undefined && submission.data.status !== RECEIPT_STATUSES.executed) return problemOf(submission.data);
+    return null;
+  };
+  const error = answerError();
 
   const send = () => {
     submission.mutate(undefined, { onSuccess: (receipt) => {

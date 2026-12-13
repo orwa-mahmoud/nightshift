@@ -1,6 +1,7 @@
 import { NAMESPACES } from "@core/constants";
 import { Alert, List, Text } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
+import { withKeys } from "@shared/ui/keys";
 import { useTranslation } from "react-i18next";
 import { refusalOf } from "./api";
 
@@ -14,14 +15,14 @@ export const Refusal = ({ error }: Readonly<{ error: unknown }>) => {
   if (error === null || error === undefined) return null;
   const refusal = refusalOf(error);
   const problems = refusal?.problems ?? [];
-  const code = error instanceof ApiError ? error.code : "internal";
+  const code = errorCodeOf(error);
   return (
     <Alert color="red" variant="light" role="alert" data-testid="catalog-refusal">
       <Text size="sm">{refusal?.reason === undefined ? tCommon(`errors.${code}`) : t(`refused.${refusal.reason}`, { detail: refusal.detail ?? "" })}</Text>
       {problems.length > 0 && (
         <List size="sm" mt="xs">
-          {problems.map((problem, index) => (
-            <List.Item key={index} data-testid="catalog-problem">
+          {withKeys(problems, (problem) => `${String(problem.line)} ${problem.text}`).map(({ key, item: problem }) => (
+            <List.Item key={key} data-testid="catalog-problem">
               {problem.line === null ? t("problems.whole") : t("problems.line", { line: problem.line })}: {problem.text}
             </List.Item>
           ))}

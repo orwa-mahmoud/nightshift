@@ -7,6 +7,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { type ReactNode, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { isParticipant, nameIn } from "./requests";
 import { CouncilProblem, useCouncilCall } from "./use-council-call";
@@ -52,6 +53,12 @@ const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecid
   );
 };
 
+/** Whether an answer changed the participant's earlier position or kept it; null for a first answer. */
+const positionOf = (t: TFunction<typeof NAMESPACES.plans>, changed: boolean | null): string | null => {
+  if (changed === null) return null;
+  return changed ? t("council.entries.changed") : t("council.entries.kept");
+};
+
 const Said = ({ text }: Readonly<{ text: string }>) => <Blocks blocks={parseBlocks(text)} />;
 
 /** One entry of the council, in the words of its kind; a refused edit and a budget reached are shown as such. */
@@ -88,7 +95,7 @@ const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilE
         </>,
       );
     case COUNCIL_ENTRY_KINDS.answered: {
-      const position = entry.changed === null ? null : entry.changed ? t("council.entries.changed") : t("council.entries.kept");
+      const position = positionOf(t, entry.changed);
       return card(
         <>
           {entry.independent ? t("council.entries.answeredAlone", { participant: name(entry.participant), question: entry.question }) : t("council.entries.answered", { participant: name(entry.participant), question: entry.question })}

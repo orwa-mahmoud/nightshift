@@ -7,7 +7,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef } from 
 import { useTranslation } from "react-i18next";
 import type { Dictation } from "./use-dictation";
 
-const HOLD_KEYS: readonly string[] = [" ", "Enter"];
+const HOLD_KEYS: ReadonlySet<string> = new Set([" ", "Enter"]);
 
 /** The composer's microphone: asks first, then hears while held or until switched off, as the person set it. */
 export const DictationButton = ({ dictation }: Readonly<{ dictation: Dictation }>) => {
@@ -61,12 +61,12 @@ export const DictationButton = ({ dictation }: Readonly<{ dictation: Dictation }
     dictation.begin();
   };
   const keyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!HOLD_KEYS.includes(event.key)) return;
+    if (!HOLD_KEYS.has(event.key)) return;
     event.preventDefault();
     if (!event.repeat) dictation.begin();
   };
   const keyUp = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (HOLD_KEYS.includes(event.key)) dictation.end();
+    if (HOLD_KEYS.has(event.key)) dictation.end();
   };
   return (
     <Tooltip label={t("voice.dictate.hold")}>

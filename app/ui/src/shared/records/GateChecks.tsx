@@ -82,11 +82,74 @@ export const GateChecks = ({ checks }: Readonly<{ checks: readonly GateCheck[] }
   );
 };
 
+interface GateRowProps {
+  readonly command: string;
+  readonly checks: readonly GateCheck[];
+  readonly items: readonly RunItem[];
+  readonly onOpenItem: ((item: RunItem) => void) | undefined;
+}
+
+/** One item's cell of a gate's row: the item, opening its receipt when it has one, how the gate stands for it, and its attempts. */
+const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: RunItem; check: GateCheck; onOpenItem: ((item: RunItem) => void) | undefined }>) => (
+  <Table.Tr data-testid="gate-cell" data-item={item.id}>
+    <Table.Td w="40%">
+      {onOpenItem !== undefined && item.receiptId !== null ? (
+        <Text component="button" type="button" size="sm" c="var(--mantine-primary-color-filled)" bg="transparent" bd={0} p={0} ta="start" style={{ cursor: "pointer" }} onClick={() => { onOpenItem(item); }}>
+          {item.number}. {item.title}
+        </Text>
+      ) : (
+        <Text size="sm">
+          {item.number}. {item.title}
+        </Text>
+      )}
+    </Table.Td>
+    <Table.Td w={140}>
+      <CheckBadge result={check.result} />
+    </Table.Td>
+    <Table.Td>
+      <Attempts check={check} />
+    </Table.Td>
+  </Table.Tr>
+);
+
+/** One gate across the run: its command, the whole shift's check of it, then each item it ran for. */
+const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const ofShift = checks.find((check) => check.itemId === null && check.command === command);
+  return (
+    <Stack gap={6} data-testid="gate-row" data-command={command}>
+      <Code dir="ltr" style={{ alignSelf: "flex-start", overflowWrap: "anywhere" }}>
+        {command}
+      </Code>
+      <Table.ScrollContainer minWidth={420}>
+        <Table fz="sm" verticalSpacing={4}>
+          <Table.Tbody>
+            {ofShift !== undefined && (
+              <Table.Tr data-testid="gate-cell">
+                <Table.Td w="40%">{t("checks.wholeShift")}</Table.Td>
+                <Table.Td w={140}>
+                  <CheckBadge result={ofShift.result} />
+                </Table.Td>
+                <Table.Td>
+                  <Attempts check={ofShift} />
+                </Table.Td>
+              </Table.Tr>
+            )}
+            {items.map((item) => {
+              const check = checks.find((candidate) => candidate.command === command && candidate.itemId === item.id);
+              return check === undefined ? null : <GateItemRow key={item.id} item={item} check={check} onOpenItem={onOpenItem} />;
+            })}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+    </Stack>
+  );
+};
+
 /** Each gate's history across the run's items: one row a gate, one cell an item, with its attempts counted. */
 export const GateHistory = ({ checks, items, onOpenItem }: Readonly<{ checks: readonly GateCheck[]; items: readonly RunItem[]; onOpenItem?: (item: RunItem) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const commands = [...new Set(checks.map((check) => check.command))];
-  const shift = checks.filter((check) => check.itemId === null);
   if (commands.length === 0) {
     return (
       <Text size="sm" c="dimmed">
@@ -101,58 +164,9 @@ export const GateHistory = ({ checks, items, onOpenItem }: Readonly<{ checks: re
           <Text size="xs" c="dimmed" tt="uppercase" fw={500}>
             {t(`checks.categories.${category}`)}
           </Text>
-          {own.map((command) => {
-            const ofShift = shift.find((check) => check.command === command);
-            return (
-              <Stack key={command} gap={6} data-testid="gate-row" data-command={command}>
-                <Code dir="ltr" style={{ alignSelf: "flex-start", overflowWrap: "anywhere" }}>
-                  {command}
-                </Code>
-                <Table.ScrollContainer minWidth={420}>
-                  <Table fz="sm" verticalSpacing={4}>
-                    <Table.Tbody>
-                      {ofShift !== undefined && (
-                        <Table.Tr data-testid="gate-cell">
-                          <Table.Td w="40%">{t("checks.wholeShift")}</Table.Td>
-                          <Table.Td w={140}>
-                            <CheckBadge result={ofShift.result} />
-                          </Table.Td>
-                          <Table.Td>
-                            <Attempts check={ofShift} />
-                          </Table.Td>
-                        </Table.Tr>
-                      )}
-                      {items.map((item) => {
-                        const check = checks.find((candidate) => candidate.command === command && candidate.itemId === item.id);
-                        if (check === undefined) return null;
-                        return (
-                          <Table.Tr key={item.id} data-testid="gate-cell" data-item={item.id}>
-                            <Table.Td w="40%">
-                              {onOpenItem !== undefined && item.receiptId !== null ? (
-                                <Text component="button" type="button" size="sm" c="var(--mantine-primary-color-filled)" bg="transparent" bd={0} p={0} ta="start" style={{ cursor: "pointer" }} onClick={() => { onOpenItem(item); }}>
-                                  {item.number}. {item.title}
-                                </Text>
-                              ) : (
-                                <Text size="sm">
-                                  {item.number}. {item.title}
-                                </Text>
-                              )}
-                            </Table.Td>
-                            <Table.Td w={140}>
-                              <CheckBadge result={check.result} />
-                            </Table.Td>
-                            <Table.Td>
-                              <Attempts check={check} />
-                            </Table.Td>
-                          </Table.Tr>
-                        );
-                      })}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
-              </Stack>
-            );
-          })}
+          {own.map((command) => (
+            <GateRow key={command} command={command} checks={checks} items={items} onOpenItem={onOpenItem} />
+          ))}
         </Stack>
       ))}
     </Stack>

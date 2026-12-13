@@ -4,11 +4,9 @@ export const PLUGIN_ID = `${NIGHTSHIFT_PLUGIN.name}@${NIGHTSHIFT_PLUGIN.marketpl
 /** How the app's runtime was found, when it is not the copy of an agent, which is named by the agent. */
 export const PLUGIN_SOURCES = { environment: "environment", packaged: "packaged" } as const;
 
-/** `environment`, `packaged`, or the name of the agent whose copy the app runs. */
-export type PluginSource = string;
-
 export type PluginStatus =
-  | { readonly installed: true; readonly source: PluginSource; readonly root: string; readonly version: string | null }
+  /** `source` is `environment`, `packaged`, or the name of the agent whose copy the app runs. */
+  | { readonly installed: true; readonly source: string; readonly root: string; readonly version: string | null }
   /** `detail` says why a copy that was found cannot run; null when none was found. */
   | { readonly installed: false; readonly detail?: string | null };
 

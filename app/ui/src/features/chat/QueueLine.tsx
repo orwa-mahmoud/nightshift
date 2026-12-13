@@ -5,7 +5,7 @@ import type { MessageQueue, QueueChange, QueuedMessage, QueueResponse } from "@c
 import { CHAT_PATHS, QUEUE_MODES, QUEUED_STATES, SEND_NOW_RESULTS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { ApiError, sendJson } from "@shared/api/client";
+import { errorCodeOf, sendJson } from "@shared/api/client";
 import type { ActionDefinition } from "@shared/catalog/catalog";
 import { textArgument } from "@shared/catalog/catalog";
 import { useAction } from "@shared/catalog/context";
@@ -73,7 +73,7 @@ const Carried = ({ message, sessionId }: Readonly<{ message: QueuedMessage; sess
           key={attachment.id}
           attachment={attachment}
           sessionId={sessionId}
-          status={attachment.refusal !== null ? status.refusal(attachment.refusal) : attachment.delivery === null ? null : status.delivery(attachment.delivery)}
+          status={status.of(attachment)}
           problem={attachment.refusal !== null || !attachment.present}
         />
       ))}
@@ -203,7 +203,8 @@ export const QueueLine = ({ sessionId, queue }: Readonly<{ sessionId: string; qu
   const change = useQueueChange(sessionId);
   const [clearing, setClearing] = useState(false);
   if (queue.messages.length === 0) return null;
-  const moved = change.error instanceof ApiError && change.error.code === ERROR_CODES.lineChanged;
+  const failedCode = errorCodeOf(change.error);
+  const moved = failedCode === ERROR_CODES.lineChanged;
   return (
     <Paper withBorder radius="md" p="xs" data-testid="queue-line" aria-label={t("queue.title", { count: queue.messages.length })} role="group">
       <Stack gap="xs">
@@ -255,7 +256,7 @@ export const QueueLine = ({ sessionId, queue }: Readonly<{ sessionId: string; qu
         )}
         {change.error !== null && (
           <Text size="xs" c={moved ? "dimmed" : "red"} role="alert" data-testid="queue-error">
-            {moved ? t("queue.changedElsewhere") : tCommon(`errors.${change.error instanceof ApiError ? change.error.code : "internal"}`)}
+            {moved ? t("queue.changedElsewhere") : tCommon(`errors.${failedCode}`)}
           </Text>
         )}
       </Stack>

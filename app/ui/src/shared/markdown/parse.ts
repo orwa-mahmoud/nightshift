@@ -30,35 +30,125 @@ export type Block =
   | { readonly kind: "rule" };
 
 const TAB = "    ";
-const FENCE = /^\s*(`{3,}|~{3,})\s*([\w+-]*)\s*$/;
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+/** A fence line, read trimmed: three or more backticks or tildes, then the code's language. */
+const FENCE = /^(`{3,}|~{3,})\s*([\w+-]*)$/;
+/** The opening of a heading: one to six hashes and a space. */
+const HEADING_MARK = /^(#{1,6})\s/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
-const LIST_ITEM = /^(\s*)(?:([-*+])|(\d+)[.)])\s+(.*)$/;
-const CHECKBOX = /^\[([ xX-])\]\s+(.*)$/;
-const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+/** The opening of a list item: its indent, a bullet or a number, and a space. */
+const LIST_MARK = /^\s*(?:[-*+]|(\d+)[.)])\s/;
+const CHECKBOX = /^\[([ xX-])\]\s(.*)$/;
+/** One cell of a table's rule line: dashes, with a colon at either end for its alignment. */
+const TABLE_RULE_CELL = /^:?-+:?$/;
 const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
-const INLINE =
-  /(`+)(.+?)\1(?!`)|!\[([^\]]*)\]\(([^)\s]+)\)|\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)([^_]+?)(?<!\s)_(?![\w_])|<(https?:\/\/[^>\s]+)>|\bhttps?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]/g;
+/** A character that ends a line, as a pattern's `.`, `^` and `$` read it. */
+export const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const ESCAPE = /\\([\\`*_{}[\]()#+\-.!|>~])/g;
 
 const text = (value: string): Inline => ({ kind: "text", text: value.replace(ESCAPE, "$1") });
+
+/** What a line says after its mark and the spaces that follow it; null when it breaks inside. */
+export const lineRest = (rest: string): string | null => {
+  const words = rest.trimStart();
+  return LINE_BREAK.test(words) ? null : words;
+};
+
+/** `value` without the hashes it ends with. */
+const withoutClosingHashes = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "#") end -= 1;
+  return value.slice(0, end);
+};
+
+/** A heading line's level and words, without the hashes that may close it; null for any other line. */
+const headingOf = (line: string): { readonly level: number; readonly text: string } | null => {
+  const open = HEADING_MARK.exec(line);
+  if (open?.[1] === undefined) return null;
+  const words = lineRest(withoutClosingHashes(line.slice(open[0].length).trimEnd()).trimEnd());
+  return words === null ? null : { level: open[1].length, text: words };
+};
+
+/** A list item line: whether its list is numbered, and its words; null for any other line. */
+const listItemOf = (line: string): { readonly ordered: boolean; readonly text: string } | null => {
+  const open = LIST_MARK.exec(line);
+  if (open === null) return null;
+  const words = lineRest(line.slice(open[0].length));
+  return words === null ? null : { ordered: open[1] !== undefined, text: words };
+};
+
+/** Where a run that starts at `at` ends, with the run it is; null when none starts there. */
+interface InlineMatch {
+  readonly end: number;
+  readonly run: Inline;
+}
+
+/** One kind of run: the pattern that finds it where it starts, and the run a match is. */
+interface InlineRule {
+  readonly pattern: RegExp;
+  readonly run: (match: RegExpExecArray) => Inline;
+}
+
+/**
+ * A code span at `at`: a run of backticks, at least one character on the same line, and as many
+ * backticks again that no other backtick follows. A shorter opening run is tried when the whole one
+ * finds no close.
+ */
+const codeAt = (source: string, at: number): InlineMatch | null => {
+  let longest = 0;
+  while (source[at + longest] === "`") longest += 1;
+  const lineEnd = source.slice(at).search(LINE_BREAK);
+  const limit = lineEnd === -1 ? source.length : at + lineEnd;
+  for (let ticks = longest; ticks > 0; ticks -= 1) {
+    const mark = "`".repeat(ticks);
+    for (let close = source.indexOf(mark, at + ticks + 1); close !== -1 && close <= limit; close = source.indexOf(mark, close + 1)) {
+      if (source[close + ticks] !== "`") return { end: close + ticks, run: { kind: "code", text: source.slice(at + ticks, close).trim() } };
+    }
+  }
+  return null;
+};
+
+/** The runs other than code, in the order they are tried where a run could start. */
+const INLINE_RULES: readonly InlineRule[] = [
+  { pattern: /!\[([^\]]*)\]\(([^)\s]+)\)/y, run: (match) => ({ kind: "image", alt: match[1] ?? "", src: match[2] ?? "" }) },
+  { pattern: /\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/y, run: (match) => ({ kind: "link", href: match[2] ?? "", children: parseInline(match[1] ?? "") }) },
+  { pattern: /\*\*(.+?)\*\*/y, run: (match) => ({ kind: "strong", children: parseInline(match[1] ?? "") }) },
+  { pattern: /(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
+  { pattern: /(?<!\w)_(?!\s)([^_]+?)(?<!\s)_(?!\w)/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
+  { pattern: /<(https?:\/\/[^>\s]+)>/y, run: (match) => ({ kind: "link", href: match[1] ?? "", children: [{ kind: "text", text: match[1] ?? "" }] }) },
+  { pattern: /\bhttps?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]/y, run: (match) => ({ kind: "link", href: match[0], children: [{ kind: "text", text: match[0] }] }) },
+];
+
+/** The characters a run can start with: a code span's backtick, then each rule's first character. */
+const RUN_STARTS = new Set(["`", "!", "[", "*", "_", "<", "h"]);
+
+/** The run that starts at `at`, trying code first and then each rule in order; null when none does. */
+const runAt = (source: string, at: number): InlineMatch | null => {
+  if (!RUN_STARTS.has(source[at] ?? "")) return null;
+  if (source[at] === "`") return codeAt(source, at);
+  for (const rule of INLINE_RULES) {
+    rule.pattern.lastIndex = at;
+    const match = rule.pattern.exec(source);
+    if (match !== null) return { end: at + match[0].length, run: rule.run(match) };
+  }
+  return null;
+};
 
 /** The text of a line as its runs: code, bold, emphasis, links and images, the rest as written. */
 export const parseInline = (source: string): readonly Inline[] => {
   const out: Inline[] = [];
   let last = 0;
-  for (const match of source.matchAll(INLINE)) {
-    if (match.index > last) out.push(text(source.slice(last, match.index)));
-    last = match.index + match[0].length;
-    const [whole, ticks, code, imageAlt, imageSrc, linkText, linkHref, strong, star, underscore, autolink] = match;
-    if (ticks !== undefined && code !== undefined) out.push({ kind: "code", text: code.trim() });
-    else if (imageSrc !== undefined) out.push({ kind: "image", alt: imageAlt ?? "", src: imageSrc });
-    else if (linkHref !== undefined) out.push({ kind: "link", href: linkHref, children: parseInline(linkText ?? "") });
-    else if (strong !== undefined) out.push({ kind: "strong", children: parseInline(strong) });
-    else if (star !== undefined) out.push({ kind: "emphasis", children: parseInline(star) });
-    else if (underscore !== undefined) out.push({ kind: "emphasis", children: parseInline(underscore) });
-    else out.push({ kind: "link", href: autolink ?? whole, children: [{ kind: "text", text: autolink ?? whole }] });
+  let at = 0;
+  while (at < source.length) {
+    const found = runAt(source, at);
+    if (found === null) {
+      at += 1;
+      continue;
+    }
+    if (at > last) out.push(text(source.slice(last, at)));
+    out.push(found.run);
+    last = found.end;
+    at = found.end;
   }
   if (last < source.length) out.push(text(source.slice(last)));
   return out;
@@ -78,7 +168,7 @@ const indentOf = (line: string): number => (/^\s*/.exec(line.replaceAll("\t", TA
 
 const cellsOf = (line: string): string[] => {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
+  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll(String.raw`\|`, "|"));
 };
 
 const alignOf = (cell: string): CellAlign => {
@@ -89,12 +179,15 @@ const alignOf = (cell: string): CellAlign => {
   return left ? "left" : null;
 };
 
+/** A table's rule line: cells of dashes between pipes, the outer pipes optional. */
+const isTableRule = (line: string): boolean => cellsOf(line).every((cell) => TABLE_RULE_CELL.test(cell));
+
 const isTableStart = (lines: readonly string[], at: number): boolean =>
-  (lines[at] ?? "").includes("|") && TABLE_RULE.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-");
+  (lines[at] ?? "").includes("|") && isTableRule(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-");
 
 const startsBlock = (lines: readonly string[], at: number): boolean => {
   const line = lines[at] ?? "";
-  return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || LIST_ITEM.test(line) || QUOTE.test(line) || IMAGE_LINE.test(line) || isTableStart(lines, at);
+  return FENCE.test(line.trim()) || headingOf(line) !== null || RULE.test(line) || listItemOf(line) !== null || QUOTE.test(line) || IMAGE_LINE.test(line) || isTableStart(lines, at);
 };
 
 interface Step {
@@ -103,7 +196,7 @@ interface Step {
 }
 
 const fenceAt = (lines: readonly string[], at: number): Step | null => {
-  const open = FENCE.exec(lines[at] ?? "");
+  const open = FENCE.exec((lines[at] ?? "").trim());
   if (open?.[1] === undefined) return null;
   const mark = open[1];
   const body: string[] = [];
@@ -145,41 +238,55 @@ const continuesItem = (lines: readonly string[], from: number, indent: number): 
   return next !== undefined && indentOf(next) > indent;
 };
 
+/** Where the body of a list item indented at `indent` ends, from the line after the item's own. */
+const itemEnd = (lines: readonly string[], from: number, indent: number): number => {
+  let i = from;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const ends = line.trim() === "" ? !continuesItem(lines, i + 1, indent) : indentOf(line) <= indent;
+    if (ends) break;
+    i += 1;
+  }
+  return i;
+};
+
+/** A list item from its words and the lines of its body, which hold its nested blocks. */
+const listItem = (words: string, body: readonly string[]): ListItem => {
+  const box = CHECKBOX.exec(words);
+  const inner = body.filter((line) => line.trim() !== "").map(indentOf);
+  const cut = inner.length === 0 ? 0 : Math.min(...inner);
+  return {
+    checked: box === null ? null : box[1] !== " ",
+    inline: parseInline(box === null ? words : (box[2] ?? "").trimStart()),
+    children: parseLines(body.map((line) => line.replaceAll("\t", TAB).slice(cut))),
+  };
+};
+
+interface ItemAt {
+  readonly at: number;
+  readonly words: string;
+}
+
+/** The next item of the same list after `from`; a blank line between two items of one list does not end it. */
+const followingItem = (lines: readonly string[], from: number, indent: number, ordered: boolean): ItemAt | null => {
+  let ahead = from;
+  while (ahead < lines.length && (lines[ahead] ?? "").trim() === "") ahead += 1;
+  const line = lines[ahead] ?? "";
+  const item = listItemOf(line);
+  return item !== null && indentOf(line) === indent && item.ordered === ordered ? { at: ahead, words: item.text } : null;
+};
+
 const listAt = (lines: readonly string[], at: number): Step | null => {
-  const first = LIST_ITEM.exec(lines[at] ?? "");
+  const first = listItemOf(lines[at] ?? "");
   if (first === null) return null;
   const indent = indentOf(lines[at] ?? "");
-  const ordered = first[3] !== undefined;
   const items: ListItem[] = [];
-  let i = at;
-  while (i < lines.length) {
-    const item = LIST_ITEM.exec(lines[i] ?? "");
-    if (item === null || indentOf(lines[i] ?? "") !== indent || (item[3] !== undefined) !== ordered) break;
-    const box = CHECKBOX.exec(item[4] ?? "");
-    const body: string[] = [];
-    i += 1;
-    while (i < lines.length) {
-      const line = lines[i] ?? "";
-      if (line.trim() === "") {
-        if (!continuesItem(lines, i + 1, indent)) break;
-      } else if (indentOf(line) <= indent) break;
-      body.push(line);
-      i += 1;
-    }
-    const inner = body.filter((line) => line.trim() !== "").map(indentOf);
-    const cut = inner.length === 0 ? 0 : Math.min(...inner);
-    items.push({
-      checked: box === null ? null : box[1] !== " ",
-      inline: parseInline(box === null ? (item[4] ?? "") : (box[2] ?? "")),
-      children: parseLines(body.map((line) => line.replaceAll("\t", TAB).slice(cut))),
-    });
-    // A blank line between two items of one list does not end it.
-    let ahead = i;
-    while (ahead < lines.length && (lines[ahead] ?? "").trim() === "") ahead += 1;
-    const following = LIST_ITEM.exec(lines[ahead] ?? "");
-    if (following !== null && indentOf(lines[ahead] ?? "") === indent && (following[3] !== undefined) === ordered) i = ahead;
+  let next = at;
+  for (let item: ItemAt | null = { at, words: first.text }; item !== null; item = followingItem(lines, next, indent, first.ordered)) {
+    next = itemEnd(lines, item.at + 1, indent);
+    items.push(listItem(item.words, lines.slice(item.at + 1, next)));
   }
-  return { block: { kind: "list", ordered, items }, next: i };
+  return { block: { kind: "list", ordered: first.ordered, items }, next };
 };
 
 const paragraphAt = (lines: readonly string[], at: number): Step => {
@@ -201,10 +308,10 @@ const parseLines = (lines: readonly string[]): readonly Block[] => {
       i += 1;
       continue;
     }
-    const heading = HEADING.exec(line);
+    const heading = headingOf(line);
     const image = IMAGE_LINE.exec(line);
     let step: Step | null = fenceAt(lines, i);
-    if (step === null && heading !== null) step = { block: { kind: "heading", level: (heading[1] ?? "#").length, inline: parseInline(heading[2] ?? "") }, next: i + 1 };
+    if (step === null && heading !== null) step = { block: { kind: "heading", level: heading.level, inline: parseInline(heading.text) }, next: i + 1 };
     if (step === null && RULE.test(line)) step = { block: { kind: "rule" }, next: i + 1 };
     if (step === null && image !== null) step = { block: { kind: "image", alt: image[1] ?? "", src: image[2] ?? "" }, next: i + 1 };
     step ??= tableAt(lines, i) ?? listAt(lines, i) ?? quoteAt(lines, i) ?? paragraphAt(lines, i);

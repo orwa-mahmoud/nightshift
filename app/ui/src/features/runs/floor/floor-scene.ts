@@ -215,10 +215,10 @@ export class FloorScene {
 
   /** A line from each station that waits to every item it waits on, for as long as it waits. */
   #drawLinks(state: FloorState): void {
-    for (const line of [...this.#links.children]) {
-      this.#links.remove(line);
+    for (const line of this.#links.children) {
       if (isLine(line)) disposeLine(line);
     }
+    this.#links.clear();
     for (const station of state.stations) {
       const to = this.#stations.get(station.itemId)?.group.position;
       for (const itemId of station.waitingOn) {

@@ -5,7 +5,6 @@ import type {
   AttachmentsRefused,
   ChangeSessionRequest,
   ChatAttachment,
-  ChatHost,
   ChatSessionSummary,
   MessageAccepted,
   RewindRequest,
@@ -20,7 +19,7 @@ import { ApiError, getJson, sendJson } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 
 export interface SessionsResponse {
-  readonly hosts: readonly ChatHost[];
+  readonly hosts: readonly string[];
   readonly sessions: readonly ChatSessionSummary[];
 }
 

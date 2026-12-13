@@ -1,8 +1,7 @@
 import { CONTEXT_THRESHOLDS, type ContextThresholds } from "@contracts/settings";
-import { useContextThresholds } from "@shared/settings/use-settings";
 import { NAMESPACES } from "@core/constants";
 import { NumberInput } from "@mantine/core";
-import { useUpdateSettings } from "@shared/settings/use-settings";
+import { useContextThresholds, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
 import { SettingRow } from "./SettingRow";

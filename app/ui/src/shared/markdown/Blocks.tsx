@@ -3,6 +3,7 @@ import { IconSquare, IconSquareCheck } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import type { Block, Inline, ListItem } from "./parse";
 import { plainText } from "./parse";
+import { withKeys } from "@shared/ui/keys";
 
 /** Where a link a record writes leads: an address the browser opens, or something the app does. */
 export type LinkTarget = { readonly href: string } | { readonly onClick: () => void };
@@ -76,8 +77,8 @@ export const FilePath = ({ path, label }: Readonly<{ path: string; label: string
 
 export const Inlines = ({ inline, context = {} }: Readonly<{ inline: readonly Inline[]; context?: BlockContext }>) => (
   <>
-    {inline.map((run, index) => (
-      <InlineRun key={index} run={run} context={context} />
+    {withKeys(inline, (run) => JSON.stringify(run)).map(({ key, item: run }) => (
+      <InlineRun key={key} run={run} context={context} />
     ))}
   </>
 );
@@ -120,8 +121,8 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
     case "list":
       return (
         <List type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ overflowWrap: "anywhere" }}>
-          {block.items.map((item, index) => (
-            <Item key={index} item={item} context={context} />
+          {withKeys(block.items, (item) => JSON.stringify(item)).map(({ key, item }) => (
+            <Item key={key} item={item} context={context} />
           ))}
         </List>
       );
@@ -131,18 +132,18 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
           <Table withTableBorder withColumnBorders striped fz="sm">
             <Table.Thead>
               <Table.Tr>
-                {block.header.map((cell, index) => (
-                  <Table.Th key={index} ta={block.align[index] ?? undefined}>
+                {withKeys(block.header, plainText).map(({ key, item: cell }, index) => (
+                  <Table.Th key={key} ta={block.align[index] ?? undefined}>
                     <Inlines inline={cell} context={context} />
                   </Table.Th>
                 ))}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {block.rows.map((row, rowIndex) => (
-                <Table.Tr key={rowIndex}>
-                  {row.map((cell, index) => (
-                    <Table.Td key={index} ta={block.align[index] ?? undefined}>
+              {withKeys(block.rows, (row) => JSON.stringify(row)).map(({ key, item: row }) => (
+                <Table.Tr key={key}>
+                  {withKeys(row, plainText).map(({ key: cellKey, item: cell }, index) => (
+                    <Table.Td key={cellKey} ta={block.align[index] ?? undefined}>
                       <Inlines inline={cell} context={context} />
                     </Table.Td>
                   ))}
@@ -174,8 +175,8 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
 /** A record's blocks drawn as a person reads them: text, lists, tables and pictures, never the Markdown itself. */
 export const Blocks = ({ blocks, context = {}, gap = "xs" }: Readonly<{ blocks: readonly Block[]; context?: BlockContext; gap?: number | string }>) => (
   <Stack gap={gap} data-testid="record-text">
-    {blocks.map((block, index) => (
-      <BlockView key={index} block={block} context={context} />
+    {withKeys(blocks, (block) => JSON.stringify(block)).map(({ key, item: block }) => (
+      <BlockView key={key} block={block} context={context} />
     ))}
   </Stack>
 );

@@ -1,6 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Switch } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
 import { useCharacterSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -20,7 +20,7 @@ export const CharactersSection = () => {
           <Switch aria-labelledby={labelId} checked={plain} disabled={update.isPending} onChange={(event) => { update.mutate({ characters: { plain: event.currentTarget.checked } }); }} />
         )}
       </SettingRow>
-      {update.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${update.error instanceof ApiError ? update.error.code : "internal"}`) }} />}
+      {update.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${errorCodeOf(update.error)}`) }} />}
     </Section>
   );
 };

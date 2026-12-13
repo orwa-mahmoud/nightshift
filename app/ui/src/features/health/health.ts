@@ -42,5 +42,8 @@ export const worstOf = (health: ProjectHealth): HealthLevel => {
 /** The findings about one part of a project. */
 export const inArea = (findings: readonly PlacedFinding[], area: HealthArea): readonly PlacedFinding[] => findings.filter(({ finding }) => finding.area === area);
 
+/** A single quote inside a single-quoted shell word: close the quote, an escaped quote, open it again. */
+const QUOTED_QUOTE = String.raw`'\''`;
+
 /** The command a finding's fix is, as a person would type it. */
-export const commandOf = (fix: readonly string[]): string => ["ns", ...fix.map((word) => (/^[\w./:@-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`))].join(" ");
+export const commandOf = (fix: readonly string[]): string => ["ns", ...fix.map((word) => (/^[\w./:@-]+$/.test(word) ? word : `'${word.replaceAll("'", QUOTED_QUOTE)}'`))].join(" ");

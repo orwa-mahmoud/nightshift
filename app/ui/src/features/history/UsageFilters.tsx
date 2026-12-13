@@ -16,7 +16,9 @@ export interface UsageFilterState {
   readonly model: string | null;
 }
 
-const isPeriod = (value: string | null): value is Period => Object.values(PERIODS).some((period) => period === value);
+const PERIOD_NAMES: readonly string[] = Object.values(PERIODS);
+
+const isPeriod = (value: string | null): value is Period => value !== null && PERIOD_NAMES.includes(value);
 
 /** The History filter as the address holds it, and the ways to change it. Defaults leave the address clean. */
 export const useUsageFilterState = () => {

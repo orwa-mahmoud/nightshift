@@ -25,14 +25,29 @@ interface Shown {
 /** Whether the server serves the attachment's own image, for its preview. */
 const hasImage = (attachment: Shown): boolean => attachment.kind === ATTACHMENT_KINDS.upload && attachment.id !== "" && attachment.mediaType.startsWith("image/");
 
+/** The attachment's own image when the server serves one, else an icon for its kind. */
+const Preview = ({ attachment, sessionId }: Readonly<{ attachment: Shown; sessionId: string | null }>) => {
+  if (sessionId !== null && hasImage(attachment)) {
+    return <Image src={CHAT_PATHS.attachment(sessionId, attachment.id)} alt={attachment.name} w={THUMBNAIL} h={THUMBNAIL} radius="xs" fit="cover" data-testid="attachment-image" />;
+  }
+  return attachment.kind === ATTACHMENT_KINDS.record ? <IconFileText size={ICON} /> : <IconFile size={ICON} />;
+};
+
 /** The words for how an attachment goes to the agent, or why it cannot. */
 export const useAttachmentStatus = () => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
+  const delivery = (way: AttachmentDelivery): string => (way === ATTACHMENT_DELIVERIES.image ? t("attachments.asImage") : t("attachments.asPath"));
+  const refusal = (refused: AttachmentRefusal): string =>
+    refused.code === ATTACHMENT_REFUSALS.personLimit ? t("attachments.refusal.person-limit", { limit: format.bytes(refused.limit ?? 0) }) : t(`attachments.refusal.${refused.code}`);
   return {
-    delivery: (delivery: AttachmentDelivery) => (delivery === ATTACHMENT_DELIVERIES.image ? t("attachments.asImage") : t("attachments.asPath")),
-    refusal: (refusal: AttachmentRefusal) =>
-      refusal.code === ATTACHMENT_REFUSALS.personLimit ? t("attachments.refusal.person-limit", { limit: format.bytes(refusal.limit ?? 0) }) : t(`attachments.refusal.${refusal.code}`),
+    delivery,
+    refusal,
+    /** Why a kept attachment cannot go, else how it goes; null when neither is known yet. */
+    of: (attachment: Readonly<{ refusal: AttachmentRefusal | null; delivery: AttachmentDelivery | null }>): string | null => {
+      if (attachment.refusal !== null) return refusal(attachment.refusal);
+      return attachment.delivery === null ? null : delivery(attachment.delivery);
+    },
   };
 };
 
@@ -59,13 +74,7 @@ export const AttachmentChip = ({ attachment, sessionId, status, problem = false,
   return (
     <Paper withBorder radius="sm" p={4} maw={260} data-testid="attachment" data-problem={problem} style={problem ? { borderColor: "var(--mantine-color-red-5)" } : undefined}>
       <Group gap={6} wrap="nowrap">
-        {sessionId !== null && hasImage(attachment) ? (
-          <Image src={CHAT_PATHS.attachment(sessionId, attachment.id)} alt={attachment.name} w={THUMBNAIL} h={THUMBNAIL} radius="xs" fit="cover" data-testid="attachment-image" />
-        ) : attachment.kind === ATTACHMENT_KINDS.record ? (
-          <IconFileText size={ICON} />
-        ) : (
-          <IconFile size={ICON} />
-        )}
+        <Preview attachment={attachment} sessionId={sessionId} />
         <Stack gap={0} style={{ minWidth: 0, flex: 1 }}>
           <Text size="xs" fw={500} truncate dir="auto">
             {attachment.name}
@@ -216,10 +225,7 @@ export const DraftAttachmentList = ({ files, sessionId }: Readonly<{ files: Draf
     if (draft.stage === "uploading") return t("attachments.uploading");
     if (draft.stage === "removing") return t("attachments.removing");
     if (draft.error !== null) return draft.error;
-    const refusal = draft.attachment?.refusal ?? null;
-    if (refusal !== null) return status.refusal(refusal);
-    const delivery = draft.attachment?.delivery ?? null;
-    return delivery === null ? null : status.delivery(delivery);
+    return draft.attachment === null ? null : status.of(draft.attachment);
   };
   return (
     <Group gap={6} mb={4} data-testid="chat-attachments">

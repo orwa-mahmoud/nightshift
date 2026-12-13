@@ -15,7 +15,7 @@ import {
 import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
 import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
@@ -71,7 +71,7 @@ const useFontPixels = () => {
 const MutationError = ({ error }: Readonly<{ error: Error | null }>) => {
   const { t } = useTranslation();
   if (error === null) return null;
-  return <StateView state={{ kind: "failed", message: t(`errors.${error instanceof ApiError ? error.code : "internal"}`) }} />;
+  return <StateView state={{ kind: "failed", message: t(`errors.${errorCodeOf(error)}`) }} />;
 };
 
 /** Each part saves itself the moment it changes; there is no page-wide save. */

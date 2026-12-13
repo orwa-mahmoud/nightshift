@@ -72,7 +72,7 @@ export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
     );
   }
   return (
-    <Accordion multiple variant="separated" defaultValue={sections.slice(0, 1).map(keyOf)} data-testid="plan-contract">
+    <Accordion multiple variant="separated" defaultValue={sections.slice(0, 1).map((section, index) => keyOf(section, index))} data-testid="plan-contract">
       {sections.map((section, index) => (
         <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
           <Accordion.Control>{section.heading === "" ? t("contractOpening") : section.heading}</Accordion.Control>
@@ -86,6 +86,9 @@ export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
 };
 
 const seatText = (seat: Seat): string => [seat.host, seat.model, seat.effort].filter((part) => part !== undefined && part !== "").join(" · ");
+
+/** Who reviews an item: its seat, or `none` in words when the plan names no review. */
+const reviewText = (review: NonNullable<PlanItem["review"]>, none: string): string => (review === "none" ? none : seatText(review));
 
 /** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
@@ -105,7 +108,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             <Text size="xs" c="dimmed">
               {[
                 item.worker === null ? null : `${t("worker")}: ${seatText(item.worker)}`,
-                item.review === null ? null : `${t("review")}: ${item.review === "none" ? t("reviewNone") : seatText(item.review)}`,
+                item.review === null ? null : `${t("review")}: ${reviewText(item.review, t("reviewNone"))}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatText).join(", ")}`,
                 item.attempts === null ? null : t("attempts", { count: item.attempts.count, pace: item.attempts.paceWords }),
                 item.attempts === null ? null : t("attemptLanes", { lanes: item.attempts.lanes.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),

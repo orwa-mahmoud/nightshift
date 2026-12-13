@@ -3,11 +3,12 @@ import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, RUN_PATHS } from "@co
 import { SHIPPED_COMMENT_KIND } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
-import { ApiError, sendJson } from "@shared/api/client";
+import { errorCodeOf, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
 import { usePlans } from "@shared/plans/use-plans";
 import { useSettings } from "@shared/settings/use-settings";
+import { withKeys } from "@shared/ui/keys";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -39,16 +40,22 @@ const Failure = ({ error }: Readonly<{ error: unknown }>) => {
   if (error === null) return null;
   return (
     <Text size="xs" c="red" role="alert">
-      {t(`errors.${error instanceof ApiError ? error.code : "internal"}`)}
+      {t(`errors.${errorCodeOf(error)}`)}
     </Text>
   );
+};
+
+/** Where a comment stands: a note is kept; a question or request is open until the agent answers it, then resolved. */
+const commentState = (comment: ReceiptComment): "kept" | "open" | "resolved" => {
+  if (comment.kind === COMMENT_KINDS.note) return "kept";
+  return comment.open ? "open" : "resolved";
 };
 
 /** One comment with what the agent answered under it. */
 const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
-  const state = comment.kind === COMMENT_KINDS.note ? "kept" : comment.open ? "open" : "resolved";
+  const state = commentState(comment);
   return (
     <Paper withBorder radius="md" p="xs" data-testid="receipt-comment" data-kind={comment.kind} data-state={state}>
       <Stack gap={4}>
@@ -68,8 +75,8 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
         <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {comment.text}
         </Text>
-        {comment.replies.map((reply, index) => (
-          <Stack key={index} gap={2} ps="sm" style={{ borderInlineStart: "2px solid var(--mantine-color-default-border)" }} data-testid="comment-reply">
+        {withKeys(comment.replies, (reply) => `${reply.at} ${reply.text}`).map(({ key, item: reply }) => (
+          <Stack key={key} gap={2} ps="sm" style={{ borderInlineStart: "2px solid var(--mantine-color-default-border)" }} data-testid="comment-reply">
             <Text size="xs" c="dimmed">
               {t("itemReview.reply")} · {format.span(reply.at)}
               {reply.commit !== "" && (
@@ -217,8 +224,8 @@ export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: Revie
             </Group>
           )}
         </Group>
-        {verdicts.map((verdict, index) => (
-          <Text key={index} size="xs" c="dimmed" data-testid="review-verdict" data-verdict={verdict.verdict} style={{ overflowWrap: "anywhere" }}>
+        {withKeys(verdicts, (verdict) => `${verdict.verdict} ${verdict.by} ${verdict.at}`).map(({ key, item: verdict }) => (
+          <Text key={key} size="xs" c="dimmed" data-testid="review-verdict" data-verdict={verdict.verdict} style={{ overflowWrap: "anywhere" }}>
             {verdict.verdict === "accepted"
               ? t("itemReview.acceptedBy", { who: verdict.by, when: format.span(verdict.at) })
               : t("itemReview.sentBackBy", { who: verdict.by, when: format.span(verdict.at), reason: verdict.reason, to: verdict.to, revision: verdict.revision })}

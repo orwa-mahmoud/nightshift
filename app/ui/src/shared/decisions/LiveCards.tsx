@@ -6,7 +6,7 @@ import { IconBell } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError } from "../api/client";
+import { ApiError, errorCodeOf } from "../api/client";
 import { reportError } from "../api/report-error";
 import type { ProjectDecision } from "./answer";
 import { decisionKey, STATE_COLOURS } from "./answer";
@@ -120,7 +120,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
             {failed && (
               <Group gap="xs" justify="space-between" wrap="nowrap">
                 <Text size="xs" c="red" role="alert">
-                  {tCommon(`errors.${send.error instanceof ApiError ? send.error.code : "internal"}`)}
+                  {tCommon(`errors.${errorCodeOf(send.error)}`)}
                 </Text>
                 {/* The same press again, under the same name, so it can only count once. */}
                 <Button size="compact-xs" variant="subtle" onClick={() => { send.mutate(send.variables); }}>

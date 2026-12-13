@@ -1,15 +1,15 @@
 import { EFFORT_SUPPORT } from "@contracts/agents";
-import type { ChangeSessionRequest, ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
-import { ATTACHMENT_KINDS, PERMISSION_DECISIONS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import type { ChangeSessionRequest, ChatSessionSummary, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
+import { ATTACHMENT_KINDS, CHAT_PATHS, PERMISSION_DECISIONS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import type { RunSummary } from "@contracts/runs";
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
-import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
+import { DEFAULT_TOOL_DENSITY, MODEL_ROLES, modelConnectionKey, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Alert, Badge, Button, Code, FileButton, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { pickable } from "@shared/agents/model-choices";
-import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
-import { ApiError } from "@shared/api/client";
+import { ApiError, sendJson } from "@shared/api/client";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { useModelPreferences, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
@@ -20,16 +20,13 @@ import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode
 import { useTranslation } from "react-i18next";
 import { answerAsk, attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
-import { contextOf, switchCheck, windowFor } from "@shared/chat/context";
-import { CHAT_PATHS } from "@contracts/chat";
-import { sendJson } from "@shared/api/client";
+import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
 import { ContextRing } from "./ContextRing";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { textArgument } from "@shared/catalog/catalog";
 import { useAction } from "@shared/catalog/context";
 import { DraftAttachmentList, type DraftAttachments, useDraftAttachments } from "./attachments";
 import { type RecordChoice, RecordMenu } from "./RecordMenu";
-import { shareOf } from "@shared/chat/context";
 import { QueueLine, useQueueActions } from "./QueueLine";
 import { SessionCharacter } from "./SessionCharacter";
 import { Thread } from "./Thread";
@@ -131,7 +128,7 @@ const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: P
 
 /** What a conversation runs on: its agent, the connection it reaches a provider through, its model and its effort. */
 interface ChatSeat {
-  readonly host: ChatHost;
+  readonly host: string;
   readonly connection: string | null;
   readonly model: string | null;
   readonly effort: string | null;
@@ -358,6 +355,114 @@ interface Props {
 /** What makes a transcript entry itself: when it was, what kind, and what it says. */
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
+/** What a conversation not started yet will start on. */
+interface Chosen {
+  readonly host: string | null;
+  readonly connection: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
+
+const NOTHING_CHOSEN: Chosen = { host: null, connection: null, model: null, effort: null };
+
+/**
+ * The run a new run session is for: the one its place named, the one the person picked while it is
+ * still going, or the only one going; null while the person still has to pick.
+ */
+const runFor = (runId: string | undefined, going: readonly RunSummary[], pickedRun: string | null): string | null => {
+  if (runId !== undefined) return runId;
+  if (going.some((run) => run.id === pickedRun)) return pickedRun;
+  return going.length === 1 ? (going[0]?.id ?? null) : null;
+};
+
+/**
+ * What a conversation not started yet starts on after `update`. Another agent starts on its own
+ * default connection, model and effort; another connection on its own models.
+ */
+const nextChosen = (chosen: Chosen, update: ChangeSessionRequest): Chosen => {
+  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host };
+  if (update.connection !== undefined) return { ...chosen, connection: update.connection, model: null, effort: null };
+  return { ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) };
+};
+
+/** The connection a switch lands on: the new agent's default, the connection asked for, or the one the conversation has. */
+const destinationConnection = (update: ChangeSessionRequest, session: ChatSessionSummary | null): string | null => {
+  if (update.host !== undefined) return null;
+  if (update.connection !== undefined) return update.connection;
+  return session?.connection ?? null;
+};
+
+/** The model a switch lands on: the model asked for, the destination's default when the agent or connection moves, or the one the conversation has. */
+const destinationModel = (update: ChangeSessionRequest, moves: boolean, session: ChatSessionSummary | null): string | null => {
+  if (update.model !== undefined) return update.model;
+  if (moves) return null;
+  return session?.model ?? null;
+};
+
+/** The conversation's name and state, and the ways to move it to another place or stop it. */
+const ChatHeader = ({ session, sessionId, place, purpose, working, onMove, onStop }: Readonly<{
+  session: ChatSessionSummary | null;
+  sessionId: string | null;
+  place: ChatPlace;
+  purpose: SessionPurpose;
+  working: boolean;
+  onMove: ((place: ChatPlace, sessionId: string) => void) | undefined;
+  onStop: (sessionId: string) => void;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  return (
+    <Group justify="space-between" gap="xs" wrap="nowrap">
+      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+        <Text fw={600} size="sm" truncate>
+          {session?.title ?? t(`purpose.${purpose}`)}
+        </Text>
+        {session !== null && (
+          <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
+            {t(`state.${session.state}`)}
+          </Badge>
+        )}
+        {session?.runId != null && (
+          <Badge size="xs" variant="outline" color="gray" data-testid="chat-run">
+            {t("run.bound", { run: session.runId })}
+          </Badge>
+        )}
+      </Group>
+      {sessionId !== null && (
+        <Group gap={2} wrap="nowrap">
+          {place !== "panel" && (
+            <Tooltip label={t("actions.toPanel")}>
+              <ActionIcon variant="subtle" aria-label={t("actions.toPanel")} onClick={() => onMove?.("panel", sessionId)}>
+                <IconLayoutSidebarRight size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {place === "panel" && (
+            <Tooltip label={t("actions.fullPage")}>
+              <ActionIcon variant="subtle" aria-label={t("actions.fullPage")} onClick={() => onMove?.("page", sessionId)}>
+                <IconMaximize size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {place !== "window" && (
+            <Tooltip label={t("actions.popOut")}>
+              <ActionIcon variant="subtle" aria-label={t("actions.popOut")} onClick={() => onMove?.("window", sessionId)}>
+                <IconExternalLink size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {working && (
+            <Tooltip label={t("actions.stop")}>
+              <ActionIcon variant="subtle" color="red" aria-label={t("actions.stop")} onClick={() => { onStop(sessionId); }}>
+                <IconPlayerStop size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </Group>
+      )}
+    </Group>
+  );
+};
+
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, runId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -372,7 +477,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   /** What is still arriving, for the scroll to follow. */
   const streaming = partial + thinking;
   /** What a conversation not started yet will start on. */
-  const [chosen, setChosen] = useState<{ host: ChatHost | null; connection: string | null; model: string | null; effort: string | null }>({ host: null, connection: null, model: null, effort: null });
+  const [chosen, setChosen] = useState<Chosen>(NOTHING_CHOSEN);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** What the message being written answers and quotes. */
@@ -382,7 +487,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const projectRuns = useProjectRuns(choosesRun ? (projectId ?? "") : "");
   const going = (projectRuns.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
   const [pickedRun, setPickedRun] = useState<string | null>(null);
-  const forRun = runId ?? (going.some((run) => run.id === pickedRun) ? pickedRun : going.length === 1 ? (going[0]?.id ?? null) : null);
+  const forRun = runFor(runId, going, pickedRun);
   const needsRun = choosesRun && going.length > 1 && forRun === null;
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
@@ -398,7 +503,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     const connection = agent?.connections.find((candidate) => candidate.id === (connectionId ?? agent.defaultConnection));
     return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
   };
-  const seat = { connection: session === null ? chosen.connection : session.connection, model: session === null ? chosen.model : session.model };
+  /** Where the conversation sits: on what it was started on, or on what the person chose for it before it starts. */
+  const seat = session ?? chosen;
   const modelInUse = seat.model ?? context.model;
   const window = windowFor(ownWindow(host, seat.connection, modelInUse), context.hostWindow, modelInUse);
   const canCompact = agents.find((agent) => agent.host === host)?.capabilities.chatCompact ?? false;
@@ -612,18 +718,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
 
   const change = (update: ChangeSessionRequest) => {
     if (sessionId === null) {
-      // Another agent starts on its own default connection, model and effort; another connection on its own models.
-      if (update.host !== undefined) setChosen({ host: update.host, connection: null, model: null, effort: null });
-      else if (update.connection !== undefined) setChosen({ ...chosen, connection: update.connection, model: null, effort: null });
-      else setChosen({ ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) });
+      setChosen(nextChosen(chosen, update));
       return;
     }
     // Before a switch, only what is carried to the destination is weighed against its window.
     const moves = update.host !== undefined || update.connection !== undefined;
     if (moves || update.model !== undefined) {
       const toHost = update.host ?? host;
-      const toConnection = update.host !== undefined ? null : update.connection !== undefined ? update.connection : (session?.connection ?? null);
-      const toModel = update.model !== undefined ? update.model : moves ? null : (session?.model ?? null);
+      const toConnection = destinationConnection(update, session);
+      const toModel = destinationModel(update, moves, session);
       const check = switchCheck({ purpose: session?.purpose ?? purpose, change: update, used: context.used, destinationWindow: windowFor(ownWindow(toHost, toConnection, toModel), null, toModel) });
       if (check.kind === "over") {
         setHeldSwitch({ update, carried: check.carried, window: check.window });
@@ -646,55 +749,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
       {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
       {(place !== "panel" || session !== null) && (
-      <Group justify="space-between" gap="xs" wrap="nowrap">
-        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-          <Text fw={600} size="sm" truncate>
-            {session?.title ?? t(`purpose.${purpose}`)}
-          </Text>
-          {session !== null && (
-            <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
-              {t(`state.${session.state}`)}
-            </Badge>
-          )}
-          {session?.runId != null && (
-            <Badge size="xs" variant="outline" color="gray" data-testid="chat-run">
-              {t("run.bound", { run: session.runId })}
-            </Badge>
-          )}
-        </Group>
-        {sessionId !== null && (
-          <Group gap={2} wrap="nowrap">
-            {place !== "panel" && (
-              <Tooltip label={t("actions.toPanel")}>
-                <ActionIcon variant="subtle" aria-label={t("actions.toPanel")} onClick={() => onMove?.("panel", sessionId)}>
-                  <IconLayoutSidebarRight size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-            {place === "panel" && (
-              <Tooltip label={t("actions.fullPage")}>
-                <ActionIcon variant="subtle" aria-label={t("actions.fullPage")} onClick={() => onMove?.("page", sessionId)}>
-                  <IconMaximize size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-            {place !== "window" && (
-              <Tooltip label={t("actions.popOut")}>
-                <ActionIcon variant="subtle" aria-label={t("actions.popOut")} onClick={() => onMove?.("window", sessionId)}>
-                  <IconExternalLink size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-            {working && (
-              <Tooltip label={t("actions.stop")}>
-                <ActionIcon variant="subtle" color="red" aria-label={t("actions.stop")} onClick={() => void run(() => stopSession(sessionId))}>
-                  <IconPlayerStop size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-          </Group>
-        )}
-      </Group>
+        <ChatHeader session={session} sessionId={sessionId} place={place} purpose={purpose} working={working} onMove={onMove} onStop={(id) => void run(() => stopSession(id))} />
       )}
       {session !== null && <SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} />}
       {fromEvents && (
@@ -709,7 +764,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       )}
       {host !== null && (
         <SeatPicker
-          seat={session === null ? { host, connection: chosen.connection, model: chosen.model, effort: chosen.effort } : { host, connection: session.connection, model: session.model, effort: session.effort }}
+          seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }}
           projectId={session?.projectId ?? projectId ?? null}
           onChange={change}
         />
@@ -721,7 +776,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               {t("empty")}
             </Text>
           )}
-          {fromEvents ? (
+          {fromEvents && (
             <Thread
               items={thread}
               sessionId={sessionId}
@@ -733,9 +788,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               {...(onStarted === undefined ? {} : { onOpenSession: onStarted })}
               {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
             />
-          ) : (
-            legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)
           )}
+          {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
           {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}
           {working && streaming === "" && pending.length === 0 && (
             <Group gap="xs">

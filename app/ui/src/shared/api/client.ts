@@ -70,3 +70,8 @@ export const sendJson = async <T>(
   if (!response.ok) throw new ApiError(isErrorBody(answer) ? answer.error : ERROR_CODES.internal, response.status, path, undefined, isErrorBody(answer) ? answer.detail : undefined, answer);
   return answer as T;
 };
+
+/** The code of a failed call: the server's own for an `ApiError`, `internal` for anything else. */
+export function errorCodeOf(error: unknown): ApiErrorCode {
+  return error instanceof ApiError ? error.code : ERROR_CODES.internal;
+}

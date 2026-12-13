@@ -63,7 +63,11 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
       // In a right-to-left language the list runs the other way, so the keys follow what the eye sees.
       const back = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
       const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
-      const to = event.key === back ? previousKey : event.key === forward ? nextKey : undefined;
+      const stepTo = (key: string): string | undefined => {
+        if (key === back) return previousKey;
+        return key === forward ? nextKey : undefined;
+      };
+      const to = stepTo(event.key);
       if (to === undefined) return;
       event.preventDefault();
       onOpen(to);

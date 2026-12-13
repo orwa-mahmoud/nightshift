@@ -7,7 +7,8 @@ import type { ContextState, WindowOf } from "@shared/chat/context";
 import { RING_TONES, shareOf, sizeLabel, toneOf } from "@shared/chat/context";
 import { useFormat } from "@shared/format";
 import { useContextThresholds } from "@shared/settings/use-settings";
-import { useMutation } from "@tanstack/react-query";
+import { type UseMutationResult, useMutation } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 const TONE_COLOURS = { [RING_TONES.neutral]: "gray", [RING_TONES.calm]: "teal", [RING_TONES.amber]: "yellow", [RING_TONES.red]: "red" } as const;
@@ -36,6 +37,46 @@ const Row = ({ label, children }: Readonly<{ label: string; children: string }>)
     </Text>
   </Stack>
 );
+
+type ChatT = TFunction<typeof NAMESPACES.chat>;
+type Format = ReturnType<typeof useFormat>;
+
+/** The tokens in use: unknown, alone when no window applies, or out of the window with its share. */
+const inUseText = (t: ChatT, format: Format, { used, window, percent, agent }: Readonly<{ used: number | null; window: WindowOf | null; percent: number | null; agent: string }>): string => {
+  if (used === null) return t("context.unknownUse", { agent });
+  if (window === null || percent === null) return t("context.inUseAlone", { used: format.number(used) });
+  return t("context.inUseOf", { used: format.number(used), window: format.number(window.tokens), percent });
+};
+
+/** The window's size and where it comes from, or that nobody names one. */
+const windowText = (t: ChatT, format: Format, window: WindowOf | null, agent: string): string => {
+  if (window === null) return t("context.unknownWindow");
+  const tokens = t("context.windowTokens", { tokens: format.number(window.tokens) });
+  const source = t(`context.sources.${window.source}`, { agent });
+  return `${tokens} · ${source}`;
+};
+
+/** The way to compact the conversation where the agent has one, or that it has none. */
+const Compact = ({ compact, agent, canCompact }: Readonly<{ compact: UseMutationResult<undefined, Error, void>; agent: string; canCompact: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  if (!canCompact) {
+    return (
+      <Text size="xs" c="dimmed">
+        {t("context.noCompact", { agent })}
+      </Text>
+    );
+  }
+  return (
+    <>
+      <Button size="compact-sm" variant="light" loading={compact.isPending} onClick={() => { compact.mutate(); }}>
+        {t("context.compact")}
+      </Button>
+      <Text size="xs" c={compact.isError ? "red" : "dimmed"} role={compact.isError || compact.isSuccess ? "status" : undefined}>
+        {compact.isSuccess ? t("context.compactAsked", { agent }) : t("context.compactHint", { agent })}
+      </Text>
+    </>
+  );
+};
 
 /**
  * How much room the conversation has left: a ring that fills with the share of the model's
@@ -79,14 +120,10 @@ export const ContextRing = ({ sessionId, agent, context, window, canCompact }: R
             {t("context.title")}
           </Text>
           <Row label={t("context.inUse")}>
-            {context.used === null
-              ? t("context.unknownUse", { agent })
-              : window === null || percent === null
-                ? t("context.inUseAlone", { used: format.number(context.used) })
-                : t("context.inUseOf", { used: format.number(context.used), window: format.number(window.tokens), percent })}
+            {inUseText(t, format, { used: context.used, window, percent, agent })}
           </Row>
           <Row label={t("context.window")}>
-            {window === null ? t("context.unknownWindow") : `${t("context.windowTokens", { tokens: format.number(window.tokens) })} · ${t(`context.sources.${window.source}`, { agent })}`}
+            {windowText(t, format, window, agent)}
           </Row>
           {reported.map((part) => (
             <Row key={part} label={t(`context.parts.${part}`)}>
@@ -98,22 +135,7 @@ export const ContextRing = ({ sessionId, agent, context, window, canCompact }: R
               {t("context.notReported", { agent })}: {missing.map((part) => t(`context.parts.${part}`)).join("; ")}
             </Text>
           )}
-          {canCompact && sessionId !== null ? (
-            <>
-              <Button size="compact-sm" variant="light" loading={compact.isPending} onClick={() => { compact.mutate(); }}>
-                {t("context.compact")}
-              </Button>
-              <Text size="xs" c={compact.isError ? "red" : "dimmed"} role={compact.isError || compact.isSuccess ? "status" : undefined}>
-                {compact.isSuccess ? t("context.compactAsked", { agent }) : t("context.compactHint", { agent })}
-              </Text>
-            </>
-          ) : (
-            sessionId !== null && (
-              <Text size="xs" c="dimmed">
-                {t("context.noCompact", { agent })}
-              </Text>
-            )
-          )}
+          {sessionId !== null && <Compact compact={compact} agent={agent} canCompact={canCompact} />}
         </Stack>
       </Popover.Dropdown>
     </Popover>

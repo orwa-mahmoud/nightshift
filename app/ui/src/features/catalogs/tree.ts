@@ -30,9 +30,15 @@ export const leafOf = (key: string): string => key.slice(key.lastIndexOf("/") + 
 /** A key from the folder it is in and its own name. */
 export const joinKey = (folder: string, name: string): string => (folder === "" ? name : `${folder}/${name}`);
 
+const WRITABLE_SCOPES: Readonly<Record<CatalogSource, CatalogScope | null>> = {
+  [CATALOG_SOURCES.shipped]: null,
+  [CATALOG_SOURCES.team]: CATALOG_SCOPES.team,
+  [CATALOG_SOURCES.person]: CATALOG_SCOPES.person,
+  [CATALOG_SOURCES.folder]: null,
+};
+
 /** The scope that owns an entry or a folder from `source`; null for a shipped or configured one, which the page cannot write. */
-export const scopeOf = (source: CatalogSource): CatalogScope | null =>
-  source === CATALOG_SOURCES.team ? CATALOG_SCOPES.team : source === CATALOG_SOURCES.person ? CATALOG_SCOPES.person : null;
+export const scopeOf = (source: CatalogSource): CatalogScope | null => WRITABLE_SCOPES[source];
 
 const words = (text: string): readonly string[] => text.toLowerCase().split(/\s+/).filter((word) => word !== "");
 

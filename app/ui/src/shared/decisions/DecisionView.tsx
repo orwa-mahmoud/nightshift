@@ -13,7 +13,7 @@ import { DECISION_STATES } from "@contracts/plans";
 import { AnswerForm, decisionKey, type ProjectDecision, STATE_COLOURS } from "./answer";
 
 /** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
-const OPTION = /^\*\*([^*:\n]+):\*\*\s*(.*)$/;
+const OPTION = /^\*\*([^*:\n]+):\*\*(.*)$/;
 
 /** A decision's text taken apart: the question, and each option it names. */
 export interface DecisionParts {
@@ -27,7 +27,7 @@ export const decisionParts = (text: string): DecisionParts => {
   for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
     const option = OPTION.exec(line.trim());
     if (option === null) question.push(line);
-    else options.push({ label: (option[1] ?? "").trim(), text: parseInline(option[2] ?? "") });
+    else options.push({ label: (option[1] ?? "").trim(), text: parseInline((option[2] ?? "").trimStart()) });
   }
   return { question: parseBlocks(question.join("\n")), options };
 };
@@ -97,6 +97,14 @@ export const DecisionView = ({ decision, onAnswered }: Readonly<{ decision: Proj
   );
 };
 
+/** One decision as an entry of the reader. In full view, answering it opens `next`; otherwise it closes the reader. */
+const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onOpen: (key: string | null) => void): RecordEntry => ({
+  key: decisionKey(decision),
+  title: decision.title,
+  filePath: decision.path,
+  render: ({ full }) => <DecisionView decision={decision} onAnswered={() => { onOpen(full && next !== undefined ? decisionKey(next) : null); }} />,
+});
+
 /**
  * The decisions of a list, one open at a time: a dialog over the page, or filling the screen.
  * In full view an answered decision gives way to the next one, so a run of them is answered
@@ -109,18 +117,6 @@ export const DecisionReader = ({
   surface = READER_SURFACES.dialog,
 }: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface }>) => {
   const opened = decisions.find((decision) => decisionKey(decision) === openKey);
-  const entries = useMemo<readonly RecordEntry[]>(
-    () =>
-      decisions.map((decision, index) => ({
-        key: decisionKey(decision),
-        title: decision.title,
-        filePath: decision.path,
-        render: ({ full }) => {
-          const next = decisions[index + 1] ?? decisions[index - 1];
-          return <DecisionView decision={decision} onAnswered={() => { onOpen(full && next !== undefined ? decisionKey(next) : null); }} />;
-        },
-      })),
-    [decisions, onOpen],
-  );
+  const entries = useMemo<readonly RecordEntry[]>(() => decisions.map((decision, index) => decisionEntry(decision, decisions[index + 1] ?? decisions[index - 1], onOpen)), [decisions, onOpen]);
   return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} />;
 };

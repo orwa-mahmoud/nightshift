@@ -3,7 +3,7 @@ import type { ModelPreferences, ModelPreferencesPatch, ModelRole } from "@contra
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text } from "@mantine/core";
-import { isUnreported, MODEL_STANDINGS, moved, ordered, standingOf, toggled } from "@shared/agents/model-choices";
+import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf, toggled } from "@shared/agents/model-choices";
 import { connectionLabel, modelLabel, useAgents } from "@shared/agents/use-agents";
 import { useProjects } from "@shared/projects/use-projects";
 import { useModelPreferences, useUpdateSettings } from "@shared/settings/use-settings";
@@ -30,8 +30,24 @@ const scopeOf = (value: string): Scope => {
 };
 
 /** Whether the scope keeps an order of its own for the connection, apart from every picker's. */
-const hasOwnOrder = (preferences: ModelPreferences, scope: Scope, key: string): boolean =>
-  scope.kind === "role" ? preferences.roles[scope.role]?.[key] !== undefined : scope.kind === "project" ? preferences.projects[scope.projectId]?.[key] !== undefined : false;
+const hasOwnOrder = (preferences: ModelPreferences, scope: Scope, key: string): boolean => {
+  if (scope.kind === "role") return preferences.roles[scope.role]?.[key] !== undefined;
+  if (scope.kind === "project") return preferences.projects[scope.projectId]?.[key] !== undefined;
+  return false;
+};
+
+/** The picker a scope orders models for: one role's, one project's, or every picker's. */
+const contextOf = (scope: Scope): PickContext => {
+  if (scope.kind === "role") return { role: scope.role };
+  if (scope.kind === "project") return { projectId: scope.projectId };
+  return {};
+};
+
+/** How much a model row stands out: faint while dragged, a little faint while hidden or turned off. */
+const rowOpacity = (dragging: boolean, standing: ModelStanding): number => {
+  if (dragging) return 0.5;
+  return standing === MODEL_STANDINGS.shown ? 1 : 0.7;
+};
 
 /** The change that sets, or with null forgets, a connection's order in one scope. */
 const orderPatch = (scope: Scope, key: string, order: readonly string[] | null): ModelPreferencesPatch => {
@@ -52,7 +68,7 @@ interface ConnectionProps {
 const ConnectionModels = ({ agent, connection, preferences, scope, save }: Readonly<ConnectionProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const key = modelConnectionKey(agent.host, connection.id);
-  const context = scope.kind === "role" ? { role: scope.role } : scope.kind === "project" ? { projectId: scope.projectId } : {};
+  const context = contextOf(scope);
   const models = ordered(connection.models, preferences, key, context);
   const ids = models.map((model) => model.id);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -82,7 +98,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
           if (dragged !== null && dragged !== model.id) place(dragged, index);
           setDragged(null);
         }}
-        style={{ opacity: dragged === model.id ? 0.5 : standing === MODEL_STANDINGS.shown ? 1 : 0.7 }}
+        style={{ opacity: rowOpacity(dragged === model.id, standing) }}
         data-testid="model-row"
         data-model={model.id}
         data-standing={standing}
@@ -154,7 +170,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
             {t("models.none")}
           </Text>
         ) : (
-          models.map(row)
+          models.map((model, index) => row(model, index))
         )}
       </Stack>
     </Paper>

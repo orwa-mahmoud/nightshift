@@ -109,11 +109,17 @@ const rowFor = (model: string): ModelWindowRow | undefined => {
 /** The recorded window for a model id, or unknown when the table has none or marks it unknown. */
 export const modelWindowOf = (model: string): RecordedWindow | "unknown" => {
   const row = rowFor(model.trim());
-  if (row === undefined || row.tokens === null || row.source === null) return "unknown";
+  if (row?.tokens === undefined || row.tokens === null || row.source === null) return "unknown";
   return { provider: row.provider, model: row.model, tokens: row.tokens, source: row.source };
 };
 
 const PLACEHOLDER_MODEL = "default";
+
+/** Whether the table records a model's window, knows the model without its window, or misses it. */
+const statusOf = (row: ModelWindowRow | undefined): HostModelWindow["status"] => {
+  if (row === undefined) return "missing";
+  return row.tokens === null ? "unknown" : "recorded";
+};
 
 /**
  * Every model an `ns hosts` listing names. A host whose only model line is `default` listed
@@ -127,9 +133,7 @@ export const checkModelWindows = (hostsText: string): readonly HostModelWindow[]
     const named = models.map((model) => model.replace(/ default$/, "").trim()).filter((model) => model !== "");
     const listed = named.length === 1 && named[0] === PLACEHOLDER_MODEL ? [] : named;
     for (const model of listed) {
-      const row = rowFor(model);
-      const status = row === undefined ? "missing" : row.tokens === null ? "unknown" : "recorded";
-      checks.push({ host, model, status });
+      checks.push({ host, model, status: statusOf(rowFor(model)) });
     }
   };
   for (const line of hostsText.split("\n")) {

@@ -2,7 +2,7 @@ import { FOLLOW_APP_LANGUAGE, VOICE_CONSENTS, VOICE_MODES, type VoiceSettings } 
 import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
 import { SegmentedControl, Select, Stack, Switch, Text } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
 import { useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -64,7 +64,7 @@ export const VoiceSection = ({ voice, call }: Readonly<Props>) => {
                 {t("voice.dictate.unavailable")}
               </Text>
             )}
-            {consent.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${consent.error instanceof ApiError ? consent.error.code : "internal"}`) }} />}
+            {consent.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${errorCodeOf(consent.error)}`) }} />}
           </Stack>
         )}
       </SettingRow>

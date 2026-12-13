@@ -1,7 +1,7 @@
 import type { ChatSettings } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { NumberInput } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { errorCodeOf } from "@shared/api/client";
 import { useChatSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -55,7 +55,7 @@ export const ChatSection = () => {
     <Section title={t("chat.title")}>
       <ChatNumber field="idleStopMinutes" suffix={t("chat.idleStopMinutes.unit")} />
       <ChatNumber field="handoffChars" suffix={t("chat.handoffChars.unit")} />
-      {update.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${update.error instanceof ApiError ? update.error.code : "internal"}`) }} />}
+      {update.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${errorCodeOf(update.error)}`) }} />}
     </Section>
   );
 };

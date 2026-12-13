@@ -1,21 +1,18 @@
-/* The frame's layers, lowest first: the page bar, the note an agent's move leaves, where a dragged
-   dock will land, the dock, then the assistant's button and panel. Menus and tooltips sit above all of them. */
+/* The app's custom properties, which every layer, strip and surface reads. */
 :root {
+  /* The frame's layers, lowest first: the page bar, the note an agent's move leaves, where a dragged
+     dock will land, the dock, then the assistant's button and panel. Menus and tooltips sit above all of them. */
   --layer-page-bar: 140;
   --layer-agent-mark: 160;
   --layer-dock-landing: 199;
   --layer-dock: 200;
   --layer-assistant: 250;
-}
 
-/* The strip across the top of the window: the page card sits in it, and so does a top dock. */
-:root {
+  /* The strip across the top of the window: the page card sits in it, and so does a top dock. */
   --top-strip: 64px;
-}
 
-/* The app's surfaces: glass over the page, a nearly opaque one for reading matter, and their edge,
-   shadow and lift. Every panel and card reads them from here. */
-:root {
+  /* The app's surfaces: glass over the page, a nearly opaque one for reading matter, and their edge,
+     shadow and lift. Every panel and card reads them from here. */
   --surface-glass: color-mix(in srgb, var(--mantine-color-body) 72%, transparent);
   --surface-card: color-mix(in srgb, var(--mantine-color-body) 92%, transparent);
   --surface-solid: color-mix(in srgb, var(--mantine-color-body) 96%, transparent);
@@ -29,6 +26,10 @@
   /* The chosen pill inside a well. */
   --well-pill: var(--mantine-color-body);
   --well-pill-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+
+  /* The face and line height; the script the active language uses changes the line height and the size step below. */
+  --app-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mantine-line-height: 1.5;
 }
 
 /* Dark: a panel is lighter than the page it sits on, its edge a faint light line, and its shadow
@@ -44,12 +45,6 @@
   --bar-well-hover: rgb(255 255 255 / 6%);
   --well-pill: var(--mantine-color-dark-5);
   --well-pill-shadow: inset 0 1px 0 rgb(255 255 255 / 6%), 0 1px 3px rgb(0 0 0 / 40%);
-}
-
-/* The script the active language uses sets the face, the line height and the size step. */
-:root {
-  --app-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mantine-line-height: 1.5;
 }
 
 :root[data-script="arabic"],

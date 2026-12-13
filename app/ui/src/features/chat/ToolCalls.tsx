@@ -2,6 +2,7 @@ import type { ToolDensity } from "@contracts/settings";
 import { TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Code, Group, Loader, Stack, Text, Tooltip } from "@mantine/core";
+import { withKeys } from "@shared/ui/keys";
 import { IconAlertTriangle, IconFileText, IconPencil, IconSearch, IconTerminal2, IconTool } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +23,18 @@ const ICONS: Readonly<Record<ToolKind, typeof IconTool>> = {
 };
 
 const DIFF_COLOURS = { "+": "var(--mantine-color-teal-light)", "-": "var(--mantine-color-red-light)", " ": "transparent" } as const;
+
+/** Where a call stands: still running, ended with an error, or done. */
+const stateOf = (call: ToolCall): "running" | "failed" | "done" => {
+  if (call.result === null) return "running";
+  return call.result.isError ? "failed" : "done";
+};
+
+/** A call's name with its summary after it, when it has one. */
+const labelOf = (call: ToolCall): string => {
+  const summary = toolSummary(call);
+  return summary === "" ? call.name : `${call.name} · ${summary}`;
+};
 
 /** Seconds as 0:07 or 3:12. */
 const clock = (seconds: number): string => `${String(Math.floor(seconds / MINUTE_S))}:${String(seconds % MINUTE_S).padStart(2, "0")}`;
@@ -87,8 +100,8 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
         {edit.file !== "" && <Code dir="ltr">{edit.file}</Code>}
         {lines.length > 0 && (
           <Code block dir="ltr" p={0} style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }} data-testid="tool-diff">
-            {lines.map((line, index) => (
-              <div key={index} data-sign={line.sign} style={{ background: DIFF_COLOURS[line.sign], whiteSpace: "pre-wrap", overflowWrap: "anywhere", paddingInline: 8 }}>
+            {withKeys(lines, (line) => `${line.sign}${line.text}`).map(({ key, item: line }) => (
+              <div key={key} data-sign={line.sign} style={{ background: DIFF_COLOURS[line.sign], whiteSpace: "pre-wrap", overflowWrap: "anywhere", paddingInline: 8 }}>
                 {line.sign} {line.text}
               </div>
             ))}
@@ -153,8 +166,8 @@ export const ToolCalls = ({ tools, density }: Readonly<{ tools: readonly ToolCal
           const Icon = ICONS[toolKind(call)];
           const failed = call.result?.isError === true;
           return (
-            <Tooltip key={call.id} label={`${call.name}${toolSummary(call) === "" ? "" : ` · ${toolSummary(call)}`}`}>
-              <Group gap={2} wrap="nowrap" data-testid="tool-call" data-kind={toolKind(call)} data-state={call.result === null ? "running" : failed ? "failed" : "done"} aria-label={call.name} role="img">
+            <Tooltip key={call.id} label={labelOf(call)}>
+              <Group gap={2} wrap="nowrap" data-testid="tool-call" data-kind={toolKind(call)} data-state={stateOf(call)} aria-label={call.name} role="img">
                 {call.result === null ? <Loader size={ICON} /> : <Icon size={ICON} color={failed ? "var(--mantine-color-red-6)" : "var(--mantine-color-dimmed)"} />}
               </Group>
             </Tooltip>
@@ -168,7 +181,7 @@ export const ToolCalls = ({ tools, density }: Readonly<{ tools: readonly ToolCal
       {tools.map((call) => {
         const Icon = ICONS[toolKind(call)];
         return (
-          <Stack key={call.id} gap={4} data-testid="tool-call" data-kind={toolKind(call)} data-state={call.result === null ? "running" : call.result.isError ? "failed" : "done"}>
+          <Stack key={call.id} gap={4} data-testid="tool-call" data-kind={toolKind(call)} data-state={stateOf(call)}>
             <Group gap={6} wrap="nowrap">
               <Icon size={ICON} style={{ flex: "none" }} color="var(--mantine-color-dimmed)" />
               <Text size="xs" fw={600} style={{ flex: "none" }}>

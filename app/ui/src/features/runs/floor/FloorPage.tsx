@@ -86,6 +86,24 @@ const HelperLink = ({ projectId, helperRunId }: Readonly<{ projectId: string; he
 const helperRunOf = (helpers: RunDetail["helpers"], worker: FloorWorker | undefined) =>
   worker === undefined || worker.role === COORDINATOR ? undefined : helpers.find((helper) => helper.role === worker.role && helper.itemId === worker.itemId && helper.lane === worker.lane);
 
+/** The receipt the reader shows: the one it stepped to from the picked station's own, else that station's. */
+const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: string; readonly to: string } | null): string | null => {
+  if (pickedReceipt === null) return null;
+  return stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
+};
+
+/** Whether the shift stands paused or ended at the moment shown; nothing while it is under way. */
+const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  if (!paused && !ended) return null;
+  return (
+    <Group gap="xs">
+      {paused && <Badge color="gray">{t("floor.paused")}</Badge>}
+      {ended && <Badge color="teal">{t("floor.ended")}</Badge>}
+    </Group>
+  );
+};
+
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -267,7 +285,7 @@ export const FloorPage = () => {
   /** The receipt the reader moved to from the picked station's own. */
   const [stepped, setStepped] = useState<{ readonly from: string; readonly to: string } | null>(null);
   const pickedReceipt = pickedItem?.receiptId ?? null;
-  const shownReceipt = pickedReceipt !== null && stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
+  const shownReceipt = shownReceiptOf(pickedReceipt, stepped);
   const openReceipt = useCallback(
     (receiptId: string | null) => {
       if (receiptId === null || pickedReceipt === null) {
@@ -296,14 +314,7 @@ export const FloorPage = () => {
           <PageHeading
             name={run.data.title}
             trail={trail}
-            status={
-              (state.paused || state.ended) && (
-                <Group gap="xs">
-                  {state.paused && <Badge color="gray">{t("floor.paused")}</Badge>}
-                  {state.ended && <Badge color="teal">{t("floor.ended")}</Badge>}
-                </Group>
-              )
-            }
+            status={<FloorStatus paused={state.paused} ended={state.ended} />}
           />
           <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectRunPath(projectId, runId))} />
           {span === null ? (

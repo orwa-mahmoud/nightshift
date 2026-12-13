@@ -16,6 +16,9 @@ import { useTranslation } from "react-i18next";
 /** The tallest the list of records grows before it scrolls. */
 const MENU_HEIGHT = 360;
 
+/** A kind's records are a fieldset for their name, without the box a fieldset draws. */
+const FIELDSET_RESET = { border: 0, margin: 0, padding: 0, minWidth: 0 } as const;
+
 /** One record the menu offers: what it is called, and what attaching it asks for. */
 export interface RecordChoice {
   readonly key: string;
@@ -90,7 +93,7 @@ export const RecordMenu = ({ projectId, runId, onPick, disabled = false }: Reado
       <Menu.Dropdown data-testid="record-menu">
         <ScrollArea.Autosize mah={MENU_HEIGHT} type="auto">
           {filled.map((record) => (
-            <div key={record} role="group" aria-label={t(`attachments.records.${record}`)}>
+            <fieldset key={record} aria-label={t(`attachments.records.${record}`)} style={FIELDSET_RESET}>
               <Menu.Label>{t(`attachments.records.${record}`)}</Menu.Label>
               {groups[record].map((choice) => (
                 <Menu.Item key={choice.key} onClick={() => { onPick(choice); }}>
@@ -99,7 +102,7 @@ export const RecordMenu = ({ projectId, runId, onPick, disabled = false }: Reado
                   </Text>
                 </Menu.Item>
               ))}
-            </div>
+            </fieldset>
           ))}
           {pending && (
             <Menu.Label>

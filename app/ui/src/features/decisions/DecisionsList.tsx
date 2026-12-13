@@ -1,6 +1,7 @@
 import type { Decision, DecisionsResponse } from "@contracts/plans";
 import { DECISION_QUERY, DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { PROJECT_STATES } from "@contracts/projects";
+import type { Receipt } from "@contracts/catalog";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
@@ -71,6 +72,12 @@ export const useProjectDecisions = (projectId: string | undefined, filters: Deci
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort((left, right) => left.localeCompare(right));
 
+/** What went wrong with a one-click answer: it failed to go, or the catalog refused it; null while nothing did. */
+const answeringProblem = (error: Error | null, receipt: Receipt | undefined, problemOf: (receipt: Receipt) => string, failed: string): string | null => {
+  if (error !== null) return failed;
+  return receipt !== undefined && receipt.status !== RECEIPT_STATUSES.executed ? problemOf(receipt) : null;
+};
+
 /** One decision's card: its state, where it came from, when it was parked and answered, and for an open one the answers a click gives. */
 const DecisionCard = ({
   decision,
@@ -87,11 +94,7 @@ const DecisionCard = ({
     mutationFn: (answer: (typeof QUICK_ANSWERS)[number]) => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note: "", plan: "" })),
     onError: (error) => { reportError(error, "decision.answer"); },
   });
-  const problem = answering.error !== null
-    ? tCommon("errors.internal")
-    : answering.data !== undefined && answering.data.status !== RECEIPT_STATUSES.executed
-      ? problemOf(answering.data)
-      : null;
+  const problem = answeringProblem(answering.error, answering.data, problemOf, tCommon("errors.internal"));
   const open = decision.state === DECISION_STATES.open;
   return (
     <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="decision-card" data-state={decision.state}>
@@ -153,7 +156,10 @@ const DecisionCard = ({
 /** The decisions in the order they came, under the heading each belongs to; one unnamed group when the list is not grouped. */
 const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName: (decision: ProjectDecision) => string): readonly { readonly key: string; readonly title: string | null; readonly rows: readonly ProjectDecision[] }[] => {
   if (by === "none") return [{ key: "all", title: null, rows: decisions }];
-  const titleOf = (decision: ProjectDecision): string => (by === "project" ? decision.projectName : by === "run" ? decision.run : stateName(decision));
+  const titleOf = (decision: ProjectDecision): string => {
+    if (by === "project") return decision.projectName;
+    return by === "run" ? decision.run : stateName(decision);
+  };
   const groups = new Map<string, ProjectDecision[]>();
   for (const decision of decisions) {
     const title = titleOf(decision);

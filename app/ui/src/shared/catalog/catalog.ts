@@ -241,6 +241,15 @@ export class ActionCatalog {
     if (action === undefined || !(action.isAvailable?.() ?? true)) {
       return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: action === undefined ? RECEIPT_REASONS.unknownAction : RECEIPT_REASONS.notAvailable });
     }
+    return this.#refusal(call, action, origin) ?? this.#dispatch(call, action, origin);
+  }
+
+  /**
+   * The answer to a call the action refuses: arguments that do not fit, a person-only action called by
+   * an agent, a missing or stale revision. Undefined when the call may go ahead. A person-only call is
+   * remembered as running before the caller is checked.
+   */
+  #refusal(call: ActionCall, action: ActionDefinition, origin: CallOrigin | undefined): Receipt | undefined {
     const problem = action.descriptor.jsonSchema === undefined ? checkArguments(action.descriptor.arguments, call.args) : undefined;
     if (problem !== undefined) return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.invalidArguments, detail: problem });
     if (action.personOnly === true) {
@@ -251,6 +260,11 @@ export class ActionCatalog {
       return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.invalidArguments, detail: "expectedRevision is required" });
     }
     if (this.#isStale(call)) return this.#answer(call, RECEIPT_STATUSES.stale, { reason: RECEIPT_REASONS.staleRevision });
+    return undefined;
+  }
+
+  /** Runs a call the action accepts: the person's at once, an unattributed one unless the policy holds it, an agent's on its behalf. */
+  async #dispatch(call: ActionCall, action: ActionDefinition, origin: CallOrigin | undefined): Promise<Receipt> {
     if (call.byPerson === true) return this.#run(action, call);
     if (origin === undefined) {
       if (!needsApproval(action.descriptor.kind, this.policy)) return this.#run(action, call);

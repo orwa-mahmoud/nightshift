@@ -2,7 +2,8 @@ import { NAMESPACES } from "@core/constants";
 import { Text, Timeline } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Inlines } from "@shared/markdown/Blocks";
-import { parseInline } from "@shared/markdown/parse";
+import { lineRest, parseInline } from "@shared/markdown/parse";
+import { withKeys } from "@shared/ui/keys";
 import { useTranslation } from "react-i18next";
 
 /** One line of a shift log: when it happened, what happened, and what else the line says. */
@@ -13,9 +14,27 @@ export interface LogEntry {
   readonly more: readonly string[];
 }
 
-const TIMED = /^(?:[-*]\s+)?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?(?:\s\(UTC[+-]\d{2}:\d{2}\)|Z)?)\s+[·—–-]\s+(.*)$/;
+/** A log line's date and time, to the minute or the second. */
+const STAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?/;
+/** The zone after a time: its offset from UTC in brackets, or Z. */
+const ZONE = /^(?:\s\(UTC[+-]\d{2}:\d{2}\)|Z)/;
+/** The dash or dot between a line's time and what happened, with the spaces before it and one after. */
+const TIME_MARK = /^\s+[·—–-]\s/;
 const SEPARATOR = " · ";
 const BULLET = /^[-*]\s+/;
+
+/** A timed line's time and what it says, a bullet before the time allowed; null for a line without a time. */
+const timedOf = (line: string): { readonly at: string; readonly said: string } | null => {
+  const body = line.replace(BULLET, "");
+  const stamp = STAMP.exec(body)?.[0];
+  if (stamp === undefined) return null;
+  const zone = ZONE.exec(body.slice(stamp.length))?.[0] ?? "";
+  const at = `${stamp}${zone}`;
+  const mark = TIME_MARK.exec(body.slice(at.length))?.[0];
+  if (mark === undefined) return null;
+  const said = lineRest(body.slice(at.length + mark.length));
+  return said === null ? null : { at, said };
+};
 
 /** A shift log's lines as its moments, oldest first as written. A line without a time stays with the moment above it. */
 export const logEntries = (lines: readonly string[]): readonly LogEntry[] => {
@@ -23,10 +42,10 @@ export const logEntries = (lines: readonly string[]): readonly LogEntry[] => {
   for (const raw of lines) {
     const line = raw.trim();
     if (line === "" || line.startsWith("#")) continue;
-    const timed = TIMED.exec(line);
+    const timed = timedOf(line);
     if (timed !== null) {
-      const [what = "", ...more] = (timed[2] ?? "").split(SEPARATOR);
-      entries.push({ at: timed[1] ?? null, what, more });
+      const [what = "", ...more] = timed.said.split(SEPARATOR);
+      entries.push({ at: timed.at, what, more });
       continue;
     }
     const last = entries.at(-1);
@@ -50,10 +69,10 @@ export const ShiftLogView = ({ lines }: Readonly<{ lines: readonly string[] }>) 
   }
   return (
     <Timeline bulletSize={12} lineWidth={2} active={entries.length - 1} data-testid="shift-log">
-      {entries.map((entry, index) => (
-        <Timeline.Item key={index} data-testid="log-entry" title={<Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}><Inlines inline={parseInline(entry.what)} /></Text>}>
-          {entry.more.map((part, at) => (
-            <Text key={at} size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+      {withKeys(entries, (entry) => `${entry.at ?? ""} ${entry.what}`).map(({ key, item: entry }) => (
+        <Timeline.Item key={key} data-testid="log-entry" title={<Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}><Inlines inline={parseInline(entry.what)} /></Text>}>
+          {withKeys(entry.more, (part) => part).map(({ key: partKey, item: part }) => (
+            <Text key={partKey} size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
               <Inlines inline={parseInline(part)} />
             </Text>
           ))}

@@ -80,6 +80,9 @@ const useTableLabels = (language: string): TableLabels | undefined => {
 
 /** The built-in layouts, the app's cards first. */
 const CARDS = "cards";
+/** Orders layouts with the app's cards first, the rest as the table lists them. */
+const cardsFirst = (left: { readonly key: string }, right: { readonly key: string }): number => Number(right.key === CARDS) - Number(left.key === CARDS);
+
 /** The table root the app's styles hang from; a class the stylesheet lacks is left out rather than set empty. */
 const TABLE_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).filter((entry): entry is [string, string] => entry[1] !== undefined));
 
@@ -153,7 +156,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       label={t("tableTools.layout")}
       value={layouts.mode}
       onChange={layouts.setMode}
-      options={[...layouts.modes].sort((left, right) => (left.key === CARDS ? -1 : right.key === CARDS ? 1 : 0)).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
+      options={[...layouts.modes].sort(cardsFirst).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
     />
   );
   const tools = (

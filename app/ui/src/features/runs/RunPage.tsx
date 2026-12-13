@@ -35,8 +35,7 @@ import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
 import { GateHistory } from "@shared/records/GateChecks";
 import { receiptImageUrl } from "@shared/records/paths";
-import { OpenFileLink } from "@shared/records/RecordReader";
-import { READER_SURFACES } from "@shared/records/RecordReader";
+import { OpenFileLink, READER_SURFACES } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
 
