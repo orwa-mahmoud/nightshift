@@ -354,39 +354,48 @@ fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
             }
         }
     }
-    cursor_hooks(r, origin, site, &seen.target);
+    project_hooks(r, origin, site, &seen.target);
     unusable
 }
 
-/// A project hooks file that runs Nightshift's own Cursor scripts on top of the installed plugin.
-fn cursor_hooks(r: &mut Report, origin: &Origin, site: &Site, target: &str) {
-    if installs::current("cursor").is_none() {
-        return;
-    }
-    let mut seen: Vec<String> = Vec::new();
-    let pattern = regex::Regex::new(
-        r"hooks/(run\.sh cursor |cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh)",
-    )
-    .expect("the hooks pattern compiles");
-    for root in [origin.host.as_path(), site.workspace(), Path::new(target)] {
-        if root.as_os_str().is_empty() {
+/// A project hooks file that runs Nightshift's own hook scripts on top of a host's installed copy.
+fn project_hooks(r: &mut Report, origin: &Origin, site: &Site, target: &str) {
+    for host in crate::hosts::names() {
+        let Some((rel, scripts)) =
+            crate::hosts::adapter(host).and_then(crate::host_adapter::HostAdapter::project_hooks)
+        else {
+            continue;
+        };
+        if installs::current(host).is_none() {
             continue;
         }
-        let file = root.join(".cursor/hooks.json");
-        if !file.is_file() {
-            continue;
-        }
-        let key = fs::canonicalize(root.join(".cursor")).map_or_else(
-            |_| file.display().to_string(),
-            |d| d.join("hooks.json").display().to_string(),
-        );
-        if seen.contains(&key) {
-            continue;
-        }
-        seen.push(key.clone());
-        if fs::read_to_string(&file).is_ok_and(|t| pattern.is_match(&t)) {
-            r.warn(format!("project hooks file {key} points at Nightshift's hook scripts while the Cursor plugin is installed; remove {key}"));
-            r.act(Act::Confirm, format!("remove {key}; the installed Cursor plugin already runs these hooks, and Doctor does not delete the file"));
+        let title = crate::hosts::field(host, "TITLE")
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| host.to_owned());
+        let pattern = regex::Regex::new(scripts).expect("a host's hooks pattern compiles");
+        let folder = Path::new(rel).parent().unwrap_or(Path::new(""));
+        let name = Path::new(rel).file_name().unwrap_or_default();
+        let mut seen: Vec<String> = Vec::new();
+        for root in [origin.host.as_path(), site.workspace(), Path::new(target)] {
+            if root.as_os_str().is_empty() {
+                continue;
+            }
+            let file = root.join(rel);
+            if !file.is_file() {
+                continue;
+            }
+            let key = fs::canonicalize(root.join(folder)).map_or_else(
+                |_| file.display().to_string(),
+                |d| d.join(name).display().to_string(),
+            );
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key.clone());
+            if fs::read_to_string(&file).is_ok_and(|t| pattern.is_match(&t)) {
+                r.warn(format!("project hooks file {key} points at Nightshift's hook scripts while the {title} plugin is installed; remove {key}"));
+                r.act(Act::Confirm, format!("remove {key}; the installed {title} plugin already runs these hooks, and Doctor does not delete the file"));
+            }
         }
     }
 }

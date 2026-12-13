@@ -276,7 +276,7 @@ fn cwd_in(text: &str) -> Option<String> {
 
 /// Each Claude Code project's working folder, from the newest of its three latest sessions that
 /// names one.
-fn claude_folders() -> Vec<String> {
+pub(crate) fn claude_folders() -> Vec<String> {
     let root = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map_or_else(|| PathBuf::from(home()).join(".claude"), PathBuf::from)
         .join("projects");
@@ -306,7 +306,7 @@ fn claude_folders() -> Vec<String> {
 }
 
 /// The folder each Codex session ran in, from its first line.
-fn codex_folders() -> Vec<String> {
+pub(crate) fn codex_folders() -> Vec<String> {
     let root = std::env::var_os("CODEX_HOME")
         .map_or_else(|| PathBuf::from(home()).join(".codex"), PathBuf::from);
     let mut out = Vec::new();
@@ -356,7 +356,7 @@ fn percent_decode(text: &str) -> String {
 }
 
 /// Every local folder Cursor opened.
-fn cursor_folders() -> Vec<String> {
+pub(crate) fn cursor_folders() -> Vec<String> {
     let root = if cfg!(target_os = "macos") {
         PathBuf::from(home()).join("Library/Application Support/Cursor/User/workspaceStorage")
     } else if cfg!(windows) {
@@ -443,9 +443,11 @@ pub fn found() -> Result<Vec<String>, String> {
         .iter()
         .map(|l| match_key(l.strip_suffix("\tmissing").unwrap_or(l)))
         .collect();
-    let mut folders: Vec<String> = claude_folders();
-    folders.extend(codex_folders());
-    folders.extend(cursor_folders());
+    let mut folders: Vec<String> = crate::hosts::names()
+        .into_iter()
+        .filter_map(crate::hosts::adapter)
+        .flat_map(crate::host_adapter::HostAdapter::project_folders)
+        .collect();
     folders.sort();
     folders.dedup();
     let mut out = Vec::new();

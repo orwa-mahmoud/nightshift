@@ -152,6 +152,19 @@ pub trait HostAdapter {
     fn permissions(&self, _site: &Site, _target: &Path, _v: &mut Verdicts) -> bool {
         false
     }
+
+    /// The folders this host's own records name as projects it has worked in, for the app's list
+    /// of projects a person can add.
+    fn project_folders(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// A hooks file a project can keep for this host, relative to the project, and the pattern of
+    /// Nightshift's own hook scripts inside it: beside an installed copy, such a file runs the
+    /// hooks a second time. `None` when the host reads no hooks file from a project.
+    fn project_hooks(&self) -> Option<(&'static str, &'static str)> {
+        None
+    }
 }
 
 /// Where a host keeps its Nightshift copies.
@@ -274,6 +287,10 @@ pub struct Cursor;
 pub struct Antigravity;
 
 impl HostAdapter for Claude {
+    fn project_folders(&self) -> Vec<String> {
+        crate::projects::claude_folders()
+    }
+
     /// A headless Claude Code run needs its permissions granted in one of the settings files.
     fn schedule_check(&self, project: &Path, home: &Path, _agent: &str) -> Vec<String> {
         let granted = [project, home]
@@ -434,6 +451,10 @@ impl HostAdapter for Claude {
 }
 
 impl HostAdapter for Codex {
+    fn project_folders(&self) -> Vec<String> {
+        crate::projects::codex_folders()
+    }
+
     /// A Codex agent needs a sandbox grant to run headless.
     fn schedule_check(&self, _project: &Path, _home: &Path, agent: &str) -> Vec<String> {
         let recommended = crate::hosts::field("codex", "SCHEDULE_AGENT").unwrap_or_default();
@@ -591,6 +612,17 @@ impl HostAdapter for Antigravity {
 }
 
 impl HostAdapter for Cursor {
+    fn project_folders(&self) -> Vec<String> {
+        crate::projects::cursor_folders()
+    }
+
+    fn project_hooks(&self) -> Option<(&'static str, &'static str)> {
+        Some((
+            ".cursor/hooks.json",
+            r"hooks/(run\.sh cursor |cursor/(hardhat|pulse|clock-out-gate|session-end|before-submit)\.sh)",
+        ))
+    }
+
     fn name(&self) -> &'static str {
         "cursor"
     }
