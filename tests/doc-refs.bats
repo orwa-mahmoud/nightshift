@@ -10,7 +10,7 @@ PLUGIN="$ROOT/plugins/nightshift"
 STATE_FILES="punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
 shift-log.md product-research.md opportunity-map.md shipped.md rules.json shift-policy.json
 shift-defaults.json capabilities.json capability-policy.json provision-transaction.json
-findings.jsonl hooks.json settings.local.json settings.json database.md"
+findings.jsonl hooks.json settings.local.json settings.json database.md review.md"
 
 owned_docs() {
   printf '%s\n' "$ROOT/README.md" "$ROOT/CONTRIBUTING.md" "$ROOT/SECURITY.md" \
@@ -99,20 +99,22 @@ resolves() {
 
 # Every markdown link into the repository must land on a file that exists.
 @test "every relative documentation link resolves" {
-  local dead="" target dir
-  while read -r f; do
-    dir="$(dirname "$f")"
-    while read -r target; do
-      [ -n "$target" ] || continue
-      case "$target" in
-        http://* | https://* | mailto:* | '#'*) continue ;;
-      esac
-      target="${target%%#*}"
-      [ -n "$target" ] || continue
-      [ -e "$dir/$target" ] || dead="$dead
+  local dead="" f target links
+  # Every link of every page in one pass, as `page<TAB>target` lines, read from a file: nested
+  # process substitutions inside a test are killed by macOS's bash.
+  links="$BATS_TEST_TMPDIR/links.tsv"
+  linked_docs | while read -r f; do
+    grep -o ']([^)]*)' "$f" | sed -e 's/^](//' -e 's/)$//' -e "s|^|$f	|"
+  done >"$links"
+  while IFS='	' read -r f target; do
+    case "$target" in
+      '' | http://* | https://* | mailto:* | '#'*) continue ;;
+    esac
+    target="${target%%#*}"
+    [ -n "$target" ] || continue
+    [ -e "$(dirname "$f")/$target" ] || dead="$dead
   ${f#"$ROOT/"}: $target"
-    done < <(grep -o ']([^)]*)' "$f" | sed -e 's/^](//' -e 's/)$//')
-  done < <(linked_docs)
+  done <"$links"
 
   [ -z "$dead" ] || { echo "dead links:$dead"; return 1; }
 }

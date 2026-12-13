@@ -10,11 +10,13 @@ use crate::support::{tree, Fixture};
 
 fn clean(f: &Fixture, rest: &[&str]) -> (String, i32) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    // Other tests name a run for the whole test process; this one covers every run of its site.
     command
         .arg("clean")
         .arg("--project")
         .arg(&f.project)
-        .args(rest);
+        .args(rest)
+        .env_remove("NIGHTSHIFT_RUN");
     let (out, err, code) = crate::support::execute(command, None);
     (format!("{out}{err}"), code)
 }
