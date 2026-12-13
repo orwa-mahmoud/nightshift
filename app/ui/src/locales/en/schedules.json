@@ -7,6 +7,7 @@
   "columns": {
     "name": "Schedule",
     "where": "Belongs to",
+    "kind": "Does",
     "repeats": "Repeats",
     "next": "Next run",
     "state": "State"
@@ -27,6 +28,16 @@
   },
   "noNext": "Not again",
   "whenResumed": "When resumed",
+  "kind": {
+    "prompt": "A prompt",
+    "plan": "A plan",
+    "cleanPreview": "Cleanup, preview",
+    "cleanApply": "Cleanup, apply"
+  },
+  "cleanMode": {
+    "preview": "Preview",
+    "apply": "Apply"
+  },
   "runs": {
     "title": "Last runs",
     "none": "It has not run yet.",
@@ -70,10 +81,16 @@
     "what": "What to do",
     "prompt": "A prompt",
     "plan": "A plan",
+    "clean": "Cleanup",
     "promptLabel": "Prompt",
     "promptPlaceholder": "What should the agent do each time?",
     "planLabel": "Plan",
     "planOnlyProject": "A plan runs in a project. Pick a project above to start one.",
+    "cleanMode": "Each time",
+    "cleanHint": {
+      "preview": "Cleaner records what it would remove and changes nothing. No agent runs.",
+      "apply": "Cleaner removes the leftovers whose results are safe and records the pass in each run's shift log. No agent runs."
+    },
     "more": "More options",
     "less": "Fewer options",
     "skill": "Skill",

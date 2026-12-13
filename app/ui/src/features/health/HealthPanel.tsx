@@ -7,8 +7,9 @@ import { IconRefresh } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
+import { Maintenance } from "./Maintenance";
 
-/** One project's health, from its own page: its runs, rules, hooks, watchman, deadline and the agent that runs it. */
+/** One project's health, from its own page: its runs, rules, hooks, watchman, deadline and the agent that runs it, then its maintenance. */
 export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useProjectHealth(projectId);
@@ -27,6 +28,7 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
             <StateView state={health.data.state === HEALTH_STATES.notSetUp ? { kind: "empty", message: t("notSetUp") } : { kind: "failed", message: t("unread") }} />
           ))}
       </QueryState>
+      {health.data !== undefined && health.data.state !== HEALTH_STATES.notSetUp && <Maintenance projectId={projectId} />}
     </Stack>
   );
 };

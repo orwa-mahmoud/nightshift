@@ -15,6 +15,7 @@ mod catalog;
 mod catalog_index;
 mod catalog_shape;
 mod catalog_tree;
+mod clean;
 mod clock_out_gate;
 mod continuity_handoff;
 mod control;

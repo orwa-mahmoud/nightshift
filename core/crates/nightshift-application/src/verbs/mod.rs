@@ -6,6 +6,7 @@ mod ask_owner;
 mod attempts;
 mod catalog;
 mod catalog_index;
+pub mod clean;
 mod continuity_handoff;
 mod decide;
 mod doctor;
@@ -78,6 +79,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("attempts", attempts::run),
     ("catalog", catalog::run),
     ("catalog-index", catalog_index::run),
+    ("clean", clean::run),
     ("continuity-handoff", continuity_handoff::run),
     ("custom-done", worker_done::run_custom),
     ("ask-owner", ask_owner::run),

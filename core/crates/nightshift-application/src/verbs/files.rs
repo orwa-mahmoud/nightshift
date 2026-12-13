@@ -70,10 +70,11 @@ pub fn run(args: &[String]) -> u8 {
                 "present": present,
                 "persisted": class.persisted,
                 "depends": class.depends,
+                "release": class.release.word(),
             }));
         } else {
             println!(
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 class.key,
                 class.lifecycle.word(),
                 class.writer.word(),
@@ -84,7 +85,8 @@ pub fn run(args: &[String]) -> u8 {
                     "-".to_owned()
                 } else {
                     class.depends.join(" ")
-                }
+                },
+                class.release.word()
             );
         }
     }

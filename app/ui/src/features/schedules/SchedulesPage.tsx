@@ -31,6 +31,10 @@ import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedule
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 const OVERLAPS = ["skip", "queue"] as const;
+/** What a cleanup schedule does each time: preview records what Cleaner finds, apply removes it. */
+const CLEAN_MODES = ["preview", "apply"] as const;
+type CleanMode = (typeof CLEAN_MODES)[number];
+type Kind = ScheduleSummary["kind"];
 const MISSED = ["run", "skip"] as const;
 const PERSON = "";
 const OUTCOME_COLORS: Readonly<Record<string, string>> = {
@@ -61,7 +65,7 @@ const fieldsOf = (args: Readonly<Record<string, unknown>>): Record<string, unkno
   }
   const weekdays = filledText(args.weekdays);
   if (weekdays !== undefined) fields.weekdays = weekdays.split(",").map((day) => day.trim());
-  for (const name of ["overlap", "missed"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
+  for (const name of ["overlap", "missed", "clean"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
   return fields;
 };
 
@@ -174,7 +178,8 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
   const [weekdays, setWeekdays] = useState<string[]>(["mon"]);
   const [monthday, setMonthday] = useState<number | string>(1);
   const [date, setDate] = useState("");
-  const [kind, setKind] = useState<"prompt" | "plan">("prompt");
+  const [kind, setKind] = useState<Kind>("prompt");
+  const [cleanMode, setCleanMode] = useState<CleanMode>("preview");
   const [prompt, setPrompt] = useState("");
   const [plan, setPlan] = useState<string | null>(null);
   const [extra, setExtra] = useState({ skill: "", context: "", host: "", model: "", effort: "", timezone: "" });
@@ -183,8 +188,17 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
   const [limit, setLimit] = useState<number | string>("");
   const plans = usePlans(where);
   const onProject = where !== PERSON;
+  // Cleaner runs on a project; a schedule of the person's cannot be a cleanup.
+  const cleaning = kind === "clean" && onProject;
   const usesTime = cadence !== "minutes" && cadence !== "hours";
   const number = (value: number | string) => (typeof value === "number" ? value : undefined);
+
+  /** What the schedule does each time; a cleanup starts no agent, so it names none. */
+  const whatOf = (): Record<string, unknown> => {
+    if (cleaning) return { clean: cleanMode };
+    const agent = { skill: extra.skill, context: extra.context, host: extra.host, model: extra.model, effort: extra.effort };
+    return { ...(kind === "plan" && onProject ? { plan: plan ?? "" } : { prompt }), ...agent };
+  };
 
   const save = () => {
     const args: Record<string, unknown> = {
@@ -195,8 +209,8 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
       ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
       ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
       ...(cadence === "once" ? { date } : {}),
-      ...(kind === "plan" && onProject ? { plan: plan ?? "" } : { prompt }),
-      ...extra,
+      ...whatOf(),
+      timezone: extra.timezone,
       overlap,
       missed,
       limit: number(limit),
@@ -212,7 +226,10 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
           label={t("form.where")}
           data={[{ value: PERSON, label: t("person") }, ...ready.map((project) => ({ value: project.id, label: project.name }))]}
           value={where}
-          onChange={(value) => { setWhere(value ?? PERSON); }}
+          onChange={(value) => {
+            setWhere(value ?? PERSON);
+            if ((value ?? PERSON) === PERSON && kind === "clean") setKind("prompt");
+          }}
           allowDeselect={false}
         />
         <Select
@@ -245,14 +262,26 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
         <Field label={t("form.what")}>
           <SegmentedControl
             value={kind}
-            onChange={(value) => { setKind(value === "plan" ? "plan" : "prompt"); }}
+            onChange={(value) => { setKind(value === "plan" || value === "clean" ? value : "prompt"); }}
             data={[
               { value: "prompt", label: t("form.prompt") },
               { value: "plan", label: t("form.plan") },
+              ...(onProject ? [{ value: "clean", label: t("form.clean") }] : []),
             ]}
           />
         </Field>
-        {kind === "prompt" ? (
+        {cleaning ? (
+          <Field label={t("form.cleanMode")}>
+            <SegmentedControl
+              value={cleanMode}
+              onChange={(value) => { setCleanMode(value === "apply" ? "apply" : "preview"); }}
+              data={CLEAN_MODES.map((mode) => ({ value: mode, label: t(`cleanMode.${mode}`) }))}
+            />
+            <Text size="xs" c="dimmed">
+              {t(`form.cleanHint.${cleanMode}`)}
+            </Text>
+          </Field>
+        ) : kind === "prompt" ? (
           <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => { setPrompt(event.currentTarget.value); }} autosize minRows={3} />
         ) : (
           <PlanChoice plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onChange={setPlan} />
@@ -262,17 +291,21 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
         </Anchor>
         <Collapse expanded={more}>
           <Stack gap="sm">
-            <TextInput label={t("form.skill")} value={extra.skill} onChange={(event) => { setExtra({ ...extra, skill: event.currentTarget.value }); }} dir="ltr" />
-            <SeatFields plan={kind === "plan"} seat={extra} onChange={(change) => { setExtra({ ...extra, ...change }); }} />
+            {!cleaning && (
+              <>
+                <TextInput label={t("form.skill")} value={extra.skill} onChange={(event) => { setExtra({ ...extra, skill: event.currentTarget.value }); }} dir="ltr" />
+                <SeatFields plan={kind === "plan"} seat={extra} onChange={(change) => { setExtra({ ...extra, ...change }); }} />
+              </>
+            )}
             <TextInput label={t("form.timezone")} value={extra.timezone} onChange={(event) => { setExtra({ ...extra, timezone: event.currentTarget.value }); }} dir="ltr" />
-            <Textarea label={t("form.context")} value={extra.context} onChange={(event) => { setExtra({ ...extra, context: event.currentTarget.value }); }} autosize minRows={2} />
+            {!cleaning && <Textarea label={t("form.context")} value={extra.context} onChange={(event) => { setExtra({ ...extra, context: event.currentTarget.value }); }} autosize minRows={2} />}
             <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => { setOverlap(value ?? ""); }} clearable />
             <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => { setMissed(value ?? ""); }} clearable />
             <NumberInput label={t("form.limit")} min={1} value={limit} onChange={setLimit} />
           </Stack>
         </Collapse>
         <Group justify="flex-end">
-          <Button onClick={save} loading={busy} disabled={name.trim() === "" || (kind === "prompt" ? prompt.trim() === "" : !onProject || plan === null)}>
+          <Button onClick={save} loading={busy} disabled={name.trim() === "" || (!cleaning && (kind === "prompt" ? prompt.trim() === "" : !onProject || plan === null))}>
             {t("form.save")}
           </Button>
         </Group>
@@ -449,7 +482,9 @@ const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary;
       <Group justify="space-between" c="dimmed" wrap="nowrap">
         <Group gap={6} wrap="nowrap">
           <IconCalendarRepeat size={14} />
-          <Text size="xs">{t(`cadence.${schedule.cadence}`)}</Text>
+          <Text size="xs">
+            {t(`cadence.${schedule.cadence}`)} · {kindText(t, schedule)}
+          </Text>
         </Group>
         <Group gap={6} wrap="nowrap">
           <IconClock size={14} />
@@ -460,9 +495,14 @@ const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary;
   );
 };
 
+/** What a schedule does each time, with a cleanup's mode. */
+const kindText = (t: SchedulesT, schedule: ScheduleSummary): string =>
+  schedule.kind === "clean" ? t(schedule.clean === "apply" ? "kind.cleanApply" : "kind.cleanPreview") : t(`kind.${schedule.kind}`);
+
 const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true },
   { key: "where", header: t("columns.where"), accessor: projectName },
+  { key: "kind", header: t("columns.kind"), accessor: (schedule) => kindText(t, schedule) },
   { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => t(`cadence.${schedule.cadence}`) },
   { key: "nextDue", header: t("columns.next"), sortable: true, accessor: (schedule) => nextDueText(t, format, schedule) },
   { key: "state", header: t("columns.state"), accessor: (schedule) => <ScheduleState schedule={schedule} /> },
@@ -511,7 +551,7 @@ export const SchedulesPage = () => {
         key: "schedule.add",
         kind: ACTION_KINDS.write,
         description:
-          "Add a schedule. Leave projectId empty for one that belongs to the person rather than a project. Give a prompt, or a plan for a project schedule. minutes and hours take every; the others take time (HH:MM); weekly takes weekdays, monthly monthday, once date (YYYY-MM-DD).",
+          "Add a schedule. Leave projectId empty for one that belongs to the person rather than a project. Give a prompt, or for a project schedule a plan, or clean (preview or apply) to run Cleaner with no agent, no prompt and no plan. minutes and hours take every; the others take time (HH:MM); weekly takes weekdays, monthly monthday, once date (YYYY-MM-DD).",
         arguments: {
           type: "object",
           properties: {
@@ -525,6 +565,7 @@ export const SchedulesPage = () => {
             date: { type: "string", description: "For once: the day, YYYY-MM-DD." },
             prompt: { type: "string", description: "What the agent does each time." },
             plan: { type: "string", description: "For a project schedule: the plan it starts as a shift." },
+            clean: { type: "string", enum: ["", ...CLEAN_MODES], description: "For a project schedule: run Cleaner, recording what it finds (preview) or removing it (apply)." },
             skill: { type: "string", description: "A skill the run uses." },
             context: { type: "string", description: "Background the run starts with." },
             host: { type: "string", description: "The agent that runs it." },

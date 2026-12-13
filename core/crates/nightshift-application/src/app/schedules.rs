@@ -310,6 +310,7 @@ pub fn field_flags(fields: Option<&Value>) -> Result<Vec<String>, ScheduleError>
         ("timezone", "--timezone"),
         ("prompt", "--prompt"),
         ("plan", "--plan"),
+        ("clean", "--clean"),
         ("skill", "--skill"),
         ("context", "--context"),
         ("host", "--host"),
@@ -844,6 +845,10 @@ impl Scheduler {
             Self::fire_plan(s, started);
             return;
         }
+        if s.kind == nightshift_domain::scheduled::KIND_CLEAN {
+            Self::fire_clean(s, started);
+            return;
+        }
         let prompt = match self.launcher.start_prompt(s) {
             Ok(p) => p,
             Err(e) => {
@@ -907,6 +912,34 @@ impl Scheduler {
                 me.fire(&s);
             }
         });
+    }
+
+    /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no
+    /// agent starts, and the run is recorded done or failed.
+    fn fire_clean(s: &Schedule, started: i64) {
+        let outcome = match &s.project_path {
+            Some(project) => {
+                let mut args = vec!["clean".to_owned(), "--project".to_owned(), project.clone()];
+                if s.clean.as_deref() == Some("apply") {
+                    args.push("--apply".to_owned());
+                }
+                match super::verbs::run_accepted(Path::new(project), &args, &[], |c| c == 0) {
+                    Ok(_) => "done",
+                    Err(e) => {
+                        eprintln!("ns ui: the scheduled cleanup {} failed: {e:?}", s.id);
+                        "failed"
+                    }
+                }
+            }
+            None => {
+                eprintln!("ns ui: the cleanup schedule {} names no project", s.id);
+                "failed"
+            }
+        };
+        let recorded = add_run(s, started, Some(outcome), None, None);
+        if let Err(e) = recorded {
+            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
+        }
     }
 
     fn fire_plan(s: &Schedule, started: i64) {

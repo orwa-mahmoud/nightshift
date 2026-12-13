@@ -85,6 +85,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "runs",
     "askOwner",
     "loopGuard",
+    "cleanup",
 ];
 
 type Read<T> = Result<T, &'static str>;

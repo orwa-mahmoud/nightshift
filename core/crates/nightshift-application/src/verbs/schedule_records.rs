@@ -21,7 +21,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
 
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
-const VALUED: [&str; 35] = [
+const VALUED: [&str; 36] = [
     "--project",
     "--at",
     "--agent",
@@ -38,6 +38,7 @@ const VALUED: [&str; 35] = [
     "--prompt",
     "--skill",
     "--plan",
+    "--clean",
     "--context",
     "--host",
     "--model",
@@ -321,10 +322,10 @@ struct Sched {
     context: String,
 }
 
-const SCHED_KEYS: [&str; 23] = [
+const SCHED_KEYS: [&str; 24] = [
     "id", "scope", "name", "status", "cadence", "every", "time", "weekdays", "monthday", "date",
     "timezone", "kind", "skill", "plan", "host", "model", "effort", "overlap", "missed", "limit",
-    "until", "projects", "created",
+    "until", "projects", "created", "clean",
 ];
 
 impl Sched {
@@ -554,7 +555,21 @@ impl Sched {
                     return die("--context is only for a prompt");
                 }
             }
-            _ => return die("a schedule needs --prompt or --plan"),
+            "clean" => {
+                if !matches!(self.get("clean"), "preview" | "apply") {
+                    return die("--clean is preview or apply");
+                }
+                if self.get("scope") != "project" {
+                    return die("a cleanup schedule belongs to a project");
+                }
+                if !self.prompt.is_empty()
+                    || !self.get("plan").is_empty()
+                    || !self.get("skill").is_empty()
+                {
+                    return die("a cleanup schedule starts no agent: pass --clean alone");
+                }
+            }
+            _ => return die("a schedule needs --prompt, --plan or --clean"),
         }
         Ok(())
     }
@@ -629,6 +644,17 @@ impl Sched {
             self.set("plan", f.trimmed("plan"));
             self.prompt.clear();
             self.context.clear();
+            self.set("skill", "");
+        }
+        if f.seen("clean") && (f.seen("prompt") || f.seen("plan") || f.seen("skill")) {
+            return Err("a cleanup schedule starts no agent: pass --clean alone".to_owned());
+        }
+        if f.seen("clean") {
+            self.set("kind", "clean");
+            self.set("clean", f.trimmed("clean"));
+            self.prompt.clear();
+            self.context.clear();
+            self.set("plan", "");
             self.set("skill", "");
         }
         if f.seen("skill") {

@@ -54,11 +54,10 @@ impl PidLock {
                 });
             }
             let holder = fs::read_to_string(dir.join("pid")).unwrap_or_default();
-            if let Ok(pid) = holder.trim().parse::<u32>() {
-                if !holder.trim().is_empty()
-                    && holder.bytes().all(|b| b.is_ascii_digit())
-                    && !alive(pid)
-                {
+            // A holder written with a line end, as a shell writes it, names its process the same.
+            let holder = holder.trim();
+            if let Ok(pid) = holder.parse::<u32>() {
+                if !holder.is_empty() && holder.bytes().all(|b| b.is_ascii_digit()) && !alive(pid) {
                     if let Err(e) = crate::write::drop_path(dir) {
                         eprintln!("ns: the stale lock {} was not removed: {e}", dir.display());
                     }
@@ -75,6 +74,27 @@ impl Drop for PidLock {
     fn drop(&mut self) {
         if let Err(e) = crate::write::drop_path(&self.dir) {
             eprintln!("ns: the lock {} was not released: {e}", self.dir.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PidLock;
+
+    #[test]
+    fn a_lock_whose_holder_is_gone_is_broken_whatever_line_end_its_holder_wrote() {
+        let dir = std::env::temp_dir().join(format!("ns-lock-stale-{}", std::process::id()));
+        for written in ["999999", "999999\n", "999999\r\n"] {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("pid"), written).unwrap();
+            let held = PidLock::acquire(&dir, 2);
+            assert!(
+                held.is_some(),
+                "a stale lock written as {written:?} was not broken"
+            );
+            drop(held);
+            assert!(!dir.exists());
         }
     }
 }

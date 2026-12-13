@@ -594,7 +594,12 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     match file(&site, &o) {
-        Ok(()) => 0,
+        Ok(()) => {
+            if let Some(run) = site.selected_run() {
+                super::clean::after(site.workspace(), &run, super::clean::After::Archive);
+            }
+            0
+        }
         Err(code) => code,
     }
 }

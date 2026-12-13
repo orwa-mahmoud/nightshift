@@ -10,7 +10,64 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
+  /** GET: what Cleaner would take, `?run=` for one run; POST a `CleanRequest`: take it. */
+  clean: "/api/projects/:projectId/maintenance/clean",
+  /** GET: every Cleaner pass the project's runs recorded, newest first. */
+  cleanHistory: "/api/projects/:projectId/maintenance/history",
 } as const;
+
+/** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
+export interface CleanCandidate {
+  readonly path: string;
+  /** The layout key it is. */
+  readonly key: string;
+  readonly bytes: number;
+  /** Why it may go now. */
+  readonly reason: string;
+  /** The keys it is made from. */
+  readonly depends: readonly string[];
+}
+
+/** A leftover Cleaner leaves, and why: a working or resumable run, a held lock, a link, an exclusion, a setting. */
+export interface CleanSkip {
+  readonly path: string;
+  readonly key: string;
+  readonly reason: string;
+}
+
+/** A worktree a done run left, for the owner to review: Cleaner never removes one. */
+export interface CleanWorktree {
+  readonly path: string;
+  readonly branch: string;
+  /** Files changed in it and not committed. */
+  readonly changes: number;
+}
+
+/** What one Cleaner pass found, and, after an apply, what it did. */
+export interface CleanPass {
+  readonly candidates: readonly CleanCandidate[];
+  readonly skipped: readonly CleanSkip[];
+  readonly worktrees: readonly CleanWorktree[];
+  /** Present files Cleaner never takes: records, settings and state. */
+  readonly protected: { readonly files: number; readonly kinds: number };
+  readonly removed?: readonly { readonly path: string; readonly bytes: number }[];
+  readonly failed?: readonly { readonly path: string; readonly error: string }[];
+  /** Candidates left because they changed between the look and the removal. */
+  readonly changedSinceFound?: number;
+}
+
+export interface CleanRequest {
+  /** One run; left out, every run of the project. */
+  readonly run?: string;
+}
+
+/** One pass a run's shift log recorded. */
+export interface CleanHistoryEntry {
+  readonly run: string;
+  /** When the shift log says it happened, as written. */
+  readonly at: string;
+  readonly text: string;
+}
 
 /** How one thing Doctor looked at stands. */
 export const HEALTH_LEVELS = { works: "works", attention: "attention", broken: "broken" } as const;

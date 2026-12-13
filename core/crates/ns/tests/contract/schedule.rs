@@ -249,3 +249,47 @@ fn run_records_change_as_the_shell_changes_them() {
         compare(&format!("record-{name}"), rest);
     }
 }
+
+/// `ns schedule` with `rest` in a fixture's project; its output and exit.
+fn schedule_in(f: &Fixture, rest: &[&str]) -> (String, i32) {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_ns"));
+    command.arg("schedule").args(args(&f.project, rest));
+    for (k, v) in env(&f.project) {
+        command.env(k, v);
+    }
+    let (out, err, code) = crate::support::execute(command, None);
+    (format!("{out}{err}"), code)
+}
+
+#[test]
+fn a_cleanup_schedule_starts_no_agent_and_belongs_to_a_project() {
+    let f = Fixture::new("schedule-clean");
+    site(&f);
+    let add = |rest: &[&str]| {
+        let mut all = vec!["add", "--name", "Sweep", "--cadence", "daily", "--time", "03:00"];
+        all.extend_from_slice(rest);
+        schedule_in(&f, &all)
+    };
+    let (out, code) = add(&["--id", "swep", "--clean", "apply"]);
+    assert_eq!(code, 0, "{out}");
+    let file = std::fs::read_dir(f.project.join(".nightshift/schedules"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.to_string_lossy().contains("swep"))
+        .expect("the record is written");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let parsed = nightshift_domain::scheduled::parse(&text, "swep.md", Some(&f.project.display().to_string()))
+        .expect("the record reads");
+    assert_eq!((parsed.kind.as_str(), parsed.clean.as_deref()), ("clean", Some("apply")));
+    assert_eq!(parsed.host, None, "no agent is named");
+    for (refused, why) in [
+        (&["--id", "swe2", "--clean", "soon"][..], "--clean is preview or apply"),
+        (&["--id", "swe3", "--clean", "apply", "--scope", "person"][..], "belongs to a project"),
+        (&["--id", "swe4", "--clean", "apply", "--prompt", "hi"][..], "starts no agent"),
+    ] {
+        let (out, code) = add(refused);
+        assert_ne!(code, 0, "{refused:?} was taken: {out}");
+        assert!(out.contains(why), "{out}");
+    }
+}

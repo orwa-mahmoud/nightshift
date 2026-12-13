@@ -33,6 +33,28 @@ pub fn route(call: &Call) -> Option<Answer> {
         return (call.method == "GET")
             .then(|| answer("reading a project's health", health::one(&h[0])));
     }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "clean"), path) {
+        let run = nightshift_domain::url_text::query_value(call.url, "run");
+        return match call.method {
+            "GET" => Some(answer(
+                "previewing a cleanup",
+                health::clean_preview(&h[0], run.as_deref()),
+            )),
+            "POST" => {
+                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
+                let named = body.get("run").and_then(Value::as_str).map(str::to_owned);
+                Some(answer(
+                    "cleaning up",
+                    health::clean_apply(&h[0], named.as_deref()),
+                ))
+            }
+            _ => None,
+        };
+    }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "cleanHistory"), path) {
+        return (call.method == "GET")
+            .then(|| answer("reading the cleanup history", health::clean_history(&h[0])));
+    }
     let h = path_match(value("HEALTH_PATHS", "repairs"), path)?;
     (call.method == "POST").then(|| {
         let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);

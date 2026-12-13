@@ -79,6 +79,46 @@ impl Writer {
     }
 }
 
+/// When Cleaner may take a leftover of a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Release {
+    /// Never: only its producer or the owner removes it.
+    Kept,
+    /// Its run finished or was filed, and nothing works on it.
+    ShiftEnded,
+    /// The process that holds it is gone.
+    HolderExited,
+    /// No provisioning transaction is open.
+    ProvisionSettled,
+    /// No watchman runs.
+    WatchmanGone,
+}
+
+impl Release {
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        Some(match word {
+            "kept" => Self::Kept,
+            "shift-ended" => Self::ShiftEnded,
+            "holder-exited" => Self::HolderExited,
+            "provision-settled" => Self::ProvisionSettled,
+            "watchman-gone" => Self::WatchmanGone,
+            _ => return None,
+        })
+    }
+
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Kept => "kept",
+            Self::ShiftEnded => "shift-ended",
+            Self::HolderExited => "holder-exited",
+            Self::ProvisionSettled => "provision-settled",
+            Self::WatchmanGone => "watchman-gone",
+        }
+    }
+}
+
 /// One key's lifecycle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileClass {
@@ -89,6 +129,8 @@ pub struct FileClass {
     pub persisted: String,
     /// The keys it is made from.
     pub depends: Vec<String>,
+    /// When Cleaner may take a leftover of it; only a temporary key is ever released.
+    pub release: Release,
 }
 
 /// Why the table cannot be used.
@@ -129,12 +171,19 @@ pub fn parse(text: &str, layout: &LayoutTable) -> Result<BTreeMap<String, FileCl
         }
         let bad = || TableError::Row(index + 1, line.to_owned());
         let f: Vec<&str> = line.split('\t').collect();
-        let [key, lifecycle, writer, persisted, depends] = f.as_slice() else {
+        let [key, lifecycle, writer, persisted, depends, release] = f.as_slice() else {
             return Err(bad());
         };
+        let lifecycle = Lifecycle::parse(lifecycle).ok_or_else(bad)?;
+        let release = Release::parse(release).ok_or_else(bad)?;
+        // Whatever is not scratch is never Cleaner's to take.
+        if lifecycle != Lifecycle::Temporary && release != Release::Kept {
+            return Err(bad());
+        }
         let class = FileClass {
             key: (*key).to_owned(),
-            lifecycle: Lifecycle::parse(lifecycle).ok_or_else(bad)?,
+            lifecycle,
+            release,
             writer: Writer::parse(writer).ok_or_else(bad)?,
             persisted: (*persisted).to_owned(),
             depends: if *depends == "-" {
@@ -189,26 +238,37 @@ mod tests {
     #[test]
     fn every_file_key_has_one_lifecycle() {
         let table = parse(
-            "# c\na\ttemporary\tcore\tthe step ends\t-\nb\tderived\tcore\trebuilt\ta\n",
+            "# c\na\ttemporary\tcore\tthe step ends\t-\tshift-ended\nb\tderived\tcore\trebuilt\ta\tkept\n",
             &layout(),
         )
         .expect("reads");
         assert_eq!(table["a"].lifecycle, Lifecycle::Temporary);
         assert_eq!(table["b"].depends, ["a"]);
         assert_eq!(
-            parse("a\ttemporary\tcore\tx\t-\n", &layout()),
+            parse("a\ttemporary\tcore\tx\t-\tkept\n", &layout()),
             Err(TableError::Unmatched("b".into()))
         );
         assert!(matches!(
-            parse("a\tsoon\tcore\tx\t-\nb\tderived\tcore\tx\t-\n", &layout()),
+            parse(
+                "a\tsoon\tcore\tx\t-\tkept\nb\tderived\tcore\tx\t-\tkept\n",
+                &layout()
+            ),
             Err(TableError::Row(1, _))
         ));
         assert_eq!(
             parse(
-                "a\ttemporary\tcore\tx\tz\nb\tderived\tcore\tx\t-\n",
+                "a\ttemporary\tcore\tx\tz\tkept\nb\tderived\tcore\tx\t-\tkept\n",
                 &layout()
             ),
             Err(TableError::Unmatched("z".into()))
         );
+        // Only scratch is ever released: a derived key released for Cleaner does not read.
+        assert!(matches!(
+            parse(
+                "a\ttemporary\tcore\tx\t-\tshift-ended\nb\tderived\tcore\tx\t-\tshift-ended\n",
+                &layout()
+            ),
+            Err(TableError::Row(2, _))
+        ));
     }
 }

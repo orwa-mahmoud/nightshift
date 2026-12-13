@@ -16,6 +16,7 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
   active: true,
   cadence: "weekly",
   kind: "prompt",
+  clean: null,
   host: null,
   model: null,
   effort: null,
@@ -105,6 +106,53 @@ describe("the schedules screen", () => {
         { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions." } } },
       ]); },
     );
+  });
+
+  it("adds a cleanup for a project that applies, with no agent, prompt or plan", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
+    await userEvent.type(await screen.findByLabelText(/^Name/), "Nightly cleanup");
+    await userEvent.click(screen.getByRole("combobox", { name: "Belongs to" }));
+    await userEvent.click(await screen.findByRole("option", { name: "harbor" }));
+    await userEvent.click(screen.getByText("Cleanup"));
+    await userEvent.click(screen.getByText("Apply"));
+    expect(screen.queryByLabelText("Prompt")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.queryByRole("textbox", { name: "Agent" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    await waitFor(() => { expect(posts).toEqual([
+        { url: "/api/schedules", body: { target: { scope: "project", projectId: "p1" }, fields: { cadence: "daily", name: "Nightly cleanup", time: "09:00", clean: "apply" } } },
+      ]); },
+    );
+  });
+
+  it("offers no cleanup for a schedule of the person's, and drops it when the project is taken away", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
+    expect(await screen.findByText("A prompt")).toBeInTheDocument();
+    expect(screen.queryByText("Cleanup")).toBeNull();
+    await userEvent.click(screen.getByRole("combobox", { name: "Belongs to" }));
+    await userEvent.click(await screen.findByRole("option", { name: "harbor" }));
+    await userEvent.click(screen.getByText("Cleanup"));
+    await userEvent.click(screen.getByRole("combobox", { name: "Belongs to" }));
+    await userEvent.click(await screen.findByRole("option", { name: "You, across projects" }));
+    expect(screen.queryByText("Cleanup")).toBeNull();
+    expect(screen.getByLabelText("Prompt")).toBeInTheDocument();
+  });
+
+  it("shows what each schedule does, and a cleanup's mode", async () => {
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return json({ runs: [] });
+      if (url === "/api/projects") return json(PROJECTS);
+      return json({ ...SCHEDULES, schedules: [...SCHEDULES.schedules, summary({ id: "cl1", name: "Sweep", kind: "clean", clean: "preview" })] });
+    });
+    start();
+    const sweep = (await screen.findByText("Sweep")).closest<HTMLElement>('[role="listitem"], tr');
+    const tidy = screen.getByText("Tidy twice a week").closest<HTMLElement>('[role="listitem"], tr');
+    if (sweep === null || tidy === null) throw new Error("rows missing");
+    expect(within(sweep).getByText(/Cleanup, preview/)).toBeInTheDocument();
+    expect(within(tidy).getByText(/A prompt/)).toBeInTheDocument();
   });
 
   it("runs a schedule now by click, and holds an agent's new schedule for approval", async () => {

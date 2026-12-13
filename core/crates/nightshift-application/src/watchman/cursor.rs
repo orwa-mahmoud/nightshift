@@ -368,6 +368,13 @@ impl Cursor {
             w.log("watchman: clock-out refused: the ended marker was not written");
             return false;
         }
+        if let Some(run) = w.site.selected_run() {
+            crate::verbs::clean::after(
+                w.site.workspace(),
+                &run,
+                crate::verbs::clean::After::Completion,
+            );
+        }
         true
     }
 }

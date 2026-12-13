@@ -120,10 +120,14 @@ pub struct Schedule {
     /// When it was made, in epoch seconds.
     pub created_at: i64,
     pub file: String,
+    /// For a cleanup schedule: `apply` removes what Cleaner finds, `preview` records it.
+    pub clean: Option<String>,
 }
 
 /// The kind of a schedule that starts a plan's shift.
 pub const KIND_PLAN: &str = "plan";
+/// The kind of a schedule that runs Cleaner on its project, with no agent.
+pub const KIND_CLEAN: &str = "clean";
 
 impl Schedule {
     /// Whether the schedule starts a plan's shift rather than a prompt's conversation.
@@ -242,7 +246,7 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
     let created_text = required("created")?;
     let created_at = parse_stamp(&created_text).ok_or_else(|| bad("created", &created_text))?;
     let kind = required("kind")?;
-    if kind != "prompt" && kind != KIND_PLAN {
+    if kind != "prompt" && kind != KIND_PLAN && kind != KIND_CLEAN {
         return Err(bad("kind", &kind));
     }
     let scope = required("scope")?;
@@ -289,6 +293,7 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
         kind,
         scope,
         created_at,
+        clean: get("clean").filter(|c| !c.is_empty()),
     })
 }
 

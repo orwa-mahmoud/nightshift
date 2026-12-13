@@ -81,6 +81,13 @@ impl Gate<'_> {
     /// releases either way.
     fn end_and_stop(&self, summary: &str) -> Answer {
         let _ = shift_end::end(&self.site, summary);
+        if let Some(run) = self.site.selected_run() {
+            crate::verbs::clean::after(
+                &self.workspace,
+                &run,
+                crate::verbs::clean::After::Completion,
+            );
+        }
         let hold = self.ending_hold();
         if hold.is_empty() {
             return Answer::Release;

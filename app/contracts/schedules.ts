@@ -20,7 +20,10 @@ export interface ScheduleSummary {
   readonly name: string;
   readonly active: boolean;
   readonly cadence: Cadence;
-  readonly kind: "prompt" | "plan";
+  /** A prompt's conversation, a plan's shift, or Cleaner on the project with no agent. */
+  readonly kind: "prompt" | "plan" | "clean";
+  /** For a cleanup schedule: apply removes what Cleaner finds; preview records it. */
+  readonly clean: "preview" | "apply" | null;
   /** The agent it runs on, as `host` or `host/connection`; null runs on the schedule default. */
   readonly host: string | null;
   readonly model: string | null;
@@ -60,6 +63,8 @@ export interface ScheduleFields {
   readonly timezone?: string;
   readonly prompt?: string;
   readonly plan?: string;
+  /** A cleanup schedule: Cleaner on the project, previewing or applying, with no agent. */
+  readonly clean?: "preview" | "apply";
   readonly skill?: string;
   readonly context?: string;
   readonly host?: string;

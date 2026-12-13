@@ -138,3 +138,70 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
     };
     Ok(json!({ "done": done, "said": said, "health": of(&p) }))
 }
+
+/// What Cleaner would take in a project, or in one run of it, as `ns clean --json` prints it.
+///
+/// # Errors
+/// No such project, or the verb refused.
+pub fn clean_preview(id: &str, run: Option<&str>) -> Result<Value, HealthError> {
+    clean(id, run, false)
+}
+
+/// Take what Cleaner finds, as `ns clean --apply --json` does: the pass and what it removed.
+///
+/// # Errors
+/// No such project, or the verb refused.
+pub fn clean_apply(id: &str, run: Option<&str>) -> Result<Value, HealthError> {
+    clean(id, run, true)
+}
+
+fn clean(id: &str, run: Option<&str>, apply: bool) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let path = std::path::Path::new(&p.path);
+    let mut args = vec![
+        "clean".to_owned(),
+        "--project".to_owned(),
+        p.path.clone(),
+        "--json".to_owned(),
+    ];
+    if let Some(r) = run {
+        args.extend(["--run".to_owned(), r.to_owned()]);
+    }
+    if apply {
+        args.push("--apply".to_owned());
+    }
+    // A pass with a removal that failed still answers what it did.
+    let out = super::verbs::run_accepted(path, &args, &[], |c| c == 0 || c == 3)
+        .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
+    // The dispatcher names the workspace a writing verb changes on a line of its own first.
+    let printed = out.lines().find(|l| l.starts_with('{')).unwrap_or_default();
+    serde_json::from_str(printed)
+        .map_err(|e| HealthError::Unreadable(format!("ns clean printed no JSON: {e}: {out}")))
+}
+
+/// Every Cleaner pass the project's runs recorded in their shift logs, newest first.
+///
+/// # Errors
+/// No such project, or its runs cannot be read.
+pub fn clean_history(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let runs = super::runs::all(std::path::Path::new(&p.path))
+        .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
+    let mut entries: Vec<(String, String, String)> = Vec::new();
+    for run in &runs {
+        for line in run.shift_log.iter().flat_map(|log| log.lines.iter()) {
+            if let Some((at, text)) = line.split_once(" · ") {
+                if text.starts_with(CLEANER_LINE) {
+                    entries.push((at.to_owned(), run.run_name.clone(), text.to_owned()));
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(serde_json::json!({
+        "entries": entries.into_iter().map(|(at, run, text)| serde_json::json!({ "run": run, "at": at, "text": text })).collect::<Vec<_>>(),
+    }))
+}
+
+/// How a Cleaner pass opens its line in a run's shift log.
+const CLEANER_LINE: &str = "cleaner: ";
