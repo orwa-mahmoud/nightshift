@@ -41,6 +41,16 @@ def rss_kib(pid):
     return int(out.strip() or 0)
 
 
+def app_link(line):
+    """The origin, port and key of the app's link on `line`, or None when the line carries none."""
+    for word in line.split():
+        parts = urllib.parse.urlsplit(word)
+        key = urllib.parse.parse_qs(parts.query).get("key", [""])[0]
+        if parts.hostname == "127.0.0.1" and parts.port and re.fullmatch(r"[A-Za-z0-9_-]+", key):
+            return f"{parts.scheme}://{parts.netloc}", parts.port, key
+    return None
+
+
 class Server:
     def __init__(self, command, home):
         env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"))
@@ -51,20 +61,19 @@ class Server:
             line = self.proc.stdout.readline()
             if not line:
                 sys.exit("the server ended before printing its link")
-            found = re.search(r"http://127\.0\.0\.1:(\d+)/\S*[?&]key=([A-Za-z0-9_-]+)", line)
-            if found:
-                self.port, self.key = int(found.group(1)), found.group(2)
+            link = app_link(line)
+            if link:
+                self.origin, self.port, self.key = link
                 threading.Thread(target=self._drain, daemon=True).start()
                 return
         sys.exit("the server printed no link within a minute")
 
     def _drain(self):
-        for _ in self.proc.stdout:
-            pass
+        with open(os.devnull, "w", encoding="utf-8") as sink:
+            shutil.copyfileobj(self.proc.stdout, sink)
 
     def headers(self, extra=None):
-        h = {"Host": f"127.0.0.1:{self.port}", "x-nightshift-key": self.key,
-             "Origin": f"http://127.0.0.1:{self.port}"}
+        h = {"Host": f"127.0.0.1:{self.port}", "x-nightshift-key": self.key, "Origin": self.origin}
         h.update(extra or {})
         return h
 
@@ -88,35 +97,45 @@ class Server:
             self.proc.kill()
 
 
+def records_changed_project(line):
+    """The project id of a records-changed event on one line of the event stream, or None."""
+    if not line.startswith(b"data:"):
+        return None
+    try:
+        event = json.loads(line[5:].strip())
+    except ValueError:
+        return None
+    if event.get("type") != "records-changed":
+        return None
+    return event.get("projectId")
+
+
+def listen_for_changes(server, written, delays, lock, done):
+    """Read the event stream until `done`, timing each records-changed event against its write."""
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=60)
+    conn.request("GET", "/api/events", headers=server.headers({"Accept": "text/event-stream"}))
+    resp = conn.getresponse()
+    while not done.is_set():
+        line = resp.fp.readline()
+        if not line:
+            return
+        project = records_changed_project(line)
+        if project is None:
+            continue
+        with lock:
+            at = written.pop(project, None)
+        if at is not None:
+            delays.append(time.time() - at)
+
+
 def stream_delays(server, projects, files):
     """Write to each run's shift log in turn and time each write's records-changed event."""
     written = {}
     delays = []
     lock = threading.Lock()
     done = threading.Event()
-
-    def listen():
-        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=60)
-        conn.request("GET", "/api/events", headers=server.headers({"Accept": "text/event-stream"}))
-        resp = conn.getresponse()
-        while not done.is_set():
-            line = resp.fp.readline()
-            if not line:
-                return
-            if not line.startswith(b"data:"):
-                continue
-            try:
-                event = json.loads(line[5:].strip())
-            except ValueError:
-                continue
-            if event.get("type") != "records-changed":
-                continue
-            with lock:
-                at = written.pop(event.get("projectId"), None)
-            if at is not None:
-                delays.append(time.time() - at)
-
-    threading.Thread(target=listen, daemon=True).start()
+    threading.Thread(target=listen_for_changes, args=(server, written, delays, lock, done),
+                     daemon=True).start()
     time.sleep(1.5)
     for n in range(WRITES):
         for project, path in zip(projects, files):
