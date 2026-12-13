@@ -26,4 +26,9 @@ describe("a run's pace", () => {
     // The counts are the records' own: an answer with no recorded time has no event to count.
     expect([pace.decisionsParked, pace.decisionsAnswered]).toEqual([2, 1]);
   });
+
+  it("names the items started and not yet finished, with the moment each started", () => {
+    const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")], { parked: 0, answered: 0 });
+    expect([...pace.workingSince.entries()]).toEqual([["b", at(12)]]);
+  });
 });

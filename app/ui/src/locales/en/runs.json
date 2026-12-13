@@ -17,7 +17,9 @@
   "item": {
     "open": "Open",
     "ticked": "Done",
-    "stopped": "Stopped"
+    "stopped": "Stopped",
+    "working": "Working",
+    "since": "since {{time}}"
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "liveNow": "Live",

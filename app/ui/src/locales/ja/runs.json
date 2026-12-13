@@ -17,7 +17,9 @@
   "item": {
     "open": "未了",
     "ticked": "完了",
-    "stopped": "停止"
+    "stopped": "停止",
+    "working": "作業中",
+    "since": "{{time}} から"
   },
   "itemCount": "{{ticked}} / {{total}} 完了",
   "liveNow": "進行中",

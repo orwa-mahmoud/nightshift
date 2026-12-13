@@ -17,7 +17,9 @@
   "item": {
     "open": "खुला",
     "ticked": "पूरा",
-    "stopped": "रुका"
+    "stopped": "रुका",
+    "working": "चल रहा है",
+    "since": "{{time}} से"
   },
   "itemCount": "{{ticked}} पूरे, कुल {{total}}",
   "liveNow": "चालू",

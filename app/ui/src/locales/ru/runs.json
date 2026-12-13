@@ -17,7 +17,9 @@
   "item": {
     "open": "Открыт",
     "ticked": "Готово",
-    "stopped": "Остановлен"
+    "stopped": "Остановлен",
+    "working": "В работе",
+    "since": "с {{time}}"
   },
   "itemCount": "{{ticked}} из {{total}} готово",
   "liveNow": "Идёт",

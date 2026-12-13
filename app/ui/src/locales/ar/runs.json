@@ -17,7 +17,9 @@
   "item": {
     "open": "مفتوح",
     "ticked": "تم",
-    "stopped": "متوقف"
+    "stopped": "متوقف",
+    "working": "قيد العمل",
+    "since": "منذ {{time}}"
   },
   "itemCount": "{{ticked}} من {{total}} تم",
   "liveNow": "مباشر",

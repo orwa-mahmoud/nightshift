@@ -27,6 +27,9 @@ const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.stopped]: "var(--mantine-color-orange-6)",
 };
 
+/** An open item that has started and is not done yet. */
+const WORKING_COLOUR = "var(--mantine-color-blue-6)";
+
 const PERCENT = 100;
 
 /** Who worked the run, its time window and its decisions, in one line under its name. */
@@ -178,21 +181,23 @@ const Chip = ({ model, host }: Readonly<{ model: string; host: string }>) => {
 };
 
 /** One item as a card: its state, who worked it and its own time; a click opens its receipt. */
-const ItemCard = ({ run, item, seconds, onOpen }: Readonly<{ run: RunDetail; item: RunItem; seconds: number | undefined; onOpen: (receiptId: string) => void }>) => {
+const ItemCard = ({ run, item, seconds, since, onOpen }: Readonly<{ run: RunDetail; item: RunItem; seconds: number | undefined; since: string | undefined; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const helpers = run.helpers.filter((helper) => helper.itemId === item.id);
   const coordinator = crewOf(run)[0];
   const coordinatorModel = run.models.find((model) => coordinator?.hosts.includes(model.host));
   const { receiptId } = item;
+  const working = item.state === ITEM_STATES.open && since !== undefined;
+  const colour = working ? WORKING_COLOUR : ITEM_COLOURS[item.state];
   const body = (
     <>
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
           {item.number}
         </Text>
-        <Text size="xs" fw={600} c={ITEM_COLOURS[item.state]}>
-          {t(`item.${item.state}`)}
+        <Text size="xs" fw={600} c={colour}>
+          {working ? t("item.working") : t(`item.${item.state}`)}
         </Text>
       </Group>
       <Text size="sm" fw={500} lineClamp={2}>
@@ -202,12 +207,12 @@ const ItemCard = ({ run, item, seconds, onOpen }: Readonly<{ run: RunDetail; ite
         {helpers.flatMap((helper) => helper.models.map((model) => <Chip key={`${helper.id}-${model.model}`} model={model.model} host={model.host} />))}
         {coordinatorModel !== undefined && <Chip model={coordinatorModel.model} host={coordinatorModel.host} />}
         <Text size="xs" c="dimmed" ms="auto">
-          {seconds === undefined ? "—" : format.duration(seconds)}
+          {working ? t("item.since", { time: format.time(since) }) : seconds === undefined ? "—" : format.duration(seconds)}
         </Text>
       </Group>
     </>
   );
-  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": ITEM_COLOURS[item.state] }, "data-testid": "run-item" };
+  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": colour }, "data-testid": "run-item" };
   if (receiptId === null) {
     return (
       <Paper {...look} data-receipt="none">
@@ -228,7 +233,7 @@ const ItemCard = ({ run, item, seconds, onOpen }: Readonly<{ run: RunDetail; ite
 export const ItemCards = ({ run, pace, onOpen }: Readonly<{ run: RunDetail; pace: RunPace; onOpen: (receiptId: string) => void }>) => (
   <div className={classes.cards}>
     {run.items.map((item) => (
-      <ItemCard key={item.id} run={run} item={item} seconds={pace.itemSeconds.get(item.id)} onOpen={onOpen} />
+      <ItemCard key={item.id} run={run} item={item} seconds={pace.itemSeconds.get(item.id)} since={pace.workingSince.get(item.id)} onOpen={onOpen} />
     ))}
   </div>
 );

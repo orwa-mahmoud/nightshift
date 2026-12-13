@@ -17,7 +17,9 @@
   "item": {
     "open": "未完成",
     "ticked": "完成",
-    "stopped": "已停止"
+    "stopped": "已停止",
+    "working": "进行中",
+    "since": "自 {{time}} 起"
   },
   "itemCount": "{{ticked}} / {{total}} 已完成",
   "liveNow": "进行中",

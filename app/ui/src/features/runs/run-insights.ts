@@ -19,6 +19,8 @@ export interface RunPace {
   readonly peak: number;
   /** Each item's own time, from its start, or its helper joining, to its finish. */
   readonly itemSeconds: ReadonlyMap<string, number>;
+  /** Items started and not yet done or stopped, each with the moment it started. */
+  readonly workingSince: ReadonlyMap<string, string>;
   readonly decisionsParked: number;
   readonly decisionsAnswered: number;
 }
@@ -56,11 +58,15 @@ export type DecisionCounts = TimelineResponse["decisions"];
 export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCounts): RunPace => {
   const moments = momentsOf(events);
   const opened = new Map<string, number>();
+  const startedAt = new Map<string, string>();
   const intervals: (readonly [number, number])[] = [];
   const itemSeconds = new Map<string, number>();
   for (const { event, ms } of moments) {
     if (event.itemId === null) continue;
-    if (STARTS.has(event.kind) && !opened.has(event.itemId)) opened.set(event.itemId, ms);
+    if (STARTS.has(event.kind) && !opened.has(event.itemId)) {
+      opened.set(event.itemId, ms);
+      startedAt.set(event.itemId, event.at);
+    }
     const from = opened.get(event.itemId);
     if (ENDS.has(event.kind) && from !== undefined) {
       intervals.push([from, ms]);
@@ -78,6 +84,7 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
     oneAfterAnotherSeconds: intervals.length === 0 ? null : oneAfterAnother,
     peak: peakOf(intervals),
     itemSeconds,
+    workingSince: new Map([...opened.keys()].flatMap((itemId) => { const at = startedAt.get(itemId); return at === undefined ? [] : [[itemId, at] as const]; })),
     decisionsParked: decisions.parked,
     decisionsAnswered: decisions.answered,
   };
