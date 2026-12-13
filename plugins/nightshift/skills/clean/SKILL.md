@@ -12,7 +12,8 @@ Resolve the installed plugin root to an absolute `$NIGHTSHIFT_PLUGIN_ROOT` — `
 on Claude Code, `$PLUGIN_ROOT` on Codex when set, otherwise the absolute path this skill was
 attached from (`skills/clean/SKILL.md`). Run every command below through
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"` — native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1"`
-in the PowerShell tool, same verbs.
+in the PowerShell tool, same verbs. `ns bind` prints the resolved workspace and `NS`; `ns path <key>`
+prints where this workspace keeps a file.
 
 Preview first. It changes nothing:
 

@@ -10,8 +10,9 @@ Clean up the history of the host-opened project: organize it exactly as Organize
 then delete the originals whose facts now live in the two layers, on the owner's yes, and record
 each deletion. Organizing is one procedure, Organize History's; this skill adds only the deletion.
 
-Resolve the installed plugin root to an absolute `$NIGHTSHIFT_PLUGIN_ROOT` as that skill says, read
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/organize-history/SKILL.md` in full, and follow it to the end of its
+Resolve the installed plugin root to an absolute `$NIGHTSHIFT_PLUGIN_ROOT` as that skill says, and run
+every command through `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"`; `ns bind` prints the resolved workspace
+and `NS`. Read `$NIGHTSHIFT_PLUGIN_ROOT/skills/organize-history/SKILL.md` in full, and follow it to the end of its
 Write section (and its Later reviews section on a later review). Its two layers, `Covers:` and
 `Removed:` lines are the ones this skill reads and keeps.
 
