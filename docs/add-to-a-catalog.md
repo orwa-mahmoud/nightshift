@@ -31,6 +31,8 @@ no code, and no other file changes: every listing finds a new file on its own.
 To use an entry without contributing it, keep it on your machine: ask Customize for a new entry,
 and it copies the template into this project's `.nightshift/catalogs/<catalog>/`, or into your user
 folder for every project.
+`ns catalog new --catalog <catalog> --key <folder>/<name>` does the same from a terminal, with
+`--for me` for your user folder, and the app's Catalogs page does it from a project.
 Your entry wins over a shipped one at the same path. [Owner knobs](knobs.md#catalogs) lists every
 place an entry can live, and how to use your own template.
 

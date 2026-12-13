@@ -562,6 +562,15 @@ project, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks 
 from it. The
 template is a starting point; an entry may use any headings.
 
+`ns catalog` makes each change to the two folders that are yours to write: the team's, in the
+project, and your own, in your user folder. It makes and moves folders, moves an entry, copies
+the entry in force so you can change it, starts one from the template, and saves a text only
+after the check passes. `ns catalog hide --key <key>` takes an entry, or everything under a
+folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
+keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
+`ns catalog show` brings it back. A shipped entry cannot be deleted, only hidden. The app's
+Catalogs page, on a project, does all of this with the same command.
+
 | Key | Default | Values |
 |---|---|---|
 | `catalogs.<catalog>.paths` | `[]` | More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with `~`. Empty means none. The first folder wins when two of them hold the same key |

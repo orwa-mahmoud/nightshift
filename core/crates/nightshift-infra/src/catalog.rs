@@ -212,6 +212,48 @@ pub struct Tree {
     pub groups: Vec<Group>,
 }
 
+/// Something a catalog's folders get wrong: a configured folder that is not there, a name the
+/// tree cannot use, or what an entry's text fails its catalog's rule on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// The file or folder it is about; `None` for a configured folder named by its setting.
+    pub file: Option<PathBuf>,
+    /// The entry's key and its source's label, when the problem is in an entry's own text.
+    pub entry: Option<(String, String)>,
+    /// The line of the file, counted from 1, when the problem is on one.
+    pub line: Option<usize>,
+    pub text: String,
+}
+
+impl Problem {
+    fn about(path: &Path, text: impl Into<String>) -> Self {
+        Self {
+            file: Some(path.to_path_buf()),
+            entry: None,
+            line: None,
+            text: text.into(),
+        }
+    }
+
+    fn folder(text: String) -> Self {
+        Self {
+            file: None,
+            entry: None,
+            line: None,
+            text,
+        }
+    }
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.file {
+            Some(file) => write!(f, "{}: {}", file.display(), self.text),
+            None => f.write_str(&self.text),
+        }
+    }
+}
+
 /// An entry as one source holds it.
 struct Found {
     key: String,
@@ -243,7 +285,7 @@ fn scan(
     dir: &Path,
     above: &str,
     held: &mut Held,
-    say: &mut dyn FnMut(String),
+    say: &mut dyn FnMut(Problem),
 ) {
     let mut paths: Vec<PathBuf> =
         fs::read_dir(dir).map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
@@ -257,7 +299,7 @@ fn scan(
         }
         if is_plain_folder(&path) {
             if s.check && !cat::segment_valid(&name) {
-                say(format!("{}: malformed folder name", path.display()));
+                say(Problem::about(&path, "malformed folder name"));
                 continue;
             }
             let key = below(above, &name);
@@ -280,34 +322,40 @@ fn scan(
         let general = stem == cat::GENERAL;
         if general && above.is_empty() {
             if s.check {
-                say(format!(
-                    "{}: only a folder inside the catalog has a general file",
-                    path.display()
+                say(Problem::about(
+                    &path,
+                    "only a folder inside the catalog has a general file",
                 ));
             }
             continue;
         }
         if !general && s.check && !cat::segment_valid(&stem) {
-            say(format!("{}: malformed file name", path.display()));
+            say(Problem::about(&path, "malformed file name"));
             continue;
         }
         let text = fs::read_to_string(&path).unwrap_or_default();
+        let key = if general {
+            above.to_owned()
+        } else {
+            below(above, &stem)
+        };
         if s.check {
-            let problems = cat::problems(&text, rule, false);
+            let problems = cat::problems_at(&text, rule);
             if !problems.is_empty() {
-                for p in problems {
-                    say(format!("{}: {p}", path.display()));
+                for (line, text) in problems {
+                    say(Problem {
+                        file: Some(path.clone()),
+                        entry: Some((key.clone(), s.label.clone())),
+                        line,
+                        text,
+                    });
                 }
                 continue;
             }
         }
         let (title, description) = cat::heading(&text).unwrap_or_default();
         let found = Found {
-            key: if general {
-                above.to_owned()
-            } else {
-                below(above, &stem)
-            },
+            key,
             title,
             description,
             file: path,
@@ -315,19 +363,23 @@ fn scan(
         // A folder's general file is its entry; a file of the same name beside the folder is not.
         match held.entries.iter_mut().find(|e| e.key == found.key) {
             Some(twin) if general => {
-                say(format!(
-                    "{}: not read, {} is the entry {}",
-                    twin.file.display(),
-                    found.file.display(),
-                    found.key
+                say(Problem::about(
+                    &twin.file,
+                    format!(
+                        "not read, {} is the entry {}",
+                        found.file.display(),
+                        found.key
+                    ),
                 ));
                 *twin = found;
             }
-            Some(twin) => say(format!(
-                "{}: not read, {} is the entry {}",
-                found.file.display(),
-                twin.file.display(),
-                found.key
+            Some(twin) => say(Problem::about(
+                &found.file,
+                format!(
+                    "not read, {} is the entry {}",
+                    twin.file.display(),
+                    found.key
+                ),
             )),
             None => held.entries.push(found),
         }
@@ -336,18 +388,24 @@ fn scan(
 
 /// What each source holds, in the sources' order; a configured folder that is missing or
 /// unreadable goes to `say`.
-fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(String)) -> Vec<Held> {
+fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(Problem)) -> Vec<Held> {
     sources
         .iter()
         .map(|s| {
             let mut held = Held::default();
             if !s.dir.exists() {
                 if s.report {
-                    say(format!("configured folder missing: {}", s.label));
+                    say(Problem::folder(format!(
+                        "configured folder missing: {}",
+                        s.label
+                    )));
                 }
             } else if !s.dir.is_dir() || fs::read_dir(&s.dir).is_err() {
                 if s.report {
-                    say(format!("configured folder unreadable: {}", s.label));
+                    say(Problem::folder(format!(
+                        "configured folder unreadable: {}",
+                        s.label
+                    )));
                 }
             } else {
                 scan(s, rule, &s.dir, "", &mut held, say);
@@ -441,8 +499,134 @@ fn merged(sources: &[Source], held: &[Held], c: &Catalog) -> Tree {
     tree
 }
 
-/// The catalog as one tree. Problems with an entry, a missing configured folder or a malformed
-/// name are reported on stderr under `prefix`.
+/// Whose own folder of a catalog: the team's, in the project, or the person's, in their user
+/// folder for every project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Team,
+    Person,
+}
+
+impl Scope {
+    /// The scope a command names: `team` or `me`.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        match word {
+            "team" => Some(Self::Team),
+            "me" => Some(Self::Person),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Team => "team",
+            Self::Person => "me",
+        }
+    }
+
+    /// The label the catalog's sources give this scope's folder.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Team => "project",
+            Self::Person => "user",
+        }
+    }
+}
+
+/// The folder a scope keeps for one catalog; `None` when there is no project, or no user folder.
+#[must_use]
+pub fn scope_dir(site: Option<&Site>, name: &str, scope: Scope) -> Option<PathBuf> {
+    row(name)?;
+    match scope {
+        Scope::Team => site?.path(&format!("catalog-{name}")),
+        Scope::Person => crate::paths::user_folder().map(|u| u.join("catalogs").join(name)),
+    }
+}
+
+/// The file in a scope's folder that lists the keys hidden there, one a line.
+pub const HIDDEN_FILE: &str = ".hidden";
+
+/// The keys a folder's hidden list names. A line that is not a key is passed over.
+#[must_use]
+pub fn hidden_in(dir: &Path) -> Vec<String> {
+    fs::read_to_string(dir.join(HIDDEN_FILE)).map_or_default(|text| {
+        text.lines()
+            .map(str::trim)
+            .filter(|l| cat::key_valid(l))
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+/// Whether `list` hides `key`: it names the key, or a folder above it.
+#[must_use]
+pub fn hides(list: &[String], key: &str) -> bool {
+    list.iter().any(|h| {
+        key == h
+            || key
+                .strip_prefix(h.as_str())
+                .is_some_and(|r| r.starts_with('/'))
+    })
+}
+
+/// The keys hidden for the team and for the person.
+#[must_use]
+pub fn hidden(site: Option<&Site>, name: &str) -> (Vec<String>, Vec<String>) {
+    let of = |scope| scope_dir(site, name, scope).map_or_default(|d| hidden_in(&d));
+    (of(Scope::Team), of(Scope::Person))
+}
+
+/// Everything a catalog's folders hold, for a page that shows and shapes them: the folders read,
+/// the whole tree with hidden entries still in it, the hidden lists, which sources hold each
+/// folder, and what the folders get wrong.
+#[derive(Debug, Clone, Default)]
+pub struct Survey {
+    pub sources: Vec<Source>,
+    pub tree: Tree,
+    pub hidden_team: Vec<String>,
+    pub hidden_person: Vec<String>,
+    /// Each folder's key with the labels of the sources that hold it.
+    pub folders: Vec<(String, Vec<String>)>,
+    pub problems: Vec<Problem>,
+}
+
+/// The catalog as its folders hold it. Reads only.
+#[must_use]
+pub fn survey(plugin: &Path, site: Option<&Site>, name: &str) -> Survey {
+    let Some(c) = row(name) else {
+        return Survey::default();
+    };
+    let sources = sources("ns catalog", plugin, site, name);
+    let mut problems = Vec::new();
+    let held = held(&sources, &c.rule, &mut |p| problems.push(p));
+    let mut folders: Vec<(String, Vec<String>)> = Vec::new();
+    for (s, h) in sources.iter().zip(&held) {
+        for (key, _) in &h.groups {
+            match folders.iter_mut().find(|f| f.0 == *key) {
+                Some(f) if !f.1.contains(&s.label) => f.1.push(s.label.clone()),
+                Some(_) => {}
+                None => folders.push((key.clone(), vec![s.label.clone()])),
+            }
+        }
+    }
+    let tree = merged(&sources, &held, &c);
+    let (hidden_team, hidden_person) = hidden(site, name);
+    Survey {
+        sources,
+        tree,
+        hidden_team,
+        hidden_person,
+        folders,
+        problems,
+    }
+}
+
+/// The catalog as one tree, without the entries hidden for the team or for the person. Problems
+/// with an entry, a missing configured folder or a malformed name are reported on stderr under
+/// `prefix`.
 #[must_use]
 pub fn tree(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> Tree {
     let Some(c) = row(name) else {
@@ -452,7 +636,11 @@ pub fn tree(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> Tre
     let held = held(&sources, &c.rule, &mut |problem| {
         eprintln!("{prefix}: {problem}");
     });
-    merged(&sources, &held, &c)
+    let mut tree = merged(&sources, &held, &c);
+    let (team, person) = hidden(site, name);
+    tree.entries
+        .retain(|e| !hides(&team, &e.key) && !hides(&person, &e.key));
+    tree
 }
 
 /// Every entry once, in the catalog's order: [`tree`]'s entries.
@@ -533,7 +721,7 @@ pub enum Placement {
 }
 
 /// The first path from `dir` down to `to`'s folder that is there and is not a plain folder.
-fn blocked(dir: &Path, to: &Path) -> Option<PathBuf> {
+pub(crate) fn blocked(dir: &Path, to: &Path) -> Option<PathBuf> {
     let mut at = dir.to_path_buf();
     let inside = to.parent()?.strip_prefix(dir).ok()?;
     for part in inside.components() {

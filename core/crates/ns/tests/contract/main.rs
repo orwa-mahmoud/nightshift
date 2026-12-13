@@ -12,6 +12,7 @@ mod archive_root;
 mod ask_owner;
 mod catalog;
 mod catalog_index;
+mod catalog_shape;
 mod catalog_tree;
 mod clock_out_gate;
 mod continuity_handoff;

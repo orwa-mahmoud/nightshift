@@ -13,6 +13,8 @@ export class ApiError extends Error {
     cause?: unknown,
     /** The server's own reason, when it gave one: what was wrong with the request and what to do. */
     readonly detail?: string,
+    /** The whole answer, for a failure whose code comes with more than a reason. */
+    readonly body?: unknown,
   ) {
     super(`${path} failed with ${String(status)} (${code})`, { cause });
     this.name = "ApiError";
@@ -59,6 +61,6 @@ export const sendJson = async <T>(path: string, method: "PUT" | "POST" | "PATCH"
   }
   const response = await send(path, init);
   const answer = await readBody(response, path);
-  if (!response.ok) throw new ApiError(isErrorBody(answer) ? answer.error : ERROR_CODES.internal, response.status, path, undefined, isErrorBody(answer) ? answer.detail : undefined);
+  if (!response.ok) throw new ApiError(isErrorBody(answer) ? answer.error : ERROR_CODES.internal, response.status, path, undefined, isErrorBody(answer) ? answer.detail : undefined, answer);
   return answer as T;
 };

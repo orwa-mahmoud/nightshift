@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use crate::{Answer, Shared};
 
 mod agents;
+mod catalogs;
 mod chat;
 mod history;
 mod plans;
@@ -236,6 +237,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = runs::route(call)
         .or_else(|| plans::route(call))
         .or_else(|| history::route(call))
+        .or_else(|| catalogs::route(call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| agents::route(call))

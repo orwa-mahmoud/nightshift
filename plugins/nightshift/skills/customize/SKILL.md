@@ -106,14 +106,16 @@ Write through the existing helpers, and nothing else:
   a `null` part leaves that file alone. Show the owner the resulting changes first, write them only
   after a yes and never while a shift is armed, keep a copy of the rules file and every other value
   byte for byte, and confirm `ns shift-policy resolve` still reads it.
-- **A new catalog entry or template** — copy the template in force
-  (`ns catalog-index --catalog <catalog> --template`) to `<key>.md` in `ns path catalog-<catalog>`,
-  or in the user folder for every project (`$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>`, else
-  `~/.config/nightshift/catalogs/<catalog>`, on POSIX; `%APPDATA%\nightshift\catalogs\<catalog>`
-  on Windows). The key is the file's path below that folder, each name lowercase words joined by
-  hyphens: put the entry in the folder of its group (`ns catalog-index --catalog <catalog> --groups`
-  lists them) to replace or join the shipped ones there. An existing file is never
-  overwritten. Show the file, fill it with the owner, and check it with `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
+- **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
+  the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
+  with `--for me` in the user folder for every project. The key is the entry's path below that
+  folder, each name lowercase words joined by hyphens: put the entry in the folder of its group
+  (`ns catalog-index --catalog <catalog> --groups` lists them) to replace or join the shipped ones
+  there. An existing file is never overwritten. To change a shipped entry, `ns catalog copy --key
+  <key>` copies the one in force; to stop one being offered, `ns catalog hide --key <key>` hides it
+  for the team, or with `--for me` for the owner alone, and `ns catalog show` brings it back. Show the
+  file, fill it with the owner, and check it with
+  `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
   template is a file the owner keeps anywhere in the workspace; set its path in
   `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,
   `archive.templatePath` or `archive.historyTemplatePath`. For the last, start the owner's file from

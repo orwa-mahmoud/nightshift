@@ -10,17 +10,17 @@ use std::process::Command;
 
 use crate::support::{execute, Fixture};
 
-const GATE: &str = "\n## Detect\n\nMatch: stack\n";
+pub const GATE: &str = "\n## Detect\n\nMatch: stack\n";
 
 /// A plugin root, a user folder and a project, each with a gates catalog to fill.
-struct Trees {
-    fixture: Fixture,
-    plugin: PathBuf,
-    user: PathBuf,
+pub struct Trees {
+    pub fixture: Fixture,
+    pub plugin: PathBuf,
+    pub user: PathBuf,
 }
 
 impl Trees {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let fixture = Fixture::new(name);
         fixture.file("state-version", "3\n");
         let plugin = fixture.project.join("plugin");
@@ -39,7 +39,7 @@ impl Trees {
         fs::write(path, text).expect("the file is written");
     }
 
-    fn shipped(&self, rel: &str, text: &str) {
+    pub fn shipped(&self, rel: &str, text: &str) {
         Self::write(
             &self
                 .plugin
@@ -49,31 +49,36 @@ impl Trees {
         );
     }
 
-    fn personal(&self, rel: &str, text: &str) {
+    pub fn personal(&self, rel: &str, text: &str) {
         Self::write(&self.user_gates().join(rel), text);
     }
 
-    fn project(&self, rel: &str, text: &str) {
+    pub fn project(&self, rel: &str, text: &str) {
         self.fixture.file(&format!("catalogs/gates/{rel}"), text);
     }
 
-    fn user_gates(&self) -> PathBuf {
+    pub fn user_gates(&self) -> PathBuf {
         self.user.join("nightshift/catalogs/gates")
     }
 
-    fn project_gates(&self) -> PathBuf {
+    pub fn project_gates(&self) -> PathBuf {
         self.fixture.project.join(".nightshift/catalogs/gates")
     }
 
     /// Run `ns` with this fixture's plugin root and user folder on every platform's variable.
-    fn ns(&self, args: &[&str]) -> (String, String, i32) {
+    pub fn ns(&self, args: &[&str]) -> (String, String, i32) {
+        self.ns_from(&self.plugin, args)
+    }
+
+    /// As [`Self::ns`], with another plugin root.
+    pub fn ns_from(&self, plugin: &Path, args: &[&str]) -> (String, String, i32) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
         command
             .args(args)
             .arg("--project")
             .arg(&self.fixture.project)
             .current_dir(&self.fixture.project)
-            .env("NIGHTSHIFT_PLUGIN_ROOT", &self.plugin)
+            .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env("XDG_CONFIG_HOME", &self.user)
             .env("APPDATA", &self.user)
             .env("HOME", self.fixture.project.join(".home"))
@@ -84,7 +89,7 @@ impl Trees {
         execute(command, None)
     }
 
-    fn gates(&self, rest: &[&str]) -> (String, String, i32) {
+    pub fn gates(&self, rest: &[&str]) -> (String, String, i32) {
         let mut args = vec!["catalog-index", "--catalog", "gates"];
         args.extend(rest);
         self.ns(&args)

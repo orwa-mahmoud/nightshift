@@ -1,0 +1,376 @@
+//! The catalogs page: every catalog as its tree from the three places it is read from, one entry
+//! open with its text, and each change, made by `ns catalog` so the files are written by the
+//! same code a person's command would run.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Map, Value};
+
+use nightshift_domain::catalog as cat;
+use nightshift_infra::catalog::{self, hides, Problem, Scope, Survey};
+use nightshift_infra::site::Site;
+
+use super::contract::value;
+use super::verbs::{self, VerbError};
+use super::{plugin, records};
+
+/// Why a catalog request was not answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatalogsError {
+    /// No such catalog or entry.
+    NotFound,
+    /// The request is not one; the words say what is wrong with it.
+    Invalid(String),
+    /// No plugin copy is installed.
+    PluginMissing,
+    /// The command refused: the kind its verdict names, and its words.
+    Refused { reason: String, detail: String },
+    /// The text fails its catalog's check: each problem with its line.
+    Broken(Vec<(Option<usize>, String)>),
+    /// A file cannot be read or written; the message names it.
+    Unreadable(String),
+}
+
+fn source_of(label: &str) -> &'static str {
+    match label {
+        "plugin" => value("CATALOG_SOURCES", "shipped"),
+        "user" => value("CATALOG_SOURCES", "person"),
+        "project" => value("CATALOG_SOURCES", "team"),
+        _ => value("CATALOG_SOURCES", "folder"),
+    }
+}
+
+fn sources_of(labels: &str) -> Vec<&'static str> {
+    labels
+        .split(", ")
+        .filter(|l| !l.is_empty())
+        .map(source_of)
+        .collect()
+}
+
+fn hidden_for(s: &Survey, key: &str) -> Vec<&'static str> {
+    [
+        (&s.hidden_team, Scope::Team),
+        (&s.hidden_person, Scope::Person),
+    ]
+    .into_iter()
+    .filter(|(list, _)| hides(list, key))
+    .map(|(_, scope)| scope.word())
+    .collect()
+}
+
+fn entry_json(project: &Path, s: &Survey, rule: &str, e: &catalog::Entry, text: &str) -> Value {
+    let folder = source_of(&e.source) == value("CATALOG_SOURCES", "folder");
+    json!({
+        "key": e.key,
+        "title": e.title,
+        "description": e.description,
+        "when": cat::opening(text),
+        "facts": cat::facts(text, rule)
+            .into_iter()
+            .map(|(name, value)| json!({ "name": name, "value": value }))
+            .collect::<Vec<_>>(),
+        "source": source_of(&e.source),
+        "sourceLabel": folder.then(|| e.source.clone()),
+        "replaced": sources_of(&e.replaced),
+        "hiddenFor": hidden_for(s, &e.key),
+        "location": records::relative(project, &e.file),
+    })
+}
+
+fn problem_json(project: &Path, p: &Problem) -> Value {
+    json!({
+        "key": p.entry.as_ref().map(|(key, _)| key),
+        "source": p.entry.as_ref().map(|(_, label)| source_of(label)),
+        "location": p.file.as_ref().map(|f| records::relative(project, f)),
+        "line": p.line,
+        "text": p.text,
+    })
+}
+
+fn catalog_json(project: &Path, name: &str, s: &Survey) -> Value {
+    let rule = catalog::row(name).map_or_default(|c| c.rule);
+    let held_by = |key: &str| {
+        s.folders
+            .iter()
+            .find(|f| f.0 == key)
+            .map_or_default(|f| f.1.iter().map(|l| source_of(l)).collect::<Vec<_>>())
+    };
+    json!({
+        "name": name,
+        "factNames": cat::fact_names(&rule),
+        "ready": rule == "shift",
+        "entries": s.tree.entries.iter().map(|e| {
+            let text = std::fs::read_to_string(&e.file).unwrap_or_default();
+            entry_json(project, s, &rule, e, &text)
+        }).collect::<Vec<_>>(),
+        "groups": s.tree.groups.iter().map(|g| json!({
+            "key": g.key,
+            "title": g.title,
+            "description": g.description,
+            "source": source_of(&g.source),
+            "heldBy": held_by(&g.key),
+            "hiddenFor": hidden_for(s, &g.key),
+        })).collect::<Vec<_>>(),
+        "problems": s.problems.iter().map(|p| problem_json(project, p)).collect::<Vec<_>>(),
+    })
+}
+
+/// The plugin root the catalogs are read from, and the project's site.
+fn ground(project: &Path) -> Result<(PathBuf, Option<Site>), CatalogsError> {
+    let installed = plugin::locate().ok_or(CatalogsError::PluginMissing)?;
+    Ok((installed.root, Site::open(project, None).ok()))
+}
+
+/// Every catalog as its tree.
+///
+/// # Errors
+/// No plugin copy is installed.
+pub fn all(project: &Path) -> Result<Value, CatalogsError> {
+    let (root, site) = ground(project)?;
+    let catalogs: Vec<Value> = catalog::names()
+        .iter()
+        .map(|name| catalog_json(project, name, &catalog::survey(&root, site.as_ref(), name)))
+        .collect();
+    Ok(json!({ "catalogs": catalogs }))
+}
+
+/// One entry, open: the entry in force at `key` with its text, or a broken one with what its
+/// text gets wrong.
+///
+/// # Errors
+/// No such catalog or entry, no plugin, or the entry's file cannot be read.
+pub fn entry(project: &Path, name: &str, key: &str) -> Result<Value, CatalogsError> {
+    let row = catalog::row(name).ok_or(CatalogsError::NotFound)?;
+    let (root, site) = ground(project)?;
+    let s = catalog::survey(&root, site.as_ref(), name);
+    let read = |file: &Path| {
+        std::fs::read_to_string(file)
+            .map_err(|e| CatalogsError::Unreadable(format!("{}: {e}", file.display())))
+    };
+    if let Some(e) = s.tree.entries.iter().find(|e| e.key == key) {
+        let text = read(&e.file)?;
+        return Ok(json!({
+            "catalog": name,
+            "entry": entry_json(project, &s, &row.rule, e, &text),
+            "text": text,
+            "problems": [],
+        }));
+    }
+    // A broken entry is not in the tree; it opens from the file its problems name.
+    let broken: Vec<&Problem> = s
+        .problems
+        .iter()
+        .filter(|p| p.entry.as_ref().is_some_and(|(k, _)| k == key))
+        .collect();
+    let first = broken.first().ok_or(CatalogsError::NotFound)?;
+    let (file, label) = match (&first.file, &first.entry) {
+        (Some(file), Some((_, label))) => (file.clone(), label.clone()),
+        _ => return Err(CatalogsError::NotFound),
+    };
+    let text = read(&file)?;
+    let (title, description) = cat::heading(&text).unwrap_or_default();
+    let stand_in = catalog::Entry {
+        key: key.to_owned(),
+        title: if title.is_empty() {
+            key.to_owned()
+        } else {
+            title
+        },
+        description,
+        source: label,
+        replaced: String::new(),
+        file,
+    };
+    Ok(json!({
+        "catalog": name,
+        "entry": entry_json(project, &s, &row.rule, &stand_in, &text),
+        "text": text,
+        "problems": broken.iter().map(|p| problem_json(project, p)).collect::<Vec<_>>(),
+    }))
+}
+
+fn invalid<T>(why: impl Into<String>) -> Result<T, CatalogsError> {
+    Err(CatalogsError::Invalid(why.into()))
+}
+
+/// A field of the change as one line of text; absent is `None`.
+fn line(f: &Map<String, Value>, name: &str) -> Result<Option<String>, CatalogsError> {
+    match f.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if !s.contains(['\n', '\r']) => Ok(Some(s.clone())),
+        Some(_) => invalid(format!("{name} must be one line of text")),
+    }
+}
+
+/// The command's arguments for one change, and the entry text a save carries.
+fn arguments(
+    project: &Path,
+    name: &str,
+    body: &Value,
+) -> Result<(Vec<String>, Option<String>), CatalogsError> {
+    const FIELDS: [&str; 10] = [
+        "action",
+        "scope",
+        "key",
+        "to",
+        "folder",
+        "title",
+        "description",
+        "facts",
+        "text",
+        "plan",
+    ];
+    let f = body
+        .as_object()
+        .filter(|f| f.keys().all(|k| FIELDS.contains(&k.as_str())))
+        .ok_or_else(|| CatalogsError::Invalid("the change is not one this page makes".into()))?;
+    let need = |name: &str| {
+        line(f, name)?.ok_or_else(|| CatalogsError::Invalid(format!("{name} is required")))
+    };
+    let action = need("action")?;
+    if !super::contract::values("CATALOG_ACTIONS").contains(&action.as_str()) {
+        return invalid(format!("{action} is not a change to a catalog"));
+    }
+    let scope = need("scope")?;
+    if Scope::named(&scope).is_none() {
+        return invalid(format!("{scope} is not a scope"));
+    }
+    let mut args: Vec<String> = [
+        "catalog",
+        &action,
+        "--catalog",
+        name,
+        "--for",
+        &scope,
+        "--project",
+        &project.to_string_lossy(),
+        "--key",
+        &need("key")?,
+    ]
+    .map(str::to_owned)
+    .into();
+    for (field, flag) in [
+        ("to", "--to"),
+        ("title", "--title"),
+        ("description", "--description"),
+        ("plan", "--plan"),
+    ] {
+        if let Some(v) = line(f, field)? {
+            args.extend([flag.to_owned(), v]);
+        }
+    }
+    match f.get("folder") {
+        None | Some(Value::Bool(false)) => {}
+        Some(Value::Bool(true)) => args.push("--folder".to_owned()),
+        Some(_) => return invalid("folder must be true or false"),
+    }
+    if let Some(facts) = f.get("facts") {
+        let facts = facts
+            .as_object()
+            .ok_or_else(|| CatalogsError::Invalid("facts must name each fact's value".into()))?;
+        for (fact, v) in facts {
+            let v = v
+                .as_str()
+                .filter(|v| !v.contains(['\n', '\r']) && !fact.contains('='))
+                .ok_or_else(|| {
+                    CatalogsError::Invalid(format!("the fact {fact} must be one line of text"))
+                })?;
+            args.extend(["--set".to_owned(), format!("{fact}={v}")]);
+        }
+    }
+    let text = match f.get("text") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) => Some(t.clone()),
+        Some(_) => return invalid("text must be text"),
+    };
+    if action == value("CATALOG_ACTIONS", "save") && text.is_none() {
+        return invalid("a save carries the entry's text");
+    }
+    Ok((args, text))
+}
+
+/// A private file holding `text`, for the command to read; the caller removes it.
+fn draft(text: &str) -> Result<PathBuf, CatalogsError> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let file = std::env::temp_dir().join(format!(
+        "nightshift-catalog-draft-{}-{nanos}.md",
+        std::process::id()
+    ));
+    nightshift_infra::write::replace_private(&file, text)
+        .map_err(|e| CatalogsError::Unreadable(format!("{}: {e}", file.display())))?;
+    Ok(file)
+}
+
+/// What the command's output means, by its exit code.
+fn outcome(ran: &verbs::Ran) -> Result<Value, CatalogsError> {
+    let lines = || ran.stdout.lines();
+    match ran.code {
+        Some(0) => Ok(json!({
+            "said": lines().rfind(|l| !l.starts_with("workspace ")).unwrap_or_default(),
+        })),
+        Some(2) => Err(CatalogsError::Refused {
+            reason: value("CATALOG_REFUSALS", "missing").to_owned(),
+            detail: ran.stderr.trim().to_owned(),
+        }),
+        Some(3) => Err(CatalogsError::Broken(
+            lines()
+                .filter_map(|l| l.strip_prefix("problem\t"))
+                .filter_map(|l| l.split_once('\t'))
+                .map(|(n, what)| (n.parse().ok(), what.to_owned()))
+                .collect(),
+        )),
+        code => {
+            let verdict = lines()
+                .find_map(|l| l.strip_prefix("refuse "))
+                .and_then(|l| l.split_once(' '));
+            let known = super::contract::values("CATALOG_REFUSALS");
+            let (reason, detail) = match verdict {
+                Some((kind, why)) if known.contains(&kind) => (kind, why.to_owned()),
+                _ => (
+                    value("CATALOG_REFUSALS", "refused"),
+                    ran.stderr.trim().to_owned(),
+                ),
+            };
+            eprintln!(
+                "ns ui: ns catalog refused (exit {}): {}",
+                code.map_or_else(|| "signal".to_owned(), |c| c.to_string()),
+                ran.stderr.trim()
+            );
+            Err(CatalogsError::Refused {
+                reason: reason.to_owned(),
+                detail,
+            })
+        }
+    }
+}
+
+/// Make one change to the catalog `name` through `ns catalog`.
+///
+/// # Errors
+/// No such catalog, the request is not one, no plugin, the command refused, or the text fails
+/// its check.
+pub fn change(project: &Path, name: &str, body: &Value) -> Result<Value, CatalogsError> {
+    catalog::row(name).ok_or(CatalogsError::NotFound)?;
+    let (mut args, text) = arguments(project, name, body)?;
+    let held = text.as_deref().map(draft).transpose()?;
+    if let Some(file) = &held {
+        args.extend(["--from".to_owned(), file.to_string_lossy().into_owned()]);
+    }
+    let ran = verbs::run(project, &args, &[]);
+    if let Some(file) = &held {
+        if let Err(e) = std::fs::remove_file(file) {
+            eprintln!("ns ui: the draft {} was not removed: {e}", file.display());
+        }
+    }
+    match ran {
+        Ok(ran) => outcome(&ran),
+        Err(VerbError::PluginMissing) => Err(CatalogsError::PluginMissing),
+        Err(VerbError::Refused { stderr, .. }) => Err(CatalogsError::Refused {
+            reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+            detail: stderr,
+        }),
+    }
+}

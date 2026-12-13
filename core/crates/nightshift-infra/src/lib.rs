@@ -14,6 +14,7 @@ pub mod archive_files;
 pub mod archive_filing;
 pub mod ask_owner;
 pub mod catalog;
+pub mod catalog_shape;
 pub mod chat_wire;
 pub mod clock;
 pub mod control;

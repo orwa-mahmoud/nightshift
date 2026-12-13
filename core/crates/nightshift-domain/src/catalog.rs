@@ -448,6 +448,242 @@ pub fn problems(text: &str, rule: &str, notes: bool) -> Vec<String> {
     scan.close(rule, fence, notes)
 }
 
+/// What an entry gets wrong against its catalog's rule, each with the line it is on, counted
+/// from 1; a problem of the entry as a whole (a part it lacks) has no line.
+#[must_use]
+pub fn problems_at(text: &str, rule: &str) -> Vec<(Option<usize>, String)> {
+    let fence = rule.strip_prefix("fence:").unwrap_or("");
+    let mut scan = Scan::default();
+    let mut t = Text::new();
+    let mut lines: Vec<Option<usize>> = Vec::new();
+    for (n, raw) in text.split_terminator('\n').enumerate() {
+        if let Some(line) = t.line(raw) {
+            scan.line(&line, rule, fence);
+        }
+        lines.resize(scan.out.len(), Some(n + 1));
+    }
+    let out = scan.close(rule, fence, false);
+    lines.resize(out.len(), None);
+    lines.into_iter().zip(out).collect()
+}
+
+/// The words under an entry's first section heading, up to the first blank line: when the entry
+/// is for, as every shipped template opens. Empty when the entry has no section.
+#[must_use]
+pub fn opening(text: &str) -> String {
+    let mut t = Text::new();
+    let (mut under, mut fenced, mut words) = (false, false, Vec::new());
+    for raw in text.split_terminator('\n') {
+        let Some(line) = t.line(raw) else { continue };
+        let line = line.trim();
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        if line.starts_with("## ") {
+            if under {
+                break;
+            }
+            under = true;
+        } else if under && line.is_empty() {
+            if !words.is_empty() {
+                break;
+            }
+        } else if under {
+            words.push(line.to_owned());
+        }
+    }
+    words.join(" ")
+}
+
+/// What the code reads from an entry beyond its heading, by name: a shift's `ending`, an evidence
+/// entry's `files`, `min` and `type`, a gate stack's `match`.
+#[must_use]
+pub fn facts(text: &str, rule: &str) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    match rule {
+        "shift" => {
+            let line = shift_line("", text);
+            if let Some(ending) = line.split('\t').nth(1).filter(|e| !e.is_empty()) {
+                out.push(("ending", ending.to_owned()));
+            }
+        }
+        "match" => {
+            let mut t = Text::new();
+            let found = text.split_terminator('\n').find_map(|raw| {
+                let line = t.line(raw)?;
+                line.strip_prefix("Match:")
+                    .map(|v| v.trim_matches([' ', '\t']).to_owned())
+            });
+            if let Some(v) = found {
+                out.push(("match", v));
+            }
+        }
+        r if r.starts_with("fence:") => {
+            if let Some((files, min, kind)) = evidence_block(text) {
+                for (name, v) in [("files", files), ("min", min), ("type", kind)] {
+                    if !v.is_empty() {
+                        out.push((name, v));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// A shift entry's ready item: the first `text` block that holds a box, as written, given `id`
+/// on its box line so a plan can hold it.
+#[must_use]
+pub fn shift_item(text: &str, id: &str) -> Option<String> {
+    let mut t = Text::new();
+    let mut block: Option<Vec<String>> = None;
+    for raw in text.split_terminator('\n') {
+        let Some(line) = t.line(raw) else { continue };
+        match &mut block {
+            None if fence_line(&line, "text") => block = Some(Vec::new()),
+            None => {}
+            Some(held) if line.starts_with("```") => {
+                if let Some(at) = held.iter().position(|l| l.starts_with("- [ ] **")) {
+                    held[at] = format!("{} <!-- id: {id} -->", held[at].trim_end());
+                    return Some(held[at..].join("\n") + "\n");
+                }
+                block = None;
+            }
+            Some(held) => held.push(line),
+        }
+    }
+    None
+}
+
+/// The names of the facts a rule reads, in the order an entry writes them.
+#[must_use]
+pub fn fact_names(rule: &str) -> &'static [&'static str] {
+    match rule {
+        "shift" => &["ending"],
+        "match" => &["match"],
+        r if r.starts_with("fence:") => &["files", "min", "type"],
+        _ => &[],
+    }
+}
+
+/// The index of each line of `text` with its comments removed; a line inside a comment is left
+/// out.
+fn read_lines(text: &str) -> Vec<(usize, String)> {
+    let mut t = Text::new();
+    text.split('\n')
+        .enumerate()
+        .filter_map(|(n, raw)| t.line(raw).map(|line| (n, line)))
+        .collect()
+}
+
+/// `text` with its heading and the facts its rule reads set from a form: the title and the
+/// description go into the first H1 (with a shift's `ending` between them), a gate stack's
+/// `match` into its `Match:` line, and an evidence entry's `files`, `min` and `type` into its
+/// check block. A part the text lacks is added; a fact left empty is left as the text has it.
+#[must_use]
+pub fn revised(
+    text: &str,
+    rule: &str,
+    title: &str,
+    description: &str,
+    given: &[(String, String)],
+) -> String {
+    let fact = |name: &str| {
+        given
+            .iter()
+            .find(|(n, v)| n == name && !v.trim().is_empty())
+            .map(|(_, v)| v.trim().to_owned())
+    };
+    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    let read = read_lines(text);
+    let ending = fact("ending").or_else(|| {
+        facts(text, rule)
+            .into_iter()
+            .find(|(n, _)| *n == "ending")
+            .map(|(_, v)| v)
+    });
+    let mut parts = vec![title.trim().to_owned()];
+    if rule == "shift" {
+        parts.push(ending.unwrap_or_default());
+    }
+    if !description.trim().is_empty() || rule == "shift" {
+        parts.push(description.trim().to_owned());
+    }
+    let h1 = format!("# {}", parts.join(" — "));
+    match read.iter().find(|(_, l)| l.starts_with("# ")) {
+        Some((n, _)) => lines[*n] = h1,
+        None => lines.splice(0..0, [h1, String::new()]).for_each(drop),
+    }
+    if rule == "match" {
+        if let Some(v) = fact("match") {
+            match read.iter().find(|(_, l)| l.starts_with("Match:")) {
+                Some((n, _)) => lines[*n] = format!("Match: {v}"),
+                None => lines
+                    .splice(1..1, [String::new(), format!("Match: {v}")])
+                    .for_each(drop),
+            }
+        }
+    }
+    if let Some(lang) = rule.strip_prefix("fence:") {
+        set_block(&mut lines, text, lang, &fact);
+    }
+    lines.join("\n")
+}
+
+/// Set the keys of an entry's check block from a form, adding the block at the end when the text
+/// has none and a key is given.
+fn set_block(
+    lines: &mut Vec<String>,
+    text: &str,
+    lang: &str,
+    fact: &dyn Fn(&str) -> Option<String>,
+) {
+    let names = ["files", "min", "type"];
+    if names.iter().all(|n| fact(n).is_none()) {
+        return;
+    }
+    let read = read_lines(text);
+    let Some(open) = read.iter().position(|(_, l)| fence_line(l, lang)) else {
+        while lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        lines.push(String::new());
+        lines.push(format!("```{lang}"));
+        lines.extend(
+            names
+                .iter()
+                .filter_map(|n| fact(n).map(|v| format!("{n}: {v}"))),
+        );
+        lines.push("```".to_owned());
+        lines.push(String::new());
+        return;
+    };
+    let close = read[open + 1..]
+        .iter()
+        .find(|(_, l)| fence_line(l, ""))
+        .map_or(lines.len(), |(n, _)| *n);
+    let mut at = close;
+    for name in names {
+        let Some(v) = fact(name) else { continue };
+        let line = format!("{name}: {v}");
+        let held = read[open + 1..]
+            .iter()
+            .take_while(|(n, _)| *n < close)
+            .find(|(_, l)| l.split_once(':').is_some_and(|(k, _)| k == name));
+        if let Some((n, _)) = held {
+            lines[*n] = line;
+        } else {
+            lines.insert(at, line);
+            at += 1;
+        }
+    }
+}
+
 fn check_line(line: &str, keys: &mut Vec<String>, out: &mut Vec<String>) {
     let Some((key, rest)) = line.split_once(':') else {
         out.push("unknown key".to_owned());
@@ -580,6 +816,109 @@ pub fn shift_line(slug: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_problem_names_its_line_and_a_missing_part_names_none() {
+        let entry =
+            "# Screens — pages\n\n```evidence-check\nfiles: *.png\nmin: zero\ntype: image\n```\n";
+        assert_eq!(
+            problems_at(entry, "fence:evidence-check"),
+            vec![(Some(5), "invalid min".to_owned())]
+        );
+        assert_eq!(
+            problems_at("# Go — go.mod\n\nprose\n", "match"),
+            vec![(None, "missing match".to_owned())]
+        );
+        assert_eq!(
+            problems_at("# Go — go.mod\n\nMatch: stack\n", "match"),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn the_opening_is_the_first_sections_first_paragraph() {
+        let entry = "# Name — finite — sum\n\nintro\n\n## When to use\n\nWhen the build\nis slow.\n\nMore.\n\n## Item\n\nx\n";
+        assert_eq!(opening(entry), "When the build is slow.");
+        assert_eq!(opening("# Name\n\nprose only\n"), "");
+    }
+
+    #[test]
+    fn a_form_sets_the_heading_and_the_facts_and_leaves_the_rest() {
+        let shift = "# Old — finite — was\n\n## When to use\n\nAlways.\n";
+        assert_eq!(
+            revised(shift, "shift", "New", "now", &[]),
+            "# New — finite — now\n\n## When to use\n\nAlways.\n"
+        );
+        let open = [("ending".to_owned(), "open-ended".to_owned())];
+        assert!(
+            revised(shift, "shift", "New", "now", &open).starts_with("# New — open-ended — now\n")
+        );
+        let gate = "# Go — go.mod\n\n## Detect\n\nMatch: stack\n";
+        let plugin = [("match".to_owned(), "plugin".to_owned())];
+        assert_eq!(
+            revised(gate, "match", "Go", "", &plugin),
+            "# Go\n\n## Detect\n\nMatch: plugin\n"
+        );
+        let kind = "# S — p\n\n```evidence-check\nfiles: *.png\nmin: 1\ntype: image\n```\n";
+        let two = [("min".to_owned(), "2".to_owned())];
+        assert_eq!(
+            revised(kind, "fence:evidence-check", "S", "p", &two),
+            "# S — p\n\n```evidence-check\nfiles: *.png\nmin: 2\ntype: image\n```\n"
+        );
+        let bare = "# S — p\n\nprose\n";
+        let all = [
+            ("files".to_owned(), "*.txt".to_owned()),
+            ("min".to_owned(), "1".to_owned()),
+            ("type".to_owned(), "text".to_owned()),
+        ];
+        let added = revised(bare, "fence:evidence-check", "S", "p", &all);
+        assert!(
+            problems_at(&added, "fence:evidence-check").is_empty(),
+            "{added}"
+        );
+        assert_eq!(
+            facts(&added, "fence:evidence-check"),
+            vec![
+                ("files", "*.txt".to_owned()),
+                ("min", "1".to_owned()),
+                ("type", "text".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shift_entrys_ready_item_is_its_boxed_text_block() {
+        let entry = "# N — finite — s\n\n```text\nnotes\n```\n\n## Item\n\n```text\n- [ ] **Do it.**\n  - Verify: `make test`\n```\n";
+        assert_eq!(
+            shift_item(entry, "ab12").as_deref(),
+            Some("- [ ] **Do it.** <!-- id: ab12 -->\n  - Verify: `make test`\n")
+        );
+        assert_eq!(shift_item("# N — finite — s\n", "ab12"), None);
+    }
+
+    #[test]
+    fn the_facts_are_what_each_rule_reads() {
+        assert_eq!(
+            facts("# Name — open-ended — sum\n", "shift"),
+            vec![("ending", "open-ended".to_owned())]
+        );
+        assert_eq!(
+            facts("# Go — go.mod\n\nMatch: plugin\n", "match"),
+            vec![("match", "plugin".to_owned())]
+        );
+        assert_eq!(
+            facts(
+                "# S — p\n\n```evidence-check\nfiles: *.png\nmin: 2\ntype: image\n```\n",
+                "fence:evidence-check"
+            ),
+            vec![
+                ("files", "*.png".to_owned()),
+                ("min", "2".to_owned()),
+                ("type", "image".to_owned())
+            ]
+        );
+        assert_eq!(facts("# Pack — items\n", "-"), Vec::new());
+    }
 
     #[test]
     fn a_key_is_a_path_of_well_formed_segments() {
