@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MODEL_WINDOWS, checkModelWindows, modelWindowOf } from "./model-windows.js";
+import { MODEL_WINDOWS, checkModelWindows, modelWindowOf } from "../contracts/model-windows.js";
 
 const hostsToday = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures/hosts-2026-12-13.txt"), "utf8");
 
