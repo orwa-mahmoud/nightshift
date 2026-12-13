@@ -4,8 +4,8 @@ import { QUERY_KEYS } from "@core/constants";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 
-/** What a grant, change or revoke the person clicked carries, so the server honours it. */
-const PERSON_CLICK = { [PERSON_CLICK_HEADER]: "1" } as const;
+/** What a request the person clicked carries, so the server honours it as theirs. */
+export const PERSON_CLICK = { [PERSON_CLICK_HEADER]: "1" } as const;
 
 /** The list as the server answers it; a grant, change or revoke is followed by reading it again. */
 export interface DelegationsResponse {

@@ -16,6 +16,7 @@ pub mod ask;
 pub mod attachment;
 pub mod attempts;
 pub mod base64;
+pub mod board;
 pub mod budget;
 pub mod calendar;
 pub mod catalog;

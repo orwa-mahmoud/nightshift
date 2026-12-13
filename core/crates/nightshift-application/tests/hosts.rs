@@ -3767,3 +3767,551 @@ fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_w
     assert_eq!(kept[0]["receipt"]["status"], json!("executed"));
     assert_eq!(kept[0]["authority"]["delegation"], json!(granted.id));
 }
+
+use nightshift_application::app::board::{BoardError, Boards, Parts, Starts};
+use nightshift_application::app::run_actions::Start;
+
+/// A start that records each plan it is asked to start, and answers a run of its own.
+#[derive(Default)]
+struct Starting {
+    started: Mutex<Vec<Start>>,
+}
+
+impl Starts for Starting {
+    fn start(&self, _: &Path, request: &Start) -> Result<String, String> {
+        let mut all = self.started.lock().unwrap();
+        all.push(request.clone());
+        Ok(format!("run-{}", all.len()))
+    }
+}
+
+impl Starting {
+    fn count(&self) -> usize {
+        self.started.lock().unwrap().len()
+    }
+}
+
+struct BoardApp {
+    councils: Arc<Councils>,
+    delegations: Arc<Delegations>,
+    boards: Arc<Boards>,
+    starting: Arc<Starting>,
+    project: String,
+}
+
+/// A board's app over `computer`: its plan in `plans`, its council and delegations beside it.
+fn boards_on(computer: &Computer, plans: &Arc<MemoryPlans>) -> BoardApp {
+    let project = project_with_a_run(computer);
+    let (chat, councils) = councils_on(computer, Arc::clone(plans));
+    let delegations = Delegations::new(&chat, computer.root.join("app"));
+    drop(chat);
+    let starting = Arc::new(Starting::default());
+    let boards = Boards::new(
+        Parts {
+            councils: Arc::clone(&councils),
+            delegations: Arc::clone(&delegations),
+            plans: Arc::clone(plans) as Arc<dyn nightshift_application::app::council::PlanFiles>,
+            starts: Arc::clone(&starting) as Arc<dyn Starts>,
+            sink: Arc::new(NoScreens),
+        },
+        computer.root.join("app"),
+    );
+    BoardApp {
+        councils,
+        delegations,
+        boards,
+        starting,
+        project,
+    }
+}
+
+impl BoardApp {
+    fn detail(&self) -> Value {
+        self.boards
+            .detail(&self.project, "night")
+            .expect("the board reads")
+    }
+
+    /// One change made by the person's own click, from the board as it stands now.
+    fn change(&self, mut change: Value) -> Result<Value, BoardError> {
+        change["boardRevision"] = self.detail()["revision"].clone();
+        self.boards.change(&self.project, "night", &change, true)
+    }
+
+    fn made(&self, change: Value) -> Value {
+        self.change(change).expect("the change is made")
+    }
+
+    fn plan_revision(&self) -> String {
+        self.detail()["planRevision"].as_str().unwrap().to_owned()
+    }
+
+    /// The board once no route waits for an answer.
+    fn settled(&self) -> Value {
+        for _ in 0..2000 {
+            let d = self.detail();
+            let waiting = d["proposals"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|p| p["routes"].as_array().unwrap())
+                .any(|r| !r["waiting"].as_array().unwrap().is_empty());
+            if !waiting {
+                return d;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("a route never ended")
+    }
+}
+
+fn proposal<'a>(detail: &'a Value, title: &str) -> &'a Value {
+    detail["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == title)
+        .unwrap_or_else(|| panic!("no proposal {title}: {detail}"))
+}
+
+fn idea(title: &str, text: &str) -> Value {
+    json!({ "op": "add", "title": title, "text": text, "scope": "idea" })
+}
+
+#[test]
+fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_once() {
+    let computer = Computer::new("board-solo");
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let fresh = app.detail();
+    assert_eq!(fresh["revision"], 0);
+    assert_eq!(
+        fresh["workflow"],
+        json!(["propose", "review", "revise", "approve", "dispatch"])
+    );
+    assert_eq!(fresh["councilId"], Value::Null);
+
+    let none = app.made(json!({ "op": "workflow", "stages": [] }));
+    assert_eq!(none["workflow"], json!([]));
+    let added = app.made(idea("Write the guide", "Verify: the guide reads."));
+    let id = proposal(&added, "Write the guide")["id"].clone();
+    let base = app.plan_revision();
+    let accepted = app.made(json!({ "op": "accept", "id": id, "planRevision": base }));
+    let written = plans.text.lock().unwrap().clone();
+    let ids = nightshift_domain::punch::item_ids(&written);
+    let p = proposal(&accepted, "Write the guide");
+    assert_eq!(p["state"], "accepted");
+    assert_eq!(ids.len(), 2, "{written}");
+    assert_eq!(ids[0], "aa11", "the item there keeps its id");
+    assert_eq!(p["itemId"], json!(ids[1]));
+    assert_eq!(p["saved"], json!({ "holds": true, "missing": [] }));
+    assert_eq!(accepted["planRevision"], p["acceptedRevision"]);
+    // Accepting it again writes nothing twice.
+    let again =
+        app.change(json!({ "op": "accept", "id": id, "planRevision": app.plan_revision() }));
+    assert!(matches!(again, Err(BoardError::Invalid(_))), "{again:?}");
+    assert_eq!(*plans.text.lock().unwrap(), written);
+
+    let approved = app.made(json!({ "op": "approve", "planRevision": app.plan_revision() }));
+    assert_eq!(approved["approved"]["revision"], accepted["planRevision"]);
+    assert_eq!(app.starting.count(), 0, "approval alone launches nothing");
+    let before = approved["revision"].as_u64().unwrap();
+    let dispatch = json!({ "op": "dispatch", "planRevision": app.plan_revision(), "host": "probe-host", "model": "alpha" });
+    let sent = app.made(dispatch.clone());
+    assert_eq!(sent["dispatched"]["run"], "run-1");
+    assert_eq!(
+        sent["dispatched"]["revision"],
+        approved["approved"]["revision"]
+    );
+    let started = app.starting.started.lock().unwrap().clone();
+    assert_eq!(
+        (
+            started[0].plan.as_str(),
+            started[0].host.as_str(),
+            started[0].model.as_deref(),
+            started[0].background
+        ),
+        ("night", "probe-host", Some("alpha"), true)
+    );
+    // Retried, from the board as it stands or from the revision the first click saw, it answers
+    // the same run.
+    app.made(dispatch.clone());
+    let mut stale = dispatch;
+    stale["boardRevision"] = json!(before);
+    let retried = app
+        .boards
+        .change(&app.project, "night", &stale, true)
+        .expect("the retry answers the run");
+    assert_eq!(retried["dispatched"]["run"], "run-1");
+    assert_eq!(app.starting.count(), 1, "the plan is started once");
+}
+
+#[test]
+fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
+    let computer = Computer::new("board-routes");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = app
+        .councils
+        .start(
+            &app.project,
+            "night",
+            &[
+                seated("probe-host", Some("Ana")),
+                seated("probe-two", Some("Bo")),
+            ],
+            Some(&json!({ "verifying": { "mode": "off", "count": 0, "verifiers": [] } })),
+        )
+        .expect("the council starts");
+    let all = members(&app.councils, &council);
+    let done = answering(all.clone(), 10, |label, prompt| {
+        if label == "Ana" && prompt.contains("Proposal \"Alpha\"") && prompt.contains("revision 1")
+        {
+            "Alpha misses the export.\nHolds: no".to_owned()
+        } else {
+            format!("{label}: fine.\nHolds: yes")
+        }
+    });
+    app.made(idea("Alpha", "Export the notes."));
+    let two = app.made(idea("Beta", "Print the notes."));
+    assert_eq!(two["councilId"], json!(council));
+    let (alpha, beta) = (
+        proposal(&two, "Alpha")["id"].clone(),
+        proposal(&two, "Beta")["id"].clone(),
+    );
+    app.made(json!({ "op": "route", "id": alpha, "stage": "review", "to": ["Ana", "Bo"], "mode": "independent" }));
+    let both = app.made(json!({ "op": "route", "id": beta, "stage": "challenge", "to": ["Ana", "Bo"], "mode": "together" }));
+    // The second goes out while the first is still out; together, both are waited for to the end.
+    assert_eq!(
+        proposal(&both, "Beta")["routes"][0]["waiting"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let d = app.settled();
+    let a = proposal(&d, "Alpha");
+    assert_eq!(a["responses"].as_array().unwrap().len(), 2);
+    assert_eq!(a["disagreement"], true);
+    let b = proposal(&d, "Beta");
+    assert_eq!(
+        b["responses"].as_array().unwrap().len(),
+        4,
+        "together: two first answers, then one exchange"
+    );
+    assert_eq!(b["disagreement"], false);
+    assert_eq!(b["stage"], "challenge");
+
+    let revised =
+        app.made(json!({ "op": "revise", "id": alpha, "text": "Export and print the notes." }));
+    let a = proposal(&revised, "Alpha");
+    assert_eq!(a["revisions"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        a["disagreement"], false,
+        "the new revision has no answers yet"
+    );
+    app.made(
+        json!({ "op": "route", "id": alpha, "stage": "review", "to": ["Bo"], "mode": "ordered" }),
+    );
+    let d = app.settled();
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let a = proposal(&d, "Alpha");
+    let said: Vec<(u64, Option<bool>)> = a["responses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["revision"].as_u64().unwrap(), r["agrees"].as_bool()))
+        .collect();
+    assert!(
+        said.contains(&(1, Some(false))),
+        "the dissent stays: {said:?}"
+    );
+    assert_eq!(said.last(), Some(&(2, Some(true))));
+    assert_eq!(a["routes"][1]["to"].as_array().unwrap().len(), 1);
+    // A participant asked about both at once answered one message at a time, each once.
+    let asked: Vec<usize> = all.iter().map(|(s, _)| received(s).len()).collect();
+    assert_eq!(asked, [3, 4]);
+}
+
+#[test]
+fn custom_stages_and_owner_only_editing_and_the_saved_plan_is_compared_with_what_was_agreed() {
+    use nightshift_application::app::chat::SessionTools as _;
+    let computer = Computer::new("board-stages");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = app
+        .councils
+        .start(
+            &app.project,
+            "night",
+            &[seated("probe-host", Some("Ana"))],
+            Some(&json!({ "editing": { "mode": "owner", "editors": [] }, "verifying": { "mode": "off", "count": 0, "verifiers": [] } })),
+        )
+        .expect("the council starts");
+    let all = members(&app.councils, &council);
+    assert!(
+        app.councils
+            .tools(&all[0].0)
+            .iter()
+            .all(|t| t["name"] != "council_plan_edit"),
+        "with owner-only editing no participant edits"
+    );
+    let done = answering(all.clone(), 10, |_, prompt| {
+        if prompt.starts_with("Verify") || prompt.contains("Verify the saved plan") {
+            "Put in: the careful line.\nHolds: yes".to_owned()
+        } else {
+            "It says too little.\nHolds: no".to_owned()
+        }
+    });
+    let staged = app.made(json!({ "op": "workflow", "stages": ["challenge", "verify", "verify"] }));
+    assert_eq!(staged["workflow"], json!(["challenge", "verify", "verify"]));
+    let text =
+        "Work with care.\n<<<<<<< find\n- Work.\n=======\n- Work with care.\n>>>>>>> replace\n";
+    let added = app.made(json!({ "op": "add", "title": "Care", "text": text, "scope": "section", "target": "Shift contract" }));
+    let id = proposal(&added, "Care")["id"].clone();
+    let own = app.made(json!({ "op": "workflow", "id": id, "stages": ["review"] }));
+    assert_eq!(proposal(&own, "Care")["workflow"], json!(["review"]));
+    assert_eq!(own["workflow"], json!(["challenge", "verify", "verify"]));
+    app.made(json!({ "op": "route", "id": id, "stage": "challenge", "to": ["Ana"], "mode": "independent" }));
+    app.settled();
+    // The owner accepts it over the dissent: it is the owner's own write.
+    let accepted =
+        app.made(json!({ "op": "accept", "id": id, "planRevision": app.plan_revision() }));
+    assert!(plans.text.lock().unwrap().contains("- Work with care.\n"));
+    assert_eq!(
+        proposal(&accepted, "Care")["saved"],
+        json!({ "holds": true, "missing": [] })
+    );
+    app.made(
+        json!({ "op": "route", "id": id, "stage": "verify", "to": ["Ana"], "mode": "independent" }),
+    );
+    let d = app.settled();
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let verified = proposal(&d, "Care")["responses"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (verified["stage"].as_str(), verified["agrees"].as_bool()),
+        (Some("verify"), Some(true))
+    );
+    // Someone else's edit drops what was agreed: the board shows the saved plan no longer holds it.
+    let edited = plans
+        .text
+        .lock()
+        .unwrap()
+        .replace("- Work with care.\n", "- Work.\n");
+    *plans.text.lock().unwrap() = edited;
+    assert_eq!(
+        proposal(&app.detail(), "Care")["saved"],
+        json!({ "holds": false, "missing": ["- Work with care."] })
+    );
+}
+
+#[test]
+fn a_stale_board_change_and_a_stale_plan_revision_are_refused_with_what_stands_now() {
+    let computer = Computer::new("board-stale");
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let first = idea("One", "x");
+    let mut seen = first.clone();
+    seen["boardRevision"] = json!(0);
+    app.boards
+        .change(&app.project, "night", &seen, true)
+        .expect("made");
+    let Err(BoardError::Stale(now)) = app.boards.change(&app.project, "night", &seen, true) else {
+        panic!("a change from revision 0 is stale")
+    };
+    assert_eq!(now["revision"], 1);
+    assert_eq!(
+        now["proposals"].as_array().unwrap().len(),
+        1,
+        "nothing was added twice"
+    );
+
+    let id = now["proposals"][0]["id"].clone();
+    let old = app.plan_revision();
+    let moved = plans
+        .text
+        .lock()
+        .unwrap()
+        .replace("- Work.", "- Work well.");
+    *plans.text.lock().unwrap() = moved.clone();
+    let Err(BoardError::PlanChanged { board, plan }) =
+        app.change(json!({ "op": "accept", "id": id, "planRevision": old }))
+    else {
+        panic!("an accept from the older plan revision is refused")
+    };
+    assert_eq!(plan.text, moved);
+    assert_eq!(board["proposals"][0]["state"], "open");
+    assert_eq!(
+        *plans.text.lock().unwrap(),
+        moved,
+        "the plan is not written"
+    );
+}
+
+#[test]
+fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_nothing() {
+    let computer = Computer::new("board-sequence");
+    let plan = "# Punch List — night\n\n## Items\n\n- [ ] **1. Build.** <!-- id: aa11 -->\n  - After item 2.\n- [ ] **2. Fetch.** <!-- id: bb22 -->\n- [ ] **3. Ship.** <!-- id: cc33 -->\n  - After item 4.\n- [ ] **4. Sign.** <!-- id: dd44 -->\n  - After items 3 and 7.\n";
+    let plans = MemoryPlans::new(plan);
+    let app = boards_on(&computer, &plans);
+    for t in ["A", "B", "C"] {
+        app.made(idea(t, "x"));
+    }
+    let d = app.detail();
+    let seq = &d["sequence"];
+    let order: Vec<(&str, &str)> = seq["order"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["itemId"].as_str().unwrap(), s["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("bb22", "no dependency: plan order"),
+            ("aa11", "after item 2"),
+            ("cc33", "in a cycle: items 3 and 4"),
+            ("dd44", "in a cycle: items 3 and 4"),
+        ]
+    );
+    assert_eq!(seq["cycles"], json!([["cc33", "dd44"]]));
+    // Build is written before Fetch, which it comes after; Ship before Sign; Sign names no item 7.
+    assert_eq!(
+        seq["unmet"],
+        json!([
+            { "itemId": "aa11", "missing": "2" },
+            { "itemId": "cc33", "missing": "4" },
+            { "itemId": "dd44", "missing": "7" },
+        ])
+    );
+    let c = proposal(&d, "C")["id"].clone();
+    let moved = app.made(json!({ "op": "move", "id": c, "to": 0 }));
+    let titles: Vec<&str> = moved["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["C", "A", "B"]);
+    assert_eq!(moved["sequence"], d["sequence"]);
+    assert_eq!(
+        *plans.text.lock().unwrap(),
+        plan,
+        "the plan is never rewritten"
+    );
+
+    // Moving a plan item rewrites the plan from its revision: Fetch goes first, every line kept.
+    let fetched = app.made(
+        json!({ "op": "moveItem", "itemId": "bb22", "to": 0, "planRevision": app.plan_revision() }),
+    );
+    let now = plans.text.lock().unwrap().clone();
+    assert_eq!(
+        nightshift_domain::punch::item_ids(&now),
+        ["bb22", "aa11", "cc33", "dd44"]
+    );
+    let mut lines: Vec<&str> = now.lines().collect();
+    let mut was: Vec<&str> = plan.lines().collect();
+    lines.sort_unstable();
+    was.sort_unstable();
+    assert_eq!(lines, was, "every line is kept as written");
+    assert_eq!(
+        fetched["sequence"]["unmet"],
+        json!([{ "itemId": "cc33", "missing": "4" }, { "itemId": "dd44", "missing": "7" }]),
+        "Build no longer waits on an item written after it"
+    );
+    assert_eq!(
+        fetched["planRevision"],
+        json!(nightshift_infra::plan_record::revision(&now))
+    );
+    // A move made from the plan revision before Fetch moved is refused with the plan as it stands.
+    let before_move = nightshift_infra::plan_record::revision(plan);
+    let Err(BoardError::PlanChanged { plan: current, .. }) = app.change(
+        json!({ "op": "moveItem", "itemId": "dd44", "to": 2, "planRevision": before_move }),
+    ) else {
+        panic!("a move from an older plan revision is refused")
+    };
+    assert_eq!(current.text, now);
+    assert_eq!(*plans.text.lock().unwrap(), now, "nothing was written");
+}
+
+#[test]
+fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a_restart_keeps_it_all(
+) {
+    let computer = Computer::new("board-dispatch");
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    app.made(idea("Draft", "kept as a draft"));
+    app.made(json!({ "op": "approve", "planRevision": app.plan_revision() }));
+    let changed = format!(
+        "{}- [ ] **2. Added later.** <!-- id: zz99 -->\n",
+        plans
+            .text
+            .lock()
+            .unwrap()
+            .replace("Keep the heading.", "Keep the heading bold.")
+    );
+    *plans.text.lock().unwrap() = changed;
+    let dispatch =
+        json!({ "op": "dispatch", "planRevision": app.plan_revision(), "host": "probe-host" });
+    let Err(BoardError::ApprovalOutdated { changes, .. }) = app.change(dispatch.clone()) else {
+        panic!("a plan changed since its approval is not dispatched")
+    };
+    assert_eq!(
+        changes,
+        [
+            json!({ "kind": "edited", "itemId": "aa11", "title": "1. Keep the heading bold." }),
+            json!({ "kind": "added", "itemId": "zz99", "title": "2. Added later." }),
+        ]
+    );
+    assert_eq!(app.starting.count(), 0);
+    app.made(json!({ "op": "approve", "planRevision": app.plan_revision() }));
+
+    // A representative with guidance only never starts it; without the person's click no start.
+    app.delegations
+        .grant(&json!({ "representative": null, "level": "read" }))
+        .expect("granted");
+    let mut theirs = dispatch.clone();
+    theirs["boardRevision"] = app.detail()["revision"].clone();
+    let refused = app.boards.change(&app.project, "night", &theirs, false);
+    assert!(
+        matches!(refused, Err(BoardError::NotAuthorized { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(app.starting.count(), 0);
+    // One that runs this very action dispatches it.
+    app.delegations
+        .grant(
+            &json!({ "representative": null, "actions": ["board.dispatch"], "level": "execute" }),
+        )
+        .expect("granted");
+    let sent = app
+        .boards
+        .change(&app.project, "night", &theirs, false)
+        .expect("dispatched under the delegation");
+    assert_eq!(sent["dispatched"]["run"], "run-1");
+    assert_eq!(app.starting.count(), 1);
+
+    // After a restart the drafts, the approval and the run are all there.
+    let before = app.detail();
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let reopened = Boards::new(
+        Parts {
+            councils,
+            delegations: Arc::clone(&app.delegations),
+            plans: Arc::clone(&plans) as Arc<dyn nightshift_application::app::council::PlanFiles>,
+            starts: Arc::clone(&app.starting) as Arc<dyn Starts>,
+            sink: Arc::new(NoScreens),
+        },
+        computer.root.join("app"),
+    );
+    let after = reopened.detail(&app.project, "night").expect("it reads");
+    assert_eq!(after, before);
+    assert_eq!(proposal(&after, "Draft")["state"], "open");
+}

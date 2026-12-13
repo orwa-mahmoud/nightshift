@@ -2,6 +2,7 @@
 //! answers. The transport (the HTTP server) turns them into responses; nothing here knows it.
 
 pub mod agents;
+pub mod board;
 pub mod catalog;
 pub mod catalogs;
 pub mod characters;

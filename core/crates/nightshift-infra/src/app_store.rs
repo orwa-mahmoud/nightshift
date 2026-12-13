@@ -194,6 +194,10 @@ impl AppStore {
              );
              CREATE INDEX IF NOT EXISTS chat_attachments_by_session ON chat_attachments (session);
              CREATE TABLE IF NOT EXISTS councils (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS boards (
+                 project TEXT NOT NULL, plan TEXT NOT NULL, record TEXT NOT NULL,
+                 PRIMARY KEY (project, plan)
+             );
              CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS delegations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS catalog_receipts (id TEXT PRIMARY KEY, record TEXT NOT NULL);
@@ -513,6 +517,37 @@ impl AppStore {
     /// The store cannot be read.
     pub fn councils(&self) -> Result<Vec<(String, String)>, String> {
         self.records(Records::Councils)
+    }
+
+    /// Keep a plan's proposal board, by its project's id and the plan's key.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_board(&self, project: &str, plan: &str, record: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO boards (project, plan, record) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(project, plan) DO UPDATE SET record = excluded.record",
+                params![project, plan, record],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a proposal board"))
+    }
+
+    /// A plan's proposal board, when it has one.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn board(&self, project: &str, plan: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row(
+                "SELECT record FROM boards WHERE project = ?1 AND plan = ?2",
+                params![project, plan],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(failed(&self.file, "read a proposal board"))
     }
 
     /// Keep a character's record, by its id.

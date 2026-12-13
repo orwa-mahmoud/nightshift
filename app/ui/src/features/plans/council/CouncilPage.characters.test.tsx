@@ -118,7 +118,7 @@ describe("characters in a planning council", () => {
     await waitFor(async () => { await pick("Agent and model of the new participant", "claude · opus"); });
     await pick("Character of the new participant", "Ana");
     await userEvent.click(within(join).getByRole("button", { name: "Add to the council" }));
-    await waitFor(() => { expect(sent.at(-1)).toEqual({ url: "/api/councils/c1/participants", method: "POST", body: { host: "claude", model: "opus", character: "ana" }, contentType: "application/json" }); });
+    await waitFor(() => { expect(sent.at(-1)).toMatchObject({ url: "/api/councils/c1/participants", method: "POST", body: { host: "claude", model: "opus", character: "ana" }, contentType: "application/json" }); });
   });
 
   it("in plain view shows each participant by agent and model alone", async () => {

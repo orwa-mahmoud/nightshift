@@ -49,10 +49,10 @@ let posts: { url: string; body: unknown }[];
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
-const start = () => {
+const start = (entry = "/schedules") => {
   const catalog = new ActionCatalog();
   renderWithProviders(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <SchedulesPage />
     </MemoryRouter>,
     { catalog },
@@ -70,6 +70,7 @@ describe("the schedules screen", () => {
         return json({ schedules: SCHEDULES.schedules });
       }
       if (url === "/api/projects") return json(PROJECTS);
+      if (url === "/api/projects/p1/plans") return json({ plans: [{ key: "k1", path: null, name: "inspection", contract: "", gates: [], items: [] }] });
       return json(SCHEDULES);
     });
   });
@@ -104,6 +105,17 @@ describe("the schedules screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
     await waitFor(() => { expect(posts).toEqual([
         { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions." } } },
+      ]); },
+    );
+  });
+
+  it("opens a new schedule set to start a plan when a plan's board sends the person here", async () => {
+    start("/schedules?project=p1&plan=inspection");
+    await userEvent.type(await screen.findByLabelText(/^Name/), "Weekly inspection");
+    expect((await screen.findAllByDisplayValue("inspection")).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    await waitFor(() => { expect(posts).toEqual([
+        { url: "/api/schedules", body: { target: { scope: "project", projectId: "p1" }, fields: { cadence: "daily", name: "Weekly inspection", time: "09:00", plan: "inspection" } } },
       ]); },
     );
   });

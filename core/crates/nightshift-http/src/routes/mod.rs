@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use crate::{Answer, Shared};
 
 mod agents;
+mod board;
 mod catalogs;
 mod characters;
 mod chat;
@@ -267,6 +268,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| council::route(shared, call))
+        .or_else(|| board::route(shared, call))
         .or_else(|| characters::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))

@@ -26,8 +26,9 @@ import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
+import { SCHEDULE_PRESET_PARAMS } from "@shared/schedules/paths";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 const OVERLAPS = ["skip", "queue"] as const;
@@ -164,24 +165,30 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
   );
 };
 
-const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onClose: () => void }>) => {
+/** A new schedule already set to start one project's plan. */
+interface PlanPreset {
+  readonly projectId: string;
+  readonly plan: string;
+}
+
+const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const projects = useProjects();
   const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
   const { call, error, busy } = useClick();
   const [more, setMore] = useState(false);
   const [name, setName] = useState("");
-  const [where, setWhere] = useState<string>(PERSON);
+  const [where, setWhere] = useState<string>(preset?.projectId ?? PERSON);
   const [cadence, setCadence] = useState<Cadence>("daily");
   const [every, setEvery] = useState<number | string>(30);
   const [time, setTime] = useState("09:00");
   const [weekdays, setWeekdays] = useState<string[]>(["mon"]);
   const [monthday, setMonthday] = useState<number | string>(1);
   const [date, setDate] = useState("");
-  const [kind, setKind] = useState<Kind>("prompt");
+  const [kind, setKind] = useState<Kind>(preset === null ? "prompt" : "plan");
   const [cleanMode, setCleanMode] = useState<CleanMode>("preview");
   const [prompt, setPrompt] = useState("");
-  const [plan, setPlan] = useState<string | null>(null);
+  const [plan, setPlan] = useState<string | null>(preset?.plan ?? null);
   const [extra, setExtra] = useState({ skill: "", context: "", host: "", model: "", effort: "", timezone: "" });
   const [overlap, setOverlap] = useState<string>("");
   const [missed, setMissed] = useState<string>("");
@@ -515,7 +522,11 @@ export const SchedulesPage = () => {
   const schedules = useSchedules();
   const projects = useProjects();
   const queryClient = useQueryClient();
-  const [adding, setAdding] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const presetProject = params.get(SCHEDULE_PRESET_PARAMS.project);
+  const presetPlan = params.get(SCHEDULE_PRESET_PARAMS.plan);
+  const preset = presetProject !== null && presetPlan !== null ? { projectId: presetProject, plan: presetPlan } : null;
+  const [adding, setAdding] = useState(preset !== null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
@@ -665,7 +676,16 @@ export const SchedulesPage = () => {
         <Text size="sm">{t("onlyWhileOpen")}</Text>
       </Alert>
       {/* Mounted only while open, so each new schedule starts from an empty form. */}
-      {adding && <AddScheduleDrawer opened onClose={() => { setAdding(false); }} />}
+      {adding && (
+        <AddScheduleDrawer
+          opened
+          preset={preset}
+          onClose={() => {
+            setAdding(false);
+            if (preset !== null) setParams({}, { replace: true });
+          }}
+        />
+      )}
       <ScheduleDrawer schedule={opened} onClose={() => { setOpenKey(null); }} />
     </Stack>
   );

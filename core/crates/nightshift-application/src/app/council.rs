@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
 use serde_json::{json, Map, Value};
 
@@ -211,6 +211,8 @@ pub struct Councils {
     plans: Arc<dyn PlanFiles>,
     store: Lazy,
     live: Mutex<BTreeMap<String, Live>>,
+    /// Told whenever a participant's turn ends, so a turn waiting for that participant takes it.
+    freed: Condvar,
 }
 
 fn now() -> String {
@@ -469,6 +471,30 @@ pub struct Message {
     pub by: String,
 }
 
+/// Who hears the answers a consultation brings.
+pub trait Heard: Send + Sync {
+    /// `participant`, by id, answered `text`.
+    fn answer(&self, participant: &str, text: &str);
+    /// Nothing more will come.
+    fn ended(&self);
+}
+
+/// Participants asked one thing outside the council's own rounds.
+pub struct Consult {
+    /// The participants asked, by id, in the order they answer.
+    pub to: Vec<String>,
+    pub text: String,
+    pub action: Action,
+    /// Who asks: the owner, or a representative within its delegation.
+    pub by: String,
+    /// No one sees another's answer before giving its own.
+    pub independent: bool,
+    /// After the first answers, one exchange in which each sees the others'.
+    pub exchange: bool,
+    pub pace: domain::Pace,
+    pub heard: Arc<dyn Heard>,
+}
+
 impl Councils {
     /// The councils kept in `app_folder`, their participants on `chat`, their plans in `plans`.
     #[must_use]
@@ -485,6 +511,7 @@ impl Councils {
             plans,
             store: Lazy::new(app_folder),
             live: Mutex::new(BTreeMap::new()),
+            freed: Condvar::new(),
         });
         let offered: Weak<dyn SessionTools> = Arc::downgrade(&councils) as Weak<dyn SessionTools>;
         chat.offer_tools(offered);
@@ -1120,15 +1147,13 @@ impl Councils {
         hide: Option<usize>,
         asked: &str,
     ) -> Option<String> {
-        if self.lock().get(id).is_none_or(|l| l.stopping) {
+        if !self.take_turn(id, participant) {
             return None;
         }
-        let (session, text) = self.prompt(id, participant, hide, asked)?;
-        self.with_council(id, |l| {
-            l.answering.insert(participant.to_owned());
-            Ok(())
-        })
-        .ok()?;
+        let Some((session, text)) = self.prompt(id, participant, hide, asked) else {
+            self.end_turn(id, participant);
+            return None;
+        };
         self.keep(id);
         let heard = self.chat.watch(&session);
         let reply = match self.chat.send(&session, &text) {
@@ -1152,6 +1177,7 @@ impl Councils {
         let crossed = self
             .with_council(id, |l| {
                 l.answering.remove(participant);
+                self.freed.notify_all();
                 let settings = l.council.settings.clone();
                 let m = l
                     .council
@@ -1187,6 +1213,36 @@ impl Councils {
             self.keep(id);
         }
         reply.filter(|r| !r.trim().is_empty())
+    }
+
+    /// Wait until `participant` takes no other turn, then mark it answering: one participant
+    /// answers one message at a time, whichever round or proposal asks it. `false` when the
+    /// council is gone or its round was stopped.
+    fn take_turn(&self, id: &str, participant: &str) -> bool {
+        let mut all = self.lock();
+        loop {
+            match all.get_mut(id) {
+                None => return false,
+                Some(l) if l.stopping => return false,
+                Some(l) if !l.answering.contains(participant) => {
+                    l.answering.insert(participant.to_owned());
+                    return true;
+                }
+                Some(_) => {
+                    all = self
+                        .freed
+                        .wait(all)
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                }
+            }
+        }
+    }
+
+    fn end_turn(&self, id: &str, participant: &str) {
+        if let Some(l) = self.lock().get_mut(id) {
+            l.answering.remove(participant);
+        }
+        self.freed.notify_all();
     }
 
     /// Ask each participant in `batch` at once, and keep each answer as it arrives.
@@ -1262,24 +1318,10 @@ impl Councils {
             if !exchanges || settings.autonomy == domain::Autonomy::Manual || self.stopping(id) {
                 break;
             }
-            let latest = self.latest_answers(id, question);
-            let others = |pid: &str| -> String {
-                let theirs: Vec<(String, String)> = latest
-                    .iter()
-                    .filter(|(p, _)| p != pid)
-                    .map(|(p, t)| (self.label_of(id, p), t.clone()))
-                    .collect();
-                domain::exchange(&theirs)
-            };
-            let mut changed = false;
-            for batch in domain::batches(&picked, settings.pace) {
-                let ids: Vec<String> = batch.iter().map(|p| p.id.clone()).collect();
-                for (_, answer) in
-                    self.ask_batch(id, question, &ids, Some(question), &others, false)
-                {
-                    changed |= domain::position(&answer) == Some(true);
-                }
-            }
+            let changed = self
+                .exchange(id, question, &picked, settings.pace, &|_, _| {})
+                .iter()
+                .any(|(_, answer)| domain::position(answer) == Some(true));
             if settings.autonomy != domain::Autonomy::Autonomous || !changed {
                 break;
             }
@@ -1290,6 +1332,135 @@ impl Councils {
             l.stopping = false;
         }
         self.keep(id);
+    }
+
+    /// One exchange: each of `picked` is shown the others' latest answers to `question` and asked
+    /// to keep or change its position, in the batches `pace` makes. Each answer is handed to
+    /// `heard` as its batch ends; answers every answer given.
+    fn exchange(
+        &self,
+        id: &str,
+        question: usize,
+        picked: &[&Participant],
+        pace: domain::Pace,
+        heard: &dyn Fn(&str, &str),
+    ) -> Vec<(String, String)> {
+        let latest = self.latest_answers(id, question);
+        let others = |pid: &str| -> String {
+            let theirs: Vec<(String, String)> = latest
+                .iter()
+                .filter(|(p, _)| p != pid)
+                .map(|(p, t)| (self.label_of(id, p), t.clone()))
+                .collect();
+            domain::exchange(&theirs)
+        };
+        let mut all = Vec::new();
+        for batch in domain::batches(picked, pace) {
+            let ids: Vec<String> = batch.iter().map(|p| p.id.clone()).collect();
+            for (pid, answer) in self.ask_batch(id, question, &ids, Some(question), &others, false)
+            {
+                heard(&pid, &answer);
+                all.push((pid, answer));
+            }
+        }
+        all
+    }
+
+    /// The participants `names` reach, by id, in the council's turn order.
+    ///
+    /// # Errors
+    /// No such council, or a name that is nobody in it.
+    pub fn reach(&self, id: &str, names: &[String]) -> Result<Vec<String>, CouncilError> {
+        self.with_council(id, |l| {
+            domain::reached(
+                &l.council.participants(),
+                &Target::Named(names.to_vec()),
+                &l.council.settings,
+            )
+            .map(|ps| ps.iter().map(|p| p.id.clone()).collect())
+            .map_err(|n| CouncilError::Invalid(format!("no participant or group is called {n}")))
+        })
+    }
+
+    /// Ask the participants `consult.to` names, by id, what `consult.text` says, as its pace and
+    /// independence say, with one exchange after the first answers when it asks for one. Each
+    /// answer is kept in the council and handed to `consult.heard` as it comes; `ended` once
+    /// nothing more will come. Runs beside the council's own rounds, so several proposals are in
+    /// flight at once; a participant still answers one message at a time. Answers the question's
+    /// number.
+    ///
+    /// # Errors
+    /// No such council, or a participant that is not in it.
+    pub fn consult(&self, id: &str, consult: Consult) -> Result<usize, CouncilError> {
+        let question = self.with_council(id, |l| {
+            let everyone = l.council.participants();
+            if let Some(unknown) = consult
+                .to
+                .iter()
+                .find(|t| !everyone.iter().any(|p| p.id == **t && !p.left))
+            {
+                return Err(CouncilError::Invalid(format!(
+                    "no participant {unknown} is in the council"
+                )));
+            }
+            if !l.busy {
+                l.stopping = false;
+            }
+            l.council.questions += 1;
+            let question = l.council.questions;
+            l.council.entries.push((
+                Entry::Asked {
+                    question,
+                    by: consult.by.clone(),
+                    action: consult.action,
+                    to: consult.to.clone(),
+                    text: consult.text.clone(),
+                },
+                now(),
+            ));
+            Ok(question)
+        })?;
+        self.keep(id);
+        let me = self
+            .me
+            .upgrade()
+            .ok_or_else(|| CouncilError::Store("the councils are closing".into()))?;
+        let cid = id.to_owned();
+        std::thread::spawn(move || me.consulted(&cid, question, &consult));
+        Ok(question)
+    }
+
+    fn consulted(&self, id: &str, question: usize, consult: &Consult) {
+        let Some(council) = self.lock().get(id).map(|l| l.council.clone()) else {
+            consult.heard.ended();
+            return;
+        };
+        let everyone = council.participants();
+        let picked: Vec<&Participant> = consult
+            .to
+            .iter()
+            .filter_map(|a| everyone.iter().find(|p| p.id == *a))
+            .collect();
+        let hide = consult.independent.then_some(question);
+        let heard = |pid: &str, answer: &str| consult.heard.answer(pid, answer);
+        for batch in domain::batches(&picked, consult.pace) {
+            let ids: Vec<String> = batch.iter().map(|p| p.id.clone()).collect();
+            for (pid, answer) in self.ask_batch(
+                id,
+                question,
+                &ids,
+                hide,
+                &|_| consult.text.clone(),
+                consult.independent,
+            ) {
+                heard(&pid, &answer);
+            }
+        }
+        if consult.exchange && picked.len() > 1 && !self.stopping(id) {
+            self.exchange(id, question, &picked, consult.pace, &heard);
+        }
+        self.keep(id);
+        consult.heard.ended();
     }
 
     fn stopping(&self, id: &str) -> bool {

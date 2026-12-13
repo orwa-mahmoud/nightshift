@@ -49,6 +49,8 @@ pub struct PlanItem {
     pub fallback: Vec<HostSeat>,
     /// The several attempts it asks for; `None` for an item worked once.
     pub attempts: Option<crate::attempts::Plan>,
+    /// The lines under its item line, as written.
+    pub body: Vec<String>,
 }
 
 /// One waiting plan.
@@ -145,6 +147,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
     let close = |current: &mut Option<PlanItem>, body: &mut Vec<&str>, out: &mut Vec<PlanItem>| {
         if let Some(mut item) = current.take() {
             item.attempts = crate::attempts::in_body(body);
+            item.body = body.iter().map(|l| (*l).to_owned()).collect();
             out.push(item);
         }
         body.clear();
@@ -161,6 +164,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 review: None,
                 fallback: Vec::new(),
                 attempts: None,
+                body: Vec::new(),
             });
         } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
             close(&mut current, &mut body, &mut out);

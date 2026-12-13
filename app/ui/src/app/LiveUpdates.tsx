@@ -16,6 +16,7 @@ export const LiveUpdates = () => {
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(event.projectId) });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.council(event.councilId) });
       }
+      if (event.type === EVENT_TYPES.boardChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.board(event.projectId, event.planKey) });
       if (event.type === EVENT_TYPES.schedulesChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });
     },
     [queryClient],

@@ -1,7 +1,7 @@
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { describe, expect, it, vi } from "vitest";
-import { ActionCatalog } from "./catalog";
+import { ActionCatalog, BY_PERSON } from "./catalog";
 
 const action = (key: string, kind: ActionKind, run = vi.fn()) => ({
   descriptor: {
@@ -114,7 +114,7 @@ describe("the action catalog", () => {
     catalog.register({ descriptor: { key: "table.runs.view.set", kind: ACTION_KINDS.navigate, description: "x", arguments: NO_ARGUMENTS, jsonSchema }, run });
     const args = { filters: [{ column: "state", value: "armed" }] };
     expect((await catalog.execute({ key: "table.runs.view.set", args, idempotencyKey: "n" })).status).toBe("executed");
-    expect(run).toHaveBeenCalledWith(args, expect.any(AbortSignal));
+    expect(run).toHaveBeenCalledWith(args, expect.any(AbortSignal), BY_PERSON);
     expect(catalog.describe("table.runs.view.set")?.jsonSchema).toEqual(jsonSchema);
   });
 });

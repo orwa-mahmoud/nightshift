@@ -13,6 +13,8 @@ export const EVENT_TYPES = {
   schedulesChanged: "schedules-changed",
   /** A planning council changed: an answer, an edit, a decision or a participant. Screens read it again. */
   councilChanged: "council-changed",
+  /** A plan's proposal board changed: a change, an answer or a dispatch. Screens read it again. */
+  boardChanged: "board-changed",
 } as const;
 
 export type AppEvent =
@@ -20,6 +22,7 @@ export type AppEvent =
   /** The server read the schedules again, after a change in a project's or the person's schedule records. */
   | { readonly type: typeof EVENT_TYPES.schedulesChanged; readonly at: string }
   | { readonly type: typeof EVENT_TYPES.councilChanged; readonly councilId: string; readonly projectId: string; readonly at: string }
+  | { readonly type: typeof EVENT_TYPES.boardChanged; readonly projectId: string; readonly planKey: string; readonly at: string }
   | {
       readonly type: typeof EVENT_TYPES.recordsChanged;
       readonly projectId: string;

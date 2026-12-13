@@ -522,21 +522,12 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
     let Ok(request) = run_actions::parse_start(&parsed) else {
         return invalid_action();
     };
-    if let Some(why) = nightshift_application::host_registry::worker_unavailable(&request.host) {
-        return Answer::error(status("badRequest"), error("invalidRequest"), Some(&why));
-    }
-    let env = match nightshift_application::app::agents::environment_for(
-        &request.host,
-        request.connection.as_deref(),
-    ) {
-        Ok(env) => env,
-        Err(why) => {
-            return Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
-        }
-    };
-    match run_actions::start(&project, &request, &env) {
+    match run_actions::checked_start(&project, &request) {
         Ok(run) => acted("started", &run),
-        Err(e) => verb_error(&e),
+        Err(run_actions::StartError::Unavailable(why)) => {
+            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+        }
+        Err(run_actions::StartError::Verb(e)) => verb_error(&e),
     }
 }
 

@@ -11,9 +11,10 @@ mod ui;
 
 use std::sync::Arc;
 
+use nightshift_application::app::board::{Boards, NsStarts, Parts};
 use nightshift_application::app::characters::Characters;
 use nightshift_application::app::chat::{Chat, ChatPrompts};
-use nightshift_application::app::council::{Councils, NsPlans};
+use nightshift_application::app::council::{Councils, NsPlans, PlanFiles};
 use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::{catalog, connectors, contract, settings};
@@ -34,6 +35,7 @@ pub struct Shared {
     pub events: Arc<events::Hub>,
     pub chat: Arc<Chat>,
     pub councils: Arc<Councils>,
+    pub boards: Arc<Boards>,
     pub characters: Arc<Characters>,
     pub delegations: Arc<Delegations>,
     pub scheduler: Arc<Scheduler>,
@@ -209,6 +211,7 @@ pub fn run(args: &[String]) -> u8 {
         events: hub,
         chat: kept.chat,
         councils: kept.councils,
+        boards: kept.boards,
         characters: kept.characters,
         delegations: kept.delegations,
         scheduler,
@@ -316,15 +319,16 @@ fn handle(shared: &Shared, mut request: Request) {
     answer::send(request, ui::page(shared, &method, path_of(&url)));
 }
 
-/// The app's conversations, planning councils, characters and delegations.
+/// The app's conversations, planning councils, proposal boards, characters and delegations.
 struct Conversations {
     chat: Arc<Chat>,
     councils: Arc<Councils>,
+    boards: Arc<Boards>,
     characters: Arc<Characters>,
     delegations: Arc<Delegations>,
 }
 
-/// The app's conversations, planning councils, characters and delegations, kept in
+/// The app's conversations, planning councils, proposal boards, characters and delegations, kept in
 /// `app_folder`, each loaded from what earlier runs of the app kept.
 fn conversations(
     hub: &Arc<events::Hub>,
@@ -341,14 +345,31 @@ fn conversations(
         guard::app_origin(port),
     );
     chat.load().map_err(|e| format!("{e:?}"))?;
-    let councils = Councils::new(&chat, sink, app_folder.clone(), Arc::new(NsPlans));
+    let plans: Arc<dyn PlanFiles> = Arc::new(NsPlans);
+    let councils = Councils::new(
+        &chat,
+        Arc::clone(&sink),
+        app_folder.clone(),
+        Arc::clone(&plans),
+    );
     councils.load().map_err(|e| format!("{e:?}"))?;
     let characters = Characters::new(&chat, &councils, app_folder.clone());
     characters.load().map_err(|e| format!("{e:?}"))?;
-    let delegations = Delegations::new(&chat, app_folder);
+    let delegations = Delegations::new(&chat, app_folder.clone());
+    let boards = Boards::new(
+        Parts {
+            councils: Arc::clone(&councils),
+            delegations: Arc::clone(&delegations),
+            plans,
+            starts: Arc::new(NsStarts),
+            sink,
+        },
+        app_folder,
+    );
     Ok(Conversations {
         chat,
         councils,
+        boards,
         characters,
         delegations,
     })

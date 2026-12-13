@@ -4,7 +4,7 @@ import { CHARACTER_SCOPES } from "@contracts/characters";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, MultiSelect, Paper, Select, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
+import { Badge, Button, Group, Paper, Select, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { useAction } from "@shared/catalog/context";
 import { chooseCharacter, refreshCharacters } from "@shared/characters/api";
@@ -29,7 +29,6 @@ import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import {
   actionOf,
   EMPTY_SEAT,
-  groupRecipient,
   groupsOf,
   isPresent,
   messageRequestOf,
@@ -38,13 +37,13 @@ import {
   optionalTexts,
   participantArgument,
   participantChangeArgument,
-  participantRecipient,
   participantRequestOf,
   requiredText,
   type SeatDraft,
   settingsArgument,
 } from "./requests";
 import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
+import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem, useCouncilCall } from "./use-council-call";
 
@@ -223,11 +222,6 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
   const [picked, setPicked] = useState<string[]>([]);
   const call = useCouncilCall("council.message");
   const stop = useCouncilCall("council.stop");
-  const present = detail.participants.filter(isPresent);
-  const recipients = [
-    { group: t("council.composer.participants"), items: present.map((participant) => ({ value: participantRecipient(participant.id), label: participant.label })) },
-    { group: t("council.composer.groups"), items: groupsOf(detail.participants).map((name) => ({ value: groupRecipient(name), label: name })) },
-  ].filter((group) => group.items.length > 0);
   const busy = detail.council.busy;
   return (
     <Stack gap="xs" data-testid="council-composer">
@@ -239,7 +233,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
         autosize
         minRows={3}
       />
-      <MultiSelect label={t("council.composer.to")} placeholder={picked.length === 0 ? t("council.composer.toAll") : undefined} data={recipients} value={picked} onChange={setPicked} clearable searchable />
+      <RecipientPicker participants={detail.participants} groups label={t("council.composer.to")} placeholder={t("council.composer.toAll")} value={picked} onChange={setPicked} />
       <Group gap="xs">
         {ACTION_ORDER.map((action) => (
           <Button

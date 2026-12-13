@@ -215,6 +215,50 @@ pub fn start(
         })
 }
 
+/// Why a checked start did not start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartError {
+    /// The request's agent or connection cannot start a worker, in words a person reads.
+    Unavailable(String),
+    /// The verb did not start it.
+    Verb(VerbError),
+}
+
+impl std::fmt::Display for StartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unavailable(why) => f.write_str(why),
+            Self::Verb(VerbError::PluginMissing) => {
+                f.write_str("no Nightshift plugin with a core is installed")
+            }
+            Self::Verb(VerbError::Refused { code, stderr }) => {
+                let code =
+                    code.map_or_else(|| "no exit status".to_owned(), |c| format!("exit {c}"));
+                let said = stderr.trim();
+                if said.is_empty() {
+                    write!(f, "ns start-run refused ({code})")
+                } else {
+                    write!(f, "ns start-run refused ({code}): {said}")
+                }
+            }
+        }
+    }
+}
+
+/// Start the plan once its agent is known to start a worker, with the environment its
+/// connection needs; the started run's name.
+///
+/// # Errors
+/// The agent or its connection cannot start a worker, or the verb did not start it.
+pub fn checked_start(project: &Path, request: &Start) -> Result<String, StartError> {
+    if let Some(why) = crate::host_registry::worker_unavailable(&request.host) {
+        return Err(StartError::Unavailable(why));
+    }
+    let env = super::agents::environment_for(&request.host, request.connection.as_deref())
+        .map_err(StartError::Unavailable)?;
+    start(project, request, &env).map_err(StartError::Verb)
+}
+
 /// Stop the shift `run`.
 ///
 /// # Errors

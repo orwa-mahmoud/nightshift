@@ -178,6 +178,18 @@ impl Delegations {
         self.decide(request, self.chat.bridge().kind_of(&request.action))
     }
 
+    /// What the delegations decide for `request` now, for an action whose kind the caller knows.
+    ///
+    /// # Errors
+    /// The delegations cannot be read.
+    pub fn authority_of(
+        &self,
+        request: &Request,
+        kind: ActionKind,
+    ) -> Result<Answer, DelegationError> {
+        self.decide(request, Some(kind))
+    }
+
     fn decide(
         &self,
         request: &Request,

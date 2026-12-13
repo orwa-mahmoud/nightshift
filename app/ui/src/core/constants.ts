@@ -17,6 +17,8 @@ export const QUERY_KEYS = {
   /** Every council read so far, and every project's list of them. */
   everyCouncil: ["council"],
   everyCouncilList: ["councils"],
+  /** A plan's proposal board. */
+  board: (projectId: string, planKey: string) => ["boards", projectId, planKey] as const,
   contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
   workers: (projectId: string) => ["workers", projectId] as const,
   startOptions: (projectId: string) => ["start-options", projectId] as const,

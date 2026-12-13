@@ -212,5 +212,180 @@
       "busy": "A round is going on in this council. Wait for it to end, or stop it.",
       "refused": "The council refused that: {{detail}}"
     }
+  },
+  "board": {
+    "label": "Proposal board",
+    "intro": "Work through ideas apart from the plan, alone or with a council. Nothing here changes the plan until you accept it.",
+    "show": "Open the board",
+    "hide": "Close the board",
+    "readFailed": "The board of this plan could not be read.",
+    "alone": "You are working this board alone.",
+    "withCouncil": "This board routes proposals to the plan's council.",
+    "proposals": "Proposals",
+    "apart": "Accepted or set aside",
+    "empty": "No proposal is on the board yet.",
+    "stages": {
+      "propose": "Propose",
+      "review": "Review",
+      "challenge": "Challenge",
+      "revise": "Revise",
+      "approve": "Approve",
+      "verify": "Verify",
+      "sequence": "Sequence",
+      "dispatch": "Dispatch"
+    },
+    "states": {
+      "open": "Open",
+      "accepted": "Accepted",
+      "set-aside": "Set aside",
+      "later": "Kept for later"
+    },
+    "scopes": {
+      "idea": "Idea",
+      "section": "Section",
+      "plan": "Whole plan"
+    },
+    "workflow": {
+      "label": "Stages",
+      "board": "the board",
+      "stagesOf": "Stages of {{name}}",
+      "none": "No stages. Every step is yours to take when you want.",
+      "follows": "Follows the board's stages.",
+      "earlier": "Move {{stage}} ({{index}}) of {{name}} earlier",
+      "later": "Move {{stage}} ({{index}}) of {{name}} later",
+      "remove": "Take {{stage}} ({{index}}) out of {{name}}",
+      "add": "Stage",
+      "addTo": "Stage to add to {{name}}",
+      "addStage": "Add the stage",
+      "followBoard": "Follow the board's stages"
+    },
+    "proposal": {
+      "by": "Put on the board by {{by}}",
+      "target": "About {{target}}",
+      "disagreement": "Disagreement",
+      "earlier": "Move {{title}} earlier",
+      "later": "Move {{title}} later",
+      "accept": "Accept into the plan",
+      "keepForLater": "Keep for later",
+      "reopen": "Open again",
+      "setAside": "Set aside",
+      "acceptedAt": "In the plan since revision {{revision}}",
+      "acceptedAs": "In the plan since revision {{revision}} as item {{item}}",
+      "waiting": "Revision {{revision}} routed for {{stage}} to {{to}}; waiting on {{waiting}}",
+      "savedHolds": "The plan as saved still holds it.",
+      "savedMissing": "The plan as saved no longer holds all of it. Missing: {{missing}}",
+      "combinedInto": "Combined into {{title}}"
+    },
+    "panels": {
+      "revise": "Revise",
+      "reviseOf": "Revise {{title}}",
+      "route": "Route",
+      "routeOf": "Route {{title}}",
+      "compare": "Compare",
+      "compareOf": "Compare the revisions of {{title}}",
+      "workflow": "Stages",
+      "workflowOf": "Stages of {{title}}"
+    },
+    "revise": {
+      "label": "New revision",
+      "labelOf": "New revision of {{title}}",
+      "save": "Save the revision"
+    },
+    "route": {
+      "alone": "This board has no council to route to. Start a council on this plan to send proposals to participants.",
+      "stage": "Stage",
+      "stageOf": "Stage {{title}} is routed for",
+      "mode": "How",
+      "modeOf": "How {{title}} is routed",
+      "modes": {
+        "independent": "Each on its own",
+        "together": "Together, seeing each other",
+        "ordered": "One after another"
+      },
+      "to": "Participants",
+      "orderedHint": "They answer in the order you pick them.",
+      "send": "Send the latest revision"
+    },
+    "compare": {
+      "left": "Left",
+      "right": "Right",
+      "leftOf": "Revision of {{title}} on the left",
+      "rightOf": "Revision of {{title}} on the right",
+      "revision": "Revision {{number}}",
+      "byAt": "Revision {{number}} by {{by}}, {{at}}",
+      "against": "written against plan revision {{revision}}",
+      "noResponses": "Nobody has answered this revision yet.",
+      "response": "{{participant}} on {{stage}}",
+      "positions": {
+        "agrees": "Holds it",
+        "disagrees": "Does not hold it",
+        "none": "No position"
+      }
+    },
+    "combine": {
+      "pick": "Pick {{title}} to combine",
+      "hint_one": "{{count}} proposal picked. The originals are set aside once combined.",
+      "hint_other": "{{count}} proposals picked. The originals are set aside once combined.",
+      "title": "Title of the combined proposal",
+      "text": "Text of the combined proposal",
+      "go": "Combine"
+    },
+    "add": {
+      "title": "Title",
+      "scope": "About",
+      "target": "Heading or item",
+      "targetHint": "The plan heading or item id it changes.",
+      "text": "Proposal",
+      "textHints": {
+        "idea": "The new item, as it would read in the plan.",
+        "section": "The edits it makes to that part of the plan: in each block, the text to find, exactly once in the plan, then what it becomes.",
+        "plan": "The edits it makes across the plan, as find-and-replace blocks, or what to evaluate against your goals."
+      },
+      "go": "Put on the board",
+      "editBlock": "Add a find-and-replace block"
+    },
+    "sequence": {
+      "label": "Proposed order",
+      "none": "The plan has no open items to order.",
+      "cycle": "These items wait on one another in a circle: {{items}}",
+      "unmet": "Item {{item}} waits on {{missing}}, which the plan does not have.",
+      "written": "As written in the plan. Move an item to change its place; its id and what it waits on stay as they are.",
+      "earlier": "Move {{title}} one place earlier",
+      "later": "Move {{title}} one place later"
+    },
+    "launch": {
+      "label": "Approval and launch",
+      "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
+      "schedule": "Schedule this plan",
+      "notApproved": "No revision of the plan is approved for launch.",
+      "approved": "Revision {{revision}} approved for launch, {{at}}.",
+      "movedTitle": "The plan changed since its approval",
+      "moved": "You approved revision {{approved}}; the plan is now at revision {{now}}. A dispatch is refused until you approve the plan as it stands, and the refusal lists what changed.",
+      "approve": "Approve revision {{revision}} for launch",
+      "approveNone": "The plan has no revision to approve yet",
+      "seat": "Agent the shift starts on",
+      "dispatch": "Dispatch the approved revision",
+      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as run",
+      "failed": "Revision {{revision}} could not start: {{failure}}"
+    },
+    "problems": {
+      "stale": "The board changed since you last read it. It now shows as it stands; make your change again.",
+      "refused": "The board refused that: {{detail}}",
+      "planChanged": "The plan moved on to revision {{revision}} since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
+      "approvalOutdated": "The plan changed since the revision you approved, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
+      "notAuthorized": "No delegation lets the representative do that: {{detail}}"
+    },
+    "changes": {
+      "item": {
+        "added": "Item {{item}} added: {{title}}",
+        "removed": "Item {{item}} removed: {{title}}",
+        "edited": "Item {{item}} edited: {{title}}"
+      },
+      "contract": {
+        "added": "Text added above the items",
+        "removed": "Text removed above the items",
+        "edited": "The text above the items edited"
+      }
+    }
   }
 }

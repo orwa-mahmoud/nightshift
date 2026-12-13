@@ -25,8 +25,8 @@ export interface ActionDefinition {
   readonly personOnly?: boolean;
   /** A call must name the revision it was planned against, so one planned before the screen moved is refused. */
   readonly requiresRevision?: boolean;
-  /** The signal aborts when the person takes the call over while it runs. */
-  readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal) => unknown;
+  /** The signal aborts when the person takes the call over while it runs; `onBehalf` says who stands behind the call, the person for their own click. */
+  readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal, onBehalf: OnBehalf) => unknown;
 }
 
 /** A call the person made themselves: nobody acted for them. */
@@ -359,7 +359,8 @@ export class ActionCatalog {
     try {
       const before = this.#revision;
       // A call taken over is answered by the take-over, never by the action's own late outcome.
-      const result: unknown = await Promise.race([action.run(call.args, controller.signal), stopped]);
+      const onBehalf = this.#records.get(call.idempotencyKey)?.onBehalf ?? BY_PERSON;
+      const result: unknown = await Promise.race([action.run(call.args, controller.signal, onBehalf), stopped]);
       // The screen catches up with the action before the receipt says where things are; an action
       // that changes nothing visible is answered after the last step.
       if (action.descriptor.kind !== ACTION_KINDS.read) {

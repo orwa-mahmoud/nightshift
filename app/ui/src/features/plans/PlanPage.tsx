@@ -25,6 +25,7 @@ import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView } from "@shared/r
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { textArgument } from "@shared/catalog/catalog";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
 const NO_REVIEW = "none";
@@ -333,6 +334,7 @@ export const PlanPage = () => {
             <PlanGates plan={plan.data.plan} />
           </Section>
           <CouncilsSection projectId={projectId} planKey={planKey} />
+          <BoardSection projectId={projectId} planKey={planKey} />
           <Section title={t("defaults.label")}>
             <QueryState
               isPending={workers.isPending}

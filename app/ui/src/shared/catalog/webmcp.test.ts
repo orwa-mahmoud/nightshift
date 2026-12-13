@@ -1,7 +1,7 @@
 import type { ActionKind, Receipt } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS, toolNameOf } from "@contracts/catalog";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ActionCatalog } from "./catalog";
+import { ActionCatalog, BY_PERSON } from "./catalog";
 import { modelContextOf, WEB_MCP_SETTLE_MS, WebMcpRegistration, type WebMcpTool } from "./webmcp";
 import { abortReason } from "../../../test/abort";
 
@@ -152,7 +152,7 @@ describe("the WebMCP door", () => {
     expect(fromTool.status).toBe("executed");
     expect(comparable(fromTool)).toEqual(comparable(fromClick));
     expect(defined.run).toHaveBeenCalledTimes(2);
-    expect(defined.run).toHaveBeenCalledWith({ side: "left", count: 2, sure: true }, expect.any(AbortSignal));
+    expect(defined.run).toHaveBeenCalledWith({ side: "left", count: 2, sure: true }, expect.any(AbortSignal), BY_PERSON);
 
     catalog.setStateSource(place("/settings"));
     const staleTool = await standin.execute("dock_move", { side: "left", expectedRevision: revision });
